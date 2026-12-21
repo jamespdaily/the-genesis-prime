@@ -594,7 +594,7 @@ type Catalog {
     worlds: Set(Int),
     property_rows: Dict(Int, #(Float, Int)),
     run_stopped_by: Int,
-    special_plans: Dict(Int, Result(Spell, PlanError)),
+    special_plans: Dict(Int, Result(SpecialPlan, PlanError)),
     kill_named: Set(Int),
   )
 }
@@ -1574,13 +1574,27 @@ fn catalog(
   )
 }
 
+/// A special's plan with the states each of its gos puts on a struck unit
+/// (genesis_prime/shared/creature/creature_attack `states_named`), one list per go in order,
+/// read once for the spell. `states` is the first state row the load does not carry when
+/// there is one.
+type SpecialPlan {
+  SpecialPlan(
+    spell: Spell,
+    states: Result(
+      List(List(creature_combat.GoState)),
+      creature_attack.Unevaluated,
+    ),
+  )
+}
+
 /// The plan of each spell a kind lists as a special (`spell_plan.spell_alone`), by Spell4
-/// id: the gos and the hold of a special come from it. The plan's rows are grouped once,
-/// and only when a kind lists a special.
+/// id: the gos and the hold of a special come from it, and the states of each go. The plan's
+/// rows are grouped once, and only when a kind lists a special.
 fn special_plans(
   tables tables: table_store.Tables,
   kinds kinds: Kinds,
-) -> Dict(Int, Result(Spell, PlanError)) {
+) -> Dict(Int, Result(SpecialPlan, PlanError)) {
   let spell4_ids =
     list.flat_map([kinds.default, ..dict.values(kinds.by_creature)], fn(kind) {
       list.map(kind.specials, fn(special) { special.spell4_id })
@@ -1593,7 +1607,18 @@ fn special_plans(
       list.map(spell4_ids, fn(spell4_id) {
         #(
           spell4_id,
-          spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: []),
+          spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
+            |> result.map(fn(spell) {
+              SpecialPlan(
+                spell:,
+                states: spell_plan.go_numbers(
+                  go_count: list.length(spell_plan.go_times_ms(spell:)),
+                )
+                  |> list.try_map(fn(go) {
+                    creature_attack.states_named(tables:, spell4_id:, go:)
+                  }),
+              )
+            }),
         )
       })
       |> dict.from_list
@@ -2054,9 +2079,10 @@ fn attack_of(
 /// (`spell_area.hit_shapes_by_go`), a go with no such rows or no such shape strikes nobody, and
 /// the hold is the summed `delay_ms` and `duration_ms` of its NpcExecutionDelay rows at the
 /// cast's last go. An auto-attack with a cast time has one go at its cast time that strikes with
-/// every applied row inside `inside`, and no hold, whether or not another kind lists its spell
-/// as a special. A special the plan could not read, one with no go time or
-/// one whose shapes cannot be read fails the load.
+/// every applied row inside `inside`, no state and no hold, whether or not another kind lists
+/// its spell as a special: states are a special's. A special the plan could not read, one with
+/// no go time, one whose shapes cannot be read or one with a state row the load does not carry
+/// (`creature_attack.special_checked` refuses it first) fails the load.
 fn timeline_of(
   catalog catalog: Catalog,
   role role: Role,
@@ -2076,18 +2102,26 @@ fn timeline_of(
         [
           creature_combat.Go(
             at_ms: cast_ms,
-            strike: Some(creature_combat.GoStrike(
-              spell4_effects_ids: list.map(applied, fn(row) { row.id }),
-              inside:,
-            )),
+            strike: Some(
+              creature_combat.GoStrike(
+                spell4_effects_ids: list.map(applied, fn(row) { row.id }),
+                inside:,
+                states: [],
+              ),
+            ),
           ),
         ],
         0,
       ))
     Ok(Error(error)) ->
       Error(SpecialNotPlanned(creature_id:, spell4_id: spell4_id.value, error:))
-    Ok(Ok(spell)) -> {
+    Ok(Ok(SpecialPlan(spell:, states:))) -> {
       let times_ms = spell_plan.go_times_ms(spell:)
+      use states <- result.try(
+        result.map_error(states, fn(unevaluated) {
+          AttackNotEvaluated(creature_id:, unevaluated:)
+        }),
+      )
       use shapes <- result.map(
         spell_area.hit_shapes_by_go(
           tables: catalog.tables,
@@ -2109,25 +2143,28 @@ fn timeline_of(
         |> list.fold(0, fn(held, delay) {
           held + delay.delay_ms + delay.duration_ms
         })
-      #(
-        list.zip(times_ms, shapes)
-          |> list.index_map(fn(go, index) {
-            creature_combat.Go(
-              at_ms: go.0,
-              strike: strike_of_go(applied:, go: index, inside: go.1),
-            )
-          }),
-        hold_ms,
-      )
+      let gos =
+        list.zip(list.zip(times_ms, shapes), states)
+        |> list.index_map(fn(go, index) {
+          let #(#(at_ms, inside), states) = go
+          creature_combat.Go(
+            at_ms:,
+            strike: strike_of_go(applied:, states:, go: index, inside:),
+          )
+        })
+      #(gos, hold_ms)
     }
   }
 }
 
-/// What go `go` of a special strikes with: the applied damage rows whose phase flags name it,
-/// inside the hit shapes the go's phase names that the client draws then (`inside`, `None` when
-/// the spell has hit rows and none is drawn). Nothing when no row or no shape is left.
+/// What go `go` of a special strikes with: the applied damage rows whose phase flags name it
+/// and the states it puts on the struck unit (`states`), inside the hit shapes the go's phase
+/// names that the client draws then (`inside`, `None` when the spell has hit rows and none is
+/// drawn). A go with states and no damage row still strikes: its strike has no blow and
+/// carries the states. Nothing when no row, no state or no shape is left.
 fn strike_of_go(
   applied applied: List(spell4_effects.Spell4Effects),
+  states states: List(creature_combat.GoState),
   go go: Int,
   inside inside: Option(area.Inside),
 ) -> Option(creature_combat.GoStrike) {
@@ -2135,12 +2172,13 @@ fn strike_of_go(
     list.filter(applied, fn(row) {
       spell_effect.names_phase(phase_flags: row.phase_flags, phase: go)
     })
-  case named, inside {
-    [], _ | _, None -> None
-    rows, Some(inside) ->
+  case named, states, inside {
+    [], [], _ | _, _, None -> None
+    rows, states, Some(inside) ->
       Some(creature_combat.GoStrike(
         spell4_effects_ids: list.map(rows, fn(row) { row.id }),
         inside:,
+        states:,
       ))
   }
 }

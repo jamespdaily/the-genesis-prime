@@ -6,6 +6,7 @@
 import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/shared/combat/area.{type Anchor, type Inside, type Row}
 import genesis_prime/shared/combat/hit.{type Defence, type Offence}
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/telegraph_entries.{type Draw}
 import gleam/float
 import gleam/option.{type Option}
@@ -109,10 +110,20 @@ pub type Go {
 }
 
 /// What a go strikes: the Spell4Effects ids of the damage rows that name the go, whose
-/// blows of the attack's offence it strikes with (`offence_of_go`), and the shapes the fighters
-/// must stand inside at the go.
+/// blows of the attack's offence it strikes with (`offence_of_go`), the crowd-control state
+/// rows that name the go (`states`), and the shapes the fighters must stand inside at the go.
+/// A go whose only rows are state rows has a strike with no damage ids.
 pub type GoStrike {
-  GoStrike(spell4_effects_ids: List(Int), inside: Inside)
+  GoStrike(spell4_effects_ids: List(Int), states: List(GoState), inside: Inside)
+}
+
+/// One state row a go puts on each unit it strikes: the row's Spell4Effects id and the row as
+/// the load read it (genesis_prime/shared/spell/crowd_control `Row`). The creature makes a
+/// `ControlTell` of it for each struck unit, with an instance id of its own
+/// (genesis_prime/unit/creature/creature_fight `controls_of`). `keeps_full_length` is the
+/// row's dataBits02 flag 2, which `ControlTell` carries to the struck player.
+pub type GoState {
+  GoState(effect_id: Int, row: crowd_control.Row, keeps_full_length: Bool)
 }
 
 /// A spell a creature casts besides its attack, chosen by its kind's list

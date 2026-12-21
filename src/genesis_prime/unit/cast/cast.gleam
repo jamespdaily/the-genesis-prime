@@ -62,8 +62,7 @@ import genesis_prime/data/message/stuck_recall
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{
-  type Item2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
-  Spell4EffectsId, Spell4Id,
+  type Item2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id, Spell4Id,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/platform/step/step.{
@@ -7066,16 +7065,7 @@ pub fn aimed_at(
         )
       }),
       list.map(controls, fn(entry) {
-        #(
-          entry.1,
-          Listed(
-            effect_id: Spell4EffectsId(entry.0.tell.effect_id),
-            delay_ms: entry.0.tell.row.delay_ms,
-            until_removed: lasts.is_until_removed(entry.0.tell.row.lasts),
-            instance_id: Some(entry.0.tell.instance_id),
-            damage: None,
-          ),
-        )
+        #(entry.1, cast_state.listed_by_control(tell: entry.0.tell))
       }),
       list.map(restrictions, fn(entry) {
         #(

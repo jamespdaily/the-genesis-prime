@@ -1839,3 +1839,31 @@ pub fn a_node_with_a_timed_and_an_until_removed_state_row_ends_each_at_its_own_t
   assert support.controls_ended(effects: ended) == end_told(cast_id:)
     as "the state with no end ends with the aura"
 }
+
+/// A mask of bit 0 (Stun), bit 2 (Root) and bit 8 (Knockdown), none of Silence (4).
+const stun_root_knockdown_mask = 261
+
+pub fn a_held_stun_knockdown_or_root_refuses_the_players_cast_with_the_clients_result_test() -> Nil {
+  use <- owned_test.run(5000)
+  let plans = support.plans_of([masking(mask: stun_root_knockdown_mask)])
+  let press = fn(held: List(CrowdControlState)) {
+    let #(_, effects) =
+      support.press_by(
+        plans:,
+        state: cast_state.new(),
+        caster: cast_state.Caster(..fighting(), held:),
+        bag: bag_of_base_1,
+        at: 1000,
+      )
+    support.refusal_results(effects:)
+  }
+  assert press([]) == [] as "a player holding no state is not refused"
+  assert press([Stun]) == [73]
+    as "Stun is held: Caster_CannotBe_Stunned (73), the client's result for state 0 (CheckSpellCCConditions, Spell4CCConditions.results)"
+  assert press([Root]) == [77] as "Root is held: result 77"
+  assert press([Knockdown]) == [158] as "Knockdown is held: result 158"
+  assert press([Silence]) == []
+    as "a state outside the mask lets the press through"
+  assert press([Silence, Root, Stun]) == [73]
+    as "with several held, the lowest masked state's result is given"
+}

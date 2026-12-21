@@ -636,6 +636,7 @@ pub fn caster() -> Caster {
     pvp_flagged: False,
     group_id: 0,
     dead: False,
+    held: [],
     resources: class_resource_support.new(resource: full_slot_1()),
     in_combat: False,
     life_vitals: dict.new(),

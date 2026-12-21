@@ -260,6 +260,7 @@ pub fn a_creatures_hit_takes_the_shield_first_up_to_its_share_and_the_rest_from_
       ),
       defence: defence_of(3),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -275,6 +276,7 @@ pub fn a_creatures_hit_takes_the_shield_first_up_to_its_share_and_the_rest_from_
       ),
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -331,6 +333,7 @@ pub fn health_is_floored_at_0_the_answer_is_landed_and_killed_and_a_later_strike
       ),
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -368,6 +371,7 @@ pub fn health_is_floored_at_0_the_answer_is_landed_and_killed_and_a_later_strike
       life:,
       defence: defence_of(1),
       strike: attack(2),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -451,6 +455,7 @@ pub fn a_death_with_no_fighter_is_no_combat_left_and_a_death_with_one_is_test() 
       life:,
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -463,6 +468,7 @@ pub fn a_death_with_no_fighter_is_no_combat_left_and_a_death_with_one_is_test() 
       life: fighting,
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -519,6 +525,7 @@ fn struck_until_dead(
       life:,
       defence: defence_of(1),
       strike: attack(cast_id),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -551,6 +558,7 @@ fn a_dead_warrior() -> #(player_life.Life, List(player_life.Effect)) {
         ToClient(..)
         | ToViewers(..)
         | StreamTo(..)
+        | player_life.StatesLanded(..)
         | player_life.BlowTaken(..)
         | player_life.CombatLeft
         | EndCasts
@@ -628,6 +636,7 @@ pub fn a_strike_on_a_dead_player_is_refused_dead_test() -> Nil {
       life:,
       defence: defence_of(1),
       strike: attack(9999),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -777,6 +786,7 @@ pub fn wake_here_brings_the_player_back_at_full_health_and_full_shield_where_its
       life:,
       defence: defence_of(1),
       strike: attack(9999),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -856,6 +866,7 @@ pub fn a_player_enters_at_the_health_saved_capped_at_the_maximum_and_at_full_whe
       life: below,
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -913,6 +924,7 @@ pub fn a_player_that_entered_dead_refuses_a_strike_takes_no_threat_and_comes_bac
       life: dead,
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -973,6 +985,7 @@ pub fn a_save_keeps_the_health_the_player_has_and_0_while_it_is_dead_test() -> N
       ),
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -987,6 +1000,7 @@ pub fn a_save_keeps_the_health_the_player_has_and_0_while_it_is_dead_test() -> N
       ),
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -1143,9 +1157,8 @@ pub fn the_regeneration_numbers_follow_the_properties_test() -> Nil {
 
 pub fn a_creatures_strike_leaves_a_players_interrupt_armor_test() -> Nil {
   use <- owned_test.run(5000)
-  // No creature's strike carries a crowd-control state today (`player_life.struck`
-  // answers `controls: []`), so nothing wears a player's Interrupt Armor down: the
-  // armor a type 52 row gave is held and shown (the gap is stated in `struck`).
+  // A strike's crowd-control state wears no player's Interrupt Armor down (the gap is
+  // stated in `player_life`): the armor a type 52 row gave is held and shown.
   let source =
     unit_properties.Source(cast_id: 1, effect_id: Spell4EffectsId(199_192))
   // The maximum the row raises (property 44) comes first, as the connection does it.
@@ -1171,6 +1184,7 @@ pub fn a_creatures_strike_leaves_a_players_interrupt_armor_test() -> Nil {
       life: armed,
       defence: defence_of(3),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -1190,6 +1204,7 @@ fn writes_armor(effect: player_life.Effect) -> Bool {
     ToViewers(..) -> False
     Answer(..)
     | StreamTo(..)
+    | player_life.StatesLanded(..)
     | player_life.BlowTaken(..)
     | player_life.CombatLeft
     | EndCasts
@@ -1288,6 +1303,7 @@ fn blow_by_31(
     life:,
     defence:,
     strike: Strike(..attack(1), striker: striker_31(), offence:),
+    states: [],
     rolls:,
     place: test_place(),
   )
@@ -1317,6 +1333,7 @@ fn mark_of(effect: player_life.Effect) -> Mark {
     player_life.ToClient(..)
     | player_life.ToViewers(..)
     | player_life.StreamTo(..)
+    | player_life.StatesLanded(..)
     | player_life.CombatLeft
     | player_life.EndCasts
     | player_life.GoToHolocrypt

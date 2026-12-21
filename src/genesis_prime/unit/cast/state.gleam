@@ -20,6 +20,7 @@ import genesis_prime/data/message/spell_damage_description.{
 }
 import genesis_prime/data/table/id.{
   type Item2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
+  Spell4EffectsId,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -126,6 +127,12 @@ pub type Caster {
     /// Whether the player is dead (genesis_prime/unit/life/player_life), which the
     /// client checks a press against (`cast.dead_player`).
     dead: Bool,
+    /// The crowd-control states other units' strikes hold on the player
+    /// (genesis_prime/unit/life/player_control `states`), which a press's caster conditions
+    /// are checked against beside `State.restrictions`, the states the player's own casts
+    /// hold (`cast_cost.restricted`). A cast in progress is not read here: the client ends
+    /// none when a state takes hold (`cast.cc_state_lands`).
+    held: List(CrowdControlState),
     /// The player's class resource (genesis_prime/shared/spell/class_resource), which a
     /// press's costs and requirements are checked against and paid from, and whose
     /// slots are the vitals 5 to 11 of a prerequisite.
@@ -1991,6 +1998,19 @@ pub fn listed_by_row(
     delay_ms: row.delay_ms,
     until_removed: lasts.is_until_removed(row.lasts),
     instance_id: None,
+    damage: None,
+  )
+}
+
+/// The `Listed` effect of a crowd-control state a strike carried: its row's delay and whether
+/// it lasts until removed, and the instance id its tell gave, which the client names the state
+/// by in its 0x87f (`opcode.0x87f`).
+pub fn listed_by_control(tell tell: strike_tell.ControlTell) -> Listed {
+  Listed(
+    effect_id: Spell4EffectsId(tell.effect_id),
+    delay_ms: tell.row.delay_ms,
+    until_removed: lasts.is_until_removed(tell.row.lasts),
+    instance_id: Some(tell.instance_id),
     damage: None,
   )
 }

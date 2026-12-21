@@ -15,8 +15,13 @@
 ////   SentByFoe(Threatened(unit, life))      ◀─ the creature put the player on its threat list
 ////   SentByFoe(Attacks(Strike(key, Creature(..), CreatureStriker(unit, spell4_id), offence)))
 ////                                          ◀─ the creature's own strike
-////   hit rule on the player's health and shield, rolls from the player's seed
+////   hit rule on the player's health and shield, rolls from the player's seed; the states
+////   the strike carries land on the player (its held list, a timer each, 0x87f, news to viewers)
+////   before the answer goes
 ////   Tell(Map(..), TellCreature(a, unit, life, StrikeAnswered(Answered(key, outcome)))) ─▶ the creature's round
+////   SentByFoe(Unlisted(key, instance_ids)) ◀─ the creature's round for `key` ended with no go
+////                                          naming the states (deadline, leash, broken charge
+////                                          or death): the player ends the states of those ids
 ////   SentByFoe(Released(unit))              ◀─ the creature took the player off its threat list
 ////   (each SentByFoe is sent to the player's Unit(a) and taken by that unit)
 ////
@@ -56,6 +61,23 @@
 ////   go (genesis_prime/unit/cast/frame `states_logged`) and no message is added. A state
 ////   that breaks nothing, a death and a leash carry no mark
 ////   (genesis_prime/unit/creature/creature_control `gaps` lists what no mark covers).
+//// - **A strike that carries states and no blows runs no hit rule on the player**: it
+////   draws no rolls, deals nothing, and neither puts the creature on the player's fight
+////   list nor changes the player's combat flag, health or shield. A refusing player (dead)
+////   and a player the strike's own blows kill answer with no `controls`.
+//// - **`Unlisted` ends the states no written go names.** The creature's round marks a key
+////   complete at its deadline (`deadline_ms`); a state the player landed after that is left
+////   out of the go the creature's caster lists. A round that ends at the leash or a broken
+////   charge leaves out the strikes it still awaited the same way, and a creature that dies
+////   writes no go, so none of its states is listed. For each, the creature tells the
+////   player's connection to end the state, naming the instance ids it sent (a guess: no
+////   client rule says the server must end them, but the client's 0x87f waits for a go that
+////   lists the id, so a state the server holds and the client never shows would refuse the
+////   player's casts and moves unseen). The strike and `Unlisted` travel creature, map,
+////   player, each hop with one sender, so the player lands a state before it reads the
+////   `Unlisted` that ends it. An id the player holds no state for is ignored. Only a
+////   creature whose process crashes sends none, and the player's own timer ends the state
+////   with its 0x880.
 //// - **A strike carries the gates of its rows** (`Gate`): each row of the strike, damage,
 ////   crowd control or go, whose target apply prerequisite reads the struck creature's own
 ////   state, with the prerequisite as parsed. The creature checks them against its own state
@@ -172,6 +194,12 @@ pub type ControlTell {
     effect_id: Int,
     instance_id: Int,
     row: crowd_control.Row,
+    /// The row's dataBits02 has flag 2: the client gives the state its full durationTime,
+    /// whatever the struck unit's level, CC Resilience or CC Duration Modifier
+    /// (`CCStateSetEffectLifetime`). The row's other state is read the same way either way.
+    /// A strike a player casts leaves it False: its states land on creatures, whose rules
+    /// read no resilience.
+    keeps_full_length: Bool,
     throw: Option(forced_move.Throw),
   )
 }
@@ -353,4 +381,9 @@ pub type Fight {
   Released(unit_id: Int)
   /// The creature strikes the player.
   Attacks(tell: Tell)
+  /// The creature's round of the strike `key` ended with no go that names the instance ids
+  /// `instance_ids` of its states in that strike (the deadline passed with no answer from
+  /// this player, or the creature left, broke its charge or died): the states the player
+  /// holds under those ids end now (0x880), and an id with no held state is ignored.
+  Unlisted(key: Key, instance_ids: List(Int))
 }

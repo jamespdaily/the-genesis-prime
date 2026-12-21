@@ -122,6 +122,7 @@ import genesis_prime/unit/creature/creature_control
 import genesis_prime/unit/creature/creature_fight
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/life/landing as connection_landing
+import genesis_prime/unit/life/player_control
 import genesis_prime/unit/movement/dash
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/weapons
@@ -191,6 +192,7 @@ pub fn registry() -> List(Entry) {
     unit_properties.gaps(),
     gear.gaps(),
     creature_control.gaps(),
+    player_control.gaps(),
     creature.gaps(),
     creature_fight.gaps(),
     creature_attack_guess.gaps(),

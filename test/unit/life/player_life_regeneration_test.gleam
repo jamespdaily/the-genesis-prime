@@ -72,6 +72,7 @@ fn struck(
     life:,
     defence: player_life_support.defence(),
     strike: blow(cast_id:, damage:),
+    states: [],
     rolls: player_life_support.rolls,
     place: player_life_support.place(),
   )
