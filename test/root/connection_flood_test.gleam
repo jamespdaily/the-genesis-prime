@@ -130,7 +130,8 @@ fn flood(sending bytes: BitArray) -> Flooded {
       time: driven_time.new(),
     )
   let client = watch.connect(port: login_support.ports(started).auth_port)
-  let watched = watch.watch(listener: started.settings.login.auth.listener)
+  let watched =
+    watch.watch(listener: started.settings.login.auth.listener, besides: [])
   login_client.send(client:, bytes:)
   let heard = login_client.read_until_closed(client:)
   let lines = watch.lines_of_the_end(watched:)

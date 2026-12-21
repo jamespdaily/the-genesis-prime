@@ -18,6 +18,7 @@ import gleam/bit_array
 import gleam/list
 import gleam/result
 import mug
+import root/ask_support
 import root/socket_watch_support as watch
 import support/bad_bytes_support as bytes
 import support/connection_rule_support as rule
@@ -33,8 +34,10 @@ pub fn a_length_under_the_header_or_over_the_limit_ends_the_game_connection_test
   let started = login_support.start(time: driven_time.new())
   let port = login_support.ports(started).game_port
   list.each([5, 131_071], fn(length) {
+    let besides = ask_support.connections_of(started.settings.game.listener)
     let client = watch.connect(port:)
-    let watched = watch.watch(listener: started.settings.game.listener)
+    let watched =
+      watch.watch(listener: started.settings.game.listener, besides:)
     login_client.send(client:, bytes: bytes.header(length:))
     let heard = login_client.read_until_closed(client:)
     let lines = watch.lines_of_the_end(watched:)
@@ -60,7 +63,8 @@ pub fn a_second_hello_ends_the_connection_over_a_real_socket_test() -> Nil {
       port: ports.game_port,
       account: AccountId(account_id),
     )
-  let watched = watch.watch(listener: started.settings.game.listener)
+  let watched =
+    watch.watch(listener: started.settings.game.listener, besides: [])
   game_client.send(
     game:,
     message_id: 0x058F,
@@ -89,8 +93,10 @@ pub fn a_close_in_the_middle_of_a_frame_ends_the_connection_quietly_test() -> Ni
   // A frame of 40 bytes of which 3 (inside the length), 6 (the whole header) and 20 have been sent.
   let whole = bit_array.append(bytes.header(length: 40), <<0:size(272)>>)
   list.each([3, 6, 20], fn(sent) {
+    let besides = ask_support.connections_of(started.settings.game.listener)
     let client = watch.connect(port:)
-    let watched = watch.watch(listener: started.settings.game.listener)
+    let watched =
+      watch.watch(listener: started.settings.game.listener, besides:)
     let assert Ok(part) = bit_array.slice(whole, 0, sent)
       as "the part is within the frame"
     login_client.send(client:, bytes: part)

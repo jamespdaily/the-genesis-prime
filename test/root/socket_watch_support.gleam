@@ -4,6 +4,7 @@
 import bots/login_client
 import bots/socket_read
 import gleam/erlang/process
+import gleam/list
 import mug
 import root/ask_support
 import support/already_there
@@ -32,10 +33,19 @@ pub fn connect(port port: Int) -> mug.Socket {
   client
 }
 
-/// The one connection of the listener, watched.
-pub fn watch(listener listener: process.Name(Nil)) -> Watched {
-  let assert [connection] = ask_support.connections_of(listener)
-    as "one connection process"
+/// The one connection of the listener that is not among `besides`, watched. A caller takes
+/// `besides` (`ask_support.connections_of`) before its client connects: a connection of an
+/// earlier client, such as a probe that has closed and not yet been torn down, is among them
+/// and is not mistaken for the one under test.
+pub fn watch(
+  listener listener: process.Name(Nil),
+  besides besides: List(process.Pid),
+) -> Watched {
+  let assert [connection] =
+    list.filter(ask_support.connections_of(listener), fn(pid) {
+      !list.contains(besides, pid)
+    })
+    as "one connection process that is new since the client connected"
   let lines = process.new_subject()
   Watched(
     ended: process.monitor(connection),
