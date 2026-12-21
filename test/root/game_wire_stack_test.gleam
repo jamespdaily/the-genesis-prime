@@ -9,6 +9,7 @@ import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/int
+import gleam/io
 import gleam/list
 import gleam/option.{None}
 import gleam/string
@@ -104,18 +105,17 @@ fn diag(frames frames: List(Frame), casts casts: List(Int)) -> a {
       let assert Ok(started) = spell_started.decode(frame.body)
       [started.cast_id % 1000, started.spell4_id, started.caster_unit_id % 1000]
     })
-  panic as {
-    "DIAG strikes="
-    <> int.to_string(list.length(all) / 2)
-    <> " deflects="
-    <> string.inspect(deflects)
-    <> " gos="
-    <> string.inspect(gos)
-    <> " starts="
-    <> string.inspect(starts)
-    <> " casts="
-    <> string.inspect(casts)
-  }
+  io.println("DIAGLINE strikes=" <> int.to_string(list.length(all) / 2))
+  io.println("DIAGLINE deflects=" <> string.inspect(deflects))
+  list.sized_chunk(gos, 24)
+  |> list.each(fn(chunk) {
+    io.println("DIAGLINE gos=" <> string.inspect(chunk))
+  })
+  list.sized_chunk(starts, 24)
+  |> list.each(fn(chunk) {
+    io.println("DIAGLINE starts=" <> string.inspect(chunk))
+  })
+  panic as { "DIAG casts=" <> string.inspect(casts) }
 }
 
 fn scenario() -> Nil {
