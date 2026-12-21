@@ -1812,7 +1812,7 @@ pub fn the_caster_tells_each_creature_what_its_casts_hold_on_it_test() -> Nil {
     )
   let three_cast = support.pressed_id(effects: three_effects)
   // A go gives each node the count 1, and a push off emits a stack off only for a node whose
-  // count is higher (`lasting.pushed_off`), so no cast reaches a count of 2 today: the node
+  // count is higher (`lasting.own_pushed_off`), so no cast reaches a count of 2 today: the node
   // is built by hand, and the row holds the compare's reaction to a count change, which no
   // real cast path exercises.
   let stacked_twice =

@@ -166,6 +166,7 @@ fn selection(
     players: [],
     acts_on_each_unit: False,
     heals: [],
+    stacks: [],
   )
 }
 
@@ -268,6 +269,7 @@ fn landed() -> strike_tell.Outcome {
     controls: [],
     armor_removed: 0,
     gates_passed: [],
+    stack: None,
   )
 }
 
@@ -1125,6 +1127,7 @@ pub fn a_told_unit_the_client_stops_showing_still_fills_its_place_and_its_gate_i
         controls: [],
         armor_removed: 2,
         gates_passed: [],
+        stack: None,
       ),
     )
   let assert [cast_state.Hit(unit_id: 10, armor_removed: 2, ..)] =

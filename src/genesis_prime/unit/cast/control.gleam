@@ -1035,11 +1035,10 @@ fn player_change_armed(
 
 /// The changes of the caster's earlier casts on the player `on` names that the stack rule of
 /// its spell pushes off, as a node pushed off ends the changes it holds
-/// (`lasting.stack_pushed_off`): a change a cast kept after the caster lost sight of the
+/// (`lasting.own_pushed_off`): a change a cast kept after the caster lost sight of the
 /// player is held by no node, so the push off of nodes cannot find it. The casts with a live
 /// node on the player count against the cap here as the kept ones do, and the push off of a
-/// cast with a live node is that path's alone (`lasting.pushed_off`, which counts the kept
-/// casts the same way). A change on a creature pushes none off.
+/// cast with a live node is that path's alone (`lasting.own_pushed_off` names both in one call). A change on a creature pushes none off.
 fn kept_pushed_off(
   cast cast: State,
   cast_id cast_id: Int,
@@ -1051,7 +1050,7 @@ fn kept_pushed_off(
       let unit_id = address.unit_id
       let #(holds, kept) = others_on(cast:, cast_id:, unit_id:)
       list.fold(
-        lasting.kept_pushed_off(holds:, kept:, spell4_id:, stack:, unit_id:),
+        lasting.own_pushed_off(holds:, kept:, spell4_id:, stack:, unit_id:).1,
         #(cast, []),
         fn(so_far, old_cast_id) {
           let #(cast, effects) = so_far
@@ -1071,7 +1070,7 @@ fn kept_pushed_off(
 
 /// What the caster's casts other than `cast_id` hold on the player `unit_id`, as the stack rule
 /// reads it: their live and lingering nodes there, and the casts that hold a change there and
-/// no node (`lasting.pushed_off`, `lasting.kept_pushed_off`).
+/// no node (`lasting.own_pushed_off`).
 pub fn others_on(
   cast cast: State,
   cast_id cast_id: Int,
@@ -1451,7 +1450,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Casting",
-      missing: "The stacking of the property modifiers that different casters put on one creature is not built, so each caster's modifier on the creature is kept by its caster.",
+      missing: "The stacking of the property modifiers that different casters put on one creature is decided by the creature's ledger only for a spell of a stack group (a declined stack drops its controls); a modifier of a spell with no group is kept by its caster, so two casters' modifiers both count.",
     ),
   ]
 }

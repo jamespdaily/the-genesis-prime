@@ -33,6 +33,7 @@ import genesis_prime/shared/combat/damage.{Formula, Parameter}
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/combat/rating
+import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/spell_area.{DamageEffect, TickingDamage}
@@ -989,11 +990,20 @@ pub fn a_dropped_node_stops_its_ticks_test() -> Nil {
       answer:,
     )
   let second_id = support.pressed_id(effects: second_effects)
+  // The creature's ledger (not the caster) decides the push-off and tells the caster which of
+  // its casts were replaced; the cast rule drops those nodes and their tick timers.
+  let #(state, pushed_effects) =
+    cast.pushed_off(
+      cast: state,
+      now: support.at(ms: 1500),
+      pushed: strike_tell.Pushed(unit_id: 10, life: 3, cast_ids: [first_id]),
+    )
+  let second_effects = list.append(second_effects, pushed_effects)
   assert list.contains(
     support.cancelled_timers(effects: second_effects),
     first_tick,
   )
-    as "the second cast pushes the first off the creature at the stack's cap, and the first cast's tick timer is cancelled with its node"
+    as "the creature's ledger pushes the first cast off the creature at the stack's cap, and the first cast's tick timer is cancelled with its node"
   let run =
     ran(
       caster: support.caster(),

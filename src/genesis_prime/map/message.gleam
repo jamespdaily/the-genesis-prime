@@ -29,7 +29,7 @@ import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/combat/player_change.{type PlayerChange}
 import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
-  type PlayerStrike, type Tell as StrikeTell,
+  type PlayerStrike, type Pushed, type Tell as StrikeTell,
 }
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object
@@ -51,6 +51,10 @@ pub type Payload {
   KillCredit(credit: Credit)
   /// The creature threatens, releases or strikes the player.
   Fight(told: Fight)
+  /// The creature's ledger replaced casts of the player: their nodes on the creature are over
+  /// (genesis_prime/shared/combat/strike_tell `Pushed`, whose table holds what a lost or late tell
+  /// does).
+  PushedOff(pushed: Pushed)
 }
 
 /// What the map sends a player's connection for a creature: the creature's news,

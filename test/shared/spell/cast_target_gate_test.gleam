@@ -443,6 +443,8 @@ pub fn rolls_needed_counts_a_union_row_once_for_each_unit_it_reaches_test() -> N
       gates_passed: dict.new(),
       fired: False,
       heal_rolls: [],
+      node_left_out: dict.new(),
+      stack_lodged: [],
     )
   let assert [child_asked] = support.goes_asked(effects: started)
     as "the parent's go starts the child, which asks for its own go"

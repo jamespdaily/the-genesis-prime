@@ -28,6 +28,7 @@ import genesis_prime/unit/exchange.{
 import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/string
 import shared/creature/spawn_support
 import shared/spell/crowd_control_support
@@ -559,6 +560,7 @@ fn rows() -> List(Row) {
             controls: [],
             armor_removed: 0,
             gates_passed: [],
+            stack: None,
           ),
         ))
       },

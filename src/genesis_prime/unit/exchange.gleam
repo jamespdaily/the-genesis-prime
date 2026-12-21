@@ -21,7 +21,7 @@ import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/combat/player_change.{type PlayerChange}
 import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
-  type PlayerStrike,
+  type PlayerStrike, type Pushed,
 }
 import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/shared/unit/move_stamp
@@ -181,4 +181,7 @@ pub type StaySent {
   /// the credit for the kill, told in the stay of the strike that killed it, which
   /// the experience rule turns into experience (genesis_prime/character/experience).
   SentByKill(credit: Credit)
+  /// What a creature's ledger tells this connection's player: casts of the player it replaced,
+  /// whose nodes on the creature end (genesis_prime/unit/cast/cast `pushed_off`).
+  SentByPushOff(pushed: Pushed)
 }

@@ -510,6 +510,7 @@ pub fn landing_of(
         )
       }),
       gates: [],
+      stack: None,
     )
   creature_control.land(
     state: creature_control.new(),
