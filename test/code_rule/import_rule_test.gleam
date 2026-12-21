@@ -1391,8 +1391,8 @@ fn rewrap_row(pairs: List(import_rule.Mirrored)) -> import_rule.Rule {
 
 fn mirror_pair() -> import_rule.Mirrored {
   import_rule.Mirrored(
-    first: "planted/input.Input",
-    second: "planted/message.HostTold",
+    first: "planted/input.Input.Intended",
+    second: "planted/message.HostTold.IntentTold",
     line: 1,
   )
 }
@@ -1520,6 +1520,21 @@ pub fn two_types_with_the_same_type_name_in_different_modules_are_told_apart_tes
   assert string.contains(breach.rule, "planted/input.Timer")
     && string.contains(breach.rule, "planted/message.Timer")
     as "the breach names the two Timer types by their modules"
+  // A type read through `{type Timer as Clock}` and through `import planted/first as clocks`
+  // with `clocks.Timer` is the one `Timer` of `planted/first`, so the two variants mirror.
+  let aliased =
+    rewrap_breaches([], [
+      rewrap_file(input_path, [
+        "import planted/first.{type Timer as Clock}", "pub type Input {",
+        "  Set(timer: Clock)", "}",
+      ]),
+      rewrap_file(message_path, [
+        "import planted/first as clocks", "pub type Effect {",
+        "  Armed(timer: clocks.Timer)", "}",
+      ]),
+    ])
+  assert aliased == [#(message_path, 4)]
+    as "an aliased import and a qualifier by its alias name the same type"
 }
 
 pub fn a_variant_with_one_primitive_field_is_not_flagged_test() -> Nil {
@@ -1588,11 +1603,11 @@ pub fn a_pair_not_in_the_list_is_a_breach_naming_both_types_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   // Two variants of each type mirror each other, and a pair already listed sits beside them:
-  // the unlisted pair is one breach, at the type that sorts later.
+  // each unlisted pair of variants is one breach, at the variant that sorts later.
   let other_pair =
     import_rule.Mirrored(
-      first: "planted/input.Input",
-      second: "planted/message.Other",
+      first: "planted/input.Input.Saw",
+      second: "planted/message.Other.Noticed",
       line: 1,
     )
   let found =
@@ -1621,12 +1636,89 @@ pub fn a_pair_not_in_the_list_is_a_breach_naming_both_types_test() -> Nil {
       ]),
     ])
   assert list.map(found, fn(breach) { #(breach.path, breach.line) })
+    == [#(message_path, 6), #(message_path, 7)]
+    as "one breach for each unlisted pair of variants, at the variant that sorts later"
+  let assert [first, ..] = found
+  assert string.contains(first.rule, "planted/input.Input.Intended")
+    && string.contains(first.rule, "planted/message.HostTold.IntentTold")
+    as "the breach names both variants with their types"
+}
+
+pub fn a_new_variant_pair_between_two_listed_types_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  // `Input` and `HostTold` have a row for `Intended` and `IntentTold`; a second copy between
+  // the same two types is a new pair and has no row.
+  let found =
+    import_rule.breaches(rule: rewrap_row([mirror_pair()]), files: [
+      rewrap_file(input_path, [
+        "import planted/intent.{type Intent}", "import planted/move.{type Move}",
+        "pub type Input {", "  Intended(intent: Intent)", "  Moved(move: Move)",
+        "}",
+      ]),
+      rewrap_file(message_path, [
+        "import planted/intent.{type Intent}", "import planted/move.{type Move}",
+        "pub type HostTold {", "  IntentTold(intent: Intent)",
+        "  MoveTold(move: Move)", "}",
+      ]),
+    ])
+  assert list.map(found, fn(breach) { #(breach.path, breach.line) })
     == [#(message_path, 6)]
-    as "two mirrored variants of one pair are one breach, at the first of them"
+    as "the new pair of variants is a breach though its two types are listed"
   let assert [breach] = found
-  assert string.contains(breach.rule, "planted/input.Input")
-    && string.contains(breach.rule, "planted/message.HostTold")
-    as "the breach names both types"
+  assert string.contains(breach.rule, "planted/input.Input.Moved")
+    && string.contains(breach.rule, "planted/message.HostTold.MoveTold")
+    as "the breach names the new pair"
+}
+
+pub fn a_repeated_row_in_the_list_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  // A pair written twice would count twice in the stated length, though one pair exists.
+  let found =
+    import_rule.breaches(
+      rule: rewrap_row([
+        mirror_pair(),
+        import_rule.Mirrored(..mirror_pair(), line: 2),
+      ]),
+      files: [input_module(), message_module_copying_the_intent()],
+    )
+  assert list.map(found, fn(breach) { #(breach.path, breach.line) })
+    == [#(import_rule.rewrap_pairs_path, 2)]
+    as "the second of two equal rows is a breach at its line of the list"
+}
+
+pub fn a_row_out_of_order_in_the_list_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let later_pair =
+    import_rule.Mirrored(
+      first: "planted/input.Input.Moved",
+      second: "planted/message.HostTold.MoveTold",
+      line: 1,
+    )
+  let found =
+    import_rule.breaches(
+      rule: rewrap_row([
+        later_pair,
+        import_rule.Mirrored(..mirror_pair(), line: 2),
+      ]),
+      files: [
+        rewrap_file(input_path, [
+          "import planted/intent.{type Intent}",
+          "import planted/move.{type Move}", "pub type Input {",
+          "  Intended(intent: Intent)", "  Moved(move: Move)", "}",
+        ]),
+        rewrap_file(message_path, [
+          "import planted/intent.{type Intent}",
+          "import planted/move.{type Move}", "pub type HostTold {",
+          "  IntentTold(intent: Intent)", "  MoveTold(move: Move)", "}",
+        ]),
+      ],
+    )
+  assert list.map(found, fn(breach) { #(breach.path, breach.line) })
+    == [#(import_rule.rewrap_pairs_path, 2)]
+    as "a row that sorts before the row above it is a breach at its line of the list"
 }
 
 pub fn a_not_a_re_wrap_doc_line_with_a_reason_exempts_the_variant_test() -> Nil {
@@ -1695,6 +1787,15 @@ pub fn a_generated_codec_type_is_not_read_test() -> Nil {
   assert rewrap_breaches([mirror_pair()], [input_module(), generated])
     == [#(import_rule.rewrap_pairs_path, 1)]
     as "a generated module is not read, so a row that names its type is stale"
+  // The marker counts in the header only: a doc line of the body that quotes it is no header.
+  let quoting =
+    rewrap_file(message_path, [
+      "import planted/intent.{type Intent}", "pub type HostTold {",
+      "  /// Not generated: a module's header says \"Generated from `schema.toml`\".",
+      "  IntentTold(intent: Intent)", "}",
+    ])
+  assert rewrap_breaches([], [input_module(), quoting]) == [#(message_path, 6)]
+    as "a module that quotes the marker below its header is read"
 }
 
 pub fn a_module_outside_the_scope_is_not_read_test() -> Nil {
