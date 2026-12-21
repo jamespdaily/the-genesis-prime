@@ -144,9 +144,12 @@ fn scenario() -> Nil {
     bag_index: 5,
     target: target.unit_id,
   )
-  driven_time.advance(time:, ms: 2000)
-  let #(first_read, first_have) =
+  let #(first_pressed, first_have) =
     read_settled(time:, game: first, have: first_have)
+  driven_time.advance(time:, ms: 2000)
+  let #(first_advanced, first_have) =
+    read_settled(time:, game: first, have: first_have)
+  let first_read = list.append(first_pressed, first_advanced)
   let #(second_watched, second_have) =
     read_settled(time:, game: second, have: second_have)
   assert refusals(frames: first_read) == []
@@ -194,9 +197,12 @@ fn scenario() -> Nil {
     bag_index: 5,
     target: target.unit_id,
   )
-  driven_time.advance(time:, ms: 2000)
-  let #(second_read, second_have) =
+  let #(second_pressed, second_have) =
     read_settled(time:, game: second, have: second_have)
+  driven_time.advance(time:, ms: 2000)
+  let #(second_advanced, second_have) =
+    read_settled(time:, game: second, have: second_have)
+  let second_read = list.append(second_pressed, second_advanced)
   let #(first_after, first_have) =
     read_settled(time:, game: first, have: first_have)
   assert refusals(frames: second_read) == []
