@@ -115,7 +115,7 @@ fn render_engine(measurement: Measurement) -> String {
 fn unreachable_line(unreachable: Option(Unreachable)) -> List(String) {
   case unreachable {
     None -> []
-    Some(Unreachable(reason:, fact_key:, by_type:, owner_ids:)) -> {
+    Some(Unreachable(reason:, fact_key:, by_type:, owner_ids:, owner_noun: _)) -> {
       let count = list.fold(by_type, 0, fn(total, entry) { total + entry.1 })
       [
         "unreachable: "

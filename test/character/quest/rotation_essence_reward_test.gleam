@@ -40,6 +40,7 @@ import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
 import tools/coverage/gaps
+import tools/coverage_support
 import tools/owned_test
 import unitest
 
@@ -293,20 +294,21 @@ pub fn an_essence_whose_currency_has_no_row_fails_the_load_test() -> Nil {
     ))
 }
 
-pub fn the_essence_gap_says_the_multiplier_is_one_because_nothing_sends_it_test() -> Nil {
+pub fn the_multiplier_fact_is_stated_by_one_gap_entry_of_the_registry_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
-  let entries = rotation_essence_reward.gaps()
+  let entries = gaps.registry()
   assert gaps.breaches(entries) == []
     as "the gap sentences hold no change-log word and are not blank"
-  let assert [sentence] =
-    list.filter_map(entries, fn(entry) {
-      case string.contains(entry.missing, "multiplier") {
-        True -> Ok(entry.missing)
-        False -> Error(Nil)
-      }
+  let sentence =
+    coverage_support.the_one_entry_holding(entries:, words: [
+      "kind 3",
+      "multiplier",
+    ])
+  assert list.any(rotation_essence_reward.gaps(), fn(entry) {
+      entry.missing == sentence
     })
-    as "exactly one entry speaks of the multiplier"
+    as "the one entry is the rotation essence reward's"
   // One row per word: what the sentence says, from the client's multiplier sources
   // (`Quest2Reward.quest2RewardTypeId.10.multiplier_sources`).
   let says = [
@@ -319,10 +321,11 @@ pub fn the_essence_gap_says_the_multiplier_is_one_because_nothing_sends_it_test(
     #("0x92C", "the message that carries the property"),
     #("1.0", "the multiplier the client uses while neither is sent"),
   ]
-  list.each(says, fn(row) {
-    assert string.contains(sentence, row.0)
-      as { "the sentence says \"" <> row.0 <> "\": " <> row.1 }
-  })
+  coverage_support.assert_sentence_says(
+    sentence:,
+    says:,
+    place: "the multiplier entry",
+  )
   // And what it no longer claims: an ignored multiplier.
   let avoids = [
     #(

@@ -1,6 +1,7 @@
 //// What the coverage tests share: a fact file's keys, the engine declarations by
 //// name, and the run's measures of the client's tables.
 
+import genesis_prime/data/gap
 import genesis_prime/shared/column_reading
 import gleam/int
 import gleam/list
@@ -66,6 +67,34 @@ pub fn assert_question_recorded(
     as {
       label <> ": the gap of " <> fact <> " holds \"" <> question.marker <> "\""
     }
+}
+
+/// The sentence of the one entry of `entries` that holds every word of `words`; the test
+/// fails when no entry or more than one does.
+pub fn the_one_entry_holding(
+  entries entries: List(gap.Entry),
+  words words: List(String),
+) -> String {
+  let label = string.join(list.map(words, fn(word) { "\"" <> word <> "\"" }), " and ")
+  let assert [entry] =
+    list.filter(entries, fn(entry) {
+      list.all(words, fn(word) { string.contains(entry.missing, word) })
+    })
+    as { "exactly one entry holds " <> label }
+  entry.missing
+}
+
+/// Checks that `sentence` holds each word of `says`, a table of a word and what it says; a
+/// missing word fails with its name and `place`, where the sentence is.
+pub fn assert_sentence_says(
+  sentence sentence: String,
+  says says: List(#(String, String)),
+  place place: String,
+) -> Nil {
+  list.each(says, fn(row) {
+    assert string.contains(sentence, row.0)
+      as { place <> " says \"" <> row.0 <> "\": " <> row.1 }
+  })
 }
 
 /// The engine declaration named `name`.

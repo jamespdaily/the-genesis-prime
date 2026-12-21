@@ -92,6 +92,9 @@ pub type Unreachable {
     by_type: List(#(Int, Int)),
     /// The ids of the rows' owners (for a quest's rewards, the quest ids), ascending.
     owner_ids: List(Int),
+    /// What the owner ids are, plural, for the checklist's line (for a quest's rewards,
+    /// "quest ids").
+    owner_noun: String,
   )
 }
 
@@ -398,6 +401,7 @@ fn unreachable_reward_rows(tables: store.Tables) -> Option(Unreachable) {
         owner_ids: list.map(skipped, fn(row) { row.quest2_id })
           |> list.unique
           |> list.sort(int.compare),
+        owner_noun: "quest ids",
       ))
   }
 }
