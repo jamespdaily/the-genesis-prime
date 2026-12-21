@@ -27,6 +27,7 @@ PLANTED_CODE = 0x140001000  # the first code address of the fake image the impor
 PLANTED_RETURN = 0x140001006  # the address after its 6-byte call: not a client fact
 INITIALISER_A = 0x14006C290  # static initialiser that registers 1,104 ids (client fact record 0x1403309a0)
 INITIALISER_B = 0x1400A8190  # static initialiser that registers 28 ids (client fact record 0x1403309a0)
+NETWORK_INITIALISER = 0x140333850  # RegisterNetworkMessages: ids 0, 1 and 2 (client fact record 0x140333850)
 WHOLE, UNREAD, REFUSED = "ACCEPTED whole", "ACCEPTED with unread bits", "REFUSED"
 
 # vector.opcode.0xf1.body: 3 (2 bits), 0x12345678 (32 bits), 0xAB (8 bits), 500 (32 bits) = 74 bits
@@ -111,26 +112,37 @@ def lowest_id_of_each_reader(rows: list[dict]) -> dict[int, int]:
 
 @cs.needs_client
 class ClientOracleTest(unittest.TestCase):
-    def test_the_table_the_initialisers_build_has_1132_rows_766_with_a_reader_and_462_reader_functions(self):
+    def test_the_table_the_initialisers_build_has_1135_rows_769_with_a_reader_and_462_reader_functions(self):
         # a first row: the exe is the one the counts were measured on (as test_client_pe.py checks)
         blob = cs.client_exe().read_bytes()
         self.assertEqual(hashlib.sha256(blob).hexdigest(), ghidra_env.CLIENT_SHA256)
         rows = table_rows()
-        self.assertEqual(len(rows), 1132)  # fact record 0x1403309a0 (RegisterMessage): 1,132 registrations
-        self.assertEqual(len({r["id"] for r in rows}), 1132)
-        self.assertEqual(sum(1 for r in rows if r["reader"]), 766)  # the same record: 35 + 731 = 766 with a reader
-        self.assertEqual(sum(1 for r in rows if r["writer"]), 401)  # the same record: 401 with a writer
-        self.assertEqual(len({r["reader"] for r in rows if r["reader"]}), 462)  # measured by running the two initialisers; no fact record holds the distinct-reader count
+        # fact record 0x1403309a0 (RegisterMessage): 1,132 registrations, and the network object's own ids 0, 1 and 2 (record 0x140333850)
+        self.assertEqual(len(rows), 1135)
+        self.assertEqual(len({r["id"] for r in rows}), 1135)
+        self.assertEqual(sum(1 for r in rows if r["reader"]), 769)  # the same record: 35 + 731 = 766 with a reader, and the three network ids
+        self.assertEqual(sum(1 for r in rows if r["writer"]), 404)  # the same record: 401 with a writer, and the three network ids
+        self.assertEqual(len({r["reader"] for r in rows if r["reader"]}), 462)  # measured by running the initialisers (the network ids' two readers are shared with other ids); no fact record holds the distinct-reader count
         self.assertEqual(sum(1 for r in rows if r["initialiser"] == INITIALISER_A), 1104)
         self.assertEqual(sum(1 for r in rows if r["initialiser"] == INITIALISER_B), 28)
+        self.assertEqual({r["id"] for r in rows if r["initialiser"] == NETWORK_INITIALISER}, {0, 1, 2})
+
+    def test_the_network_layers_ids_0_1_and_2_have_readers_that_judge_the_ping_pong_and_close_notice_bodies(self):
+        # records opcode.0x0 and opcode.0x1: one 8-bit number (reader 0x14007b1d0); opcode.0x2: an empty body (reader 0x14007d8e0)
+        rows = {r["id"]: r for r in table_rows()}
+        self.assertEqual([rows[i]["reader"] for i in (0, 1, 2)], [0x14007B1D0, 0x14007B1D0, 0x14007D8E0])
+        for message_id, body, result, bits in ((0, b"\x05", WHOLE, 8), (1, b"\x05", WHOLE, 8), (2, b"", WHOLE, 0)):
+            with self.subTest(whole=message_id):
+                answer = check(message_id, body)
+                self.assertEqual((answer["result"], answer["bits_read"], answer["total_bits"]), (result, bits, 8 * len(body)))
+        empty_pong = check(1, b"")  # no number to read: the reader fails (measured on the exe, 0x80070026 as for a cut body)
+        self.assertEqual((empty_pong["result"], empty_pong["hresult"]), (REFUSED, 0x80070026))
+        long_pong = check(1, b"\x07\x08")  # the reader takes 8 bits and leaves the second byte
+        self.assertEqual((long_pong["result"], long_pong["unread_bits"]), (UNREAD, 8))
+        close_with_body = check(2, b"\x01")  # the empty reader reads nothing
+        self.assertEqual((close_with_body["result"], close_with_body["unread_bits"]), (UNREAD, 8))
 
     def test_an_id_the_table_lacks_and_an_id_with_no_reader_are_typed_results_not_verdicts(self):
-        # RegisterMessage 0x1403309a0: "Besides the network layer's own ids 0, 1 and 2" (ping, pong, close)
-        for message_id in (0, 1, 2):
-            with self.subTest(message_id=message_id):
-                result = check(message_id, b"\0")
-                self.assertEqual(result["result"], "not_registered")
-                self.assertIn("network layer", result["why"])
         rows = {r["id"]: r for r in table_rows()}
         absent = next(i for i in range(0x4000, 0x5000) if i not in rows)
         self.assertEqual(check(absent, b"\0")["result"], "not_registered")

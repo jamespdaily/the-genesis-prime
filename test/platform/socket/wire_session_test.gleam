@@ -143,41 +143,9 @@ fn copy_of_the_session(
   folder <> "/" <> connection.name
 }
 
-fn changed(path: String, change: fn(List(Line)) -> List(Line)) -> Nil {
-  let assert Ok(text) = simplifile.read(path) as "the recording reads"
-  let assert Ok(Recording(header:, lines:, closing: Some(closing))) =
-    wire_recording.read(text)
-    as "the recording is whole"
-  let rewritten =
-    wire_recording.encode_header(header)
-    <> string.concat(list.map(change(lines), wire_recording.encode_line))
-    <> wire_recording.encode_closing(closing)
-  let assert Ok(Nil) = simplifile.write(path, rewritten)
-    as "the changed recording was written"
-  Nil
-}
-
-/// The recording at `path` with its header changed by `change`.
-fn with_header(
-  path: String,
-  change: fn(wire_recording.Header) -> wire_recording.Header,
-) -> Nil {
-  let assert Ok(text) = simplifile.read(path) as "the recording reads"
-  let assert Ok(Recording(header:, lines:, closing: Some(closing))) =
-    wire_recording.read(text)
-    as "the recording is whole"
-  let rewritten =
-    wire_recording.encode_header(change(header))
-    <> string.concat(list.map(lines, wire_recording.encode_line))
-    <> wire_recording.encode_closing(closing)
-  let assert Ok(Nil) = simplifile.write(path, rewritten)
-    as "the changed recording was written"
-  Nil
-}
-
 /// The recording at `path` with the seed of its header replaced by `seed`.
 fn reseeded(path: String, seed: Seed) -> Nil {
-  with_header(path, fn(header) { Header(..header, seed:) })
+  support.with_header(path, fn(header) { Header(..header, seed:) })
 }
 
 // Whole server: the committed session replays through the whole tree under two other game seeds, which shows whether a draw reached a field the client reads
@@ -297,7 +265,7 @@ fn replayed_with_the_last(
       rule: game_connection.rule_name,
     )
   let #(number, frame) = last_frame_of(kind)
-  changed(game, fn(lines) {
+  support.changed(game, fn(lines) {
     with_written_line(lines, number, frame, change(_, frame))
   })
   let #(result, _logged) = replay(copy)
@@ -455,7 +423,7 @@ pub fn another_time_for_the_answer_that_makes_the_character_list_changes_the_byt
       rule: game_connection.rule_name,
     )
   // Every answer of the game connection is taken 100 ns later than it was.
-  changed(game, fn(lines) {
+  support.changed(game, fn(lines) {
     list.map(lines, fn(line) {
       case line {
         Took(sequence:, at:, input: Answered(..) as input) ->
@@ -535,7 +503,7 @@ pub fn a_client_message_nothing_handles_is_reported_by_its_id_test() -> Nil {
         folder: copy,
         rule: auth_connection.rule_name,
       )
-    changed(auth, fn(lines) {
+    support.changed(auth, fn(lines) {
       let assert Ok(last) = list.last(lines) as "the connection has lines"
       let assert Took(sequence:, at:, ..) = last
         as "the connection's last line is its close"
@@ -735,7 +703,7 @@ pub fn a_session_whose_game_header_holds_14_slots_is_replayed_with_14_slots_test
     )
     == servers
     as "a session recorded with the default slots replays with the server's own settings"
-  with_header(game, fn(header) { Header(..header, character_slots: 14) })
+  support.with_header(game, fn(header) { Header(..header, character_slots: 14) })
   assert support.recorded_game_settings(session: support.load(copy), servers:)
     == game_settings.GameSettings(..servers, character_slots: 14)
     as "the replay's game settings hold the 14 slots the game header records, and no other setting changes"
@@ -759,7 +727,7 @@ pub fn a_session_whose_game_header_holds_a_camp_countdown_and_dev_commands_is_re
     )
     == servers
     as "a session whose header holds neither replays with the server's own countdown and dev-commands setting"
-  with_header(game, fn(header) {
+  support.with_header(game, fn(header) {
     Header(..header, camp_countdown_ms: Some(20_000), dev_commands: Some(True))
   })
   assert support.recorded_game_settings(session: support.load(copy), servers:)
@@ -784,7 +752,7 @@ pub fn a_session_recorded_with_no_world_content_has_a_game_header_without_conten
       rule: game_connection.rule_name,
     )
   // What session.sh records over a database with no spawn and no import record of the spawn file.
-  with_header(game, fn(header) { Header(..header, content: None) })
+  support.with_header(game, fn(header) { Header(..header, content: None) })
   let session = support.load(copy)
   assert wire_replay.recorded_content(session) == None
     as "a game header without content is read as no manifest"
