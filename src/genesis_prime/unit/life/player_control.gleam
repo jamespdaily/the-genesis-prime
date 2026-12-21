@@ -108,7 +108,7 @@ const modifier_id = 165
 
 /// How many timer ids this rule has: a control's number is wrapped into them, far more than
 /// the controls a player holds at once.
-const timer_count = 900
+const timer_count = 800
 
 /// The states the player holds from other units' strikes (the controls of
 /// genesis_prime/shared/spell/held_controls; the caster is not kept, so it is `Nil`).
