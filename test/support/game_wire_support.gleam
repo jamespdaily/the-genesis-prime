@@ -32,6 +32,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/game_settings.{type GameSettings}
 import genesis_prime/platform/hand_off.{Holder, Put, SessionKey}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/readiness
@@ -368,6 +369,30 @@ pub fn new_player_at_level(
   class_id class_id: Int,
   level level: Int,
 ) -> #(game_client.Game, Int) {
+  new_player_of_path(
+    started:,
+    number:,
+    character_name:,
+    class_id:,
+    path: 2,
+    level:,
+    guid_of: support.guid_of,
+  )
+}
+
+/// A player as `new_player` makes it, of the class, the path and the level given, with the
+/// GUIDs of its account (`guid_of(0x20 + number)`) and its key (`guid_of(number)`) that
+/// `guid_of` builds: the library's counts repeat every 256 numbers, so a run of more
+/// players brings a count of its own.
+pub fn new_player_of_path(
+  started started: login_support.Started,
+  number number: Int,
+  character_name character_name: String,
+  class_id class_id: Int,
+  path path: Int,
+  level level: Int,
+  guid_of guid_of: fn(Int) -> guid.Guid,
+) -> #(game_client.Game, Int) {
   let port = login_support.ports(started).game_port
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let login_name = case number {
@@ -380,7 +405,7 @@ pub fn new_player_at_level(
       support.jim().game_account_id,
     )
     _ -> {
-      let id = support.guid_of(0x20 + number)
+      let id = guid_of(0x20 + number)
       #(
         AccountId(login_support.insert_other(
           started:,
@@ -397,7 +422,7 @@ pub fn new_player_at_level(
       account:,
       name: character_name,
       class_id:,
-      path: 2,
+      path:,
       level:,
     )
   let game =
@@ -407,7 +432,7 @@ pub fn new_player_at_level(
       account:,
       login_name:,
       game_account_id:,
-      key: support.guid_of(number),
+      key: guid_of(number),
     )
   #(game, character)
 }
@@ -1005,11 +1030,35 @@ pub fn world_over_content(
   tutorial tutorial: Bool,
   numbers numbers: fn(GameNumbers) -> GameNumbers,
 ) -> login_support.Started {
+  world_over_content_with(
+    folder:,
+    content:,
+    tables:,
+    time:,
+    tutorial:,
+    numbers:,
+    game: function.identity,
+  )
+}
+
+/// The world of `world_over_content` whose game connections hold the game settings `game`
+/// makes of the tests' own: a test that drives a character by the development chat commands
+/// turns them on here.
+pub fn world_over_content_with(
+  folder folder: String,
+  content content: table_store.Tables,
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+  tutorial tutorial: Bool,
+  numbers numbers: fn(GameNumbers) -> GameNumbers,
+  game game: fn(GameSettings) -> GameSettings,
+) -> login_support.Started {
   start_with_world_data_over(folder:, content:, time:, adjusted: fn(settings) {
     let held =
       connection_state.Settings(
         ..settings.game.settings,
         numbers: numbers(settings.game.settings.numbers),
+        game: game(settings.game.settings.game),
       )
     let key = settings.world.spawns
     server.Settings(
