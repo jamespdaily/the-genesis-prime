@@ -607,14 +607,7 @@ fn caster_and_target_started(
     None -> Ok(Nil)
     Some(#(on_caster, on_target)) ->
       case start {
-        spell_plan.Pressed -> {
-          let kind = area.spell.targeting.kind
-          case target_mechanic.takes_caster(kind) {
-            True -> Ok(Nil)
-            False ->
-              Error(TargetingNotBuilt(spell4_id: area.spell4_id.value, kind:))
-          }
-        }
+        spell_plan.Pressed -> press_at_the_caster(area:)
         spell_plan.Proxied(target: spell_plan.OnCaster)
         | spell_plan.FromProc(aim: spell_plan.AtHolder) -> Ok(Nil)
         spell_plan.Proxied(..) | spell_plan.FromProc(..) ->
@@ -727,18 +720,20 @@ fn targeting_given(
   start start: Start,
 ) -> Result(Nil, AreaError) {
   case start, placed_on_the_target(area:) {
-    spell_plan.Pressed, True -> {
-      let kind = area.spell.targeting.kind
-      case target_mechanic.takes_caster(kind) {
-        True -> Ok(Nil)
-        False ->
-          Error(TargetingNotBuilt(spell4_id: area.spell4_id.value, kind:))
-      }
-    }
+    spell_plan.Pressed, True -> press_at_the_caster(area:)
     spell_plan.Pressed, False
     | spell_plan.Proxied(..), _
     | spell_plan.FromProc(..), _
     -> Ok(Nil)
+  }
+}
+
+/// Whether a press of the spell names the caster: only a spell cast at the caster does.
+fn press_at_the_caster(area area: SpellArea) -> Result(Nil, AreaError) {
+  let kind = area.spell.targeting.kind
+  case target_mechanic.takes_caster(kind) {
+    True -> Ok(Nil)
+    False -> Error(TargetingNotBuilt(spell4_id: area.spell4_id.value, kind:))
   }
 }
 
@@ -1246,13 +1241,21 @@ fn same_centre(
   other other: telegraph_damage.TelegraphDamage,
   found found: Anchor,
 ) -> Bool {
-  case reading, anchor, found {
-    PlayerReading, FollowsCaster, FollowsTarget
-    | PlayerReading, FollowsTarget, FollowsCaster
-    | PlayerReading, FixedAtCaster, FixedAtTarget
-    | PlayerReading, FixedAtTarget, FixedAtCaster
-    -> first.telegraph_damage_flags == other.telegraph_damage_flags
-    _, _, _ -> anchor == found
+  case reading {
+    CreatureReading -> anchor == found
+    PlayerReading ->
+      anchor == found
+      || {
+        first.telegraph_damage_flags == other.telegraph_damage_flags
+        && follows_its_unit(anchor) == follows_its_unit(found)
+      }
+  }
+}
+
+fn follows_its_unit(anchor: Anchor) -> Bool {
+  case anchor {
+    FollowsCaster | FollowsTarget -> True
+    FixedAtCaster | FixedAtTarget -> False
   }
 }
 
