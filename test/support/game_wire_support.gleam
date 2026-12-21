@@ -985,7 +985,14 @@ pub fn world_on_edited(
   time time: driven_time.Time,
   tutorial tutorial: Bool,
 ) -> login_support.Started {
-  world_on(folder:, tables:, time:, tutorial:)
+  world_over_content(
+    folder:,
+    content: character_tables.content_over(tables:),
+    tables:,
+    time:,
+    tutorial:,
+    numbers: function.identity,
+  )
 }
 
 /// The world of `world_on` whose game connections take the game numbers `numbers` makes

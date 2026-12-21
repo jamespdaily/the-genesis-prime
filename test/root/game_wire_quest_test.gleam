@@ -56,7 +56,7 @@ import support/event_wait
 import support/fixture_tables
 import support/game_wire_support.{
   created_result, in_select, on_rows_with_turrets_that_never_deflect,
-  read_settled, send_play, world_on,
+  read_settled, send_play, world_on_edited,
 }
 import support/login_support
 import support/tutorial_bot_support
@@ -145,7 +145,8 @@ fn run_row(
 ) -> #(bot_measure.Measured, Result(quest_plan.Refusals, quest_plan.Reason)) {
   use tables <- on_rows_with_turrets_that_never_deflect()
   let time = driven_time.new()
-  let started = world_on(folder: world_folder, tables:, time:, tutorial: True)
+  let started =
+    world_on_edited(folder: world_folder, tables:, time:, tutorial: True)
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, created, entry, have) = enter_the_tutorial(started, row:)
   let assert Ok(setup) =

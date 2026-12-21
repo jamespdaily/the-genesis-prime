@@ -546,8 +546,8 @@ pub fn select(
 /// selected, one aimed at the primary target reaches it). A cast counts from the go's
 /// time: the go does not carry the cast's start, so `started_ms` is a guess that orders
 /// two casts of one go's time as the ledger orders any two. A row gated on the caster is
-/// counted whatever the caster holds, a guess the Stacking gap of the plan lists. A unit no node reaches, or whose rows have no life,
-/// is told nothing.
+/// counted whatever the caster holds, a guess the Stacking gap of the plan lists. A unit no
+/// node reaches, or whose rows have no life, is told nothing.
 fn stacks_of(
   spell spell: spell_plan.Spell,
   nodes nodes: List(spell_area.StackNode),
@@ -2307,53 +2307,7 @@ pub fn hold(
 fn settle(state state: State, now now: Now) -> #(State, List(Effect)) {
   let #(open, closed) = close_ready(rounds: state.rounds, open: [], closed: [])
   let state = State(..state, rounds: open)
-  let went =
-    list.map(closed, fn(round) {
-      let struck =
-        list.filter_map(round.places, fn(place) {
-          case place {
-            Answered(struck:, ..) -> Ok(struck)
-            Waiting(..) | LeftOut(..) -> Error(Nil)
-          }
-        })
-      let gates_passed =
-        list.filter_map(round.places, fn(place) {
-          case place {
-            Answered(struck:, gates_passed: [_, ..] as passed, ..) ->
-              Ok(#(unit_of(struck), passed))
-            Answered(gates_passed: [], ..) | Waiting(..) | LeftOut(..) ->
-              Error(Nil)
-          }
-        })
-        |> dict.from_list
-      let node_left_out =
-        list.filter_map(round.places, fn(place) {
-          case place {
-            Answered(struck:, node_left_out: Some(why), ..) ->
-              Ok(#(unit_of(struck), why))
-            Answered(node_left_out: None, ..) | Waiting(..) | LeftOut(..) ->
-              Error(Nil)
-          }
-        })
-        |> dict.from_list
-      let stack_lodged =
-        list.filter_map(round.places, fn(place) {
-          case place {
-            Answered(struck:, lodged: True, ..) ->
-              cast_gate.creature_hit(struck: [struck], unit_id: unit_of(struck))
-              |> result.map(fn(life) { #(unit_of(struck), life) })
-            LeftOut(unit_id:, lodging_life: Some(life)) -> Ok(#(unit_id, life))
-            Answered(lodged: False, ..) | Waiting(..) | LeftOut(..) ->
-              Error(Nil)
-          }
-        })
-      case round.asked {
-        ForGo(asked:) ->
-          Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:)
-        ForTick(asked:) ->
-          Ticked(asked:, struck: list.first(struck) |> option.from_result)
-      }
-    })
+  let went = list.map(closed, round_closed)
   let units =
     list.flat_map(closed, fn(round) {
       list.map(round.places, fn(place) {
@@ -2379,10 +2333,63 @@ fn settle(state state: State, now now: Now) -> #(State, List(Effect)) {
   )
 }
 
-/// What a closed round tells the connection: the go's `Went` or the tick's `Ticked`, from the
-/// places in one walk.
-pub fn round_closed(round _round: Round) -> Effect {
-  panic as "stub: the round's news is not built from one walk yet"
+/// What a closed round tells the connection, from one walk of its places: the go's `Went`
+/// (the struck units, the effect ids of the gates each passed, why a node is not made, and the
+/// creatures whose ledger may hold the cast) or the tick's `Ticked` (the first struck unit).
+/// A waiting place or a left-out one with no life to lodge names nothing.
+pub fn round_closed(round round: Round) -> Effect {
+  let #(struck, gates_passed, node_left_out, stack_lodged) =
+    list.fold_right(round.places, #([], [], [], []), fn(news, place) {
+      let #(struck, gates_passed, node_left_out, stack_lodged) = news
+      case place {
+        Answered(
+          struck: hit,
+          gates_passed: passed,
+          node_left_out: left_out,
+          lodged:,
+        ) -> {
+          let unit_id = unit_of(hit)
+          #(
+            [hit, ..struck],
+            case passed {
+              [_, ..] -> [#(unit_id, passed), ..gates_passed]
+              [] -> gates_passed
+            },
+            case left_out {
+              Some(why) -> [#(unit_id, why), ..node_left_out]
+              None -> node_left_out
+            },
+            case lodged {
+              True ->
+                case cast_gate.creature_hit(struck: [hit], unit_id:) {
+                  Ok(life) -> [#(unit_id, life), ..stack_lodged]
+                  Error(Nil) -> stack_lodged
+                }
+              False -> stack_lodged
+            },
+          )
+        }
+        LeftOut(unit_id:, lodging_life: Some(life)) -> #(
+          struck,
+          gates_passed,
+          node_left_out,
+          [#(unit_id, life), ..stack_lodged],
+        )
+        Waiting(..) | LeftOut(..) -> news
+      }
+    })
+  case round.asked {
+    ForGo(asked:) ->
+      Went(
+        asked:,
+        struck:,
+        gates_passed: dict.from_list(gates_passed),
+        node_left_out: dict.from_list(node_left_out),
+        stack_lodged:,
+      )
+    ForTick(asked:) ->
+      Ticked(asked:, struck: list.first(struck) |> option.from_result)
+  }
 }
 
 fn close_ready(
