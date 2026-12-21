@@ -1319,15 +1319,21 @@ fn procs_split(
 /// holds each state, which no later go moves; a unit left with no effect that has a life
 /// and no state holds no node of the cast. A node on a creature the go's round struck
 /// carries that creature's life (`lasting.StruckCreature`); a node on a unit the
-/// round did not hit as a creature keeps the life of the one it replaces.
+/// round did not hit as a creature keeps the life of the one it replaces. A unit in `left_out`
+/// (the creature's ledger left its node out) is given none.
 pub fn nodes_given(
   cast cast: State,
   cast_id cast_id: Int,
   aimed aimed: Aimed,
   struck struck: List(Struck),
+  left_out left_out: List(Int),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  case dict.get(cast.casts, cast_id), cast_tick.nodes_aimed(aimed:) {
+  let units =
+    list.filter(cast_tick.nodes_aimed(aimed:), fn(unit_id) {
+      !list.contains(left_out, unit_id)
+    })
+  case dict.get(cast.casts, cast_id), units {
     Error(Nil), _ | _, [] -> #(cast, [])
     Ok(live), units -> {
       let given =
@@ -1384,14 +1390,13 @@ fn struck_by(
 
 /// A node the go gives a unit its cast holds none on yet makes a new cast on that
 /// unit, which pushes the caster's oldest casts of its stack off the unit at the cap
-/// (the server's choice, `lasting.pushed_off`); a unit the cast holds a node on already is a
+/// (`lasting.own_pushed_off`); a unit the cast holds a node on already is a
 /// later go of the same cast, which pushes nothing. A pushed cast whose node holds
 /// crowd-control states on a creature takes them with it
-/// (`cast_control.creature_controls_ended`). A node on a creature is decided by the creature's
-/// ledger instead (`cast.pushed_off`), so this rule serves player targets alone; when it moves
-/// onto `lasting.stack_verdict` over the caster's own casts, a `Refused` verdict is taken as
-/// `Lands` there (a guess of this server: the refusal is shown only for a creature's ledger until
-/// the player step).
+/// (`cast_control.creature_controls_ended`). A node on a creature the round struck is decided
+/// by the creature's ledger instead (`cast.pushed_off`), so this rule serves player targets
+/// alone, over the caster's own casts there; a `Refused` verdict is taken as `Lands` in it (a
+/// guess of this server: the refusal is shown only for a creature's ledger until the player step).
 fn pushed_by(
   so_far so_far: #(State, List(Effect)),
   cast_id cast_id: Int,
@@ -1400,14 +1405,14 @@ fn pushed_by(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   use <- bool.guard(
-    when: dict.has_key(live.nodes, node.unit_id),
+    when: dict.has_key(live.nodes, node.unit_id) || option.is_some(node.struck),
     return: so_far,
   )
   let #(cast, effects) = so_far
   let #(holds, kept) =
     cast_control.others_on(cast:, cast_id:, unit_id: node.unit_id)
-  let removals =
-    lasting.pushed_off(
+  let #(removals, _) =
+    lasting.own_pushed_off(
       holds:,
       kept:,
       spell4_id: live.spell.spell4_id,

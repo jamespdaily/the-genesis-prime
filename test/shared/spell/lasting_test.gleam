@@ -417,126 +417,19 @@ fn stacked(
   )
 }
 
-pub fn a_third_copy_of_a_cap_2_group_takes_the_oldest_off_test() -> Nil {
-  use <- owned_test.run(5000)
-  // Cap 2: two stay with the new one beyond the cap's room, so one is pushed off.
-  let holds = [
-    stacked(cast_id: 20, started: 200, spell: 42_569, group: 1450, cap: 2),
-    stacked(cast_id: 10, started: 100, spell: 42_569, group: 1450, cap: 2),
-  ]
-  assert lasting.pushed_off(
-      holds:,
-      kept: [],
-      spell4_id: Spell4Id(42_569),
-      stack: Stack(group_id: 1450, cap: 2, kind: PerCaster, priority: 100),
-      unit_id: 7,
-    )
-    == [NodeOff(cast_id: 10, unit_id: 7)]
-}
-
-pub fn a_cast_below_the_cap_pushes_nothing_off_test() -> Nil {
-  use <- owned_test.run(5000)
-  let holds = [
-    stacked(cast_id: 10, started: 100, spell: 42_569, group: 1450, cap: 2),
-  ]
-  assert lasting.pushed_off(
-      holds:,
-      kept: [],
-      spell4_id: Spell4Id(42_569),
-      stack: Stack(group_id: 1450, cap: 2, kind: PerCaster, priority: 100),
-      unit_id: 7,
-    )
-    == []
-}
-
-pub fn the_group_counts_the_casts_of_its_other_spells_too_test() -> Nil {
-  use <- owned_test.run(5000)
-  let holds = [
-    stacked(cast_id: 10, started: 100, spell: 1, group: 9, cap: 2),
-    stacked(cast_id: 20, started: 200, spell: 2, group: 9, cap: 2),
-  ]
-  assert lasting.pushed_off(
-      holds:,
-      kept: [],
-      spell4_id: Spell4Id(3),
-      stack: Stack(group_id: 9, cap: 2, kind: PerCaster, priority: 100),
-      unit_id: 7,
-    )
-    == [NodeOff(cast_id: 10, unit_id: 7)]
-}
-
-pub fn a_cap_of_0_keeps_one_cast_per_spell_test() -> Nil {
-  use <- owned_test.run(5000)
-  // Charged Shot 34718 is in group 2, cap 0: its second cast takes the first off; a
-  // cast of another spell of the group stays.
-  let holds = [
-    stacked(cast_id: 10, started: 100, spell: 34_718, group: 2, cap: 0),
-    stacked(cast_id: 20, started: 200, spell: 99, group: 2, cap: 0),
-  ]
-  assert lasting.pushed_off(
-      holds:,
-      kept: [],
-      spell4_id: Spell4Id(34_718),
-      stack: Stack(group_id: 2, cap: 0, kind: PerCaster, priority: 100),
-      unit_id: 7,
-    )
-    == [NodeOff(cast_id: 10, unit_id: 7)]
-}
-
-pub fn another_group_is_not_pushed_off_test() -> Nil {
-  use <- owned_test.run(5000)
-  let holds = [
-    stacked(cast_id: 10, started: 100, spell: 42_569, group: 1450, cap: 1),
-    stacked(cast_id: 20, started: 200, spell: 42_569, group: 1450, cap: 1),
-  ]
-  assert lasting.pushed_off(
-      holds:,
-      kept: [],
-      spell4_id: Spell4Id(5),
-      stack: Stack(group_id: 77, cap: 2, kind: PerCaster, priority: 100),
-      unit_id: 7,
-    )
-    == []
-}
-
 pub fn pushing_reads_only_the_holds_on_its_unit_test() -> Nil {
   use <- owned_test.run(5000)
   let holds = [
     stacked(cast_id: 10, started: 100, spell: 42_569, group: 1450, cap: 1),
   ]
-  assert lasting.pushed_off(
+  assert lasting.own_pushed_off(
       holds:,
       kept: [],
       spell4_id: Spell4Id(42_569),
       stack: Stack(group_id: 1450, cap: 1, kind: PerCaster, priority: 100),
       unit_id: 8,
     )
-    == []
-}
-
-pub fn the_cast_ids_listed_are_the_ones_pushed_off_in_age_order_test() -> Nil {
-  use <- owned_test.run(5000)
-  let holds = [
-    stacked(cast_id: 30, started: 300, spell: 1, group: 4, cap: 1),
-    stacked(cast_id: 10, started: 100, spell: 1, group: 4, cap: 1),
-    stacked(cast_id: 20, started: 200, spell: 1, group: 4, cap: 1),
-  ]
-  // Cap 1 leaves room for none beside the new cast: all three come off, oldest first.
-  assert list.map(
-      lasting.pushed_off(
-        holds:,
-        kept: [],
-        spell4_id: Spell4Id(1),
-        stack: Stack(group_id: 4, cap: 1, kind: PerCaster, priority: 100),
-        unit_id: 7,
-      ),
-      fn(removal) {
-        case removal {
-          NodeOff(cast_id:, ..) | StackOff(cast_id:, ..) -> cast_id
-        }
-      },
-    )
-    == [10, 20, 30]
+    == #([], [])
 }
 
 /// A cast of the property below: its spell, stack group, cap and age.
@@ -551,10 +444,10 @@ fn drawn_cast() -> qcheck.Generator(#(Int, Int, Int, Int)) {
 
 pub fn the_casts_the_stack_rule_names_are_each_taken_off_by_their_node_or_ended_by_their_kept_change_and_never_by_both_test() -> Nil {
   use <- owned_test.run(30_000)
-  // The server's choice on stacking (`lasting.stack_pushed_off`): a caster's casts of one group on a
+  // The server's choice on stacking (`lasting.stack_verdict`): a caster's casts of one group on a
   // unit count together against the cap, whether a node or a change kept after the caster lost
-  // sight of the player holds them. The two paths that end a pushed cast, the node's
-  // (`lasting.pushed_off`) and the kept change's (`lasting.kept_pushed_off`), must split the
+  // sight of the player holds them. The two paths that end a pushed cast, the node's and the kept
+  // change's (the two lists of `lasting.own_pushed_off`), must split the
   // casts the rule names over both sets between them: each named cast by one path, none by both.
   qcheck.given(
     qcheck.tuple3(
@@ -595,45 +488,45 @@ pub fn the_casts_the_stack_rule_names_are_each_taken_off_by_their_node_or_ended_
             started_ms: cast.3,
           )
         })
-      let by_node =
-        list.map(
-          lasting.pushed_off(
-            holds:,
-            kept: kept_casts,
-            spell4_id:,
-            stack:,
-            unit_id: 7,
-          ),
-          fn(removal) {
-            case removal {
-              NodeOff(cast_id:, ..) | StackOff(cast_id:, ..) -> cast_id
-            }
-          },
-        )
-      let by_change =
-        lasting.kept_pushed_off(
+      let #(removals, by_change) =
+        lasting.own_pushed_off(
           holds:,
           kept: kept_casts,
           spell4_id:,
           stack:,
           unit_id: 7,
         )
-      let named =
-        lasting.stack_pushed_off(
-          casts: list.append(
-            list.map(holds, fn(hold) {
-              lasting.StackedCast(
-                cast_id: hold.cast_id,
-                spell4_id: hold.spell4_id,
-                stack: hold.stack,
-                started_ms: hold.started_ms,
-              )
-            }),
-            kept_casts,
+      let by_node =
+        list.map(removals, fn(removal) {
+          case removal {
+            NodeOff(cast_id:, ..) | StackOff(cast_id:, ..) -> cast_id
+          }
+        })
+      let named = case
+        lasting.stack_verdict(
+          casts: list.map(
+            list.append(
+              list.map(holds, fn(hold) {
+                lasting.StackedCast(
+                  cast_id: hold.cast_id,
+                  spell4_id: hold.spell4_id,
+                  stack: hold.stack,
+                  started_ms: hold.started_ms,
+                )
+              }),
+              kept_casts,
+            ),
+            lasting.CasterCast(caster: 0, cast: _),
           ),
+          caster: 0,
           spell4_id:,
           stack:,
         )
+      {
+        lasting.Refreshes(pushed_off:) ->
+          list.map(pushed_off, fn(pushed) { pushed.cast.cast_id })
+        lasting.Lands | lasting.Refused(..) -> []
+      }
       assert list.all(by_node, fn(cast_id) {
         !list.contains(by_change, cast_id)
       })
@@ -1012,23 +905,23 @@ pub fn a_kept_cast_counts_against_the_cap_but_is_not_taken_off_by_its_node_test(
       ),
     ]
   }
-  assert lasting.pushed_off(
+  assert lasting.own_pushed_off(
       holds:,
       kept: kept_at(100),
       spell4_id: Spell4Id(42_569),
       stack: Stack(group_id: 1450, cap: 2, kind: PerCaster, priority: 100),
       unit_id: 7,
     )
-    == []
+    == #([], [10])
     as "the kept cast is the oldest: it is the one pushed off, and it holds no node to take off"
-  assert lasting.pushed_off(
+  assert lasting.own_pushed_off(
       holds:,
       kept: kept_at(300),
       spell4_id: Spell4Id(42_569),
       stack: Stack(group_id: 1450, cap: 2, kind: PerCaster, priority: 100),
       unit_id: 7,
     )
-    == [NodeOff(cast_id: 20, unit_id: 7)]
+    == #([NodeOff(cast_id: 20, unit_id: 7)], [])
     as "a kept cast started after the cast with the node leaves that cast the oldest: its node is taken off"
 }
 

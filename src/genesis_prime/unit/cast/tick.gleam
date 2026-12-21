@@ -1581,6 +1581,11 @@ pub fn nodes_aimed(aimed aimed: Aimed) -> List(Int) {
   )
 }
 
+/// Whether a reached row gives its unit a node: the rows `node_row_of` reads.
+pub fn gives_a_node(entry entry: Reached) -> Bool {
+  result.is_ok(node_row_of(entry:))
+}
+
 /// The effect a reached row gives the node on its unit, with the life it gives: a Fluff
 /// row, a property or cooldown modifier, a stealth and a proc row live their own delay and
 /// duration and are listed in a unit create (`Listed`, with the row's Spell4Effects id); a

@@ -2794,8 +2794,29 @@ pub fn a_modifier_only_spell_aimed_at_the_area_selects_the_areas_units_test() ->
     as "the three type 11 rows aimed at the area are the aura's property rows"
   assert phase.selects_area
     as "targetFlags 4 aims at the area, so the phase selects the area's units"
-  assert !phase.strikes_primary_target
+  assert list.map(
+      spell_plan.in_phase(
+        spell: aura.spell,
+        phase: 0,
+        spent: None,
+        as_kind: spell_plan.as_modifier,
+      ),
+      spell_plan.modifier_aim,
+    )
+    == [spell_plan.AimsAtArea, spell_plan.AimsAtArea, spell_plan.AimsAtArea]
     as "targetFlags 4 does not aim at the cast's target"
+  // The aura is of Spell4StackGroup 1523 and holds a Fluff row 175201 aimed at the cast's target
+  // (`table_rows -- Spell4Effects 175201`), a node a creature's ledger counts: that row alone
+  // makes the phase strike the primary target, and no modifier row does.
+  assert phase.strikes_primary_target
+    && list.filter_map(phase.nodes, fn(node) {
+      case spell_plan.reaches_primary_target(aim: node.aim) {
+        True -> Ok(node.effect_id)
+        False -> Error(Nil)
+      }
+    })
+    == [175_201]
+    as "the Fluff row 175201 is the one row that reaches the cast's target"
   // Where the area finds the caster's allies (the texts say "allies inside the field", 483333)
   // the same rows change the allies the area selects and strike no foe: the phase acts on
   // each unit of the area, selects it and does not count as striking it. In a foe's spell the

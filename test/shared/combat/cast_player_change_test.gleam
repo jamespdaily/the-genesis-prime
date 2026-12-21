@@ -2328,7 +2328,7 @@ pub fn the_end_of_the_interrupt_armor_a_child_told_to_the_ally_is_told_once_by_e
 
 pub fn at_a_stack_cap_of_two_a_kept_cast_and_a_cast_with_a_node_count_together_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The stack rule is the server's (`lasting.stack_pushed_off`): the casts of one stack
+  // The stack rule is the server's (`lasting.own_pushed_off`, over `lasting.stack_verdict`): the casts of one stack
   // group on a unit beyond the cap less one are pushed off, oldest first. A change kept after
   // the caster lost sight of the player is held by no node, and a cast with a node holds one:
   // both are casts on the player, so with a cap of 2 the third press pushes the oldest off,

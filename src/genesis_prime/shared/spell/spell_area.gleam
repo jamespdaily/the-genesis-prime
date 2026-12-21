@@ -155,7 +155,8 @@ pub type PhaseStrike {
     /// Whether a damage effect, a crowd-control state or a property change of struck units
     /// aims at the area, and the area does not find the caster's allies: what strikes the units
     /// it selects, which an area ordered by health cannot serve. A property change of the
-    /// allies an area finds is no strike, so it is not counted.
+    /// allies an area finds is no strike, so it is not counted, and a node row of an area that
+    /// finds them is not either.
     strikes_area: Bool,
     /// Whether the phase acts on each unit the area selects though no row names a foe: a Proxy
     /// with no tickTime aimed at the area starts a child on each (`OnEachStruck`, `OnEachAlly`),
@@ -183,8 +184,9 @@ pub type PhaseStrike {
   )
 }
 
-/// A row that gives the units it reaches a node, which a stack group counts: its
-/// Spell4Effects id, its aim and the columns that give it a life.
+/// A row (a lasting effect, a change of the struck units or a crowd-control state) that gives the units
+/// it reaches a node, which a stack group counts: its Spell4Effects id, its aim and the columns
+/// that give it a life.
 pub type StackNode {
   StackNode(effect_id: Int, aim: Aim, row: lasting.LastingRow)
 }
@@ -1483,7 +1485,7 @@ fn phase_of(
   let nodes = case spell.spell.stack.group_id {
     0 -> []
     _ ->
-      list.append(
+      list.flatten([
         list.filter_map(
           spell_plan.in_phase(
             spell: spell.spell,
@@ -1506,6 +1508,36 @@ fn phase_of(
             }
           },
         ),
+        list.filter_map(
+          spell_plan.in_phase(
+            spell: spell.spell,
+            phase:,
+            spent:,
+            as_kind: spell_plan.as_modifier,
+          ),
+          fn(modifier) {
+            // Only a change of the units the strike hit (`StruckChange`) names creatures; an
+            // absorb, a look or a change of the caster's own properties is read by the cast.
+            case modifier.change {
+              spell_plan.StruckChange(aim:, ..) ->
+                case
+                  lasting.has_life(row: modifier.row)
+                  && spell_plan.reaches_past_caster(aim:)
+                {
+                  True ->
+                    Ok(StackNode(
+                      effect_id: modifier.effect_id.value,
+                      aim:,
+                      row: modifier.row,
+                    ))
+                  False -> Error(Nil)
+                }
+              spell_plan.PropertyChange(..)
+              | spell_plan.LookChange(..)
+              | spell_plan.AbsorbChange(..) -> Error(Nil)
+            }
+          },
+        ),
         list.filter_map(controls, fn(control) {
           let row =
             lasting.LastingRow(
@@ -1522,11 +1554,10 @@ fn phase_of(
             False -> Error(Nil)
           }
         }),
-      )
+      ])
   }
-  let strikes_without_changes = fn(reaches: fn(Aim) -> Bool) {
-    list.any(nodes, fn(node) { reaches(node.aim) })
-    || list.any(firing, fn(effect) { reaches(effect.aim) })
+  let strikes_without_changes_or_nodes = fn(reaches: fn(Aim) -> Bool) {
+    list.any(firing, fn(effect) { reaches(effect.aim) })
     || list.any(gates, fn(gate) { reaches(gate.aim) })
     || list.any(throws, reaches)
     || list.any(despawns, reaches)
@@ -1535,7 +1566,9 @@ fn phase_of(
     || list.any(controls, fn(control) { reaches(control.aim) })
   }
   let strikes = fn(reaches: fn(Aim) -> Bool) {
-    strikes_without_changes(reaches) || list.any(changes, reaches)
+    strikes_without_changes_or_nodes(reaches)
+    || list.any(nodes, fn(node) { reaches(node.aim) })
+    || list.any(changes, reaches)
   }
   let changes_allies =
     spell.finds_allies
@@ -1589,12 +1622,15 @@ fn phase_of(
       spell.finds_allies
       && list.any(heals, fn(heal) { spell_plan.reaches_area(aim: heal.aim) })
     },
-    strikes_area: strikes_without_changes(fn(aim) {
+    strikes_area: strikes_without_changes_or_nodes(fn(aim) {
       spell_plan.reaches_area(aim:)
     })
       || {
       !spell.finds_allies
-      && list.any(changes, fn(aim) { spell_plan.reaches_area(aim:) })
+      && {
+        list.any(changes, fn(aim) { spell_plan.reaches_area(aim:) })
+        || list.any(nodes, fn(node) { spell_plan.reaches_area(aim: node.aim) })
+      }
     },
     acts_on_each_unit: starts_children || changes_allies,
     strikes_primary_target: strikes(fn(aim) {

@@ -1321,7 +1321,7 @@ pub fn a_refusal_is_written_as_0x7fc_after_the_0x7fd_and_the_creature_has_no_nod
       cast_result.StackingCasterHasMorePowerfulSpells,
     ],
     fn(result) {
-      let #(_, _, _, went) =
+      let #(_, _, pressed, went) =
         support.pressed_stacked_in(
           plans:,
           state: cast_state.new(),
@@ -1338,9 +1338,10 @@ pub fn a_refusal_is_written_as_0x7fc_after_the_0x7fd_and_the_creature_has_no_nod
         |> list.map(fn(refused) { #(refused.1, refused.2) })
         == [#(671, cast_result.to_value(result))]
         as { why <> ": one 0x7fc with the spell's Spell4 id and the result" }
-      let ids = support.written_ids(effects: went)
+      // The 0x7fd is the press's: the go refuses the stack after it.
+      let ids = support.written_ids(effects: list.append(pressed, went))
       assert list.contains(ids, spell_cast_confirmed.message_id)
-        as { why <> ": the go confirms the cast" }
+        as { why <> ": the press confirmed the cast" }
       assert position(of: spell_cast_refused.message_id, in: ids)
         > position(of: spell_cast_confirmed.message_id, in: ids)
         as { why <> ": the 0x7fc follows the 0x7fd" }
@@ -1416,12 +1417,17 @@ pub fn a_push_off_that_comes_before_the_round_closes_never_makes_the_node_test()
 }
 
 /// What the creatures are told after each of the states in turn, the told map carried from
-/// one to the next as the connection's state carries it.
+/// one to the next as the connection's state carries it, the first starting from the told map
+/// its own state holds (a go records there the creatures whose ledger may hold its cast).
 fn views_in_turn(
   states states: List(cast_state.State),
 ) -> List(List(creature_view.Change)) {
+  let first = case states {
+    [state, ..] -> state.creature_told
+    [] -> dict.new()
+  }
   let #(_, changes) =
-    list.fold(states, #(dict.new(), []), fn(so_far, state) {
+    list.fold(states, #(first, []), fn(so_far, state) {
       let #(told, changes) = so_far
       let #(compared, now) =
         creature_view.compared(

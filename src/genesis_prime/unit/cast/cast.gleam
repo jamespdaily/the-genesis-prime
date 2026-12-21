@@ -86,6 +86,7 @@ import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Proxy, type Spell}
 import genesis_prime/shared/unit/bind_faction
+import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/control as cast_control
@@ -2663,12 +2664,27 @@ fn resource_triggers(
 /// caster no longer holds, one with a node of another life and a second push of one cast change
 /// nothing.
 pub fn pushed_off(
-  cast _cast: State,
-  now _now: Now,
-  pushed _pushed: strike_tell.Pushed,
+  cast cast: State,
+  now now: Now,
+  pushed pushed: strike_tell.Pushed,
 ) -> #(State, List(Effect)) {
-  // Stub: the step that builds the creature's ledger fills it.
-  panic as "a creature's push off is not built"
+  let holds = cast_state.holds_on(cast:, unit_id: pushed.unit_id)
+  let removals =
+    list.filter_map(pushed.cast_ids, fn(cast_id) {
+      list.find(holds, fn(hold) {
+        hold.cast_id == cast_id
+        && hold.node.struck == Some(lasting.StruckCreature(life: pushed.life))
+      })
+      |> result.map(fn(hold) {
+        lasting.NodeOff(cast_id: hold.cast_id, unit_id: pushed.unit_id)
+      })
+    })
+  cast_proc.pushed_off_removed(
+    cast:,
+    holds:,
+    removals:,
+    now_ms: now.monotonic_ms,
+  )
 }
 
 /// The events of a blow on the ally `unit_id`, told by its connection, appended to the pending
@@ -4301,12 +4317,6 @@ pub fn went(
   heal_rolls heal_rolls: List(Float),
   fired asked_fired: Bool,
 ) -> #(State, List(Effect)) {
-  // Stub: the step that builds the creature's ledger lists the units whose node is left out and
-  // records the lodged units that hold no node.
-  case dict.is_empty(node_left_out), stack_lodged {
-    True, [] -> Nil
-    _, _ -> panic as "a go with a node left out or a lodged stack is not built"
-  }
   let lands = cast_proc.go_lands_spell(cast:, cast_id:)
   let fired = cast_proc.cast_fired(cast:, cast_id:, removed: asked_fired)
   let own =
@@ -4320,26 +4330,74 @@ pub fn went(
       })
     })
     |> result.unwrap([])
-  use <- settled_then_released(
-    cast:,
-    fired:,
-    own:,
-    caster:,
-    now_ms: now.monotonic_ms,
-  )
-  go(
-    cast:,
-    caster:,
-    now_ms: now.monotonic_ms,
-    cast_id:,
-    phase:,
-    struck:,
-    gates_passed:,
-    poses:,
-    indexes:,
-    units:,
-    rolls:,
-    heal_rolls:,
+  let #(cast, effects) = {
+    use <- settled_then_released(
+      cast:,
+      fired:,
+      own:,
+      caster:,
+      now_ms: now.monotonic_ms,
+    )
+    go(
+      cast:,
+      caster:,
+      now_ms: now.monotonic_ms,
+      cast_id:,
+      phase:,
+      struck:,
+      gates_passed:,
+      poses:,
+      indexes:,
+      units:,
+      rolls:,
+      heal_rolls:,
+      node_left_out:,
+    )
+  }
+  #(lodged_recorded(cast:, caster:, cast_id:, stack_lodged:), effects)
+}
+
+/// The creatures whose ledger may hold the cast's entry (`stack_lodged`) on which the cast holds
+/// no node of its own after the go, recorded as told, so the next compare of the player's casts
+/// with what its creatures were told ends their view (`creature_view.compared`): the creature
+/// then drops the entry. A creature the cast holds a node on, from this go or an earlier one,
+/// is left to that node's own end.
+fn lodged_recorded(
+  cast cast: State,
+  caster caster: Caster,
+  cast_id cast_id: Int,
+  stack_lodged stack_lodged: List(#(Int, Int)),
+) -> State {
+  let held =
+    list.filter_map(
+      cast_state.creature_views(cast:, caster_unit_id: caster.unit_id),
+      fn(entry) {
+        let #(_, view, target) = entry
+        case view.cast_id == cast_id {
+          True -> Ok(target.unit_id)
+          False -> Error(Nil)
+        }
+      },
+    )
+  State(
+    ..cast,
+    creature_told: list.fold(stack_lodged, cast.creature_told, fn(told, lodged) {
+      let #(unit_id, life) = lodged
+      case
+        list.contains(held, unit_id) || dict.has_key(told, #(cast_id, unit_id))
+      {
+        True -> told
+        False ->
+          dict.insert(
+            told,
+            #(cast_id, unit_id),
+            cast_state.Told(
+              life:,
+              target: unit_casts.ViewTarget(unit_id:, count: 0, effects: []),
+            ),
+          )
+      }
+    }),
   )
 }
 
@@ -4443,6 +4501,7 @@ fn went_asked(
           units: dict.new(),
           rolls: [],
           heal_rolls: [],
+          node_left_out: dict.new(),
         )
       #(cast, list.append(cast_cost.paying(payments:), going))
     }
@@ -6026,6 +6085,55 @@ fn start_cooldown(
   )
 }
 
+/// The units the go's 0x7f4 names: the round's, less a creature whose node the ledger left out
+/// and that has nothing left to list (no blow and no state), since a target info with no
+/// effect info is what a node's buff shows (`opcode.0x7f4.first_start`).
+fn struck_listed(
+  struck struck: List(Struck),
+  listed listed: List(#(Int, List(Listed))),
+  node_left_out node_left_out: Dict(Int, strike_tell.NodeLeftOut),
+) -> List(Struck) {
+  list.filter(struck, fn(one) {
+    case one {
+      Hit(unit_id:, descriptions: [], ..) | Immune(unit_id:, ..) ->
+        !{
+          dict.has_key(node_left_out, unit_id)
+          && result.is_error(list.key_find(listed, unit_id))
+        }
+      Hit(..) | Deflected(..) -> True
+    }
+  })
+}
+
+/// The 0x7fc of each cast result a creature's ledger refused the cast with, once for each
+/// result, in unit id order, written after the go's 0x7f4 and so after the press's 0x7fd
+/// (`opcode.0x7fc.timing`: the text shows and the cast stands). The cast id stands for the
+/// client's cast id, which the live cast does not keep: a guess that the client matches the
+/// refusal by it and shows the text either way. A node left out by a push before the round
+/// closed shows nothing.
+fn stack_refusals(
+  cast_id cast_id: Int,
+  spell4_id spell4_id: Spell4Id,
+  node_left_out node_left_out: Dict(Int, strike_tell.NodeLeftOut),
+) -> List(Effect) {
+  dict.to_list(node_left_out)
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  |> list.filter_map(fn(entry) {
+    case entry.1 {
+      strike_tell.StackRefused(result) -> Ok(result)
+      strike_tell.PushedBeforeClose -> Error(Nil)
+    }
+  })
+  |> list.unique
+  |> list.map(fn(result) {
+    cast_frame.refused(
+      client_cast_id: cast_id,
+      spell4_id: spell4_id.value,
+      result:,
+    )
+  })
+}
+
 /// The go of phase `phase` of a live cast, with the units its round struck: 0x7f4 to
 /// the caster and the map, then the 0x7fb of the deflected ones (the client
 /// accepts either order and drops a miss after the finish, `cast.miss_order`), the
@@ -6045,6 +6153,7 @@ fn go(
   units units: Dict(Int, prerequisite.FirstUnit),
   rolls rolls: List(Int),
   heal_rolls heal_rolls: List(Float),
+  node_left_out node_left_out: Dict(Int, strike_tell.NodeLeftOut),
 ) -> #(State, List(Effect)) {
   case dict.get(cast.casts, cast_id) {
     Error(Nil) -> #(cast, [])
@@ -6115,7 +6224,7 @@ fn go(
       let #(cast, restricting) =
         cast_control.restrictions_numbered(cast:, caster:, cast_id:, applied:)
       let aimed =
-        aimed_at(
+        aimed_with_nodes_left_out(
           applied:,
           caster:,
           live:,
@@ -6133,6 +6242,7 @@ fn go(
           ),
           rolls:,
           heal_rolls:,
+          node_left_out:,
           now_ms:,
         )
       // A periodic Proxy ticks from this go, on the caster, on the player the press named or,
@@ -6168,7 +6278,7 @@ fn go(
           cast_id:,
           phase:,
           place: caster.place,
-          struck:,
+          struck: struck_listed(struck:, listed: aimed.units, node_left_out:),
           listed: aimed.units,
         )
       let missed = cast_frame.missed_message(cast_id:, struck:)
@@ -6176,6 +6286,7 @@ fn go(
         list.flatten([
           [Send(frame: cast_frame.went_frame(go: go_message))],
           [Broadcast(news: unit_news.CastWent(go: go_message))],
+          stack_refusals(cast_id:, spell4_id: spell.spell4_id, node_left_out:),
           case missed {
             Some(missed) -> [
               Send(frame: cast_frame.missed_frame(missed:)),
@@ -6224,7 +6335,14 @@ fn go(
           now_ms:,
         )
       let #(cast, given) =
-        cast_proc.nodes_given(cast:, cast_id:, aimed:, struck:, now_ms:)
+        cast_proc.nodes_given(
+          cast:,
+          cast_id:,
+          aimed:,
+          struck:,
+          left_out: dict.keys(node_left_out),
+          now_ms:,
+        )
       let #(cast, ticks) =
         cast_tick.ticks_armed(
           cast:,
@@ -7065,6 +7183,38 @@ pub fn aimed_at(
   heal_rolls heal_rolls: List(Float),
   now_ms now_ms: Int,
 ) -> Aimed {
+  aimed_with_nodes_left_out(
+    applied:,
+    caster:,
+    live:,
+    struck:,
+    gates_passed:,
+    phase:,
+    restricting:,
+    target_verdict:,
+    rolls:,
+    heal_rolls:,
+    node_left_out: dict.new(),
+    now_ms:,
+  )
+}
+
+/// `aimed_at` for a go whose round left some creatures' nodes out (`node_left_out`): those
+/// units get none of the rows that would give them a node.
+fn aimed_with_nodes_left_out(
+  applied applied: Applied,
+  caster caster: Caster,
+  live live: Live,
+  struck struck: List(Struck),
+  gates_passed gates_passed: Dict(Int, List(Int)),
+  phase phase: Int,
+  restricting restricting: List(Restricting),
+  target_verdict target_verdict: TargetVerdict,
+  rolls rolls: List(Int),
+  heal_rolls heal_rolls: List(Float),
+  node_left_out node_left_out: Dict(Int, strike_tell.NodeLeftOut),
+  now_ms now_ms: Int,
+) -> Aimed {
   let walk =
     reached_by(
       applied:,
@@ -7085,6 +7235,15 @@ pub fn aimed_at(
       heal_rolls:,
       longer_of_delay_and_duration: live.spell.longer_of_delay_and_duration,
     )
+  // A creature whose ledger left the node out gets none of the rows that would give it one:
+  // they are not listed, armed or timed (`went`).
+  let reached =
+    list.filter(reached, fn(entry) {
+      !{
+        dict.has_key(node_left_out, entry.unit_id)
+        && cast_tick.gives_a_node(entry:)
+      }
+    })
   let rolls = walk.rolls
   let controls = cast_control.controls_landed(struck:)
   let restrictions = list.map(restricting, fn(one) { #(one, caster.unit_id) })
