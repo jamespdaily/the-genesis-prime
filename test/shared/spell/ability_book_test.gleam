@@ -26,11 +26,8 @@
 import genesis_prime/data/table/class
 import genesis_prime/data/table/id.{type Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
-import genesis_prime/data/table/spell_level
 import genesis_prime/shared/item/loadout
-import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/ability_book
 import gleam/int
 import gleam/list
@@ -40,6 +37,7 @@ import shared/spell/ability_book_support as support
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/spell_tables
 import tools/owned_test
 import unitest
 
@@ -221,7 +219,7 @@ pub fn a_character_of_any_class_at_level_50_holds_29_bag_entries_and_the_abiliti
         level: 50,
         house_item: False,
       ))
-    let gated = gated_rows_of(tables:, class_id:)
+    let gated = spell_tables.gated_rows_of(tables:, class_id:, level: 50)
     assert list.length(bag) == 29 + gated
       as "3 level-1 abilities, the innate, the Recall Ability item, 24 abilities above level 1 and the abilities a type 227 AMP condition gates"
     assert list.length(list.unique(bag)) == 29 + gated
@@ -229,21 +227,6 @@ pub fn a_character_of_any_class_at_level_50_holds_29_bag_entries_and_the_abiliti
     assert option.map(held.innate, fn(innate) { innate.active_base.value })
       == option.from_result(list.first(list.drop(bag, 3)))
       as "the innate stays at index 3 for every level"
-  })
-}
-
-/// How many SpellLevel rows of the class a type 227 Prerequisite condition (an AMP held) gates,
-/// counted from the Prerequisite and SpellLevel rows.
-fn gated_rows_of(
-  tables tables: table_store.Tables,
-  class_id class_id: Int,
-) -> Int {
-  let gating =
-    prerequisite_table.all(tables)
-    |> list.filter(fn(row) { prerequisite.gating_amp(row:) != option.None })
-    |> list.map(fn(row) { row.id })
-  list.count(spell_level.all(tables), fn(row) {
-    row.class_id == class_id && list.contains(gating, row.prerequisite_id)
   })
 }
 

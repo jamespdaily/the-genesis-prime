@@ -25,6 +25,7 @@ import gleam/option.{None, Some}
 import gleam/string
 import support/client_tables
 import support/spell_sweep_support
+import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
 import unit/cast/class_resource_support
@@ -379,7 +380,12 @@ pub fn press_past_bag_refused_test() -> Nil {
   let plans = spell_plan.plans_with_later(tables:)
   list.each(gate.classes, fn(class_id) {
     let #(caster, bag) = caster_of(tables:, class_id:)
-    let past = expect.bag_slots(abilities: expectations(class_id:), level:)
+    let past =
+      expect.bag_slots(
+        abilities: expectations(class_id:),
+        gated: spell_tables.gated_rows_of(tables:, class_id:, level:),
+        level:,
+      )
     assert past == list.length(bag)
       as "the bag the expectation counts is the bag the rule holds"
     let #(_, effects) =

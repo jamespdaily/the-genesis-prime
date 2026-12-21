@@ -79,6 +79,25 @@ pub type Rows {
   )
 }
 
+/// How many SpellLevel rows of the class a type 227 Prerequisite condition (an AMP held) gates
+/// at the level or below, counted from the Prerequisite and SpellLevel rows: the abilities the
+/// client's bag holds that no bot presses until its AMP is picked.
+pub fn gated_rows_of(
+  tables tables: table_store.Tables,
+  class_id class_id: Int,
+  level level: Int,
+) -> Int {
+  let gating =
+    prerequisite.all(tables)
+    |> list.filter(fn(row) { quest_prerequisite.gating_amp(row:) != None })
+    |> list.map(fn(row) { row.id })
+  list.count(spell_level.all(tables), fn(row) {
+    row.class_id == class_id
+    && row.character_level <= level
+    && list.contains(gating, row.prerequisite_id)
+  })
+}
+
 /// The rows in the order of their ids, which the tables' files hold them in.
 pub fn sorted_by_id(rows: List(List(Cell))) -> List(List(Cell)) {
   list.sort(rows, by_id)
