@@ -649,7 +649,8 @@ fn is_held(held held: Spell, ability ability: Spell) -> Bool {
 /// is held only with a bind point: the Recall frame shows its button only then
 /// (`lua.RecallFrame.RefreshDefaultCommand`), so a press of it without one is the press of
 /// an ability the player does not hold, which the server refuses as unknown (a guess: the
-/// client never sends it).
+/// client never sends it). So is a bag ability an AMP gates while the active set does not hold
+/// that AMP (`Caster.locked`): the client draws it locked and does not send its press.
 pub fn ability_at(
   caster caster: Caster,
   plans plans: Plans,
@@ -658,9 +659,12 @@ pub fn ability_at(
   list.drop(caster.abilities, bag_index)
   |> list.first
   |> result.try(fn(base) {
-    case base.value == recall_spells.recall_item_base && !caster.bind_held {
-      True -> Error(Nil)
-      False -> spell_plan.in_plans(plans:, base:)
+    case
+      base.value == recall_spells.recall_item_base && !caster.bind_held,
+      list.contains(caster.locked, base)
+    {
+      True, _ | _, True -> Error(Nil)
+      False, False -> spell_plan.in_plans(plans:, base:)
     }
   })
 }

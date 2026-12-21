@@ -56,27 +56,27 @@ fn rows() -> List(Row) {
     Row(
       39_642,
       False,
-      "AMP 938 names it and Prerequisite 24736 (type 227) names AMP 938: it unlocks a class ability",
+      "AMP 938 names it and Prerequisite 24736 (type 227) names AMP 938: its spell is the class ability it unlocks",
     ),
     Row(
       39_497,
       False,
-      "AMP 939 names it and Prerequisite 24737 (type 227) names AMP 939: it unlocks a class ability",
+      "AMP 939 names it and Prerequisite 24737 (type 227) names AMP 939: its spell is the class ability it unlocks",
     ),
     Row(
       33_366,
       False,
-      "AMP 941 names it and Prerequisite 24740 (type 227) names AMP 941: it unlocks a class ability",
+      "AMP 941 names it and Prerequisite 24740 (type 227) names AMP 941: its spell is the class ability it unlocks",
     ),
     Row(
       33_272,
       False,
-      "AMP 942 names it and Prerequisite 24741 (type 227) names AMP 942: it unlocks a class ability",
+      "AMP 942 names it and Prerequisite 24741 (type 227) names AMP 942: its spell is the class ability it unlocks",
     ),
     Row(
       38_973,
       False,
-      "AMP 937 names it and Prerequisite 24735 (type 227) names AMP 937: it unlocks a class ability",
+      "AMP 937 names it and Prerequisite 24735 (type 227) names AMP 937: its spell is the class ability it unlocks",
     ),
   ]
 }
@@ -129,53 +129,44 @@ pub fn which_amp_spells_are_standing_roots_test() -> Nil {
   })
   assert roots == list.unique(roots) && roots == list.sort(roots, int.compare)
     as "each root is listed once, lowest Spell4 id first"
-  // The AMPs a type 227 condition names are the ones left out as unlocking, read from the
-  // table's own columns, and each of their spells is an unlocking AMP's, not a root's.
-  let unlocking_ids =
-    list.map(found.unlocking, fn(unlocking) { unlocking.id.value })
-  assert unlocking_ids == amps_a_type_227_names(tables:)
-    as "an AMP is left out as unlocking exactly when a type 227 condition names it"
-  assert list.length(unlocking_ids) == 18
+  // The AMPs whose spell is the ability a type 227 condition gates are set apart, and each
+  // of their spells is no root. The other 13 AMPs a type 227 condition names have a lasting
+  // spell, a root.
+  let ability_ids = list.map(found.abilities, fn(ability) { ability.id.value })
+  assert ability_ids == [937, 938, 939, 941, 942]
+    as "the AMPs whose spell is the ability they gate (Prerequisite 24735 to 24741, SpellLevel 1159, 1174, 984, 1065, 1071)"
+  assert list.length(amps_a_type_227_names(tables:)) == 18
     as "the client's 18 type 227 Prerequisite rows name 18 AMPs (Prerequisite)"
-  assert list.all(found.unlocking, fn(unlocking) {
-    !list.contains(roots, unlocking.spell4_id.value)
+  assert list.all(found.abilities, fn(ability) {
+    !list.contains(roots, ability.spell4_id.value)
   })
-    as "an unlocking AMP's spell is no root, as no other AMP names it"
+    as "such an AMP's spell is no root, as no other AMP names it"
   assert list.length(roots)
     + list.length(
       list.unique(
-        list.map(found.unlocking, fn(unlocking) { unlocking.spell4_id.value }),
+        list.map(found.abilities, fn(ability) { ability.spell4_id.value }),
       ),
     )
     == 303
-    as "the 522 AMP rows of the six playable classes name 303 spells, each a root or an unlocking AMP's (EldanAugmentation)"
-  // The five spells above are of class abilities; the plans leave their AMPs out with the
-  // reason, and the plans of the book hold none of those abilities, since the ability's own
-  // Prerequisite names a type the server does not read (type 227).
+    as "the 522 AMP rows of the six playable classes name 303 spells, each a root or the ability an AMP unlocks (EldanAugmentation)"
+  // The five spells above are class abilities: no AMP plan stands for them.
   let amp_plans = spell_plan.amp_plans(tables)
   let left_out = spell_plan.unplanned_amps(tables)
   list.each([39_642, 39_497, 33_366, 33_272, 38_973], fn(amp_spell) {
     let spell = int.to_string(amp_spell)
     assert !dict.has_key(amp_plans, amp_spell)
       as { "Spell4 " <> spell <> " is not an AMP plan" }
+    assert !list.any(left_out, fn(one) { one.spell4_id == amp_spell })
+      as { "Spell4 " <> spell <> " is not an AMP spell left out" }
   })
-  let assert Ok(reason) =
-    list.find(left_out, fn(one) { one.spell4_id == 39_497 })
-    as "Spell4 39497 is listed as left out"
-  assert spell_plan.describe(error: reason.error)
-    == "EldanAugmentation 939 unlocks a class ability, not built"
-    as "the reason is stated"
-  assert spell_plan.refusal_of(error: reason.error).outcome
-    == spell_plan.LeavesOut
-    as "and it leaves the spell out, not fails the load"
-  // A type 227 condition that names another AMP makes that one unlocking, and the one it left
-  // is a root again.
+  // A type 227 condition that names another AMP leaves a spell that is no gated ability's a
+  // root, and the AMP it left stands as a root of the spell it names.
   let assert Ok(changed) =
     amp_spec.roots(tables: naming(prerequisite_id: 24_737, amp_id: 863))
-  assert !list.contains(changed.spells, 59_436)
-    as "AMP 863 named by a type 227 condition is no root"
+  assert list.contains(changed.spells, 59_436)
+    as "AMP 863 named by a type 227 condition is a root: its spell gates no ability"
   assert list.contains(changed.spells, 39_497)
-    as "AMP 939, named by no type 227 condition now, is a root"
+    as "AMP 939, named by no type 227 condition now, is a root: only that condition made its spell an ability"
   let edit = fn(amp_id) {
     let assert Ok(rows) =
       fixture_tables.change_all(rows: fixture_tables.rows(), edits: [

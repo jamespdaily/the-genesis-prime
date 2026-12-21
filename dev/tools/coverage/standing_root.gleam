@@ -13,8 +13,8 @@
 ////
 //// - A planned root whose tree holds a row no rule reads stands with the rows that are read,
 ////   as a later ability does, and is listed with that row.
-//// - An AMP that a type 227 Prerequisite condition names unlocks a class ability: it is left out
-////   with "unlocks a class ability, not built" and counts among the AMP line's left-out spells.
+//// - The spell of an AMP that is the class ability it unlocks (a type 227 Prerequisite condition
+////   names the AMP) stands for no AMP spell: it is no root and is not counted.
 
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4_effects

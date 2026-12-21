@@ -26,8 +26,10 @@ import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_plan
+import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// The location of the held items that are abilities (`opcode.0x111.ability_bag`).
 const ability_location = 4
@@ -43,6 +45,37 @@ const action_sets = [0, 1, 2, 3]
 
 /// The tier every ability starts at (`opcode.0x1a0`: tier 0 counts as 1).
 const first_tier = 1
+
+/// The tier the book shows for an ability that is in the bag and not active: the client draws
+/// it locked (`opcode.0x1a0`, tier 0). What retail sent at an AMP's unlock is in no recording,
+/// so the frame after a save that unlocks one is a guess.
+pub const locked_tier = 0
+
+/// The bag abilities each action set's AMP list leaves locked (`ability_book.locked`), by set:
+/// read once for the sets, so each tier looks the set's list up instead of building it.
+pub fn locked_by_set(
+  gates gates: List(ability_book.Gate),
+  held_amps held_amps: fn(Int) -> List(EldanAugmentationId),
+) -> Dict(Int, List(Spell4BaseId)) {
+  list.map(action_sets, fn(set) {
+    #(set, ability_book.locked(gates:, amps: held_amps(set)))
+  })
+  |> dict.from_list
+}
+
+/// The tier the book shows for an ability in a set: `locked_tier` while the set leaves it
+/// locked (`locked_by_set`), else `held`, the tier the player holds.
+pub fn shown_tier(
+  locked locked: Dict(Int, List(Spell4BaseId)),
+  set set: Int,
+  base base: Spell4BaseId,
+  held held: Int,
+) -> Int {
+  case list.contains(dict.get(locked, set) |> result.unwrap([]), base) {
+    True -> locked_tier
+    False -> held
+  }
+}
 
 /// The result of an action set the client takes as ok (`opcode.0x19d`).
 pub const action_set_ok = 1
@@ -223,7 +256,8 @@ pub fn first_tier_of(_set: Int, _ability: Spell4BaseId) -> Int {
 
 /// The frames of a level rise: 0x0111 of each ability it grants, at the bag indexes after
 /// the bag the old level held, then one 0x01A0 of the granted abilities and the alternates
-/// the plans give them; none for a rise that grants nothing.
+/// the plans give them, an ability gated by an AMP at `locked_tier` in each set whose list
+/// (`held_amps`, by set) lacks that AMP; none for a rise that grants nothing.
 pub fn granted(
   character_number character_number: Int,
   loadout loadout: Loadout,
@@ -231,8 +265,14 @@ pub fn granted(
   from_level from_level: Int,
   to_level to_level: Int,
   house_item house_item: Bool,
+  held_amps held_amps: fn(Int) -> List(EldanAugmentationId),
 ) -> List(Frame) {
   let abilities = ability_book.granted(loadout:, from_level:, to_level:)
+  let locked =
+    locked_by_set(
+      gates: ability_book.gates(loadout:, level: to_level),
+      held_amps:,
+    )
   case abilities {
     [] -> []
     [_, ..] -> {
@@ -250,7 +290,9 @@ pub fn granted(
           tiers(
             abilities: spell_plan.book(plans:, bag: abilities),
             sets: action_sets,
-            tier_of: first_tier_of,
+            tier_of: fn(set, base) {
+              shown_tier(locked:, set:, base:, held: first_tier_of(set, base))
+            },
           ),
         ],
       )

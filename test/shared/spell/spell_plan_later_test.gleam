@@ -4,6 +4,8 @@
 //// - `SpellLevel.spell4Id.no_prerequisite`: each of the six classes has 27 rows with no
 ////   prerequisite, 3 at level 1 and 24 above it, 162 in all, none naming a class's innate
 ////   base; `table_rows -- SpellLevel prerequisiteId=0`.
+//// - The rows an AMP gates: each class has 3 SpellLevel rows at level 16 whose Prerequisite row
+////   holds one condition, type 227 comparison 1 (`prerequisite.gating_amp`), 18 in all.
 //// - The rows the cases edit: SpellLevel 929 (Warrior, level 6) names Spell4 57694 (base
 ////   37245), whose one effect row is Spell4Effects 138014; SpellLevel 919 (Warrior, level 1)
 ////   names Spell4 32078 (base 18309); Class 1's first innate is Spell4 46867.
@@ -405,17 +407,23 @@ pub fn the_shared_fold_plans_or_leaves_out_a_list_of_roots_as_the_later_abilitie
   })
 }
 
-pub fn every_no_prerequisite_row_is_planned_or_listed_unplanned_test() -> Nil {
+pub fn every_no_prerequisite_row_and_every_amp_gated_row_is_planned_or_listed_unplanned_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(left_out) =
     spell_plan.unplanned(tables:, area_checked: spell_area.checker)
-  let rows =
+  let no_prerequisite =
     spell_level.all(tables)
     |> list.filter(fn(row) { loadout.is_class_ability(row:) })
-  assert list.length(rows) == 162
+  assert list.length(no_prerequisite) == 162
     as "SpellLevel.spell4Id.no_prerequisite: 27 rows for each of the six classes"
+  let assert Ok(gated) = loadout.gated_rows(tables:)
+    as "every SpellLevel row's Prerequisite row is in the tables"
+  assert list.length(gated) == 18
+    as "18 SpellLevel rows above level 1 are gated by an AMP, 3 for each of the six classes"
+  let rows =
+    list.append(no_prerequisite, list.map(gated, fn(entry) { entry.0 }))
   assert list.all(left_out, fn(one) {
     spell_plan.describe(error: one.error) != ""
     && list.any(rows, fn(row) {
@@ -1186,6 +1194,19 @@ pub fn every_proxy_row_with_no_ticktime_aimed_at_the_area_of_an_ally_finding_spe
   })
 }
 
+/// The rows of a planned tree that keep a state with a life on the area's units in a spell whose
+/// area finds the caster's allies: Spell4Effects 210628, the Fluff of Spell4 79790 (Warrior,
+/// "Power Link - ON - Proc Removal / Caster Fluff", flags 2, until removed), a child of the
+/// Warrior's gated ability. `table_rows -- Spell4Effects 210628`.
+const state_rows_that_land_nowhere = [210_628]
+
+/// The rows of a planned tree that a unit other than the caster would keep until removed, in a
+/// spell that is no aura with an end: Spell4Effects 210445, 210446 and 210447, the three
+/// UnitPropertyModifier rows of Spell4 79787 (Warrior, "Power Link - Buff - Tier 1", aimed at the
+/// caster and the area, type 11, flags 2), a child of the Warrior's gated ability.
+/// `table_rows -- Spell4Effects 210445`.
+const until_removed_rows_in_no_aura = [210_445, 210_446, 210_447]
+
 pub fn every_non_heal_row_aimed_at_the_area_of_an_ally_finding_spell_in_the_planned_trees_is_a_modifier_read_for_allies_or_a_lasting_row_with_no_life_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
@@ -1258,11 +1279,33 @@ pub fn every_non_heal_row_aimed_at_the_area_of_an_ally_finding_spell_in_the_plan
       | effect_kind.FullScreenEffect
       | effect_kind.ForceRemove -> {
         assert !lasting.has_life(row: spell_plan.lasting_row_of(effect: row))
+          || list.contains(state_rows_that_land_nowhere, row.id)
           as { why <> " keeps a state with no life, so no node holds it" }
       }
       _ -> Nil
     }
   })
+  // The rows named above that do keep a state (flags bit 2, until removed) are those and no
+  // others: the strike gives an ally only the kinds `area_finds_allies` names, so such a row
+  // lands on nobody, and the plan states it as a gap (`spell_plan.gaps`).
+  assert list.filter_map(area_rows, fn(entry) {
+      let row = entry.1
+      case
+        effect_kind.kind_of(effect_type: row.effect_type),
+        lasting.has_life(row: spell_plan.lasting_row_of(effect: row))
+      {
+        effect_kind.Fluff, True
+        | effect_kind.Scale, True
+        | effect_kind.ItemVisualSwap, True
+        | effect_kind.RavelSignal, True
+        | effect_kind.FullScreenEffect, True
+        | effect_kind.ForceRemove, True
+        -> Ok(row.id)
+        _, _ -> Error(Nil)
+      }
+    })
+    == state_rows_that_land_nowhere
+    as "the rows that keep a state on the area's allies are the named ones"
   // A spell with a modifier row aimed at the area whose valid targets find no player reaches no
   // ally: the mask takes only the caster's group (bit 16), which no player of the server has.
   list.each(started, fn(entry) {
@@ -1340,12 +1383,30 @@ pub fn every_non_heal_row_aimed_at_the_area_of_an_ally_finding_spell_in_the_plan
       as { why <> " names the primary target" }
     assert place_of(spell4_id).finds_allies
       as { why <> " is in a place that finds allies" }
-    let assert Ok(#(spell, _)) =
-      list.find(started, fn(entry) { { entry.0 }.spell4_id.value == spell4_id })
-      as { why <> " is in a spell of a planned tree" }
-    assert option.is_some(spell_plan.aura_ends_ms(spell:, started_ms: 0))
-      as { why <> " is in a spell that is an aura with an end" }
   })
+  // Each such row is in a spell that is an aura with an end, but the named ones: the rows of the
+  // Warrior's gated Power Link spells, which the plan lands on the caster alone (the gap in
+  // `spell_plan.gaps`).
+  assert list.filter_map(until_removed_rows, fn(entry) {
+      let #(spell4_id, row) = entry
+      let assert Ok(#(spell, _)) =
+        list.find(started, fn(entry) {
+          { entry.0 }.spell4_id.value == spell4_id
+        })
+        as {
+          "the until-removed row "
+          <> int.to_string(row.id)
+          <> " of Spell4 "
+          <> int.to_string(spell4_id)
+          <> " is in a spell of a planned tree"
+        }
+      case option.is_some(spell_plan.aura_ends_ms(spell:, started_ms: 0)) {
+        True -> Error(Nil)
+        False -> Ok(row.id)
+      }
+    })
+    == until_removed_rows_in_no_aura
+    as "the until-removed rows in a spell that is no aura with an end are the named ones"
   // A press at another player selects nothing from its area, which makes the units the area
   // hit the allies it found: no spell cast by a press at a unit (a Targeted mechanic) holds a
   // modifier row aimed at the area of a place that finds allies.
@@ -1794,6 +1855,19 @@ fn named_differences() -> List(NamedDifference) {
             spell4_aoe_target_constraints_id: 0,
             spell4_stack_group_id: 0,
           ),
+        )
+      },
+    ),
+    NamedDifference(
+      base: 23_337,
+      tier: 9,
+      reason: "the property flags add 0x100000, which FillSpellRecord 0x140568540 copies to the record's flag 0x10000 and no reader of the record's flags tests (a text search of the saved C for `0x108) & 0x10000` finds only the two writers, 0x140568540 and 0x1407a1eb0), and no plan reads",
+      cleared: fn(held, played) {
+        assert int.bitwise_and(held.property_flags, 0x100000) == 0x100000
+        assert int.bitwise_and(played.property_flags, 0x100000) == 0
+        #(
+          spell4.Spell4(..held, property_flags: 0),
+          spell4.Spell4(..played, property_flags: 0),
         )
       },
     ),

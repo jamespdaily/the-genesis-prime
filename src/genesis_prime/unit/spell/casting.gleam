@@ -1088,6 +1088,10 @@ pub fn caster_of(
       level:,
       house_item: entered.house_item,
     ),
+    locked: ability_book.locked(
+      gates: ability_book.gates(loadout: entered.loadout, level:),
+      amps: entered.copies.bars.held_amps,
+    ),
     surge_spell: spell_surge.spell(tables:),
     weapon: entered.copies.gear.weapon,
     attack: attack_of(tables:, entered:),

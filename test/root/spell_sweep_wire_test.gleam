@@ -19,6 +19,7 @@ import gleam/list
 import gleam/option.{Some}
 import support/client_tables
 import support/spell_sweep_support.{type ClassRun}
+import support/spell_tables
 import support/whole_data
 import tools/owned_test
 import unitest
@@ -54,7 +55,7 @@ fn planned(row row: spell_sweep.Row) -> Bool {
 
 // Whole server: the sweep seats one character of each of six classes through real connections and reads each bag from the server's frames
 /// One character of each class the sweep seats (1, 2, 3, 4, 5 and 7) at level 50 reads a bag
-/// of 29 slots: the class's 28 abilities and the Recall item.
+/// of 32 slots: the class's 28 abilities, the 3 abilities an AMP gates and the Recall item.
 pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -63,11 +64,20 @@ pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
   assert list.map(runs, fn(run) { run.class_id }) == gate.classes
     as "a character of each of the six classes was seated"
   list.each(runs, fn(run) {
-    assert run.slots == 29
+    assert run.slots
+      == expect.bag_slots(
+        abilities: run.expected,
+        gated: spell_tables.gated_rows_of(
+          tables: client_tables.shared(),
+          class_id: run.class_id,
+          level: 50,
+        ),
+        level: 50,
+      )
       as {
         "class "
         <> int.to_string(run.class_id)
-        <> " reads a bag of 29 slots: 28 abilities and Recall"
+        <> " reads a bag of 32 slots: 28 abilities, 3 an AMP gates and Recall"
       }
   })
 }

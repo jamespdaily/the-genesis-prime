@@ -27,14 +27,24 @@
 //// - **A rise grants** the later abilities above the old level and at or below the new one,
 ////   in the bag's order, so the bag at a level is the bag at a lower level followed by what
 ////   the rise between them grants.
-//// - **A row with a prerequisite** is not a level's grant: the load keeps none of them
-////   (`SpellLevel.spell4Id.no_prerequisite`).
+//// - **A row with a prerequisite** is a level's grant only when its one condition asks for an
+////   AMP (type 227, `loadout.later_rows`): the ability is in the bag from its level as a gate,
+////   and available only while the active set's AMP list holds the AMP. The bag's indexes do
+////   not change when the AMP is picked: the server shows the ability at tier 0 until then
+////   (a guess that the client draws a bag ability at tier 0 locked: no recording holds the
+////   order of an AMP unlock). A row with any other prerequisite is not a level's
+////   grant (`SpellLevel.spell4Id.no_prerequisite`). The spell of a gated ability is planned
+////   with every other later ability, and a press of it while its AMP is not held is refused
+////   unknown (`cast_press.ability_at`, `Caster.locked`).
 //// - **An ability the server cannot plan** is in the bag and in the book like any
 ////   other, and a press of it is refused unknown (`cast_press.ability_at`);
-////   `spell_plan.unplanned` lists them, and `give_unplanned_abilities` in
-////   genesis_prime/root/table_loader/derivation holds the one switch that leaves them out.
+////   `spell_plan.unplanned` lists the ones among the later abilities, gated or not, and
+////   `give_unplanned_abilities` in genesis_prime/root/table_loader/derivation holds the one
+////   switch that leaves them out.
 
-import genesis_prime/data/table/id.{type Spell4BaseId, Spell4BaseId}
+import genesis_prime/data/table/id.{
+  type EldanAugmentationId, type Spell4BaseId, Spell4BaseId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/spell/recall_spells
@@ -99,4 +109,43 @@ pub fn size(
   house_item house_item: Bool,
 ) -> Int {
   list.length(bag(loadout:, level:, house_item:))
+}
+
+/// A bag ability that is available only while an AMP is in the active set's list.
+pub type Gate {
+  Gate(base: Spell4BaseId, amp: EldanAugmentationId)
+}
+
+/// The gated abilities of the bag at a level, in bag order.
+pub fn gates(loadout loadout: Loadout, level level: Int) -> List(Gate) {
+  list.filter_map(loadout.later, fn(unlock) {
+    case unlock.gate {
+      Some(amp) if unlock.level <= level -> Ok(Gate(base: unlock.base, amp:))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The bases among the gates whose AMP is not in the list: the abilities the bag holds
+/// that the client shows locked.
+pub fn locked(
+  gates gates: List(Gate),
+  amps amps: List(EldanAugmentationId),
+) -> List(Spell4BaseId) {
+  list.filter_map(gates, fn(gate) {
+    case list.contains(amps, gate.amp) {
+      True -> Error(Nil)
+      False -> Ok(gate.base)
+    }
+  })
+}
+
+/// The book without the abilities its gates lock for these AMPs.
+pub fn available(
+  book book: List(Spell4BaseId),
+  gates gates: List(Gate),
+  amps amps: List(EldanAugmentationId),
+) -> List(Spell4BaseId) {
+  let locked = locked(gates:, amps:)
+  list.filter(book, fn(base) { !list.contains(locked, base) })
 }
