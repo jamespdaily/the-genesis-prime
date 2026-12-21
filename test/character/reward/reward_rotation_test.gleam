@@ -387,13 +387,10 @@ pub fn the_rotation_gap_names_items_only_as_unsent_test() -> Nil {
   assert !string.contains(items, "kind 3")
     && !string.contains(items, "modifier")
     as "the kind 1 entry holds no omission of a multiplier"
-  // Kind 3 (a multiplier) is sent by no one, so every essence line is at 1.0.
-  let assert [multiplier] = about("kind 3")
-    as "exactly one entry speaks of kind 3"
-  assert string.contains(multiplier, "1.0")
-    as "the kind 3 entry says the client's multiplier is 1.0 while none is sent"
-  assert !string.contains(multiplier, "kind 1")
-    as "the kind 3 entry is its own sentence"
+  // Kind 3 (a multiplier) is sent by no one, so every essence line is at 1.0: that one fact is
+  // the rotation essence reward's entry, not a second sentence here.
+  assert about("kind 3") == []
+    as "no entry of the rotation says the multiplier fact: the rotation essence reward's entry does"
   list.each(entries, fn(entry) {
     assert !string.contains(entry.missing, "shows no multiplier")
       as "no sentence says a quest reward shows no multiplier: it shows 1.0"
