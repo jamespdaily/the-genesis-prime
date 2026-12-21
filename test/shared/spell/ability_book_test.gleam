@@ -117,14 +117,14 @@ pub fn the_bag_at_a_level_is_the_bar_the_innate_then_the_rows_up_to_the_level_te
 
 pub fn a_row_with_a_prerequisite_or_above_the_level_is_never_in_the_bag_test() -> Nil {
   use <- owned_test.run(10_000)
-  // A copy of Warrior's SpellLevel 929 (level 6, base 37245) that names a prerequisite and
-  // a level the character has passed: the client's own check gates it by the prerequisite
+  // A copy of Warrior's SpellLevel 929 (level 6, base 37245) that names Prerequisite 3 (one
+  // condition, of type 3, which is no AMP condition) and a level the character has passed: the client's own check gates it by the prerequisite
   // (0x1403bb040), and a level's grant holds no row with one.
   use tables <- fixture_tables.added(
     table: "SpellLevel",
     copy_of: 929,
     id: 99_001,
-    with: [#("prerequisiteId", Integer(227)), #("characterLevel", Integer(4))],
+    with: [#("prerequisiteId", Integer(3)), #("characterLevel", Integer(4))],
   )
   let set = support.loadout_of(tables:, class_id: 1)
   assert values(bases: ability_book.bag(

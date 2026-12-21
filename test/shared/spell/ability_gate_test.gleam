@@ -38,6 +38,7 @@ import gleam/string
 import shared/spell/ability_book_support
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/spell_tables
 import tools/owned_test
 
 /// One gated ability: its class, its AMP and its Spell4Base.
@@ -71,12 +72,12 @@ pub fn every_type_227_row_names_an_amp_that_gates_a_class_spell_level_row_test()
   let tables = fixture_tables.shared()
   let rows =
     list.filter(prerequisite_table.all(tables), fn(row) {
-      prerequisite.amps_asked_for(row:) != []
+      spell_tables.amps_named_by(row:) != []
     })
   assert list.length(rows) == 18
     as "the client's table holds 18 Prerequisite rows with a type 227 condition"
   list.each(rows, fn(row) {
-    let assert [amp] = prerequisite.amps_asked_for(row:)
+    let assert [amp] = spell_tables.amps_named_by(row:)
       as "each row asks one AMP"
     assert list.map(prerequisite.kept_conditions(row:), fn(condition) {
         #(condition.0, condition.1)
@@ -244,26 +245,11 @@ fn list_class(gated gated: Gated) -> String {
   }
 }
 
-/// The SpellLevel rows an AMP gates, read straight from the Prerequisite rows whose one
-/// condition is type 227 with comparison 1: each with the AMP it asks.
-fn gated_rows(tables tables: table_store.Tables) -> List(#(Int, Int)) {
-  let gating =
-    list.filter_map(prerequisite_table.all(tables), fn(row) {
-      case prerequisite.gating_amp(row:) {
-        Some(amp) -> Ok(#(row.id, amp.value))
-        _ -> Error(Nil)
-      }
-    })
-  list.filter_map(spell_level.all(tables), fn(row) {
-    list.key_find(gating, row.prerequisite_id)
-    |> result.map(fn(amp) { #(row.spell4_id, amp) })
-  })
-}
-
 pub fn every_gated_ability_is_planned_or_listed_unplanned_with_its_error_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let gated = gated_rows(tables:)
+  let assert Ok(gated) = loadout.gated_rows(tables:)
+    as "every SpellLevel row's Prerequisite row is in the tables"
   assert list.length(gated) == 18
     as "18 SpellLevel rows are gated by an AMP, 3 for each of the 6 classes"
   let assert Ok(left_out) =
@@ -271,7 +257,9 @@ pub fn every_gated_ability_is_planned_or_listed_unplanned_with_its_error_test() 
     as "the plans load"
   let plans = spell_plan.plans_with_later(tables:)
   list.each(gated, fn(entry) {
-    let #(spell4_id, amp) = entry
+    let #(row, amp) = entry
+    let spell4_id = row.spell4_id
+    let amp = amp.value
     let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(spell4_id))
       as "the gated row's spell is a row of the table"
     let planned =

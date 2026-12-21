@@ -29,6 +29,7 @@ import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/unit_property2
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/area
+import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite as quest_prerequisite
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/effect_kind
@@ -79,22 +80,29 @@ pub type Rows {
   )
 }
 
-/// How many SpellLevel rows of the class a type 227 Prerequisite condition (an AMP held) gates
-/// at the level or below, counted from the Prerequisite and SpellLevel rows: the abilities the
-/// client's bag holds that no bot presses until its AMP is picked.
+/// How many SpellLevel rows of the class an AMP gates (`loadout.gated_rows`) at the level or
+/// below: the abilities the client's bag holds that no bot presses until its AMP is picked.
 pub fn gated_rows_of(
   tables tables: table_store.Tables,
   class_id class_id: Int,
   level level: Int,
 ) -> Int {
-  let gating =
-    prerequisite.all(tables)
-    |> list.filter(fn(row) { quest_prerequisite.gating_amp(row:) != None })
-    |> list.map(fn(row) { row.id })
-  list.count(spell_level.all(tables), fn(row) {
-    row.class_id == class_id
-    && row.character_level <= level
-    && list.contains(gating, row.prerequisite_id)
+  let assert Ok(gated) = loadout.gated_rows(tables:)
+    as "every SpellLevel row's Prerequisite row is in the tables"
+  list.count(gated, fn(entry) {
+    { entry.0 }.class_id == class_id && { entry.0 }.character_level <= level
+  })
+}
+
+/// The EldanAugmentation ids the row's kept conditions of type 227 name, whatever their
+/// comparison: read from the conditions alone, so a table test can count the rows an AMP is
+/// asked on without the gate rule that picks among them.
+pub fn amps_named_by(row row: prerequisite.Prerequisite) -> List(Int) {
+  list.filter_map(quest_prerequisite.kept_conditions(row:), fn(condition) {
+    case condition {
+      #(227, _, object_id, _) -> Ok(object_id)
+      _ -> Error(Nil)
+    }
   })
 }
 

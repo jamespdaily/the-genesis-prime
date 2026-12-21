@@ -14,6 +14,7 @@ import genesis_prime/data/table/id.{EldanAugmentationId, Spell4Id}
 import genesis_prime/shared/column_reading.{Question}
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/loadout
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/innate
 import genesis_prime/shared/spell/spell_plan.{
@@ -261,6 +262,14 @@ pub fn samples() -> List(Sample) {
     Sample(spell_plan.InnateFailed(innate.NoSpell(1, 2)), False, Structure),
     Sample(
       spell_plan.EquipItemNotRead(item_property.NoRow("Item2Type", 1)),
+      False,
+      Structure,
+    ),
+    Sample(
+      spell_plan.GateNotRead(loadout.MissingPrerequisite(
+        spell_level_id: 1,
+        prerequisite_id: 2,
+      )),
       False,
       Structure,
     ),

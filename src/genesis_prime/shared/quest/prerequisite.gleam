@@ -1453,18 +1453,6 @@ pub fn live_cast_of(
   }
 }
 
-/// The EldanAugmentation ids the row's kept conditions of type 227 name: type 227 asks whether
-/// the player holds the AMP in the active set (`Prerequisite.prerequisiteTypeId.227`).
-pub fn amps_asked_for(row row: prerequisite_table.Prerequisite) -> List(Int) {
-  list.filter_map(kept_conditions(row:), fn(condition) {
-    let #(type_id, _comparison, object_id, _value) = condition
-    case type_id {
-      227 -> Ok(object_id)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// The AMP a row gates on, when its one kept condition is type 227 with comparison 1: the row is
 /// met exactly while the player holds the AMP (`Prerequisite.prerequisiteTypeId.227`). A row
 /// with another condition, or more than one, names no such AMP.

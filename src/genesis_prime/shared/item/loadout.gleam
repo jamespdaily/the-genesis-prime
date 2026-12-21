@@ -31,9 +31,11 @@
 ////   prerequisite, in id order, each as the Spell4Base id of its Spell4 row
 ////   (`SpellLevel.spell4Id`). They are the action bar's.
 //// - **The later abilities** are the class's SpellLevel rows above level 1 with no
-////   prerequisite, by level then id, each with the level that gives it
-////   (`SpellLevel.spell4Id.no_prerequisite`); genesis_prime/shared/spell/ability_book
-////   holds the ones a level has reached. The innate's base is in none of them.
+////   prerequisite, or whose prerequisite's only condition asks for an AMP (type 227), by level
+////   then id, each with the level that gives it and the AMP that gates it, if any
+////   (`SpellLevel.spell4Id.no_prerequisite`, `prerequisite.gating_amp`);
+////   genesis_prime/shared/spell/ability_book holds the ones a level has reached. A row whose
+////   Prerequisite row is missing fails the load. The innate's base is in none of them.
 //// - **The innate** is the class's first innate slot (genesis_prime/shared/spell/innate). The
 ////   ability bag holds its active spell's Spell4Base after the abilities, at the index
 ////   the abilities number (3): the innate button finds the spell by its base in the bag
@@ -98,6 +100,29 @@ pub type Loadout {
 /// the row's prerequisite asks for one (type 227).
 pub type Unlock {
   Unlock(level: Int, base: Spell4BaseId, gate: Option(EldanAugmentationId))
+}
+
+/// A SpellLevel row above level 1 that is a class ability (no prerequisite) or one an AMP
+/// gates, with that AMP: the rows every class's later abilities and the plans of them are
+/// chosen from (`later_rows`).
+pub type Later {
+  Later(row: SpellLevel, gate: Option(EldanAugmentationId))
+}
+
+/// A SpellLevel row names a Prerequisite row the table lacks, so the row's gate cannot be read.
+pub type MissingPrerequisite {
+  MissingPrerequisite(spell_level_id: Int, prerequisite_id: Int)
+}
+
+/// A sentence that says why, naming the table and both rows.
+pub fn describe_missing_prerequisite(
+  error error: MissingPrerequisite,
+) -> String {
+  "the table Prerequisite has no row "
+  <> int.to_string(error.prerequisite_id)
+  <> ", which SpellLevel row "
+  <> int.to_string(error.spell_level_id)
+  <> " names"
 }
 
 /// An item held equipped, at location 0, and the bag index it is held at.
@@ -185,6 +210,8 @@ type LoadoutError {
   NoSpell(spell_level_id: Int, spell4_id: Int)
   /// A class's innate cannot be held (genesis_prime/shared/spell/innate).
   InnateFailed(error: innate.InnateError)
+  /// A SpellLevel row's gate cannot be read.
+  GateFailed(error: MissingPrerequisite)
 }
 
 /// A sentence that says why, naming the table and the row, for the message the
@@ -228,6 +255,7 @@ fn describe(error error: LoadoutError) -> String {
       <> int.to_string(spell_level_id)
       <> " names"
     InnateFailed(error:) -> innate.describe(error:)
+    GateFailed(error:) -> describe_missing_prerequisite(error:)
   }
 }
 
@@ -257,6 +285,7 @@ fn build(
   use innates <- result.try(
     innate.held(tables:) |> result.map_error(InnateFailed),
   )
+  use later <- result.try(later_rows(tables:) |> result.map_error(GateFailed))
   use sets <- result.try(
     list.try_fold(novice, dict.new(), fn(sets, row) {
       let key = #(row.class_id, row.faction_id)
@@ -265,6 +294,7 @@ fn build(
         False ->
           build_set(
             tables:,
+            later:,
             left_out:,
             row:,
             innate: dict.get(innates, row.class_id) |> option.from_result,
@@ -319,6 +349,7 @@ fn health_rows(tables tables: table_store.Tables) -> Result(Nil, LoadoutError) {
 
 fn build_set(
   tables tables: table_store.Tables,
+  later rows: List(Later),
   left_out left_out: Set(Int),
   row row: CharacterCreation,
   innate held: Option(Innate),
@@ -351,7 +382,12 @@ fn build_set(
   )
   use visuals <- result.try(visuals_of(tables:, items:))
   use abilities <- result.try(abilities_of(tables:, class_id: row.class_id))
-  use later <- result.try(later_of(tables:, class_id: row.class_id, left_out:))
+  use later <- result.try(later_of(
+    tables:,
+    rows:,
+    class_id: row.class_id,
+    left_out:,
+  ))
   use Nil <- result.try(case held {
     Some(held) ->
       innate.not_an_ability(
@@ -461,46 +497,84 @@ fn abilities_of(
   list.try_map(rows, base_of(tables:, row: _))
 }
 
-/// The class's abilities above level 1 with no prerequisite, or with one whose only condition
-/// asks for an AMP (type 227, the ability's gate), by level then SpellLevel id.
+/// The SpellLevel rows above level 1 that are a class's ability with no prerequisite or one an
+/// AMP gates (`gate_of`), each with its gate, in table order. A row whose Prerequisite row is
+/// missing is the error. The one choice of later abilities, which the loadout's bag
+/// and the plans both read.
+pub fn later_rows(
+  tables tables: table_store.Tables,
+) -> Result(List(Later), MissingPrerequisite) {
+  spell_level.all(tables)
+  |> list.filter(fn(row) { row.character_level > 1 })
+  |> list.try_fold([], fn(found, row) {
+    use gate <- result.map(gate_of(tables:, row:))
+    case is_class_ability(row:), gate {
+      True, _ -> [Later(row:, gate: None), ..found]
+      False, Some(_) -> [Later(row:, gate:), ..found]
+      False, None -> found
+    }
+  })
+  |> result.map(list.reverse)
+}
+
+/// The SpellLevel rows an AMP gates, each with that AMP: the later rows whose prerequisite's
+/// only condition is type 227 with comparison 1 (`prerequisite.gating_amp`). The one reading of
+/// which row an AMP unlocks.
+pub fn gated_rows(
+  tables tables: table_store.Tables,
+) -> Result(List(#(SpellLevel, EldanAugmentationId)), MissingPrerequisite) {
+  use rows <- result.map(later_rows(tables:))
+  list.filter_map(rows, fn(later) {
+    case later.gate {
+      Some(amp) -> Ok(#(later.row, amp))
+      None -> Error(Nil)
+    }
+  })
+}
+
+/// The class's later abilities among these rows, by level then SpellLevel id, without the
+/// spells the plans leave out.
 fn later_of(
   tables tables: table_store.Tables,
+  rows rows: List(Later),
   class_id class_id: Int,
   left_out left_out: Set(Int),
 ) -> Result(List(Unlock), LoadoutError) {
-  spell_level.all(tables)
-  |> list.filter(fn(row) {
-    row.class_id == class_id
-    && row.character_level > 1
-    && !set.contains(left_out, row.spell4_id)
-    && { is_class_ability(row:) || gate_of(tables:, row:) != None }
+  list.filter(rows, fn(later) {
+    later.row.class_id == class_id
+    && !set.contains(left_out, later.row.spell4_id)
   })
   |> list.sort(fn(first, second) {
-    int.compare(first.character_level, second.character_level)
-    |> order.break_tie(int.compare(first.id, second.id))
+    int.compare(first.row.character_level, second.row.character_level)
+    |> order.break_tie(int.compare(first.row.id, second.row.id))
   })
-  |> list.try_map(fn(row) {
-    base_of(tables:, row:)
+  |> list.try_map(fn(later) {
+    base_of(tables:, row: later.row)
     |> result.map(Unlock(
-      level: row.character_level,
+      level: later.row.character_level,
       base: _,
-      gate: gate_of(tables:, row:),
+      gate: later.gate,
     ))
   })
 }
 
 /// The AMP whose pick makes the SpellLevel row's ability available: the one the row's
-/// prerequisite asks for when its only condition is type 227 (`prerequisite.gating_amp`).
+/// prerequisite asks for when its only condition is type 227 (`prerequisite.gating_amp`); none
+/// for a row with no prerequisite or a prerequisite of another kind. A Prerequisite row the table
+/// lacks is the error.
 fn gate_of(
   tables tables: table_store.Tables,
   row row: SpellLevel,
-) -> Option(EldanAugmentationId) {
+) -> Result(Option(EldanAugmentationId), MissingPrerequisite) {
   case row.prerequisite_id {
-    0 -> None
+    0 -> Ok(None)
     prerequisite_id ->
       prerequisite_table.get(tables:, id: PrerequisiteId(prerequisite_id))
       |> result.map(fn(found) { prerequisite.gating_amp(row: found) })
-      |> result.unwrap(None)
+      |> result.replace_error(MissingPrerequisite(
+        spell_level_id: row.id,
+        prerequisite_id:,
+      ))
   }
 }
 

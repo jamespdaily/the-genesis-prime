@@ -42,10 +42,9 @@ import genesis_prime/data/table/id.{
   GameFormulaId,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
-import genesis_prime/data/table/spell_level
-import genesis_prime/shared/quest/prerequisite
+import genesis_prime/data/table/spell_level.{type SpellLevel}
+import genesis_prime/shared/item/loadout
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
@@ -132,6 +131,9 @@ type BuildError {
 pub type RootError {
   /// An AMP of a playable class names a Spell4 the table has no row for.
   AmpSpellNotRead(id: EldanAugmentationId, spell4_id: Spell4Id)
+  /// A SpellLevel row names a Prerequisite row the table lacks, so which AMP gates it is not
+  /// known.
+  GateNotRead(error: loadout.MissingPrerequisite)
 }
 
 /// The AMPs of a playable class split by what their spell does.
@@ -157,11 +159,9 @@ pub type AbilityAmp {
 /// SpellLevel row that condition gates: that spell is the ability the AMP unlocks (an active
 /// spell, with a recharge). Every other spell stands while its AMP is held.
 pub fn roots(tables tables: table_store.Tables) -> Result(Roots, RootError) {
-  let gated =
-    prerequisite_table.all(tables)
-    |> list.flat_map(fn(row) {
-      list.map(prerequisite.amps_asked_for(row:), fn(amp) { #(amp, row.id) })
-    })
+  use gated <- result.try(
+    loadout.gated_rows(tables:) |> result.map_error(GateNotRead),
+  )
   use rows <- result.map(
     list.try_map(
       list.filter(eldan_augmentation.all(tables), is_playable(tables:, row: _)),
@@ -177,7 +177,11 @@ pub fn roots(tables tables: table_store.Tables) -> Result(Roots, RootError) {
   )
   let #(abilities, standing) =
     list.partition(rows, fn(entry) {
-      is_its_ability(tables:, gated:, amp: { entry.0 }.id, spell4_id: entry.1)
+      is_its_ability(
+        gated:,
+        amp: EldanAugmentationId({ entry.0 }.id),
+        spell4_id: entry.1,
+      )
     })
   Roots(
     spells: list.map(standing, fn(entry) { { entry.1 }.value })
@@ -192,20 +196,15 @@ pub fn roots(tables tables: table_store.Tables) -> Result(Roots, RootError) {
   )
 }
 
-/// Whether the spell is the one of a SpellLevel row that a Prerequisite condition on this AMP
-/// gates (`gated`: each AMP a condition names, with the Prerequisite row).
+/// Whether the spell is the one of a SpellLevel row this AMP gates (`gated`: each row an AMP
+/// gates, with the AMP, `loadout.gated_rows`).
 fn is_its_ability(
-  tables tables: table_store.Tables,
-  gated gated: List(#(Int, Int)),
-  amp amp: Int,
+  gated gated: List(#(SpellLevel, EldanAugmentationId)),
+  amp amp: EldanAugmentationId,
   spell4_id spell4_id: Spell4Id,
 ) -> Bool {
   list.any(gated, fn(entry) {
-    entry.0 == amp
-    && list.any(spell_level.all(tables), fn(level_row) {
-      level_row.prerequisite_id == entry.1
-      && level_row.spell4_id == spell4_id.value
-    })
+    entry.1 == amp && { entry.0 }.spell4_id == spell4_id.value
   })
 }
 
@@ -220,12 +219,15 @@ fn is_playable(
 
 /// A sentence for why an AMP's spell is no root.
 pub fn describe_root(error error: RootError) -> String {
-  let AmpSpellNotRead(id:, spell4_id:) = error
-  "EldanAugmentation "
-  <> int.to_string(id.value)
-  <> " names Spell4 "
-  <> int.to_string(spell4_id.value)
-  <> ", which Spell4 has no row for"
+  case error {
+    AmpSpellNotRead(id:, spell4_id:) ->
+      "EldanAugmentation "
+      <> int.to_string(id.value)
+      <> " names Spell4 "
+      <> int.to_string(spell4_id.value)
+      <> ", which Spell4 has no row for"
+    GateNotRead(error:) -> loadout.describe_missing_prerequisite(error:)
+  }
 }
 
 /// The specs as a value the tables' load builds once, under the tables' key

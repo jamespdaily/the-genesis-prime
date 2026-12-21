@@ -1274,7 +1274,8 @@ pub fn the_caster_of_a_level_50_spellslinger_locks_its_gated_ability_until_its_a
   let without = casting.caster_of(tables:, entered:)
   assert list.contains(without.abilities, base)
     as "the level 50 Spellslinger's bag holds its AMP-gated ability (Spell4Base 23274, AMP 196)"
-  assert without.locked == [base] as "with no AMP held the ability is locked"
+  assert list.contains(without.locked, base)
+    as "with no AMP held the ability is locked"
   let bars = entered.copies.bars
   let holding =
     unit_state.State(
@@ -1284,6 +1285,9 @@ pub fn the_caster_of_a_level_50_spellslinger_locks_its_gated_ability_until_its_a
         bars: copy.Bars(..bars, held_amps: [EldanAugmentationId(196)]),
       ),
     )
-  assert casting.caster_of(tables:, entered: holding).locked == []
+  assert !list.contains(
+    casting.caster_of(tables:, entered: holding).locked,
+    base,
+  )
     as "with AMP 196 held the ability is not locked"
 }

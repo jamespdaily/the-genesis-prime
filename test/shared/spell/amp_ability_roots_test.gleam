@@ -17,7 +17,6 @@ import genesis_prime/data/table/id.{EldanAugmentationId}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell_level
-import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_plan
 import gleam/dict
@@ -25,6 +24,7 @@ import gleam/int
 import gleam/list
 import gleam/string
 import support/fixture_tables
+import support/spell_tables
 import tools/coverage/standing_root
 import tools/owned_test
 
@@ -40,7 +40,7 @@ const removed_reason = "unlocks a class ability"
 /// The AMP and the Spell4 its augment column holds, for each AMP a type 227 condition names.
 fn gating_amps(tables tables: store.Tables) -> List(#(Int, Int)) {
   prerequisite_table.all(tables)
-  |> list.flat_map(fn(row) { prerequisite.amps_asked_for(row:) })
+  |> list.flat_map(fn(row) { spell_tables.amps_named_by(row:) })
   |> list.map(fn(amp) {
     let assert Ok(row) =
       eldan_augmentation.get(tables:, id: EldanAugmentationId(amp))
@@ -57,7 +57,7 @@ fn augment_is_the_ability(
   spell4_id spell4_id: Int,
 ) -> Bool {
   list.any(prerequisite_table.all(tables), fn(row) {
-    list.contains(prerequisite.amps_asked_for(row:), amp)
+    list.contains(spell_tables.amps_named_by(row:), amp)
     && list.any(spell_level.all(tables), fn(level_row) {
       level_row.prerequisite_id == row.id && level_row.spell4_id == spell4_id
     })

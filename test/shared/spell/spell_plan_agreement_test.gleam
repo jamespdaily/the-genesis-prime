@@ -97,6 +97,7 @@ fn effect_row_of(error: PlanError) -> Refusal {
     spell_plan.InnateFailed(..) -> NamesNoRow("an innate")
     spell_plan.EquipItemNotRead(..) -> NamesNoRow("a worn item")
     spell_plan.AmpSpellNotRead(..) -> NamesNoRow("an AMP")
+    spell_plan.GateNotRead(..) -> NamesNoRow("a gate")
     spell_plan.AreaNotBuilt(..) | spell_plan.AreaDataFault(..) ->
       NamesNoRow("an area")
     spell_plan.PrerequisiteCycle(..) ->
