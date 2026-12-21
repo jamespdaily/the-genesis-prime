@@ -32,8 +32,9 @@
 ////   own activate spell passes, and the rest are refused 89.
 //// - A spell with an effect the strike would apply, aimed at the target or an area, is
 ////   refused with result 285 and logged once, since the activate cast strikes no unit; a
-////   heal, RavelSignal, DespawnUnit or UnitStateSet row aimed there is dropped instead
-////   (`activate_rows_of`).
+////   heal, RavelSignal or UnitStateSet row aimed there is dropped instead, and a DespawnUnit
+////   row aimed there is the used unit's removal (`despawn_reading`) or is left out with its
+////   reason (`activate_rows_of`).
 //// - **The target's life** is judged before the range: the spell's target row says a dead
 ////   creature is refused 106 or a living one 107 (`CheckCastUnitTargetRange`,
 ////   `0x1403b2240`). A unit hostile to the player or in combat is offered no use at all
@@ -256,8 +257,9 @@ pub type UsedUnitDespawn {
 
 /// What the plans hold of an activate spell.
 pub type Planned {
-  /// The spell's plan, its Activate effects in row order, the RavelSignal and DespawnUnit
-  /// rows aimed at the target that the activate cast drops (`Dropped`), its Spell4 limits and its cast group
+  /// The spell's plan, its Activate effects in row order, the DespawnUnit rows that remove the
+  /// used unit (`despawn_reading`), the rows aimed at the target that the activate cast drops
+  /// (`Dropped`), its Spell4 limits and its cast group
   /// (Spell4Base.targetGroupIdCastGroup, 0 for none; `passes_cast_group` tests it). A
   /// spell of a method the cast rule does not
   /// build is held too: the press is refused as an ability's is (`cast_press.verdict`).
@@ -486,7 +488,7 @@ fn bind_points_of(tables tables: table_store.Tables) -> Dict(Int, BindPoint) {
 /// The spells an activate cast can name: the default spell, the bind spell and the craft spell (when
 /// the tables hold their GameFormula rows), the two rapid transport spells (`rapid_transport`), the recall spells (`recall_spells.spell_ids`), the spells in a creature's activate columns and the spells an item
 /// casts when used that hold an Activate or a QuestAdvanceObjective row. These are the spells `planned_rows` reads
-/// and whose despawn rows the activate cast drops (`drops_despawn`).
+/// and whose despawn rows past the caster the activate cast reads (`despawn_reading`).
 pub fn activated_spell_ids(
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
@@ -599,7 +601,8 @@ pub fn gaps() -> List(gap.Entry) {
   [
     "An activate cast does not test the target's crowd-control state, fight state or creature word 0x1e4 against the Spell4Conditions mask of its spell, and passes bit 5 of the mask without testing it, because the meaning of the unit word 0xc4 that bit reads is not decoded.",
     "An activate cast strikes no unit: it carries out the effects of its spell that reach the caster and its Activate effects, and a spell with any other effect the strike would apply to the target or an area is refused.",
-    "An activate cast drops a Heal, RavelSignal, DespawnUnit or UnitStateSet effect aimed at the target or an area, the last three with one log line for the spell, so a spell with such an effect stays usable without it.",
+    "An activate cast drops a Heal, RavelSignal or UnitStateSet effect aimed at the target or an area, the last two with one log line for the spell, so a spell with such an effect stays usable without it.",
+    "An activate cast reads a DespawnUnit row aimed past the caster with no dataBits and no apply prerequisite as the removal of the unit the player used, after the row's delay counted from the go, a guess since no reader of the client settles it; the unit returns at its creature kind's respawn time, also a guess. It leaves out a row with a dataBits00 or dataBits01 or an apply prerequisite, with one log line for the spell, and removes no static object, because the map holds no pending state for an object that returns.",
     "An activate cast of a QuestAdvanceObjective effect aimed at the primary target alone advances nothing, because the unit the cast names is not the caster.",
     "The client's per-unit vertical offset of an activate cast is not modelled.",
     "The creature words 0x6c and 0x148, which make the client pick no spell for a creature, are not read.",
@@ -773,11 +776,11 @@ fn reaches_past_caster(effect effect: Spell4Effects) -> Bool {
 /// activate cast strikes no creature to hold the state: no client row of the type sits in an
 /// activated spell, so no activation of the client's data is affected.
 ///
-/// A DespawnUnit row aimed at the target or an area is dropped the same way: it removes the
-/// creatures a strike hits and the activate cast strikes none, and the unit a player
-/// activates may be a static object, which the map retires. 218 rows of the tables are
-/// in spells that hold an Activate row, more in other spells a creature's activate column
-/// names, and refusing them would make a quest object that activates today unusable. The rows are logged once per spell when the cast starts (`cast.activation_started`).
+/// A DespawnUnit row aimed at the target or an area does not refuse the spell: the activate
+/// cast strikes no unit, so the row removes the unit the player used (`despawn_reading`), and
+/// a row that cannot be read that way is left out and logged once per spell when the cast
+/// starts (`cast.activation_started`). Refusing the spell would make a quest object that
+/// activates unusable.
 fn activate_rows_of(
   sources sources: spell_plan.Sources,
   spell4_id spell4_id: Int,
@@ -800,6 +803,9 @@ fn activate_rows_of(
     })
   let #(despawns, others) = list.partition(others, drops_despawn)
   let #(unit_states, others) = list.partition(others, drops_unit_state)
+  let #(read_despawns, despawns_left_out) =
+    list.map(despawns, fn(effect) { despawn_reading(effect:) })
+    |> result.partition
   case
     list.find(others, fn(effect) {
       reaches_past_caster(effect:)
@@ -821,15 +827,10 @@ fn activate_rows_of(
             phase_flags: effect.phase_flags,
           )
         }),
-        despawns: [],
+        despawns: read_despawns,
         dropped: Dropped(
           signals: list.map(signals, fn(effect) { Spell4EffectsId(effect.id) }),
-          despawns: list.filter_map(despawns, fn(effect) {
-            case despawn_reading(effect:) {
-              Ok(_) -> Error(Nil)
-              Error(left_out) -> Ok(left_out)
-            }
-          }),
+          despawns: despawns_left_out,
           unit_states: list.map(unit_states, fn(effect) {
             Spell4EffectsId(effect.id)
           }),
@@ -841,20 +842,61 @@ fn activate_rows_of(
   }
 }
 
-/// The use of a DespawnUnit row of an activate spell that reaches a unit past the caster:
-/// the unit's removal, or the row left out with its reason.
+/// A DespawnUnit row (`Spell4Effects.effectType.97`) of an activate spell as the removal of the
+/// unit the player used, or the row left out with its reason.
+///
+/// A row that reaches a unit past the caster with no dataBits and no apply prerequisite is
+/// read: the used unit leaves `delayTime` milliseconds after the go (Spell4 49908, the spell of
+/// Creature2 45535, holds such a row with a delay of 900). The delay is counted from the go, a
+/// guess, since the client has no reader of the type and learns a removal only from the
+/// server's message. A row with a dataBits00 or dataBits01 is left out by its column, since no
+/// code of the client reads either; a row with an apply prerequisite is left out, since the
+/// activate cast checks none for the unit it names. A row aimed at the caster alone is left out
+/// too: it removes the caster's own unit, which the caster's own cast decides.
 pub fn despawn_reading(
   effect effect: Spell4Effects,
 ) -> Result(UsedUnitDespawn, LeftOut) {
-  Error(LeftOut(
-    effect_id: Spell4EffectsId(effect.id),
-    why: "the activate cast strikes no unit for the row to remove",
-  ))
+  let effect_id = Spell4EffectsId(effect.id)
+  case reaches_past_caster(effect:) {
+    False ->
+      Error(LeftOut(
+        effect_id:,
+        why: "the row is aimed at the caster alone, and the caster's own despawn is not the used unit's removal",
+      ))
+    True ->
+      case effect.data_bits00, effect.data_bits01 {
+        0, 0 ->
+          case
+            effect.prerequisite_id_caster_apply,
+            effect.prerequisite_id_target_apply
+          {
+            0, 0 -> Ok(UsedUnitDespawn(effect_id:, delay_ms: effect.delay_time))
+            _, _ ->
+              Error(LeftOut(
+                effect_id:,
+                why: "the row holds an apply prerequisite, which the activate cast does not check for the unit it names",
+              ))
+          }
+        0, bits ->
+          Error(LeftOut(
+            effect_id:,
+            why: "dataBits01 "
+              <> int.to_string(bits)
+              <> ", which no code of the client reads",
+          ))
+        bits, _ ->
+          Error(LeftOut(
+            effect_id:,
+            why: "dataBits00 "
+              <> int.to_string(bits)
+              <> ", which no code of the client reads",
+          ))
+      }
+  }
 }
 
-/// Whether the activate cast drops this effect of its spell: a DespawnUnit row that reaches a
-/// unit past the caster. The activate cast strikes no unit, so there is no creature for the
-/// row to remove, in whatever spell a creature's activate column names.
+/// Whether this effect is a DespawnUnit row that reaches a unit past the caster, which the
+/// activate cast reads (`despawn_reading`) in whatever spell a creature's activate column names.
 pub fn drops_despawn(effect effect: Spell4Effects) -> Bool {
   effect_kind.kind_of(effect_type: effect.effect_type) == effect_kind.Despawn
   && reaches_past_caster(effect:)

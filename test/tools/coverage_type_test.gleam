@@ -2402,8 +2402,8 @@ pub fn the_despawn_coverage_pin_counts_the_activate_set_rows_as_read_and_the_res
     as "table_rows -- Spell4Effects effectType=97: 855 rows"
   let assert HandledWithGap(unread_rows:, ..) = line.status
     as "type 97 is handled with a stated gap"
-  assert unread_rows == 338
-    as "587 rows were not read when the activate cast dropped its despawn rows; the 249 of them that sit in a spell the activate cast names with no dataBits and no prerequisite are read now, so 338 remain, each left out with a reason by the plan or by the activate cast"
+  assert unread_rows == 365
+    as "579 rows were not read when the activate cast dropped its despawn rows; the 214 of them that sit in a spell the activate cast names, with no dataBits and no prerequisite, are read as the used unit's removal, so 365 remain, each left out with a reason by the plan or by the activate cast"
 }
 
 pub fn the_clients_752_unit_state_rows_count_with_a_stated_gap_test() -> Nil {

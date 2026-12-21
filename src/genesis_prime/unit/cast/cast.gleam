@@ -123,7 +123,7 @@ import genesis_prime/unit/cast/state.{
   UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
   UnknownRecallAction, UnknownTransportNode, UnreadItemPrerequisite,
   UnreadLinkPrerequisite, UnreadPrerequisite, UnreadShortcutPick, UsedUnit,
-  WindowEnd, WithCast, WithNothing, WithUse, WrongAnswerSpell,
+  UsedUnitDespawns, WindowEnd, WithCast, WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/intent/unit as intent_unit
@@ -6339,6 +6339,7 @@ fn go(
                 by_item:,
                 cast_id: Some(cast_id),
               ),
+              ..used_unit_removals(activating:, now_ms:)
             ]
             False -> []
           }
@@ -7244,6 +7245,21 @@ fn removed_by_go(
       #(cast, list.append(effects, more))
     },
   )
+}
+
+/// The removal of the used unit that each DespawnUnit row of the activation tells the map at
+/// the cast's last go, each after the row's delay (`activate.despawn_reading`).
+fn used_unit_removals(
+  activating activating: Activating,
+  now_ms now_ms: Int,
+) -> List(Effect) {
+  list.map(activating.despawns, fn(row) {
+    UsedUnitDespawns(
+      unit_id: activating.unit_id,
+      went_at_ms: now_ms,
+      delay_ms: row.delay_ms,
+    )
+  })
 }
 
 /// Whether an activate cast is a use of its unit: the creature's own activate cast always is,

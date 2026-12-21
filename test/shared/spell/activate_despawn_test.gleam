@@ -107,16 +107,17 @@ pub fn an_activate_spell_despawn_row_with_data_bits_stays_left_out_with_its_colu
 
 pub fn an_activate_spell_despawn_row_with_a_prerequisite_stays_left_out_test() -> Nil {
   use <- owned_test.run(60_000)
-  // None of the 249 rows of the tables with no dataBits holds a prerequisite, so the cases
-  // are planted: the activate cast checks no apply prerequisite of the row.
+  // None of the rows of the tables with no dataBits holds a prerequisite, so the cases
+  // are planted with Prerequisite 20210, a row of the tables: the activate cast checks no
+  // apply prerequisite of the row.
   use <- unitest.guard(client_tables.present())
   list.each(
     ["prerequisiteIdCasterApply", "prerequisiteIdTargetApply"],
     fn(column) {
       use reading, planned <- despawn_row_added(with: [
-        #(column, Integer(1)),
+        #(column, Integer(20_210)),
       ])
-      let assert Error(left_out) = reading as { column <> " 1 is left out" }
+      let assert Error(left_out) = reading as { column <> " 20210 is left out" }
       assert string.contains(left_out.why, "prerequisite")
         as "the reason names the prerequisite"
       let assert Ok(Planned(despawns:, dropped:, ..)) = planned
@@ -170,10 +171,10 @@ pub fn every_despawn_row_past_the_caster_in_an_activate_set_is_read_or_left_out_
     as "a row past the caster is left out only for a dataBits column"
   assert list.all(read, fn(row) { row.data_bits00 == 0 && row.data_bits01 == 0 })
     as "a row with no dataBits is read"
-  assert list.length(read) == 249
-    as "table_rows -- Spell4Effects effectType=97: 249 of the 254 despawn rows past the caster in a spell the activate cast names hold no dataBits and no prerequisite"
-  assert list.length(left_out) == 5
-    as "table_rows -- Spell4Effects effectType=97: 254 despawn rows past the caster sit in a spell the activate cast names, so 5 hold a dataBits00 or dataBits01, which no code of the client reads"
+  assert list.length(read) == 214
+    as "table_rows -- Spell4Effects effectType=97: 214 of the 217 despawn rows past the caster in a spell the activate cast names, and no Proxy or Proc names as its child, hold no dataBits and no prerequisite"
+  assert list.length(left_out) == 3
+    as "table_rows -- Spell4Effects effectType=97: 217 despawn rows past the caster sit in such a spell, so 3 hold a dataBits00 or dataBits01, which no code of the client reads"
 }
 
 pub fn no_caster_only_despawn_row_sits_in_an_activate_set_test() -> Nil {
@@ -190,10 +191,11 @@ pub fn no_caster_only_despawn_row_sits_in_an_activate_set_test() -> Nil {
   let #(caster_only, past) =
     list.partition(in_sets, fn(row) { !activate.drops_despawn(effect: row) })
   assert caster_only == []
-    as "table_rows -- Spell4Effects effectType=97 targetFlags=1: none of the 329 caster-only rows sits in a spell the activate cast names, so the cast has no caster-only row to read"
-  assert list.count(past, fn(row) {
+    as "table_rows -- Spell4Effects effectType=97 targetFlags=1: no caster-only row sits in a spell the activate cast names, so the cast has no caster-only row to read"
+  let #(read, left_out) =
+    list.partition(past, fn(row) {
       result.is_ok(activate.despawn_reading(effect: row))
     })
-    >= 249
-    as "and the rows past the caster are the ones read"
+  assert list.length(read) == 218 && list.length(left_out) == 3
+    as "and the 221 rows past the caster are 218 read and 3 left out for a dataBits column"
 }
