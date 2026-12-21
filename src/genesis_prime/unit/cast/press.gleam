@@ -449,8 +449,11 @@ pub fn rows_dropped(
       unit_id:,
       creature_id:,
       kind: "DespawnUnit",
-      effect_ids: dropped.despawns,
-      why: "the activate cast strikes no unit for them to remove",
+      effect_ids: list.map(dropped.despawns, fn(row) { row.effect_id }),
+      why: string.join(
+        list.unique(list.map(dropped.despawns, fn(row) { row.why })),
+        "; ",
+      ),
     )
   let #(cast, unit_states) =
     dropped_once(

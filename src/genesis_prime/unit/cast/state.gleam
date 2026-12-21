@@ -320,6 +320,11 @@ pub type Effect {
   /// leaving or dying changes nothing. A creature of another life drops it, and so does one
   /// that lies dead or is already gone.
   CreatureDespawns(unit_id: Int, life: Int, went_at_ms: Int, delay_ms: Int)
+  /// The DespawnUnit row of an activate spell removes the unit the cast used, `delay_ms` after
+  /// `went_at_ms`, the monotonic time of the cast's last go. The connection tells the creature
+  /// through its map when its picture shows the unit a living creature, since the activate
+  /// cast strikes no unit that names its life.
+  UsedUnitDespawns(unit_id: Int, went_at_ms: Int, delay_ms: Int)
   /// The UnitStateSet rows of the caster's spell hold their states on the creature `unit_id`
   /// whose life the go struck, each from `went_at_ms`, the monotonic time of the go, plus its
   /// delay for its duration (`HitCreature`). `rows` are the go's rows for
@@ -1104,6 +1109,8 @@ pub type Activating {
     by_item: Bool,
     /// The spell's Activate rows, which the go lists on the unit.
     effects: List(activate.ActivateEffect),
+    /// The spell's DespawnUnit rows that remove the unit, which the last go tells.
+    despawns: List(activate.UsedUnitDespawn),
     /// The BindPoint id the cast's last go binds the player at: the bind cast of a Transmat
     /// Terminal (`cast.bind`) names its own, any other activate cast none.
     bind_point_id: Option(Int),
@@ -2176,6 +2183,7 @@ pub fn without_cancels(
       | TargetChangeStarts(..)
       | ForcedMoveStarts(..)
       | CreatureDespawns(..)
+      | UsedUnitDespawns(..)
       | CreatureHoldsUnitStates(..)
       | TargetChangeEnds(..)
       | CreatureControlsEnd(..)

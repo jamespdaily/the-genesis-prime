@@ -1912,6 +1912,10 @@ fn effect_carried(
       entered,
       [creature_despawned(entered:, unit_id:, life:, went_at_ms:, delay_ms:)],
     )
+    cast_state.UsedUnitDespawns(unit_id:, went_at_ms:, delay_ms:) -> #(
+      entered,
+      used_unit_despawned(entered:, unit_id:, went_at_ms:, delay_ms:),
+    )
     cast_state.CreatureHoldsUnitStates(unit_id:, life:, went_at_ms:, rows:) -> #(
       entered,
       [
@@ -2077,6 +2081,27 @@ fn creature_despawned(
     life:,
     payload: map_message.Despawn(delay_ms:, went_at_ms:),
   )
+}
+
+/// The removal of the unit the player used, told to its creature when the picture holds it
+/// alive (`creature_despawned`) and to no one when the unit is another player, a static
+/// object, dead or gone from the picture: the activate cast names the unit and the creature's
+/// process, which holds the life, is the one that carries the removal out.
+fn used_unit_despawned(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+  went_at_ms went_at_ms: Int,
+  delay_ms delay_ms: Int,
+) -> List(Out) {
+  case dict.get(entered.shown, unit_id) {
+    Ok(shown.ShownCreature(life:, alive: True, ..)) -> [
+      creature_despawned(entered:, unit_id:, life:, went_at_ms:, delay_ms:),
+    ]
+    Ok(shown.ShownCreature(alive: False, ..))
+    | Ok(shown.ShownObject(..))
+    | Ok(shown.ShownPlayer(..))
+    | Error(Nil) -> []
+  }
 }
 
 /// The unit states the go holds on the creature `unit_id` of `life`, told through the

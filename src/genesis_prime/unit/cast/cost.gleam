@@ -59,6 +59,7 @@ import genesis_prime/unit/cast/state.{
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Paid, Pay, QuestAdvanced,
   Refuse, Send, SendLogged, ShortcutCast, StartTimer, StealthChanged, Strike,
   TargetChangeEnds, TargetChangeStarts, TickStrike, Unheld, Unpaid, UnreadSpend,
+  UsedUnitDespawns,
 }
 import gleam/bool
 import gleam/dict
@@ -395,6 +396,7 @@ pub fn after_payments(
         | CreatureControlsEnd(..)
         | ForcedMoveStarts(..)
         | CreatureDespawns(..)
+        | UsedUnitDespawns(..)
         | CreatureHoldsUnitStates(..)
         | StealthChanged(..)
         | Activated(..)

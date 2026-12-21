@@ -1374,64 +1374,153 @@ pub fn an_activate_cast_logs_the_ravel_signals_it_drops_once_test() -> Nil {
     as "the same spell's signals are not logged again"
 }
 
-pub fn an_activation_with_a_dropped_despawn_logs_it_once_and_activates_test() -> Nil {
-  use <- owned_test.run(10_000)
-  // Spell4Effects 2821 is the Activate row of Spell4 1817, the mollusk's spell. A DespawnUnit
-  // row (type 97) aimed at the target is added beside it, as 218 client rows are in spells
-  // that hold an Activate row; the activate cast strikes no unit, so it drops the row and
-  // the activation works as it does without it.
+/// The press of the mollusk's activate spell (Spell4 1817) with the despawn row 99097, a copy
+/// of its Activate row 2821 made a DespawnUnit row (type 97) aimed at the target with the cells
+/// named replaced: the state after the press, the press's effects and the timed steps that
+/// follow it, each with the time it fired at.
+fn pressed_with_a_despawn_row(
+  with cells: List(#(String, planted_table.Cell)),
+  body body: fn(State, List(Effect), List(#(Int, List(Effect)))) -> Nil,
+) -> Nil {
   fixture_tables.added(
     table: "Spell4Effects",
     copy_of: 2821,
     id: 99_097,
-    with: [#("effectType", planted_table.Integer(97))],
+    with: [#("effectType", planted_table.Integer(97)), ..cells],
     body: fn(tables) {
-      let activations = activate.activations(tables:)
-      let click = fn(state, ms) {
-        let assert Ok(taken) =
-          right_click(
-            state:,
-            activations:,
-            unit_id: its_unit,
-            target: mollusk_in_state(east: 1.0, alive: True, withheld: None),
-            at: ms,
-          )
-          as "the right-click is taken"
-        taken
-      }
-      let #(state, first) = click(cast_state.new(), 1000)
-      assert support.refusal_results(effects: first) == []
-        as "a dropped despawn refuses nothing: no result 285"
-      let assert [#(LogWarning, line)] = support.logs(effects: first)
-        as "the dropped row is logged once, as one line"
-      assert string.contains(line, "1817")
-        && string.contains(line, "DespawnUnit")
-        && string.contains(line, "99097")
-        && string.contains(line, "5000")
-        as "the line names the spell, the kind, the effect and the unit"
-      let #(state, steps) =
-        support.run_timers(state:, effects: first, from_ms: 1000)
-      let effects = flattened(steps:)
-      assert list.contains(
-        support.ids(frames: support.writes(effects:)),
-        0x07F4,
-      )
-        as "the cast goes after its castTime, as without the row"
-      assert support.activated_count(
-          effects:,
+      let assert Ok(taken) =
+        right_click(
+          state: cast_state.new(),
+          activations: activate.activations(tables:),
           unit_id: its_unit,
-          creature_id: the_mollusk,
-          by_item: False,
+          target: mollusk_in_state(east: 1.0, alive: True, withheld: None),
+          at: 1000,
         )
-        == 1
-        as "and raises the activation the objectives count"
-      assert support.despawns(effects:) == []
-        as "the activate cast tells no creature to despawn: it strikes no unit"
-      let #(_, second) = click(state, 60_000)
-      assert support.logs(effects: second) == []
-        as "the same spell's dropped row is not logged again"
+        as "the right-click is taken"
+      let #(state, pressed) = taken
+      let #(_, steps) =
+        support.run_timers(state:, effects: pressed, from_ms: 1000)
+      body(state, pressed, steps)
     },
   )
+}
+
+/// The time of the step that wrote the go (0x07F4).
+fn go_time(steps steps: List(#(Int, List(Effect)))) -> Int {
+  let assert Ok(#(at, _)) =
+    list.find(steps, fn(step) {
+      list.contains(
+        support.ids(frames: support.writes(effects: step.1)),
+        0x07F4,
+      )
+    })
+    as "a step writes the go"
+  at
+}
+
+pub fn an_activation_with_a_despawn_row_tells_the_map_the_used_unit_leaves_after_the_rows_delay_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Spell4Effects 2821 is the Activate row of Spell4 1817, the mollusk's spell. A DespawnUnit
+  // row (type 97) aimed at the target with delayTime 900 and no dataBits is added beside it,
+  // the shape of Spell4 49908's row, which the quest creature Creature2 45535 names.
+  use _, pressed, steps <- pressed_with_a_despawn_row(with: [
+    #("delayTime", planted_table.Integer(900)),
+  ])
+  assert support.refusal_results(effects: pressed) == []
+    as "a despawn row refuses nothing: no result 285"
+  assert support.used_unit_despawns(effects: pressed) == []
+    as "the press tells no removal: the unit leaves when the cast goes"
+  let effects = flattened(steps:)
+  assert support.used_unit_despawns(effects:)
+    == [
+      cast_state.UsedUnitDespawns(
+        unit_id: its_unit,
+        went_at_ms: go_time(steps:),
+        delay_ms: 900,
+      ),
+    ]
+    as "the go tells the map once that the used unit leaves 900 ms after it"
+  assert support.activated_count(
+      effects:,
+      unit_id: its_unit,
+      creature_id: the_mollusk,
+      by_item: False,
+    )
+    == 1
+    as "and the activation the objectives count is raised as before"
+  assert support.despawns(effects:) == []
+    as "the removal is the used unit's, not a creature a strike hit"
+}
+
+pub fn an_activation_with_a_zero_delay_despawn_row_tells_at_the_go_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use _, _, steps <- pressed_with_a_despawn_row(with: [
+    #("delayTime", planted_table.Integer(0)),
+  ])
+  assert support.used_unit_despawns(effects: flattened(steps:))
+    == [
+      cast_state.UsedUnitDespawns(
+        unit_id: its_unit,
+        went_at_ms: go_time(steps:),
+        delay_ms: 0,
+      ),
+    ]
+    as "a row of delayTime 0 removes the unit at the go"
+}
+
+pub fn a_cancelled_activation_tells_no_despawn_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use state, pressed, steps <- pressed_with_a_despawn_row(with: [
+    #("delayTime", planted_table.Integer(900)),
+  ])
+  assert list.length(support.used_unit_despawns(effects: flattened(steps:)))
+    == 1
+    as "the same press, left to go, tells the removal once"
+  let assert Ok(#(_, effects)) =
+    support.cancelled(
+      state:,
+      cast_id: support.pressed_id(effects: pressed),
+      reason: cast_result.SpellCancelled,
+      bit: 1,
+      at: 1500,
+    )
+    as "opcode.0x801: 6 with the bit 1 is what the client sends for a cast that ends"
+  assert support.ids(frames: support.writes(effects:)) == [0x07FE]
+    as "the cast ends with its finish and no go"
+  assert support.used_unit_despawns(effects:) == []
+    as "a cast cancelled before its go removes no unit"
+}
+
+pub fn an_activation_log_names_only_the_rows_still_left_out_once_per_spell_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The planted row holds dataBits00 247248, as Spell4Effects 97774 does, which no code of the
+  // client reads, so the cast leaves it out with one log line and tells no removal.
+  use _, pressed, steps <- pressed_with_a_despawn_row(with: [
+    #("dataBits00", planted_table.Integer(247_248)),
+  ])
+  assert support.refusal_results(effects: pressed) == []
+    as "a left-out despawn row refuses nothing: no result 285"
+  let assert [#(LogWarning, line)] = support.logs(effects: pressed)
+    as "the left-out row is logged once, as one line"
+  assert string.contains(line, "1817")
+    && string.contains(line, "DespawnUnit")
+    && string.contains(line, "99097")
+    && string.contains(line, "5000")
+    && string.contains(line, "dataBits00")
+    as "the line names the spell, the kind, the effect, the unit and the column"
+  let effects = flattened(steps:)
+  assert support.used_unit_despawns(effects:) == []
+    as "no removal is told for a row the cast leaves out"
+  assert list.contains(support.ids(frames: support.writes(effects:)), 0x07F4)
+    as "the cast goes after its castTime, as without the row"
+  assert support.activated_count(
+      effects:,
+      unit_id: its_unit,
+      creature_id: the_mollusk,
+      by_item: False,
+    )
+    == 1
+    as "and raises the activation the objectives count"
 }
 
 pub fn activate_cancelled_raises_nothing_test() -> Nil {

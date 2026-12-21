@@ -996,6 +996,16 @@ pub fn despawns(effects effects: List(Effect)) -> List(Effect) {
   })
 }
 
+/// The removals of the unit a player used that the effects tell the map, in order.
+pub fn used_unit_despawns(effects effects: List(Effect)) -> List(Effect) {
+  list.filter(effects, fn(effect) {
+    case effect {
+      cast_state.UsedUnitDespawns(..) -> True
+      _ -> False
+    }
+  })
+}
+
 /// The unit states the effects tell creatures to hold, in order.
 pub fn unit_states_told(effects effects: List(Effect)) -> List(Effect) {
   list.filter(effects, fn(effect) {
