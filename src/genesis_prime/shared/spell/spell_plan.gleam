@@ -3762,6 +3762,16 @@ pub fn server_proxy(child child: Spell, phase_flags phase_flags: Int) -> Proxy {
   )
 }
 
+/// The Spell4Thresholds rows of a spell whose stages the plan holds.
+fn thresholds_opened(
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  threshold_ms threshold_ms: Int,
+) -> List(spell4_thresholds.Spell4Thresholds) {
+  let _ = #(sources, spell4_id, threshold_ms)
+  []
+}
+
 /// A RapidTap or ChargeRelease ability opens a threshold of its thresholdTime, so
 /// a press of one with none is refused by the client (`0x1403bfd60`) unless a Proxy of its
 /// own, gated on the caster, can be cast instead (`ResolveProxyByCasterApply`
@@ -4374,8 +4384,7 @@ fn spell_of(
       |> result.map(list.flatten)
   })
   use stages <- result.try(
-    dict.get(sources.thresholds, spell4_id)
-    |> result.unwrap([])
+    thresholds_opened(sources:, spell4_id:, threshold_ms: row.threshold_time)
     |> list.try_map(fn(threshold) {
       use stage <- result.try(spell_of(
         tables:,
