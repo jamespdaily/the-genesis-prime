@@ -2696,6 +2696,8 @@ pub fn a_late_answer_to_a_critical_heal_is_dropped_test() -> Nil {
         asked: go(primary_target: 9, spell4_id: mind_over_body),
         struck: [],
         gates_passed: dict.new(),
+        node_left_out: dict.new(),
+        stack_lodged: [],
       ),
     ]
     as "the 1000 ms deadline closes the round with the player left out"
