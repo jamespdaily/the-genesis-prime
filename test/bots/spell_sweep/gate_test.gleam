@@ -177,9 +177,10 @@ pub fn gate_fewer_than_six_classes_fails_test() -> Nil {
     as "the failure says that 5 of 6 classes were seated"
 }
 
-/// The committed baseline holds one line for each of the 168 abilities (28 for each of the
-/// 6 classes) with class, spell id, result and the live-sample flag, and each class has a
-/// spell the real client checks.
+/// The committed baseline holds a line for the tier-1 row of each of the class's abilities and
+/// one for each tier row bought above it, with class, spell id, result and the live-sample flag,
+/// no Spell4 id twice in a class, and each class has a spell the real client checks. Which tier
+/// rows it holds is checked by the gate part, which fails on a row the baseline lacks.
 pub fn baseline_file_parses_and_holds_every_ability_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -187,24 +188,22 @@ pub fn baseline_file_parses_and_holds_every_ability_test() -> Nil {
     as "the baseline file is committed"
   let assert Ok(lines) = gate.parse(text:)
     as "every line of the baseline parses"
-  assert list.length(lines) == 168
-    as "168 abilities: 28 for each of the 6 classes"
   assert gate.render(lines:) == text
     as "the file is the lines as render writes them"
   list.each(gate.classes, fn(class_id) {
     let held = list.filter(lines, fn(line) { line.class_id == class_id })
-    assert list.length(held) == 28 as "28 lines for the class"
+    let held_ids = list.map(held, fn(line) { line.spell4_id })
+    assert list.length(list.unique(held_ids)) == list.length(held_ids)
+      as "a Spell4 id has one line in the class"
     let rows =
       spell_sweep_support.expectations(
         class_id:,
         faction_id: spell_sweep_support.gate_faction,
       )
-    assert list.sort(
-        list.map(held, fn(line) { line.spell4_id }),
-        by: int.compare,
-      )
-      == list.sort(list.map(rows, fn(row) { row.spell4_id }), by: int.compare)
-      as "the baseline's spells are the tier-1 Spell4 rows of the class's abilities"
+    list.each(rows, fn(row) {
+      assert list.contains(held_ids, row.spell4_id)
+        as "the baseline holds the tier-1 Spell4 row of each of the class's abilities"
+    })
     assert list.any(held, fn(line) { line.sample })
       as "the real client checks at least one spell of the class"
   })

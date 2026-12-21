@@ -132,6 +132,8 @@ fn swept(
         game: peer.game,
         entry: entry_of(),
         creature: creature_unit,
+        // The scripted sweep has no tier pass, so the character is never played again.
+        character_id: 0,
         read: answering(peer:, planted:),
         advance: fn(_) { Nil },
         crashes: fn() { crash.lines(watch:) },

@@ -126,6 +126,8 @@ fn swept(abilities abilities: List(Expected)) -> #(List(Frame), Int) {
         game: peer.game,
         entry:,
         creature: creature_unit,
+        // The scripted sweep has no tier pass, so the character is never played again.
+        character_id: 0,
         read: confirming(peer:),
         advance: fn(_) { Nil },
         crashes: fn() { [] },

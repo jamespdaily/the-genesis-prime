@@ -19,6 +19,8 @@ import bots/socket_read.{type Limit}
 import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/ability_tiers
 import genesis_prime/data/message/action_set
+import genesis_prime/data/message/action_set_save.{ActionSetSave}
+import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cancel_cast
 import genesis_prime/data/message/cast_ability
@@ -490,6 +492,66 @@ pub fn press_ability(
     game:,
     message_id: cast_ability.message_id,
     body: press_body(client_cast_id:, bag_index:, target:, press: 1),
+  )
+}
+
+/// The twelve slots of action set 0's bar as the frames' last 0x019D give them: the Spell4Base id
+/// of the type 4 shortcut in each slot, 0 for a slot with none.
+pub fn bar_in(frames frames: List(Frame)) -> List(Int) {
+  let shortcuts =
+    decoded_in(
+      frames:,
+      message_id: action_set.message_id,
+      decode: action_set.decode,
+      name: "0x019D",
+    )
+    |> list.filter(fn(set) { set.action_set_index == 0 })
+    |> list.last
+    |> result.map(fn(set) { set.shortcuts })
+    |> result.unwrap([])
+    |> list.filter(fn(shortcut) { shortcut.shortcut_type == 4 })
+  int.range(from: 0, to: 12, with: [], run: fn(slots, slot) { [slot, ..slots] })
+  |> list.reverse
+  |> list.map(fn(slot) {
+    list.find(shortcuts, fn(shortcut) { shortcut.bag_index == slot })
+    |> result.map(fn(shortcut) { shortcut.object_id })
+    |> result.unwrap(0)
+  })
+}
+
+/// The result of each 0x019D of action set 0 among the frames, in order: 1 for a save the server
+/// accepted, another for the check it refused with.
+pub fn action_set_results_in(frames frames: List(Frame)) -> List(Int) {
+  decoded_in(
+    frames:,
+    message_id: action_set.message_id,
+    decode: action_set.decode,
+    name: "0x019D",
+  )
+  |> list.filter(fn(set) { set.action_set_index == 0 })
+  |> list.map(fn(set) { set.result })
+}
+
+/// Sends the ability builder's Save (0x00B1, opcode.0xb1) for action set 0: the bar as it is,
+/// no AMPs, and each `#(Spell4Base id, tier)` as a tier edit.
+pub fn save_tiers(
+  game game: Game,
+  bar bar: List(Int),
+  changes changes: List(#(Int, Int)),
+) -> Nil {
+  send_encoded(
+    game:,
+    message_id: action_set_save.message_id,
+    encoded: action_set_save.encode(
+      ActionSetSave(
+        spell4_base_ids: bar,
+        action_set_index: 0,
+        tier_changes: list.map(changes, fn(change) {
+          ActionSetTierChange(spell4_base_id: change.0, tier: change.1)
+        }),
+        amp_ids: [],
+      ),
+    ),
   )
 }
 

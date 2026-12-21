@@ -6,6 +6,7 @@
 
 import bots/spell_sweep
 import bots/spell_sweep/gate
+import bots/spell_sweep/unplanned
 import gleam/int
 import gleam/list
 import gleam/string
@@ -34,9 +35,11 @@ pub fn gate_part_runs_on_fresh_database_and_skips_without_client_test() -> Nil {
     as "the baseline file is committed"
   let assert Ok(baseline) = gate.parse(text:) as "the baseline file parses"
   let runs =
-    spell_sweep_support.run_of(faction_id: spell_sweep_support.gate_faction)
-  let run = spell_sweep_support.gate_run(runs:)
-  let verdict = gate.compare(baseline:, run:)
+    spell_sweep_support.tiered_run_of(
+      faction_id: spell_sweep_support.gate_faction,
+    ).0
+  let verdict =
+    gate.compare(baseline:, run: spell_sweep_support.gate_run(runs:))
   list.each(runs, fn(run) {
     string.split(spell_sweep.table(rows: run.sweep.rows), "\n")
     |> list.each(fn(line) {
@@ -54,30 +57,40 @@ pub fn gate_part_runs_on_fresh_database_and_skips_without_client_test() -> Nil {
       text: note,
     )
   })
-  assert verdict.failures == []
+  list.each(unplanned.lines(client_tables.every_table()), fn(line) {
+    sweep_part_support.print_line(
+      sweep: "spell_sweep",
+      kind: "unplanned",
+      text: line,
+    )
+  })
+  let failures = spell_sweep_support.part_failures(baseline:, runs:)
+  list.each(failures, fn(failure) {
+    sweep_part_support.print_line(
+      sweep: "spell_sweep",
+      kind: "failure",
+      text: failure,
+    )
+  })
+  assert failures == []
     as {
-      "the sweep did worse than the baseline:\n"
-      <> string.join(verdict.failures, "\n")
+      "the sweep crashed, was refused without a reason, contradicts the plans or did worse than the baseline:\n"
+      <> string.join(failures, "\n")
     }
 }
 
 // Whole server: the gate part runs the spell sweep of the six classes' bots on a fresh database and a real connection, which no layer below holds
 /// The first run posts its wall time before the part joins CI: the part prints
-/// `spell_sweep time` and `N ms` for a run of the six classes made here and not the kept one of
-/// the part's other test, and N is a measured number.
+/// `spell_sweep time` and `N ms` for the run of the six classes, tier passes included, and N is
+/// the measured time of the run the part's other tests read.
 pub fn gate_part_wall_time_is_measured_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("spell_sweep")
   use <- unitest.guard(client_tables.present())
   let #(runs, took_ms) =
-    spell_sweep.timed(fn() {
-      list.map(gate.classes, fn(class_id) {
-        spell_sweep_support.run_class(
-          class_id:,
-          faction_id: spell_sweep_support.gate_faction,
-        )
-      })
-    })
+    spell_sweep_support.tiered_run_of(
+      faction_id: spell_sweep_support.gate_faction,
+    )
   assert list.length(runs) == 6 as "the six classes ran"
   assert took_ms > 0 as "the clock moved while the six classes ran"
   sweep_part_support.print_line(
@@ -99,7 +112,9 @@ pub fn the_gate_part_fails_on_a_planted_crash_flag_test() -> Nil {
     as "the baseline file is committed"
   let assert Ok(baseline) = gate.parse(text:) as "the baseline file parses"
   let runs =
-    spell_sweep_support.run_of(faction_id: spell_sweep_support.gate_faction)
+    spell_sweep_support.tiered_run_of(
+      faction_id: spell_sweep_support.gate_faction,
+    ).0
   let crashes = fn(failures: List(String)) {
     list.filter(failures, string.contains(_, "planted crash line"))
   }

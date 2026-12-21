@@ -70,6 +70,10 @@ fn builds() -> List(Build) {
       family: "\"spell_sweep_run_\" <> int.to_string(faction_id)",
       measure: Open,
     ),
+    Build(
+      family: "\"spell_sweep_tiered_run_\" <> int.to_string(faction_id)",
+      measure: Ahead(tag: "spell_sweep"),
+    ),
     Build(family: "\"spell_tables_fixture_areas\"", measure: Open),
     Build(family: "\"spell_tables_fixture_plans\"", measure: Measured(4289)),
     Build(family: "\"spell_tables_plans_with_server_proxies\"", measure: Open),

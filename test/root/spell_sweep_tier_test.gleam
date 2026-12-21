@@ -22,7 +22,9 @@ pub fn a_press_at_each_held_tier_casts_that_tiers_spell_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let plan = plan.of_tables(client_tables.shared())
   let runs =
-    spell_sweep_support.run_of(faction_id: spell_sweep_support.gate_faction)
+    spell_sweep_support.tiered_run_of(
+      faction_id: spell_sweep_support.gate_faction,
+    ).0
   let rows =
     list.flat_map(runs, fn(run) { run.sweep.rows })
     |> list.filter(fn(row: spell_sweep.Row) { row.tier > 1 })

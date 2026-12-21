@@ -11,17 +11,22 @@ import bots/spell_sweep/expect.{type Expected}
 import bots/spell_sweep/flag
 import bots/spell_sweep/gate
 import bots/spell_sweep/plan
+import bots/spell_sweep/tier_pass
+import genesis_prime/character/ability/ability_points
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_display_info
 import genesis_prime/data/table/id.{
-  Creature2DisplayInfoId, Creature2Id, Spell4Id,
+  Creature2DisplayInfoId, Creature2Id, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_tier
+import genesis_prime/shared/spell/target_mechanic
 import gleam/bool
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -74,13 +79,14 @@ pub fn expectations(
 pub fn run_class(
   class_id class_id: Int,
   faction_id faction_id: Int,
+  tiers tiers: Bool,
 ) -> ClassRun {
   let tables = client_tables.shared()
   let watch = crash.start()
   let time = driven_time.new()
   let started =
     game_wire_support.world_with_the_markers_creatures(tables:, time:)
-  let #(game, frames, have, _character) =
+  let #(game, frames, have, character) =
     game_wire_support.a_player_of_a_faction_at_the_marker_ring(
       started:,
       class_id:,
@@ -91,19 +97,24 @@ pub fn run_class(
     )
   let expected = expectations(class_id:, faction_id:)
   let creature = game_wire_support.the_target_at_slot_0(frames:).unit_id
+  let passes = case tiers {
+    True -> tier_passes(tables:, expected:)
+    False -> []
+  }
   let swept =
     spell_sweep.sweep(
       seat: spell_sweep.Seat(
         game:,
         entry: frames,
         creature:,
+        character_id: character,
         read: fn(have) { game_wire_support.read_settled(time:, game:, have:) },
         advance: fn(ms) { driven_time.advance(time:, ms:) },
         crashes: fn() { crash.lines(watch:) },
       ),
       have:,
       abilities: expected,
-      passes: [],
+      passes:,
     )
   crash.stop(watch:)
   game_client.close(game:)
@@ -117,16 +128,83 @@ pub fn run_class(
   )
 }
 
-/// The six classes' sweeps at the faction, made once for the run.
+/// The tier rows of the class's abilities in the passes they are bought in: the Ground abilities
+/// are not pressed, so their tiers are not bought. A tier that costs more than all the points is a
+/// swept ability that cannot be bought, and stops the run.
+fn tier_passes(
+  tables tables: table_store.Tables,
+  expected expected: List(Expected),
+) -> List(List(#(tier_pass.Item, Expected))) {
+  let tiers = spell_tier.tiers(tables:)
+  let bases =
+    tier_pass.bought_bases(
+      tiers:,
+      bases: list.filter_map(expected, fn(row) {
+        case row.kind {
+          target_mechanic.Ground -> Error(Nil)
+          _ -> Ok(Spell4BaseId(row.spell4_base_id))
+        }
+      }),
+    )
+  let items = tier_pass.items_of(tiers:, bases:, level:)
+  let tier_pass.Passes(passes:, unreachable:) =
+    tier_pass.plan(items:, points: ability_points.total(tables:, level:))
+  assert unreachable == []
+    as "every tier of a swept ability can be bought within the ability points"
+  let assert Ok(rows) =
+    expect.of_tiers(
+      tables:,
+      tier_ones: expected,
+      tiers: list.map(items, fn(item) {
+        #(item.base.value, item.tier, item.spell4_id.value)
+      }),
+    )
+    as "every tier row has a Spell4 row of its ability"
+  let by_id =
+    list.zip(items, rows)
+    |> list.map(fn(entry) { #({ entry.0 }.spell4_id.value, entry.1) })
+    |> dict.from_list
+  list.map(passes, fn(pass) {
+    list.map(pass, fn(item) {
+      let assert Ok(row) = dict.get(by_id, item.spell4_id.value)
+        as "each item has its expectation"
+      #(item, row)
+    })
+  })
+}
+
+/// The six classes' sweeps at the faction, each ability pressed at tier 1, made once for the
+/// run.
 pub fn run_of(faction_id faction_id: Int) -> List(ClassRun) {
   database_support.once("spell_sweep_run_" <> int.to_string(faction_id), fn() {
     // The run is made once and shared by the tests, so the first to ask would give its name
     // and salt to the dice of every sweep: the sweep's answers are held to a baseline and
     // must not depend on either. The name is not chosen from any line's answer.
     fixed_seed.under(name: "spell sweep run", run: fn() {
-      list.map(gate.classes, fn(class_id) { run_class(class_id:, faction_id:) })
+      list.map(gate.classes, fn(class_id) {
+        run_class(class_id:, faction_id:, tiers: False)
+      })
     })
   })
+}
+
+/// The six classes' sweeps at the faction with the tiers 2 to 9 bought and pressed after the
+/// tier-1 presses, and how long they took on the real clock, in milliseconds: the run is made
+/// once, so the time is that run's, however many tests read it.
+pub fn tiered_run_of(faction_id faction_id: Int) -> #(List(ClassRun), Int) {
+  database_support.once(
+    "spell_sweep_tiered_run_" <> int.to_string(faction_id),
+    fn() {
+      // The seed's name is the plain run's (`run_of`): the tier-1 presses are the same.
+      spell_sweep.timed(fn() {
+        fixed_seed.under(name: "spell sweep run", run: fn() {
+          list.map(gate.classes, fn(class_id) {
+            run_class(class_id:, faction_id:, tiers: True)
+          })
+        })
+      })
+    },
+  )
 }
 
 /// The run as the gate reads it: the classes it seated and a line for each ability.

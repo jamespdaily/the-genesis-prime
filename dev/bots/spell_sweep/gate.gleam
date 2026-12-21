@@ -13,7 +13,7 @@ import gleam/list
 import gleam/order
 import gleam/string
 
-/// One line of the baseline: the class, the tier-1 spell, the result word and whether the
+/// One line of the baseline: the class, the row's Spell4 id, the result word and whether the
 /// real client checks the spell by sight.
 pub type Line {
   Line(class_id: Int, spell4_id: Int, result: String, sample: Bool)
@@ -27,8 +27,8 @@ pub type Run {
 /// The classes the sweep seats, the client's Class ids.
 pub const classes = [1, 2, 3, 4, 5, 7]
 
-/// The text of a file that holds a line of the table on each of its lines: the class, the tier-1
-/// Spell4 id, the result word and `sample` when the real client checks the spell, else `-`,
+/// The text of a file that holds a line of the table on each of its lines: the class, the row's Spell4 id, the
+/// result word and `sample` when the real client checks the spell, else `-`,
 /// separated by tabs.
 pub fn render(lines lines: List(Line)) -> String {
   list.map(lines, fn(line) {
