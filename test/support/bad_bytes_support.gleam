@@ -20,10 +20,12 @@ import genesis_prime/platform/socket/frame
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/bit_array
+import gleam/bool
 import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option
+import gleam/pair
 import gleam/result
 import gleam/set
 import mug
@@ -184,12 +186,16 @@ pub fn rows() -> List(#(Arrival, Int)) {
 
 /// A row of the routing table, any of them.
 pub fn a_row() -> Generator(#(Arrival, Int)) {
-  let rows = rows()
-  qcheck.bounded_int(from: 0, to: list.length(rows) - 1)
+  one_of(rows())
+}
+
+/// Any one of the items, which are not empty.
+fn one_of(items: List(a)) -> Generator(a) {
+  qcheck.bounded_int(from: 0, to: list.length(items) - 1)
   |> qcheck.map(fn(index) {
-    let assert [row, ..] = list.drop(rows, index)
-      as "the index is within the rows"
-    row
+    let assert [item, ..] = list.drop(items, index)
+      as "the index is within the items"
+    item
   })
 }
 
@@ -202,10 +208,8 @@ pub fn an_unknown_id(arrival arrival: Arrival) -> Generator(Int) {
 }
 
 fn next_unknown(taken taken: set.Set(Int), id id: Int) -> Int {
-  case set.contains(taken, id) {
-    False -> id
-    True -> next_unknown(taken:, id: { id + 1 } % 0x10000)
-  }
+  use <- bool.guard(when: !set.contains(taken, id), return: id)
+  next_unknown(taken:, id: { id + 1 } % 0x10000)
 }
 
 /// The shapes of bytes a client could send: bytes with no frame in them, a frame whose length
@@ -246,18 +250,8 @@ fn must_frame(message_id message_id: Int, body body: BitArray) -> BitArray {
 
 /// An id of a message: half the time one the table routes, half the time any.
 pub fn ids() -> Generator(Int) {
-  let routed =
-    list.append(
-      routing.message_ids(arrival: OnItsOwn),
-      routing.message_ids(arrival: InsideWorldMessage),
-    )
   qcheck.from_generators(qcheck.bounded_int(from: 0, to: 0xFFFF), [
-    qcheck.bounded_int(from: 0, to: list.length(routed) - 1)
-    |> qcheck.map(fn(index) {
-      let assert [id, ..] = list.drop(routed, index)
-        as "the index is within the ids"
-      id
-    }),
+    one_of(list.map(rows(), pair.second)),
   ])
 }
 
