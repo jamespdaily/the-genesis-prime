@@ -23,6 +23,7 @@ import support/connection_rule_support as rule
 import support/driven_time
 import support/game_wire_support
 import support/login_support
+import tools/log_capture
 import tools/owned_test
 
 // Whole server: a length of 5 or of 131,071 sent to the game listener ends that connection with one error line and leaves the listener serving
@@ -41,9 +42,9 @@ pub fn a_length_under_the_header_or_over_the_limit_ends_the_game_connection_test
     let lines = bytes.lines_of_the_end(watched:)
     assert heard == <<>>
       as "a client that is no client is written nothing before the close"
-    assert list.length(bytes.of_level(lines:, level: "error")) == 1
+    assert list.length(log_capture.of_level(lines:, level: "error")) == 1
       as "one error line says why the connection ended"
-    assert bytes.of_level(lines:, level: "warning") == []
+    assert log_capture.of_level(lines:, level: "warning") == []
     assert bytes.serves_on(port:, number: 7)
       as "a new client of the same listener is answered"
   })
@@ -73,7 +74,7 @@ pub fn a_second_hello_ends_the_connection_over_a_real_socket_test() -> Nil {
   )
   game_client.await_closed(game:)
   let lines = bytes.lines_of_the_end(watched:)
-  let assert [#(_, text)] = bytes.of_level(lines:, level: "error")
+  let assert [#(_, text)] = log_capture.of_level(lines:, level: "error")
     as "one error line says why the connection ended"
   assert text == "0x058F was sent a second time"
     as "the line names the second hello"
@@ -97,8 +98,8 @@ pub fn a_close_in_the_middle_of_a_frame_ends_the_connection_quietly_test() -> Ni
     login_client.send(client:, bytes: part)
     mug.shutdown(client) |> result.unwrap(Nil)
     let lines = bytes.lines_of_the_end(watched:)
-    assert bytes.of_level(lines:, level: "error") == []
-      && bytes.of_level(lines:, level: "warning") == []
+    assert log_capture.of_level(lines:, level: "error") == []
+      && log_capture.of_level(lines:, level: "warning") == []
       as "a guess: the server ends the connection as it does for a close between frames, with no error or warning"
     assert bytes.serves_on(port:, number: 11)
       as "a new client of the same listener is answered"

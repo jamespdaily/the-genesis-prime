@@ -48,7 +48,7 @@ pub fn any_body_for_a_routed_id_is_read_or_refused_never_crashes_test() -> Nil {
     list.each(stages, fn(placed) {
       let sent =
         bytes.arriving(arrival:, message_id: id, body:, cipher: placed.cipher)
-      let #(_, step) = bytes.read(placed:, bytes: sent)
+      let #(_, step) = connection_support.read(state: placed.state, bytes: sent)
       let what =
         "0x"
         <> int.to_base16(id)
@@ -136,7 +136,8 @@ pub fn an_id_the_server_does_not_know_is_logged_unhandled_and_the_connection_goe
                   body:,
                   cipher: placed.cipher,
                 )
-              let #(state, first) = bytes.read(placed:, bytes: sent)
+              let #(state, first) =
+                connection_support.read(state: placed.state, bytes: sent)
               assert rule.logs_of(step: first, level: step.LogError) == []
                 && !bytes.ended_or_asked(first)
                 && rule.writes(first) == []
@@ -182,7 +183,8 @@ pub fn a_message_before_the_hello_ends_the_login_test() -> Nil {
               body:,
               cipher: before.cipher,
             )
-          let #(_, step) = bytes.read(placed: before, bytes: sent)
+          let #(_, step) =
+            connection_support.read(state: before.state, bytes: sent)
           assert bytes.ends_with_an_error(step)
             as {
               "0x"
@@ -217,7 +219,7 @@ pub fn a_frame_over_131070_bytes_is_refused_before_its_body_arrives_test() -> Ni
         as "and with the header read, though no body has arrived"
       list.each(stages, fn(placed) {
         let #(_, step) =
-          bytes.read(placed:, bytes: <<
+          connection_support.read(state: placed.state, bytes: <<
             length:size(32)-little,
             0x0244:size(16)-little,
           >>)
@@ -257,7 +259,7 @@ pub fn a_send_kind_other_than_3_11_or_19_ends_the_connection_test() -> Nil {
           body: carried,
           cipher: placed.cipher,
         )
-      let #(_, step) = bytes.read(placed:, bytes: sent)
+      let #(_, step) = connection_support.read(state: placed.state, bytes: sent)
       assert bytes.problem(step) == Ok(Nil)
         && list.length(rule.logs_of(step:, level: step.LogError)) == 1
         && bytes.ended_or_asked(step)

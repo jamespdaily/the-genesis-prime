@@ -85,14 +85,6 @@ pub fn routing_stage(stage: Stage) -> routing.Stage {
   }
 }
 
-/// The connection's step on the bytes, and the state after it.
-pub fn read(
-  placed placed: Placed,
-  bytes bytes: BitArray,
-) -> #(game_connection.State, ConnectionStep(Request)) {
-  connection_support.read(state: placed.state, bytes:)
-}
-
 /// What a connection did with bytes that it may not do.
 pub type Problem {
   Problem(what: String)
@@ -299,14 +291,15 @@ pub fn read_in_two(
   bytes bytes: BitArray,
   cut cut: Int,
 ) -> List(ConnectionStep(Request)) {
-  let #(_, whole) = read(placed:, bytes:)
+  let #(_, whole) = connection_support.read(state: placed.state, bytes:)
   let size = bit_array.byte_size(bytes)
   let at = cut % { size + 1 }
   let assert Ok(first) = bit_array.slice(bytes, 0, at)
     as "the cut is within the bytes"
   let assert Ok(rest) = bit_array.slice(bytes, at, size - at)
     as "the rest is within the bytes"
-  let #(state, first_step) = read(placed:, bytes: first)
+  let #(state, first_step) =
+    connection_support.read(state: placed.state, bytes: first)
   case ended_or_asked(first_step) {
     True -> [whole, first_step]
     False -> {
@@ -362,14 +355,6 @@ pub fn lines_of_the_end(watched watched: Watched) -> List(#(String, String)) {
     watched.lines,
     because: "the connection's own DOWN, taken above, follows every log line it wrote",
   )
-}
-
-/// The lines of one level.
-pub fn of_level(
-  lines lines: List(#(String, String)),
-  level level: String,
-) -> List(#(String, String)) {
-  list.filter(lines, fn(line) { line.0 == level })
 }
 
 /// A new client of the listener sends a ping and gets its pong: the listener serves on.

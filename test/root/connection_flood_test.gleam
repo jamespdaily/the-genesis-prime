@@ -59,11 +59,12 @@ pub fn a_client_past_the_rate_gets_pongs_for_at_most_its_burst_and_is_closed_wit
     as "the bucket holds the burst, which is all answered, and one more is refused: the clock stands still, so no token is added however the pings arrive"
   assert flooded.heard == pongs_of(count: pongs)
     as "each pong answers its ping in order, and nothing else was written"
-  let assert [#(_, text)] = of_level(flooded.lines, "warning")
+  let assert [#(_, text)] =
+    log_capture.of_level(lines: flooded.lines, level: "warning")
     as "one warning line"
   assert string.contains(text, "faster")
     as "the line says the client sent faster than the rate allows"
-  assert of_level(flooded.lines, "error") == []
+  assert log_capture.of_level(lines: flooded.lines, level: "error") == []
 }
 
 // Whole server: the recording of the rate flood replays through a listener to the same pongs and the same stop
@@ -86,8 +87,9 @@ pub fn a_frame_header_over_the_size_limit_is_closed_with_an_error_and_nothing_wr
   let flooded = flood(sending: header_over_the_limit())
   assert flooded.heard == <<>>
     as "nothing is written to a client that is no client"
-  let assert [_] = of_level(flooded.lines, "error") as "one error line"
-  assert of_level(flooded.lines, "warning") == []
+  let assert [_] = log_capture.of_level(lines: flooded.lines, level: "error")
+    as "one error line"
+  assert log_capture.of_level(lines: flooded.lines, level: "warning") == []
 }
 
 // Whole server: the recording of the size-limit close replays through a listener to the same stop and the same error
@@ -167,14 +169,6 @@ fn flood(sending bytes: BitArray) -> Flooded {
     lines:,
     replayed: wire_replay_support.run_logged(folder:, rule:),
   )
-}
-
-/// The lines of one level, as `log_capture` names it.
-fn of_level(
-  lines: List(#(String, String)),
-  level: String,
-) -> List(#(String, String)) {
-  list.filter(lines, fn(line) { line.0 == level })
 }
 
 /// The texts of the replay's lines of one level.
