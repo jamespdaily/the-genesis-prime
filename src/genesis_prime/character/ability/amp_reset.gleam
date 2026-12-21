@@ -39,6 +39,24 @@ const section = 1
 
 const single = 2
 
+/// A reset type with the id it carries.
+type Kind {
+  Full
+  Section(category: EldanAugmentationCategoryId)
+  Single(id: EldanAugmentationId)
+}
+
+fn kind_of(request request: AmpResetRequest) -> Result(Kind, Refusal) {
+  case request.reset_type {
+    reset_type if reset_type == full -> Ok(Full)
+    reset_type if reset_type == section ->
+      Ok(Section(category: EldanAugmentationCategoryId(request.id)))
+    reset_type if reset_type == single ->
+      Ok(Single(id: EldanAugmentationId(request.id)))
+    reset_type -> Error(UnknownType(reset_type:))
+  }
+}
+
 /// What the rule knows of the player.
 pub type Player {
   Player(
@@ -176,15 +194,13 @@ fn depends_on(
 fn priced(
   specs specs: amp_spec.Specs,
   level level: Int,
-  request request: AmpResetRequest,
+  kind kind: Kind,
   held held: List(EldanAugmentationId),
 ) -> Result(#(Int, List(EldanAugmentationId)), Refusal) {
   let base = base_cost(specs:, level:)
-  case request.reset_type {
-    reset_type if reset_type == full ->
-      Ok(#(base * power_of(specs:, ids: held), held))
-    reset_type if reset_type == section -> {
-      let category = EldanAugmentationCategoryId(request.id)
+  case kind {
+    Full -> Ok(#(base * power_of(specs:, ids: held), held))
+    Section(category:) -> {
       use <- bool.guard(
         when: !amp_spec.has_category(specs:, category:),
         return: Error(NoCategoryRow(category:)),
@@ -198,8 +214,7 @@ fn priced(
         })
       Ok(#(base * power_of(specs:, ids: removed), removed))
     }
-    reset_type if reset_type == single -> {
-      let id = EldanAugmentationId(request.id)
+    Single(id:) -> {
       use _ <- result.try(
         amp_spec.amp(specs:, id:) |> result.replace_error(NoAmpRow(id:)),
       )
@@ -221,7 +236,6 @@ fn priced(
         |> float.truncate
       Ok(#(cost, removed))
     }
-    reset_type -> Error(UnknownType(reset_type:))
   }
 }
 
@@ -235,23 +249,20 @@ pub fn take(
   held held: List(EldanAugmentationId),
 ) -> Result(Reset, Refusal) {
   let Player(level:, class_id:, credits:, dead:, in_combat:) = player
-  use <- bool.guard(
-    when: request.reset_type > single,
-    return: Error(UnknownType(reset_type: request.reset_type)),
-  )
+  use kind <- result.try(kind_of(request:))
   use <- bool.guard(
     when: request.action_set_index != 0,
     return: Error(OtherSet(set: request.action_set_index)),
   )
   use <- bool.guard(when: dead, return: Error(Dead))
   use <- bool.guard(when: in_combat, return: Error(InCombat))
-  use #(cost, removed) <- result.try(priced(specs:, level:, request:, held:))
+  use #(cost, removed) <- result.try(priced(specs:, level:, kind:, held:))
   let remaining = list.filter(held, fn(id) { !list.contains(removed, id) })
-  use _ <- result.try(case request.reset_type == single {
-    True ->
+  use _ <- result.try(case kind {
+    Single(..) ->
       amp_spec.check(specs:, class_id:, level:, held: [], picks: remaining)
       |> result.map_error(fn(refusal) { LeavesListRefused(refusal:) })
-    False -> Ok(Nil)
+    Full | Section(..) -> Ok(Nil)
   })
   use <- bool.guard(when: cost == 0, return: Error(FreeReset))
   use <- bool.guard(
