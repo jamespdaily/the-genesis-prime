@@ -14,13 +14,15 @@
 ////   204 is tier 0 of category 2, cost 1. Id 977 has no row. Category 99 has no row.
 //// - `EldanAugmentationCategory`: tier 1 AMPs need 3 power spent in tier 0 and tier 2 AMPs 11
 ////   spent in tiers 0 and 1 (the client's Lua tier rule, `AbilityAMPs.lua`).
-//// The refusals of a set other than 0, a dead player and a player in combat, and the refusal of a
-//// Single reset that leaves a tier unsupported, are this project's marked guesses.
+//// The refusals of a set other than 0, a dead player and a player in combat are this project's
+//// marked guesses. A Single reset is refused when the list that remains fails the save's check
+//// (`amp_spec.check`); for a list that passed it, that is the Lua tier rule's refusal.
 
 import genesis_prime/character/ability/amp_reset.{type Refusal, type Reset}
 import genesis_prime/data/message/action_set_amps
 import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
 import genesis_prime/data/message/amp_reset_result
+import genesis_prime/data/table/eldan_augmentation
 import genesis_prime/data/table/id.{
   type EldanAugmentationId, ClassId, EldanAugmentationCategoryId,
   EldanAugmentationId,
@@ -125,9 +127,9 @@ pub fn the_cost_per_power_point_is_11111_at_level_50_test() -> Nil {
   assert amp_reset.base_cost(specs:, level: 50) == 11_111
     as "powf(50 - 4.6, 4.0) * 0.117692 / 45 truncates to 11111"
   assert amp_reset.base_cost(specs:, level: 5) == 1
-    as "at level 5 the divisor is 0, the quotient is not a number and the client's base is 1"
+    as "at level 5 the divisor is 0, the quotient is +infinity, its integer's low word is 0 and the client's base is 1"
   assert amp_reset.base_cost(specs:, level: 1) == 1
-    as "below level 5 the quotient wraps to 0 and the client's base is 1"
+    as "below level 5 the unsigned divisor wraps to about 4.29e9, the quotient truncates to 0 and the client's base is 1"
 }
 
 pub fn a_full_reset_costs_the_base_times_the_power_of_every_held_amp_test() -> Nil {
@@ -440,34 +442,54 @@ pub fn game_formula_1118_and_1190_hold_the_constants_the_cost_reads_test() -> Ni
   })
 }
 
-pub fn every_amp_of_a_playable_class_requires_an_amp_of_its_own_class_test() -> Nil {
+/// The client's dependants walk reads a map built by `0x1404d0300`, keyed by the class and by
+/// `eldanAugmentationIdRequired`, which leaves out a row whose class is 0 or above 22, whose
+/// category has no row or whose tier is 3 or more. The server's walk follows `required` through
+/// any row, so the two agree only where every row of a playable class that requires another AMP
+/// is in the map and so is the AMP it requires. A row of class 0 is never held by a player
+/// (the check refuses an AMP of another class), so it matters only as a link in a chain, and a
+/// playable row that requires one fails the same-class test.
+pub fn every_amp_of_a_playable_class_requires_an_amp_the_clients_dependants_map_holds_test() -> Nil {
   use <- owned_test.run(10_000)
-  let specs = specs()
-  let rows =
-    int.range(from: 1, to: 2001, with: [], run: fn(rows, number) {
-      case amp_spec.amp(specs:, id: EldanAugmentationId(number)) {
-        Ok(row) -> [#(number, row), ..rows]
-        Error(Nil) -> rows
-      }
-    })
-  assert rows != [] as "the fixture holds AMP rows"
+  let tables = fixture_tables.shared()
+  let specs = amp_spec.specs(tables:)
+  let rows = eldan_augmentation.all(tables)
+  assert rows != [] as "the fixture holds the AMP rows"
   let playable = [1, 2, 3, 4, 5, 7]
-  list.each(rows, fn(entry) {
-    let #(number, row) = entry
-    case list.contains(playable, row.class_id), row.required.value {
-      True, required if required != 0 -> {
-        let assert Ok(parent) = amp_spec.amp(specs:, id: row.required)
-          as {
-            "the AMP " <> int.to_string(number) <> " requires an AMP with a row"
-          }
-        assert parent.class_id == row.class_id
-          as {
-            "the AMP "
-            <> int.to_string(number)
-            <> " requires one of another class, which the dependants walk per class would miss"
-          }
+  let in_map = fn(row: eldan_augmentation.EldanAugmentation) {
+    row.class_id >= 1
+    && row.class_id <= 22
+    && amp_spec.has_category(
+      specs:,
+      category: eldan_augmentation.eldan_augmentation_category_id(row),
+    )
+    && row.category_tier < 3
+  }
+  let required_rows =
+    list.filter(rows, fn(row) {
+      list.contains(playable, row.class_id)
+      && row.eldan_augmentation_id_required != 0
+    })
+  assert required_rows != [] as "some playable AMP requires another"
+  list.each(required_rows, fn(row) {
+    let name = "the AMP " <> int.to_string(row.id)
+    assert in_map(row)
+      as { name <> " is left out of the client's dependants map" }
+    let assert Ok(parent) =
+      eldan_augmentation.get(
+        tables:,
+        id: eldan_augmentation.eldan_augmentation_id_required(row),
+      )
+      as { name <> " requires an AMP with a row" }
+    assert parent.class_id == row.class_id
+      as {
+        name
+        <> " requires one of another class, which the dependants walk per class would miss"
       }
-      _, _ -> Nil
-    }
+    assert in_map(parent)
+      as {
+        name
+        <> " requires an AMP the client's dependants map leaves out, so the walk would stop there"
+      }
   })
 }

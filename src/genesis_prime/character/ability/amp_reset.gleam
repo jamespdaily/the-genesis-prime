@@ -10,10 +10,16 @@
 //// The answer is the client's (`opcode.0x152`): a 0x0152 naming the set, which empties the set's
 //// AMP list on the client, then the 0x01A3 of the AMPs that remain.
 ////
-//// Marked guesses, the server's own: a set other than 0 is refused (the server keeps one list),
-//// a dead player and one in combat are refused (the client's own checks of both are not read
-//// closely enough to hold the line), and a Single reset that leaves a tier without the power it
-//// needs is refused as the client's Lua tier rule (`AbilityAMPs.lua`) refuses it; a Full and a
+//// Marked guesses, the server's own: a set other than 0 is refused (the server keeps one list)
+//// and a dead player and one in combat are refused (the client's own checks of both are not read
+//// closely enough to hold the line).
+////
+//// A Single reset is also refused when the list that remains fails the save's own check of a
+//// list (`amp_spec.check`, `0x1403d02a0`). For a list that passed the check when it was saved,
+//// that check agrees with the client's Lua tier rule (`AbilityAMPs.lua`, `tValidTierReset`): a
+//// tier left without the power it needs is refused. The check also refuses a list that lacks
+//// the power for the level, names a series twice or holds an AMP of another class, so a stored
+//// list that fails one of those is refused a Single reset the client would send. A Full and a
 //// Section reset are never refused for a tier.
 
 import genesis_prime/character/ability/ability_book_frame
@@ -131,8 +137,10 @@ pub fn describe(refusal refusal: Refusal) -> String {
 
 /// The credits one power point costs to reset at a level (`0x1403d16c0`), in single
 /// precision as the client computes it: `max(1, trunc(powf(level + offset, exponent) * scale /
-/// (level - 5)))`. At level 5 the client divides by 0 and at lower levels the quotient wraps to
-/// 0 as an unsigned number, so the base is 1 at level 5 and below.
+/// (level - 5)))`. The client divides by `(float)(unsigned level - 5)`: at level 5 the divisor is
+/// 0 and the quotient is +infinity, below level 5 the unsigned difference wraps to about 4.29e9
+/// and the quotient truncates to 0. An infinite or not-a-number quotient converts to an integer
+/// whose low word is 0, so the base is 1 at level 5 and below, as for a quotient of 0.
 pub fn base_cost(specs specs: amp_spec.Specs, level level: Int) -> Int {
   let amp_spec.ResetFormulas(scale:, offset:, exponent:, ..) =
     amp_spec.reset_formulas(specs:)
@@ -152,8 +160,9 @@ pub fn base_cost(specs specs: amp_spec.Specs, level level: Int) -> Int {
             float32.quotient(left: scaled, right: int.to_float(level - 5))
           int.max(1, float.truncate(per_level))
         }
-        // Guess: a level above 5 with the table's offset of -4.6 keeps the base positive, so
-        // this has no row to reach; the base the client takes from a NaN power is not read.
+        // A level above 5 with the table's offset of -4.6 keeps the power finite, so this is not
+        // reached; a not-a-number quotient converts to a low word of 0 and the base is 1
+        // (`0x1403d16c0`).
         Error(Nil) -> 1
       }
   }
