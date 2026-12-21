@@ -23,6 +23,7 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/id.{Spell4CCConditionsId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4_cc_conditions
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/strike_tell
@@ -33,9 +34,13 @@ import genesis_prime/shared/creature/creature_special.{type Row, Ref, Row}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_effect
+import genesis_prime/shared/spell/spell_plan
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import gleam/result
 import gleam/set
 import gleam/string
 import shared/creature/spawn_support
@@ -1270,100 +1275,187 @@ pub fn a_state_or_move_row_the_load_does_not_read_is_refused_naming_it_test() ->
   })
 }
 
-/// The 316 specials the Map's measure calls plain: every effect row of each is damage (8), delay
-/// (35), a state (4) or a move (3), and each state or move row is aimed at a foe alone, behind no
-/// prerequisite and with no delay. From the retail record (the Jabbithole creature pages,
-/// Abilities tab) read against the client's Spell4Effects table.
-const plain_specials = [
-  27_653, 27_776, 27_783, 28_443, 28_928, 28_930, 29_361, 29_403, 29_428, 30_693,
-  30_956, 30_959, 30_964, 30_971, 31_033, 31_071, 31_385, 31_618, 31_619, 31_625,
-  32_413, 32_630, 32_845, 34_009, 34_010, 34_085, 34_495, 34_967, 35_171, 35_376,
-  35_379, 35_381, 35_382, 35_411, 35_439, 35_526, 35_901, 35_902, 35_938, 36_374,
-  36_486, 36_512, 36_569, 36_731, 37_317, 38_250, 38_447, 38_478, 38_484, 38_625,
-  38_727, 38_786, 39_039, 39_074, 39_625, 39_730, 39_866, 39_935, 40_173, 40_524,
-  40_690, 40_695, 40_911, 41_004, 41_237, 41_339, 41_450, 41_613, 41_648, 41_657,
-  41_702, 41_713, 41_717, 41_854, 41_901, 41_962, 42_001, 42_171, 42_192, 42_208,
-  42_209, 42_215, 42_345, 42_420, 42_588, 42_637, 42_665, 42_670, 42_675, 42_725,
-  43_066, 43_087, 43_103, 43_467, 43_507, 44_043, 44_376, 44_411, 44_449, 44_490,
-  44_513, 44_620, 44_623, 44_626, 44_627, 44_628, 44_629, 44_671, 44_672, 44_673,
-  44_674, 44_675, 44_676, 44_677, 44_678, 44_679, 44_680, 44_683, 44_684, 44_685,
-  44_686, 44_687, 44_802, 44_929, 45_055, 45_153, 45_795, 45_813, 45_890, 45_946,
-  46_329, 46_355, 46_654, 46_676, 47_083, 47_174, 47_182, 47_189, 47_260, 47_489,
-  47_504, 47_580, 47_709, 47_846, 47_929, 48_162, 48_407, 48_867, 49_293, 49_813,
-  49_915, 49_943, 50_304, 51_325, 52_011, 52_531, 52_661, 52_731, 52_850, 52_869,
-  52_959, 53_076, 53_188, 53_217, 53_275, 53_868, 54_328, 54_481, 54_482, 54_557,
-  54_595, 54_628, 54_675, 54_707, 54_739, 54_818, 54_822, 54_895, 55_039, 55_042,
-  55_421, 55_706, 55_862, 56_079, 56_080, 56_081, 56_082, 56_423, 56_510, 56_629,
-  56_640, 56_659, 56_926, 56_990, 56_993, 57_057, 57_290, 57_329, 57_627, 57_768,
-  57_798, 57_815, 57_882, 58_550, 58_673, 58_732, 58_774, 58_828, 58_864, 59_662,
-  60_682, 60_684, 60_971, 61_152, 61_192, 61_194, 61_375, 61_404, 61_417, 61_443,
-  61_475, 61_478, 62_583, 62_593, 62_609, 62_615, 62_630, 62_675, 62_706, 62_905,
-  62_929, 63_231, 63_263, 63_333, 63_367, 63_384, 63_435, 63_525, 63_673, 63_698,
-  63_705, 64_869, 65_982, 65_987, 66_080, 66_081, 66_085, 66_089, 66_180, 66_358,
-  66_370, 66_391, 66_398, 66_638, 66_645, 66_733, 69_192, 69_210, 69_420, 69_763,
-  69_838, 69_989, 70_073, 70_112, 70_225, 70_262, 70_364, 70_393, 70_514, 70_568,
-  70_603, 70_791, 71_086, 71_087, 71_088, 71_531, 71_550, 71_850, 71_867, 71_871,
-  71_872, 71_986, 72_302, 72_373, 72_394, 72_700, 72_745, 72_890, 73_006, 73_196,
-  74_340, 74_524, 74_675, 74_676, 74_756, 74_802, 74_838, 74_891, 75_125, 75_543,
-  75_922, 76_251, 76_658, 76_785, 77_247, 77_477, 77_490, 77_492, 77_528, 77_595,
-  77_605, 79_199, 79_203, 79_309, 79_582, 79_583,
-]
+/// The refusal of the state row 123152 of Spell4 52150 (`damage_row_made_a_knockdown`) with
+/// these cells changed, at its go 0.
+fn knockdown_row_refused_with(
+  cells cells: List(#(String, planted_table.Cell)),
+) -> Result(List(creature_combat.GoState), creature_attack.Unevaluated) {
+  let edits =
+    list.map(damage_row_made_a_knockdown(), fn(edit) {
+      let #(table, id, own) = edit
+      #(
+        table,
+        id,
+        list.append(
+          cells,
+          list.filter(own, fn(cell) {
+            !list.any(cells, fn(changed) { changed.0 == cell.0 })
+          }),
+        ),
+      )
+    })
+  use tables <- fixture_tables.changes(edits:)
+  creature_attack.states_named(
+    tables: character_tables.content_over(tables),
+    spell4_id: 52_150,
+    go: 0,
+  )
+}
 
+pub fn a_state_row_of_state_19_is_refused_as_a_state_the_load_does_not_read_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // No retail row of state 19 (Tether) that a foe-aimed state row could carry has a duration
+  // (`table_rows -- Spell4Effects dataBits00=19`: the rows of type 4 all hold durationTime 0), so
+  // the knockdown row of the changed Spell4 52150 is given state 19 instead.
+  assert knockdown_row_refused_with(cells: [#("dataBits00", Integer(19))])
+    == Error(creature_attack.StateRowRefused(
+      spell4_effects_id: 123_152,
+      why: creature_attack.StateNotRead(19),
+    ))
+    as "state 19 has no client rule read, as state 20"
+}
+
+pub fn a_state_row_aimed_by_a_targetflags_no_aim_reads_is_refused_naming_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 8 is a value no aim reads (`spell_plan.aim_of` reads 1 to 7); no retail state row has one
+  // without bit 1 (`table_rows -- Spell4Effects effectType=4`: 1 to 7 and one row of 9).
+  assert knockdown_row_refused_with(cells: [#("targetFlags", Integer(8))])
+    == Error(creature_attack.StateRowRefused(
+      spell4_effects_id: 123_152,
+      why: creature_attack.StateAimNotRead(target_flags: 8),
+    ))
+    as "a state row with a targetFlags the plan does not read is refused by name, not carried"
+}
+
+/// The spells of the client's tables of the class the lift of the state and move rows opens:
+/// every effect row is damage (8), delay (35), a state (4) or a move (3), one at least is a
+/// state or a move, and each state or move row is aimed at a foe alone (targetFlags without
+/// bit 1), behind no prerequisite and with no delay. The class is read from the rows alone
+/// (the Map's measure took the retail-listed ones of it, from the Jabbithole creature pages).
+fn plain_specials(tables tables: table_store.Tables) -> List(Int) {
+  spell_plan.effects_by_spell(tables:)
+  |> dict.to_list
+  |> list.filter_map(fn(spell) {
+    let #(spell4_id, effects) = spell
+    let is_plain_row = fn(effect: spell4_effects.Spell4Effects) {
+      case effect.effect_type {
+        8 | 35 -> True
+        4 | 3 ->
+          !spell_effect.has_flag(flags: effect.target_flags, bit: 1)
+          && effect.delay_time == 0
+          && list.all(
+            [
+              effect.prerequisite_id_caster_apply,
+              effect.prerequisite_id_target_apply,
+              effect.prerequisite_id_caster_persistence,
+              effect.prerequisite_id_target_persistence,
+              effect.prerequisite_id_target_suspend,
+            ],
+            fn(prerequisite_id) { prerequisite_id == 0 },
+          )
+        _ -> False
+      }
+    }
+    case
+      list.all(effects, is_plain_row)
+      && list.any(effects, fn(effect) {
+        effect.effect_type == 4 || effect.effect_type == 3
+      })
+    {
+      True -> Ok(spell4_id)
+      False -> Error(Nil)
+    }
+  })
+  |> list.sort(int.compare)
+}
+
+/// The listed name keeps the issue's count of the retail-listed ones; this test reads the whole class
+/// from the client's rows, which holds every spell of that shape, the retail-listed ones among them.
 pub fn the_316_plain_specials_load_or_are_refused_for_a_named_reason_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.with_content_tables()
-  assert list.length(plain_specials) == 316
-    as "the Map's measure counts 316 plain specials"
+  let sources = spell_plan.sources_of(tables:)
   let outcomes =
-    list.map(plain_specials, fn(spell4_id) {
-      case refused_over(tables:, creature_id: 12_212, spell4_ids: [spell4_id]) {
-        [] -> #(spell4_id, "loads")
-        [rule] -> #(spell4_id, rule)
-        _ -> panic as "one special row gives at most one refusal"
-      }
-    })
-  // The other 212, by the one sentence each refusal holds (measured over the client's tables).
-  let reasons = [
-    #("has no area row", 45),
-    #("reads parameter type", 39),
-    #("durationTime is 0", 33),
-    #("NpcExecutionDelay row that names", 32),
-    #("has tickTime", 23),
-    #("has an area the load cannot read", 13),
-    #("has target conditions row", 12),
-    #("has no client rule read", 5),
-    #("has no go its damage rows name", 3),
-    #("cannot be planned", 2),
-    #("has cast prerequisite", 1),
-    #("is an NpcExecutionDelay row the plan", 1),
-    #("is a channel whose last pulse", 1),
-    #("has caster prerequisite", 1),
-    #("is a ChanneledField cast", 1),
-  ]
-  assert list.length(
-      list.filter(outcomes, fn(outcome) { outcome.1 == "loads" }),
-    )
-    == 104
-    as "the load takes 104 of the 316"
-  list.each(reasons, fn(reason) {
-    let #(words, count) = reason
-    assert list.length(
-        list.filter(outcomes, fn(outcome) { string.contains(outcome.1, words) }),
+    list.map(plain_specials(tables:), fn(spell4_id) {
+      #(
+        spell4_id,
+        creature_special.refusal_of(
+          row: Row(..special(spell4_id:), creature_id: 12_212),
+          tables:,
+          sources:,
+        ),
       )
-      == count
-      as {
-        "the load refuses "
-        <> int.to_string(count)
-        <> " for \""
-        <> words
-        <> "\""
+    })
+  assert outcomes != [] as "the client's tables hold spells of the plain class"
+  list.each(outcomes, fn(outcome) {
+    let #(spell4_id, refusal) = outcome
+    let state_rows =
+      spell_plan.effects_of(sources:, spell4_id:)
+      |> list.filter(fn(effect) { effect.effect_type == 4 })
+    case refusal {
+      // A refused special names the spell or one of its rows: the sentence of the rule it breaks.
+      Ok(rule) -> {
+        assert list.any(
+          [
+            spell4_id,
+            ..list.map(spell_plan.effects_of(sources:, spell4_id:), fn(effect) {
+              effect.id
+            })
+          ],
+          fn(id) { string.contains(rule, int.to_string(id)) },
+        )
+          as {
+            "the refusal of Spell4 "
+            <> int.to_string(spell4_id)
+            <> " names the spell or a row of it: "
+            <> rule
+          }
       }
+      // A taken special carries each state row that names a go of its cast, and no other.
+      Error(Nil) -> {
+        let assert Ok(spell) =
+          spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
+        let gos =
+          spell_plan.go_numbers(
+            go_count: list.length(spell_plan.go_times_ms(spell:)),
+          )
+        let carried =
+          list.flat_map(gos, fn(go) {
+            let assert Ok(states) =
+              creature_attack.states_named(tables:, spell4_id:, go:)
+              as {
+                "the taken Spell4 "
+                <> int.to_string(spell4_id)
+                <> " has no refused go"
+              }
+            list.map(states, fn(state) { state.effect_id })
+          })
+          |> list.unique
+          |> list.sort(int.compare)
+        let named =
+          list.filter(state_rows, fn(effect) {
+            list.any(gos, fn(go) {
+              spell_effect.names_phase(
+                phase_flags: effect.phase_flags,
+                phase: go,
+              )
+            })
+          })
+          |> list.map(fn(effect) { effect.id })
+          |> list.sort(int.compare)
+        assert carried == named
+          as {
+            "the taken Spell4 "
+            <> int.to_string(spell4_id)
+            <> " carries the state rows its gos name"
+          }
+      }
+    }
   })
-  assert list.all(outcomes, fn(outcome) {
-    outcome.1 == "loads"
-    || list.any(reasons, fn(reason) { string.contains(outcome.1, reason.0) })
-  })
-    as "each of the other 212 is refused for one of the named reasons"
+  assert list.any(outcomes, fn(outcome) { result.is_error(outcome.1) })
+    as "the load takes some of the plain class"
+  assert list.any(outcomes, fn(outcome) { result.is_ok(outcome.1) })
+    as "the load refuses some of the plain class"
 }

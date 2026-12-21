@@ -163,6 +163,10 @@ pub type Unevaluated {
 /// Why a state or forced-move row of a special is not carried onto a player: the decisions
 /// of the load, one each.
 pub type StateRefusal {
+  /// The row's targetFlags is 0 or has bit 8 or above, which no aim reads
+  /// (genesis_prime/shared/spell/spell_plan `aim_of`): the strike carries only the aims the
+  /// plan reads.
+  StateAimNotRead(target_flags: Int)
   /// The row's targetFlags has bit 1: the state is aimed at a unit the strike does not name.
   StateAimedElsewhere
   /// The row's flags have bit 2: the state lasts until its cast's effects end, and a
@@ -509,10 +513,10 @@ fn only_strike_and_delay(
 /// the strike of that go carries them. A forced move on a player is the server's own throw
 /// (`Spell4Effects.effectType.3.player`), which a strike does not build: a move row aimed at a
 /// foe, with no delay and no prerequisite, adds no state, and a move aimed at the caster, or
-/// behind a prerequisite or a delay, is refused. A state row aimed at a foe, with no delay, no
-/// prerequisite and a duration, of a state the client's rules are read for, is carried
-/// (`Spell4Effects.effectType.4`). The first row the load does not carry is the refusal
-/// (`StateRowRefused`).
+/// behind a prerequisite or a delay, is refused. A state row aimed by a targetFlags the plan reads (1 to 7)
+/// and not at the caster, with no delay, no prerequisite and a duration, of a state the
+/// client's rules are read for, is carried (`Spell4Effects.effectType.4`). The first row the
+/// load does not carry is the refusal (`StateRowRefused`).
 pub fn states_named(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
@@ -541,12 +545,17 @@ fn state_carried(
   let refused = fn(why) {
     Error(StateRowRefused(spell4_effects_id: effect.id, why:))
   }
-  let aimed_at_caster =
-    spell_effect.has_flag(flags: effect.target_flags, bit: 1)
   let is_move =
     effect_kind.kind_of(effect.effect_type) == effect_kind.ForcedMove
+  use aim <- result.try(
+    spell_plan.aim_of(target_flags: effect.target_flags)
+    |> result.replace_error(StateRowRefused(
+      spell4_effects_id: effect.id,
+      why: StateAimNotRead(target_flags: effect.target_flags),
+    )),
+  )
   use <- bool.guard(
-    when: aimed_at_caster,
+    when: spell_plan.reaches_caster(aim:),
     return: refused(case is_move {
       True -> MoveAimedAtCaster
       False -> StateAimedElsewhere
@@ -1069,6 +1078,11 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
 /// The reason a state or move row is refused, as a sentence.
 fn state_refusal_sentence(why why: StateRefusal) -> String {
   case why {
+    StateAimNotRead(target_flags:) ->
+      "its targetFlags, "
+      <> int.to_string(target_flags)
+      <> ", is not one the plan reads: "
+      <> spell_plan.aim_values_read_text(target_flags:)
     StateAimedElsewhere ->
       "its targetFlags has bit 1, so it is aimed at another unit"
     StateUntilRemoved ->
