@@ -1,18 +1,20 @@
 //// The account currencies a quest turn-in gives: its Quest2Reward rows of type 7.
 ////
 //// ```text
-//// given rows ─▶ type 7 ─▶ an AccountCurrencyType row? ─┬─ no ─▶ left_out (its number, for the log line)
-////                                                      └─ yes ─▶ added by currency, first row first
-////                                                                ─▶ a change of the amount to add, unless it is 0
+//// given rows ─▶ type 7 ─▶ an AccountCurrencyType row, and the AccountItem row it names? ─┬─ no ─▶ left_out (its number, for the log line)
+////                                                                                      └─ yes ─▶ added by currency, first row first
+////                                                                                                ─▶ a change of the amount to add, unless it is 0
 //// ```
 ////
 //// - A row of type 7 has its AccountCurrencyType id in `objectId` and its amount in
 ////   `objectAmount` (`Quest2Reward.quest2RewardTypeId`; Dialog.lua 376 to 406 shows it as
 ////   `eAccountCurrencyType`); the client's native reward builder passes it to Lua unchanged
 ////   (`0x140665c80`).
-//// - The server keeps an account currency the client's AccountCurrencyType table has a row
-////   for. The table has rows 1 to 9 and 11 to 18, so the numbers 0, 10 and 19 and over are
-////   left out.
+//// - The server keeps an account currency the way the client's loader does: only when the
+////   currency's AccountCurrencyType row exists and names an AccountItem row in `accountItemId`
+////   (`0x1405a7c90.rewards`: the lookup of that AccountItem row fails and the row is
+////   skipped). The table has rows 1 to 9 and 11 to 18, so the numbers 0, 10 and 19 and over
+////   are left out, and so are 1, 2 and 4, whose `accountItemId` is 0 (AccountItem has no row 0).
 //// - A change is the amount to add, not a total: the account's total is shared by every
 ////   character of the account and the store adds to the one it holds
 ////   (`add_account_currency.sql`), so the rule reads no held amount. The client's table has
@@ -28,6 +30,7 @@
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/quest/quest_reward_sum
 import genesis_prime/data/table/account_currency_type
+import genesis_prime/data/table/account_item
 import genesis_prime/data/table/id.{AccountCurrencyTypeId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
@@ -36,7 +39,8 @@ import gleam/list
 import gleam/result
 
 /// What a turn-in gives in account currencies: the amounts to add, and the AccountCurrencyType
-/// numbers of the type 7 rows the server does not keep, in row order.
+/// numbers of the type 7 rows the server does not keep (the client does not keep them either),
+/// in row order.
 pub type Rewarded {
   Rewarded(changes: List(store.AccountCurrencyChange), left_out: List(Int))
 }
@@ -53,10 +57,14 @@ pub fn rewarded(
         quest_reward_kind.is_account_currency(quest_reward_kind.of_row(reward))
       },
       has_row: fn(object_id) {
-        result.is_ok(account_currency_type.get(
-          tables:,
-          id: AccountCurrencyTypeId(object_id),
-        ))
+        account_currency_type.get(tables:, id: AccountCurrencyTypeId(object_id))
+        |> result.try(fn(currency) {
+          account_item.get(
+            tables:,
+            id: account_currency_type.account_item_id(currency),
+          )
+        })
+        |> result.is_ok
       },
     )
   Rewarded(changes: changes_of(sums:), left_out:)

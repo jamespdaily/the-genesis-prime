@@ -3,7 +3,10 @@
 //// - `Quest2Reward.quest2RewardTypeId` 7: the object is an AccountCurrencyType id and the amount
 ////   is `objectAmount`; the native reward builder `0x140665c80` passes type 7 to Lua unchanged
 ////   and Dialog.lua 376 to 406 shows it as `eAccountCurrencyType`.
-//// - `AccountCurrencyType`: the client's rows are 1 to 9 and 11 to 18, none for 0, 10 or 19.
+//// - `AccountCurrencyType`: the client's rows are 1 to 9 and 11 to 18, none for 0, 10 or 19. The
+////   client keeps a type 7 row only when its currency's row names an AccountItem row in
+////   `accountItemId` (`0x1405a7c90.rewards`); 1, 2 and 4 name none (0, and AccountItem has no
+////   row 0), and the other 14 name rows that exist.
 //// - The client's table has 10 type 7 rows over 6 quests, all fixed amounts: quests 10525 and
 ////   10526 give 1 of currency 6, quests 10600 and 10601 give 100 each of 15, 16 and 17, and
 ////   quests 10604 and 10605 give 5000 of 18.

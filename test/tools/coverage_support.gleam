@@ -75,7 +75,8 @@ pub fn the_one_entry_holding(
   entries entries: List(gap.Entry),
   words words: List(String),
 ) -> String {
-  let label = string.join(list.map(words, fn(word) { "\"" <> word <> "\"" }), " and ")
+  let label =
+    string.join(list.map(words, fn(word) { "\"" <> word <> "\"" }), " and ")
   let assert [entry] =
     list.filter(entries, fn(entry) {
       list.all(words, fn(word) { string.contains(entry.missing, word) })

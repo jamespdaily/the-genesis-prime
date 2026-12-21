@@ -307,17 +307,21 @@ pub fn an_orphan_reward_row_of_type_0_is_counted_apart_not_as_a_type_test() -> N
   let files = [
     #(
       "Quest2Reward",
-      planted_table.bytes(planted_table.table(quest2_reward.schema, [
-        reward(1, 1, 3),
-        reward(2, 99, 0),
-        reward(3, 99, 1),
-      ])),
+      planted_table.bytes(
+        planted_table.table(quest2_reward.schema, [
+          reward(1, 1, 3),
+          reward(2, 99, 0),
+          reward(3, 99, 1),
+        ]),
+      ),
     ),
     #(
       "Quest2",
-      planted_table.bytes(planted_table.table(quest2.schema, [
-        planted_table.row(quest2.schema, [#("ID", Integer(1))]),
-      ])),
+      planted_table.bytes(
+        planted_table.table(quest2.schema, [
+          planted_table.row(quest2.schema, [#("ID", Integer(1))]),
+        ]),
+      ),
     ),
   ]
   use folder <- planted_table.in_folder(files)

@@ -325,7 +325,7 @@ const kill_set_gap =
 /// currency the CurrencyType table has a row for) are given by the turn-in
 /// (genesis_prime/character/quest/quest_turn_in), as are tradeskill experience (type 4) and a new
 /// tradeskill (type 5) (genesis_prime/character/quest/quest_tradeskill_reward). The turn-in saves an account currency (type 7,
-/// every currency the AccountCurrencyType table has a row for) and does not tell the client, and
+/// every currency the client keeps: its AccountCurrencyType row names an AccountItem row) and does not tell the client, and
 /// a rotation essence (type 10) as the amount of the day's one essence of the server's pick, which the rotation of
 /// genesis_prime/character/reward/reward_rotation lists in the reward window.
 fn quest_rewards() -> EngineDeclaration {
@@ -383,7 +383,9 @@ fn split_by_quest_row(
   })
 }
 
-/// The rows of Quest2Reward whose quest2Id no Quest2 row has, by type and by quest id.
+/// The rows of Quest2Reward whose quest2Id no Quest2 row has, by type and by quest id. A type
+/// of 0 names no type (an empty slot, as in `measurement`'s own count), so it is left out of
+/// the counts by type.
 fn unreachable_reward_rows(tables: store.Tables) -> Option(Unreachable) {
   let #(_, skipped) = split_by_quest_row(tables)
   case skipped {
@@ -394,7 +396,7 @@ fn unreachable_reward_rows(tables: store.Tables) -> Option(Unreachable) {
         fact_key: "0x1405a7c90.rewards",
         by_type: type_count.count(
           values: list.map(skipped, fn(row) { row.quest2_reward_type_id }),
-          zero: type_count.ATypeLikeAnyOther,
+          zero: type_count.EmptySlot,
         ).types
           |> list.map(fn(line) { #(line.type_number, line.rows) })
           |> list.sort(fn(a, b) { int.compare(a.0, b.0) }),

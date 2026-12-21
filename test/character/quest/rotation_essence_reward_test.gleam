@@ -306,8 +306,8 @@ pub fn the_multiplier_fact_is_stated_by_one_gap_entry_of_the_registry_test() -> 
       "multiplier",
     ])
   assert list.any(rotation_essence_reward.gaps(), fn(entry) {
-      entry.missing == sentence
-    })
+    entry.missing == sentence
+  })
     as "the one entry is the rotation essence reward's"
   // One row per word: what the sentence says, from the client's multiplier sources
   // (`Quest2Reward.quest2RewardTypeId.10.multiplier_sources`).
