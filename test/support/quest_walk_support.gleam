@@ -17,7 +17,6 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/game_settings.{GameSettings}
-import genesis_prime/platform/login/guid
 import gleam/dict.{type Dict}
 import gleam/function
 import gleam/int
@@ -29,6 +28,7 @@ import pog
 import support/character_support
 import support/character_tables
 import support/client_tables
+import support/connection_rule_support
 import support/database_support
 import support/driven_time
 import support/game_wire_support
@@ -135,7 +135,7 @@ fn play(
       class_id: plan.class_id,
       path: option.unwrap(plan.path, 2),
       level: int.max(plan.level, 1),
-      guid_of: wide_guid,
+      guid_of: connection_rule_support.wide_guid,
     )
   let assert Ok(_) =
     pog.query(
@@ -266,11 +266,4 @@ pub fn fixture_run() -> #(List(Line), Int) {
       lines_of(folder: fixture_folder, chosen: function.identity)
     })
   })
-}
-
-/// The GUID of the number: sixteen bytes that hold it, so every number of a run has its own.
-fn wide_guid(number: Int) -> guid.Guid {
-  let assert Ok(id) = guid.from_wire(<<number:size(128)>>)
-    as "sixteen bytes are a GUID"
-  id
 }
