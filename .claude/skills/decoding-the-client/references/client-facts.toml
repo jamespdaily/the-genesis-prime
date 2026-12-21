@@ -25119,3 +25119,192 @@ statement = "Server rule, not in the client: which message ends a player's cast 
 proof = "Enum record (fact file line 6175, the 327 Spell.CodeEnumCastResult values: 36 to 43 crowd control). CheckSpellCCConditions 0x1403b2c40 gives the Caster_CannotBe values (73 to 303), not 36 to 43 (record 0x1403b2c40.results). Message behaviour: records opcode.0x7f9, opcode.0x7fa, opcode.0x7fe, cast.movement."
 grade = "guess"
 gap = "That no client code gives 36 to 43 is not searched (a grep of the saved C for those values beside a cast result would settle it). Their texts are not read (`gleam run -m tools/table_rows -- Spell4CastResult 36 37 38 39 40 41 42 43`). A retail recording of a player stunned mid-cast would settle the message and result; the masked-states rule is this project's guess."
+# Action sets: the unlock effect, the unlock prerequisite, the switch sender and the PvP restriction (2026-12-20)
+
+["Spell4Effects.effectType.20"]
+statement = "Spell effect type 20 is UnlockActionBar (Spell.CodeEnumSpellEffectType; 19 ProxyLinearAE, 21 SummonCreature, 23 ActionBarSet). Its dataBits00 is an action set index, 0 to 3: the client drops at load any type 20 row whose dataBits00 low byte is above 3. The client builds no effect object of its own for type 20 and has no handler that unlocks a set; the unlock reaches the client only as message 0x19d's set value with bit 0 set. So the server applies the effect and then sends 0x19d for that set. The client holds four such rows: 169586 (spell 67532, set 0), 170048 (67740, set 1), 174288 (67741, set 2), 174289 (67742, set 3)."
+proof = "Enum bytes at 0x140c34140 read with d1034/enum.py: value 20 'UnlockActionBar'. CheckSpellEffectRow 0x140567af0 (saved C, hash cabfc399c345589f) case 0x14: dataBits00 and 0xff above 3 returns 0x65; BuildSpellTables 0x14055e180 (b94a1e3e5c2b3902) line 1584 keeps a row only when the check returns 0. CreateSpellEffect 0x140718120 (b94a1e3e5c2b3902): a switch of 22 cases with no case 0x14, so type 20 takes the default object. The only writer of the per-set unlock words (game 0x1448 + index x 4) is HandleActionSet 0x1403b97a0 (2580df99bb1ce2aa) line 41; a grep of the saved C for 0x1448 finds 9 files, the rest readers. Rows: `gleam run -m tools/table_rows -- Spell4Effects 169586 170048 174288 174289` (effectType 20, dataBits00 0, 1, 2, 3)."
+grade = "fairly sure"
+gap = "Read from the saved C, not run. Whether retail's server also checked anything beyond the spell's caster prerequisite (record Prerequisite.prerequisiteTypeId.239) before applying it is not in the client."
+
+["Prerequisite.prerequisiteTypeId.239"]
+statement = "Prerequisite type 239 tests whether an action set is unlocked, the set index in the row's value (0 to 3). Comparison 1 passes when the set is unlocked (bit 0 of its 0x19d set value), comparison 2 when it is not; any other comparison fails. The unit must be a player. An index of 4 or more counts as not unlocked. Rows: 36091 to 36094 (sets 0 to 3, comparison 2) are the caster prerequisites of the four unlock spells; 28560, 28561, 28563, 28564 (sets 0 to 3, comparison 1) and 36727, 36728 (set 1 unlocked and set 2 not; set 2 unlocked and set 3 not) are used by no client table searched."
+proof = "EvaluatePrerequisiteCondition 0x1404a2100 (saved C, hash b94a1e3e5c2b3902) case 0xef calls slot 0xb8 of the prerequisite class 0x140b67740 (bytes at 0x140b677f8: 0x14049ca10). 0x14049ca10 (8eb22adb6de47956): unit kind 0x14 or 0x17 else false; value below 4 reads game 0x1448 + value x 4 bit 0; comparison 1 returns the bit, 2 its inverse, else false. Rows: `gleam run -m tools/table_rows -- Prerequisite 36091 36092 36093 36094 28560 28561 28563 28564 36727 36728`. Failure texts (`client_files.py text`): 635135 'Action Set already unlocked', 635136 to 635138 'Action Set 2/3/4 already unlocked', 555113 'You must unlock Action Set 1 first.', 555315, 555316, 643497, 643496. Users searched: AccountItem.prerequisiteId, Spell4.prerequisiteIdCasterCast, Item2.prerequisiteId, StoreDisplayInfo.prerequisiteId, LevelUpUnlock.prerequisiteId, and a grep of the saved C for each id."
+grade = "fairly sure"
+gap = "Read from the saved C, not run. What used 28560 to 28564, 36727 and 36728 in retail (a server-side check or a store page) is not in the client."
+
+["Item2.action_set_unlock"]
+statement = "Each action set is opened by an item that casts an unlock spell: item 41266 'Action Set Unlock' opens set 0 ('Action Set 1' in the texts, which number sets from 1), and items 41263, 41264, 41265 ('Action Set 2/3/4 Unlock') open sets 1, 2 and 3. Each item's spell can be cast only while its set is locked. None has a level requirement or an item prerequisite, no AccountItem row names items 41263 to 41265, and no SpellLevel row names spell 67532. No client rule opens any set by level or by default; whether retail gave set 0 at character creation is not in the client."
+proof = "Chain item -> ItemSpecial -> Spell4 -> Spell4Effects: `gleam run -m tools/table_rows -- Item2 41266 41263 41264 41265` (requiredLevel 0, prerequisiteId 0; ItemSpecial 7956, 7953, 7954, 7955); `-- ItemSpecial 7956 7953 7954 7955` (spells 67532, 67740, 67741, 67742); `-- Spell4 67532 67740 67741 67742` (spell 67532 base 44885 'Class - Action Set Unlock - Tier 1'; prerequisiteIdCasterCast 36091, 36092, 36093, 36094, record Prerequisite.prerequisiteTypeId.239); effects record Spell4Effects.effectType.20. Text 555314 'Action Set Unlock'. Searches: AccountItem item columns for 41263 to 41265, SpellLevel spell column for 67532."
+grade = "fairly sure"
+gap = "Whether set 0 was free in retail is open: the client cannot say, and the server marks it unlocked at entry today as its own choice. This settles the gap of record lua.action_set_unlock."
+
+["opcode.0x169.sets"]
+statement = "The client holds one ability points pair for the player, not one per action set: message 0x169 carries no set index and nothing else writes the pair. Tier edits are priced against the active set's tiers (record 0x1403bb340), and the client drops its running count of unsaved spending on 0x175 with error 0 and on every 0x19d, so after a switch the shown points fall back to the last 0x169 first value. The client cannot tell a pool per set from one shared pool; it shows what 0x169 last said. A server that keeps points per set must send 0x169 for the new set after it answers 0x175."
+proof = "Writers and readers of game 0x6dd8 (first value), 0x6de0 (total) and 0x6ddc (running count, -1 when none) in the saved C: HandleAbilityPoints 0x1403b95c0 (1c1b132802264211), CacheAbilityTierEdit 0x1403bb340 (1c1b132802264211), 0x14049c950, 0x1406feb50, 0x1406feb90, LuaAbilityBookUpdateSpellTier 0x140748390 (b94a1e3e5c2b3902). Active set pricing: 0x1403bb340 looks up FUN_1403bacc0(game, base, game 0x6dec); listing 0x1403bb3da movzx esi, byte [rbp+0x8] (that set's tier), 0x1403bb42a/0x1403bb42e pass the old tier to AbilityTierPointChange 0x1403bb2b0. Resets: 0x1403cd930 (5177399e24eaa595, the 0x175 error 0 path) sets 0x6ddc to -1; HandleActionSet 0x1403b97a0 (2580df99bb1ce2aa) line 47 sets 0x6ddc to -1 and clears the edit map 0x1458, with no condition. Message 0x175's body is index and error only (record opcode.0x175)."
+grade = "fairly sure"
+gap = "Whether retail kept points per set or shared is open; the client cannot settle it. Lead only: bezgelor's loadout available_tier_points reads the set's own tiers, that is per set."
+
+["0x1403cd800"]
+name = "RequestActionSetSwitch"
+statement = "Sends message 0x174 (record opcode.0x174). It holds no cooldown and no level check: the only refusals are the index above 3, the active set, combat, a locked set and a PvP-restricted match (record 0x1403a11c0). Besides the builder's SetCurrentSpec, NextSpec and PrevSpec, the slash command SetSpec calls it; its argument n is the set number from 1, and the command passes n - 1 when n is not 0. The builder window itself opens only at or above the level of LevelUpUnlock 192 (record LevelUpUnlock.192); its set arrows are enabled only when more than one set is unlocked."
+proof = "Saved C 0x1403cd800.c (2580df99bb1ce2aa) read in full: the five tests in order, then the send; no clock or level read. 0x14063e510 (8eb22adb6de47956): the slash command registered at 0x14063b3fd in 0x14063ae00 with the name text 444811 (0x6c98b) 'SetSpec'. UI/Abilities/AbilitiesBuilder.lua lines 42 (knLevelUpUnlock from GameLib.GetLevelUpUnlock(GameLib.LevelUpUnlock.ActionSetBuilder).nLevel), 111 (interface menu entry), 169 (BuildWindow returns below that level), 194-195 (SetLeftBtn and SetRightBtn enabled when GetNumUnlockedSpecs() > 1)."
+grade = "fairly sure"
+gap = "Read from the saved C, not run. This settles the gap of record opcode.0x174 on 0x14063e510's caller and on what 0x1403a11c0 tests. The level gate is the builder window's, in Lua; the slash command reaches the sender without it."
+
+["0x1403a11c0"]
+name = "IsActionSetChangeAllowedInMatch"
+statement = "Tells whether the player may change an action set in the current match: it refuses only inside a match whose PvP state is Preparation and whose MatchingGameType flags have 0x40, or whose state is InProgress and whose flags have 4. Outside a match it allows. It is the PvPRestricted test of the set switch (0x174) and the RestrictedInPVP test of the action set save. In this client's data no MatchingGameType row has 0x40, and only rows 52, 53 and 54 ('[TEST] 2v2/3v3/5v5 Open Arena 2', OpenArena) have 4, so the switch is restricted only while one of those arenas is in progress."
+proof = "Saved C 0x1403a11c0.c (8eb22adb6de47956) and its listing: the matching object 0x140c65b98, word 0x108 (the match's MatchingGameMap id, set by the 'MatchEntered' case 0x1403ef8fc of HandleWorldMessage 0x1403ec6a0 line 2212), to its MatchingGameType via 0x140215240 and 0x140214e00; word 0x114 the state, the same value Lua GetPvpMatchState returns as eState (0x140769a00, name pointer at 0x140b763a0; record MatchingGameLib.PVPGameState). `gleam run -m tools/table_rows -- MatchingGameType` (69 rows; d1034/mgt.txt): matchingGameTypeEnumFlags with 0x40 none, with 4 only 52, 53, 54 (flags 30, matchTypeEnum 6). Text 583387 'Cannot change spec while in PvP'."
+grade = "fairly sure"
+gap = "Read from the saved C, not run. The other flag bits of MatchingGameType are not named here."
+
+["MatchingGameLib.PVPGameState"]
+statement = "MatchingGameLib.PVPGameState, the state of a PvP match (GetPvpMatchState's eState): 0 Initialized, 1 Preparation, 2 InProgress, 3 Finished."
+proof = "Enum table at 0x140c370e0 read with d1034/enum2.py; registered by 0x140768e00."
+grade = "fairly sure"
+gap = "Which message sets the state the client holds is not read here."
+
+["AbilityBook.CodeEnumSpecError.InVoid"]
+statement = "The client never produces InvalidPlayer (4) or InVoid (7) on a set switch itself; only message 0x175 delivers them. Their texts are 539280 'Cannot change spec on current player.' and 583386 'Cannot change spec while in the Void'. No client function defines 'in the Void', so which place state the server means is open; the client's only use is to show the text."
+proof = "Sender 0x1403cd800 (2580df99bb1ce2aa) raises only 1, 2, 3, 5, 6. LocalizedEnum keys AbilityBuilder_SetChangeInvalidPlayer (539280), AbilityBuilder_SetChangeInVoid (583386), ActionSet_Error_InTheVoid (617346 'Can't change abilities while in the void.'). The saved C holds the string 'InVoid' once, in the enum registrar 0x140749690."
+grade = "fairly sure"
+gap = "Open: what 'the Void' is (a zone, a map, a phase or a unit state) is not in the client; the server must choose it or state it as missing. Lead only: bezgelor names in_void 7 and gives no rule. bezgelor's 5000 ms switch cooldown is its own and has no client source."
+
+["LevelUpUnlock.192"]
+statement = "LevelUpUnlock row 192 is GameLib.LevelUpUnlock.ActionSetBuilder: the Action Set Builder, offered at level 3 (Level system, type 28 'New Feature!'). The builder window opens only at or above this level."
+proof = "`gleam run -m tools/table_rows -- LevelUpUnlock 192 191` (192: system 0, level 3, type 28, text 718828 'Action Set Builder'; 191: level -1, text 695268 '+1 AMP Power'). Enum pointer scan d1034/ptrscan.py: 0x140c2eef0 ActionSetBuilder = 192, 0x140c2eee0 Builder_AMPPoint_PerLevel = 191. Lua GetLevelUpUnlock 0x1407032b0 (b94a1e3e5c2b3902) passes its integer to 0x1404b0e10 (8eb22adb6de47956), a lookup in a map keyed by an unsigned id. `-- LevelUpUnlockType 28` (text 465709)."
+grade = "fairly sure"
+gap = "That the map 0x1404b0e10 searches is keyed by the row id is inferred from both enum names matching their rows' texts; its builder 0x1404af8c0 is not read that far."
+
+# Checklist objectives: the click flow, the marker readers and the units the client can build (2026-12-20)
+
+["0x1406c1640"]
+name = "AddQuestIndicator"
+statement = "The Lua call AddQuestIndicator: builds the HUD edge indicators (type 3, bOnlyShowOnEdge) for a quest's objective markers. It reads the objective's four marker places and, for a quest in state 2, the hand-in places (0x14054f5e0), and gives only the player's position to the indicator. It tests no unit but the player, sends no message and changes no progress: it is display only."
+proof = "Name from bytes: 0x140c5e2d8 holds the pointers 0x140b380e8 ('AddQuestIndicator') and 0x1406c1640; AddPathIndicator 0x1406c1040 follows (scratch ptrs.py over WildStar64.exe). Saved C 0x1406c1640.c lines 312 to 316 read objective + 0x18 four times; the indicator is made by FUN_140770b60 (type 3) and placed by FUN_140770fc0 from the player unit's position (game + 0x6490, unit + 0x11e0)."
+grade = "fairly sure"
+gap = "The indicator's own drawing (FUN_140770b60, FUN_140770fc0) was not read past its arguments."
+
+["0x1403f8270"]
+name = "MapMarkerPhaseFilter"
+statement = "The filter of one map marker: given the game, a WorldLocation2 id and a zone, it returns false when the row is missing; when the row's worldId is not the current world it needs WorldLocation2Position to resolve the place; it then returns whether the player's phase mask and the row's phases share a bit. It reads no unit."
+proof = "Saved C 0x1403f8270.c: row lookup 0x14024b980; the + 0x28 compare with the current world; WorldLocation2Position; the return (*(game + 0x674c) & *(row + 0x30)) != 0. Callers: 0x140669350 (Quest:GetMapRegions) per marker."
+grade = "fairly sure"
+gap = "Read from the saved C, not run."
+
+
+["0x1404862b0"]
+name = "RefreshDirectionArrowPlace"
+statement = "The refresh of a direction arrow's place: it takes the point from WorldLocation2Position, or else the row's own position, and measures it with 0x140486340 from the player unit. It measures no other unit."
+proof = "Saved C 0x1404862b0.c and 0x140486340.c: the row's own position at row + 0xc to + 0x14; the measure starts from the player unit (game + 0x6490, unit + 0x11e0)."
+grade = "fairly sure"
+gap = "Read from the saved C, not run; the point's source when WorldLocation2Position gives none was not followed."
+
+
+["0x1405f1b60"]
+name = "PublicEventObjectivePlace"
+statement = "A method shared by four public event objective classes (method tables 0x140b6e868, 0x140b6ed08, 0x140b6ef18, 0x140b6f128); its place comes from the public event, not from a QuestObjective record. 0x1405f4290 is the same kind of method in the method table at 0x140b6f2c8."
+proof = "Scratch ptrs.py over WildStar64.exe's data sections: the 8-byte pointers to 0x1405f1b60 and 0x1405f4290 sit in those vtables, beside the PublicEvent* class strings. Neither saved C reads a QuestObjective record."
+grade = "fairly sure"
+gap = "The classes' names were read from neighbouring strings, not from RTTI."
+
+["QuestObjective.checklist.flow"]
+statement = "What the client sends for a checklist unit, and what it waits for. Type 18 (talk): the click sends 0x7ea (unit, 37) through TalkToUnit; the dialog builders hold no response for a type 18 objective, so a pure talk target opens no quest dialog, and the client waits for no count reply. Type 14 (interact): with no activate spell the click sends 0xb3 (unit); with one it casts the spell and sends 0x97 (cast id, target), then follows the server's cast messages. In every case the bit is counted only when the server sends 0x361 with the new mask (0x35f at login); the client never sets a bit. Once the bit is set, TalkTo (37) and Interact (39) are no longer offered on that unit. So the server setting the unit's bit when it handles 0x7ea, 0xb3 or the cast's end, then sending 0x361, is the flow the client supports."
+proof = "TalkToUnit 0x14039d5d0 (record); IsQuestTalkTarget 0x140553110 offers 37 only while 0x140551730 says not counted; BuildUnitDialogResponses 0x140555040 and BuildQuestGiverResponses 0x140555350 build only giver, receiver and gossip responses. ActivateUnit and opcode.0xb3, opcode.0x97 records; QuestAnimInteractKind 0x1405a8b30 offers 39 only while the bit is clear. Progress: SetObjectiveProgress 0x1406115a0 (only caller 0x1405fb830, the 0x361 handler) and 0x1405fb350."
+grade = "fairly sure"
+gap = "That the server answers each click with 0x361 is inferred from the offer rules; no retail recording of a type 14 or 18 count was read. Whether the server also sends a dialog close for a type 18 talk target is not settled."
+
+["QuestObjective.type.10.click"]
+statement = "How each type 10 row that names a TargetGroup gets its bits. The client treats type 10 like type 14 for the offer and the count, but counts no kill. 4489 (creature 11251) and 9820 (creature 28468): the creature's quest link names the objective and carries an activate spell (56641 behind prerequisite 23269; 34512), so the click casts (0x97). 16300 (creature 52589): activate spell 1817 behind anim prerequisite 4992. 16257: see its own record. 6989, 10392, 17898, 18020 and 18021: the data has no TargetGroup row, so no unit counts in the client and progress is the server's alone. 7038 'Use the Roll Call Sheet' (creatures 19197, 19199, 19201), 15858 'Testify to the Lopp' (47268, 47266), 16337 and 16476 (52686), 16438 (53344) and 19132 (70903): no link, gossip or activate spell names the objective, so the client offers no click; the bits come from a spell or vehicle the server credits."
+proof = "`gleam run -m tools/table_rows -- QuestObjective`, TargetGroup, Creature2, Quest2 and Item2 rows for each id. 7038: quest 4944's objective03; item 12573 'Roll Call Sheet' (spell 27237, cast 2000 ms) names objective index 5, which is 7261 (type 12, data 56161), not 7038. 16438: creature 53344's link names quest 9091 index 0 (16437, 'Pilot scanbot 53341'). 19132: creature 70903 has questAnimStateId 0 and no Item2 names quests 10034 or 10035. 16337 and 16476: the text says to use creature 52682 to drop the devices."
+grade = "fairly sure"
+gap = "Which spell credits 7038, 16337, 16438, 16476 and 19132, and what activationFlags 0x400 on 15858 does, are not in the client's offer code. A retail recording of one of these would settle it."
+
+["QuestObjective.16257"]
+statement = "Objective 16257 'Follow the $(creature=52465) in Gilded Fields' (type 10, count 5) names TargetGroup 1, a test group: creature 1 'Generic Creature - Test Unit', 1972 and 1974 ('[PH]' placeholders) and 1955, which has no Creature2 row. None has a link, gossip or activate spell and the flags lack 0x80, so these units would count but nothing is offered and no target marker shows. The real target is the reward-pane group 8312, Creature2 52465 Golden Jabbit (activate spell 1817 behind prerequisite 23996, any of the type 11 conditions 22839, 23995 and 29779). Its 5 bits are the server's to set."
+proof = "`gleam run -m tools/table_rows -- QuestObjective 16257` (flags 19, data 1), `-- TargetGroup 1`, `-- Creature2 1 1972 1974 52465`, `-- Prerequisite 23996`; 1955 reports 'table Creature2 has no row of id 1955'."
+grade = "fairly sure"
+gap = "What the jabbit's spell 1817 and prerequisite type 11 mean for the follow is not decoded."
+
+["Creature2.missing_targets"]
+statement = "Creature ids 5138, 8354, 8335, 8334 and 1955 sit in TargetGroups but have no Creature2 row. A 0x262 naming such an id is refused: the client logs 'NonPlayer unit created with unknown creatureId %d' and builds no unit. So objective 1915 (type 14, count 3, group 310 = only 5138) can never show a unit; it is server-only or unreachable."
+proof = "InitUnitFromCreate (0x140457247 region, record opcode.0x262.creature) and its error string; `gleam run -m tools/table_rows -- Creature2 5138` and the others each report no row; `-- QuestObjective 1915`, `-- TargetGroup 310`."
+grade = "sure"
+
+["QuestObjective.checklist.index_32"]
+statement = "A unit whose checklist index is 32 or more: the interact and count tests (QuestObjectiveCountsUnit 0x140550c50, QuestAnimInteractKind 0x1405a8b30) mask it to 31, so index 33 shares bit 1; the talk offer, Prerequisite type 94 and the item-cast target test go through 0x140551730 and 0x140611680, which treat 32 or more (and -1) as never counted, so TalkTo stays offered for good. 0x262 carries the index as a signed byte (at most 127); 0x93b carries 32 bits. The server must keep every index from 0 to 31."
+proof = "0x140550c50.c line 61 (the & 0x1f before 0x140611680); 0x140611680 listing 0x1406116ca cmp edi, 0x20 (record); IsQuestTalkTarget 0x140553110 passes the raw word 0x35f8 to 0x140551730; StartItemUseCast 0x140398cc0; opcode.0x262 and opcode.0x93b records."
+grade = "fairly sure"
+gap = "Read from the saved C, not run; no retail body with an index of 32 or more was read."
+
+
+["QuestObjective.checklist.over_32"]
+statement = "A checklist objective that needs more than 32 (7355 needs 99, 7207 needs 500, two others 40) can never be marked done by 0x361: SetObjectiveProgress sets the done bit only when the mask's bit count reaches the count. It can be done another way: 0x35f's per-entry flag word is stored as sent into the entry, with no recount, and IsQuestObjectiveDone reads that bit, or returns true for a quest in state 3. So the server completes such an objective by the done flag in 0x35f, or by moving the quest on with 0x35c."
+proof = "SetObjectiveProgress 0x1406115a0 (record: bit count against GetObjectiveNeeded 0x140551840, done bit index + 2 of + 0x44). HandleQuestLogInit 0x1405fb350.c line 109 stores the flag word into entry + 0x44. IsQuestObjectiveDone 0x1405510d0. Counts from `gleam run -m tools/table_rows -- QuestObjective`."
+grade = "fairly sure"
+gap = "Whether a later 0x361 for the same objective clears a done flag set at login is read from SetObjectiveProgress (it would: a count below the need clears the bit); so after login the server must not send 0x361 for it."
+
+# Reputation overrides and the type 31 placeholder turn-in (2026-12-20)
+
+["0x1403cac00"]
+name = "LookupReputation"
+statement = "The reputation lookup 0x19b installs on the player's base faction object: a faction's override standing (set by 0x8d7) when one exists, else its stored standing (0x25e list, 0x1a5), else failure. GetFactionLevelTo, FactionStandingTo, NoteKnownFaction and the achievement count read standings through it, so quest reputation checks see an override."
+proof = "Saved C 0x1403cac00.c (8eb22adb6de47956): tree at game+0x1bb0 (header 0x1bb8) then +0x1b90 (header 0x1b98), value at node+0x24, 0x80004005 when neither. HandleMessage019B 0x1403b5ad0.c (b94a1e3e5c2b3902) lines 52-61: game+0x1bf0 = unit+0x110, slot 0x10 with FUN_1403cac00."
+grade = "fairly sure"
+gap = "Read from the saved C, not run."
+
+
+["opcode.0x8d7"]
+statement = "Message 0x8d7 (2263), world server to client: set an override standing. Body: unit id 32 bits, Faction2 id 14 bits, float. When the unit is the player's own unit the client stores the float as the faction's override standing, which every standing read takes before the stored standing. It shows nothing and raises no event."
+proof = "RegisterMessages 0x14006c290.c (449db29719070ab6) line 717: 0x8d7, record 0xc, reader 0x140097e70 (ReadBits32 0x20, 0xe, ReadFloat). HandleWorldMessage case 0x1403ed8b4 = index 0x876 of the table at 0x1403f1344 after lea eax,[rbx-0x61] at 0x1403ec6eb (scratch py/jt.py with jump_tables.py): 0x876+0x61. Saved C 0x1403cb6e0.c: insert or overwrite in game+0x1bb0."
+grade = "fairly sure"
+gap = "No live body seen; when the retail server sent it is not known."
+
+["opcode.0x885"]
+statement = "Message 0x885 (2181), world server to client: remove an override standing. Body: unit id 32 bits, Faction2 id 14 bits. When the unit is the player's, the faction's override is removed."
+proof = "RegisterMessages line 718: 0x885, record 8, ReadUnitFactionBody 0x14007ad00. Case 0x1403ed8dc = index 0x824 (+0x61). Saved C 0x1403cb770.c: erase from game+0x1bb0."
+grade = "fairly sure"
+gap = "Read from the saved C, not run; no live body seen, and when the retail server sent it is not known."
+
+
+["QuestObjective.type.31.turn_in"]
+statement = "A quest whose only objective is an unfilled type 31 placeholder stays Accepted after 0x35c state 1: it is Achieved only when the done bit of objective 0 is set (0x361 progress >= 1, or >= 0 for the 14 count-0 rows; or 0x35f's mask), or when the server sends state 2. A unit dialog offers the turn-in only for Achieved, and none of the 260 quests has Quest2 flag 1. While Accepted, the quest log and tracker show the 246 count-1 placeholders as a blank objective line; count-0 rows are not drawn."
+proof = "Records 0x1405fbc40, 0x1406115a0, 0x140553030, 0x140550f70, 0x1406652e0. QuestLog.lua 921-926 and QuestTracker.lua 837-845 draw when nCompleted < nNeeded; QuestLog.lua 1513 uses strDescription, built from QuestObjective +0x14 by 0x140551d40.c (5c7a982a369b504f) lines 56-62."
+grade = "fairly sure"
+gap = "Not run in the client. That Lua formats an empty text and not nil is not read."
+
+# Quest objective types 13, 21 and 9 (2026-12-20)
+
+["QuestObjective.type.13"]
+statement = "QuestObjective type 13: a checklist objective (the server's 0x361 value is a mask of counted targets, progress is its bit count) whose data the client looks up as a TargetGroup id. In all 3 rows the data is a Spell4 id and no TargetGroup row: 36071 Scanning Cargo (row 12638, 'Scan Marauder Cargo containers', count 5), 36419 Egg Toss (12643, 'Throw Spider Eggs and Marauders', count 3), 26617 '[TEST] Warboar Grow Spell' (6366, no text). The lookup finds nothing, TargetGroupContainsUnit answers 'not in the group' (0x59) for a missing group, so the data never makes a unit count, and the checklist bit test never runs. The only units marked are the reward pane's: 3794 creature 32840 Marauder Cargo; 3933 creatures 32657, 32658, 32652 (Grimvoid raiders). So the server must send type 13 progress as a mask with count bits set; a plain count of 5 shows as 2 (bits 0 and 2)."
+proof = "Rows: `gleam run -m tools/table_rows -- QuestObjective type=13`; TargetGroup dump (9644 rows, highest id 14480: none of 26617, 36071, 36419). QuestObjectiveCountsUnit 0x140550c50.c (5c7a982a369b504f): data at objective +0xc, seed_1403b4a10 -> 0x140240b40 (the TargetGroup lookup the objective text uses for types 8 and 16), TargetGroupContainsUnit; bVar4 true only on a 0 answer, and the checklist branch needs bVar4. TargetGroupContainsUnit 0x1403b4a20.c (02ce70b035ab663d): a null group returns 0x59. IsChecklistObjective 0x1405517a0.c (e9b6b6af37d00314): case 0xd. Progress as bit count: records 0x1405515c0 and 0x1406115a0. Creature names by `client_files.py text` 290316, 289468, 289469, 289463."
+grade = "fairly sure"
+gap = "That the data names the spell to cast (and so the 0x176 button spell) is read from the texts, as for type 11. Which targets earn a bit, and their checklist index (unit +0x35f8, sent by the server), are the server's. Not read: whether a missing row makes 0x140240b40 return null rather than a default record (the saved C of 0x140240b40)."
+
+["QuestObjective.type.21"]
+statement = "QuestObjective type 21: a creature target without a kill result; the data is a Creature2 id, as the client reads it. 10 rows: 7 data values are Creature2 rows whose names match the texts: 8169 Rock Candy ('Gather Rock Candy'), 18563 Iron Node ('Harvest ore from iron nodes by attacking it'), 23296 Bladeleaf, 20528 Spirovine, 30796, 30798 and 30799 Fallen Tree ('Destroy the Fallen Tree...'); rows 10356, 10360, 10361 also name their data creature in their reward pane (7998, 7999, 8000). 5140 (row 1973) and 5095 (row 3223) have no Creature2 row and no text; row 8774 has data 0. Every value is also a Spell4 id by overlap, but the spell names (Punch, Healing Aura, a schematic) do not match. The client counts a unit whose Creature2 id equals the data and offers no interaction for it (IsQuestInteractTarget tests type 9 only); progress comes only from 0x361."
+proof = "Rows: `gleam run -m tools/table_rows -- QuestObjective type=21`; Creature2/Spell4/Spell4Base/TargetGroup dumps joined by scratch spellobj/look.py; texts 78754, 222413, 223808, 223810, 263743, 263977, 263979 and names 78916, 164194, 196180, 176223, 263704, 263725, 263726, 93586, 103225, 205408. QuestObjectiveCountsUnit 0x140550c50.c (5c7a982a369b504f): mask 0x200208 holds bits 3, 9 and 21, each tests the unit's Creature2 id (word 0 of the creature record) against the data, with no kill result. IsQuestInteractTarget 0x140553230 record. Scope: what advances it (a hit, a kill, a gather cast) is the server's; the texts say 'by attacking it'."
+grade = "sure"
+
+["QuestObjective.type.9.missing_creatures"]
+statement = "QuestObjective type 9 data 8355 (row 3672, quest 2906) and 17016 (row 6390, in no quest) name no creature, and the client looks them up in no other table: it only compares the data with a unit's Creature2 id (Interact offer and target marking), and the objective text has no case for type 9. A unit with no Creature2 record never counts. So neither objective can be offered Interact (39) or marked. Both look like test content: quest 2906 has an empty title, no giver and only this objective; row 6390's text is 'Speak to Roger Le'Deuce.', a name only in texts about 'TaylorTest Midland', with no Creature2 row of that name."
+proof = "IsQuestInteractTarget 0x140553230 (sure record): data against the unit's creature record word 0. QuestObjectiveCountsUnit 0x140550c50.c (5c7a982a369b504f): returns 0 when the unit has no creature record; mask 0x200208 bit 9. Objective text 0x140551d40.c: no case 9. Rows: `table_rows -- QuestObjective type=9`, Creature2 dump (no row 8355 or 17016; no row named text 154751), Quest2 2906 (title 81034 empty, objective0 3672 only); `client_files.py text --search \"Roger Le'Deuce\"` (154751, 154775, 154777, 154919)."
+grade = "fairly sure"
+gap = "That no other client code reads type 9's data rests on the 55-file sweep, not a whole-client listing scan."
+
+# Contract reward track points (2026-12-20)
+
+["Contract.reward_track_points"]
+statement = "The client adds no reward track points when a contract is turned in; points reach it only by messages 0x7cd, 0x7d3 or 0x7d5. What it shows as a contract's points is Contract:GetRewardTrackValue, by the quality of the contract's periodic group: Good 50, Excellent 150, Superb 450, Legendary 500 (GameFormula 1193). The Contracts window sums that value over the active contracts of one contract type and draws it on the active track of the matching reward track type: PvP contracts (ContractType 1) on Contract_Pvp (RewardTrackType 0, RewardTrack 4), PvE contracts (2) on Contract_Pve (1, RewardTrack 5). So the server adds that value to the track of the contract's type on turn-in and sends 0x7d5 with the new total."
+proof = "Record 0x1406a3340 (sure). gleam run -m tools/table_rows -- GameFormula 1193 (dataint0 50, dataint01 150, dataint02 450, dataint03 500). UI/Contracts/Contracts.lua lines 327 and 330 (ContractType.Pvp with RewardTrackType.Contract_Pvp, Pve with Contract_Pve), 468 to 476 (sum of GetRewardTrackValue over active contracts of the type), 805 (tooltip Contracts_RewardPointsRewarded with the value). Records RewardTrack.contract_tracks_have_no_parent (track 4 type 0, track 5 type 1), opcode.0x7d5."
+grade = "fairly sure"
+gap = "That retail added exactly this value at turn-in is read from the window's preview and tooltip, not from a recording. What happens to points past the last milestone's cost is not read."
+
+# Work-order slot quests: the place rows (2026-12-20)
+
+["QuestObjective.type.38.place_rows"]
+statement = "A schematic used by work orders has 2 to 6 type 38 rows that differ only in worldLocationsIdIndicator00: one row per board place (for example Novice rows at 16284, 28008, 24996, 28088, 17334, 33141). For a slot quest, the server picks the schematic's row whose indicator is nearest the quest's WorldLocation2IdReceiver in the same world. The nearest indicator is within 60 units of the receiver for the regional boards. It is 44 to 878 units for the capital receivers 21712, 32857, 50895 and 50896 (indicators 17334 and 33141). It is in another world for the Malgrave and Grimvault receivers 33106 and 33122 (Artisan rows at 29253 and 29254, Expert rows at 43813 and 47495)."
+proof = "Dumps of QuestObjective type=38 and WorldLocation2, grouped by scratchpad/wo/b2.py and b3.py."
+grade = "guess"
+gap = "Which row the client shows the place of was not read. The row choice by nearest place is the server's guess."

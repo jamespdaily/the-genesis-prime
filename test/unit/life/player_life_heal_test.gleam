@@ -692,6 +692,7 @@ pub fn heal_rows_told_by_another_player_are_applied_in_order_each_on_the_life_th
             effect_id: Spell4EffectsId(62_019 + index),
             vital: row.0,
             split:,
+            critical: False,
           )
         })
       assert outcome == strike_tell.HealsLanded(heals:) as case_.reason
@@ -707,6 +708,105 @@ pub fn heal_rows_told_by_another_player_are_applied_in_order_each_on_the_life_th
     as "a dead player answers PlayerDead for rows that would apply"
   assert life == dead && news == []
     as "no row is applied to a dead player, so no partial heal and no news"
+}
+
+/// The strike of the cast 32820 that another player's connection told the player 9, with
+/// these rows as told (the amount of a critical row is already the severity's times as much).
+fn told_rows(
+  rows rows: List(strike_tell.HealTell),
+  outgoing outgoing: Float,
+) -> strike_tell.PlayerStrike {
+  strike_support.heal_strike_of_rows(
+    from: map_support.address(number: 3),
+    cast_id: 32_820,
+    unit_id: 9,
+    outgoing:,
+    heals: rows,
+  )
+}
+
+fn told_row(
+  index index: Int,
+  vital vital: effect_kind.Vital,
+  amount amount: Int,
+  critical critical: Bool,
+) -> strike_tell.HealTell {
+  strike_tell.HealTell(
+    effect_id: Spell4EffectsId(62_019 + index),
+    vital:,
+    amount:,
+    critical:,
+  )
+}
+
+/// The answer to a told row is critical exactly when the row was told critical: the player
+/// copies what the healer rolled, and nothing of its own changes it (no deflect of the
+/// healed player lowers a heal's chance, text 449462), whatever its own multipliers do to
+/// the amount.
+pub fn a_critical_heal_a_player_applies_answers_as_critical_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let landed = fn(properties, rows) {
+    let #(_, outcome, _) =
+      player_life.heals_taken(
+        life: missing_150(),
+        properties:,
+        strike: told_rows(rows:, outgoing: 1.0),
+      )
+    let assert strike_tell.HealsLanded(heals:) = outcome
+      as "a living player answers the rows it applied"
+    list.map(heals, fn(heal) { #(heal.effect_id.value, heal.critical) })
+  }
+  assert landed(unmodified(), [
+      told_row(index: 0, vital: effect_kind.Health, amount: 182, critical: True),
+      told_row(index: 1, vital: effect_kind.Shield, amount: 75, critical: False),
+      told_row(index: 2, vital: effect_kind.Shield, amount: 75, critical: True),
+    ])
+    == [#(62_019, True), #(62_020, False), #(62_021, True)]
+    as "each answered row carries the critical of its own tell, in the order told"
+  assert landed(scaled(properties: unmodified(), property: 163, factor: 0.0), [
+      told_row(index: 0, vital: effect_kind.Health, amount: 182, critical: True),
+    ])
+    == [#(62_019, True)]
+    as "a player whose incoming multiplier takes the whole amount still answers a critical"
+}
+
+/// A critical row's amount is told already made the severity times as much, so the healer's
+/// outgoing multiplier, the player's own incoming one and the shield conversion come after
+/// it: 120 x 1.5 = 180 told, x 1.5 outgoing = 270, x 0.5 incoming = 135, of which
+/// int(135 x 0.5) = 67 is for the shield, which has room for 50, and the other 85 go to the
+/// health (570 of 736, room 166), so none is overheal.
+pub fn a_critical_heal_told_by_another_player_is_scaled_by_outgoing_then_incoming_then_split_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let properties =
+    scaled(properties: converting(share: 0.5), property: 163, factor: 0.5)
+  let #(life, outcome, _) =
+    player_life.heals_taken(
+      life: struck_from(health: 600),
+      properties:,
+      strike: told_rows(
+        rows: [
+          told_row(
+            index: 0,
+            vital: effect_kind.Health,
+            amount: 180,
+            critical: True,
+          ),
+        ],
+        outgoing: 1.5,
+      ),
+    )
+  assert outcome
+    == strike_tell.HealsLanded(heals: [
+      strike_tell.HealLanded(
+        effect_id: Spell4EffectsId(62_019),
+        vital: effect_kind.Health,
+        split: Split(amount: 135, shield: 50, health: 85, overheal: 0),
+        critical: True,
+      ),
+    ])
+    as "the amount the player applies is the told one x outgoing x incoming, split by its conversion"
+  assert player_life.shield(life:) == 450 && player_life.health(life:) == 655
+    as "the shield rose by its room of 50 and the health by 85"
 }
 
 /// A heal never raises a vital past its maximum, and each split accounts for its whole

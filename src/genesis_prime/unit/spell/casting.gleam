@@ -2089,7 +2089,10 @@ fn strike_begins(
       now_ms: now.monotonic_ms,
     )
   let #(entered, entropy) =
-    drawn(entered:, count: strike.entropy_needed(selection:))
+    drawn(
+      entered:,
+      count: strike.entropy_needed(selection:, caster: attacker.unit_id),
+    )
   let unit_ids =
     list.append(
       list.map(selection.units, fn(aimed) { aimed.unit_id }),

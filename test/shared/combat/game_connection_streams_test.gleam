@@ -174,11 +174,13 @@ pub fn a_heals_answer_precedes_the_targets_own_news_in_the_maps_stream_test() ->
           effect_id: Spell4EffectsId(62_019),
           vital: effect_kind.Shield,
           split: Split(amount: 10, shield: 2, health: 0, overheal: 8),
+          critical: False,
         ),
         HealLanded(
           effect_id: Spell4EffectsId(62_020),
           vital: effect_kind.Health,
           split: Split(amount: 40, shield: 0, health: 1, overheal: 39),
+          critical: False,
         ),
       ]),
     )
