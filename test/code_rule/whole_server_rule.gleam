@@ -127,8 +127,65 @@ pub fn whole_server_tests(files files: List(SourceFile)) -> List(Found) {
 
 /// The Gleam module a file holds: its path less the source folder (`src`,
 /// `test` or `dev`) and the extension.
-fn module_of(path: String) -> String {
+pub fn module_of(path: String) -> String {
   syntax.module_name(string.remove_prefix(path, "dev/"))
+}
+
+/// What a function may name: the module's own name, the function alone as a module, the
+/// names it binds itself (which hide an import's or a function's), the module's imports and
+/// its own functions.
+pub type Scope {
+  Scope(
+    module_name: String,
+    alone: glance.Module,
+    hidden: List(String),
+    imports: List(glance.Import),
+    own: List(String),
+  )
+}
+
+/// The scope of a function of a module.
+pub fn scope_of(
+  module_name module_name: String,
+  module module: glance.Module,
+  function function: glance.Function,
+) -> Scope {
+  Scope(
+    module_name:,
+    alone: glance.Module(..module, functions: [glance.Definition([], function)]),
+    hidden: syntax.bound_names(function),
+    imports: list.map(module.imports, fn(definition) { definition.definition }),
+    own: list.map(module.functions, fn(definition) {
+      definition.definition.name
+    }),
+  )
+}
+
+/// The function a call names, as module and name: through the module's imports (its alias or
+/// last segment, or an unqualified import under its alias) and its own functions; a call of
+/// anything else names none.
+pub fn called_key(
+  called called: syntax.Called,
+  scope scope: Scope,
+) -> Result(Key, Nil) {
+  case called {
+    syntax.CalledThroughVariable(variable:, label:) ->
+      qualified_key(
+        qualifier: variable,
+        name: label,
+        hidden: scope.hidden,
+        imports: scope.imports,
+      )
+    syntax.CalledByName(name:) ->
+      unqualified_key(
+        name:,
+        hidden: scope.hidden,
+        imports: scope.imports,
+        own: scope.own,
+        module_name: scope.module_name,
+      )
+    syntax.CalledThroughField(..) | syntax.CalledOtherwise -> Error(Nil)
+  }
 }
 
 /// The functions one function refers to, as module and name: through the
@@ -139,19 +196,24 @@ fn referred(
   module: glance.Module,
   function: glance.Function,
 ) -> List(Key) {
-  let alone =
-    glance.Module(..module, functions: [glance.Definition([], function)])
-  let hidden = syntax.bound_names(function)
-  let imports =
-    list.map(module.imports, fn(definition) { definition.definition })
-  let own =
-    list.map(module.functions, fn(definition) { definition.definition.name })
-  list.filter_map(syntax.references(alone), fn(reference) {
+  let scope = scope_of(module_name:, module:, function:)
+  list.filter_map(syntax.references(scope.alone), fn(reference) {
     case reference {
       syntax.Qualified(qualifier:, name:, ..) ->
-        qualified_key(qualifier:, name:, hidden:, imports:)
+        qualified_key(
+          qualifier:,
+          name:,
+          hidden: scope.hidden,
+          imports: scope.imports,
+        )
       syntax.Unqualified(name:, ..) ->
-        unqualified_key(name:, hidden:, imports:, own:, module_name:)
+        unqualified_key(
+          name:,
+          hidden: scope.hidden,
+          imports: scope.imports,
+          own: scope.own,
+          module_name:,
+        )
     }
   })
 }

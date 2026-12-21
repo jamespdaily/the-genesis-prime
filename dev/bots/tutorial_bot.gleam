@@ -2319,6 +2319,9 @@ fn slay_since(
   let bot = move(bot, to: stands)
   face(bot:, from: stands, target: at)
   let bot = Bot(..bot, clock: bot.clock + 100)
+  // The server's answer to the move and the facing is read before the clock moves: a frame
+  // still in flight at the advance makes what the read holds depend on timing.
+  let bot = settle(bot)
   // A press within the last press's cooldown is held, and answers nothing until it ends: the
   // wait of the plan's killer holds the cooldown of its own spell, and an activation press
   // before it holds the next press by its own spell's.
@@ -2668,6 +2671,9 @@ fn open_and_press(
   let killer = plan.killer
   turret_settled(bot:, turret:, when: "before the interrupting press")
   let interrupt_cast = bot.cast_id
+  // The press's own frames are counted from here: the read before the advance and the one
+  // after it.
+  let before = list.length(bot.chunks)
   game_client.press_ability(
     game: bot.game,
     client_cast_id: interrupt_cast,
@@ -2677,6 +2683,10 @@ fn open_and_press(
   // The id is spent from the press on: a halt after it, which past the landing sets the
   // turret's quest aside and goes on, hands the next press an id no earlier press sent.
   let bot = Bot(..bot, cast_id: interrupt_cast + 1)
+  // The server's answer to the press is read before the clock moves: a frame still in flight
+  // at the advance makes what the read holds depend on timing.
+  turret_settled(bot:, turret:, when: "before the read of the press's answer")
+  let bot = settle(bot)
   bot.env.advance(interrupter.lands_ms)
   let verdict_of = fn(frames) {
     charge_verdict(
@@ -2699,7 +2709,6 @@ fn open_and_press(
   // delays, which the clock has run, and a connection's pong follows every frame the turret
   // and the connection wrote for it (`settle`). A charge still unbroken then gets the cast's
   // whole life, and one still unbroken after that is a stun that did not land.
-  let before = list.length(bot.chunks)
   let since = fn(bot: Bot) {
     list.take(bot.chunks, list.length(bot.chunks) - before)
     |> list.reverse

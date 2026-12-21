@@ -182,6 +182,7 @@ pub fn a_spellslinger_pressing_healing_salve_has_the_ally_in_range_healed_when_a
     read_settled(time:, game: caster, have: first_have)
   assert refusals(frames: pressed) == []
     as "opcode.0x7fc: Healing Salve is planned, so the press is not refused"
+  let #(_, second_have) = read_settled(time:, game: ally, have: second_have)
   driven_time.advance(time:, ms: 1000)
   let #(_, second_have) =
     game_client.read_until(game: ally, have: second_have, found: fn(frames) {
