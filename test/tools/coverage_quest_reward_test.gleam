@@ -18,6 +18,7 @@ import gleam/option
 import gleam/set
 import gleam/string
 import support/client_tables
+import support/planted_table.{Integer}
 import tools/coverage/checklist
 import tools/coverage/engine.{EngineDeclaration, Missing, Unreachable}
 import tools/coverage/measurement.{
@@ -234,6 +235,7 @@ pub fn the_rows_with_no_quest_row_are_found_by_the_quest_reward_engine_test() ->
     fact_key:,
     by_type: found,
     owner_ids:,
+    ..,
   )) = declared.unreachable_rows(tables)
     as "the engine finds rows the client never reaches"
   assert found == by_type
@@ -272,6 +274,8 @@ pub fn the_quest_reward_engine_counts_only_rows_with_a_quest_row_and_lists_the_r
   let text = checklist.render([measured])
   assert string.contains(text, "unreachable: no Quest2 row")
     as "one line names the rows the client never reaches"
+  assert string.contains(text, " under the quest ids ")
+    as "the line names the owners of the quest rewards as quest ids"
   assert string.contains(text, "24 rows")
     as "the line gives the count of the rows"
   list.each(
@@ -286,6 +290,54 @@ pub fn the_quest_reward_engine_counts_only_rows_with_a_quest_row_and_lists_the_r
     as "the line cites the client's reading"
   assert string.contains(text, "7 of 7 types handled (100.0% of rows)")
     as "the share of rows is of the reachable rows"
+}
+
+pub fn an_orphan_reward_row_of_type_0_is_counted_apart_not_as_a_type_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  // Planted: the client's table has no row of type 0. Quest 1 has a row (type 3) and quest 99
+  // has no Quest2 row, so its rows of type 0 and type 1 are the ones the client never reaches.
+  let reward = fn(id, quest_id, type_number) {
+    planted_table.row(quest2_reward.schema, [
+      #("ID", Integer(id)),
+      #("quest2Id", Integer(quest_id)),
+      #("quest2RewardTypeId", Integer(type_number)),
+    ])
+  }
+  let files = [
+    #(
+      "Quest2Reward",
+      planted_table.bytes(
+        planted_table.table(quest2_reward.schema, [
+          reward(1, 1, 3),
+          reward(2, 99, 0),
+          reward(3, 99, 1),
+        ]),
+      ),
+    ),
+    #(
+      "Quest2",
+      planted_table.bytes(
+        planted_table.table(quest2.schema, [
+          planted_table.row(quest2.schema, [#("ID", Integer(1))]),
+        ]),
+      ),
+    ),
+  ]
+  use folder <- planted_table.in_folder(files)
+  let assert Ok(tables) =
+    store.read(
+      from: folder,
+      entries: [quest2_reward.entry(), quest2.entry()],
+      requirements: [],
+      derivations: [],
+    )
+    as "the planted Quest2Reward and Quest2 tables load"
+  let assert option.Some(Unreachable(by_type:, ..)) =
+    coverage_support.engine_named(section).unreachable_rows(tables)
+    as "the engine finds the rows of quest 99"
+  assert by_type == [#(1, 1)]
+    as "the row of type 0 is no \"type 0\" among the unreachable counts: a 0 names no type, as in the engine's own count"
 }
 
 pub fn each_orphan_row_has_a_declared_reward_type_test() -> Nil {
