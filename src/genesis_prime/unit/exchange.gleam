@@ -144,8 +144,9 @@ pub type LinkMail {
   /// Frames the attached unit writes.
   Wrote(from: UnitAddress, frames: List(Frame))
   /// The unit has ended: the link holds the character's frames until the next unit enters.
-  /// Not a re-wrap: the character's `UnitLost` tells the character its unit is lost, while this
-  /// tells the link its unit has ended; the one address field is all they share.
+  /// Not a re-wrap: five last messages of the character (`UnitEnded`, `MapEnded`, `MapLost`,
+  /// `UnitFailed`, `UnitLost`) feed this one variant through `last_message.from_unit`, so it is
+  /// no copy of `UnitLost` alone.
   Gone(from: UnitAddress)
 }
 

@@ -473,8 +473,8 @@ pub type Notice {
   /// ending, so this connection sends `by` its 0x355 and no more moves. A notice of
   /// an earlier generation than the one this connection holds for `by` changes
   /// nothing.
-  /// Not a re-wrap: `Outgoing` sends what the unit tells a peer, while this notice is the
-  /// peer's own change of sight; the fields match, the sends differ.
+  /// Not a re-wrap: the map builds this for a player's unit and `Outgoing`'s `Seen` and
+  /// `Unseen` for a creature, each from its own sight; neither is built from the other.
   UnseenBy(by: UnitAddress, generation: Generation)
   /// The player no longer sees the creature `unit_id`, from the sight `generation`
   /// names: the connection writes the 0x355 of the unit if its client shows it, after

@@ -259,37 +259,25 @@ pub fn import_breaches(
   allowed allowed: List(Allowed),
 ) -> List(Breach) {
   let forbidden = forbidden_imports(files:, enforced:)
-  let unlisted =
-    list.filter_map(forbidden, fn(found) {
-      let #(importer, imported, breach) = found
-      case
-        list.any(allowed, fn(each) {
-          each.importer == importer && each.imported == imported
-        })
-      {
-        True -> Error(Nil)
-        False -> Ok(breach)
-      }
-    })
-  let gone =
-    list.filter_map(allowed, fn(each) {
-      case
-        list.any(forbidden, fn(found) {
-          found.0 == each.importer && found.1 == each.imported
-        })
-      {
-        True -> Error(Nil)
-        False ->
-          Ok(Breach(
-            path: allowed_path,
-            line: each.line,
-            rule: each.importer
-              <> " does not import "
-              <> each.imported
-              <> " against the matrix, so its row is gone from the list",
-          ))
-      }
-    })
+  let against_list =
+    list_file.against_found(
+      found: forbidden,
+      rows: allowed,
+      matches: fn(each, found) {
+        each.importer == found.0 && each.imported == found.1
+      },
+      unlisted: fn(found) { found.2 },
+      gone: fn(each) {
+        Breach(
+          path: allowed_path,
+          line: each.line,
+          rule: each.importer
+            <> " does not import "
+            <> each.imported
+            <> " against the matrix, so its row is gone from the list",
+        )
+      },
+    )
   let disordered =
     list_file.disordered(
       rows: allowed,
@@ -304,7 +292,7 @@ pub fn import_breaches(
       name: fn(each) { each.importer <> " " <> each.imported },
       what: "is out of order or repeated in the list of allowed imports",
     )
-  list.flatten([unlisted, gone, disordered])
+  list.append(against_list, disordered)
 }
 
 /// The shared per-file import scan: for each file that sits in a level folder, each import
@@ -458,32 +446,40 @@ pub type Rule {
   /// types, since a type that re-wraps another process's message type one for one is a copy
   /// to carry instead. A variant with fewer than two fields and none of a non-primitive type is
   /// skipped, a doc line `Not a re-wrap: <reason>` directly above a variant exempts it, and a
-  /// generated codec module is not read. `pairs` are the stated temporary exceptions: each
-  /// is removed by the step that cuts its relay, the list can only shrink, and a listed pair that
-  /// does not mirror is a breach. Missing: a variant that wraps another type's fields and adds
-  /// fields of its own (an address, a stamp) is a different shape, which this row does not read.
+  /// generated codec module is not read. `pairs` are the stated temporary exceptions: one row
+  /// for each pair of variants, so a new copy between two types that already have a row is a
+  /// breach too (a guess: the design listed one row for each pair of types). Each row is
+  /// removed by the step that cuts its relay, the list can only shrink, and a row whose
+  /// variants do not mirror is a breach, as is a row out of order or repeated. Missing: a
+  /// variant that wraps another type's fields and adds fields of its own (an address, a stamp)
+  /// is a different shape, and a copy whose labels are renamed is another; this row reads
+  /// neither.
   Rewrap(scope: List(String), pairs: List(Mirrored))
 }
 
-/// A pair of types the list of mirrored types names, `module.Type` each, the first sorting
-/// before the second, and the line of its row (from 1).
+/// A pair of variants the list of mirrored variants names, `module.Type.Variant` each, the
+/// first sorting before the second, and the line of its row (from 1).
 pub type Mirrored {
   Mirrored(first: String, second: String, line: Int)
 }
 
-/// The list of the pairs of message types that mirror each other, which can only shrink.
+/// The list of the pairs of message variants that mirror each other, which can only shrink.
 pub const rewrap_pairs_path = "test/code_rule/rewrap_pairs.txt"
 
 /// The length of the list of mirrored pairs: a step that cuts a relay lowers it with the row it
 /// removes.
-pub const rewrap_pairs_length = 23
+pub const rewrap_pairs_length = 47
 
 const tell_route_path = "src/genesis_prime/connection/tell_route.gleam"
 
-/// The rows of the list of mirrored pairs as its file writes them: `module.Type module.Type`
-/// on each line, the first sorting before the second. Any other row panics.
+/// The rows of the list of mirrored pairs as its file writes them: `module.Type.Variant
+/// module.Type.Variant` on each line, the first sorting before the second. Any other row
+/// panics.
 pub fn parse_mirrored(text text: String) -> List(Mirrored) {
-  list_file.pairs(text:, what: "is not two types, `module.Type module.Type`")
+  list_file.pairs(
+    text:,
+    what: "is not two variants, `module.Type.Variant module.Type.Variant`",
+  )
   |> list.map(fn(entry) {
     let #(first, second, line) = entry
     assert string.compare(first, second) == order.Lt
@@ -750,8 +746,8 @@ pub fn real_breaches(rule rule: Rule) -> List(Breach) {
   })
 }
 
-/// Every place the files break the row: a row of the levels reads the files together,
-/// every other row reads each file alone.
+/// Every place the files break the row: the rows of the levels and of the mirrored types read
+/// the files together, every other row reads each file alone.
 pub fn breaches(
   rule rule: Rule,
   files files: List(SourceFile),
@@ -1279,75 +1275,79 @@ type Shape {
   )
 }
 
-/// A breach, at the first mirrored variant of the type that sorts later, for each pair of types
-/// that `pairs` does not list, and one at its row of the list for each listed pair that does
-/// not mirror.
+/// A breach, at the variant that sorts later, for each pair of variants of two types that
+/// `pairs` does not list, one at its row of the list for each listed pair that does not
+/// mirror, and one at each row that is out of order or repeated.
 fn rewrap_breaches(
   files files: List(SourceFile),
   scope scope: List(String),
   pairs pairs: List(Mirrored),
 ) -> List(Breach) {
-  let found = mirrors(files:, scope:)
-  let unlisted =
-    list.filter_map(found, fn(mirror) {
-      let #(earlier, later) = mirror
-      case
-        list.any(pairs, fn(each) {
-          each.first == earlier.type_name && each.second == later.type_name
-        })
-      {
-        True -> Error(Nil)
-        False ->
-          Ok(Breach(
-            path: later.path,
-            line: later.line,
-            rule: later.type_name
-              <> " copies "
-              <> earlier.type_name
-              <> " one for one ("
-              <> later.variant
-              <> " and "
-              <> earlier.variant
-              <> " hold the same fields): carry the one message type, state `/// "
-              <> no_rewrap_marker
-              <> " <reason>` above a variant, or list the pair in "
-              <> rewrap_pairs_path,
-          ))
-      }
-    })
-  let gone =
-    list.filter_map(pairs, fn(each) {
-      case
-        list.any(found, fn(mirror) {
-          mirror.0.type_name == each.first && mirror.1.type_name == each.second
-        })
-      {
-        True -> Error(Nil)
-        False ->
-          Ok(Breach(
-            path: rewrap_pairs_path,
-            line: each.line,
-            rule: each.first
-              <> " and "
-              <> each.second
-              <> " do not mirror each other, so their row is gone from the list",
-          ))
-      }
-    })
-  list.append(unlisted, gone)
+  let against_list =
+    list_file.against_found(
+      found: mirrors(files:, scope:),
+      rows: pairs,
+      matches: fn(each, mirror) {
+        each.first == variant_key(mirror.0)
+        && each.second == variant_key(mirror.1)
+      },
+      unlisted: fn(mirror) {
+        let #(earlier, later) = mirror
+        Breach(
+          path: later.path,
+          line: later.line,
+          rule: variant_key(later)
+            <> " copies "
+            <> variant_key(earlier)
+            <> " one for one (they hold the same fields): carry the one message type, state `/// "
+            <> no_rewrap_marker
+            <> " <reason>` above a variant, or list the pair in "
+            <> rewrap_pairs_path,
+        )
+      },
+      gone: fn(each) {
+        Breach(
+          path: rewrap_pairs_path,
+          line: each.line,
+          rule: each.first
+            <> " and "
+            <> each.second
+            <> " do not mirror each other, so their row is gone from the list",
+        )
+      },
+    )
+  let disordered =
+    list_file.disordered(
+      rows: pairs,
+      compare: fn(before, each) {
+        string.compare(
+          before.first <> " " <> before.second,
+          each.first <> " " <> each.second,
+        )
+      },
+      path: rewrap_pairs_path,
+      line: fn(each) { each.line },
+      name: fn(each) { each.first <> " " <> each.second },
+      what: "is out of order or repeated in the list of mirrored pairs",
+    )
+  list.append(against_list, disordered)
 }
 
-/// For each pair of types of the files in scope with a variant each that hold the same
-/// fields, the variant of the type that sorts first and the first one of the type that sorts
-/// later, in the order of the later one's place.
+/// The variant as `module.Type.Variant`.
+fn variant_key(shape: Shape) -> String {
+  shape.type_name <> "." <> shape.variant
+}
+
+/// For each pair of variants of two different types of the files in scope that hold the same
+/// fields, the variant that sorts first and the one that sorts later, in the order of the later
+/// one's place.
 fn mirrors(
   files files: List(SourceFile),
   scope scope: List(String),
 ) -> List(#(Shape, Shape)) {
   files
   |> list.filter(fn(file) {
-    list.contains(scope, file.path)
-    && !string.contains(file.text, generated_header)
+    list.contains(scope, file.path) && !generated(file)
   })
   |> list.flat_map(shapes_of)
   |> list.group(fn(shape) { shape.fields })
@@ -1355,9 +1355,13 @@ fn mirrors(
   |> list.flat_map(fn(same) {
     list.flat_map(same, fn(earlier) {
       list.filter_map(same, fn(later) {
-        case string.compare(earlier.type_name, later.type_name) {
-          order.Lt -> Ok(#(earlier, later))
-          order.Eq | order.Gt -> Error(Nil)
+        case
+          earlier.type_name != later.type_name
+          && string.compare(variant_key(earlier), variant_key(later))
+          == order.Lt
+        {
+          True -> Ok(#(earlier, later))
+          False -> Error(Nil)
         }
       })
     })
@@ -1368,18 +1372,13 @@ fn mirrors(
     |> order.lazy_break_tie(fn() { string.compare(first.0.path, second.0.path) })
     |> order.lazy_break_tie(fn() { int.compare(first.0.line, second.0.line) })
   })
-  |> list.fold([], fn(kept: List(#(Shape, Shape)), mirror) {
-    case
-      list.any(kept, fn(each) {
-        each.0.type_name == mirror.0.type_name
-        && each.1.type_name == mirror.1.type_name
-      })
-    {
-      True -> kept
-      False -> [mirror, ..kept]
-    }
-  })
-  |> list.reverse
+}
+
+/// Whether the file's header, the module doc lines that open it, holds the generated marker.
+fn generated(file: SourceFile) -> Bool {
+  string.split(file.text, "\n")
+  |> list.take_while(fn(line) { string.starts_with(line, "////") })
+  |> list.any(string.contains(_, generated_header))
 }
 
 /// What a file's types are resolved against: its own module name, its imports and the names
@@ -1533,12 +1532,8 @@ fn defined_in(
 ) -> #(String, String) {
   case qualifier {
     Some(qualifier) ->
-      case
-        list.find(reading.imports, fn(each) {
-          syntax.import_name(each) == Some(qualifier)
-        })
-      {
-        Ok(each) -> #(each.module, name)
+      case syntax.module_imported_as(imports: reading.imports, qualifier:) {
+        Ok(module) -> #(module, name)
         Error(Nil) -> #(qualifier, name)
       }
     None ->

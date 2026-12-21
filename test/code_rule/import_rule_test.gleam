@@ -1794,7 +1794,7 @@ pub fn a_generated_codec_type_is_not_read_test() -> Nil {
       "  /// Not generated: a module's header says \"Generated from `schema.toml`\".",
       "  IntentTold(intent: Intent)", "}",
     ])
-  assert rewrap_breaches([], [input_module(), quoting]) == [#(message_path, 6)]
+  assert rewrap_breaches([], [input_module(), quoting]) == [#(message_path, 5)]
     as "a module that quotes the marker below its header is read"
 }
 
