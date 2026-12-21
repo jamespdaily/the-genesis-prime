@@ -74,15 +74,15 @@ import gleam/result
 /// none of them. The held states are the player's own casts' (`cast.restrictions`) and the
 /// ones other units' strikes hold on it (`held`, `Caster.held`). The client's cast request
 /// word at 0x48 is read as 0 for every press, so the check always applies; the client sets
-/// it for the presses the ride spells make, which this server does not read. Not decided for
-/// `held`: it is not read, so a state a creature's strike holds refuses nothing.
+/// it for the presses the ride spells make, which this server does not read.
 pub fn restricted(
   cast cast: State,
-  held _held: List(CrowdControlState),
+  held held: List(CrowdControlState),
   spell spell: Spell,
 ) -> Option(cast_result.CastResult) {
   dict.values(cast.restrictions)
   |> list.map(fn(restriction) { restriction.state })
+  |> list.append(held)
   |> crowd_control.first_masked(mask: spell.caster_cc_mask, held: _)
   |> result.map(fn(state) {
     cast_result.from_value(crowd_control.caster_result(state:))

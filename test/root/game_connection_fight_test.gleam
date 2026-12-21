@@ -76,6 +76,7 @@ import genesis_prime/unit/creature/creature
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, FromMap,
 }
+import genesis_prime/unit/life/player_control
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/tell as unit_tell
 import gleam/bit_array
@@ -2947,15 +2948,20 @@ pub fn a_creature_special_stuns_a_player_and_the_player_sees_it_listed_held_and_
     started_but_the_arrival(opened)
     |> list.filter(fn(started) { started.1 != 1500 })
     as "the cast opens its go timers"
-  let #(_, went) =
+  let #(beast, struck) =
     fire_beast(state: beast, at_ms: 2500 + go_after_ms, timer: go_timer)
-  let #(medic, steps) = medic_feeds(medic, to_the_medic(went))
+  let #(medic, steps) = medic_feeds(medic, to_the_medic(struck))
+  let answers = list.flat_map(steps, to_the_beast)
+  // The creature writes its go when the answers are in.
+  let #(_, written) =
+    beast_takes(state: beast, at_ms: 2500 + go_after_ms, messages: answers)
+  let #(medic, listed) =
+    medic_feeds(medic, list.flat_map(written, to_the_medic))
   let told =
-    list.flat_map(steps, game_connection_support.heard(
+    list.flat_map(list.append(steps, listed), game_connection_support.heard(
       _,
       game_connection_support.keyed(),
     ))
-  let answers = list.flat_map(steps, to_the_beast)
   let assert [go] =
     game_connection_support.decoded(told, 0x07F4, spell_go.decode)
     as "the creature's go reaches the Medic's client"
@@ -2986,7 +2992,8 @@ pub fn a_creature_special_stuns_a_player_and_the_player_sees_it_listed_held_and_
     as "the Medic's own client takes the Stun, named by the instance id the go listed"
   let assert [#(held_timer, held_ms)] =
     list.flat_map(steps, game_connection_support.timers_started)
-    as "the state starts its one timer"
+    |> list.filter(fn(started) { player_control.owns(timer: started.0) })
+    as "the state starts one timer of the player's control rule"
   assert held_ms == 3500 as "level 1, resilience 0: the row's 3,500 ms"
   let #(_, ended) = game_connection_support.fired_at(medic, held_timer, 0)
   assert game_connection_support.decoded(

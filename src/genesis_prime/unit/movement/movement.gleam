@@ -69,6 +69,7 @@ import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/world/start_place.{type Facing, type Place, Facing}
 import genesis_prime/platform/socket/client_refusal
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/unit/intent/unit as intent_unit
 import gleam/bool
 import gleam/float
@@ -463,13 +464,12 @@ pub fn take(
 /// Whether the player holds a crowd-control state that stops its own movement: one of `held`
 /// is in `stopped_by`, the mask of the CCStates rows whose flags hold the value 2
 /// (genesis_prime/shared/spell/crowd_control `stopping_mask`; the client drops the player's
-/// own movement input under such a state, `UnitHasCCStateFlag02`, `0x14045e630`). Not
-/// decided: no state stops a move.
+/// own movement input under such a state, `UnitHasCCStateFlag02`, `0x14045e630`).
 pub fn held(
-  held _held: List(CrowdControlState),
-  stopped_by _stopped_by: Int,
+  held held: List(CrowdControlState),
+  stopped_by stopped_by: Int,
 ) -> Bool {
-  False
+  crowd_control.first_masked(mask: stopped_by, held:) |> result.is_ok
 }
 
 /// A 0x637 that is dropped: a dead player's client, whose controlled unit is its

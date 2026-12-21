@@ -759,6 +759,22 @@ pub fn struck(
         ),
       ),
     ])
+    Alive if strike.offence.blows == [] && states != [] -> #(life, [
+      StatesLanded(cast_id: strike.key.cast_id, states:),
+      Answer(
+        unit_id: creature_unit_id,
+        life: creature_life,
+        answered: Answered(
+          key: strike.key,
+          outcome: strike_tell.Landed(
+            descriptions: [],
+            controls: states,
+            armor_removed: 0,
+            gates_passed: [],
+          ),
+        ),
+      ),
+    ])
     Alive ->
       case
         hit.apply(

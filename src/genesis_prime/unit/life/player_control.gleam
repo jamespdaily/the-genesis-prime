@@ -42,9 +42,11 @@
 //// - **No state ends by itself on the player's client.** Every end the rule decides, except a
 ////   death and a leave, writes the 0x880 of the one control.
 //// - **The length** is the row's durationTime scaled by the player's level, its CC Resilience
-////   (property 64) and its CC Duration Modifier (property 165); a row with flag 2 keeps its
-////   full length (`GameFormula.1274`). The server sends no 0xC4, so the client shows no
-////   breakout window and a stun lasts its full time; the breakout rule is not in the client
+////   (property 64) and its CC Duration Modifier (property 165) (`CCStateSetEffectLifetime`).
+////   The client gives a row whose dataBits02 has flag 2 its full length; the tell carries no
+////   such flag and no loaded special has one, so a row with it would be scaled here (a gap
+////   the coverage measure lists). The server sends no 0xC4, so the client shows no breakout
+////   window and a stun lasts its full time; the breakout rule is not in the client
 ////   (`opcode.0xc4`), and the coverage measure lists it as a gap.
 //// - **What a held state refuses.** The states the player holds join the ones its own casts
 ////   hold (`unit/state` `own_control`); the cast press refuses by them (`Caster.held`,
@@ -74,18 +76,32 @@
 //// whole-server test of the step.
 
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/combat/strike_tell.{
-  type ControlLanded, type ControlTell,
+  type ControlLanded, type ControlTell, ControlLanded,
 }
 import genesis_prime/shared/spell/held_controls
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/unit/unit_news.{type News}
 import genesis_prime/shared/unit/unit_properties
+import gleam/float
+import gleam/int
 import gleam/list
+import gleam/option.{None}
+import gleam_community/maths
 
 /// The first timer id of this rule: the connection's timers are below it, the cast rule's
 /// from 1000 (genesis_prime/unit/cast/state `first_timer`).
 const first_timer = 100
+
+/// UnitProperty2 row 64, RatingCCResilience: the rating a state's length is scaled by
+/// (`CCStateSetEffectLifetime`).
+const resilience_id = 64
+
+/// UnitProperty2 row 165, CCDurationModifier: the base the length's factor starts from, 1.0
+/// by default (`CCStateSetEffectLifetime`).
+const modifier_id = 165
 
 /// How many timer ids this rule has: a control's number is wrapped into them, far more than
 /// the controls a player holds at once.
@@ -134,54 +150,163 @@ pub fn timer_of(number number: Int) -> TimerId {
 }
 
 /// The states `told` would put on a player of `level` with `properties`, each ending at its
-/// length after `now_ms`: the strike's `controls` as the answer lists them. Whether they
-/// land is the life's (a dead player and a killing blow land none), so this decides only
-/// how long each lasts. Not decided: it lists none.
+/// delay and length after `now_ms`: the strike's `controls` as the answer lists them. Whether
+/// they land is the life's (a dead player and a killing blow land none), so this decides only
+/// how long each lasts. A state that lasts until removed has no end time.
 pub fn proposed(
-  told _told: List(ControlTell),
-  properties _properties: unit_properties.Properties,
-  level _level: Int,
-  now_ms _now_ms: Int,
+  told told: List(ControlTell),
+  properties properties: unit_properties.Properties,
+  level level: Int,
+  now_ms now_ms: Int,
 ) -> List(ControlLanded) {
-  []
+  let factor = length_factor(properties:, level:)
+  list.map(told, fn(control) {
+    let ends_at_ms = case control.row.lasts {
+      lasts.UntilRemoved -> lasts.EndsUntilRemoved
+      lasts.For(duration_ms:) ->
+        lasts.EndsAtMs(
+          ms: now_ms + control.row.delay_ms + length_of(duration_ms, factor),
+        )
+    }
+    ControlLanded(tell: control, ends_at_ms:, interrupted: None)
+  })
+}
+
+/// The share of its durationTime a state lasts on this unit: the client's
+/// `CCStateSetEffectLifetime` with GameFormula 1274 (`CCStateSetEffectLifetime`). The
+/// unit's CC Resilience (property 64) takes a percentage off, at most 40, from its
+/// level-scaled rating; the CC Duration Modifier (property 165) is the base the percentage
+/// comes off; the result stays between 0 and 2.
+fn length_factor(
+  properties properties: unit_properties.Properties,
+  level level: Int,
+) -> Float {
+  let rating =
+    unit_properties.value(properties, property: UnitProperty2Id(resilience_id))
+  let modifier =
+    unit_properties.value(properties, property: UnitProperty2Id(modifier_id))
+  let per_rating = 50.0 /. int.to_float(int.max(level, 1)) *. 0.005
+  let percent = case rating <. 25.0 {
+    True -> per_rating *. rating
+    False -> {
+      let beyond = rating -. 25.0 /. per_rating
+      maths.cos(beyond /. { 3500.0 +. beyond } *. maths.pi() *. 0.5)
+      *. beyond
+      *. per_rating
+      +. 25.0
+    }
+  }
+  float.clamp(modifier -. float.min(percent, 40.0) *. 0.01, min: 0.0, max: 2.0)
+}
+
+/// The length in milliseconds: the durationTime times the factor, rounded half up
+/// (`trunc(x + 0.5)`).
+fn length_of(duration_ms: Int, factor: Float) -> Int {
+  float.truncate(int.to_float(duration_ms) *. factor +. 0.5)
 }
 
 /// The states of a strike of the cast `cast_id` that the answer listed as landed become
 /// controls, each with a timer ending at the `ends_at_ms` the answer gave it (a state that
-/// ends until removed has none), its 0x87f and its viewers' news, in the order listed. Not
-/// decided: it holds none.
+/// ends until removed has none), its 0x87f and its viewers' news, in the order listed.
 pub fn hold(
   state state: State,
-  cast_id _cast_id: Int,
-  landed _landed: List(ControlLanded),
+  cast_id cast_id: Int,
+  landed landed: List(ControlLanded),
 ) -> #(State, List(Effect)) {
-  #(state, [])
+  list.fold(landed, #(state, []), fn(so_far, one) {
+    let #(state, effects) = so_far
+    let #(held, control) =
+      held_controls.add(
+        held: state.held,
+        state: one.tell.row.state,
+        cast_id:,
+        instance_id: one.tell.instance_id,
+        caster: Nil,
+        ends_at_ms: one.ends_at_ms,
+      )
+    let timer = case one.ends_at_ms {
+      lasts.EndsAtMs(ms:) -> [
+        StartTimer(timer: timer_of(number: control.number), ends_at_ms: ms),
+      ]
+      lasts.EndsUntilRemoved -> []
+    }
+    #(
+      State(held:),
+      list.append(effects, [
+        OwnHeld(state: control.state, instance_id: control.instance_id),
+        ToViewers(news: unit_news.CrowdControlApplied(
+          state: control.state,
+          instance_id: control.instance_id,
+        )),
+        ..timer
+      ]),
+    )
+  })
 }
 
 /// The creature closed its round without a go that names the instance ids `instance_ids`
 /// (the deadline passed before the player's answer, or the creature left, broke its charge
 /// or died): each control of those ids ends now, in the order held. An id no control has is
-/// ignored. Not decided: none ends.
+/// ignored.
 pub fn unlisted(
   state state: State,
-  instance_ids _instance_ids: List(Int),
+  instance_ids instance_ids: List(Int),
 ) -> #(State, List(Effect)) {
-  #(state, [])
+  let #(held, ended) =
+    held_controls.end_instances(held: state.held, instance_ids:)
+  #(State(held:), list.flat_map(ended, ended_effects(_, cancelling: True)))
 }
 
-/// The timer of a control fired: that control ends, as `unlisted` ends one. A timer whose
-/// control is gone does nothing. Not decided: none ends.
+/// The timer of a control fired: that control ends, as `unlisted` ends one but with no timer to cancel. A timer whose
+/// control is gone does nothing.
 pub fn fired(
   state state: State,
-  timer _timer: TimerId,
+  timer timer: TimerId,
 ) -> #(State, List(Effect)) {
-  #(state, [])
+  let #(held, ended) =
+    held_controls.end_where(held: state.held, when: fn(control) {
+      held_controls.has_timer(control)
+      && timer_of(number: control.number) == timer
+    })
+  #(State(held:), list.flat_map(ended, ended_effects(_, cancelling: False)))
+}
+
+/// The effects of one control ending: its timer cancelled when it `cancelling` and has one (a
+/// timer that fired is spent), its 0x880 and its viewers' news.
+fn ended_effects(
+  control: held_controls.Control(Nil),
+  cancelling cancelling: Bool,
+) -> List(Effect) {
+  let cancel = case cancelling && held_controls.has_timer(control) {
+    True -> [CancelTimer(timer: timer_of(number: control.number))]
+    False -> []
+  }
+  list.append(cancel, [
+    OwnEnded(
+      state: control.state,
+      cast_id: control.cast_id,
+      instance_id: control.instance_id,
+    ),
+    ToViewers(news: unit_news.CrowdControlEnded(
+      state: control.state,
+      cast_id: control.cast_id,
+      instance_id: control.instance_id,
+    )),
+  ])
 }
 
 /// The player died: every control is dropped and its timer cancelled, with no 0x880 (the
-/// client clears the states of a dead unit). Not decided: none is dropped.
+/// client clears the states of a dead unit).
 pub fn died(state state: State) -> #(State, List(Effect)) {
-  #(state, [])
+  let #(held, dropped) = held_controls.drop_all(held: state.held)
+  #(
+    State(held:),
+    dropped
+      |> list.filter(held_controls.has_timer)
+      |> list.map(fn(control) {
+        CancelTimer(timer: timer_of(number: control.number))
+      }),
+  )
 }
 
 /// The timers to cancel as the stay ends: the timer of each control held.
