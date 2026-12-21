@@ -17,17 +17,14 @@
 ////   connection with nothing written to the client.
 
 import bots/login_client
-import bots/socket_read
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/socket/frame
 import gleam/bit_array
-import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/string
-import root/ask_support
-import support/already_there
+import root/socket_watch_support as watch
 import support/connection_rule_support as support
 import support/driven_time
 import support/login_settings_support
@@ -132,31 +129,11 @@ fn flood(sending bytes: BitArray) -> Flooded {
       recorder: recording_support.wire_recorder(folder),
       time: driven_time.new(),
     )
-  let client = login_client.connect(login_support.ports(started).auth_port)
-  let assert [_hello] =
-    login_client.read_frames(
-      client:,
-      have: <<>>,
-      count: 1,
-      limit: socket_read.Open,
-    )
-    as "the auth server greets the client first"
-  let assert [connection] =
-    ask_support.connections_of(started.settings.login.auth.listener)
-    as "one connection process"
-  let ended = process.monitor(connection)
-  let lines = process.new_subject()
-  let capture = log_capture.start(from: connection, into: lines)
+  let client = watch.connect(port: login_support.ports(started).auth_port)
+  let watched = watch.watch(listener: started.settings.login.auth.listener)
   login_client.send(client:, bytes:)
   let heard = login_client.read_until_closed(client:)
-  let _reason =
-    ask_support.ended(watched: ended, what: "the flooded connection to end")
-  log_capture.stop(capture)
-  let lines =
-    already_there.drained(
-      lines,
-      because: "the connection's own DOWN, taken above, follows every log line it wrote",
-    )
+  let lines = watch.lines_of_the_end(watched:)
   login_support.stop(started)
   wire_replay_support.empty_fixture(folder)
   let rate = login_support.servers_auth_rate()

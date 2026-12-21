@@ -84,29 +84,11 @@ pub fn any_bytes_at_every_stage_give_continue_or_a_deliberate_end_test() -> Nil 
         let sent = bytes.bytes_of(shape:, cipher: placed.cipher)
         list.each(bytes.read_in_two(placed:, bytes: sent, cut:), fn(step) {
           assert bytes.problem(step) == Ok(Nil)
-            as { bytes.name(placed.stage) <> ": " <> string_of(shape) }
+            as { bytes.name(placed.stage) <> ": " <> bytes.describe(shape) }
         })
       })
     },
   )
-}
-
-fn string_of(shape: bytes.Shape) -> String {
-  case shape {
-    bytes.Raw(bytes) -> "raw " <> int.to_string(bit_array.byte_size(bytes))
-    bytes.Lying(length:, message_id:, ..) ->
-      "a frame of "
-      <> frame.message_text(message_id)
-      <> " claiming "
-      <> int.to_string(length)
-    bytes.Plain(message_id:, ..) ->
-      "a plain frame of " <> frame.message_text(message_id)
-    bytes.Wrapped(arrival: OnItsOwn, message_id:, ..) ->
-      frame.message_text(message_id)
-    bytes.Wrapped(arrival: InsideWorldMessage, message_id:, ..) ->
-      frame.message_text(message_id) <> " inside 0x038C"
-    bytes.WrapperOfBytes(..) -> "a wrapper of bytes"
-  }
 }
 
 pub fn an_id_the_server_does_not_know_is_logged_unhandled_and_the_connection_goes_on_test() -> Nil {

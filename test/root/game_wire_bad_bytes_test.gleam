@@ -18,6 +18,7 @@ import gleam/bit_array
 import gleam/list
 import gleam/result
 import mug
+import root/socket_watch_support as watch
 import support/bad_bytes_support as bytes
 import support/connection_rule_support as rule
 import support/driven_time
@@ -32,17 +33,17 @@ pub fn a_length_under_the_header_or_over_the_limit_ends_the_game_connection_test
   let started = login_support.start(time: driven_time.new())
   let port = login_support.ports(started).game_port
   list.each([5, 131_071], fn(length) {
-    let client = bytes.connect(port:)
-    let watched = bytes.watch(listener: started.settings.game.listener)
+    let client = watch.connect(port:)
+    let watched = watch.watch(listener: started.settings.game.listener)
     login_client.send(client:, bytes: bytes.header(length:))
     let heard = login_client.read_until_closed(client:)
-    let lines = bytes.lines_of_the_end(watched:)
+    let lines = watch.lines_of_the_end(watched:)
     assert heard == <<>>
       as "a client that is no client is written nothing before the close"
     assert list.length(log_capture.of_level(lines:, level: "error")) == 1
       as "one error line says why the connection ended"
     assert log_capture.of_level(lines:, level: "warning") == []
-    assert bytes.serves_on(port:, number: 7)
+    assert bytes.serves_on(port:)
       as "a new client of the same listener is answered"
   })
   login_support.stop(started)
@@ -59,7 +60,7 @@ pub fn a_second_hello_ends_the_connection_over_a_real_socket_test() -> Nil {
       port: ports.game_port,
       account: AccountId(account_id),
     )
-  let watched = bytes.watch(listener: started.settings.game.listener)
+  let watched = watch.watch(listener: started.settings.game.listener)
   game_client.send(
     game:,
     message_id: 0x058F,
@@ -70,12 +71,12 @@ pub fn a_second_hello_ends_the_connection_over_a_real_socket_test() -> Nil {
     ),
   )
   game_client.await_closed(game:)
-  let lines = bytes.lines_of_the_end(watched:)
+  let lines = watch.lines_of_the_end(watched:)
   let assert [#(_, text)] = log_capture.of_level(lines:, level: "error")
     as "one error line says why the connection ended"
   assert text == "0x058F was sent a second time"
     as "the line names the second hello"
-  assert bytes.serves_on(port: ports.game_port, number: 9)
+  assert bytes.serves_on(port: ports.game_port)
     as "a new client of the same listener is answered"
   login_support.stop(started)
 }
@@ -88,17 +89,17 @@ pub fn a_close_in_the_middle_of_a_frame_ends_the_connection_quietly_test() -> Ni
   // A frame of 40 bytes of which 3 (inside the length), 6 (the whole header) and 20 have been sent.
   let whole = bit_array.append(bytes.header(length: 40), <<0:size(272)>>)
   list.each([3, 6, 20], fn(sent) {
-    let client = bytes.connect(port:)
-    let watched = bytes.watch(listener: started.settings.game.listener)
+    let client = watch.connect(port:)
+    let watched = watch.watch(listener: started.settings.game.listener)
     let assert Ok(part) = bit_array.slice(whole, 0, sent)
       as "the part is within the frame"
     login_client.send(client:, bytes: part)
     mug.shutdown(client) |> result.unwrap(Nil)
-    let lines = bytes.lines_of_the_end(watched:)
+    let lines = watch.lines_of_the_end(watched:)
     assert log_capture.of_level(lines:, level: "error") == []
       && log_capture.of_level(lines:, level: "warning") == []
       as "a guess: the server ends the connection as it does for a close between frames, with no error or warning"
-    assert bytes.serves_on(port:, number: 11)
+    assert bytes.serves_on(port:)
       as "a new client of the same listener is answered"
   })
   login_support.stop(started)

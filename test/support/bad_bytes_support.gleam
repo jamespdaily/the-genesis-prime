@@ -21,7 +21,6 @@ import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/bit_array
 import gleam/bool
-import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option
@@ -31,11 +30,9 @@ import gleam/set
 import mug
 import platform/socket/body_generator
 import qcheck.{type Generator}
-import root/ask_support
-import support/already_there
+import root/socket_watch_support as watch
 import support/connection_rule_support as rule
 import support/game_connection_support as connection_support
-import tools/log_capture
 
 /// The cases each property runs: at least 1,000 each, which the hand-back states.
 pub const cases = 2000
@@ -224,6 +221,25 @@ pub type Shape {
   WrapperOfBytes(body: BitArray)
 }
 
+/// What a shape is, for a failure's text.
+pub fn describe(shape: Shape) -> String {
+  case shape {
+    Raw(bytes) -> "raw " <> int.to_string(bit_array.byte_size(bytes))
+    Lying(length:, message_id:, ..) ->
+      "a frame of "
+      <> frame.message_text(message_id)
+      <> " claiming "
+      <> int.to_string(length)
+    Plain(message_id:, ..) ->
+      "a plain frame of " <> frame.message_text(message_id)
+    Wrapped(arrival: OnItsOwn, message_id:, ..) ->
+      frame.message_text(message_id)
+    Wrapped(arrival: InsideWorldMessage, message_id:, ..) ->
+      frame.message_text(message_id) <> " inside 0x038C"
+    WrapperOfBytes(..) -> "a wrapper of bytes"
+  }
+}
+
 /// The bytes of a shape at a stage whose cipher is `cipher`.
 pub fn bytes_of(shape shape: Shape, cipher cipher: Cipher) -> BitArray {
   case shape {
@@ -309,56 +325,10 @@ pub fn read_in_two(
 
 // ---- a real socket ----
 
-/// A connection process of the listener, watched, with its log lines captured from then on.
-pub type Watched {
-  Watched(
-    ended: process.Monitor,
-    lines: process.Subject(#(String, String)),
-    capture: log_capture.Capture,
-  )
-}
-
-/// A raw client of the game listener, past the hello the server writes first.
-pub fn connect(port port: Int) -> mug.Socket {
-  let client = login_client.connect(port)
-  let assert [_hello] =
-    login_client.read_frames(
-      client:,
-      have: <<>>,
-      count: 1,
-      limit: socket_read.Open,
-    )
-    as "the game server greets the client first"
-  client
-}
-
-/// The one connection of the listener, watched.
-pub fn watch(listener listener: process.Name(Nil)) -> Watched {
-  let assert [connection] = ask_support.connections_of(listener)
-    as "one connection process"
-  let lines = process.new_subject()
-  Watched(
-    ended: process.monitor(connection),
-    lines:,
-    capture: log_capture.start(from: connection, into: lines),
-  )
-}
-
-/// Waits for the watched connection to end, and gives the lines it logged as level and text.
-pub fn lines_of_the_end(watched watched: Watched) -> List(#(String, String)) {
-  let _reason =
-    ask_support.ended(watched: watched.ended, what: "the connection to end")
-  log_capture.stop(watched.capture)
-  already_there.drained(
-    watched.lines,
-    because: "the connection's own DOWN, taken above, follows every log line it wrote",
-  )
-}
-
 /// A new client of the listener sends a ping and gets its pong: the listener serves on.
-pub fn serves_on(port port: Int, number number: Int) -> Bool {
-  let client = connect(port:)
-  login_client.send(client:, bytes: rule.ping(number))
+pub fn serves_on(port port: Int) -> Bool {
+  let client = watch.connect(port:)
+  login_client.send(client:, bytes: rule.ping(7))
   let heard =
     login_client.read_frames(
       client:,
@@ -367,5 +337,5 @@ pub fn serves_on(port port: Int, number number: Int) -> Bool {
       limit: socket_read.Open,
     )
   mug.shutdown(client) |> result.unwrap(Nil)
-  heard == [frame.Frame(1, <<number>>)]
+  heard == [frame.Frame(1, <<7>>)]
 }
