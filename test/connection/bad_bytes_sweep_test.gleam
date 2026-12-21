@@ -14,7 +14,6 @@
 
 import bots/game_client
 import genesis_prime/data/message/client_message
-import genesis_prime/data/message/world_message.{WorldMessage}
 import genesis_prime/link/routing.{InsideWorldMessage, OnItsOwn}
 import genesis_prime/platform/socket/frame
 import genesis_prime/platform/step/step
@@ -36,8 +35,8 @@ fn config() -> qcheck.Config {
 fn fixed_bodies() -> List(BitArray) {
   [
     <<>>,
-    bit_array.concat(list.repeat(<<0>>, 64)),
-    bit_array.concat(list.repeat(<<0xFF>>, 64)),
+    bytes.repeated(byte: 0, count: 64),
+    bytes.repeated(byte: 0xFF, count: 64),
   ]
 }
 
@@ -49,19 +48,19 @@ pub fn any_body_for_a_routed_id_is_read_or_refused_never_crashes_test() -> Nil {
       let sent =
         bytes.arriving(arrival:, message_id: id, body:, cipher: placed.cipher)
       let #(_, step) = connection_support.read(state: placed.state, bytes: sent)
-      let what =
-        "0x"
-        <> int.to_base16(id)
-        <> case arrival {
-          OnItsOwn -> ""
-          InsideWorldMessage -> " inside 0x038C"
+      assert bytes.problem(step) == Ok(Nil)
+        as {
+          frame.message_text(id)
+          <> case arrival {
+            OnItsOwn -> ""
+            InsideWorldMessage -> " inside 0x038C"
+          }
+          <> " "
+          <> bytes.name(placed.stage)
+          <> " with a body of "
+          <> int.to_string(bit_array.byte_size(body))
+          <> " bytes"
         }
-        <> " "
-        <> bytes.name(placed.stage)
-        <> " with a body of "
-        <> int.to_string(bit_array.byte_size(body))
-        <> " bytes"
-      assert bytes.problem(step) == Ok(Nil) as what
     })
   }
   list.each(bytes.rows(), fn(row) {
@@ -96,15 +95,16 @@ fn string_of(shape: bytes.Shape) -> String {
   case shape {
     bytes.Raw(bytes) -> "raw " <> int.to_string(bit_array.byte_size(bytes))
     bytes.Lying(length:, message_id:, ..) ->
-      "a frame of 0x"
-      <> int.to_base16(message_id)
+      "a frame of "
+      <> frame.message_text(message_id)
       <> " claiming "
       <> int.to_string(length)
     bytes.Plain(message_id:, ..) ->
-      "a plain frame of 0x" <> int.to_base16(message_id)
-    bytes.Wrapped(message_id:, ..) -> "0x" <> int.to_base16(message_id)
-    bytes.WrappedInside(message_id:, ..) ->
-      "0x" <> int.to_base16(message_id) <> " inside 0x038C"
+      "a plain frame of " <> frame.message_text(message_id)
+    bytes.Wrapped(arrival: OnItsOwn, message_id:, ..) ->
+      frame.message_text(message_id)
+    bytes.Wrapped(arrival: InsideWorldMessage, message_id:, ..) ->
+      frame.message_text(message_id) <> " inside 0x038C"
     bytes.WrapperOfBytes(..) -> "a wrapper of bytes"
   }
 }
@@ -112,54 +112,37 @@ fn string_of(shape: bytes.Shape) -> String {
 pub fn an_id_the_server_does_not_know_is_logged_unhandled_and_the_connection_goes_on_test() -> Nil {
   use <- owned_test.run(60_000)
   let stages = bytes.after_the_hello()
+  let unknown = fn(arrival) {
+    qcheck.map(bytes.an_unknown_id(arrival:), fn(id) { #(arrival, id) })
+  }
   qcheck.run(
     config(),
     qcheck.tuple2(
-      qcheck.from_generators(bytes.an_unknown_id(arrival: OnItsOwn), [
-        bytes.an_unknown_id(arrival: InsideWorldMessage),
-      ]),
+      qcheck.from_generators(unknown(OnItsOwn), [unknown(InsideWorldMessage)]),
       bytes.bodies(),
     ),
     fn(drawn) {
-      let #(id, body) = drawn
-      list.each([OnItsOwn, InsideWorldMessage], fn(arrival) {
-        case routing.placed(arrival:, message_id: id) {
-          Ok(_) -> Nil
-          Error(Nil) ->
-            list.each(stages, fn(placed) {
-              let label =
-                "0x" <> int.to_base16(id) <> " " <> bytes.name(placed.stage)
-              let sent =
-                bytes.arriving(
-                  arrival:,
-                  message_id: id,
-                  body:,
-                  cipher: placed.cipher,
-                )
-              let #(state, first) =
-                connection_support.read(state: placed.state, bytes: sent)
-              assert rule.logs_of(step: first, level: step.LogError) == []
-                && !bytes.ended_or_asked(first)
-                && rule.writes(first) == []
-                as {
-                  label <> ": the first sight is no error and writes nothing"
-                }
-              assert list.length(rule.logs_of(
-                  step: first,
-                  level: step.LogWarning,
-                ))
-                == 1
-                as { label <> ": the first sight is one warning" }
-              let #(state, again) = connection_support.read(state:, bytes: sent)
-              assert rule.logs_of(step: again, level: step.LogWarning) == []
-                && !bytes.ended_or_asked(again)
-                as { label <> ": the second sight is no warning and goes on" }
-              let #(_, pinged) =
-                connection_support.read(state:, bytes: rule.ping(3))
-              assert rule.writes(pinged) == [rule.pong(3)]
-                as { label <> ": the connection still answers a ping" }
-            })
-        }
+      let #(#(arrival, id), body) = drawn
+      list.each(stages, fn(placed) {
+        let label = frame.message_text(id) <> " " <> bytes.name(placed.stage)
+        let sent =
+          bytes.arriving(arrival:, message_id: id, body:, cipher: placed.cipher)
+        let #(state, first) =
+          connection_support.read(state: placed.state, bytes: sent)
+        assert rule.logs_of(step: first, level: step.LogError) == []
+          && !bytes.ended_or_asked(first)
+          && rule.writes(first) == []
+          as { label <> ": the first sight is no error and writes nothing" }
+        assert list.length(rule.logs_of(step: first, level: step.LogWarning))
+          == 1
+          as { label <> ": the first sight is one warning" }
+        let #(state, again) = connection_support.read(state:, bytes: sent)
+        assert rule.logs_of(step: again, level: step.LogWarning) == []
+          && !bytes.ended_or_asked(again)
+          as { label <> ": the second sight is no warning and goes on" }
+        let #(_, pinged) = connection_support.read(state:, bytes: rule.ping(3))
+        assert rule.writes(pinged) == [rule.pong(3)]
+          as { label <> ": the connection still answers a ping" }
       })
     },
   )
@@ -187,8 +170,7 @@ pub fn a_message_before_the_hello_ends_the_login_test() -> Nil {
             connection_support.read(state: before.state, bytes: sent)
           assert bytes.ends_with_an_error(step)
             as {
-              "0x"
-              <> int.to_base16(id)
+              frame.message_text(id)
               <> " before the hello reply ends the login with one error line"
             }
           assert bytes.error_text(step)
@@ -214,15 +196,15 @@ pub fn a_frame_over_131070_bytes_is_refused_before_its_body_arrives_test() -> Ni
       assert frame.take(<<length:size(32)-little>>)
         == Error(frame.LengthOverLimit(length))
         as "MessageSizeLimit 0x140335ec0: 131070 is the most, refused with only the length read"
-      assert frame.take(<<length:size(32)-little, 0x0244:size(16)-little>>)
+      assert frame.take(bytes.header(length:))
         == Error(frame.LengthOverLimit(length))
         as "and with the header read, though no body has arrived"
       list.each(stages, fn(placed) {
         let #(_, step) =
-          connection_support.read(state: placed.state, bytes: <<
-            length:size(32)-little,
-            0x0244:size(16)-little,
-          >>)
+          connection_support.read(
+            state: placed.state,
+            bytes: bytes.header(length:),
+          )
         assert bytes.ends_with_an_error(step)
           as {
             "length "
@@ -239,20 +221,16 @@ pub fn a_frame_over_131070_bytes_is_refused_before_its_body_arrives_test() -> Ni
 
 pub fn a_send_kind_other_than_3_11_or_19_ends_the_connection_test() -> Nil {
   use <- owned_test.run(60_000)
-  let assert Ok(inner) = frame.encode(0x0000, <<1>>) as "a ping frames"
+  let stages = bytes.after_the_hello()
   let kinds =
     list.filter(
-      int.range(from: 0, to: 32, with: [], run: fn(kinds, kind) {
-        [kind, ..kinds]
-      }),
+      int.range(from: 0, to: 32, with: [], run: list.prepend),
       fn(kind) { !list.contains([3, 11, 19], kind) },
     )
   assert list.length(kinds) == 29 as "the 5-bit field's other values"
   list.each(kinds, fn(kind) {
-    let assert Ok(carried) =
-      world_message.encode(WorldMessage(send_kind: kind, inner_frame: inner))
-      as "0x38C encodes"
-    list.each(bytes.after_the_hello(), fn(placed) {
+    let carried = game_client.world_body(kind:, message_id: 0x0000, body: <<1>>)
+    list.each(stages, fn(placed) {
       let sent =
         game_client.client_bytes(
           message_id: 0x038C,

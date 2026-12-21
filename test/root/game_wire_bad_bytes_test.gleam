@@ -34,10 +34,7 @@ pub fn a_length_under_the_header_or_over_the_limit_ends_the_game_connection_test
   list.each([5, 131_071], fn(length) {
     let client = bytes.connect(port:)
     let watched = bytes.watch(listener: started.settings.game.listener)
-    login_client.send(client:, bytes: <<
-      length:size(32)-little,
-      0x0244:size(16)-little,
-    >>)
+    login_client.send(client:, bytes: bytes.header(length:))
     let heard = login_client.read_until_closed(client:)
     let lines = bytes.lines_of_the_end(watched:)
     assert heard == <<>>
@@ -89,7 +86,7 @@ pub fn a_close_in_the_middle_of_a_frame_ends_the_connection_quietly_test() -> Ni
   let started = login_support.start(time: driven_time.new())
   let port = login_support.ports(started).game_port
   // A frame of 40 bytes of which 3 (inside the length), 6 (the whole header) and 20 have been sent.
-  let whole = <<40:size(32)-little, 0x0244:size(16)-little, 0:size(272)>>
+  let whole = bit_array.append(bytes.header(length: 40), <<0:size(272)>>)
   list.each([3, 6, 20], fn(sent) {
     let client = bytes.connect(port:)
     let watched = bytes.watch(listener: started.settings.game.listener)

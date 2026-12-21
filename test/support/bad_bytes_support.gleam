@@ -78,15 +78,6 @@ pub fn name(stage: Stage) -> String {
   }
 }
 
-/// The routing table's stage.
-pub fn routing_stage(stage: Stage) -> routing.Stage {
-  case stage {
-    Connected -> routing.BeforeHelloReply
-    Select -> routing.AtCharacterSelect
-    World -> routing.AtWorld
-  }
-}
-
 /// What a connection did with bytes that it may not do.
 pub type Problem {
   Problem(what: String)
@@ -152,7 +143,17 @@ pub fn bodies() -> Generator(BitArray) {
 
 fn filled(byte: Int) -> Generator(BitArray) {
   qcheck.bounded_int(from: 0, to: 96)
-  |> qcheck.map(fn(count) { bit_array.concat(list.repeat(<<byte>>, count)) })
+  |> qcheck.map(repeated(byte:, count: _))
+}
+
+/// `count` bytes of the same value.
+pub fn repeated(byte byte: Int, count count: Int) -> BitArray {
+  bit_array.concat(list.repeat(<<byte>>, count))
+}
+
+/// A frame's length and the id 0x0244 of the client's wrapper: the six bytes a reader takes first.
+pub fn header(length length: Int) -> BitArray {
+  <<length:size(32)-little, 0x0244:size(16)-little>>
 }
 
 /// What a body is sent as: the client's wrapper under the stage's cipher, or inside the
@@ -219,8 +220,7 @@ pub type Shape {
   Raw(bytes: BitArray)
   Lying(length: Int, message_id: Int, body: BitArray)
   Plain(message_id: Int, body: BitArray)
-  Wrapped(message_id: Int, body: BitArray)
-  WrappedInside(message_id: Int, body: BitArray)
+  Wrapped(arrival: Arrival, message_id: Int, body: BitArray)
   WrapperOfBytes(body: BitArray)
 }
 
@@ -234,10 +234,8 @@ pub fn bytes_of(shape shape: Shape, cipher cipher: Cipher) -> BitArray {
       body:bits,
     >>
     Plain(message_id:, body:) -> must_frame(message_id:, body:)
-    Wrapped(message_id:, body:) ->
-      game_client.client_bytes(message_id:, body:, cipher:)
-    WrappedInside(message_id:, body:) ->
-      arriving(arrival: InsideWorldMessage, message_id:, body:, cipher:)
+    Wrapped(arrival:, message_id:, body:) ->
+      arriving(arrival:, message_id:, body:, cipher:)
     WrapperOfBytes(body:) -> must_frame(message_id: 0x0244, body:)
   }
 }
@@ -253,6 +251,12 @@ pub fn ids() -> Generator(Int) {
   qcheck.from_generators(qcheck.bounded_int(from: 0, to: 0xFFFF), [
     one_of(list.map(rows(), pair.second)),
   ])
+}
+
+fn wrapped(arrival: Arrival) -> Generator(Shape) {
+  qcheck.map2(ids(), bodies(), fn(message_id, body) {
+    Wrapped(arrival:, message_id:, body:)
+  })
 }
 
 /// Any shape of bytes.
@@ -271,8 +275,8 @@ pub fn shapes() -> Generator(Shape) {
       ),
     ),
     #(1, qcheck.map2(ids(), bodies(), Plain)),
-    #(4, qcheck.map2(ids(), bodies(), Wrapped)),
-    #(4, qcheck.map2(ids(), bodies(), WrappedInside)),
+    #(4, wrapped(OnItsOwn)),
+    #(4, wrapped(InsideWorldMessage)),
     #(1, qcheck.map(bodies(), WrapperOfBytes)),
   ])
 }
