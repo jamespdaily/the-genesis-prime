@@ -546,7 +546,13 @@ fn start_or_fault(
           house_item:,
         )
       use judged <- result.try(
-        judged_bars(tables:, character:, book:, rows: action_sets)
+        judged_bars(
+          tables:,
+          character:,
+          book:,
+          gates: ability_book.gates(loadout:, level: character.level),
+          rows: action_sets,
+        )
         |> result.map_error(fn(error) {
           ActionRow(character_id: character_number(character), error:)
         }),
@@ -1491,6 +1497,7 @@ pub fn joined(
             tables:,
             character:,
             book:,
+            gates: ability_book.gates(loadout:, level: character.level),
             rows: action_sets,
           )
           let action_sets = judged.saved
@@ -1894,6 +1901,7 @@ fn judged_bars(
   tables tables: table_store.Tables,
   character character: Character,
   book book: List(Spell4BaseId),
+  gates gates: List(ability_book.Gate),
   rows rows: store.ActionSets,
 ) -> Result(limited_action_set.Judged, limited_action_set.RowError) {
   limited_action_set.entering(
@@ -1904,6 +1912,7 @@ fn judged_bars(
     points_total: ability_points.total(tables:, level: character.level),
     level: character.level,
     book:,
+    gates:,
     rows:,
   )
 }
@@ -1915,10 +1924,11 @@ fn with_saved_bars(
   tables tables: table_store.Tables,
   character character: Character,
   book book: List(Spell4BaseId),
+  gates gates: List(ability_book.Gate),
   rows rows: store.ActionSets,
   next next: fn(limited_action_set.Judged) -> Result(Joined, Nil),
 ) -> Result(Joined, Nil) {
-  case judged_bars(tables:, character:, book:, rows:) {
+  case judged_bars(tables:, character:, book:, gates:, rows:) {
     Ok(judged) -> next(judged)
     Error(error) ->
       Ok(

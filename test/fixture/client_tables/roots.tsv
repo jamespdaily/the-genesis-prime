@@ -2917,3 +2917,21 @@ Quest2	9512	quest with a type 2 row and a column naming faction 480	quest_reputa
 Quest2	4046	quest with a type 2 reward row of faction 703, which has flags bit 0	quest_reputation_test
 Quest2	3724	quest needing faction 609 at level 6	quest_reputation_test
 Quest2	3725	quest needing faction 609 at level 6	quest_reputation_test
+SpellLevel	634	Medic level 16 ability gated by type 227 on AMP 643	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1198	Medic level 16 ability gated by type 227 on AMP 708	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1192	Medic level 16 ability gated by type 227 on AMP 675	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1114	Engineer level 16 ability gated by type 227 on AMP 424	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1217	Engineer level 16 ability gated by type 227 on AMP 520	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1231	Engineer level 16 ability gated by type 227 on AMP 552	ability_gate_test, limited_action_set_gate_test
+SpellLevel	932	Warrior level 16 ability gated by type 227 on AMP 40	ability_gate_test, limited_action_set_gate_test
+SpellLevel	937	Warrior level 16 ability gated by type 227 on AMP 66	ability_gate_test, limited_action_set_gate_test
+SpellLevel	928	Warrior level 16 ability gated by type 227 on AMP 98	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1101	Spellslinger level 16 ability gated by type 227 on AMP 196	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1146	Spellslinger level 16 ability gated by type 227 on AMP 470	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1269	Spellslinger level 16 ability gated by type 227 on AMP 254	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1159	Stalker level 16 ability gated by type 227 on AMP 937	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1174	Stalker level 16 ability gated by type 227 on AMP 938	ability_gate_test, limited_action_set_gate_test
+SpellLevel	984	Stalker level 16 ability gated by type 227 on AMP 939	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1057	Esper level 16 ability gated by type 227 on AMP 940	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1065	Esper level 16 ability gated by type 227 on AMP 941	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1071	Esper level 16 ability gated by type 227 on AMP 942	ability_gate_test, limited_action_set_gate_test

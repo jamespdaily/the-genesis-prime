@@ -50,8 +50,8 @@
 import genesis_prime/data/table/character_creation.{type CharacterCreation}
 import genesis_prime/data/table/creature_level
 import genesis_prime/data/table/id.{
-  type ClassId, type Item2Id, type Spell4BaseId, ClassId, CreatureLevelId,
-  Item2Id, Spell4BaseId, Spell4Id,
+  type ClassId, type EldanAugmentationId, type Item2Id, type Spell4BaseId,
+  ClassId, CreatureLevelId, Item2Id, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
@@ -92,9 +92,10 @@ pub type Loadout {
 }
 
 /// An ability a class gains above level 1: the Spell4Base id and the SpellLevel
-/// row's `characterLevel` that gives it.
+/// row's `characterLevel` that gives it, and the AMP whose pick makes it available, when
+/// the row's prerequisite asks for one (type 227).
 pub type Unlock {
-  Unlock(level: Int, base: Spell4BaseId)
+  Unlock(level: Int, base: Spell4BaseId, gate: Option(EldanAugmentationId))
 }
 
 /// An item held equipped, at location 0, and the bag index it is held at.
@@ -477,7 +478,7 @@ fn later_of(
   })
   |> list.try_map(fn(row) {
     base_of(tables:, row:)
-    |> result.map(Unlock(level: row.character_level, base: _))
+    |> result.map(Unlock(level: row.character_level, base: _, gate: None))
   })
 }
 

@@ -55,8 +55,8 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/generic_unlock_entry
 import genesis_prime/data/table/id.{
-  type ClassId, type PrerequisiteId, type RaceId, type Spell4BaseId,
-  type Spell4Id, Creature2Id, Faction2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
+  type ClassId, type EldanAugmentationId, type PrerequisiteId, type RaceId,
+  type Spell4BaseId, type Spell4Id, Creature2Id, Faction2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
   UnitRaceId, WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
@@ -613,6 +613,10 @@ pub type Checker {
     /// The GenericUnlockEntry ids the account holds: what type 245 reads (`0x1404a1790`). `None`
     /// is a check with no copy of them, whose conditions of type 245 are not read.
     generic_unlocks: Option(Set(Int)),
+    /// The EldanAugmentation ids of the active action set's AMPs: what type 227 reads
+    /// (`Prerequisite.prerequisiteTypeId.227`). `None` is a check with no copy of them, whose
+    /// conditions of type 227 are not read.
+    amps: Option(List(EldanAugmentationId)),
   )
 }
 

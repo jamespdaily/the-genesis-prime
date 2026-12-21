@@ -670,6 +670,7 @@ pub fn caster() -> Caster {
       achievements: None,
       materials: [],
       generic_unlocks: None,
+      amps: None,
     ),
     bind_held: True,
     state_flags: 0,

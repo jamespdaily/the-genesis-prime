@@ -80,6 +80,7 @@ fn caster_of(
         achievements: None,
         materials: [],
         generic_unlocks: None,
+        amps: None,
       ),
     )
   #(caster, bag)

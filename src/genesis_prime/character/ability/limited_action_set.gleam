@@ -56,6 +56,7 @@ import genesis_prime/platform/store/store.{
   AbilityTierRow, ActionSets, ActionSlotRow, AmpRow,
 }
 import genesis_prime/shared/quest/prerequisite.{type Relation}
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_tier
@@ -367,6 +368,7 @@ pub fn entering(
   points_total points_total: Int,
   level level: Int,
   book book: List(Spell4BaseId),
+  gates _gates: List(ability_book.Gate),
   rows rows: ActionSets,
 ) -> Result(Judged, RowError) {
   use sets <- result.try(slot_sets_of(rows: rows.slots))
@@ -703,6 +705,9 @@ pub type Player {
     class_id: ClassId,
     points_total: Int,
     book: List(Spell4BaseId),
+    /// The bag's gated abilities at the level: each is in the book only while its AMP is in the
+    /// set's list.
+    gates: List(ability_book.Gate),
     dead: Bool,
     in_combat: Bool,
   )

@@ -2796,6 +2796,7 @@ fn bars_saved(
         level:,
         house_item: state.house_item,
       ),
+      gates: ability_book.gates(loadout: rules.loadout, level:),
       dead: facts.life.dead,
       in_combat: facts.life.in_combat,
     )

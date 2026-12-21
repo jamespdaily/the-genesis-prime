@@ -102,3 +102,55 @@ pub fn a_0xb1_with_tier_changes_is_answered_in_order_and_a_save_the_points_canno
   assert ability_points_support.points_in(frames:) == [#(0, 1)]
     as "and its point is still spent"
 }
+
+pub fn a_gated_ability_picked_by_a_save_can_be_placed_after_the_answer_over_the_wire_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The Spellslinger's SpellLevel 1101 (Spell4Base 23274, level 16) is gated by AMP 196, which
+  // needs 11 power in category 3's tiers 0 and 1 (178, 182 to 185).
+  let gated = 23_274
+  let chain = [178, 182, 183, 184, 185, 196]
+  let bar =
+    list.index_map(
+      limited.own_bar(class_id: limited.spellslinger),
+      fn(id, slot) {
+        case slot {
+          3 -> gated
+          _ -> id
+        }
+      },
+    )
+  let state = in_world_at_level(level: 50)
+  let #(state, _, frames) =
+    sent(
+      state:,
+      body: limited.body_with(ids: bar, set: 0, tier_changes: [], amp_ids: []),
+    )
+  assert limited.the_action_set(frames:).result == 18
+    as "the ability is locked until the AMP is picked"
+  let #(_, _, frames) =
+    sent(
+      state:,
+      body: limited.body_with(
+        ids: bar,
+        set: 0,
+        tier_changes: [],
+        amp_ids: chain,
+      ),
+    )
+  assert list.map(frames, fn(frame) { frame.message_id })
+    == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
+    as "the answer, then the tiers, then the points, the AMPs and 0xB2"
+  let answer = limited.the_action_set(frames:)
+  assert answer.result == 1
+  assert list.map(answer.shortcuts, fn(shortcut) { shortcut.object_id })
+    |> list.take(4)
+    == list.take(bar, 4)
+    as "the answer's bar holds the gated ability in slot 3"
+  assert list.filter(ability_book_support.tiers_in(frames:), fn(entry) {
+      entry.spell4_base_id == gated && entry.action_set_index == 0
+    })
+    |> list.map(fn(entry) { entry.tier })
+    == [1]
+    as "the 0x01A0 that follows makes the ability available in set 0"
+  assert limited.amp_lists_in(frames:) == [#(0, chain)]
+}

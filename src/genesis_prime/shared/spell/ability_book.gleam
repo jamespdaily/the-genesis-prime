@@ -34,7 +34,9 @@
 ////   `spell_plan.unplanned` lists them, and `give_unplanned_abilities` in
 ////   genesis_prime/root/table_loader/derivation holds the one switch that leaves them out.
 
-import genesis_prime/data/table/id.{type Spell4BaseId, Spell4BaseId}
+import genesis_prime/data/table/id.{
+  type EldanAugmentationId, type Spell4BaseId, Spell4BaseId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/spell/recall_spells
@@ -99,4 +101,32 @@ pub fn size(
   house_item house_item: Bool,
 ) -> Int {
   list.length(bag(loadout:, level:, house_item:))
+}
+
+/// A bag ability that is available only while an AMP is in the active set's list.
+pub type Gate {
+  Gate(base: Spell4BaseId, amp: EldanAugmentationId)
+}
+
+/// The gated abilities of the bag at a level, in bag order.
+pub fn gates(loadout _loadout: Loadout, level _level: Int) -> List(Gate) {
+  []
+}
+
+/// The bases among the gates whose AMP is not in the list: the abilities the bag holds
+/// that the client shows locked.
+pub fn locked(
+  gates _gates: List(Gate),
+  amps _amps: List(EldanAugmentationId),
+) -> List(Spell4BaseId) {
+  []
+}
+
+/// The book without the abilities its gates lock for these AMPs.
+pub fn available(
+  book book: List(Spell4BaseId),
+  gates _gates: List(Gate),
+  amps _amps: List(EldanAugmentationId),
+) -> List(Spell4BaseId) {
+  book
 }

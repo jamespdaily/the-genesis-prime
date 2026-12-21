@@ -152,6 +152,7 @@ pub fn the_abilities_a_hit_row_placement_held_back_are_accepted_by_a_press_test(
             achievements: None,
             materials: [],
             generic_unlocks: None,
+            amps: None,
           ),
         )
       let assert Ok(resolution) =
@@ -224,6 +225,7 @@ fn level_10_esper(
         achievements: None,
         materials: [],
         generic_unlocks: None,
+        amps: None,
       ),
     )
   let assert Ok(index) =
