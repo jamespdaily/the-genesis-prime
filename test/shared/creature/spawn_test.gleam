@@ -2745,19 +2745,19 @@ pub fn an_alternate_whose_damage_formula_follows_the_creatures_dexterity_test() 
 pub fn an_alternate_with_an_unread_damage_formula_refuses_the_spawn_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 6651's damage row 185104 (the Beast, difficulty 1, takes it) reads types 2 and
-  // 12, both summed now; planted with type 7, the target's maximum health, a vital kind the
+  // 12, both summed now; planted with type 8, the caster's maximum health, a vital kind the
   // creature formula does not read, it refuses the spawn.
   use tables <- fixture_tables.changed(
     table: "Spell4Effects",
     id: 185_104,
-    with: [#("parameterType00", Integer(7))],
+    with: [#("parameterType00", Integer(8))],
   )
   let content = character_tables.content_over(tables:)
   let assert [Refusal(rule:, ..)] =
     autos_selection_in(content:, spell4_ids: [5649, 6651]).refusals
     as "the spawn whose alternate has an unread formula is refused"
   assert string.contains(rule, "185104")
-    && string.contains(rule, "parameter type 7")
+    && string.contains(rule, "parameter type 8")
     as "the refusal names the effect and the parameter"
   let assert [Refusal(rule: lead_rule, ..)] =
     autos_selection_in(content:, spell4_ids: [6651, 5649]).refusals
