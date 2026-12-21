@@ -47,6 +47,7 @@ const stun_id = 28_673
 
 const the_stun =
   ControlTell(
+    keeps_full_length: False,
     effect_id: 138_106,
     instance_id: 28_673,
     row: Row(

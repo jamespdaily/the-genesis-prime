@@ -194,6 +194,12 @@ pub type ControlTell {
     effect_id: Int,
     instance_id: Int,
     row: crowd_control.Row,
+    /// The row's dataBits02 has flag 2: the client gives the state its full durationTime,
+    /// whatever the struck unit's level, CC Resilience or CC Duration Modifier
+    /// (`CCStateSetEffectLifetime`). The row's other state is read the same way either way.
+    /// A strike a player casts leaves it False: its states land on creatures, whose rules
+    /// read no resilience.
+    keeps_full_length: Bool,
     throw: Option(forced_move.Throw),
   )
 }

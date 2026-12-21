@@ -2898,6 +2898,7 @@ fn controls_of(
             count: told,
           ),
           row: go.row,
+          keeps_full_length: go.keeps_full_length,
           throw: None,
         ),
       )

@@ -28,6 +28,7 @@ import tools/owned_test
 
 fn tell_of(state: CrowdControlState) -> strike_tell.ControlTell {
   ControlTell(
+    keeps_full_length: False,
     effect_id: 138_106,
     instance_id: 28_673,
     row: Row(
