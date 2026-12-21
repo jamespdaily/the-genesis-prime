@@ -296,6 +296,13 @@ pub fn kill_factory(runtimes runtimes: Runtimes(argument, message)) -> Nil {
   kill(runtimes)
 }
 
+/// Waits until no page runtime is alive, of any page.
+pub fn runtimes_ended(running running: dashboard.Running) -> Nil {
+  event_wait.until("the page runtimes to end", fn() {
+    dashboard.runtime_count(running) == 0
+  })
+}
+
 /// A websocket handshake as a browser makes it, with a `Sec-WebSocket-Key`,
 /// asked again while the server answers 503 (`asked_until_started`). A 101
 /// reply leaves the connection open for `read_frame` and `send_text`.
