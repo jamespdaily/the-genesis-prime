@@ -36,6 +36,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/action_set_save
+import genesis_prime/data/message/amp_reset_request
 import genesis_prime/data/message/bug_report
 import genesis_prime/data/message/camp_finished
 import genesis_prime/data/message/camp_request
@@ -216,6 +217,9 @@ pub type Feature {
   Weapons
   /// The ability builder's Save, 0x00B1 (genesis_prime/character/ability/limited_action_set).
   LimitedActionSet
+  /// The client's request to reset the AMPs of an action set, 0x0151
+  /// (genesis_prime/character/ability/amp_reset).
+  AmpReset
   /// The player's request to talk to a unit, and the client's note that a dialog
   /// it opened has responses (genesis_prime/character/interaction).
   Interaction
@@ -895,6 +899,14 @@ const table = [
     Roll,
     Character,
     [],
+    [AtWorld],
+  ),
+  Row(
+    amp_reset_request.message_id,
+    InsideWorldMessage,
+    AmpReset,
+    CharacterAfterUnit,
+    [LifeFact],
     [AtWorld],
   ),
   Row(

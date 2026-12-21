@@ -86,7 +86,7 @@ pub fn a_player_strikes_a_hard_creature_first_and_a_second_player_is_told_it_is_
     yaw: game_client.yaw_toward(from: #(1.5, 3.5), target: #(1.5, 0.5)),
     clock: 100,
   )
-  let #(struck, _have_first) =
+  let #(struck, have_first) =
     press_and_fire(
       time:,
       game: first,
@@ -131,6 +131,7 @@ pub fn a_player_strikes_a_hard_creature_first_and_a_second_player_is_told_it_is_
   // The first player runs 100 units away: the creature chases to its leash circle, leashes, and the second player is
   // told the tag is cleared.
   game_client.move_to(game: first, clock: 200, x: -98.5, y: 2.5, z: 3.5)
+  let #(_, _have_first) = read_settled(time:, game: first, have: have_first)
   let #(fled, have_second) =
     read_settled(time:, game: second, have: have_second)
   driven_time.advance(time:, ms: 40_000)

@@ -241,8 +241,13 @@ pub fn a_call_names_a_variable_or_a_function_of_a_variable_or_another_expression
       ),
       #(
         "m.n.f(1)",
+        syntax.CalledThroughField(variable: "m", field: "n", label: "f"),
+        "a field of a field names the variable, the field and the label",
+      ),
+      #(
+        "m.n.o.f(1)",
         syntax.CalledOtherwise,
-        "a field of a field is no variable's function",
+        "a field of a field of a field is no variable's function",
       ),
       #("f(1)(2)", syntax.CalledOtherwise, "a call's result called again"),
       #(

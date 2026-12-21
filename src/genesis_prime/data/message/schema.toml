@@ -2589,6 +2589,29 @@ fields = [
 ]
 
 [[message]]
+id = 0x0151
+name = "amp_reset_request"
+direction = "client_to_server"
+evidence = "opcode.0x151"
+summary = "the request to reset AMPs: the active action set, the reset type (0 Full, 1 Section, 2 Single) and the id (a category for a Section, an AMP for a Single), which the client sends only when the reset costs credits, and never in combat, with no player, during the Update Action Set cast, for a type above 2, or for a Section or Single with no row; no recording and no retail capture holds this message, so the layout is the writer's and is checked by round trip only"
+fields = [
+  { name = "action_set_index", kind = "unsigned", bits = 3, evidence = "opcode.0x151", named_by = "opcode.0x151" },
+  { name = "reset_type", kind = "unsigned", bits = 3, evidence = "opcode.0x151", named_by = "opcode.0x151" },
+  { name = "id", kind = "unsigned", bits = 32, evidence = "opcode.0x151", named_by = "opcode.0x151" },
+]
+
+[[message]]
+id = 0x0152
+name = "amp_reset_result"
+direction = "server_to_client"
+evidence = "opcode.0x152"
+summary = "the answer to an AMP reset: the action sets it names, each of which the client empties of its AMPs (a set above 3 is left alone), and one result for each, which the client reads as an action set result (1 is ok); the 0x01A3 of the AMPs that remain follows it; no recording and no retail capture holds this message, so the layout is the reader's and is checked by round trip only"
+fields = [
+  { name = "set_indices", kind = "array", count_bits = 7, element = "unsigned", element_bits = 8, evidence = "opcode.0x152", named_by = "opcode.0x152" },
+  { name = "results", kind = "array", counted_by = "set_indices", element = "unsigned", element_bits = 8, evidence = "opcode.0x152", named_by = "opcode.0x152" },
+]
+
+[[message]]
 id = 0x0169
 name = "ability_points"
 direction = "server_to_client"

@@ -58,11 +58,12 @@ pub opaque type Specs {
     amps: Dict(Int, Amp),
     categories: Dict(EldanAugmentationCategoryId, Category),
     power: Power,
+    reset: ResetFormulas,
   )
 }
 
-/// The columns of an AMP row the check reads.
-type Amp {
+/// The columns of an AMP row the check and the reset read.
+pub type Amp {
   Amp(
     class_id: Int,
     power_cost: Int,
@@ -85,6 +86,12 @@ type Power {
 
 /// The formula the client reads the AMP power from (`0x1403cdbf0`).
 const power_formula = 942
+
+/// The GameFormula rows the AMP reset's price reads (`0x1403d16c0`): the cost per power point of
+/// a level and the multiplier of a Single reset.
+const reset_cost_formula = 1118
+
+const reset_single_formula = 1190
 
 /// The highest tier an AMP row holds in the client's check (`0x1403d02a0`).
 const highest_tier = 2
@@ -116,6 +123,8 @@ pub type Refusal {
 type BuildError {
   /// GameFormula 942 has no row.
   NoPowerFormula
+  /// GameFormula 1118 or 1190, which the price of an AMP reset reads, has no row.
+  NoResetFormula(row_id: Int)
   /// A category row that is not its own tier 2 category, or has a second one: the client's
   /// branch for a category shared by two is read and unbuilt.
   CategoryShared(row_id: Int)
@@ -248,6 +257,14 @@ fn build(tables tables: table_store.Tables) -> Result(Specs, BuildError) {
     game_formula.get(tables:, id: GameFormulaId(power_formula))
     |> result.replace_error(NoPowerFormula),
   )
+  use cost <- result.try(
+    game_formula.get(tables:, id: GameFormulaId(reset_cost_formula))
+    |> result.replace_error(NoResetFormula(row_id: reset_cost_formula)),
+  )
+  use single <- result.try(
+    game_formula.get(tables:, id: GameFormulaId(reset_single_formula))
+    |> result.replace_error(NoResetFormula(row_id: reset_single_formula)),
+  )
   use categories <- result.try(
     list.try_map(eldan_augmentation_category.all(tables), fn(row) {
       use <- bool.guard(
@@ -303,6 +320,12 @@ fn build(tables tables: table_store.Tables) -> Result(Specs, BuildError) {
       at_first_level: formula.dataint01,
       per_level: formula.datafloat0,
     ),
+    reset: ResetFormulas(
+      scale: cost.datafloat0,
+      offset: cost.datafloat01,
+      exponent: cost.datafloat02,
+      single: single.datafloat0,
+    ),
   )
 }
 
@@ -310,6 +333,10 @@ fn describe_build(error error: BuildError) -> String {
   case error {
     NoPowerFormula ->
       "GameFormula 942 has no row, which the AMP power (the check of picked AMPs) reads"
+    NoResetFormula(row_id:) ->
+      "GameFormula "
+      <> int.to_string(row_id)
+      <> " has no row, which the price of an AMP reset reads"
     CategoryShared(row_id:) ->
       "EldanAugmentationCategory "
       <> int.to_string(row_id)
@@ -345,6 +372,31 @@ pub fn power_total(specs specs: Specs, level level: Int) -> Int {
       float.truncate(int.to_float(level - first_level) *. per_level)
       + at_first_level
   }
+}
+
+/// The AMP's row, `Error(Nil)` for an id with no row.
+pub fn amp(specs specs: Specs, id id: EldanAugmentationId) -> Result(Amp, Nil) {
+  dict.get(specs.amps, id.value)
+}
+
+/// Whether the category has a row.
+pub fn has_category(
+  specs specs: Specs,
+  category category: EldanAugmentationCategoryId,
+) -> Bool {
+  dict.has_key(specs.categories, category)
+}
+
+/// The constants of the reset's price (`0x1403d16c0`): GameFormula 1118's three floats (the
+/// scale, the offset and the exponent of the level) and GameFormula 1190's multiplier of a
+/// Single reset, each as the single-precision float its row holds.
+pub type ResetFormulas {
+  ResetFormulas(scale: Float, offset: Float, exponent: Float, single: Float)
+}
+
+/// The constants the reset's price reads.
+pub fn reset_formulas(specs specs: Specs) -> ResetFormulas {
+  specs.reset
 }
 
 /// The client's check of the AMPs held in the set followed by the AMPs picked since the last

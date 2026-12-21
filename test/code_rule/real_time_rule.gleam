@@ -1158,6 +1158,7 @@ fn deadline_breaches(
           }
         syntax.CalledByName(..)
         | syntax.CalledThroughVariable(..)
+        | syntax.CalledThroughField(..)
         | syntax.CalledOtherwise -> Error(Nil)
       }
     })

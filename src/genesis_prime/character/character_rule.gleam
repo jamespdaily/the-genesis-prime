@@ -116,6 +116,7 @@
 
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
+import genesis_prime/character/ability/amp_reset
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency
 import genesis_prime/character/achievement_earn
@@ -183,6 +184,7 @@ import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
@@ -2494,10 +2496,7 @@ fn chat_decided_now(
           }
         }
         chat.TellSay(said:) -> #(barrier, [
-          tells_map(
-            state:,
-            told: map_message.Say(from: state.unit, said:),
-          ),
+          tells_map(state:, told: map_message.Say(from: state.unit, said:)),
           ..outs
         ])
         chat.RunCommand(command:) -> #(barrier, [RunCommand(command:), ..outs])
@@ -2648,6 +2647,8 @@ fn forwarded(
       panic as "the random roll request is the character's own and is not forwarded by the unit"
     intent_character.Emote(..) ->
       panic as "the emote message is the character's own and is not forwarded by the unit"
+    intent_character.AmpReset(request:) ->
+      amp_reset_asked(state:, rules:, seq:, facts:, request:)
     intent_character.ChairSit(request:) ->
       chair_sit_asked(state:, rules:, seq:, facts:, request:)
     intent_character.PathUnlock(request:) ->
@@ -2655,6 +2656,53 @@ fn forwarded(
     intent_character.PathChange(request:) ->
       path_change_asked(state:, rules:, now:, seq:, facts:, request:)
   }
+}
+
+/// The client's 0x0151, judged by `amp_reset.take` against the level, the credits, the life and
+/// the fight and the AMPs set 0 holds. A refusal is logged and answered with nothing; an
+/// accepted request is logged and settles with nothing sent and nothing saved, because the
+/// store's request, the credits spent and the answer's frames are not built.
+fn amp_reset_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  request request: AmpResetRequest,
+) -> #(State, List(Out)) {
+  let player =
+    amp_reset.Player(
+      level: state.loaded.level,
+      class_id: state.loaded.class_id,
+      credits: currency.credits(currencies: state.currencies),
+      dead: facts.life.dead,
+      in_combat: facts.life.in_combat,
+    )
+  let text = case
+    amp_reset.take(
+      specs: amp_spec.specs(tables: rules.tables),
+      player:,
+      request:,
+      held: limited_action_set.held_amps(
+        saved: state.action_sets,
+        set: limited_action_set.set_number(set: limited_action_set.first_set()),
+      ),
+    )
+  {
+    Ok(reset) ->
+      "an AMP reset of "
+      <> int.to_string(reset.cost)
+      <> " credits removing "
+      <> int.to_string(list.length(reset.removed))
+      <> " AMPs is accepted and not carried out"
+    Error(refusal) ->
+      "an AMP reset is refused: " <> amp_reset.describe(refusal:)
+  }
+  let #(barrier, release) =
+    barrier.intent_decided(barrier: state.barrier, seq:, waits: [], frames: [])
+  #(State(..state, barrier:), [
+    Log(level: LogWarning, text:),
+    ..released(release:)
+  ])
 }
 
 /// The client's 0x014E for the chair `request` names, judged by `seat.take_sit` against the
@@ -2736,10 +2784,7 @@ fn release_chair(state state: State, chair_unit_id chair_unit_id: Int) -> Out {
 }
 
 /// A tell of the character for its map, which its unit passes on as it is.
-fn tells_map(
-  state state: State,
-  told told: map_message.CharacterTold,
-) -> Out {
+fn tells_map(state state: State, told told: map_message.CharacterTold) -> Out {
   ToUnit(unit_message.TellMap(from: state.address, told:))
 }
 
