@@ -3035,7 +3035,7 @@ pub fn voidspring_pulse_of_a_remote_ally_the_caster_cannot_see_is_skipped_test()
 /// Item2 74102 casts Spell4 79973 on its user, whose Proxy starts the child 79974 on the user:
 /// the child's heal row 211195 aims at the area alone (targetFlags 4), and its area row 509
 /// takes up to 5 allies within 20 m by lowest health. A user missing 1000 health and an ally
-/// 4 m away missing 900 are each told a heal: the areas the load builds hold the children of
+/// 4 m away missing 900 are each healed, the ally by a tell and the user in the go: the areas the load builds hold the children of
 /// the item spells that are played, as they hold those of the abilities.
 pub fn an_items_child_with_an_area_heals_its_hurt_user_and_a_hurt_ally_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -3066,19 +3066,38 @@ pub fn an_items_child_with_an_area_heals_its_hurt_user_and_a_hurt_ally_test() ->
     )
   assert unit_ids_of(selection:) == [7, 31]
     as "the user, who holds the least health, and the ally are selected"
-  let #(_, effects) = begun(state: strike.new(), selection:)
-  let healed =
-    list.filter_map(told(effects:), fn(tell) {
-      case tell {
-        ToldPlayer(address:, strike:) -> {
-          assert list.any(strike.heals, fn(heal) {
-            heal.vital == effect_kind.Health && heal.amount > 0
-          })
-            as "the told heal gives health"
-          Ok(address.unit_id)
-        }
-        ToldCreature(..) | Started(..) -> Error(Nil)
+  let #(state, effects) = begun(state: strike.new(), selection:)
+  let assert [ToldPlayer(address:, strike: sent), Started(..)] = told(effects:)
+    as "one player is told a strike, and the round waits for its answer"
+  assert address == ally(unit_id: 31) as "the ally is told"
+  assert list.any(sent.heals, fn(heal) {
+    heal.vital == effect_kind.Health && heal.amount > 0
+  })
+    as "the ally is told a heal of health"
+  let #(_, closing) =
+    strike.player_answered(
+      strike: state,
+      answer: PlayerAnswered(
+        key: sent.key,
+        outcome: HealsLanded([first_heal()]),
+      ),
+      now: at(ms: 1100),
+    )
+  let assert Ok(struck) =
+    list.find_map(closing, fn(effect) {
+      case effect {
+        strike.Went(struck:, ..) -> Ok(struck)
+        _ -> Error(Nil)
       }
     })
-  assert healed == [7, 31] as "the user and the ally are each told the heal"
+    as "the ally's answer closes the go"
+  assert list.filter_map(struck, fn(entry) {
+      case entry {
+        cast_state.Hit(unit_id:, unit: cast_state.HitCaster(heals:), ..) ->
+          Ok(#(unit_id, heals))
+        _ -> Error(Nil)
+      }
+    })
+    == [#(7, [Spell4EffectsId(211_195)])]
+    as "the go lists the user as hit by the heal row 211195, which its own cast applies"
 }

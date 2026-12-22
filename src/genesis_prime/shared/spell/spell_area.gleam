@@ -5,7 +5,8 @@
 //// (genesis_prime/unit/spell/strike) reads it and decides nothing from the tables itself.
 ////
 //// ```
-//// plans (genesis_prime/shared/spell/spell_plan) ─▶ every Spell4 of every tree
+//// plans (genesis_prime/shared/spell/spell_plan) and the item spells that are played
+////   (genesis_prime/unit/spell/shortcut_spell) ─▶ every Spell4 of every tree
 ////   Spell4 ─▶ spell4AoeTargetConstraintsId ─▶ Spell4AoeTargetConstraints (the area row)
 ////        Spell4Base ─▶ spell4ValidTargetsId ─▶ Spell4ValidTargets
 ////   Spell4Telegraph rows of the spell ─▶ TelegraphDamage ─▶ the hit shapes
@@ -456,8 +457,8 @@ pub fn describe(error error: AreaError) -> String {
 }
 
 /// Every spell of every ability tree the plans hold, by Spell4 id, as the load keeps them: the
-/// level-1 abilities' and the later abilities' trees, the equip spells', and each tier's of
-/// those (`spell_plan.tier_plans`).
+/// level-1 abilities' and the later abilities' trees, the equip spells', each tier's of
+/// those (`spell_plan.tier_plans`), and the trees of the item spells the derivation is given.
 pub type Areas =
   Dict(Int, SpellArea)
 
@@ -465,26 +466,41 @@ const areas_key: table_store.DerivedKey(Areas) =
   table_store.DerivedKey("SpellAreas")
 
 /// The areas as a value the tables' load builds once, under the tables' key
-/// (genesis_prime/data/table/loader/store `derived`), after the ability trees: a
-/// missing row or an area the rule does not build fails the load, and a periodic damage
-/// row is left out of its spell's area.
-pub fn derivation() -> table_store.Derivation {
+/// (genesis_prime/data/table/loader/store `derived`), after the ability trees and whatever
+/// `item_spells` reads: a missing row or an area the rule does not build fails the load, and
+/// a periodic damage row is left out of its spell's area. `item_spells` gives the plans of
+/// the item spells that are played (genesis_prime/unit/spell/shortcut_spell), which this
+/// module does not know.
+pub fn derivation(
+  item_spells item_spells: fn(table_store.Tables) -> List(Spell),
+) -> table_store.Derivation {
   table_store.derivation(key: areas_key, build: fn(tables) {
-    build(tables:) |> result.map_error(fn(error) { describe(error:) })
+    build_with(tables:, spells: item_spells(tables))
+    |> result.map_error(fn(error) { describe(error:) })
   })
 }
 
-/// Builds every spell's area from the loaded tables, or why one cannot be built;
-/// the derivation's body, and the function a test of a refused row runs on planted
-/// tables. The ability trees, their tiers and the AMP spells must already be derived
-/// (genesis_prime/shared/spell/spell_plan `plans`, `tier_plans` and `amp_plans`).
+/// Builds the area of every spell of the ability trees from the loaded tables, or why one
+/// cannot be built: what the load builds less the item spells, and the function a test of a
+/// refused row runs on planted tables. The ability trees, their tiers and the AMP spells
+/// must already be derived (genesis_prime/shared/spell/spell_plan `plans`, `tier_plans` and
+/// `amp_plans`).
 pub fn build(tables tables: table_store.Tables) -> Result(Areas, AreaError) {
+  build_with(tables:, spells: [])
+}
+
+/// `build` with the trees of `spells` too.
+fn build_with(
+  tables tables: table_store.Tables,
+  spells spells: List(Spell),
+) -> Result(Areas, AreaError) {
   let started =
     list.append(
-      list.append(
+      list.flatten([
         dict.values(spell_plan.plans_with_later(tables:)),
         dict.values(spell_plan.standing_plans(tables:)),
-      )
+        spells,
+      ])
         |> list.flat_map(spells_of_tree),
       list.append(
         // A tier's alternate is planned inside the tier, not among the plans of its own.
