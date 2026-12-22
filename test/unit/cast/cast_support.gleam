@@ -710,8 +710,8 @@ pub fn recall_item_plans() -> Plans {
 /// The bag index of the House item in `house_item_caster`: right after the Recall Ability item.
 pub const house_item_bag_index = 22
 
-/// The caster of a residence owner: `recall_item_caster` with the House item (Spell4Base
-/// 22919) at the bag index `house_item_bag_index`.
+/// A caster whose bag holds both items every character holds: `recall_item_caster` with the
+/// House item (Spell4Base 22919) at the bag index `house_item_bag_index`.
 pub fn house_item_caster() -> Caster {
   let caster = recall_item_caster()
   cast_state.Caster(

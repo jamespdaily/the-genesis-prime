@@ -425,9 +425,18 @@ pub type Kind {
   /// one transaction: `invite` is the held invite (the answer carries none of it), and the
   /// invitee's list, the client's frames and the sender's tell wait for the answer.
   Accepting(invite: friend_invite.Held)
-  /// The residence a development command settles for the character, which the store is asked to
-  /// save: the player stays in the world, and the answer is told as one system line.
-  Settling
+  /// The residence the store is asked to save for the character, for the `asker`: the player
+  /// stays in the world.
+  Settling(asker: SettleAsker)
+}
+
+/// Who asked the store to settle a residence, which decides what its answer tells the player.
+pub type SettleAsker {
+  /// A development command's `!settle`, whose answer is told as one system line.
+  DevCommand
+  /// A housing quest the character holds with no home (`character.owes_home`), whose answer
+  /// sends the housing basics.
+  HousingQuest
 }
 
 /// How an ask ended, as the shell tells the character.
@@ -623,8 +632,8 @@ pub type Reading {
   ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
   /// The answer of the write of an accepted invite's two rows.
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
-  /// The answer of a saved residence.
-  ReadSettling(answer: store.ResidenceAnswer)
+  /// The answer of a saved residence, with who asked for it.
+  ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
 }
 
 /// What an ended ask does next.
@@ -707,7 +716,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | SavingKeySet
     | SavingKeySetKind(..)
     | Accepting(..)
-    | Settling -> None
+    | Settling(..) -> None
   }
 }
 
@@ -761,7 +770,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | SavingKeySet
     | SavingKeySetKind(..)
     | Accepting(..)
-    | Settling
+    | Settling(..)
     | Summoning(..) -> True
   }
 }
@@ -814,7 +823,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | SavingKeySet
     | SavingKeySetKind(..)
     | Accepting(..)
-    | Settling -> next_of_the_store(kind:, outcome:)
+    | Settling(..) -> next_of_the_store(kind:, outcome:)
   }
 }
 
@@ -1035,7 +1044,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsKeySets(fn(answer) { ReadKeySetKindSaved(kind:, answer:) })
     Accepting(invite:) ->
       ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
-    Settling -> ExpectsResidence(fn(answer) { ReadSettling(answer:) })
+    Settling(asker:) ->
+      ExpectsResidence(fn(answer) { ReadSettling(asker:, answer:) })
     SavingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
@@ -1175,7 +1185,8 @@ fn what(kind kind: Kind) -> String {
     SavingKeySet -> "the save of a key set"
     SavingKeySetKind(..) -> "the save of the kind of key set"
     Accepting(..) -> "the write of an accepted friend invite"
-    Settling -> "dev command !settle"
+    Settling(asker: DevCommand) -> "dev command !settle"
+    Settling(asker: HousingQuest) -> "the settle of a housing quest's home"
   }
 }
 
@@ -1264,7 +1275,7 @@ fn not_asked(kind kind: Kind) -> Next {
     SavingKeySetKind(..) ->
       asked_for(kind:, asked: "a save of the kind of key set")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
-    Settling -> asked_for(kind:, asked: "a settle")
+    Settling(..) -> asked_for(kind:, asked: "a settle")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

@@ -188,7 +188,7 @@ fn outside_the_world(
         | option.Some(character_ask.SavingKeySet)
         | option.Some(character_ask.SavingKeySetKind(..))
         | option.Some(character_ask.Accepting(..))
-        | option.Some(character_ask.Settling)
+        | option.Some(character_ask.Settling(..))
         | option.Some(character_ask.Summoning(..))
         | option.Some(character_ask.Loading)
         | option.Some(character_ask.Joining)

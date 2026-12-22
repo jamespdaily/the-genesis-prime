@@ -16,7 +16,7 @@
 
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{
-  Answered, EndedBeforeAnswer, Settling, StoppedWaiting,
+  Answered, DevCommand, EndedBeforeAnswer, Settling, StoppedWaiting,
 }
 import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Ends, Goes, Log, StopsWaiting, ToUnit,
@@ -72,7 +72,7 @@ fn the_ask(rules rules: Rules, state state: State) -> character_rule.Out {
       session_epoch: state.saves.session_epoch,
       housing_property_info_id: the_property,
     )),
-    kind: Settling,
+    kind: Settling(DevCommand),
   )
 }
 
@@ -86,7 +86,8 @@ pub fn settle_asks_the_store_with_the_senders_character_account_and_epoch_test()
       the_ask(rules:, state:),
     ]
     as "one info line, then one ask: the sender's account and character, the epoch of its login and the Skyplot property"
-  assert asking.asking == Some(Settling) as "the ask waits for its answer"
+  assert asking.asking == Some(Settling(DevCommand))
+    as "the ask waits for its answer"
   assert asking.residence == None
     as "the residence is the character's only at the answer"
   assert asking.saves == state.saves

@@ -181,9 +181,10 @@ pub fn a_real_client_earns_a_home_visits_it_and_hands_the_quest_in_test() -> Nil
         y: at.1,
         z: at.2,
       )
-      driven_time.advance(time:, ms: between_uses_ms)
       let #(moved, have) = read_settled(time:, game:, have:)
-      let seen = list.append(seen, moved)
+      driven_time.advance(time:, ms: between_uses_ms)
+      let #(waited, have) = read_settled(time:, game:, have:)
+      let seen = list.flatten([seen, moved, waited])
       let #(frames, have) =
         used(
           time:,
@@ -206,15 +207,19 @@ pub fn a_real_client_earns_a_home_visits_it_and_hands_the_quest_in_test() -> Nil
     y: beside_the_hologram.1,
     z: beside_the_hologram.2,
   )
+  let #(moved, have) = read_settled(time:, game:, have:)
   driven_time.advance(time:, ms: between_uses_ms)
-  let #(back, have) = read_settled(time:, game:, have:)
+  let #(waited, have) = read_settled(time:, game:, have:)
   let #(visited, have) =
     used(
       time:,
       game:,
       have:,
       client_cast_id: 5,
-      unit_id: unit_of(frames: list.append(seen, back), creature_id: hologram),
+      unit_id: unit_of(
+        frames: list.flatten([seen, moved, waited]),
+        creature_id: hologram,
+      ),
     )
   assert progress_of(frames: visited, objective_index: 3) == [1]
     as "QuestObjective 18082: the hologram's use counts"
