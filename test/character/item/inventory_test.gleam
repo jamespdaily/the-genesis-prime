@@ -70,6 +70,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set
 import gleam/string
+import support/bank_support
 import support/character_intent_support
 import support/character_support
 import support/fixture_tables
@@ -172,7 +173,8 @@ fn taken_with(
     life: player_life.own(life:),
     tables: fixture_tables.shared(),
     wearer: wearer,
-    bag_slots: bag_slots,
+    allowed: bank_support.allowed(bag_slots:),
+    bank: None,
     now_unix_ms: 0,
     asked: character_intent_support.inventory(
       message_id: item_move.message_id,
@@ -697,7 +699,8 @@ fn split_taken(
     life: player_life.own(life:),
     tables: fixture_tables.shared(),
     wearer: equip_requirement_support.engineer(),
-    bag_slots: 0,
+    allowed: bank_support.allowed(bag_slots: 0),
+    bank: None,
     now_unix_ms: 0,
     asked: character_intent_support.inventory(
       message_id: item_split.message_id,
@@ -715,7 +718,8 @@ fn delete_taken(
     life: player_life.own(life: player_life_support.alive()),
     tables: fixture_tables.shared(),
     wearer: equip_requirement_support.engineer(),
-    bag_slots: 0,
+    allowed: bank_support.allowed(bag_slots: 0),
+    bank: None,
     now_unix_ms: 0,
     asked: character_intent_support.inventory(
       message_id: item_delete.message_id,
@@ -1380,7 +1384,8 @@ pub fn a_prerequisite_row_the_tables_lack_ends_the_move_and_the_log_names_it_tes
       life: player_life.own(life: player_life_support.alive()),
       tables: tables_without(table: "Prerequisite", id: 39_240),
       wearer: equip_requirement_support.engineer(),
-      bag_slots: 0,
+      allowed: bank_support.allowed(bag_slots: 0),
+      bank: None,
       now_unix_ms: 0,
       asked: character_intent_support.inventory(
         message_id: item_move.message_id,
