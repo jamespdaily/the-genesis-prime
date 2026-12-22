@@ -18,6 +18,7 @@ import support/item_sweep_support
 import support/literal_area
 import support/module_preload
 import support/quest_walk_support
+import support/spell_sweep_support
 import support/spell_tables
 import support/world_content_support
 import tools/owned_test
@@ -156,13 +157,14 @@ pub fn main() -> Nil {
 /// test is open, and a build a test pays for is thrown away when the runner ends that test, so
 /// a build that takes most of the limit is made here, as a full run makes its tables, and each
 /// test of the part then runs under the limit by its own work. The item sweep's run (the
-/// items of every spell, 56 s alone) is such a build, so is the quest walk's (the fixture
-/// world's quests, about two minutes alone), and so is the world content of the
-/// world-data part (210 s on a CI run, which the part's first test paid for).
+/// items of every spell, 56 s alone), the spell sweep's run (every class's abilities and the
+/// tiers it buys), the quest walk's (the fixture world's quests, about two minutes alone) and the
+/// world content of the world-data part (210 s on a CI run, which the part's first test paid for)
+/// are such builds.
 pub fn ahead_phases(arguments arguments: List(String)) -> List(String) {
   let tags = tags_asked(arguments)
   list.filter(
-    ["item_sweep", "quest_walk", "world_data", "real_start"],
+    ["item_sweep", "spell_sweep", "quest_walk", "world_data", "real_start"],
     list.contains(tags, _),
   )
 }
@@ -189,6 +191,24 @@ fn run_ahead_phase(phase: String) -> Nil {
           log: fixed_seed.new_log(),
         )
         let _run = item_sweep_support.run_of_all()
+        Nil
+      })
+    "spell_sweep" ->
+      warm_up_phase(phase, fn() {
+        use <- bool.guard(when: !client_tables.present(), return: Nil)
+        // The sweep's connections take their seeds under the fixed name of
+        // `spell_sweep_support.tiered_run_of` (`fixed_seed.under`), whatever name this body
+        // has: the body is entered because `under` puts the calling body back after the run,
+        // and a process with none has none to put back.
+        fixed_seed.enter(
+          name: "spell_sweep_run",
+          salt: fixed_seed.salt(),
+          log: fixed_seed.new_log(),
+        )
+        let _run =
+          spell_sweep_support.tiered_run_of(
+            faction_id: spell_sweep_support.gate_faction,
+          )
         Nil
       })
     "quest_walk" ->

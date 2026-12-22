@@ -197,11 +197,16 @@
 #                  table the test printed, on every run
 #                                                       (after gleam-build)
 #   spell-sweep    the tests tagged spell_sweep: a bot of each of the six classes casts every
-#                  spell the class can learn on a fresh server and database, and the server's
-#                  answer to each is held to test/fixture/spell_sweep/baseline.tsv (a spell that
-#                  does worse fails; one that does better prints the line to re-baseline). The
-#                  summary prints the table, the notes and the wall time the part's tests
-#                  printed, on every run; skipped where GENESIS_NO_CLIENT=1
+#                  spell the class can learn on a fresh server and database, then buys tiers 2 to
+#                  9 of those abilities through the ability builder's save and casts each, and the
+#                  server's answer to each is held to test/fixture/spell_sweep/baseline.tsv (a
+#                  spell that does worse fails; one that does better prints the line to
+#                  re-baseline). A crash (an error log line or a process exit in a press's
+#                  window), a refusal of a planned spell that its raw rows do not explain and a
+#                  cast of a spell the plans leave out fail the part, and so does a row the plans
+#                  neither hold nor list. The summary prints the table, the notes, the failures,
+#                  the plans' unplanned list and the wall time the part's tests printed, on every
+#                  run; skipped where GENESIS_NO_CLIENT=1
 #                  (the tests need the client's tables)
 #                                                       (after gleam-build)
 #   vendor-sweep   the tests tagged vendor_sweep: a bot stands by each of the seven vendors on a
@@ -303,7 +308,7 @@
 # one or the other, and that each cost is within three times its measured time). A row is
 # `NAME: N s, measured M s in run R, why`: N the seconds it costs, M the seconds the job took in
 # run R of the pull request run, the seconds of the whole job (checkout, restore and the part). Run
-# 49950808631 is the run of every row but quest-walk's, which names its own run. `./check ci-only BASE`
+# 49950808631 is the run of every row but spell-sweep's, which a later run measured with the tier passes, and quest-walk's, which names its own run. `./check ci-only BASE`
 # runs those the changed files select.
 #   tested: 0 s, measured 0 s in run 49950808631, plumbing: on a push to main it finds whether a passed run tested the tree
 #   scope: 11 s, measured 11 s in run 49950808631, plumbing: it chooses the legs from ./check scope
@@ -315,7 +320,7 @@
 #   real-start: 160 s, measured 152 s in run 49950808631, the real server's boot with a bot: a minute of wall time that no loop can wait for
 #   bot-measure-exile: 400 s, measured 398 s in run 49950808631, six bots play the tutorial on a fresh server in real time (timers)
 #   bot-measure-dominion: 420 s, measured 415 s in run 49950808631, six bots play the tutorial on a fresh server in real time (timers)
-#   spell-sweep: 100 s, measured 98 s in run 49950808631, a bot casts every spell of each class on a fresh server and database
+#   spell-sweep: 250 s, measured 250 s in run 50921849161, a bot casts every spell of each class on a fresh server and database, then buys tiers 2 to 9 and casts each (the part's own wall time was 199 s of it, the tiered run 121 s)
 #   vendor-sweep: 130 s, measured 129 s in run 49950808631, a bot buys and sells every stock row of seven vendors on a fresh server
 #   item-sweep: 150 s, measured 142 s in run 49950808631, a bot uses every item the client gives a spell on a fresh server
 #   quest-walk: 330 s, measured 329 s in run 50920246046, a bot walks every quest the client's tables let a player start on the fixture world (the walk alone took 167 s of that run's part wall time of 262 s, and takes 105 s on a laptop)
@@ -1853,8 +1858,9 @@ for part in gleam-test $fast_tag_parts $full_tag_parts $tagged_parts; do
 done
 # The lines a sweep part's tests print, each after the part's name with `_` for `-` (the
 # bot-measure parts print a table; the spell-sweep, vendor-sweep, item-sweep and quest-walk parts print `table`, the
-# server's answer to each spell or stock row, `note`, a line to re-baseline, and `time`, the
-# wall time), shown whether the part passed or not. The line follows the dots unitest
+# server's answer to each spell or stock row, `note`, a line to re-baseline, `time`, the
+# wall time, and the spell-sweep part also `failure`, a row that fails it, and `unplanned`, a line
+# of the plans' unplanned list), shown whether the part passed or not. The line follows the dots unitest
 # printed, so it is cut out of the line as the warnings above are.
 for part in $full_tag_parts spell-sweep vendor-sweep item-sweep quest-walk; do
   if [ -f "$work/$part.log" ]; then
