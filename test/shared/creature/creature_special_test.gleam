@@ -710,6 +710,15 @@ pub fn the_refusals_each_name_what_the_changed_row_of_earthen_roar_breaks_test()
     "no area row",
   )
     as "a cast with no area selects nobody"
+  // Row a_refused_area_row_special_other_than_the_no_area_case_stays_refused_test: a roar whose
+  // area row is kept still names its own area refusal, not the no-area sentence.
+  assert !string.contains(
+    roar_refused_when(table: "Spell4", id: 55_317, cells: [
+      #("spell4CCConditionsIdTarget", Integer(99)),
+    ]),
+    "has no area row",
+  )
+    as "a refusal other than the no-area case does not say the area row is missing"
   assert string.contains(
     roar_refused_when(table: "Spell4Effects", id: 131_967, cells: [
       #("phaseFlags", Integer(0)),
