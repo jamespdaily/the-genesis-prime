@@ -72,6 +72,24 @@ fn limits() -> List(Limit) {
     Limit(
       cast_press.gaps(),
       "Casting",
+      ["placed on the ground", "(0, 0, 0)"],
+      "a press placed at the origin is judged by range, which the client does not do",
+    ),
+    Limit(
+      cast_press.gaps(),
+      "Casting",
+      ["placed on the ground", "primary target"],
+      "a placed cast is on the caster, a guess",
+    ),
+    Limit(
+      cast_press.gaps(),
+      "Casting",
+      ["placed on the ground", "counts the caster as standing at its centre"],
+      "a placed heal area counts the caster at its centre",
+    ),
+    Limit(
+      cast_press.gaps(),
+      "Casting",
       ["prerequisite type the server does not read"],
       "a prerequisite type the server does not read refuses a press",
     ),

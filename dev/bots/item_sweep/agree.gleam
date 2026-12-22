@@ -153,8 +153,6 @@ pub fn agreement(
       refused(row:, refusals:, result:)
     Used(cast: spell_answer.NoAnswer, ..) ->
       Differs(why: "no answer came to the use")
-    Used(cast: spell_answer.NotPressable, ..) ->
-      Differs(why: "the use was not sent")
     Used(..) ->
       case certain(refusals:) {
         [] -> Agrees

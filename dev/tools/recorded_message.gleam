@@ -697,6 +697,7 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.SendChatLine(..)
     | client_message.SendWhisper(..)
     | client_message.CastAbility(..)
+    | client_message.CastAbilityAtPoint(..)
     | client_message.CastActivate(..)
     | client_message.CastObjectiveAbility(..)
     | client_message.ClientActivateUnit(..)
