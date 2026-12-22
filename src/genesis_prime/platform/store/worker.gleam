@@ -4565,6 +4565,7 @@ fn action_sets_of(
   opened opened: List(sql.LoadCharacterActionSetUnlocksRow),
 ) -> store.ActionSets {
   store.ActionSets(
+    active: 0,
     opened_sets: list.map(opened, fn(row) { row.action_set }),
     slots: list.map(slots, fn(row) {
       ActionSlotRow(

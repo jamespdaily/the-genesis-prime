@@ -14,12 +14,23 @@
 ////   204 is tier 0 of category 2, cost 1. Id 977 has no row. Category 99 has no row.
 //// - `EldanAugmentationCategory`: tier 1 AMPs need 3 power spent in tier 0 and tier 2 AMPs 11
 ////   spent in tiers 0 and 1 (the client's Lua tier rule, `AbilityAMPs.lua`).
-//// The refusals of a set other than 0, a dead player and a player in combat are this project's
+//// The refusals of a set that is not the active one, a dead player and a player in combat are this project's
 //// marked guesses. A Single reset is refused when the list that remains fails the save's check
 //// (`amp_spec.check`); for a list that passed it, that is the Lua tier rule's refusal.
 
+import character/ability/limited_action_set_support as limited
+import character/world_entry_support
 import genesis_prime/character/ability/amp_reset.{type Refusal, type Reset}
+import genesis_prime/character/character.{State}
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{Ask, ToUnit}
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/item/currency
+import genesis_prime/character/message as character_message
 import genesis_prime/data/message/action_set_amps
+import genesis_prime/data/message/action_set_switch_request.{
+  ActionSetSwitchRequest,
+}
 import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
 import genesis_prime/data/message/amp_reset_result
 import genesis_prime/data/table/eldan_augmentation
@@ -29,11 +40,17 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/spell/amp_spec
+import genesis_prime/unit/message as unit_message
 import gleam/int
 import gleam/list
 import gleam/string
+import support/character_rule_driver_support as driver
+import support/character_tables
+import support/facts_support
 import support/fixture_tables
+import support/game_connection_support as support
 import support/planted_table.{Float}
 import tools/owned_test
 
@@ -59,6 +76,7 @@ fn player(level level: Int, credits credits: Int) -> amp_reset.Player {
     credits:,
     dead: False,
     in_combat: False,
+    active_set: 0,
   )
 }
 
@@ -232,13 +250,32 @@ pub fn a_reset_type_above_2_is_refused_test() -> Nil {
   })
 }
 
-pub fn a_reset_of_an_action_set_other_than_0_is_refused_test() -> Nil {
+pub fn a_reset_of_a_set_that_is_not_active_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
-  list.each([1, 2, 3, 7], fn(set) {
-    let request = AmpResetRequest(action_set_index: set, reset_type: 0, id: 0)
-    assert taken(level: 20, request:, held: [220, 221, 222])
-      == Error(amp_reset.OtherSet(set))
-      as { "set " <> int.to_string(set) <> " is not the one the server keeps" }
+  // The set the player plays, and the sets a reset may not name then.
+  list.each([#(0, [1, 2, 3, 7]), #(1, [0, 2, 3, 7])], fn(row) {
+    let #(active, others) = row
+    let player =
+      amp_reset.Player(..player(level: 20, credits: rich), active_set: active)
+    let asked = fn(set) {
+      amp_reset.take(
+        specs: specs(),
+        player:,
+        request: AmpResetRequest(action_set_index: set, reset_type: 0, id: 0),
+        held: ids([220, 221, 222]),
+      )
+    }
+    list.each(others, fn(set) {
+      assert asked(set) == Error(amp_reset.OtherSet(set))
+        as {
+          "set "
+          <> int.to_string(set)
+          <> " is not active while "
+          <> int.to_string(active)
+          <> " is"
+        }
+    })
+    let assert Ok(_) = asked(active) as "the active set is reset"
   })
 }
 
@@ -492,4 +529,104 @@ pub fn every_amp_of_a_playable_class_requires_an_amp_the_clients_dependants_map_
         <> " requires an AMP the client's dependants map leaves out, so the walk would stop there"
       }
   })
+}
+
+pub fn a_reset_after_a_switch_removes_the_active_sets_amps_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(entered, rules) =
+    driver.a_character_of(class_id: spellslinger, level: 50)
+  let rows =
+    store.ActionSets(
+      ..limited.with_rows(slots: [], tiers: [], amps: [
+        #(0, 204),
+        #(1, 220),
+        #(1, 221),
+      ]),
+      opened_sets: [1],
+    )
+  let held =
+    limited.judged_with_rows(
+      tables: character_tables.shared(),
+      class_id: spellslinger,
+      level: 50,
+      rows:,
+    ).saved
+  let start =
+    State(
+      ..entered.character,
+      action_sets: held,
+      currencies: currency.with_amount(
+        currencies: entered.character.currencies,
+        currency_type_id: currency.credits_type,
+        total: 50_000,
+      ),
+    )
+  let #(switched, _) =
+    character_rule.step(
+      state: start,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Forwarded(
+        seq: 1,
+        intent: intent_character.ActionSetSwitched(
+          request: ActionSetSwitchRequest(action_set_index: 1),
+        ),
+        facts: facts_support.none(),
+      ),
+    )
+  // A Single reset of 221, the end of its chain: 1 power at 11111 * 1.1 is 12222 credits.
+  let #(asking, outs) =
+    character_rule.step(
+      state: switched,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Forwarded(
+        seq: 2,
+        intent: intent_character.AmpReset(request: AmpResetRequest(
+          action_set_index: 1,
+          reset_type: 2,
+          id: 221,
+        )),
+        facts: facts_support.none(),
+      ),
+    )
+  let assert [
+    Ask(
+      request: store.Items(store.ResetAmps(
+        place_save:,
+        credits_after: 37_778,
+        ..,
+      )),
+      ..,
+    ),
+  ] = outs
+    as "the reset of the active set is one ask of the store"
+  assert place_save.action_sets.active == 1
+  assert place_save.action_sets.amps
+    == [limited.amp_row(#(0, 204)), limited.amp_row(#(1, 220))]
+    as "221 leaves set 1 and set 0 stays as it was"
+  let #(_, outs) =
+    driver.steps(state: asking, rules:, messages: [
+      character_message.Answered(
+        outcome: character_ask.Answered(
+          answer: store.ForItems(answer: store.CurrencySet(amount: 37_778)),
+        ),
+      ),
+    ])
+  let assert [frames] =
+    list.filter_map(outs, fn(out) {
+      case out {
+        ToUnit(unit_message.Copy(before:, ..)) -> Ok(before)
+        _ -> Error(Nil)
+      }
+    })
+    as "one copy of the bars, with the reset's answer"
+  let assert [result] =
+    support.decoded(
+      frames,
+      amp_reset_result.message_id,
+      amp_reset_result.decode,
+    )
+  assert result.set_indices == [1]
+  assert limited.amp_lists_in(frames:) == [#(1, [220])]
 }

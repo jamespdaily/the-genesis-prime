@@ -2683,6 +2683,8 @@ fn forwarded(
       panic as "the emote message is the character's own and is not forwarded by the unit"
     intent_character.AmpReset(request:) ->
       amp_reset_asked(state:, rules:, now:, seq:, facts:, request:)
+    intent_character.ActionSetSwitched(request: _) ->
+      intent_dropped(state:, seq:, text: "0x0174 is not built")
     intent_character.ChairSit(request:) ->
       chair_sit_asked(state:, rules:, seq:, facts:, request:)
     intent_character.PathUnlock(request:) ->
@@ -2713,6 +2715,7 @@ fn amp_reset_asked(
       credits: held_credits,
       dead: facts.life.dead,
       in_combat: facts.life.in_combat,
+      active_set: 0,
     )
   case
     amp_reset.take(

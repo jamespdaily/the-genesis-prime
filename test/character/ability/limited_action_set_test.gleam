@@ -29,6 +29,7 @@ import genesis_prime/character/ability/limited_action_set.{
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/ability_tier
 import genesis_prime/data/message/action_set
+import genesis_prime/data/message/action_set_switch_result
 import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/table/action_slot_prereq
 import genesis_prime/data/table/eldan_augmentation
@@ -41,6 +42,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/loadout
@@ -1182,6 +1184,7 @@ pub fn the_answer_is_the_set_then_0xb2_and_a_refusal_carries_the_result_and_the_
           book: book_25,
           gates: [],
           rows: store.ActionSets(
+            active: 0,
             opened_sets: [],
             slots: [],
             tiers: list.map(stored, fn(held) {
@@ -2722,6 +2725,7 @@ pub fn saved_sets_round_trip_through_their_rows_test() -> Nil {
         )
       let held =
         store.ActionSets(
+          active: 0,
           opened_sets: [1, 3],
           slots: rows,
           tiers: tier_rows,
@@ -2887,4 +2891,132 @@ pub fn a_reset_locks_only_the_abilities_whose_gating_amp_it_removes_test() -> Ni
     == limited_action_set.rows(saved: before).tiers
     && set_1(after) == set_1(before)
     as "only set 0's AMP list changes"
+}
+
+// ---- the switch of the active set, 0x0174 ----
+
+/// The saved sets of a character who opened set 1 and saved nothing.
+fn opened_one() -> limited_action_set.Saved {
+  let #(saved, _) =
+    limited_action_set.with_opened(saved: limited_action_set.none(), sets: [1])
+  saved
+}
+
+/// Each 0x0175 among the frames, as the set it names and its
+/// `AbilityBook.CodeEnumSpecError`.
+fn switch_answers(frames: List(Frame)) -> List(#(Int, Int)) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id == action_set_switch_result.message_id {
+      True ->
+        action_set_switch_result.decode(frame.body)
+        |> result.map(fn(message) { #(message.action_set_index, message.error) })
+        |> result.replace_error(Nil)
+      False -> Error(Nil)
+    }
+  })
+}
+
+pub fn each_switch_refusal_answers_its_spec_error_and_changes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let saved = opened_one()
+  let alive = support.player(tables: fixture_tables.shared(), level: 50)
+  let dead = Player(..alive, dead: True)
+  let fighting = Player(..alive, in_combat: True)
+  let both = Player(..alive, dead: True, in_combat: True)
+  list.each(
+    [
+      // The set asked, the player, the error, and what the row shows.
+      #(4, alive, 1, "4 is above the four sets"),
+      #(7, alive, 1, "7 is above the four sets"),
+      #(0, alive, 2, "set 0 is the one played"),
+      #(1, dead, 4, "a dead player"),
+      #(1, fighting, 3, "a player in combat"),
+      #(2, alive, 5, "set 2 is not open"),
+      #(4, both, 1, "the index is judged before the player's state"),
+      #(0, both, 2, "the set played is judged before death"),
+      #(1, both, 4, "death is judged before combat"),
+      #(2, fighting, 3, "combat is judged before the lock"),
+      #(2, dead, 4, "death is judged before the lock"),
+    ],
+    fn(row) {
+      let #(index, player, error, shows) = row
+      let #(after, effects) = support.switched(saved:, player:, index:)
+      assert after == saved as shows
+      let frames = support.frames_of(effects:)
+      assert switch_answers(frames) == [#(index, error)] as shows
+      assert list.length(frames) == 1 as shows
+      let assert [#(LogWarning, _)] = support.logs_of(effects:) as shows
+    },
+  )
+}
+
+pub fn an_ok_switch_sends_0x175_then_the_new_sets_bar_tiers_points_and_amps_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let set_1 = [20_684, 27_638, 20_325, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  let rows =
+    store.ActionSets(
+      ..support.with_rows(
+        slots: support.rows_of(set: 1, ids: set_1),
+        tiers: [#(0, 27_638, 4), #(1, 20_684, 2)],
+        amps: [#(0, 204), #(1, 220)],
+      ),
+      opened_sets: [1],
+    )
+  let before =
+    support.judged_with_rows(
+      tables:,
+      class_id: support.spellslinger,
+      level: 50,
+      rows:,
+    ).saved
+  let player = support.player(tables:, level: 50)
+  let #(after, effects) = support.switched(saved: before, player:, index: 1)
+  let frames = support.frames_of(effects:)
+  assert cast_support.ids(frames:) == [0x0175, 0x019D, 0x01A0, 0x0169, 0x01A3]
+  assert support.logs_of(effects:) == []
+  assert switch_answers(frames) == [#(1, 0)]
+  let bar = support.the_action_set(frames:)
+  assert bar.action_set_index == 1 && bar.result == 1
+  assert list.map(bar.shortcuts, fn(shortcut) {
+      #(shortcut.bag_index, shortcut.object_id)
+    })
+    == list.index_map(set_1, fn(id, slot) { #(slot, id) })
+    as "every slot is written, so none of set 0's stays"
+  let shown = ability_book_support.tiers_in(frames:)
+  assert list.all(shown, fn(tier) { tier.action_set_index == 1 })
+  assert list.contains(shown, ability_tier.AbilityTier(20_684, 2, 1))
+  assert list.contains(shown, ability_tier.AbilityTier(27_638, 1, 1))
+    as "set 0 holds it at tier 4, set 1 at tier 1"
+  let total = player.points_total
+  assert ability_points_support.points_in(frames:) == [#(total - 1, total)]
+    as "set 1's one tier above 1 costs 1 point"
+  assert support.amp_lists_in(frames:) == [#(1, [220])]
+  assert limited_action_set.rows(saved: after).active == 1
+}
+
+pub fn a_save_for_the_active_set_after_a_switch_is_judged_by_that_set_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let player = support.player(tables: fixture_tables.shared(), level: 4)
+  let #(switched, _) = support.switched(saved: opened_one(), player:, index: 1)
+  let #(saved, effects) =
+    support.taken(
+      saved: switched,
+      level: 4,
+      body: support.body(ids: support.ids_a, set: 1),
+    )
+  assert support.the_action_set(frames: support.frames_of(effects:)).result == 1
+    as "set 1 is the active set: its save is taken"
+  assert limited_action_set.rows(saved:).slots
+    == support.rows_of(set: 1, ids: support.ids_a)
+  let #(after, effects) =
+    support.taken(
+      saved:,
+      level: 4,
+      body: support.body(ids: support.ids_b, set: 0),
+    )
+  let answer = support.the_action_set(frames: support.frames_of(effects:))
+  assert answer.result == 40 && answer.action_set_index == 1
+    as "set 0 is no longer the active set"
+  assert after == saved
 }

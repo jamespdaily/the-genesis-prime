@@ -353,6 +353,7 @@ pub type RowError {
 /// writes none of them.
 pub fn rows(saved saved: Saved) -> ActionSets {
   ActionSets(
+    active: 0,
     opened_sets: saved.opened,
     slots: in_set_order(sets: saved.bars, rows_of: fn(action_set, bar) {
       list.index_map(bar.slots, fn(slot_held, slot) {
@@ -969,6 +970,17 @@ pub fn take(
       accepted(tiers:, player:, saved:, save:, held:, held_amps:)
     Error(fault) -> refused(saved:, class_bar:, fault:)
   }
+}
+
+/// What the client's 0x0174 is answered with.
+pub fn switch(
+  tiers _tiers: spell_tier.SpellTiers,
+  player _player: Player,
+  saved saved: Saved,
+  class_bar _class_bar: List(Spell4BaseId),
+  index _index: Int,
+) -> #(Saved, List(Effect)) {
+  #(saved, [])
 }
 
 /// The saved bars with the save's bar in the active set, the tiers it leaves and its AMPs,

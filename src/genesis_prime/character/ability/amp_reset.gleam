@@ -73,6 +73,8 @@ pub type Player {
     credits: Int,
     dead: Bool,
     in_combat: Bool,
+    /// The set the player plays.
+    active_set: Int,
   )
 }
 
@@ -259,7 +261,8 @@ pub fn take(
   request request: AmpResetRequest,
   held held: List(EldanAugmentationId),
 ) -> Result(Reset, Refusal) {
-  let Player(level:, class_id:, credits:, dead:, in_combat:) = player
+  let Player(level:, class_id:, credits:, dead:, in_combat:, active_set: _) =
+    player
   use kind <- result.try(kind_of(request:))
   use <- bool.guard(
     when: request.action_set_index != 0,

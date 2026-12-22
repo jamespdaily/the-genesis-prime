@@ -84,6 +84,7 @@ pub fn with_rows(
   amps amps: List(#(Int, Int)),
 ) -> store.ActionSets {
   store.ActionSets(
+    active: 0,
     opened_sets: [],
     slots:,
     tiers: list.map(tiers, tier_row),
@@ -235,6 +236,23 @@ pub fn taken_as(
     saved:,
     class_bar: class_abilities_of(tables:, class_id:),
     save: character_intent_support.action_set_save(body:),
+  )
+}
+
+/// What the client's 0x0174 for set `index` leads to on the committed rows, for this player
+/// of the Spellslinger who holds these saved sets.
+pub fn switched(
+  saved saved: limited_action_set.Saved,
+  player player: limited_action_set.Player,
+  index index: Int,
+) -> #(limited_action_set.Saved, List(Effect)) {
+  let tables = fixture_tables.shared()
+  limited_action_set.switch(
+    tiers: spell_tier.tiers(tables:),
+    player:,
+    saved:,
+    class_bar: class_abilities(tables:),
+    index:,
   )
 }
 
