@@ -23,9 +23,14 @@ pub fn a_connection_whose_amp_reset_is_lost_ends_with_no_save_test() -> Nil {
       class_id: 7,
       level: 50,
       currencies: [store.HeldCurrency(currency_type_id: 1, amount: 50_000)],
-      action_sets: store.ActionSets(open_sets: [], slots: [], tiers: [], amps: [
-        store.AmpRow(action_set: 0, eldan_augmentation_id: 220),
-      ]),
+      action_sets: store.ActionSets(
+        opened_sets: [],
+        slots: [],
+        tiers: [],
+        amps: [
+          store.AmpRow(action_set: 0, eldan_augmentation_id: 220),
+        ],
+      ),
     )
   let #(state, taken) =
     support.read(

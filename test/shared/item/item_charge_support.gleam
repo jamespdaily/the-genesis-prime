@@ -356,6 +356,26 @@ pub fn bag_use_body(
   )
 }
 
+/// Stores one copy of `item2_id`, with one charge, in each of the satchel's bag slots 0 and 1
+/// of the stored character.
+pub fn store_two_copies(
+  pool pool: pog.Connection,
+  character character: Int,
+  item2_id item2_id: Int,
+) -> Nil {
+  use bag_index <- list.each([0, 1])
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, $3, 1, 1)",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.parameter(pog.int(item2_id))
+    |> pog.parameter(pog.int(bag_index))
+    |> pog.execute(pool)
+    as "a copy of the item was stored"
+  Nil
+}
+
 /// The satchel bag slots of the stored character that hold `item2_id`, in order.
 pub fn bag_slots_of(
   pool pool: pog.Connection,

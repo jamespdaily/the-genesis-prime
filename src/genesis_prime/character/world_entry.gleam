@@ -2398,7 +2398,9 @@ fn joining(
       place:,
       quests: quest_log.view(log: quests),
       health: entering_health(tables:, character:, items:, saved_health:),
-      open_sets: limited_action_set.open_sets_of(opened: action_sets.open_sets),
+      open_sets: limited_action_set.open_sets_of(
+        opened: action_sets.opened_sets,
+      ),
     )
   let state =
     Joining(

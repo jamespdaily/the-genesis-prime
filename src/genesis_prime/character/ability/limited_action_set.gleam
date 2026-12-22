@@ -37,7 +37,7 @@
 //// - The answer is the active set (0) and the held bar of twelve, an empty slot as type 0.
 //// - A set opens with an unlock item (`SpellEffectType.UnlockActionBar`) and set 0 is open
 ////   to every character without one (the server's choice, a guess). Entry sends one 0x019D for
-////   each open set and none for a locked one (`set_frames`); the rows of the opened sets are
+////   each open set and none for a locked one (`opened_frames`); the rows of the opened sets are
 ////   written with the item's spend, never by the place save.
 //// - 0x00B2's bit (1 accepted, 0 refused) is a guess: the client only adds a combat log line.
 //// - A stored bar stays only in slots still open and for abilities the book holds.
@@ -353,7 +353,7 @@ pub type RowError {
 /// writes none of them.
 pub fn rows(saved saved: Saved) -> ActionSets {
   ActionSets(
-    open_sets: saved.opened,
+    opened_sets: saved.opened,
     slots: in_set_order(sets: saved.bars, rows_of: fn(action_set, bar) {
       list.index_map(bar.slots, fn(slot_held, slot) {
         ActionSlotRow(
@@ -491,7 +491,7 @@ pub fn entering(
       })
         |> dict.filter(fn(_, held) { !dict.is_empty(held) }),
       amps:,
-      opened: rows.open_sets,
+      opened: rows.opened_sets,
     )
   Judged(saved:, dropped_amps:)
 }

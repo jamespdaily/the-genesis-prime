@@ -53,17 +53,7 @@ pub fn a_used_unlock_item_opens_the_set_now_and_after_relog_test() -> Nil {
       class_id: 4,
       level: 3,
     )
-  list.each([0, 1], fn(bag_index) {
-    let assert Ok(_) =
-      pog.query(
-        "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, $3, 1, 1)",
-      )
-      |> pog.parameter(pog.int(character))
-      |> pog.parameter(pog.int(unlock_item))
-      |> pog.parameter(pog.int(bag_index))
-      |> pog.execute(pool)
-      as "a copy of the unlock item was stored"
-  })
+  item_charge_support.store_two_copies(pool:, character:, item2_id: unlock_item)
   game_wire_support.send_play(game:, character_id: character)
   let #(burst, have) = game_client.read_entry_kept(game:, have: <<>>)
   assert sets(frames: burst) == [#(0, 1)] as "only set 0 is open at first"

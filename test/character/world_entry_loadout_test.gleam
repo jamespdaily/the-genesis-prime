@@ -1176,7 +1176,7 @@ pub fn entry_sends_0x19d_for_each_open_set_and_none_for_a_locked_one_test() -> N
   let action_sets =
     store.ActionSets(
       ..limited_action_set_support.with_rows(slots: [], tiers: [], amps: []),
-      open_sets: [1, 3],
+      opened_sets: [1, 3],
     )
   let world_entry_support.Played(effects:, ..) =
     world_entry_support.played_in(

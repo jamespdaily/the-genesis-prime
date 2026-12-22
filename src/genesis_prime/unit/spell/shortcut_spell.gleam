@@ -317,7 +317,7 @@ fn teaches_a_recipe(
 fn opens_a_set(row: spell4_effects.Spell4Effects) -> Bool {
   effect_kind.kind_of(effect_type: row.effect_type)
   == effect_kind.UnlockActionBar
-  && result.is_ok(effect_kind.opened_action_set(data_bits00: row.data_bits00))
+  && effect_kind.names_action_set(data_bits00: row.data_bits00)
 }
 
 /// What the rows of each item spell name in dataBits00, for the spells that have any.

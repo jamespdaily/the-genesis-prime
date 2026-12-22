@@ -242,10 +242,10 @@ fn recipe_why(
 /// spell is not an item's own and nothing but the item's press opens one.
 fn unlock_why(effect effect: Spell4Effects) -> String {
   let named = int.to_string(effect.data_bits00)
-  case effect_kind.opened_action_set(data_bits00: effect.data_bits00) {
-    Error(Nil) ->
+  case effect_kind.names_action_set(data_bits00: effect.data_bits00) {
+    False ->
       "names the action set " <> named <> ", which is not one of the four"
-    Ok(_) ->
+    True ->
       "opens the action set "
       <> named
       <> ", which only the press of an item that casts its spell opens"

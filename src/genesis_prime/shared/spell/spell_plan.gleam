@@ -6389,9 +6389,9 @@ fn kind_reading(
         False -> Ok(LeftOut(why: TypeNotRead))
       }
     effect_kind.UnlockActionBar ->
-      case effect_kind.opened_action_set(data_bits00: effect.data_bits00) {
-        Ok(_) -> Ok(ReadByActivation)
-        Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
+      case effect_kind.names_action_set(data_bits00: effect.data_bits00) {
+        True -> Ok(ReadByActivation)
+        False -> Ok(LeftOut(why: TypeNotRead))
       }
     effect_kind.Despawn -> despawn_reading(tables:, place:, effect:)
     effect_kind.UnitState -> unit_state_reading(tables:, place:, effect:)

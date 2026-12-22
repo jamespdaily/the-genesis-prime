@@ -220,7 +220,7 @@ fn opened(stored stored: Stored) -> List(Int) {
       request: World(LoadCharacter(stored.account, stored.character_id, 0)),
     )
     as "the account's character loads"
-  action_sets.open_sets
+  action_sets.opened_sets
 }
 
 /// Each kind of spend commits the item's change, the recipes and the opened set together, and

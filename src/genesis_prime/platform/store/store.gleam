@@ -364,7 +364,7 @@ pub type AmpRow {
 /// included), fail the statement with an error no check names, which crashes the worker; two
 /// rows for one AMP of one set are written once. `limited_action_set.rows` never builds any.
 ///
-/// `open_sets` are the action sets the character opened with an unlock item, in number order.
+/// `opened_sets` are the action sets the character opened with an unlock item, in number order.
 /// A place save ignores it: a set opens only with the item's spend (`SpendItem.open_sets`,
 /// `DeleteItem.open_sets`).
 pub type ActionSets {
@@ -372,7 +372,7 @@ pub type ActionSets {
     slots: List(ActionSlotRow),
     tiers: List(AbilityTierRow),
     amps: List(AmpRow),
-    open_sets: List(Int),
+    opened_sets: List(Int),
   )
 }
 

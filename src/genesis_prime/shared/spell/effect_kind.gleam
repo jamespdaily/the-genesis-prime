@@ -137,7 +137,7 @@ pub type Kind {
   /// (`is_read`): an item's press teaches it (genesis_prime/unit/spell/shortcut_spell).
   GiveSchematic
   /// An UnlockActionBar effect (20): opens the action set `dataBits00` names, 0 to 3
-  /// (`opened_action_set`, `SpellEffectType.UnlockActionBar`, `opcode.0x19d`). No go applies it,
+  /// (`names_action_set`, `SpellEffectType.UnlockActionBar`, `opcode.0x19d`). No go applies it,
   /// so no row is read by its aim (`is_row_read`): an item's press opens it
   /// (genesis_prime/unit/spell/shortcut_spell).
   UnlockActionBar
@@ -260,14 +260,11 @@ pub fn is_played_by_press(effect_type effect_type: Int) -> Bool {
   && kind_of(effect_type:) != UnlockActionBar
 }
 
-/// The action set an UnlockActionBar row with this `dataBits00` opens: one of the four the
-/// client holds, 0 to 3 (`AbilityBook.CodeEnumSpecConstant`, MaxNumSpecs). A number above 3
-/// opens none.
-pub fn opened_action_set(data_bits00 data_bits00: Int) -> Result(Int, Nil) {
-  case data_bits00 {
-    0 | 1 | 2 | 3 -> Ok(data_bits00)
-    _ -> Error(Nil)
-  }
+/// Whether an UnlockActionBar row with this `dataBits00` names one of the four action sets
+/// the client holds, 0 to 3 (`AbilityBook.CodeEnumSpecConstant`, MaxNumSpecs). A row naming a
+/// number above 3 opens none.
+pub fn names_action_set(data_bits00 data_bits00: Int) -> Bool {
+  data_bits00 >= 0 && data_bits00 <= 3
 }
 
 /// Whether a row of the effect type with these `targetFlags` is read: every row of a

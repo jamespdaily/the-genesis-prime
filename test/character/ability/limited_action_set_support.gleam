@@ -84,7 +84,7 @@ pub fn with_rows(
   amps amps: List(#(Int, Int)),
 ) -> store.ActionSets {
   store.ActionSets(
-    open_sets: [],
+    opened_sets: [],
     slots:,
     tiers: list.map(tiers, tier_row),
     amps: list.map(amps, amp_row),

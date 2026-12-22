@@ -51,17 +51,7 @@ pub fn a_recipe_item_teaches_through_the_whole_server_test() -> Nil {
       class_id: 4,
       level: 10,
     )
-  list.each([0, 1], fn(bag_index) {
-    let assert Ok(_) =
-      pog.query(
-        "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, $3, 1, 1)",
-      )
-      |> pog.parameter(pog.int(character))
-      |> pog.parameter(pog.int(recipe_item))
-      |> pog.parameter(pog.int(bag_index))
-      |> pog.execute(pool)
-      as "a copy of the recipe item was stored"
-  })
+  item_charge_support.store_two_copies(pool:, character:, item2_id: recipe_item)
   send_play(game:, character_id: character)
   let #(_, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
