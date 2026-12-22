@@ -1385,6 +1385,10 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "the purchase of a bank bag slot or of more realm bank slots: the server answers neither, so the realm bank keeps the 20 slots of its unlock",
     ),
     gap.Entry(
+      area: "Bank window",
+      missing: "a loot bag opened from the realm bank: the store changes nothing and the bag is kept, while one in the character's own bank opens",
+    ),
+    gap.Entry(
       area: "Vendor window",
       missing: "the refusal of a vendor's request for a player in a control state (60, 61): the server opens the window for a stunned player",
     ),

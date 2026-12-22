@@ -15,7 +15,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemMove,
   CharacterCreated, CharacterLoaded, DeleteItem, ForItems, ForWorld, ItemMade,
   ItemMove, ItemPlace, Items, ItemsNotSaved, ItemsSaved, LoadCharacter,
-  MergeItems, MoveItems, NewItem, SplitItem, World,
+  MergeItems, MoveItems, NewItem, SpendItem, SplitItem, World,
 }
 import genesis_prime/shared/item/item_lookup
 import gleam/dynamic/decode
@@ -432,6 +432,47 @@ pub fn only_a_request_that_names_the_realm_bank_rewrites_its_rows_test() -> Nil 
   split_merge_delete(placed(deposit, realm, 0))
   assert realm_row_writers(store) == []
     as "each request on the realm bank reaches its rows"
+  account_store_support.stop(store)
+}
+
+/// The client's lookup for a generic unlock finds an item in the realm bank
+/// (`generic_unlock.searched_locations`), so its use of a stack there takes one and gives the
+/// account the entry.
+pub fn a_use_of_a_realm_bank_stack_takes_one_and_gives_its_unlock_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let account =
+    account_store_support.insert_account(store:, login_name: "login-1")
+  let character_id = character(store:, account:, name: "Ab Cd", indexes: [4])
+  let assert Ok(item) = at(held(store:, account:, character_id:), bags, 4)
+  let epoch = account_store_support.login_epoch(store:, account:, character_id:)
+  assert moved_under(store:, account:, character_id:, epoch:, moves: [
+      move(item, realm, 0),
+    ])
+    == ItemsSaved
+  let banked = placed(item, realm, 0)
+  assert answered(
+      store:,
+      request: SpendItem(
+        account_id: account,
+        character_id:,
+        session_epoch: epoch,
+        item: banked,
+        stack_count: banked.stack_count - 1,
+        charges: banked.words.charges,
+        learn: [],
+        open_sets: [],
+        unlock: [7],
+      ),
+    )
+    == ItemsSaved
+  let assert Ok(pog.Returned(rows:, ..)) =
+    pog.query("select generic_unlock_entry_id from account_generic_unlock")
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(on: store.pool)
+  assert rows == [7]
+  assert held(store:, account:, character_id:)
+    == [store.HeldItem(..banked, stack_count: banked.stack_count - 1)]
   account_store_support.stop(store)
 }
 

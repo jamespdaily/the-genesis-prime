@@ -3747,29 +3747,35 @@ fn spend_item(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.spend_character_item(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      item.item_guid,
-      item.location,
-      item.bag_index,
-      item.stack_count,
-      stack_count,
-      charges,
-      item.words.charges,
-    )
-    |> use_stored(
-      connection:,
-      account_id:,
-      character_id:,
-      learn:,
-      open_sets:,
-      unlock:,
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [item.location],
+    statement: fn(connection) {
+      sql.spend_character_item(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        item.item_guid,
+        item.location,
+        item.bag_index,
+        item.stack_count,
+        stack_count,
+        charges,
+        item.words.charges,
+      )
+      |> use_stored(
+        connection:,
+        account_id:,
+        character_id:,
+        learn:,
+        open_sets:,
+        unlock:,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [_] -> ItemsSaved
