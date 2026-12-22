@@ -458,7 +458,7 @@ import genesis_prime/shared/combat/strike_tell.{
   Released, Threatened,
 }
 import genesis_prime/shared/creature/creature_combat.{
-  type Attack, type Special, Charged, Instant,
+  type Attack, type Special, Charged, Instant, TargetAlone,
 }
 import genesis_prime/shared/creature/creature_ground_path.{type Height}
 import genesis_prime/shared/creature/creature_path.{
@@ -1518,7 +1518,7 @@ fn round_fixes_the_turn(state state: State, fighter fighter: Fighter) -> Bool {
     Fighting(round: Some(Round(stage: Striking, spell4_id:, ..)), ..) ->
       case attack_named(fighter:, spell4_id:).cast {
         Charged(..) -> True
-        Instant -> False
+        Instant | TargetAlone(..) -> False
       }
     Fighting(..) | Resting | Returning(..) -> False
   }
@@ -1609,7 +1609,7 @@ pub fn arrival_news(
             })
           ]
         }
-        Instant -> []
+        Instant | TargetAlone(..) -> []
       }
     Fighting(..) | Resting | Returning(..) -> []
   }
@@ -2149,9 +2149,10 @@ fn attacks(
   case attack.cast {
     Charged(..) if fighter.holds_a_state ->
       next_tick(state:, fighter:, effects: [])
-    Instant if fighter.attack_refused -> next_tick(state:, fighter:, effects: [])
+    Instant | TargetAlone(..) if fighter.attack_refused ->
+      next_tick(state:, fighter:, effects: [])
     Charged(..) -> charges(state:, fighter:, attack:, sighting:, here:, now_ms:)
-    Instant -> {
+    Instant | TargetAlone(..) -> {
       let #(state, struck) =
         strikes(state:, fighter:, attack:, target:, sighting:, here:)
       next_tick(
@@ -3095,7 +3096,7 @@ fn ticking_again(
         hold_until_ms: Some(now_ms + hold_ms),
       )
     Fighting(..), Charged(..) -> next_tick(state:, fighter:, effects: [])
-    Fighting(..), Instant | Resting, _ | Returning(..), _ -> #(state, [])
+    Fighting(..), Instant | Fighting(..), TargetAlone(..) | Resting, _ | Returning(..), _ -> #(state, [])
   }
 }
 
@@ -3283,7 +3284,7 @@ fn casting_or_holding(state state: State, fighter fighter: Fighter) -> Bool {
     Fighting(round: Some(Round(stage: Striking, spell4_id:, ..)), ..) ->
       case attack_named(fighter:, spell4_id:).cast {
         Charged(..) -> True
-        Instant -> False
+        Instant | TargetAlone(..) -> False
       }
     Fighting(tick:, hold: Some(Hold(ends:, ..)), ..) -> ends == tick
     Fighting(..) | Resting | Returning(..) -> False

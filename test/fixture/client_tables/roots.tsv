@@ -2938,3 +2938,7 @@ SpellLevel	1071	Esper level 16 ability gated by type 227 on AMP 942	ability_gate
 Spell4	27776	spell whose Spell4Effects 89682 is a damage row of one parameter, type 7 (the target's maximum health, 0.1)	damage_target_vital_test, player_life_test
 Spell4	69420	spell whose Spell4Effects 174006 is a damage row of type 4 (Magic) and type 15 (the target's shield), 0.2 each	damage_target_vital_test, player_life_test
 Spell4	41004	spell whose Spell4Effects 91684 is a damage row of type 7 (the target's maximum health, 0.4) with a timed state row 138608	damage_target_vital_test, creature_special_test, player_life_test
+Spell4	57627	Stemdragon Stun, a special with no area row, a stun aimed at the cast target (targetFlags 2), cast 1000 ms	creature_special_test, spawn_test, creature_fight_test, game_wire_creature_test
+Spell4	57057	Snoglug Drag, a special with no area row: damage, forced move and state rows aimed at the cast target, cast 2250 ms	creature_special_test
+Spell4	79582	Gribbon Auto-Attack listed as a special, a cast time of 0 with no area row	creature_special_test, creature_fight_test
+Spell4	42588	Malgrave Small Dust Storm, no area row but one hit-twin telegraph row	creature_special_test

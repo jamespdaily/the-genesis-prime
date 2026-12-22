@@ -199,15 +199,37 @@ fn the_damage_row_made_a_stun() -> List(
 pub fn a_creature_special_stuns_a_player_and_the_player_sees_it_listed_held_and_ended_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- fixture_tables.changes(edits: the_damage_row_made_a_stun())
-  // The Dagun (hostile to the tests' Dominion characters, `spawn_support.dagun`) casts the
-  // special of Spell4 52150 as the load of a creature of the client's rows builds it, standing
-  // 4 units in front of the player's start, inside its aggro range 10 and reach 7.
+  a_dagun_stuns_a_player(tables:, spell4_id: 52_150, listed: [[123_152]])
+}
+
+// Whole server: the creature's go, the map's relay of its strike, the player's own timer and the three frames the client reads in their order, for a cast with no area row that strikes its own target, need the creature, the map and the connection under a listener and the driven clock
+pub fn a_creature_special_with_no_area_row_stuns_a_player_by_its_own_target_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 57627 (Stemdragon Stun) as the fixture's own rows hold it: no area row, its damage
+  // row 137743 and Stun row 138106 at targetFlags 2, castTime 1000, a go at 400 ms that strikes.
+  a_dagun_stuns_a_player(
+    tables: fixture_tables.shared(),
+    spell4_id: 57_627,
+    listed: [[137_743, 138_106]],
+  )
+}
+
+/// The Dagun (hostile to the tests' Dominion characters, `spawn_support.dagun`) casts the special
+/// of Spell4 `spell4_id` as the load of a creature of the client's rows builds it, standing 4
+/// units in front of the player's start, inside its aggro range 10 and reach 7: the player's
+/// client reads the go listing `listed` for its target, one 0x87f for a Stun and, 4,500 ms
+/// after it was told, the 0x880 that ends it.
+fn a_dagun_stuns_a_player(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  listed listed: List(List(Int)),
+) -> Nil {
   let assert Ok(special) =
     spawn_support.special_creature_over(
       tables: character_tables.content_over(tables),
       number: 1,
       creature_id: 17_079,
-      spell4_id: 52_150,
+      spell4_id:,
     )
     as "the creature takes the Stun special"
   let dagun = spawn_support.dagun(number: 1, x: 0.0)
@@ -272,7 +294,7 @@ pub fn a_creature_special_stuns_a_player_and_the_player_sees_it_listed_held_and_
   assert list.map(go.targets, fn(target) {
       list.map(target.effects, fn(effect) { effect.spell4_effects_id })
     })
-    == [[123_152]]
+    == listed
     as "the go lists the state row: the client shows a state its go lists (opcode.0x87f.effect_delay)"
   // The client counts the state once the go's apply and the 0x87f have both arrived, whichever comes
   // second (`opcode.0x87f.effect_delay`), so the order of the two is not asserted.

@@ -2050,6 +2050,10 @@ fn attack_of(
       spell.target_max_range +. hit_radius.of_creature(display:),
       False,
     )
+    creature_combat.TargetAlone(..) -> #(
+      spell.target_max_range +. hit_radius.of_creature(display:),
+      True,
+    )
   }
   let attack =
     creature_combat.Attack(
