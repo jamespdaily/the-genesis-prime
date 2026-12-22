@@ -37,6 +37,7 @@ fn wearing(
   zone zone: Int,
 ) -> Wearer {
   wearer.of(
+    open_sets: [],
     tables:,
     faction_id:,
     level:,

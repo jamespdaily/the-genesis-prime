@@ -145,6 +145,7 @@ pub type Message {
     item_guid: Int,
     facts: unit_facts.Facts,
     teaches: List(Int),
+    open_sets: List(Int),
   )
   /// The unit `from` teaches the character the crafting recipe `tradeskill_schematic2_id`
   /// (a TradeskillSchematic2 id): the character asks the store to save it, and on the store's

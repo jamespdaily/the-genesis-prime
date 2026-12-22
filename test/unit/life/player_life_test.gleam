@@ -1162,10 +1162,10 @@ pub fn the_regeneration_numbers_follow_the_properties_test() -> Nil {
   assert player_life.health(life:) == 60 as "the multiplier 2.0 adds 50 to 10"
 }
 
-pub fn a_creatures_strike_leaves_a_players_interrupt_armor_test() -> Nil {
+pub fn a_creatures_blow_without_a_state_leaves_a_players_interrupt_armor_test() -> Nil {
   use <- owned_test.run(5000)
-  // A strike's crowd-control state wears no player's Interrupt Armor down (the gap is
-  // stated in `player_life`): the armor a type 52 row gave is held and shown.
+  // Only a strike's crowd-control state takes a player's Interrupt Armor
+  // (`player_life_interrupt_armor_test`): a blow alone leaves what a type 52 row gave.
   let source =
     unit_properties.Source(cast_id: 1, effect_id: Spell4EffectsId(199_192))
   // The maximum the row raises (property 44) comes first, as the connection does it.

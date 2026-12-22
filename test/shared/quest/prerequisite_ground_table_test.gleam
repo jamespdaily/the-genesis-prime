@@ -30,6 +30,7 @@ fn player_in(
   zone zone: Int,
 ) -> prerequisite.Player {
   prerequisite.player_of(
+    open_sets: [],
     tables:,
     race_id: RaceId(1),
     class_id: ClassId(1),
