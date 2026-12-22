@@ -7,7 +7,8 @@
 //// conditions are the fixture's, not the real world's: the planted world of
 //// `test/fixture/world_data_bot_measure` (the tutorial path's 65 spawn rows and every spawn
 //// row of the landing worlds 426 and 1387, the world database's own), no
-//// Sim-Turret deflect, no recharge of Paralytic Surge and none of the other five classes'
+//// deflect on any Creature2Difficulty 1 creature (443 spawn rows of 36 Creature2 ids in that
+//// world, among them the Virtual Battle Beasts and the Sim-Turrets), no recharge of Paralytic Surge and none of the other five classes'
 //// stuns: Kick (Spell4 58591), Zap (41438), Crush (32812), Stagger (38791) and Gate (34355)
 //// (`on_rows_with_turrets_that_never_deflect`). The turret fights of all six Exile rows rest
 //// on these planted recharges: with the client's 20 to 35 s, a second opening's interrupt is
@@ -56,7 +57,7 @@ import support/event_wait
 import support/fixture_tables
 import support/game_wire_support.{
   created_result, in_select, on_rows_with_turrets_that_never_deflect,
-  read_settled, send_play, world_on,
+  read_settled, send_play, world_on_edited,
 }
 import support/login_support
 import support/tutorial_bot_support
@@ -145,7 +146,8 @@ fn run_row(
 ) -> #(bot_measure.Measured, Result(quest_plan.Refusals, quest_plan.Reason)) {
   use tables <- on_rows_with_turrets_that_never_deflect()
   let time = driven_time.new()
-  let started = world_on(folder: world_folder, tables:, time:, tutorial: True)
+  let started =
+    world_on_edited(folder: world_folder, tables:, time:, tutorial: True)
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, created, entry, have) = enter_the_tutorial(started, row:)
   let assert Ok(setup) =

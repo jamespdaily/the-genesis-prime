@@ -57,6 +57,7 @@ import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/pair
 import gleam/result
 import gleam/string
 import simplifile
@@ -262,10 +263,10 @@ pub fn read_folders(
   let read =
     list.map(folders, fn(folder) {
       let #(connections, unread) = load(path: folder)
-      let #(opened, stopped) = read_connections(connections, decode_server:)
+      let read = read_connections(connections, decode_server:)
       #(
-        #(folder, summary(opened)),
-        list.append(list.map(unread, describe_unread), stopped),
+        #(folder, summary(list.map(read.messages, pair.second))),
+        list.append(list.map(unread, describe_unread), describe_problems(read)),
         connections != [],
       )
     })
@@ -284,49 +285,69 @@ pub fn read_folders(
   )
 }
 
-/// The messages of each game or auth connection, both ways and in the order of
-/// its lines (the platform login's bytes are ciphered, so its connections are
-/// left out), a server message decoded only when `decode_server` says so of its
-/// number, and a sentence for each connection whose bytes stopped reading,
-/// then one for each connection that has no closing line yet.
+/// What the game and auth connections of a folder gave: each one's messages
+/// after its file's name, the connections whose bytes stopped reading, and the
+/// names of the recordings with no closing line yet.
+pub type Connections {
+  Connections(
+    messages: List(#(String, List(Opened))),
+    stopped: List(recorded_message.Failure),
+    unfinished: List(String),
+  )
+}
+
+/// The messages of each game or auth connection after its file's name, both
+/// ways and in the order of its lines (the platform login's bytes are ciphered,
+/// so its connections are left out), a server message decoded only when
+/// `decode_server` says so of its number, the connections whose bytes stopped
+/// reading, and the recordings that have no closing line yet.
 pub fn read_connections(
   connections: List(#(String, Recording)),
   decode_server decode_server: fn(Int) -> Bool,
-) -> #(List(List(Opened)), List(String)) {
+) -> Connections {
   let exchanges =
     list.filter_map(connections, fn(connection) {
       let #(name, recording) = connection
       case recording.header.rule == sts_connection.rule_name {
         True -> Error(Nil)
         False ->
-          Ok(recorded_message.exchange(name:, recording:, decode_server:))
+          Ok(#(
+            name,
+            recorded_message.exchange(name:, recording:, decode_server:),
+          ))
       }
     })
-  let stopped =
-    list.filter_map(exchanges, fn(exchange) {
-      case exchange.stopped {
-        Some(recorded_message.NotRead(connection:, line:, problem:)) ->
-          Ok(
-            connection
-            <> " stopped reading at line "
-            <> int.to_string(line)
-            <> ": "
-            <> inspected(problem),
-          )
-        None -> Error(Nil)
-      }
-    })
-  let unfinished =
-    list.filter_map(connections, fn(connection) {
+  Connections(
+    messages: list.map(exchanges, fn(named) {
+      let #(name, exchange) = named
+      #(name, exchange.opened)
+    }),
+    stopped: list.filter_map(exchanges, fn(named) {
+      option.to_result({ pair.second(named) }.stopped, Nil)
+    }),
+    unfinished: list.filter_map(connections, fn(connection) {
       let #(name, recording) = connection
       case recording.closing {
-        None -> Ok(name <> " has no closing line yet")
+        None -> Ok(name)
         Some(_) -> Error(Nil)
       }
-    })
-  #(
-    list.map(exchanges, fn(exchange) { exchange.opened }),
-    list.append(stopped, unfinished),
+    }),
+  )
+}
+
+/// A sentence for each connection whose bytes stopped reading, then one for
+/// each that has no closing line yet.
+pub fn describe_problems(read: Connections) -> List(String) {
+  list.append(
+    list.map(read.stopped, fn(stopped) {
+      let recorded_message.NotRead(connection:, line:, problem:) = stopped
+      connection
+      <> " stopped reading at line "
+      <> int.to_string(line)
+      <> ": "
+      <> inspected(problem)
+    }),
+    list.map(read.unfinished, fn(name) { name <> " has no closing line yet" }),
   )
 }
 

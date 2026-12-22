@@ -33,6 +33,7 @@ import genesis_prime/shared/combat/area.{
 }
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area.{
   AimNotRead, FormulaNotRead, MultiplierNotFinite, Once, Periodic, PlacedApart,
@@ -3966,7 +3967,17 @@ pub fn no_spell_in_no_stack_group_holds_a_row_that_would_be_a_stack_node_in_the_
     list.any(
       spell_plan.go_numbers(go_count: spell_area.phase_count(spell: found)),
       fn(phase) {
-        spell_area.stack_nodes(spell: found, phase:, spent: None) != []
+        spell_area.stack_nodes(
+          spell: found,
+          phase:,
+          spent: None,
+          controls: spell_plan.controls_in_phase(
+            spell: found.spell,
+            phase:,
+            spent: None,
+          ),
+        )
+        != []
       },
     )
   }
@@ -3979,6 +3990,117 @@ pub fn no_spell_in_no_stack_group_holds_a_row_that_would_be_a_stack_node_in_the_
     as "Spell4 stack group 0: no row of such a spell would be a node"
   assert list.any(grouped, with_nodes)
     as "the spells in a stack group do hold node rows, so the rows are read"
+}
+
+/// The stack nodes of a spell's phase as `stack_nodes` found them before it was given the
+/// phase's crowd-control rows: the lasting rows, then the changes of the struck units, then the
+/// crowd-control states it read itself.
+fn nodes_read_twice(
+  spell spell: spell_area.SpellArea,
+  phase phase: Int,
+) -> List(spell_area.StackNode) {
+  let controls =
+    spell_plan.controls_in_phase(spell: spell.spell, phase:, spent: None)
+  let node = fn(effect_id: Int, aim, row) {
+    case lasting.has_life(row:) && spell_plan.reaches_past_caster(aim:) {
+      True -> Ok(spell_area.StackNode(effect_id:, aim:, row:))
+      False -> Error(Nil)
+    }
+  }
+  list.flatten([
+    list.filter_map(
+      spell_plan.in_phase(
+        spell: spell.spell,
+        phase:,
+        spent: None,
+        as_kind: spell_plan.as_lasting,
+      ),
+      fn(row) { node(row.effect_id.value, row.aim, row.row) },
+    ),
+    list.filter_map(
+      spell_plan.in_phase(
+        spell: spell.spell,
+        phase:,
+        spent: None,
+        as_kind: spell_plan.as_modifier,
+      ),
+      fn(modifier) {
+        case modifier.change {
+          spell_plan.StruckChange(aim:, ..) ->
+            node(modifier.effect_id.value, aim, modifier.row)
+          spell_plan.PropertyChange(..)
+          | spell_plan.LookChange(..)
+          | spell_plan.AbsorbChange(..) -> Error(Nil)
+        }
+      },
+    ),
+    list.filter_map(controls, fn(control) {
+      node(
+        control.effect_id.value,
+        control.aim,
+        lasting.LastingRow(
+          delay_ms: control.row.delay_ms,
+          lasts: control.row.lasts,
+        ),
+      )
+    }),
+  ])
+}
+
+/// `stack_nodes` is given the phase's crowd-control rows (`controls_in_phase`) and reads them
+/// no more: given them it finds what it found when it read them itself, in every phase of
+/// every spell of the client's tables, and given none it finds the same nodes without the ones
+/// they make, whatever the spell holds.
+pub fn stack_nodes_reads_the_phase_rows_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let areas = dict.values(spell_area.areas(tables: client_tables.shared()))
+  let checked =
+    list.flat_map(areas, fn(found) {
+      list.map(
+        spell_plan.go_numbers(go_count: spell_area.phase_count(spell: found)),
+        fn(phase) {
+          let controls =
+            spell_plan.controls_in_phase(
+              spell: found.spell,
+              phase:,
+              spent: None,
+            )
+          let old = nodes_read_twice(spell: found, phase:)
+          let name = int.to_string(found.spell4_id.value)
+          assert spell_area.stack_nodes(
+              spell: found,
+              phase:,
+              spent: None,
+              controls:,
+            )
+            == old
+            as {
+              "Spell4 " <> name <> ": the nodes given the rows are the old ones"
+            }
+          assert spell_area.stack_nodes(
+              spell: found,
+              phase:,
+              spent: None,
+              controls: [],
+            )
+            == list.filter(old, fn(node) {
+              !list.any(controls, fn(control) {
+                control.effect_id.value == node.effect_id
+              })
+            })
+            as {
+              "Spell4 "
+              <> name
+              <> ": given no crowd-control rows it makes no node from them"
+            }
+          controls
+        },
+      )
+    })
+  assert list.any(checked, fn(controls) { controls != [] })
+    as "the client's tables hold a phase with crowd-control rows, so the rows given are used"
 }
 
 /// Spell4 39246 False Retreat has Spell4Telegraph rows 28357 and 30803, which name

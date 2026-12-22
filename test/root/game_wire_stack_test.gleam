@@ -7,16 +7,14 @@ import bots/game_client
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/platform/socket/frame.{type Frame}
-import gleam/function
 import gleam/list
 import gleam/option.{None}
-import support/character_tables
 import support/content_support
 import support/driven_time
 import support/fixture_tables
 import support/game_wire_support.{
   a_numbered_player_at_the_marker_ring, read_settled, refusals, ring_slot,
-  the_target_at_slot_0, world_over_content,
+  the_target_at_slot_0, world_on_edited,
 }
 import support/login_support
 import support/planted_table.{Integer}
@@ -87,13 +85,11 @@ pub fn two_players_fissures_on_one_creature_follow_the_stack_verdict_test() -> N
   ])
   let time = driven_time.new()
   let started =
-    world_over_content(
+    world_on_edited(
       folder: content_support.fixture_folder,
-      content: character_tables.content_over(tables:),
       tables:,
       time:,
       tutorial: False,
-      numbers: function.identity,
     )
   let #(first, first_frames, first_have, _) =
     a_numbered_player_at_the_marker_ring(
