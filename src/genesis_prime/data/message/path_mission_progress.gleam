@@ -19,18 +19,8 @@ pub type PathMissionProgress {
   PathMissionProgress(
     path_mission_id: Int,
     completed: Int,
-    /// Open: What does the first 32-bit progress value hold for each mission
-    /// type? The client keeps both values in the mission object and reads them
-    /// through two slots that are not read, and its count of a mission's
-    /// completion may count the set bits of a value for types 5, 6 and 17
-    /// (opcode.0x6b5).
-    field_3: Int,
-    /// Open: What does the second 32-bit progress value hold for each mission
-    /// type? The client keeps both values in the mission object and reads them
-    /// through two slots that are not read, and its count of a mission's
-    /// completion may count the set bits of a value for types 5, 6 and 17
-    /// (opcode.0x6b5).
-    field_4: Int,
+    objective_word: Int,
+    state_word: Int,
   )
 }
 
@@ -42,8 +32,8 @@ pub fn write(
   writer
   |> bit_stream.write_unsigned("path_mission_id", record.path_mission_id, 15)
   |> bit_stream.write_unsigned("completed", record.completed, 1)
-  |> bit_stream.write_unsigned("field_3", record.field_3, 32)
-  |> bit_stream.write_unsigned("field_4", record.field_4, 32)
+  |> bit_stream.write_unsigned("objective_word", record.objective_word, 32)
+  |> bit_stream.write_unsigned("state_word", record.state_word, 32)
 }
 
 /// Reads the record from the stream, and the stream after it.
@@ -55,10 +45,18 @@ pub fn read(
     15,
   ))
   use #(completed, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
-  use #(field_3, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(field_4, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(objective_word, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    32,
+  ))
+  use #(state_word, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   Ok(#(
-    PathMissionProgress(path_mission_id:, completed:, field_3:, field_4:),
+    PathMissionProgress(
+      path_mission_id:,
+      completed:,
+      objective_word:,
+      state_word:,
+    ),
     reader,
   ))
 }

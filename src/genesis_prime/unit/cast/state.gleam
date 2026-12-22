@@ -1644,7 +1644,8 @@ pub type UsedUnit {
     /// A static object has no death and is alive.
     alive: Bool,
     /// Whether the server offers the unit's use now: an open objective counts it and its
-    /// bit is clear (`objective.use_targets`). The client sends 0xb3 only for a unit whose
+    /// bit is clear (`objective.use_targets`), or a path mission of the character's path
+    /// offers it (`path_target.offers`). The client sends 0xb3 only for a unit whose
     /// interaction it offers.
     offered: Bool,
   )
