@@ -320,23 +320,10 @@ pub fn an_interaction_answer_reaches_the_cast_rule_test() -> Nil {
   let written = connection_support.written_ids(answered)
   assert list.take(written, 1) == [0x07F4] && !list.contains(written, 0x07FE)
     as "opcode.0x805: the go of an object with a Fluff row comes with the answer, and the cast stays unfinished while the row's 6,500 ms run"
-  let assert [go] =
-    connection_support.decoded(
-      connection_support.heard(
-        taken: answered,
-        cipher: connection_support.keyed(),
-      ),
-      spell_go.message_id,
-      spell_go.decode,
-    )
-  assert list.map(go.targets, fn(target) {
-      #(
-        target.unit_id,
-        list.map(target.effects, fn(info) { info.spell4_effects_id })
-          |> list.sort(by: int.compare),
-      )
-    })
-    == [#(nearby, [120_899, 121_560])]
+  let assert [#(used, rows)] =
+    connection_support.listed_by_unit(steps: [answered])
+  assert #(used, list.sort(rows, by: int.compare))
+    == #(nearby, [120_899, 121_560])
     as "opcode.0x7f4: the go lists the used unit with its Activate row and its Fluff row (Spell4Effects.effectType.17)"
 }
 

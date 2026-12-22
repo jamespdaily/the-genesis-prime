@@ -2359,8 +2359,10 @@ pub fn a_player_activates_a_second_unit_while_the_first_cast_lingers_test() -> N
       effects: list.append(first_go, second_go),
       from_ms: 6000,
     )
-  let ends = list.append(second, flattened(steps:))
-  let writes = support.writes(effects: list.append(ends, second_go))
+  let writes =
+    support.writes(
+      effects: list.flatten([second, second_go, flattened(steps:)]),
+    )
   assert support.removed_targets(writes) == []
     as "the second cast takes nothing off the first unit"
   assert support.finished_ids(writes)
@@ -2389,9 +2391,8 @@ pub fn a_used_unit_that_despawns_first_ends_the_activate_cast_once_test() -> Nil
   let writes = support.writes(effects:)
   assert support.finished_ids(writes) == [support.pressed_id(effects: pressed)]
     as "the cast ends with one 0x7fe"
-  let assert Ok(#(ended_at, last)) = list.last(steps)
-  assert ended_at == 13_000
-    && written_at(steps: [#(ended_at, last)]) == [#(13_000, [0x07FE])]
+  let assert Ok(last) = list.last(steps)
+  assert written_at(steps: [last]) == [#(13_000, [0x07FE])]
     as "at the row's end the 0x7fe alone is written: no 0x811 or other frame names the removed unit"
   assert support.removed_targets(writes) == [] as "no 0x811 at any time"
 }

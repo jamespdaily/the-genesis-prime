@@ -11,7 +11,6 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/quest_objective_progress.{
   QuestObjectiveProgress,
 }
-import genesis_prime/data/message/spell_finished
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_cc_state_applied
@@ -41,6 +40,7 @@ import support/game_wire_support.{
 import support/login_support
 import support/planted_table
 import tools/owned_test
+import unit/cast/cast_support
 
 // Whole server: the 0x262 of each planted spawn and the unit ids a second bot sees need the map, the creatures and two connections under a listener
 pub fn a_bot_entering_warfare_woods_is_written_one_0x262_for_each_planted_spawn_and_a_second_bot_sees_the_same_unit_ids_test() -> Nil {
@@ -407,6 +407,40 @@ fn with_a_despawning_activate_spell(
   fixture_tables.on_rows(rows:, reaching: [], body:)
 }
 
+/// The player of this number enters the world and moves beside the spawn the test plants: its
+/// connection, what it was sent and the bytes read so far. `holding` runs for the character
+/// before it enters the world.
+fn player_beside_the_spawn(
+  started started: login_support.Started,
+  time time: driven_time.Time,
+  number number: Int,
+  character_name character_name: String,
+  holding holding: fn(Int) -> Nil,
+) -> #(game_client.Game, List(Frame), BitArray) {
+  let #(player, character) =
+    new_player_at_level(
+      started:,
+      number:,
+      character_name:,
+      class_id: 4,
+      level: 1,
+    )
+  holding(character)
+  send_play(game: player, character_id: character)
+  let #(entry, have) = game_client.read_entry_kept(game: player, have: <<>>)
+  let assert Ok(loaded) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1100))
+  game_client.send_world(
+    game: player,
+    message_id: terrain_loaded.message_id,
+    body: loaded,
+  )
+  let #(entered, have) = read_settled(time:, game: player, have:)
+  game_client.move_to(game: player, clock: 100, x: -46.5, y: 2.5, z: -96.5)
+  let #(moved, have) = read_settled(time:, game: player, have:)
+  #(player, list.flatten([entry, entered, moved]), have)
+}
+
 // Whole server: the press at the unit, the cast's go, the map's relay to the creature, the creature's own timer and the 0x355 the viewer's client reads need the connection, the map, the creature and the driven clock under a listener
 pub fn a_player_who_uses_a_quest_creature_whose_spell_despawns_it_sees_it_removed_after_the_delay_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -428,33 +462,18 @@ pub fn a_player_who_uses_a_quest_creature_whose_spell_despawns_it_sees_it_remove
       tables:,
       time:,
     )
-  let #(player, character) =
-    new_player_at_level(
+  let #(player, shown, have) =
+    player_beside_the_spawn(
       started:,
+      time:,
       number: 1,
       character_name: "Zed Qu",
-      class_id: 4,
-      level: 1,
+      holding: fn(_) { Nil },
     )
-  send_play(game: player, character_id: character)
-  let #(entry, have) = game_client.read_entry_kept(game: player, have: <<>>)
-  let assert Ok(loaded) =
-    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1100))
-  game_client.send_world(
-    game: player,
-    message_id: terrain_loaded.message_id,
-    body: loaded,
-  )
-  let #(entered, have) = read_settled(time:, game: player, have:)
-  game_client.move_to(game: player, clock: 100, x: -46.5, y: 2.5, z: -96.5)
-  let #(frames, have) = read_settled(time:, game: player, have:)
   let assert [seen] =
-    list.filter(
-      game_client.creatures_created_in(
-        frames: list.flatten([entry, entered, frames]),
-      ),
-      fn(creature) { creature.creature_id == 26_462 },
-    )
+    list.filter(game_client.creatures_created_in(frames: shown), fn(creature) {
+      creature.creature_id == 26_462
+    })
     as "the player's client is shown the Mollusk once"
   let assert Ok(press) =
     cast_activate.encode(CastActivate(
@@ -489,40 +508,6 @@ pub fn a_player_who_uses_a_quest_creature_whose_spell_despawns_it_sees_it_remove
   login_support.stop(started)
 }
 
-/// The player of this number stands beside the quest object of quest 5891: its connection,
-/// its character, what it was sent and the bytes read so far. `holding` runs for the
-/// character before it enters the world.
-fn player_beside_the_fluff_object(
-  started started: login_support.Started,
-  time time: driven_time.Time,
-  number number: Int,
-  character_name character_name: String,
-  holding holding: fn(Int) -> Nil,
-) -> #(game_client.Game, Int, List(Frame), BitArray) {
-  let #(player, character) =
-    new_player_at_level(
-      started:,
-      number:,
-      character_name:,
-      class_id: 4,
-      level: 1,
-    )
-  holding(character)
-  send_play(game: player, character_id: character)
-  let #(entry, have) = game_client.read_entry_kept(game: player, have: <<>>)
-  let assert Ok(loaded) =
-    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1100))
-  game_client.send_world(
-    game: player,
-    message_id: terrain_loaded.message_id,
-    body: loaded,
-  )
-  let #(entered, have) = read_settled(time:, game: player, have:)
-  game_client.move_to(game: player, clock: 100, x: -46.5, y: 2.5, z: -96.5)
-  let #(moved, have) = read_settled(time:, game: player, have:)
-  #(player, character, list.flatten([entry, entered, moved]), have)
-}
-
 // Whole server: the press, the cast's go, the map's relay to a second viewer, the release of the used object and the quest's progress need two connections, the map and the driven clock under a listener
 pub fn a_quest_object_with_a_fluff_row_is_used_and_a_second_player_sees_it_end_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -545,16 +530,16 @@ pub fn a_quest_object_with_a_fluff_row_is_used_and_a_second_player_sees_it_end_t
       time:,
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
-  let #(watcher, _, _, watched_have) =
-    player_beside_the_fluff_object(
+  let #(watcher, _, watched_have) =
+    player_beside_the_spawn(
       started:,
       time:,
       number: 2,
       character_name: "Ada Vy",
       holding: fn(_) { Nil },
     )
-  let #(player, _, shown, have) =
-    player_beside_the_fluff_object(
+  let #(player, shown, have) =
+    player_beside_the_spawn(
       started:,
       time:,
       number: 1,
@@ -622,15 +607,16 @@ pub fn a_quest_object_with_a_fluff_row_is_used_and_a_second_player_sees_it_end_t
   assert removed_units(went) == [seen.unit_id]
     && removed_units(watched) == [seen.unit_id]
     as "both players are sent the released object's 0x355"
-  assert finished(went) == [spell_finished.SpellFinished(cast_id: go.cast_id)]
-    && finished(watched) == finished(went)
+  assert cast_support.finished_ids(went) == [go.cast_id]
+    && cast_support.finished_ids(watched) == [go.cast_id]
     as "cast.target_node_end: the released object's node ends with it"
 
   driven_time.advance(time:, ms: 5000)
   let #(later, _) = read_settled(time:, game: player, have:)
   let #(others_later, _) =
     read_settled(time:, game: watcher, have: watched_have)
-  assert finished(later) == [] && finished(others_later) == []
+  assert cast_support.finished_ids(later) == []
+    && cast_support.finished_ids(others_later) == []
     as "the cast ended once"
   game_client.close(game: player)
   game_client.close(game: watcher)
@@ -645,12 +631,4 @@ fn removed_units(frames: List(Frame)) -> List(Int) {
     unit_destroyed.decode,
   )
   |> list.map(fn(removed) { removed.unit_id })
-}
-
-fn finished(frames: List(Frame)) -> List(spell_finished.SpellFinished) {
-  game_connection_support.decoded(
-    frames,
-    spell_finished.message_id,
-    spell_finished.decode,
-  )
 }

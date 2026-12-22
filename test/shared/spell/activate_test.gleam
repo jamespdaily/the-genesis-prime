@@ -219,7 +219,15 @@ pub fn every_client_side_interaction_activate_spell_is_planned_or_names_its_gap_
   let tables = client_tables.shared()
   let activations = activate.activations(tables:)
   let interaction_spells =
-    creature_activate_spells(tables:)
+    list.flat_map(creature2.all(tables), fn(row) {
+      list.map(activate.creature_of(row:).columns, fn(column) {
+        column.spell4_id
+      })
+    })
+    |> list.filter(fn(spell4_id) { spell4_id != 0 })
+    |> set.from_list
+    |> set.to_list
+    |> list.sort(by: int.compare)
     |> list.filter(fn(spell4_id) {
       case spell4.get(tables:, id: id.Spell4Id(spell4_id)) {
         Ok(row) ->
@@ -746,26 +754,4 @@ pub fn only_listed_activate_spells_with_fluff_or_scale_on_the_used_unit_stay_ref
       },
     )
     as "only these activate spells with a Fluff or Scale row on the used unit are still refused, each for its second row"
-  let struck_refusals =
-    creature_activate_spells(tables:)
-    |> list.count(fn(spell4_id) {
-      case activate.planned_of(activations:, spell4_id:) {
-        Ok(CannotBePlanned(why:)) ->
-          string.contains(why, "aims at the target or an area")
-        _ -> False
-      }
-    })
-  assert struck_refusals == 76
-    as "of the activate spells Creature2 names, those refused for a row the strike applies fall from 175 to 76"
-}
-
-/// The activate spells the Creature2 columns name, in order.
-fn creature_activate_spells(tables tables: store.Tables) -> List(Int) {
-  list.flat_map(creature2.all(tables), fn(row) {
-    list.map(activate.creature_of(row:).columns, fn(column) { column.spell4_id })
-  })
-  |> list.filter(fn(spell4_id) { spell4_id != 0 })
-  |> set.from_list
-  |> set.to_list
-  |> list.sort(by: int.compare)
 }

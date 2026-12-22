@@ -903,11 +903,8 @@ fn activate_rows_of(
 /// any primary target (genesis_prime/unit/cast/cast `aimed_at`). A row behind a target
 /// apply prerequisite cannot be judged for a unit the cast does not strike.
 fn shows_on_the_used_unit(effect effect: Spell4Effects) -> Bool {
-  let looks =
-    list.contains(
-      [effect_kind.Fluff, effect_kind.Scale],
-      effect_kind.kind_of(effect_type: effect.effect_type),
-    )
+  let kind = effect_kind.kind_of(effect_type: effect.effect_type)
+  let looks = kind == effect_kind.Fluff || kind == effect_kind.Scale
   let on_the_used_unit = case
     spell_plan.aim_of(target_flags: effect.target_flags)
   {
