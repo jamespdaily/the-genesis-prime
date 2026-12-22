@@ -288,8 +288,10 @@ fn a_dagun_stuns_a_player(
       seen: frames,
       steps_left: 80,
     )
+  // A cast of several gos tells each of them; the one that strikes lists the unit it struck.
   let assert [go] =
     game_connection_support.decoded(told, 0x07F4, spell_go.decode)
+    |> list.filter(fn(go) { go.targets != [] })
     as "the creature's go reaches the player's client"
   assert list.map(go.targets, fn(target) {
       list.map(target.effects, fn(effect) { effect.spell4_effects_id })

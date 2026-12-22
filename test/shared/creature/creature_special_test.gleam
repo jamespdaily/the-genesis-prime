@@ -301,7 +301,7 @@ pub fn a_special_with_no_area_row_aimed_only_at_the_casts_target_loads_as_an_aim
     },
   )
   // Refused by name: the first row or kind the aim breaks. Spell 57627's rows are changed one
-  // at a time (the damage row 137743 and the state row 138106), then its Spell4Base 37194 names
+  // at a time (the damage row 137743), then its Spell4Base 37194 names
   // other Spell4TargetMechanics rows (id 1: type 0, id 6: type 2, id 17: type 6, id 18: type 7).
   list.each(
     [
@@ -312,9 +312,9 @@ pub fn a_special_with_no_area_row_aimed_only_at_the_casts_target_loads_as_an_aim
       ),
       #(137_743, 6, "a damage row aimed at both of them (targetFlags 6)"),
       #(
-        138_106,
+        137_743,
         1,
-        "a state row aimed at the caster alone (targetFlags 1 with the cast's 2)",
+        "a damage row aimed at the caster alone (targetFlags 1 beside the state row's 2)",
       ),
     ],
     fn(row) {
@@ -785,7 +785,7 @@ pub fn the_kinds_taken_keep_the_specials_the_load_takes_beside_a_refusal_test() 
   use <- owned_test.run(60_000)
   let rows = [
     special(spell4_id: 55_317),
-    Row(..special(spell4_id: 33_251), creature_id: 13_118),
+    Row(..special(spell4_id: 42_588), creature_id: 13_118),
   ]
   let assert Ok(kinds) =
     creature_kind.taken(
@@ -808,7 +808,7 @@ pub fn every_refused_special_is_collected_test() -> Nil {
   let refusals =
     refused(rows: [
       Row(..special(spell4_id: 55_317), creature_id: 0),
-      Row(..special(spell4_id: 33_251), creature_id: 13_118),
+      Row(..special(spell4_id: 42_588), creature_id: 13_118),
       Row(..special(spell4_id: 5650), creature_id: 13_549),
     ])
   assert list.map(refusals, fn(refusal) { refusal.row })
@@ -1134,22 +1134,21 @@ pub fn the_multi_hit_lift_loads_the_named_specials_and_leaves_the_rest_refused_b
     as "22 of the 63 strike at one go"
   assert list.length(list.filter(strike_counts, fn(count) { count > 1 })) == 41
     as "41 strike at two to eight"
-  let assert [delay_row, crowd_control] =
-    refused_on_the_clients_tables(creature_id: 12_212, spell4_ids: [
-      34_054,
-      54_675,
-    ])
-    as "34054 and 54675 are refused"
+  let assert [delay_row] =
+    refused_on_the_clients_tables(creature_id: 12_212, spell4_ids: [34_054])
+    as "34054 is refused"
   assert string.contains(delay_row, "34054")
     && string.contains(
       delay_row,
       "the creature's hold follows the cast's last go",
     )
     as "34054's delay row names a go before the last"
-  assert string.contains(crowd_control, "54675")
-    && string.contains(crowd_control, "has no area row")
-    && !string.contains(crowd_control, "last go")
-    as "54675's crowd-control row (1,500 ms, carried onto the player) is taken, so the load refuses it for its missing telegraph area, not for its gos"
+  // 54675 has a crowd-control row (1,500 ms, carried onto the player) and no area row, every row
+  // at targetFlags 2 and its targeting kind 1, so it loads as a cast at its target and is no
+  // longer refused for its missing area.
+  assert refused_on_the_clients_tables(creature_id: 12_212, spell4_ids: [54_675])
+    == []
+    as "54675 loads as a cast at its own target"
 }
 
 pub fn the_cast_time_0_lift_loads_the_named_specials_on_the_real_tables_test() -> Nil {
@@ -1835,6 +1834,13 @@ pub fn every_special_of_the_plain_class_loads_or_is_refused_naming_its_row_test(
   })
   assert list.length(refused_for_no_area) < list.length(no_area)
     as "some of the plain class with no area row loads, aimed at its target alone"
+  // Of the 316 retail-listed specials of the class (the Jabbithole Abilities tabs; Spell4 ids), 71
+  // have no area row: 44 load aimed at their target alone, 27 are refused for another row first,
+  // and Spell4 42588 is the one refused for its missing area row.
+  assert list.any(refused_for_no_area, fn(refused) {
+    refused.0 == 42_588 && string.contains(refused.1, "Spell4Telegraph 6458")
+  })
+    as "Spell4 42588 is refused for its missing area row, naming its telegraph"
   assert list.any(outcomes, fn(outcome) { result.is_error(outcome.1) })
     as "the load takes some of the plain class"
   assert list.any(outcomes, fn(outcome) { result.is_ok(outcome.1) })

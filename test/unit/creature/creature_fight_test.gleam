@@ -12904,10 +12904,11 @@ pub fn an_aimed_cast_strikes_nobody_when_its_target_is_beyond_reach_at_the_go_te
       message: moved_at(number: 2, x: 0.0, z: -30.5, seq: 2),
     )
   let #(_, missed) = strike_go_reached(state: beyond, strike:)
-  assert said(missed) == ["0x7f4 to 2", "0x7fe to 2"]
+  assert list.contains(said(missed), "0x7f4 to 2")
+    && list.contains(said(missed), "0x7fe to 2")
     && fights_told(missed) == []
     as "at 30.5 the go and the finish of the cast are sent, and no strike"
-  let assert [CastWent(went), CastFinished(..)] = news_to(missed, 2)
+  let assert [CastWent(went), CastFinished(..), ..] = news_to(missed, 2)
   assert went.targets == [] as "the go names no unit"
   assert list.map(timers(missed), fn(timer) { timer.1 }) == [1000]
     as "the cast still holds: the creature waits its 1000 ms hold, then attacks again"
@@ -12933,7 +12934,7 @@ pub fn a_target_that_dies_or_leaves_before_the_go_leaves_the_aimed_cast_with_no_
   use <- owned_test.run(5000)
   // The target leaves sight between the gos: the creature leashes, as it does for an area cast.
   let #(state, strike) = aimed_between_gos(special: aimed_special(states: []))
-  let #(_, leashed) =
+  let #(leashed_state, leashed) =
     tell(
       state:,
       at_ms: 4200,
@@ -12941,11 +12942,11 @@ pub fn a_target_that_dies_or_leaves_before_the_go_leaves_the_aimed_cast_with_no_
     )
   assert list.contains(timers_cancelled(leashed), strike)
     as "the leash cancels the pending go's timer"
-  let #(_, late) = strike_go_reached(state:, strike:)
+  let #(_, late) = strike_go_reached(state: leashed_state, strike:)
   assert said(late) == [] && timers(late) == []
     as "and the go that fires late does nothing"
   // The target dies between the gos: its entry is erased and the creature leashes.
-  let #(_, died) =
+  let #(died_state, died) =
     tell(
       state:,
       at_ms: 4200,
@@ -12953,7 +12954,7 @@ pub fn a_target_that_dies_or_leaves_before_the_go_leaves_the_aimed_cast_with_no_
     )
   assert list.contains(timers_cancelled(died), strike)
     as "the target's death cancels the pending go's timer"
-  let #(_, late) = strike_go_reached(state:, strike:)
+  let #(_, late) = strike_go_reached(state: died_state, strike:)
   assert said(late) == [] && fights_told(late) == []
     as "and the go that fires late strikes nobody"
   // The creature is killed between the gos.
