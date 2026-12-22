@@ -86,6 +86,7 @@ import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
@@ -388,7 +389,12 @@ pub fn item_use_message(
       cast: entered.cast,
       press:,
       caster:,
+      // An item in a bank is not held for a use: the client uses none from there.
       held_at: fn(place) {
+        use <- bool.guard(
+          when: bank_place.in_a_bank(place:),
+          return: option.None,
+        )
         item_lookup.held_at(items: entered.copies.items, place:)
         |> result.map(fn(held) {
           cast_state.ItemAtPlace(

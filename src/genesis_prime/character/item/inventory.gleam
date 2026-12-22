@@ -69,6 +69,7 @@ import genesis_prime/platform/store/store.{
   type ItemsAnswer, type SessionEpoch, Bought, CurrencySet, ItemMade,
   ItemsNotSaved, ItemsSaved, SaveRefused, Sold, TurnedIn,
 }
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_lookup
@@ -186,11 +187,6 @@ const usable_inventory_size = 16
 const first_bag_slot = 17
 
 const last_bag_slot = 20
-
-/// The equipped slots of the bags that widen the bank (`0x1403b11b0`).
-const first_bank_bag_slot = 21
-
-const last_bank_bag_slot = 30
 
 /// The bank's size with no bank bags worn (`opcode.0x182`).
 const usable_bank_size = 32
@@ -425,7 +421,7 @@ fn bank_size(
 ) -> Result(Int, Refusal) {
   widened(
     items: list.filter(items, fn(item) {
-      item.location == equipped && in_bank_bag_slots(item.bag_index)
+      item.location == equipped && bank_place.in_bank_bag_slots(item.bag_index)
     }),
     tables:,
     from: usable_bank_size,
@@ -463,11 +459,6 @@ fn worn_in_a_bag_slot(item: HeldItem) -> Bool {
 /// Whether the equipped index is one of the four bag slots.
 fn in_bag_slots(bag_index: Int) -> Bool {
   bag_index >= first_bag_slot && bag_index <= last_bag_slot
-}
-
-/// Whether the equipped index is one of the bank bags' slots.
-fn in_bank_bag_slots(bag_index: Int) -> Bool {
-  bag_index >= first_bank_bag_slot && bag_index <= last_bank_bag_slot
 }
 
 /// A 0x56A that refuses with the code, naming the item the player named.
@@ -1014,8 +1005,8 @@ pub fn wearable_at(
       && to.bag_index - first_bag_slot >= allowed.bag_slots
     }
       || {
-      in_bank_bag_slots(to.bag_index)
-      && to.bag_index - first_bank_bag_slot >= allowed.bank_bag_slots
+      bank_place.in_bank_bag_slots(to.bag_index)
+      && to.bag_index - bank_place.first_bank_bag_slot >= allowed.bank_bag_slots
     },
     return: Error(Code(not_valid_for_slot)),
   )
@@ -1367,7 +1358,7 @@ fn worn_in_a_bag_place(place: ItemPlace) -> Bool {
 
 /// Whether the place is a bank bag's slot.
 fn worn_in_a_bank_bag_place(place: ItemPlace) -> Bool {
-  place.location == equipped && in_bank_bag_slots(place.bag_index)
+  place.location == equipped && bank_place.in_bank_bag_slots(place.bag_index)
 }
 
 /// The items with the item of the guid held at the place; in the realm bank it has no refund.

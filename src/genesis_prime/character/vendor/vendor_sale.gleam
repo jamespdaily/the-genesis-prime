@@ -90,6 +90,7 @@
 //// | the connection ends while the store works | the store finishes or rolls back; the next login loads whichever |
 
 import genesis_prime/character/interaction
+import genesis_prime/character/item/bank
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/inventory
 import genesis_prime/character/vendor/item_price
@@ -254,7 +255,8 @@ const worn_location = 0
 /// The usable slots of the inventory are in this location (`inventory`).
 const inventory_location = 1
 
-/// The bank's locations (`0x1403d6a10`: 2 and 3 are refused with 23).
+/// The bank's locations (`0x1403d6a10`: 2 and 3 are refused with 23). A stack in the realm
+/// bank (10) is refused as they are.
 const bank_location = 2
 
 const bank_vault_location = 3
@@ -525,7 +527,9 @@ fn checked(
     Ok(stopped(code: stack_size, logged:)),
   )
   use <- bool.guard(
-    item.location == bank_location || item.location == bank_vault_location,
+    item.location == bank_location
+      || item.location == bank_vault_location
+      || item.location == bank.realm_bank_location,
     Ok(stopped(code: wont_buy, logged:)),
   )
   use bag <- result.try(
