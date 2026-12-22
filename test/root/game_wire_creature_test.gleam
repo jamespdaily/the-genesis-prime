@@ -288,16 +288,18 @@ fn a_dagun_stuns_a_player(
       seen: frames,
       steps_left: 80,
     )
-  // A cast of several gos tells each of them; the one that strikes lists the unit it struck.
+  // A cast of several gos tells each of them; the one that strikes lists the unit it struck. The
+  // Dagun's own attack may strike before the special does, and its go lists other rows, so the
+  // go taken is the one that lists the special's rows.
   let assert [go] =
     game_connection_support.decoded(told, 0x07F4, spell_go.decode)
-    |> list.filter(fn(go) { go.targets != [] })
-    as "the creature's go reaches the player's client"
-  assert list.map(go.targets, fn(target) {
-      list.map(target.effects, fn(effect) { effect.spell4_effects_id })
+    |> list.filter(fn(go) {
+      list.map(go.targets, fn(target) {
+        list.map(target.effects, fn(effect) { effect.spell4_effects_id })
+      })
+      == listed
     })
-    == listed
-    as "the go lists the state row: the client shows a state its go lists (opcode.0x87f.effect_delay)"
+    as "the special's go reaches the player's client once and lists the state row: the client shows a state its go lists (opcode.0x87f.effect_delay)"
   // The client counts the state once the go's apply and the 0x87f have both arrived, whichever comes
   // second (`opcode.0x87f.effect_delay`), so the order of the two is not asserted.
   let applied =
