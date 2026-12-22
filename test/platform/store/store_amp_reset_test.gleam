@@ -18,6 +18,7 @@ import gleam/list
 import platform/store/account_store_support.{type Store}
 import pog
 import support/character_support
+import support/mail_store_support
 import tools/owned_test
 
 const held_credits = 50_000
@@ -45,7 +46,11 @@ pub fn a_reset_writes_the_lists_and_the_credits_or_neither_test() -> Nil {
       account:,
       character_id: store.character_id(mine),
     ).0
-  plant_credits(store:, character_id: mine, amount: held_credits)
+  mail_store_support.set_credits(
+    store:,
+    character_id: mine,
+    amount: held_credits,
+  )
   // A save of the login holding `amps`, under the epoch and the save number.
   let save = fn(epoch, sequence, amps) {
     let assert store.Move(store.SavePlace(..) as place) =
@@ -132,7 +137,7 @@ pub fn a_reset_writes_the_lists_and_the_credits_or_neither_test() -> Nil {
     as "the reset is saved and answers the credits held after"
   assert stored_amps(store:, character_id: mine) == amps_after
     as "the lists that remain are stored"
-  assert stored_credits(store:, character_id: mine) == 27_778
+  assert mail_store_support.credits_of(store:, character_id: mine) == 27_778
     as "and the credits are charged"
   assert account_store_support.character_int(
       store:,
@@ -151,22 +156,6 @@ pub fn a_reset_writes_the_lists_and_the_credits_or_neither_test() -> Nil {
   assert tables_of(store:, character_id: mine) == saved
     as "so no AMP comes back"
   account_store_support.stop(store)
-}
-
-fn plant_credits(
-  store store: Store,
-  character_id character_id: Int,
-  amount amount: Int,
-) -> Nil {
-  let assert Ok(_) =
-    pog.query(
-      "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, $2) on conflict (character_id, currency_type_id) do update set amount = excluded.amount",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.parameter(pog.int(amount))
-    |> pog.execute(store.pool)
-    as "the credits were set"
-  Nil
 }
 
 /// Every row of the character in the tables a place save or the credits write, as JSON text.
@@ -210,17 +199,4 @@ fn stored_amps(
     |> pog.execute(store.pool)
     as "the AMP rows were read"
   returned.rows
-}
-
-fn stored_credits(store store: Store, character_id character_id: Int) -> Int {
-  let assert Ok(returned) =
-    pog.query(
-      "select amount from character_currency where character_id = $1 and currency_type_id = 1",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(store.pool)
-    as "the credits row was read"
-  let assert [amount] = returned.rows as "the character holds credits"
-  amount
 }
