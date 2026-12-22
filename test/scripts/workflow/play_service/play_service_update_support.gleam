@@ -214,19 +214,7 @@ pub fn prepare(
       script.1,
     )
   })
-  support.plant(scene:, key: support.info, answer: quiet)
-  support.plant(scene:, key: "network.exists", answer: quiet)
-  support.plant(scene:, key: support.ready, answer: quiet)
-  support.plant_status(
-    scene:,
-    name: support.database_container,
-    status: "running",
-  )
-  support.plant(
-    scene:,
-    key: "running." <> support.database_container,
-    answer: Answer(..quiet, output: "true\n"),
-  )
+  support.plant_database_up(scene)
   let #(status, log) = case server {
     ComesUp -> #("running 0 0", "genesis serves the STS login\n")
     DoesNotComeUp -> #("exited 1 0", "starting\n")
@@ -274,14 +262,11 @@ pub fn plant_login(
   )
 }
 
-/// Plants the failed-deploy alert's two settings in `env.sh`, and a fake `curl`
+/// Plants the alerts' two settings in `env.sh`, and a fake `curl`
 /// that answers 200, so a posted alert is a call of the fakes and nothing leaves
 /// the machine.
 pub fn plant_alerts(scene: Scene) -> Nil {
-  support.write_executable(
-    scene.fakes <> "/curl",
-    read("test/scripts/workflow/play_service/play_service_fake_tool.sh"),
-  )
+  support.plant_tool(scene:, name: "curl")
   support.plant(
     scene:,
     key: "curl",

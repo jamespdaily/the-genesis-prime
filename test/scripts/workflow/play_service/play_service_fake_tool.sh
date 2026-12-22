@@ -23,7 +23,8 @@
 # build, images, rmi, tag, postgres.make (run -d --name, no --replace), server (run
 # --replace), migrate (run --rm with an --entrypoint other than /bin/sh), scan
 # (run --rm --entrypoint /bin/sh), connections (lsof), token (gh auth ...: what `gh auth token --user
-# LOGIN` prints) and checks (every other gh call). Each gh call also adds a line to $FAKE_DIR/gh.tokens,
+# LOGIN` prints), curl (the alert's post; the token on its standard input is read and
+# dropped) and checks (every other gh call). Each gh call also adds a line to $FAKE_DIR/gh.tokens,
 # `TOKEN ARGUMENTS`, where TOKEN is the GH_TOKEN the call was given (`unset` when none).
 # A psql call that reads its statements from standard input (`-f -`) also appends them to
 # $FAKE_DIR/psql.statements.
@@ -37,7 +38,7 @@
 # The soak launcher's tools (test/scripts/workflow/soak/soak_support.gleam copies this script
 # under their names too): createdb, dropdb, psql and launchctl answer to their own name, erl to server (the environment it
 # started with is written to server.env as for podman's server); the
-# migration script answers to migrate; curl answers to curl; git answers to git.SUBCOMMAND (after any -C DIR); gleam
+# migration script answers to migrate; git answers to git.SUBCOMMAND (after any -C DIR); gleam
 # answers to build, alarms (run -m soak/soak_alarm), prepare.N (the sitting bot's --prepare
 # of the Nth bot named, in the order the names first appear) and bot.N (its --prepared); the
 # --as value of each is also written to $FAKE_DIR/as.KEY.
@@ -55,8 +56,6 @@ echo "${owner:-none}" >>"$fakes/owners"
 
 if [ "$tool" = psql ] && [[ " $* " == *" -f - "* ]]; then cat >>"$fakes/psql.statements"; fi
 
-if [ "$tool" = curl ]; then cat >/dev/null; fi
-
 key=unplanned
 if [ "$tool" = lsof ]; then
   key=connections
@@ -65,7 +64,10 @@ elif [ "$tool" = gh ]; then
   if [ "$1" = auth ]; then key=token; else key=checks; fi
 elif [ "$tool" = erl ]; then
   key=server
-elif [ "$tool" = curl ] || [ "$tool" = createdb ] || [ "$tool" = dropdb ] || [ "$tool" = launchctl ] || [ "$tool" = migrate ] || [ "$tool" = psql ]; then
+elif [ "$tool" = curl ]; then
+  cat >/dev/null
+  key=curl
+elif [ "$tool" = createdb ] || [ "$tool" = dropdb ] || [ "$tool" = launchctl ] || [ "$tool" = migrate ] || [ "$tool" = psql ]; then
   key=$tool
 elif [ "$tool" = git ]; then
   if [ "$1" = -C ]; then key=git.$3; else key=git.$1; fi

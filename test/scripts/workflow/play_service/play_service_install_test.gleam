@@ -5,26 +5,24 @@
 //// launchd ends every process left in a job's process group when the job ends,
 //// unless the job sets `AbandonProcessGroup`. `podman machine start` leaves the
 //// machine's two processes in the group of the run that started it, so without the
-//// key the machine stops with the run. Measured on the Mac on 2026-12-21 with a
-//// throwaway job whose child was `sleep 300`: the child was gone after the job ended
-//// without the key, and alive with it.
+//// key the machine stops with the run. Measured on the Mac with a throwaway job
+//// whose child was `sleep 300`: the child was gone after the job ended without the
+//// key, and alive with it.
 
 import gleam/list
 import gleam/string
 import scripts/workflow/play_service/play_service_support.{Answer} as support
+import scripts/workflow/play_service/play_service_update_support as update
 import simplifile
 import tools/owned_test
 
 pub fn the_agent_the_installer_writes_keeps_the_processes_a_run_started_alive_test() -> Nil {
   use <- owned_test.run(60_000)
   use scene <- support.with_scene
-  let assert Ok(tool) =
-    simplifile.read(
-      "test/scripts/workflow/play_service/play_service_fake_tool.sh",
-    )
-  list.each(["launchctl", "git", "psql", "pg_dump"], fn(name) {
-    support.write_executable(scene.fakes <> "/" <> name, tool)
-  })
+  list.each(["launchctl", "git", "psql", "pg_dump"], support.plant_tool(
+    scene:,
+    name: _,
+  ))
   // The real launchctl is on the run's PATH after the fakes: nothing runs unless
   // the fake is the one found.
   let found =
@@ -32,25 +30,9 @@ pub fn the_agent_the_installer_writes_keeps_the_processes_a_run_started_alive_te
   assert string.trim(found.output) == scene.fakes <> "/launchctl"
   support.plant_environment(scene)
   let quiet = support.quiet
-  list.each(
-    ["launchctl", support.info, "network.exists", support.ready],
-    fn(key) { support.plant(scene:, key:, answer: quiet) },
-  )
-  support.plant_status(
-    scene:,
-    name: support.database_container,
-    status: "running",
-  )
-  support.plant(
-    scene:,
-    key: "running." <> support.database_container,
-    answer: Answer(..quiet, output: "true\n"),
-  )
-  support.plant(
-    scene:,
-    key: "token",
-    answer: Answer(..quiet, output: "planted-token\n"),
-  )
+  support.plant_database_up(scene)
+  support.plant(scene:, key: "launchctl", answer: quiet)
+  update.plant_login(scene:, exit: 0, output: "planted-token\n")
   support.plant(
     scene:,
     key: "git.remote",

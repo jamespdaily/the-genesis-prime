@@ -4,8 +4,7 @@
 //// are the updater's header: a server that is down is started again from the
 //// revision it was deployed with, unless a live session holds the lock, and each
 //// commit that does not build is posted to the channel once. An image its check
-//// refuses never gets the commit's name, which the next run would deploy. From 2026-12-14 to
-//// 2026-12-21 every run's build failed, every 2 minutes, and nothing was posted.
+//// refuses never gets the commit's name, which the next run would deploy.
 
 import gleam/list
 import gleam/string
