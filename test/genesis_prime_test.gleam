@@ -190,7 +190,10 @@ fn run_ahead_phase(phase: String) -> Nil {
     "spell_sweep" ->
       warm_up_phase(phase, fn() {
         use <- bool.guard(when: !client_tables.present(), return: Nil)
-        // The run takes its seeds from its own name, as the item sweep's does.
+        // The sweep's connections take their seeds under the fixed name of
+        // `spell_sweep_support.tiered_run_of` (`fixed_seed.under`), whatever name this body
+        // has: the body is entered because `under` puts the calling body back after the run,
+        // and a process with none has none to put back.
         fixed_seed.enter(
           name: "spell_sweep_run",
           salt: fixed_seed.salt(),
