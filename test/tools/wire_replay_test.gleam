@@ -1033,7 +1033,7 @@ pub fn a_recorded_frame_the_server_no_longer_writes_fails_naming_its_kind_and_li
   let #(recorded, reader) = entry()
   // (the kind, of which the last frame is dropped: an earlier frame of the kind
   // cannot stand for it, as they are all matched first)
-  list.each(["server_tutorial", "chat_zone_named", "item_added"], fn(kind) {
+  list.each(["daily_login_update", "chat_zone_named", "item_added"], fn(kind) {
     let written = without(recorded, last_place(recorded, kind, reader))
     let assert Error(Difference(offset:, recorded: missing, written: ended)) =
       compared(recorded:, written:, reader:)
@@ -1441,8 +1441,8 @@ pub fn a_frame_after_the_session_key_read_is_decoded_under_the_session_key_test(
         _ -> True
       }
     })
-  assert list.length(enveloped) == 66
-    as "the game connection wrote 66 enveloped frames (and 48 bare pongs)"
+  assert list.length(enveloped) == 63
+    as "the game connection wrote 63 enveloped frames (and 48 bare pongs)"
   assert list.filter(enveloped, fn(frame) {
       case frame.1 {
         Typed(..) -> False

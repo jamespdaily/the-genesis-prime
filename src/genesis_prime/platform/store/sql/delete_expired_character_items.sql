@@ -1,4 +1,5 @@
--- Deletes the items of the character `$1` that run out at the Unix millisecond `$2` or
+-- Deletes the items of the character `$1`, the realm bank's among them while
+-- borrow_realm_bank_items.sql has it there, that run out at the Unix millisecond `$2` or
 -- earlier, and returns the guid of each: an item the character held that ran out while it
 -- was logged out is gone before world entry reads the items. It runs on the transaction of
 -- load_character.sql, after the statement that raised the epoch took the character's row, so
