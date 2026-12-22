@@ -214,13 +214,13 @@ fn cast_frames_checked(
 /// Each planned ability of each class: the target the client sends for its kind is not
 /// refused; a spell with a cast time tells its 0x7ff to the map and starts a timer of the table's cast
 /// time, an instant spell writes its 0x7f4; and the plan's cast time and cooldown are the
-/// raw row's. The 160 abilities are the ones the plans hold at level 50: class 2 Spell4 41543
-/// Mortar Strike, whose child's ring telegraph a player's reading builds, the 155 before
-/// a gate on type 56 was decided, class 3 Spell4 32815 Restraint, whose proxy spell 38836 holds
-/// effect 84023 behind prerequisite 29553, a type 56 gate on the struck unit, class 5
-/// Spell4 39565 Stim Drone, whose stat-modifier rows hold factor parameters the plan reads,
-/// class 5 Spell4 39246 False Retreat, whose Return Proxy opens no threshold, and class 7
-/// Spell4 39134 Voidspring, whose field's area is ordered by the lowest health.
+/// raw row's. The 160 abilities are the ones the plans hold at level 50, among them class 2
+/// Spell4 41543 Mortar Strike, whose child's ring telegraph a player's reading builds, class 3
+/// Spell4 32815 Restraint, whose proxy spell 38836 holds effect 84023 behind prerequisite
+/// 29553, a type 56 gate on the struck unit, class 5 Spell4 39565 Stim Drone, whose
+/// stat-modifier rows hold factor parameters the plan reads, class 5 Spell4 39246 False
+/// Retreat, whose Return Proxy opens no threshold, and class 7 Spell4 39134 Voidspring, whose
+/// field's area is ordered by the lowest health.
 pub fn every_planned_ability_casts_with_table_times_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
@@ -332,7 +332,7 @@ pub fn targeted_ability_without_target_refused_test() -> Nil {
   Nil
 }
 
-/// The abilities the plans leave out are exactly 9 of the 168 at level 50, and a press of
+/// The abilities the plans leave out are exactly 8 of the 168 at level 50, and a press of
 /// each is refused SpellUnknown (4).
 pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
   use <- owned_test.run(60_000)

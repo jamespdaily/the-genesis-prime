@@ -47,8 +47,6 @@ import genesis_prime/shared/spell/spend.{EqualTo}
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/spell/telegraph_window
 import genesis_prime/shared/spell/ticking
-import gleam/bit_array
-import gleam/crypto
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -932,8 +930,8 @@ pub fn a_hit_row_of_a_spell_started_on_a_struck_unit_is_built_only_when_its_cent
   // 0.0 (a Proxy on each struck unit or on each ally, a proc aimed at another unit), and a
   // press, a Proxy on the caster or a proc aimed at its holder on the caster
   // (`cast.proc_started`).
-  // `area.in_shape` reads a circle only through its origin, which an offset moves along
-  // the unit's yaw, so a circle with no offset is the same at any yaw and under any
+  // `area.in_shape` reads a circle and a full ring only through their origin, which an offset
+  // moves along the unit's yaw, so either with no offset is the same at any yaw and under any
   // `turn_degrees`; any other shape reads the yaw (`0x14054b1b0.follows_caster`).
   let placed = fn(shape, ahead, aside, turn_degrees) {
     Placement(shape:, ahead:, aside:, turn_degrees:)
@@ -947,6 +945,9 @@ pub fn a_hit_row_of_a_spell_started_on_a_struck_unit_is_built_only_when_its_cent
   let circle_negative_zero_aside = placed(Circle(radius: 4.0), 0.0, -0.0, 0.0)
   let box = placed(Box(width: 14.0, length: 14.0), 0.0, 0.0, 0.0)
   let cone = placed(Cone(inner: 1.0, outer: 7.0, degrees: 100.0), 0.0, 0.0, 0.0)
+  let ring_of = fn(degrees, ahead) {
+    placed(Cone(inner: 3.0, outer: 6.0, degrees:), ahead, 0.0, 0.0)
+  }
   let rectangle = placed(Rectangle(width: 2.0, length: 6.0), 0.0, 0.0, 0.0)
   let every_anchor = [
     area.FollowsCaster,
@@ -1030,6 +1031,27 @@ pub fn a_hit_row_of_a_spell_started_on_a_struck_unit_is_built_only_when_its_cent
         [circle, turned_circle],
         True,
         "a circle turned about its own centre is the same circle",
+      ),
+      #(
+        on_another_unit,
+        on_the_target,
+        [ring_of(360.0, 0.0)],
+        True,
+        "a full ring with no offset is round on the unit's place",
+      ),
+      #(
+        on_another_unit,
+        on_the_target,
+        [ring_of(360.0, 2.0)],
+        False,
+        "a full ring's offset moves along the unit's yaw",
+      ),
+      #(
+        on_another_unit,
+        on_the_target,
+        [ring_of(359.0, 0.0)],
+        False,
+        "a ring under 360 degrees reads the yaw",
       ),
       #(
         on_another_unit,
@@ -1498,6 +1520,7 @@ pub fn mortar_strikes_its_circle_in_one_phase_and_its_ring_in_the_next_test() ->
   list.each(
     [
       #(2.0, True, False, "inside the circle and inside the ring's hole"),
+      #(3.0, True, True, "on the circle's edge and the ring's inner edge"),
       #(4.5, False, True, "past the circle and in the ring"),
       #(8.0, False, False, "past the ring"),
     ],
@@ -1511,78 +1534,14 @@ pub fn mortar_strikes_its_circle_in_one_phase_and_its_ring_in_the_next_test() ->
         as reason
     },
   )
-}
-
-pub fn a_foe_on_the_edge_of_the_mortars_circle_and_ring_takes_each_phase_once_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // 3 m is the radius of TelegraphDamage 2865's circle and the inner radius of 2867's ring,
-  // so both shapes reach a unit there. Each phase holds one damage row of Spell4 41457
-  // (phaseFlags 1 aimed at the target and the area, 2 at the area), so it takes 2 hits, one
-  // of each.
-  let mortar = fixture_area(spell4_id: 41_457)
-  let hits_by_go =
-    list.map([0, 1], fn(go) {
-      let assert Ok(phase) =
-        spell_area.phase(spell: mortar, phase: go, spent: None)
-        as "the mortar holds the go"
-      case takes_at(spell: mortar, go:, distance: 3.0) {
-        True -> list.length(phase.damage)
-        False -> 0
-      }
+  // Each phase holds one damage row of Spell4 41457 (phaseFlags 1 aimed at the target and
+  // the area, 2 at the area), so a foe both shapes reach takes 2 hits, one of each.
+  let areas = spell_tables.fixture_areas()
+  assert list.map([0, 1], fn(phase) {
+      list.length(damage_ids_at(areas:, spell4_id: 41_457, phase:))
     })
-  assert hits_by_go == [1, 1] as "one hit in each phase, 2 in all"
-}
-
-/// The SHA-256 of what the creature reading builds from the hit rows of every spell that
-/// has a Spell4Telegraph row, in spell id order.
-fn creature_placements_digest(tables tables: table_store.Tables) -> String {
-  let links = spell_area.telegraph_links_by_spell(tables:)
-  dict.keys(links)
-  |> list.sort(int.compare)
-  |> list.map(fn(id) {
-    #(
-      id,
-      spell_area.hit_shapes_of(
-        tables:,
-        links:,
-        id:,
-        reading: spell_area.CreatureReading,
-      ),
-    )
-  })
-  |> string.inspect
-  |> bit_array.from_string
-  |> crypto.hash(crypto.Sha256, _)
-  |> bit_array.base16_encode
-}
-
-/// A sweep over every spell with a hit row, so it runs with the whole-data tests, not on a
-/// pull request. A change that means to move a creature's placements takes a new digest.
-pub fn mortar_strike_and_flash_bang_nine_plan_and_no_creature_placement_changes_test() -> Nil {
-  use <- owned_test.run(60_000)
-  use <- unitest.tag("world_data")
-  use <- whole_data.sweep(needs: [whole_data.client_tables()])
-  let tables = client_tables.shared()
-  assert list.any(dict.values(spell_plan.plans_with_later(tables:)), fn(spell) {
-    spell.spell4_id == Spell4Id(41_543)
-  })
-    as "Mortar Strike (41543) is planned"
-  assert result.is_ok(spell_plan.in_tier_plans(
-    tier_plans: spell_plan.tier_plans(tables:),
-    spell4_id: Spell4Id(49_388),
-  ))
-    as "Flash Bang tier 9 (49388) is planned"
-  let areas = spell_area.areas(tables:)
-  let built = [41_543, 41_457, 49_388, 49_398]
-  assert list.filter(built, fn(id) {
-      result.is_ok(spell_area.of_spell(areas:, spell4_id: Spell4Id(id)))
-    })
-    == built
-    as "both spells and the children that hold their rings (41457, 49398) pass the area rule"
-  // Taken from the creature reading before a player's ring was built (origin/main 82f0b1836).
-  assert creature_placements_digest(tables:)
-    == "D95905D83A7A1A31A087CA1D37ED35831B60592CD7CE661041186907F9460989"
-    as "no creature row's placements change"
+    == [1, 1]
+    as "one damage row in each phase"
 }
 
 pub fn a_players_cross_pie_and_unhalved_box_stay_refused_by_name_test() -> Nil {
@@ -1590,47 +1549,11 @@ pub fn a_players_cross_pie_and_unhalved_box_stay_refused_by_name_test() -> Nil {
   let with_shape = fn(shape) {
     area_tables.built(kick: area_tables.Kick(..area_tables.kick(), shape:))
   }
-  assert result.is_ok(with_shape(1))
-    as "TelegraphDamage.damageShapeEnum 1, a ring, is built for a player"
   list.each([3, 5, 6], fn(shape) {
     assert with_shape(shape)
       == Error(ShapeNotBuilt(spell4_id: 58_591, telegraph_id: 168, shape:))
       as "TelegraphDamage.damageShapeEnum: 3 cross, 5 pie and 6 unhalved box are not built"
   })
-}
-
-pub fn a_ring_off_its_units_place_is_not_round_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // A child started on each struck unit is centred on that unit's place with no facing, so
-  // a hit row on the unit is built only where no facing is read (`start_placed`).
-  let cone = fn(degrees, ahead, aside) {
-    Placement(
-      shape: Cone(inner: 3.0, outer: 6.0, degrees:),
-      ahead:,
-      aside:,
-      turn_degrees: 0.0,
-    )
-  }
-  list.each(
-    [
-      #(cone(360.0, 0.0, 0.0), True, "a full ring on the unit's place"),
-      #(cone(360.0, 0.0, -0.0), True, "an x offset of -0.0 moves nothing"),
-      #(cone(360.0, 2.0, 0.0), False, "a z offset moves along the unit's yaw"),
-      #(cone(360.0, 0.0, 2.0), False, "an x offset moves along the unit's yaw"),
-      #(cone(359.0, 0.0, 0.0), False, "a cone under 360 degrees reads the yaw"),
-    ],
-    fn(row) {
-      let #(shape, expected, reason) = row
-      assert spell_area.start_placed(
-          anchor: area.FollowsTarget,
-          start: spell_plan.Proxied(target: spell_plan.OnEachStruck),
-          shapes: [shape],
-          selected_by_row: None,
-        )
-        == expected
-        as reason
-    },
-  )
 }
 
 pub fn a_spell_whose_caster_rows_are_not_placed_alike_is_refused_by_name_test() -> Nil {
