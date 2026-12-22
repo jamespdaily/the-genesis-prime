@@ -841,10 +841,7 @@ pub fn struck(
             _ ->
               blow_landed(life: Life(..life, health: left, shield:), lowered:)
           }
-          let #(life, states, state_news) = case left {
-            0 -> #(life, [], [])
-            _ -> states_met(life:, strike:, states:)
-          }
+          let #(life, states, state_news) = states_met(life:, strike:, states:)
           #(
             life,
             list.flatten([
@@ -886,15 +883,19 @@ pub fn struck(
   }
 }
 
-/// What a strike's `states` come to on the living player's Interrupt Armor: the states that
-/// land, and the effects in order, `StatesLanded` of those, or a log line for each state the
-/// armor kept off and then the armor left when a point was taken.
+/// What a strike's `states` come to on the player's Interrupt Armor after its blows: the
+/// states that land, and the effects in order, `StatesLanded` of those, or a log line for
+/// each state the armor kept off and then the armor left when a point was taken. A dead
+/// player takes none and its armor is left alone.
 fn states_met(
   life life: Life,
   strike strike: Tell,
   states states: List(strike_tell.ControlLanded),
 ) -> #(Life, List(strike_tell.ControlLanded), List(Effect)) {
-  use <- bool.guard(when: states == [], return: #(life, [], []))
+  use <- bool.guard(
+    when: states == [] || life.state == Dead,
+    return: #(life, [], []),
+  )
   let points = list.map(states, fn(told) { told.tell.row.armor_removed })
   case
     interrupt_armor.met(
@@ -1444,7 +1445,7 @@ fn armor_told(armor armor: Int) -> List(Effect) {
   ]
 }
 
-/// The player's armor is `armor` now: told when it moved.
+/// Sets the player's armor to `armor`, and tells it when that moves it.
 fn armor_moved(life life: Life, armor armor: Int) -> #(Life, List(Effect)) {
   use <- bool.guard(when: armor == life.armor, return: #(life, []))
   #(Life(..life, armor:), armor_told(armor:))

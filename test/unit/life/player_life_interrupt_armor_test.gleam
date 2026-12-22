@@ -1,6 +1,7 @@
 //// A player's Interrupt Armor (`genesis_prime/unit/life/player_life` `armor_followed`,
-//// `properties_changed`, `struck`) beside its properties (`genesis_prime/shared/unit/unit_properties`),
-//// as the pure rules they are. Expected values come from these places.
+//// `properties_changed`, `struck`) beside its properties
+//// (`genesis_prime/shared/unit/unit_properties`), as the pure rules they are. Expected values
+//// come from these places.
 //// - `UnitProperty2.InterruptArmor_Threshold` (44, default 0.0 for a player:
 ////   `table_rows -- UnitProperty2 44`) is the unit's Interrupt Armor maximum, and a raised
 ////   maximum is a raised armor: the Soldier's Clear the Lines (Spell4 36861, Spell4Effects
@@ -205,7 +206,7 @@ pub fn an_interrupt_armor_end_that_takes_back_lowers_the_armor_then_the_maximum_
 pub fn an_interrupt_armor_end_that_keeps_clamps_the_armor_to_the_new_maximum_test() -> Nil {
   use <- owned_test.run(5000)
   // Base 2 and a grant of 3: the maximum 5 and the armor 5, and at the end the maximum is
-  // 2 again and the armor follows it. Row 97343's dataBits01 0 keeps the armor, which
+  // 2 again and the armor follows it. Row 97343's dataBits01 is 0 (keep the armor), which
   // is not used at its end: the armor is cut to the maximum left.
   let grant = cast_support.source_of(cast_id: 1, effect_id: 97_343)
   let #(life, properties) = with_base_2()
@@ -417,6 +418,29 @@ fn two_points() -> Source {
   cast_support.source_of(cast_id: 1, effect_id: 210_820)
 }
 
+/// Spell4Effects 83071: a type 11 row, x * 0.0 + -1.0 on property 44, an infinite maximum.
+fn infinite_row() -> Source {
+  cast_support.source_of(cast_id: 1, effect_id: 83_071)
+}
+
+fn infinite_started(
+  life life: Life,
+  properties properties: Properties,
+) -> #(Life, Properties, List(Changed), List(player_life.Effect)) {
+  change(
+    life:,
+    properties:,
+    source: infinite_row(),
+    modifier: Change(
+      property: unit_properties.interrupt_armor_threshold,
+      mode: 3,
+      multiplier: 0.0,
+      flat: -1.0,
+      per_level: 0.0,
+    ),
+  )
+}
+
 /// What the effects say of the armor and the states, in order.
 fn of_armor(effects: List(player_life.Effect)) -> List(player_life.Effect) {
   list.filter(effects, fn(effect) {
@@ -467,18 +491,24 @@ fn took_one() -> player_life.Effect {
 pub fn a_state_landing_on_a_player_with_armor_takes_the_rows_armor_and_does_not_land_test() -> Nil {
   use <- owned_test.run(5000)
   let #(life, _) = armed(source: one_point(1), points: 1)
-  let #(after, effects) = with_blows(life:, states: [stun()], cast_id: 2)
-  assert player_life.health(life: after) < 100 as "the blow lands all the same"
-  assert player_life.health(life: after) > 0 as "and leaves the player alive"
-  assert of_armor(effects) == [took_one(), ..told(armor: 0)]
-    as "with blows: the log line, then stat 21 = 0, and no state lands"
-  assert answered_states(effects) == [[]] as "the answer lists no state"
-  assert player_life.interrupt_armor(life: after) == 0
-  let #(after, effects) = states_only(life:, states: [stun()], cast_id: 2)
-  assert of_armor(effects) == [took_one(), ..told(armor: 0)]
-    as "states alone: the same"
-  assert answered_states(effects) == [[]]
-  assert player_life.interrupt_armor(life: after) == 0
+  // Each row: the strike, and whether it lowers the player's health.
+  let rows = [
+    #("with blows", with_blows, True),
+    #("states alone", states_only, False),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, strike, lowered) = row
+    let #(after, effects) = strike(life, [stun()], 2)
+    assert { player_life.health(life: after) < 100 } == lowered
+      as { name <> ": a blow lands all the same" }
+    assert player_life.health(life: after) > 0
+      as { name <> ": the player is alive" }
+    assert of_armor(effects) == [took_one(), ..told(armor: 0)]
+      as { name <> ": the log line, then stat 21 = 0, and no state lands" }
+    assert answered_states(effects) == [[]]
+      as { name <> ": the answer lists no state" }
+    assert player_life.interrupt_armor(life: after) == 0 as name
+  })
 }
 
 pub fn a_state_landing_with_no_armor_left_lands_test() -> Nil {
@@ -495,19 +525,10 @@ pub fn a_state_landing_with_no_armor_left_lands_test() -> Nil {
 
 pub fn infinite_armor_blocks_a_state_and_takes_nothing_test() -> Nil {
   use <- owned_test.run(5000)
-  // Spell4Effects 83071: a type 11 row, x * 0.0 + -1.0 on property 44.
   let #(life, _, _, _) =
-    change(
+    infinite_started(
       life: player(),
       properties: properties_support.fresh(level: 1),
-      source: cast_support.source_of(cast_id: 1, effect_id: 83_071),
-      modifier: Change(
-        property: unit_properties.interrupt_armor_threshold,
-        mode: 3,
-        multiplier: 0.0,
-        flat: -1.0,
-        per_level: 0.0,
-      ),
     )
   let #(_, effects) = states_only(life:, states: [stun()], cast_id: 2)
   assert of_armor(effects) == [line(0, TargetInfiniteInterruptArmor)]
@@ -669,23 +690,10 @@ pub fn a_worn_armor_stays_when_other_properties_change_test() -> Nil {
   assert player_life.interrupt_armor(life:) == 1
     as "death and coming back leave the worn armor of a grant that stays"
   // The maximum goes to infinite and back.
-  let infinite = cast_support.source_of(cast_id: 1, effect_id: 83_071)
-  let #(life, geared, _, effects) =
-    change(
-      life:,
-      properties: geared,
-      source: infinite,
-      modifier: Change(
-        property: unit_properties.interrupt_armor_threshold,
-        mode: 3,
-        multiplier: 0.0,
-        flat: -1.0,
-        per_level: 0.0,
-      ),
-    )
+  let #(life, geared, _, effects) = infinite_started(life:, properties: geared)
   assert effects |> of_armor == told(armor: 0) as "an infinite maximum shows 0"
   let #(life, _, _, effects) =
-    ended(life:, properties: geared, source: infinite)
+    ended(life:, properties: geared, source: infinite_row())
   assert of_armor(effects) == told(armor: 2)
     as "the maximum is a number again, and the armor is all of it"
   assert player_life.interrupt_armor(life:) == 2

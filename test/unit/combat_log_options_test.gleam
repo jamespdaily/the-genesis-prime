@@ -37,7 +37,7 @@ import genesis_prime/data/message/unit_stat_interrupt_armor.{
   UnitStatInterruptArmor,
 }
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
-import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/link/routing.{InsideWorldMessage, OnItsOwn}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -788,12 +788,12 @@ pub fn the_recorded_world_entry_options_replay_test() -> Nil {
 
 pub fn a_state_a_players_armor_blocked_is_logged_to_the_player_with_the_points_taken_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Each row: the maximum's flat change on property 44, the armor the state removes, then
+  // Each row: the points of a type 52 row on property 44, the armor the state removes, then
   // the line's points and result and the armor stat 21 tells.
   let rows = [
     #(
       "a stun that takes a point",
-      1.0,
+      1,
       1,
       1,
       crowd_control_result.TargetInterruptArmorReduced,
@@ -801,7 +801,7 @@ pub fn a_state_a_players_armor_blocked_is_logged_to_the_player_with_the_points_t
     ),
     #(
       "a state that removes nothing",
-      1.0,
+      1,
       0,
       0,
       crowd_control_result.TargetInterruptArmorBlocked,
@@ -809,7 +809,7 @@ pub fn a_state_a_players_armor_blocked_is_logged_to_the_player_with_the_points_t
     ),
     #(
       "infinite armor",
-      -1.0,
+      -1,
       1,
       0,
       crowd_control_result.TargetInfiniteInterruptArmor,
@@ -862,27 +862,18 @@ pub fn a_state_a_players_armor_blocked_is_logged_to_the_player_with_the_points_t
   })
 }
 
-/// The unit's life with the armor of a change of `maximum` on property 44, struck by the
+/// The unit's life with the armor of a row of `maximum` points (-1 infinite), struck by the
 /// creature's stun of Spell4 54595 (Spell4Effects 129426) that removes `removes` armor.
 fn stunned(
   unit unit: unit_state.State,
-  maximum maximum: Float,
+  maximum maximum: Int,
   removes removes: Int,
 ) -> #(player_life.Life, List(player_life.Effect)) {
   let properties =
     unit_properties.apply(
       properties: unit.properties,
-      source: unit_properties.Source(
-        cast_id: 1,
-        effect_id: Spell4EffectsId(199_192),
-      ),
-      modifier: unit_properties.Change(
-        property: unit_properties.interrupt_armor_threshold,
-        mode: 3,
-        multiplier: 1.0,
-        flat: maximum,
-        per_level: 0.0,
-      ),
+      source: cast_support.source_of(cast_id: 1, effect_id: 199_192),
+      modifier: unit_properties.interrupt_armor_modifier(points: maximum),
     ).0
   let #(life, _) = player_life.properties_changed(life: unit.life, properties:)
   player_life_support.struck_carrying(

@@ -48,22 +48,12 @@ pub fn met(
     creature_combat.Armor(..) -> {
       let #(left, lines) =
         list.map_fold(over: points, from: current, with: fn(left, asked) {
-          case int.min(asked, left) {
-            0 -> #(
-              left,
-              Line(
-                points: 0,
-                result: crowd_control_result.TargetInterruptArmorBlocked,
-              ),
-            )
-            taken -> #(
-              left - taken,
-              Line(
-                points: taken,
-                result: crowd_control_result.TargetInterruptArmorReduced,
-              ),
-            )
+          let taken = int.min(asked, left)
+          let result = case taken {
+            0 -> crowd_control_result.TargetInterruptArmorBlocked
+            _ -> crowd_control_result.TargetInterruptArmorReduced
           }
+          #(left - taken, Line(points: taken, result:))
         })
       Blocks(left:, lines:)
     }
