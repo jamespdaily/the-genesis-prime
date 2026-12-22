@@ -858,7 +858,8 @@ pub fn joining_holding_account_totals(
 }
 
 /// `joining_holding_currencies` for a character whose store holds these ignore and rival
-/// entries, this residence (`None` for none) and this rested pool, and saved it this many seconds before the entry.
+/// entries, this residence (`None` for none) and this rested pool, and saved it this many
+/// seconds before the entry.
 pub fn joining_holding_rested(
   in_character_select in_character_select: game_connection.State,
   character character: store.Character,

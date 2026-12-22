@@ -10,11 +10,10 @@
 //// - `opcode.0x35b`: the accept; `opcode.0x361`: an objective's progress; `opcode.0x10e`:
 ////   the residence the player holds; `opcode.0x7fe`: the finish of a cast.
 
+import bots/bot_frames
 import connection/game_connection_dev_command_store_support as store_support
 import genesis_prime/data/message/quest_accept
-import genesis_prime/data/message/quest_objective_progress.{
-  QuestObjectiveProgress,
-}
+import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
 import genesis_prime/platform/store/store.{
@@ -70,14 +69,11 @@ fn of_level_14() -> store.Character {
 /// The objective indexes the steps tell the client a use counted for (0x361).
 fn counted(steps steps: List(ConnectionStep(Request))) -> List(Int) {
   list.flat_map(steps, fn(taken) { support.written(taken:) })
-  |> list.filter(fn(frame) {
-    frame.message_id == quest_objective_progress.message_id
-  })
-  |> list.map(fn(frame) {
-    let assert Ok(QuestObjectiveProgress(objective_index:, ..)) =
-      quest_objective_progress.decode(frame.body)
-    objective_index
-  })
+  |> bot_frames.decoded(
+    quest_objective_progress.message_id,
+    quest_objective_progress.decode,
+  )
+  |> list.map(fn(told) { told.objective_index })
 }
 
 pub fn a_character_lost_after_the_settle_commits_keeps_the_home_test() -> Nil {

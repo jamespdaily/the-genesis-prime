@@ -24,6 +24,7 @@
 //// - A move taken while the character is paused is handed back whole to the unit
 ////   (`DepartureHeld`), as any move is.
 
+import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{JoinAt, LeavingMap}
@@ -385,15 +386,11 @@ pub fn a_house_go_that_moves_nobody_says_why_by_its_cause_test() -> Nil {
 
 /// The bodies of the housing results (0x0536) the outs write to the link.
 fn housing_results(outs outs: List(Out)) -> List(HousingResult) {
-  list.filter_map(driver.link_frames(outs:), fn(frame) {
-    case frame.message_id == housing_result.message_id {
-      True -> {
-        let assert Ok(body) = housing_result.decode(frame.body)
-        Ok(body)
-      }
-      False -> Error(Nil)
-    }
-  })
+  bot_frames.decoded(
+    driver.link_frames(outs:),
+    housing_result.message_id,
+    housing_result.decode,
+  )
 }
 
 pub fn a_hologram_use_with_no_home_is_refused_with_the_housing_result_test() -> Nil {

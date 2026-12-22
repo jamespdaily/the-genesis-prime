@@ -18,9 +18,7 @@
 import bots/bot_frames
 import bots/game_client.{type Game}
 import bots/quest_bot
-import genesis_prime/data/message/quest_objective_progress.{
-  QuestObjectiveProgress,
-}
+import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
 import genesis_prime/data/message/unit_create_static
@@ -50,9 +48,6 @@ const displays = [
 
 /// Beside the hologram: where Creature2 59724 stands.
 const beside_the_hologram = #(4047.499, -820.8616, -1696.964)
-
-/// WorldLocation2 17419, HousingPropertyInfo 35's place in World 1229.
-const skyplot_entry = #(1573.510009765625, -707.93359375, 1322.6600341796875)
 
 /// The activateSpellCastTime of the displays and of the hologram.
 const use_ms = 1000
@@ -98,18 +93,13 @@ fn progress_of(
   frames frames: List(Frame),
   objective_index objective_index: Int,
 ) -> List(Int) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == quest_objective_progress.message_id {
-      False -> Error(Nil)
-      True ->
-        case quest_objective_progress.decode(frame.body) {
-          Ok(QuestObjectiveProgress(objective_index: index, progress:, ..))
-            if index == objective_index
-          -> Ok(progress)
-          _ -> Error(Nil)
-        }
-    }
-  })
+  bot_frames.decoded(
+    frames,
+    quest_objective_progress.message_id,
+    quest_objective_progress.decode,
+  )
+  |> list.filter(fn(told) { told.objective_index == objective_index })
+  |> list.map(fn(told) { told.progress })
 }
 
 // Whole server: no test walks a client's flow from the communicator's call to a home; the call, the accept, the grant in the store, the five uses, the move to the plot, the hand-in and the relog cross the connection, the store, the unit and two maps
@@ -221,7 +211,10 @@ pub fn a_real_client_earns_a_home_visits_it_and_hands_the_quest_in_test() -> Nil
     as "QuestObjective 18082: the hologram's use counts"
   let assert [placed] = players_placed(frames: visited)
     as "the use takes the owner out of the map and into another"
-  assert game_wire_support.is_near(left: placed, right: skyplot_entry)
+  assert game_wire_support.is_near(
+    left: placed,
+    right: game_wire_support.skyplot_entry,
+  )
     as "the owner stands at HousingPropertyInfo 35's place"
 
   // The hand-in by communicator, from the plot.
@@ -258,7 +251,10 @@ pub fn a_real_client_earns_a_home_visits_it_and_hands_the_quest_in_test() -> Nil
     game_client.camp_and_play(game:, have:, character_id: character)
   let assert [placed] = players_placed(frames: again)
     as "the entry places the player once"
-  assert game_wire_support.is_near(left: placed, right: skyplot_entry)
+  assert game_wire_support.is_near(
+    left: placed,
+    right: game_wire_support.skyplot_entry,
+  )
     as "the player logs back in on the plot"
   assert game_wire_support.count_of(frames: again, message_id: 0x010E) == 1
     as "opcode.0x10e: the home is held after the relog"

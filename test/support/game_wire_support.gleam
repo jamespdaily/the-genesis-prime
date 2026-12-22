@@ -915,6 +915,10 @@ pub const marker_51740 = #(-142.06599, -860.46375, 556.80902)
 
 pub const ring_radius = 19.0
 
+/// WorldLocation2 17419, HousingPropertyInfo 35's place in World 1229: where a move to a
+/// Skyplot lands.
+pub const skyplot_entry = #(1573.510009765625, -707.93359375, 1322.6600341796875)
+
 /// Where slot `index` of the 3 on marker 51740's ring is: the point on the circle at
 /// 2 pi index / 3 from the +x axis towards +z, at the marker's height.
 pub fn ring_slot(index index: Int) -> #(Float, Float, Float) {

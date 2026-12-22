@@ -226,9 +226,6 @@ pub fn a_recall_from_the_recall_frame_lands_at_the_terminal_test() -> Nil {
 /// HousingPropertyInfo 35, the client's one Skyplot property; a residence stands on it.
 const the_property = 35
 
-/// WorldLocation2 17419, HousingPropertyInfo 35's place in World 1229.
-const skyplot_entry = #(1573.510009765625, -707.93359375, 1322.6600341796875)
-
 // Whole server: the client's 0x0831 press of the House recall by a residence's owner lands the player in the owner's instance of the Skyplot at the end of the cast, over the connection, the store, the unit and the map
 pub fn a_house_recall_from_the_stuck_window_lands_in_the_owners_instance_of_the_skyplot_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -264,7 +261,7 @@ pub fn a_house_recall_from_the_stuck_window_lands_in_the_owners_instance_of_the_
     })
   let #(settled, have) = read_settled(time:, game:, have:)
   assert players_placed(frames: list.append(entry, settled))
-    |> list.all(fn(placed) { !is_near(placed, skyplot_entry) })
+    |> list.all(fn(placed) { !is_near(placed, game_wire_support.skyplot_entry) })
     as "the owner enters outside the Skyplot's entry place"
   // The client's press of the House recall.
   let assert Ok(press) =
@@ -319,7 +316,7 @@ pub fn a_house_recall_from_the_stuck_window_lands_in_the_owners_instance_of_the_
     )
   let assert [placed] = players_placed(frames: moved)
     as "the join writes the player's own 0x0262 once"
-  assert is_near(placed, skyplot_entry)
+  assert is_near(placed, game_wire_support.skyplot_entry)
     as "the owner is placed at WorldLocation2 17419, HousingPropertyInfo 35's place"
   assert game_wire_support.count_of(frames: moved, message_id: 0x010E) == 1
     && game_wire_support.count_of(frames: moved, message_id: 0x04DF) == 1
@@ -370,7 +367,7 @@ pub fn a_house_press_on_the_recall_bar_lands_in_the_owners_instance_of_the_skypl
   let #(settled, have) = read_settled(time:, game:, have:)
   let entered = list.append(entry, settled)
   assert players_placed(frames: entered)
-    |> list.all(fn(placed) { !is_near(placed, skyplot_entry) })
+    |> list.all(fn(placed) { !is_near(placed, game_wire_support.skyplot_entry) })
     as "the owner enters outside the Skyplot's entry place"
   // The client walks the bag from index 0 for the first item of Spell4Base 22919; the bar's
   // button is that item's bag index. The owner's entry sent it right after the Recall Ability
@@ -428,7 +425,7 @@ pub fn a_house_press_on_the_recall_bar_lands_in_the_owners_instance_of_the_skypl
     )
   let assert [placed] = players_placed(frames: moved)
     as "the join writes the player's own 0x0262 once"
-  assert is_near(placed, skyplot_entry)
+  assert is_near(placed, game_wire_support.skyplot_entry)
     as "the owner is placed at WorldLocation2 17419, HousingPropertyInfo 35's place"
   assert game_wire_support.count_of(frames: moved, message_id: 0x010E) == 1
     && game_wire_support.count_of(frames: moved, message_id: 0x04DF) == 1

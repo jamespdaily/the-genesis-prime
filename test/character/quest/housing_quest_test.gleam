@@ -143,20 +143,6 @@ fn required_uses(
   )
 }
 
-/// The quest's saved row, as the log holds it.
-fn row_of(state state: State, quest_id quest_id: Int) -> store.QuestRow {
-  let assert Ok(row) =
-    list.find(quest_log.rows(log: state.quests, now_ms: 0), fn(row) {
-      row.quest_id == quest_id
-    })
-    as "the log holds the quest"
-  row
-}
-
-fn state_of(state state: State, quest_id quest_id: Int) -> Int {
-  quest_support.state_of(row: row_of(state:, quest_id:))
-}
-
 pub fn the_two_housing_quests_are_taken_and_handed_in_by_communicator_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(both_factions(), fn(housing) {
@@ -166,11 +152,11 @@ pub fn the_two_housing_quests_are_taken_and_handed_in_by_communicator_test() -> 
       driver.steps(state:, rules:, messages: [
         quest_request_support.accepting(quest_id:, facts: facts_support.none()),
       ])
-    assert state_of(state:, quest_id:) == accepted
+    assert quest_log.stored_state(log: state.quests, quest_id:) == accepted
       as "Quest2 9160 and 9159, flags 0x4: a quest the player was only told about is accepted at the communicator"
     let #(state, _) =
       driver.steps(state:, rules:, messages: required_uses(state:, housing:))
-    assert state_of(state:, quest_id:) == achieved
+    assert quest_log.stored_state(log: state.quests, quest_id:) == achieved
     let #(state, outs) =
       driver.steps(state:, rules:, messages: [hand_in(housing:)])
     let assert [placed] =
@@ -195,7 +181,7 @@ pub fn the_two_housing_quests_are_taken_and_handed_in_by_communicator_test() -> 
           ),
         ),
       ])
-    assert state_of(state:, quest_id:) == completed
+    assert quest_log.stored_state(log: state.quests, quest_id:) == completed
       as "the store saved it: the quest is completed"
   })
 }
@@ -212,13 +198,13 @@ pub fn the_housing_quest_completes_with_its_two_optional_steps_open_test() -> Ni
     let #(displays, last) =
       list.split(required_uses(state:, housing:), list.length(housing.displays))
     let #(state, _) = driver.steps(state:, rules:, messages: displays)
-    assert state_of(state:, quest_id:) == accepted
+    assert quest_log.stored_state(log: state.quests, quest_id:) == accepted
       as "with the hologram not yet used the quest is not achieved"
     let #(state, _) = driver.steps(state:, rules:, messages: last)
-    assert state_of(state:, quest_id:) == achieved
+    assert quest_log.stored_state(log: state.quests, quest_id:) == achieved
       as "QuestObjective flags 160 and 48: the objectives 16550 and 17643 are not waited for"
-    let assert store.ActiveRow(active:, ..) = row_of(state:, quest_id:)
-    assert list.take(active.progress, 2) == [0, 0]
+    assert list.take(quest_support.progress_of(log: state.quests, quest_id:), 2)
+      == [0, 0]
       as "and both stay open: nothing counted them"
   })
 }

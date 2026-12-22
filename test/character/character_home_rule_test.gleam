@@ -126,6 +126,11 @@ fn answered(answer answer: store.ResidenceAnswer) -> character_message.Message {
   character_message.Answered(character_ask.Answered(ForResidence(answer)))
 }
 
+/// The settle of this character on the Skyplot property.
+fn settle_of(rules rules: Rules, state state: State) -> store.Request {
+  driver.settle_request(rules:, state:, property: the_property)
+}
+
 /// The settles the outs ask the store for.
 fn settles_asked(outs outs: List(Out)) {
   list.filter_map(outs, fn(out) {
@@ -152,8 +157,7 @@ pub fn accepting_either_housing_quest_with_no_home_asks_to_settle_test() -> Nil 
       run(state: before, rules:, messages: [
         quest_request_support.accepting(quest_id:, facts: facts_support.none()),
       ])
-    assert settles_asked(outs)
-      == [driver.settle_request(rules:, state: before, property: the_property)]
+    assert settles_asked(outs) == [settle_of(rules:, state: before)]
       as "Quest2 9160 or 9159 accepted with no home: the store is asked once to settle the character on HousingPropertyInfo 35"
   })
 }
@@ -184,11 +188,7 @@ pub fn an_owed_home_is_granted_at_world_entry_test() -> Nil {
       let #(asking, outs) = run(state: player.character, rules:, messages: [])
       assert settles_asked(outs)
         == [
-          driver.settle_request(
-            rules:,
-            state: player.character,
-            property: the_property,
-          ),
+          settle_of(rules:, state: player.character),
         ]
         as { how <> ": and the settle is asked at once" }
       let #(after, more) =
@@ -246,11 +246,7 @@ pub fn no_housing_quest_or_a_home_already_held_asks_nothing_test() -> Nil {
   let #(_, outs) = run(state: player.character, rules:, messages: [])
   assert settles_asked(outs)
     == [
-      driver.settle_request(
-        rules:,
-        state: player.character,
-        property: the_property,
-      ),
+      settle_of(rules:, state: player.character),
     ]
     as "an accepted housing quest with no home asks"
 }
@@ -264,11 +260,7 @@ pub fn the_settle_answer_sends_the_residence_and_moves_no_bag_slot_test() -> Nil
   let #(asking, outs) = run(state: player.character, rules:, messages: [])
   assert settles_asked(outs)
     == [
-      driver.settle_request(
-        rules:,
-        state: player.character,
-        property: the_property,
-      ),
+      settle_of(rules:, state: player.character),
     ]
   let #(after, outs) =
     driver.steps(state: asking, rules:, messages: [
@@ -299,11 +291,7 @@ pub fn a_refused_or_failed_settle_changes_nothing_and_is_asked_again_at_the_next
       let #(asking, outs) = run(state: player.character, rules:, messages: [])
       assert settles_asked(outs)
         == [
-          driver.settle_request(
-            rules:,
-            state: player.character,
-            property: the_property,
-          ),
+          settle_of(rules:, state: player.character),
         ]
       let #(after, outs) =
         run(state: asking, rules:, messages: [answered(answer)])
@@ -318,11 +306,7 @@ pub fn a_refused_or_failed_settle_changes_nothing_and_is_asked_again_at_the_next
       let #(_, outs) = run(state: next.character, rules:, messages: [])
       assert settles_asked(outs)
         == [
-          driver.settle_request(
-            rules:,
-            state: next.character,
-            property: the_property,
-          ),
+          settle_of(rules:, state: next.character),
         ]
         as { how <> ": the next login asks again" }
     },
@@ -360,11 +344,7 @@ pub fn abandoning_the_housing_quest_keeps_the_home_test() -> Nil {
     ])
   assert settles_asked(outs)
     == [
-      driver.settle_request(
-        rules:,
-        state: player.character,
-        property: the_property,
-      ),
+      settle_of(rules:, state: player.character),
     ]
   let #(owner, _) =
     run(state: asking, rules:, messages: [
