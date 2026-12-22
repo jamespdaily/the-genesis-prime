@@ -23,10 +23,24 @@ import genesis_prime/shared/player/top_zone
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/set.{type Set}
 import gleam/string
 import support/client_tables
 import tools/owned_test
 import unitest
+
+/// Every (creature, quest) pair a Creature2 row gives, a slot with no quest left out, as one
+/// set: a look-up costs one probe, where a list of the 1.4 M slots of the table cost a scan
+/// of it for each row asked about.
+fn giver_pairs(tables tables: table_store.Tables) -> Set(#(Int, Int)) {
+  creature2.all(tables)
+  |> list.flat_map(fn(creature) {
+    creature_quest.given_quest_ids(creature)
+    |> list.filter(fn(quest_id) { quest_id != 0 })
+    |> list.map(fn(quest_id) { #(creature.id, quest_id) })
+  })
+  |> set.from_list
+}
 
 /// The Quest2 flag that makes check 11 wait for a mention.
 const needs_mention_flag = 0x400
@@ -36,13 +50,7 @@ pub fn every_server_started_row_that_delivers_a_flag_0x400_quest_rings_or_names_
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(empty_log) = quest_log.from_rows(rows: [], tables:)
-  let givers =
-    creature2.all(tables)
-    |> list.flat_map(fn(creature) {
-      creature_quest.given_quest_ids(creature)
-      |> list.filter(fn(quest_id) { quest_id != 0 })
-      |> list.map(fn(quest_id) { #(creature.id, quest_id) })
-    })
+  let givers = giver_pairs(tables:)
   let started = communicator_call.server_started(tables:)
   // The client's rows with bit 1 that deliver a quest carrying flag 0x400, read here.
   let rows: List(#(CommunicatorMessages, quest2.Quest2)) =
@@ -70,7 +78,7 @@ pub fn every_server_started_row_that_delivers_a_flag_0x400_quest_rings_or_names_
         0 -> quest.world_zone_id
         own -> own
       }
-      let gives = list.contains(givers, #(row.creature_id, quest.id))
+      let gives = set.contains(givers, #(row.creature_id, quest.id))
       case listed, gives, zone {
         Ok(Call(outcome: Rings(zone_id:), ..)), True, _
           if zone_id == zone && zone != 0
@@ -233,7 +241,7 @@ pub fn a_re_ring_never_sends_more_than_the_largest_zone_chain_of_rows_test() -> 
 }
 
 pub fn the_communicator_gaps_name_the_91_quests_no_call_can_mention_test() -> Nil {
-  use <- owned_test.run(60_000)
+  use <- owned_test.run(20_000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
   use <- unitest.guard(client_tables.present())
   // The quests with Quest2 flag 0x400 that no call the server starts rings and that no row
@@ -248,18 +256,13 @@ pub fn the_communicator_gaps_name_the_91_quests_no_call_can_mention_test() -> Ni
         Silent(..) -> Error(Nil)
       }
     })
-  let givers =
-    creature2.all(tables)
-    |> list.flat_map(fn(creature) {
-      creature_quest.given_quest_ids(creature)
-      |> list.map(fn(quest_id) { #(creature.id, quest_id) })
-    })
+  let givers = giver_pairs(tables:)
   let rows = communicator_messages.all(tables)
   let client_rung =
     rows
     |> list.filter(fn(row) { int.bitwise_and(row.flags, 1) == 0 })
     |> list.filter(fn(row) {
-      list.contains(givers, #(row.creature_id, row.quest_id_delivered))
+      set.contains(givers, #(row.creature_id, row.quest_id_delivered))
     })
     |> list.map(fn(row) { row.quest_id_delivered })
   let delivered = list.map(rows, fn(row) { row.quest_id_delivered })
