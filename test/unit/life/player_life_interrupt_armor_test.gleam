@@ -1,14 +1,21 @@
 //// A player's Interrupt Armor (`genesis_prime/unit/life/player_life` `armor_followed`,
-//// `properties_changed`) beside its properties (`genesis_prime/shared/unit/unit_properties`),
+//// `properties_changed`, `struck`) beside its properties (`genesis_prime/shared/unit/unit_properties`),
 //// as the pure rules they are. Expected values come from these places.
 //// - `UnitProperty2.InterruptArmor_Threshold` (44, default 0.0 for a player:
 ////   `table_rows -- UnitProperty2 44`) is the unit's Interrupt Armor maximum, and a raised
 ////   maximum is a raised armor: the Soldier's Clear the Lines (Spell4 36861, Spell4Effects
 ////   78035) raises property 44 by +2 with a type 11 row and no type 52 row, and its
 ////   tooltip (text 298981) says the Interrupt Armor rises by 2; a creature's armor is its
-////   maximum until something wears it down (`creature_control`). Nothing wears a player's
-////   armor down, so the armor is the maximum, and dataBits01 of a type 52 row (1 takes the
-////   points back, 0 keeps them) makes no difference to it (`Spell4Effects.effectType.52`).
+////   maximum until something wears it down (`creature_control`).
+//// - A creature's state removes its row's dataBits03 of armor
+////   (`Spell4Effects.effectType.4`: rows 129426 of spell 54595, a 2500 ms Stun removing
+////   1). A type 52 row (199192 adds 1, 210820 adds 2 with dataBits01 1,
+////   `Spell4Effects.effectType.52`) raises the maximum for its time, and dataBits01 is not
+////   used at its end: the armor is cut to the maximum left.
+//// - `opcode.0x247.cc_state`: result 5 with the points taken, 6 with 0, 4 with 0 for
+////   infinite armor.
+//// - Guesses, the server's: no state lands while armor is left, met once for a whole
+////   strike; worn armor comes back only with a raised maximum.
 //// - `opcode.0x938.interrupt_armor`: stat 21 is the current armor, and the client clamps
 ////   it to 0 and the maximum when a 0x938 arrives, unless the maximum is -1 (infinite).
 ////   An armor above a lowered maximum stays until the next 0x938, so the armor is told
@@ -200,7 +207,7 @@ pub fn an_interrupt_armor_end_that_keeps_clamps_the_armor_to_the_new_maximum_tes
   use <- owned_test.run(5000)
   // Base 2 and a grant of 3: the maximum 5 and the armor 5, and at the end the maximum is
   // 2 again and the armor follows it. Row 97343's dataBits01 0 keeps the armor, which
-  // makes no difference while nothing wears armor down.
+  // is not used at its end: the armor is cut to the maximum left.
   let grant = cast_support.source_of(cast_id: 1, effect_id: 97_343)
   let #(life, properties) = with_base_2()
   assert player_life.interrupt_armor(life:) == 2
@@ -677,7 +684,9 @@ pub fn a_worn_armor_is_cut_to_the_maximum_when_a_grant_ends_test() -> Nil {
       ),
       connection_frames.properties_changed_frame(
         unit_id: unit.unit_id,
-        properties: [UnitProperty(property_id: 44, base: one, value: one)],
+        properties: [
+          UnitProperty(property_id: 44, base: float32.to_bits(0.0), value: one),
+        ],
       ),
     ]
     as "one stat 21, before the 0x93a"

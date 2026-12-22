@@ -236,21 +236,25 @@ pub fn control_logged(
       spell4_id:,
       state:,
       removed:,
+      armor_hit: 0,
+      result: crowd_control_result.Ok,
     ),
     kind: combat_log_options.cc_state,
     unit_id: caster_unit_id,
   )
 }
 
-/// 0x247 of type 1: the state set on the unit by the caster's spell, or ended. The
-/// Interrupt Armor it hit is 0 and its result Ok: a creature takes a state only with no
-/// armor, and no diminishing returns apply (`opcode.0x247.cc_state`).
+/// 0x247 of type 1: the state set on the unit by the caster's spell, or ended, or kept off
+/// it by its Interrupt Armor, with the armor the state hit and the result. No diminishing
+/// returns apply (`opcode.0x247.cc_state`).
 pub fn control_logged_frame(
   caster_unit_id caster_unit_id: Int,
   unit_id unit_id: Int,
   spell4_id spell4_id: Spell4Id,
   state state: CrowdControlState,
   removed removed: Bool,
+  armor_hit armor_hit: Int,
+  result result: crowd_control_result.CrowdControlResult,
 ) -> Frame {
   let body =
     bit_stream.must(
@@ -261,8 +265,8 @@ pub fn control_logged_frame(
             True -> 1
             False -> 0
           },
-          interrupt_armor_hit: 0,
-          result: crowd_control_result.Ok,
+          interrupt_armor_hit: armor_hit,
+          result:,
           diminishing_returns_id: 0,
           caster_unit_id:,
           target_unit_id: unit_id,

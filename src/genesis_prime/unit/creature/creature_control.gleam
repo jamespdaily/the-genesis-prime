@@ -18,7 +18,8 @@
 ////
 //// - **Whether a state lands** is the server's rule (the client reads no Interrupt Armor in
 ////   any CC handler, `UnitProperty2.InterruptArmor_Threshold`): only at armor 0; above 0 the
-////   rows' armor is destroyed (dataBits03, never below 0) with 0x938 stat 21 to the viewers.
+////   rows' armor is destroyed (dataBits03, never below 0) with 0x938 stat 21 to the viewers
+////   (genesis_prime/shared/combat/interrupt_armor, which a player's armor follows too).
 //// - **Armor refills** to its maximum `interrupt_armor_refill_ms` after the strike that last
 ////   destroyed a point; the wait is a server choice (genesis_prime/data/world/game_number).
 //// - **A change of the maximum** (a modifier on property 44) keeps armor and stat 21 one value:
@@ -46,6 +47,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/platform/step/step.{type Address}
+import genesis_prime/shared/combat/interrupt_armor
 import genesis_prime/shared/combat/strike_tell.{
   type ControlLanded, type Tell, ControlLanded,
 }
@@ -165,45 +167,39 @@ pub fn land(
   refill_ms refill_ms: Int,
   now_ms now_ms: Int,
 ) -> Landing {
-  case armor {
-    creature_combat.InfiniteArmor ->
-      Landing(state:, landed: [], armor_removed: 0, effects: [])
-    creature_combat.NoArmor -> held(state:, tell:, now_ms:)
+  let current = case armor {
     creature_combat.Armor(points: maximum) ->
-      armored(state:, tell:, maximum:, refill_ms:, now_ms:)
+      option.unwrap(state.armor, maximum)
+    creature_combat.NoArmor | creature_combat.InfiniteArmor -> 0
+  }
+  let points = list.map(tell.controls, fn(told) { told.row.armor_removed })
+  case interrupt_armor.met(maximum: armor, current:, points:) {
+    interrupt_armor.Lands -> held(state:, tell:, now_ms:)
+    interrupt_armor.Blocks(left:, ..) if left == current ->
+      Landing(state:, landed: [], armor_removed: 0, effects: [])
+    interrupt_armor.Blocks(left:, ..) ->
+      worn(state:, left:, armor_removed: current - left, refill_ms:)
   }
 }
 
-/// A strike's states meet armor with this maximum: at 0 they land and a refill already
-/// waiting is left alone; above 0 none lands and the rows' armor is destroyed, never below
-/// 0, which starts the refill wait again; rows that destroy nothing change nothing.
-fn armored(
+/// The armor worn to `left`: the viewers are told, and the refill wait starts again, a
+/// waiting one cancelled first.
+fn worn(
   state state: State,
-  tell tell: Tell,
-  maximum maximum: Int,
+  left left: Int,
+  armor_removed armor_removed: Int,
   refill_ms refill_ms: Int,
-  now_ms now_ms: Int,
 ) -> Landing {
-  let current = option.unwrap(state.armor, maximum)
   let restarted = case state.armor {
     Some(_) -> [CancelRefill, StartRefill(after_ms: refill_ms)]
     None -> [StartRefill(after_ms: refill_ms)]
   }
-  let destroyed =
-    int.sum(list.map(tell.controls, fn(told) { told.row.armor_removed }))
-  case current, destroyed {
-    0, _ -> held(state:, tell:, now_ms:)
-    _, 0 -> Landing(state:, landed: [], armor_removed: 0, effects: [])
-    _, _ -> {
-      let left = int.max(0, current - destroyed)
-      Landing(
-        state: State(..state, armor: Some(left)),
-        landed: [],
-        armor_removed: current - left,
-        effects: [ToViewers(unit_news.InterruptArmor(armor: left)), ..restarted],
-      )
-    }
-  }
+  Landing(
+    state: State(..state, armor: Some(left)),
+    landed: [],
+    armor_removed:,
+    effects: [ToViewers(unit_news.InterruptArmor(armor: left)), ..restarted],
+  )
 }
 
 /// Each state of the strike becomes a control, with its timer and its 0x87f.

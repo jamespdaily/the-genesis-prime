@@ -1104,9 +1104,10 @@ pub type PropertyModifier {
 /// What a ModifyInterruptArmor row (`Spell4Effects.effectType.52`) adds to the change of
 /// property 44 it makes, which the player's armor follows. `points` is dataBits00,
 /// `takes_back` is dataBits01 (1 takes the points back when the row ends, 0 keeps the
-/// armor: it matters only once armor is worn, and nothing wears a player's armor down)
-/// and `aim` is the unit the row's targetFlags name: the caster, or the primary target,
-/// which a spell cast on the caster makes the caster.
+/// armor) and `aim` is the unit the row's targetFlags name: the caster, or the primary
+/// target, which a spell cast on the caster makes the caster. Not handled: `takes_back` is
+/// not used at the row's end, where a player's armor is cut to the maximum left
+/// (genesis_prime/unit/life/player_life `armor_followed`).
 pub type InterruptArmor {
   InterruptArmor(points: Int, takes_back: Bool, aim: Aim)
 }

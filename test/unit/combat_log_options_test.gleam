@@ -522,6 +522,8 @@ fn the_control_frame(unit unit: unit_state.State) -> Frame {
     spell4_id: the_spell,
     state: crowd_control_support.kick_landed(ends_at_ms: 0).tell.row.state,
     removed: False,
+    armor_hit: 0,
+    result: crowd_control_result.Ok,
   )
 }
 

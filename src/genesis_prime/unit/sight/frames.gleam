@@ -215,13 +215,21 @@ pub fn own_unit_frame(
     }
     player_life.OwnDeathState(dead:) -> death_state_frame(unit_id:, dead:)
     player_life.OwnDeathLogged -> combat_log_frame(unit_id:, died: True)
-    player_life.OwnStateBlocked(caster_unit_id:, spell4_id:, state:, ..) ->
+    player_life.OwnStateBlocked(
+      caster_unit_id:,
+      spell4_id:,
+      state:,
+      points:,
+      result:,
+    ) ->
       cast_frame.control_logged_frame(
         caster_unit_id:,
         unit_id:,
         spell4_id:,
         state:,
         removed: False,
+        armor_hit: points,
+        result:,
       )
     player_life.OwnCameBackLogged -> combat_log_frame(unit_id:, died: False)
     player_life.GhostCreated(place:) ->
