@@ -1678,10 +1678,15 @@ pub fn as_aimed_proxy(kind kind: Kind) -> Result(ProxyOf(Nil), Nil) {
   }
 }
 
-/// `spell` as the cast starts or times it for `holder`, the spell whose Proxy names it:
+/// `spell` as the cast starts it for `holder`, the spell whose Proxy names it:
 /// each return Proxy back to `holder` is an ordinary Proxy with `holder` as its child, in
-/// its place in the list.
+/// its place in the list. A spell that holds none is `spell` itself.
 pub fn closed_over(spell spell: Spell, holder holder: Spell) -> Spell {
+  let returns = fn(back: ProxyOf(Spell4Id)) { back.spell == holder.spell4_id }
+  use <- bool.guard(
+    when: !list.any(payloads(spell:, as_kind: as_return_proxy), returns),
+    return: spell,
+  )
   let effects =
     list.map(spell.effects, fn(planned) {
       case as_return_proxy(kind: planned.kind) {
