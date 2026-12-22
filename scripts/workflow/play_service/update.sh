@@ -29,6 +29,10 @@
 #                                                            and waits for its ready line; after 3 hours
 #                                                            with a connection open it logs one line and
 #                                                            posts one alert line (alert in lib.sh)
+#   main's commit new and its image does not build         posts one alert line naming the commit, once
+#                                                            per commit (alert_failed_build), then does
+#                                                            what the row below on a stopped server or a
+#                                                            changed address says, and exits 1
 #   the new container does not come up                     logs its state and exit code, puts back the
 #                                                            last revision that came up, and does not try
 #                                                            the failed commit again
@@ -43,7 +47,7 @@
 #                                                            (the commits before the service existed)
 #   this Mac's address changed, or the server stopped      replaces the server container with the same
 #                                                            image, no build (also at the end of a run
-#                                                            that recorded a commit)
+#                                                            that recorded a commit or whose build failed)
 #   none of these                                          nothing
 #
 # The server container is not started before Postgres answers, and restarts at
@@ -350,6 +354,16 @@ deploy() {
   return 1
 }
 
+# alert_failed_build COMMIT: posts that the commit did not build, once: $state/build_alerted
+# holds the last commit posted. It is written when the alert was posted or its settings are not
+# set; a post that failed leaves it as it was, so the next run tries again.
+alert_failed_build() {
+  [ "$(cat "$state/build_alerted" 2>/dev/null || true)" != "$1" ] || return 0
+  if alert "genesis play: ${1:0:8} did not build, so it is not deployed; play-service.log has the run"; then
+    echo "$1" >"$state/build_alerted"
+  fi
+}
+
 # restart_when_needed: replaces the server container with the same image when this Mac's
 # address changed or the server is not running, unless a live session holds the lock.
 restart_when_needed() {
@@ -441,7 +455,12 @@ if [ -n "$main_commit" ] && [ "$main_commit" != "$deployed_commit" ]; then
         case $built in
           0) ;;
           2) exit 0 ;;
-          *) log "building $main_commit failed; the running server is left as it was"; exit 1 ;;
+          *)
+            log "building $main_commit failed; it is not migrated or deployed"
+            alert_failed_build "$main_commit"
+            restart_when_needed
+            exit 1
+            ;;
         esac
       fi
       if live_lock_held; then

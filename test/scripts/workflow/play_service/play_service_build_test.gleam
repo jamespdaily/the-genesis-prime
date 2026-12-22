@@ -74,7 +74,8 @@ pub fn a_commit_that_does_not_build_is_posted_to_the_channel_once_test() -> Nil 
       scene:,
       files: update.commit_files(folder: scripts, edits: []),
     )
-  let _ = update.run_update(scene)
+  let once = update.run_update(scene)
+  assert once.status == 1 as update.story(scene, once)
   let ran = update.run_update(scene)
   let story = update.story(scene, ran)
   assert update.log_count(scene:, text: "building genesis-play:" <> first) == 2
