@@ -23,10 +23,12 @@ pub fn the_gaps_name_the_prerequisite_quests_the_type_33_objective_the_fight_sto
   assert says(["type 33", "9097", "9101"])
     as "a gap names the quests that stop at the type 33 objective"
   assert says([
-    "5864", "25993", "10541", "73465", "selects no unit",
-    "why the press misses is open",
+    "82 quests", "5864", "25993", "10541", "73465",
+    "no go or miss on its target", "why the press misses is open",
   ])
-    as "a gap names the two fight stops"
+    as "a gap counts the quests a missed press stops and names two"
+  assert says(["278 quests", "dies 3 times", "why it loses is not measured"])
+    as "a gap counts the quests whose fight the bot loses"
   assert !says(["no press selects"])
     as "no gap says the Turret creature cannot be selected"
   assert says(["faction 438", "faction 648", "faction 609", "5"])

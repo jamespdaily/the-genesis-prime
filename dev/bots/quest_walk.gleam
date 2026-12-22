@@ -308,7 +308,9 @@ pub fn walk_all(
 }
 
 /// What the walker leaves out or stops at, for the coverage measure. The counts are the
-/// walker's lines of one whole-world run over the world database (5,194 Quest2 rows).
+/// walker's lines of one whole-world run over the world database (5,194 Quest2 rows); the
+/// 278 lost fights and 76 of the 82 missed presses are from a later run of the 423 quests
+/// that run had stopped for the walker's own reasons.
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
@@ -325,7 +327,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest walk",
-      missing: "the fight bot stops two quests at a press whose go selects no unit: the fourth kill of quest 5864, whose targets include creature 25993, and a press on a unit of creature 73465 in quest 10541, which completes when walked alone; why the press misses is open",
+      missing: "the fight bot stops 82 quests at a press with no go or miss on its target, among them the fourth kill of quest 5864, whose targets include creature 25993, and a press on a unit of creature 73465 in quest 10541, which completes when walked alone; why the press misses is open",
+    ),
+    gap.Entry(
+      area: "Quest walk",
+      missing: "the fight bot loses the fight of 278 quests: its unit dies 3 times on the quest, so the walk states nothing for them past the accept; it fights with its level-1 abilities at every level, and why it loses is not measured",
     ),
     gap.Entry(
       area: "Quest walk",
