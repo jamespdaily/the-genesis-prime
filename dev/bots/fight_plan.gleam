@@ -33,6 +33,7 @@
 //// is `UnknownBase`, a failure of the run's rows and no limit of the script, unless the
 //// caller plans from `planned`, the bases they hold.
 
+import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/spell/lasts
@@ -87,6 +88,66 @@ pub type Press {
 /// The two presses a fight needs.
 pub type Plan {
   Plan(killer: Press, interrupter: Press)
+}
+
+/// What the walker does with a press and the unit it means it for.
+pub type Approach {
+  Strike
+  Wait
+  StandAt(place: #(Float, Float, Float))
+}
+
+/// Whether the press is made from `from` at the unit where it is.
+pub fn approach(
+  press _press: Press,
+  from _from: #(Float, Float, Float),
+  unit _unit: #(Float, Float, Float),
+  walking_home _walking_home: Bool,
+) -> Approach {
+  Strike
+}
+
+/// Whether the walker rests before its next fight.
+pub type Rest {
+  Rested
+  RestOn
+  FightingNow
+  HealthStopped(health: Int, most: Int)
+}
+
+/// What the walker does with its health `health` of `most`, `before` the health it last
+/// read while resting.
+pub fn rest(
+  health _health: Int,
+  most _most: Int,
+  before _before: Option(Int),
+  in_combat _in_combat: Bool,
+) -> Rest {
+  Rested
+}
+
+/// The wanted creature with the fewest other hostile units inside the aggro ring of the
+/// place the walker would stand at, the nearest of those with equal counts.
+pub fn loneliest(
+  wanted wanted: List(#(Int, #(Float, Float, Float))),
+  hostiles _hostiles: List(#(Int, #(Float, Float, Float))),
+  stand_metres _stand_metres: Float,
+  ring_metres _ring_metres: Float,
+  from _from: #(Float, Float, Float),
+) -> Result(#(Int, #(Float, Float, Float)), Nil) {
+  list.first(wanted)
+}
+
+/// How many players a creature's difficulty row is made for.
+pub type Strength {
+  Solo
+  Group(players: Int)
+}
+
+pub fn strength_of(
+  difficulty _difficulty: creature2_difficulty.Creature2Difficulty,
+) -> Strength {
+  Solo
 }
 
 /// Why no plan is made.

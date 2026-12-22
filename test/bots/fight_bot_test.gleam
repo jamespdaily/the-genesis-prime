@@ -931,3 +931,31 @@ pub fn at_zero_stops_on_the_players_own_death_and_under_final_when_nothing_more_
     as "the target's death in a read of the wait ends it"
   assert game_client.dead_in(frames: seen) == [target] && target_dies.reads == 3
 }
+
+/// Paralytic Surge's target, and five units beside it (`Spell4AoeTargetConstraints` 640
+/// lets an area strike 5 units).
+const beside = [0x2001, 0x2002, 0x2003, 0x2004, 0x2005]
+
+pub fn a_press_that_struck_its_full_count_of_others_is_no_failed_check_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert fight_bot.answers_the_press(
+    seen: [go_of_cast(cast_id: 5, units: beside)],
+    target:,
+    strikes_most: 5,
+  )
+    as "a go that struck as many others as the area may is the press's answer"
+}
+
+pub fn a_standing_unit_in_reach_left_out_of_the_go_still_fails_the_check_test() -> Nil {
+  use <- owned_test.run(5000)
+  let answered = fn(units) {
+    fight_bot.answers_the_press(
+      seen: [go_of_cast(cast_id: 5, units:)],
+      target:,
+      strikes_most: 5,
+    )
+  }
+  assert !answered([0x2001])
+    as "a go on one other unit of a possible five left the target out for no count"
+  assert answered([0x2001, target]) as "a go on the target answers the press"
+}

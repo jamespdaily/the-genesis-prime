@@ -11,6 +11,7 @@ import bots/quest_plan
 import bots/quest_walk
 import bots/quest_walk/expect.{type Expectation, type Plan}
 import bots/quest_walk/gate.{type Line}
+import bots/quest_walk/gear
 import bots/row_data
 import bots/silence
 import bots/spell_sweep
@@ -24,6 +25,7 @@ import genesis_prime/root/content/terrain as content_terrain
 import gleam/dict.{type Dict}
 import gleam/function
 import gleam/int
+import gleam/io
 import gleam/list
 import gleam/option
 import gleam/set.{type Set}
@@ -115,6 +117,16 @@ fn spawned_in(
   })
   |> list.filter(fn(held) { !set.is_empty(held.1) })
   |> dict.from_list
+}
+
+/// Puts the items on the character before its entry, each in place of what it wears at that
+/// bag index.
+pub fn wear(
+  pool _pool: pog.Connection,
+  character_id _character_id: Int,
+  worn _worn: List(gear.Worn),
+) -> Nil {
+  io.print("")
 }
 
 /// The server stopped.
@@ -212,6 +224,7 @@ fn play(
       entry:,
       env: tutorial_bot.Env(
         advance: fn(ms) { driven_time.advance(time:, ms:) },
+        now: fn() { driven_time.now(time:).monotonic_ms },
         rows:,
         settled: fn(unit_id) {
           character_support.creature_settled(

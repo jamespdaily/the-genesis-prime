@@ -46,6 +46,7 @@ import genesis_prime/data/message/loot_remove
 import genesis_prime/data/message/loot_taken.{type LootTaken}
 import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/movement_command.{type MovementCommand}
+import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
 import genesis_prime/data/message/play_character.{PlayCharacter}
@@ -116,6 +117,8 @@ import genesis_prime/platform/socket/encrypted_frame.{ClientWrapper}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/combat/area.{Point}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/spell/target_mechanic.{type Kind}
 import gleam/bit_array
@@ -1687,6 +1690,43 @@ fn pong_among(
 /// kind 2 position it was given.
 pub type Others =
   Dict(Int, #(Float, Float, Float))
+
+/// How a unit the client was told of moves: along a path the server's own rule places a
+/// creature on (`creature_path.place_at`), or walking a spline route from one kind 5 command.
+pub type Motion {
+  Along(path: creature_path.Path)
+  SplineWalking(route: creature_route.Route, offset_ms: Int, started_ms: Int)
+}
+
+pub type Motions =
+  Dict(Int, Motion)
+
+/// The motions after a message of the server, with `route_of` building the route a kind 5
+/// command names.
+pub fn motions(
+  motions motions: Motions,
+  frame _frame: Frame,
+  route_of _route_of: fn(MovementKind5) -> Result(creature_route.Route, Nil),
+) -> Motions {
+  motions
+}
+
+/// Where the unit of this motion is at the map time `now_ms`.
+pub fn place_of(
+  motion _motion: Motion,
+  now_ms _now_ms: Int,
+) -> #(Float, Float, Float) {
+  #(0.0, 0.0, 0.0)
+}
+
+/// Whether the unit is walking back to its place at `now_ms`, where it refuses every strike.
+pub fn walking_home(
+  motion _motion: Motion,
+  in_combat _in_combat: Bool,
+  now_ms _now_ms: Int,
+) -> Bool {
+  False
+}
 
 /// What the client's view of other units holds after a message of the server:
 /// 0x262, of a player, a creature or a static object, creates a unit at its first kind 2

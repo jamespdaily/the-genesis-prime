@@ -45,6 +45,7 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/movement_command
+import genesis_prime/data/message/player_health.{PlayerHealth}
 import genesis_prime/data/message/player_movement
 import genesis_prime/data/message/quest_accept
 import genesis_prime/data/message/quest_turn_in
@@ -77,6 +78,7 @@ import genesis_prime/unit/cast/frame as cast_frame
 import gleam/bool
 import gleam/dict
 import gleam/erlang/process
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -85,6 +87,7 @@ import gleam/set
 import gleam/string
 import load/load_sight
 import support/already_there
+import support/driven_time
 import support/fixture_tables
 import support/message_support
 import support/planted_table.{Integer}
@@ -5938,4 +5941,229 @@ pub fn an_interaction_press_ends_by_what_the_server_wrote_to_its_last_answer_tes
     assert string.contains(stuck.reason, row.2)
       as { row.0 <> ": " <> stuck.reason }
   })
+}
+
+/// The map time the entry's 0x262 of the player was made at, which is the time of the
+/// server's clock the walker reads a path's time against.
+fn entry_map_time(entry entry: List(Frame)) -> Int {
+  let player = game_client.unit_create_player_in(frames: entry)
+  player.tail.server_time_estimate_start
+}
+
+pub fn a_slay_after_a_death_waits_for_the_creature_to_walk_home_and_kills_it_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let time = driven_time.new()
+  let now = fn() { driven_time.now(time:).monotonic_ms }
+  let entry =
+    list.append(
+      tutorial_bot_support.entry_with(
+        quest_id: 10_513,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      [death(unit_id: player, dead: 1), death(unit_id: player, dead: 0)],
+    )
+  let began = entry_map_time(entry:)
+  // The creature the bot's death sent home runs 30.65 metres at 2 metres a second: 15.3 s
+  // from the bot's entry, in no fight.
+  let entry =
+    list.flatten([
+      entry,
+      tutorial_bot_support.standing_at(
+        unit_id: 0x1001,
+        creature_id: battle_beast,
+        x: 4570.0,
+      ),
+      [
+        tutorial_bot_support.ran(
+          unit_id: 0x1001,
+          time: began,
+          from: 4570.0,
+          to: 4600.65,
+          speed: 2.0,
+        ),
+      ],
+    ])
+  let started_ms = now()
+  let pressed_at = process.new_subject()
+  tutorial_bot_support.write_frames(peer:, frames: [
+    Frame(message_id: 0x0001, body: <<1>>),
+  ])
+  let run =
+    run_playing_over_peer(
+      spawns: None,
+      peer:,
+      sources: quest_plan_support.sources(),
+      watching: Watching(..unwatched(), socket_in_settled: False),
+      answer: fn(sent) {
+        case list.any(sent, fn(frame) { frame.message_id == 0x009A }) {
+          True -> {
+            process.send(pressed_at, now() - started_ms)
+            [
+              go_of(cast_id: 90, units: [0x1001]),
+              death(unit_id: 0x1001, dead: 1),
+            ]
+          }
+          False -> []
+        }
+      },
+      playing: fn(env) {
+        tutorial_bot.play_slay(
+          game: peer.game,
+          have: <<>>,
+          entry:,
+          env: tutorial_bot.Env(
+            ..env,
+            advance: fn(ms) {
+              driven_time.advance(time:, ms:)
+              env.advance(ms)
+            },
+            now:,
+          ),
+          route_start: tutorial_bot_support.route_start,
+          start_zone: tutorial_bot_support.start_zone(),
+          creatures: [battle_beast],
+          kills: 1,
+        )
+      },
+    )
+  let assert Played(played) = run.ended as "the slay ends in a played run"
+  assert played.stopped == None as "the creature was killed"
+  let assert [first, ..] =
+    already_there.drained(
+      from: pressed_at,
+      because: "the answer counted the press itself, in this process",
+    )
+    as "the creature was pressed"
+  assert first >= 15_000
+    as {
+      "the press waited for the creature to stand, not "
+      <> int.to_string(first)
+      <> " ms"
+    }
+}
+
+/// How long the server takes to give the hurt player its health back in the slay below.
+const heals_in_ms = 20_000
+
+pub fn a_second_slay_begins_at_full_health_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let time = driven_time.new()
+  let now = fn() { driven_time.now(time:).monotonic_ms }
+  let entry =
+    list.flatten([
+      tutorial_bot_support.entry_with(
+        quest_id: 10_513,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      tutorial_bot_support.standing_at(
+        unit_id: 0x1001,
+        creature_id: battle_beast,
+        x: 4600.65,
+      ),
+      tutorial_bot_support.standing_at(
+        unit_id: 0x1002,
+        creature_id: battle_beast,
+        x: 4599.0,
+      ),
+    ])
+  let created = game_client.unit_create_player_in(frames: entry)
+  let assert Ok(most) = game_client.property_of(unit: created, property_id: 7)
+    as "the player's creation holds its maximum health"
+  let most = float.truncate(most)
+  // The first press leaves the player at 10 health, which comes back over `heals_in_ms`.
+  let hurt_at = process.new_subject()
+  let presses = process.new_subject()
+  let health = fn() {
+    let hurt =
+      already_there.drained(
+        from: hurt_at,
+        because: "the answer put the time of the first press there, in this process",
+      )
+    list.each(hurt, process.send(hurt_at, _))
+    list.map(hurt, fn(at) {
+      let healed = int.min(now() - at, heals_in_ms)
+      own_health(10 + { most - 10 } * healed / heals_in_ms)
+    })
+  }
+  tutorial_bot_support.write_frames(peer:, frames: [
+    Frame(message_id: 0x0001, body: <<1>>),
+    Frame(message_id: 0x0001, body: <<1>>),
+  ])
+  let run =
+    run_playing_over_peer(
+      spawns: None,
+      peer:,
+      sources: quest_plan_support.sources(),
+      watching: Watching(..unwatched(), socket_in_settled: False),
+      answer: fn(sent) {
+        case list.any(sent, fn(frame) { frame.message_id == 0x009A }) {
+          True -> {
+            let before =
+              already_there.drained(
+                from: presses,
+                because: "the answer counted the presses there, in this process",
+              )
+            list.each(before, process.send(presses, _))
+            process.send(presses, now())
+            case before {
+              [] -> {
+                process.send(hurt_at, now())
+                [
+                  own_health(10),
+                  go_of(cast_id: 90, units: [0x1001]),
+                  death(unit_id: 0x1001, dead: 1),
+                ]
+              }
+              [_, ..] -> [
+                go_of(cast_id: 91, units: [0x1002]),
+                death(unit_id: 0x1002, dead: 1),
+              ]
+            }
+          }
+          False -> health()
+        }
+      },
+      playing: fn(env) {
+        tutorial_bot.play_slay(
+          game: peer.game,
+          have: <<>>,
+          entry:,
+          env: tutorial_bot.Env(
+            ..env,
+            advance: fn(ms) {
+              driven_time.advance(time:, ms:)
+              env.advance(ms)
+            },
+            now:,
+          ),
+          route_start: tutorial_bot_support.route_start,
+          start_zone: tutorial_bot_support.start_zone(),
+          creatures: [battle_beast],
+          kills: 2,
+        )
+      },
+    )
+  let assert Played(played) = run.ended as "the slay ends in a played run"
+  assert played.stopped == None as "both creatures were killed"
+  let assert [first, second] =
+    already_there.drained(
+      from: presses,
+      because: "the answer counted the presses itself, in this process",
+    )
+    as "two presses were made"
+  assert second - first >= heals_in_ms
+    as {
+      "the second press waited for full health, not "
+      <> int.to_string(second - first)
+      <> " ms"
+    }
+}
+
+fn own_health(health health: Int) -> Frame {
+  message_support.encoded_frame(
+    0x092F,
+    player_health.encode(PlayerHealth(unit_id: player, health:, reason_mask: 0)),
+  )
 }

@@ -188,6 +188,16 @@ pub fn struck_or_missed(seen seen: List(Frame), target target: Int) -> Bool {
   })
 }
 
+/// Whether the frames answer a press at the target whose area strikes at most
+/// `strikes_most` units (0 for no limit).
+pub fn answers_the_press(
+  seen _seen: List(Frame),
+  target _target: Int,
+  strikes_most _strikes_most: Int,
+) -> Bool {
+  False
+}
+
 /// Whether the frames mark the unit dead (0x88c).
 fn died_in(frames frames: List(Frame), unit unit: Int) -> Bool {
   list.contains(game_client.deaths_in(frames:), #(unit, True))

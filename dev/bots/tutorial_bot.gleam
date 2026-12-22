@@ -76,6 +76,8 @@ pub type Env {
   Env(
     /// Moves the clock the server's timers run on by that many milliseconds.
     advance: fn(Int) -> Nil,
+    /// The monotonic time in milliseconds on the clock `advance` moves.
+    now: fn() -> Int,
     /// The rows the bot chooses its fighting abilities by: the plans and areas the server
     /// holds, and its aggro ring.
     rows: fight_plan.Rows,
@@ -165,6 +167,16 @@ pub type Stop {
   /// (`silence.Open`, a real socket): the turret flow moves the server's clock and waits on its
   /// processes, which a real socket cannot do, so the bot sent no press for it.
   TurretFlowNotOnARealClock(creature_id: Int)
+  /// The quest needs a creature whose difficulty row is made for this many players.
+  GroupCreature(creature_id: Int, players: Int)
+}
+
+/// The stop a creature of this strength is to a player alone, or none.
+pub fn group_stop(
+  creature_id _creature_id: Int,
+  strength _strength: fight_plan.Strength,
+) -> Option(Stop) {
+  None
 }
 
 /// The unit whose cast last struck the bot and the Creature2 the bot saw it created as.
@@ -227,6 +239,12 @@ pub fn describe(stop stop: Stop) -> String {
       "turret flow not played on a real clock: the bot reached the turret Creature2 "
       <> int.to_string(creature_id)
       <> " and sent no press"
+    GroupCreature(creature_id:, players:) ->
+      "Creature2 "
+      <> int.to_string(creature_id)
+      <> " is made for "
+      <> int.to_string(players)
+      <> " players and the bot plays alone"
   }
 }
 
@@ -264,7 +282,8 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     | NoChoiceOffered(..)
     | ChoiceRefused(..)
     | ChargeNotBroken(..)
-    | TurretFlowNotOnARealClock(..) -> None
+    | TurretFlowNotOnARealClock(..)
+    | GroupCreature(..) -> None
   }
 }
 
