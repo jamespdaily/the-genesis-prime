@@ -135,6 +135,7 @@ pub fn a_player_holding(
       quests:,
       spawns: spawn_id.LoadedSpawns(
         ids: set.from_list(list.map(spawns, spawn_id.SpawnId)),
+        beaconed: set.new(),
       ),
       unset: [],
     )

@@ -204,14 +204,14 @@ pub fn episode_missions_follow_the_clients_faction_check_test() -> Nil {
   // A faction that is neither compares equal to neither 166 nor 167: only the mission for both.
   assert mission_ids(episode_id: 288, faction: 0) == [2378]
     as "a player of another faction passes faction 0 alone"
-  // Each mission goes out as the rule's temporary guess: not completed, both values 0.
+  // A mission with no stored row goes out as not completed with both values 0.
   assert path_log.missions_of(
       tables: fixture_tables.shared(),
       path_episode_id: 288,
       faction: dominion,
     )
     == sent_all(mission_ids: [2376, 2378])
-    as "no progress is counted: completed 0 and both values 0"
+    as "with no stored row: completed 0 and both values 0"
   // A Dominion-only episode gives an Exile none of its missions.
   assert mission_ids(episode_id: 227, faction: dominion) == [1262, 1365, 1370]
     as "episode 227's three missions are all faction 2"
