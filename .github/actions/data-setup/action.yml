@@ -71,15 +71,19 @@ runs:
           [ "${{ inputs.oracle }}" = true ] || echo "GENESIS_NO_ORACLE=1"
         } >> "$GITHUB_ENV"
     # The client scripts' tests and the fact checker's name rule disassemble WildStar64.exe.
-    # llvm-18 comes from Ubuntu's own repositories; the runner's Microsoft one can answer 403
-    # and stop apt-get update. Installed again once when apt fails.
+    # The runner's image has llvm-18, so apt runs only where the tool is missing. It comes from Ubuntu's own
+    # repositories; the runner's Microsoft one can answer 403 and stop apt-get update. Installed again once
+    # when apt fails, and each call has a time limit: a mirror that stops answering holds apt until the job ends.
     - name: Install llvm-objdump
       if: ${{ inputs.client == 'true' }}
       shell: bash
       run: |
         install_llvm() {
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends llvm-18
+          sudo timeout -k 10 120 apt-get update &&
+            sudo timeout -k 10 240 apt-get install -y --no-install-recommends llvm-18
         }
-        install_llvm || install_llvm
+        if [ ! -x /usr/lib/llvm-18/bin/llvm-objdump ]; then
+          install_llvm || install_llvm
+        fi
         echo "GENESIS_LLVM_OBJDUMP=/usr/lib/llvm-18/bin/llvm-objdump" >> "$GITHUB_ENV"
