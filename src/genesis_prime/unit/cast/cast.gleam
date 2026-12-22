@@ -3257,24 +3257,26 @@ fn pressed_at_point(
       let coordinate = fn(bits) {
         float32.bits(number: bits) |> result.try(float32.value)
       }
-      case
-        resolution.ability.targeting.kind,
-        coordinate(press.x),
-        coordinate(press.y),
-        coordinate(press.z)
-      {
-        target_mechanic.Ground, Ok(x), Ok(y), Ok(z) ->
+      let point = {
+        use x <- result.try(coordinate(press.x))
+        use y <- result.try(coordinate(press.y))
+        use z <- result.map(coordinate(press.z))
+        cast_state.PlacedPoint(x:, y:, z:)
+      }
+      case resolution.ability.targeting.kind, point {
+        target_mechanic.Ground, Ok(point) ->
           Ok(press_of(
             cast:,
             caster:,
             now_ms: now.monotonic_ms,
             origin: ClientCast(client_cast_id: press.client_cast_id),
-            resolution: Resolution(
-              ..resolution,
-              point: Some(cast_state.PlacedPoint(x:, y:, z:)),
-            ),
+            resolution: Resolution(..resolution, point: Some(point)),
           ))
-        _, _, _, _ ->
+        target_mechanic.Ground, Error(Nil)
+        | target_mechanic.Caster, _
+        | target_mechanic.Targeted, _
+        | target_mechanic.Unread(..), _
+        ->
           Ok(
             #(cast, [
               cast_frame.refused_unknown(

@@ -534,7 +534,7 @@ pub fn press_message(
   }
 }
 
-/// Where each cast that the caster's press started stands, in order: the position of the 0x7fd
+/// Where each cast that the caster's press started stands: the position of the 0x7fd
 /// that confirms the client cast id, and of each 0x7ff of a cast under the pressed Spell4.
 pub fn cast_starts_in(
   frames frames: List(Frame),
@@ -542,41 +542,38 @@ pub fn cast_starts_in(
   spell4_id spell4_id: Int,
   caster_unit_id caster_unit_id: Int,
 ) -> List(#(Float, Float, Float)) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x07FD -> {
-        let assert Ok(confirmed) = spell_cast_confirmed.decode(frame.body)
-          as "0x7fd decodes"
-        case confirmed.client_cast_id == client_cast_id {
-          True -> Ok(spell_point(confirmed.position))
-          False -> Error(Nil)
-        }
-      }
-      0x07FF -> {
-        let assert Ok(started) = spell_started.decode(frame.body)
-          as "0x7ff decodes"
-        case
-          started.root_spell4_id == spell4_id
-          && started.caster_unit_id == caster_unit_id
-        {
-          True -> Ok(spell_point(started.position))
-          False -> Error(Nil)
-        }
-      }
-      _ -> Error(Nil)
-    }
-  })
+  let confirmed =
+    decoded_in(
+      frames:,
+      message_id: spell_cast_confirmed.message_id,
+      decode: spell_cast_confirmed.decode,
+      name: "0x7fd",
+    )
+    |> list.filter(fn(confirmed) { confirmed.client_cast_id == client_cast_id })
+    |> list.map(fn(confirmed) { spell_point(confirmed.position) })
+  let started =
+    decoded_in(
+      frames:,
+      message_id: spell_started.message_id,
+      decode: spell_started.decode,
+      name: "0x7ff",
+    )
+    |> list.filter(fn(started) {
+      started.root_spell4_id == spell4_id
+      && started.caster_unit_id == caster_unit_id
+    })
+    |> list.map(fn(started) { spell_point(started.position) })
+  list.append(confirmed, started)
 }
 
 fn spell_point(position: SpellPosition) -> #(Float, Float, Float) {
   #(finite(position.x), finite(position.y), finite(position.z))
 }
 
-/// A float32 the server wrote into a position.
+/// A float32 the server wrote, in a position or a property.
 fn finite(bits: Int) -> Float {
-  let assert Ok(bits) = float32.bits(bits) as "the codec reads 32 bits"
-  let assert Ok(value) = float32.value(bits)
-    as "the server places a unit at a finite position"
+  let assert Ok(value) = float32.bits(bits) |> result.try(float32.value)
+    as "the server writes a finite float32"
   value
 }
 
@@ -2543,11 +2540,7 @@ pub fn property_of(
 
 /// The float a property holds as its value.
 fn property_value(property: unit_property.UnitProperty) -> Float {
-  let assert Ok(bits) = float32.bits(property.value)
-    as "a property's value is 32 bits"
-  let assert Ok(value) = float32.value(bits)
-    as "the server sends a finite property value"
-  value
+  finite(property.value)
 }
 
 /// What a frame says of a fight, as the client reads it.
