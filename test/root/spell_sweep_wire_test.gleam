@@ -502,11 +502,10 @@ pub fn each_ground_ability_has_its_fixed_answer_test() -> Nil {
   list.each(ground, fn(row) {
     case row.expected.spell4_base_id {
       23_481 -> {
-        assert case row.answer {
-          Cast(..) | Confirmed(..) -> True
-          _ -> False
-        }
-          as { name_of(row:) <> " is cast" }
+        // Its own go strikes nobody, which the sweep words as no target in reach: what
+        // strikes is the field it places.
+        assert row.answer == answer.NoTargetInReach
+          as { name_of(row:) <> " is cast, and its own go strikes nobody" }
         let assert Some(spell_sweep.Placed(point:, caster:, starts:)) =
           row.placed
           as { name_of(row:) <> " was pressed at a point" }

@@ -66,10 +66,9 @@ pub fn each_tier_of_voidspring_is_cast_at_its_point_test() -> Nil {
     == [2, 3, 4, 5, 6, 7, 8, 9]
     as "Voidspring was pressed at each tier"
   list.each(rows, fn(row) {
-    assert case row.answer {
-      answer.Cast(..) | answer.Confirmed(..) -> True
-      _ -> False
-    }
+    // Its own go strikes nobody, which the sweep words as no target in reach: what strikes
+    // is the field it places.
+    assert row.answer == answer.NoTargetInReach
       as { "tier " <> int.to_string(row.tier) <> " is cast" }
     let assert Some(spell_sweep.Placed(point:, caster:, starts:)) = row.placed
       as { "tier " <> int.to_string(row.tier) <> " was pressed at a point" }
