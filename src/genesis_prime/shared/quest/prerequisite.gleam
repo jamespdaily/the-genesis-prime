@@ -2428,9 +2428,7 @@ pub fn unread_on_a_struck_unit(
 ) -> List(Int) {
   list.flat_map(prerequisite.conditions, fn(condition) {
     case reading_of(condition:) {
-      OwnState(prerequisite_type:)
-      | PlayerHealth(prerequisite_type:)
-      | CastsHeld(prerequisite_type:) -> [
+      OwnState(prerequisite_type:) | CastsHeld(prerequisite_type:) -> [
         prerequisite_type,
       ]
       NestedRow(row:) -> unread_on_a_struck_unit(prerequisite: row)
@@ -2455,8 +2453,8 @@ pub fn unread_on_a_player(
 /// What a condition reads of the unit a gate is tested on: the state the unit holds itself,
 /// the casts held on it, who it is, a row it nests, or something else.
 type Reading {
-  /// The unit's level (1), class (3), factions (4 and 250), fight state (28), vitals (71 and
-  /// 73) or difficulty (179).
+  /// The unit's level (1 and 177), class (3), factions (4 and 250), fight state (28), health
+  /// percentage (40), target group over a faction (44), vitals (71 and 73) or difficulty (179).
   OwnState(prerequisite_type: Int)
   /// Whether the unit is dead (12): the caster's picture of a player or a creature holds the
   /// flag, and a creature holds its own.
@@ -2465,9 +2463,6 @@ type Reading {
   /// (types 86 and 87): a creature holds both for itself, and the caster's picture of a player
   /// holds the first.
   UnitHeldState
-  /// The health of a player the caster's picture holds (40): a creature holds none of its own
-  /// to check against.
-  PlayerHealth(prerequisite_type: Int)
   /// The casts held on the unit (15, 59 and 129) and the effects listed on it (102).
   CastsHeld(prerequisite_type: Int)
   /// Whether the unit is a player (39) or which Creature2 row it is (38): known from its place
@@ -2487,7 +2482,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     CurrentFaction(..) -> OwnState(prerequisite_type: 4)
     BaseFaction(..) -> OwnState(prerequisite_type: 250)
     InCombat(..) -> OwnState(prerequisite_type: 28)
-    HealthPercent(..) -> PlayerHealth(prerequisite_type: 40)
+    HealthPercent(..) -> OwnState(prerequisite_type: 40)
     VitalPercent(..) -> OwnState(prerequisite_type: 71)
     VitalCurrent(..) -> OwnState(prerequisite_type: 73)
     UnitLevel(..) -> OwnState(prerequisite_type: 1)
@@ -2573,7 +2568,7 @@ fn held_by_the_unit(reading reading: Reading) -> Bool {
     NestedRow(row:) -> checked_by_creature(prerequisite: row)
     CastsHeld(prerequisite_type:) ->
       list.contains(ledger_types, prerequisite_type)
-    PlayerHealth(..) | ReadElsewhere -> False
+    ReadElsewhere -> False
   }
 }
 
