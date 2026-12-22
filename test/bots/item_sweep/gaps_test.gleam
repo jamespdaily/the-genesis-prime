@@ -50,7 +50,7 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
 }
 
 /// The gap that counts the "no target" answers says what the sweep now reads of them: the
-/// child casts a Proxy row gives (325 give them; item 74063, the 6 items behind a type 115 gate and
+/// child casts a Proxy row gives (326 give them; item 74063, the 6 items behind a type 115 gate and
 /// the 5 behind a type 71 gate give none), the recipes of the 245
 /// GiveSchematic rows, the 119 with no effect row and the 4 with other effects, and that the item
 /// is consumed in 676 and kept in 30. It no longer says the sweep reads no effect, and it leaves

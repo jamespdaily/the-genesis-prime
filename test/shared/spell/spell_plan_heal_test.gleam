@@ -1346,7 +1346,7 @@ pub fn an_area_ordered_by_lowest_health_finds_the_allies_of_a_friendly_spell_tes
     as "the control: the order by missing health takes the one missing 4000 first"
 }
 
-/// Voidspring (Spell4 39134, Esper class 7, level 14) is planned: its Proxy 85646 starts the
+/// Voidspring (Spell4 39134, Spellslinger class 7, level 14) is planned: its Proxy 85646 starts the
 /// field 39261 on the primary target, the field's area row 653 (targetSelection 4, 10 targets,
 /// 0 to 10 m, 360 degrees) finds allies, and the field's Proxy 85651 (no tickTime, flags 4)
 /// starts the child 39264 on each ally, whose Heal 85652 (targetFlags 2) heals the ally it is

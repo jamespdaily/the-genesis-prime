@@ -3360,7 +3360,7 @@ fn fixture_area_of(
 /// by missing health (targetSelection 5) and its phase selects from it, by an instant heal aimed
 /// at the area or by a Proxy with no tickTime aimed at the area (Nullifier's field 58868 with
 /// its Proxy 141450 made once: the shape of Sentinel 54395, whose child starts on each ally);
-/// order 4, lowest health, is no area. An area that finds no allies, and a Proxy with a
+/// order 4, lowest health, builds the same way. An area that finds no allies, and a Proxy with a
 /// tickTime, which ticks on the units in the area, stay refused by name.
 pub fn an_area_that_finds_allies_builds_the_order_by_health_for_a_phase_that_selects_through_a_proxy_and_a_foes_area_stays_refused_test() -> Nil {
   use <- owned_test.run(60_000)
