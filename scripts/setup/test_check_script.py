@@ -2126,7 +2126,7 @@ def test_run_report_paths(run):
 
 # The tags of the parts with a limit of its own (a row of part_limits in check): each such part's
 # run is given a report file, which the stub shows as REPORT.
-LIMITED_TAGS = ["bot_measure_exile", "bot_measure_dominion", "client_rows", "vendor_sweep", "world_data"]
+LIMITED_TAGS = ["bot_measure_exile", "bot_measure_dominion", "client_rows", "vendor_sweep", "quest_walk", "world_data"]
 
 
 def tag_run(tag):
@@ -2228,7 +2228,7 @@ class BuiltCodeTest(unittest.TestCase):
                 "built test -- --tag spell_sweep",
                 tag_run("vendor_sweep"),
                 "built test -- --tag item_sweep",
-                "built test -- --tag quest_walk",
+                tag_run("quest_walk"),
                 tag_run("world_data"),
             ]))
 
@@ -2723,7 +2723,7 @@ PART_RUNS = [
     (("spell-sweep",), True, ["gleam-build", "spell-sweep"], [BUILD, "built test -- --tag spell_sweep"], [], False),
     (("vendor-sweep",), True, ["gleam-build", "vendor-sweep"], [BUILD, tag_run("vendor_sweep")], [], False),
     (("item-sweep",), True, ["gleam-build", "item-sweep"], [BUILD, "built test -- --tag item_sweep"], [], False),
-    (("quest-walk",), True, ["gleam-build", "quest-walk"], [BUILD, "built test -- --tag quest_walk"], [], False),
+    (("quest-walk",), True, ["gleam-build", "quest-walk"], [BUILD, tag_run("quest_walk")], [], False),
     (("real-tables",), True, ["gleam-build", "real-tables"], [BUILD, tag_run("real_tables")], [], False),
     (("world-data",), True, ["gleam-build", "world-data"], [BUILD, tag_run("world_data")], [], False),
     (("migrations",), False, ["migrations"], [], [], True),
@@ -2956,7 +2956,7 @@ class PartLimitTest(unittest.TestCase):
 
     def test_a_part_that_runs_a_whole_measure_ends_its_tests_at_its_own_named_limit(self):
         rows = part_limits()
-        self.assertEqual([part for part, *_ in rows], ["bot-measure-exile", "bot-measure-dominion", "vendor-sweep", "client-suite", "world-data"])
+        self.assertEqual([part for part, *_ in rows], ["bot-measure-exile", "bot-measure-dominion", "vendor-sweep", "quest-walk", "client-suite", "world-data"])
         for part, limit, tests, reason in rows:
             self.assertGreater(limit, 60000, part)
             self.assertGreater(len(reason), 20, "%s names its reason" % part)
@@ -2984,6 +2984,7 @@ LIMITED_PARTS = [
     ("bot-measure-exile", "bot_measure_exile", False, {}),
     ("bot-measure-dominion", "bot_measure_dominion", False, {}),
     ("vendor-sweep", "vendor_sweep", True, {}),
+    ("quest-walk", "quest_walk", True, {}),
     ("client-suite", "client_rows", True, {}),
     ("world-data", "world_data", True, WORLD_DATA),
 ]

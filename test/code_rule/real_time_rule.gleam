@@ -1011,6 +1011,13 @@ pub fn long_tests() -> List(LongTest) {
       "the vendor gate on fresh databases, the part's whole job (run 49608692889)",
     ),
     LongTest(
+      "test/root/quest_walk_fights_test.gleam",
+      "the_walker_gets_past_the_creatures_that_stopped_it_test",
+      "quest-walk",
+      72_000,
+      "the walk of five quests against the server's creatures, their routes and the real ground, on a whole server: 72 s on a laptop, and over 60 s on CI (run 51151549912), its full time there not measured yet",
+    ),
+    LongTest(
       "test/tools/fixture_tables_test.gleam",
       "the_committed_files_are_what_the_generator_makes_from_the_client_test",
       "client-suite",
