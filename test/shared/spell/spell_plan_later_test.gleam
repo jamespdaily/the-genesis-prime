@@ -1818,21 +1818,35 @@ type NamedDifference {
   )
 }
 
+/// Runic Healing's tiers 5 to 9 differ from tier 4 in the surge alternate alone. Each names
+/// its own tier of the surged spell, 52711 to 52715, which the plans leave out for a proxy
+/// that starts a child on each ally at several gos, so a surged press casts tier 4's, 52710.
+fn surge_alternate_differences() -> List(NamedDifference) {
+  list.map(
+    [#(5, 52_711), #(6, 52_712), #(7, 52_713), #(8, 52_714), #(9, 52_715)],
+    fn(one) {
+      let #(tier, alternate) = one
+      NamedDifference(
+        base: 23_012,
+        tier:,
+        reason: "the surge alternate is "
+          <> int.to_string(alternate)
+          <> " against 52710; it is not planned, so the server casts 52710 under Spell Surge",
+        cleared: fn(held, played) {
+          assert held.spell4_id_mechanic_alternate_spell == alternate
+          assert played.spell4_id_mechanic_alternate_spell == 52_710
+          #(
+            spell4.Spell4(..held, spell4_id_mechanic_alternate_spell: 0),
+            spell4.Spell4(..played, spell4_id_mechanic_alternate_spell: 0),
+          )
+        },
+      )
+    },
+  )
+}
+
 fn named_differences() -> List(NamedDifference) {
   [
-    NamedDifference(
-      base: 23_500,
-      tier: 5,
-      reason: "the caster conditions row is 1 against 43, whose bit 0, the only bit the plan reads, is the same",
-      cleared: fn(held, played) {
-        assert held.spell4_conditions_id_caster == 1
-        assert played.spell4_conditions_id_caster == 43
-        #(
-          spell4.Spell4(..held, spell4_conditions_id_caster: 0),
-          spell4.Spell4(..played, spell4_conditions_id_caster: 0),
-        )
-      },
-    ),
     NamedDifference(
       base: 38_210,
       tier: 9,
@@ -1882,6 +1896,7 @@ fn named_differences() -> List(NamedDifference) {
         )
       },
     ),
+    ..surge_alternate_differences()
   ]
 }
 

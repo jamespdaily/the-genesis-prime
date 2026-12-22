@@ -371,15 +371,13 @@ pub fn the_caster_lines_that_were_no_target_now_answer_cast_or_effect_test() -> 
 /// bot's scene showing the creature alive and out of a fight, and that the client's rows do not
 /// explain: where their areas reach the creature as `spell_sweep_support.why_no_target` reads
 /// them (the same area row and hit shape as tiers whose press struck), or the spell has no area
-/// the server builds (59473, 59534, 59937 to 59941). A server probe at the press of 57654, 52353
+/// the server builds (59473, 59534). A server probe at the press of 57654, 52353
 /// and 52424 showed the creature (unit 42) in the server's picture with `alive` False, which the
 /// bot's frames did not show (the same press of 52357, which strikes, shows it alive): why the
 /// bot's scene is stale is an open question, and each of these lines says nothing about its
-/// area.
-const unexplained_tier_rows = [
-  57_654, 52_353, 52_424, 60_510, 59_473, 59_534, 59_937, 59_938, 59_939, 59_940,
-  59_941,
-]
+/// area. Whiplash's tiers 5 to 9 (59937 to 59941) are not here: their area does not reach the
+/// creature, which is a reason from the client's rows.
+const unexplained_tier_rows = [57_654, 52_353, 52_424, 60_510, 59_473, 59_534]
 
 /// The tier rows retaken from the scene of the ring: Calm tiers 3, 8 and 9, Razor Storm tiers
 /// 3, 5 and 9.
