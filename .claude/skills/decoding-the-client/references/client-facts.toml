@@ -17486,12 +17486,14 @@ gap = "The 32- and 8-bit widths are read from the packed value, not from the mes
 statement = "The Lua function Pet_GetStance(pet unit id): the pet's stance as a number, 1 Aggro, 2 Defend, 3 Passive, 4 Assist, 5 Stay, from the lowest set bit of the stance that 0x68, 0x68f or 0x25e gave. Id 0 takes the listed pet with the lowest unit id. A stance with no bit set gives 4 (Assist); with no such pet it returns nothing."
 proof = "0x14050a130.c (8eb22adb6de47956); bytes at 0x140b6a860: 4, 5, 3, 2, 1. Names: ClassResources.lua:810-818."
 grade = "fairly sure"
+name = "LuaPetGetStance"
 gap = "Read from the decompile; not run."
 
 ["0x1406f80e0"]
 statement = "The Lua function GameLib.GetPlayerPets(): the player's listed pets (0x68, 0x25e) in unit id order, leaving out any whose unit the client does not hold. So a pet's 0x262 must come before its 0x68 for a PetSpawned handler to see it."
 proof = "0x1406f80e0.c (8eb22adb6de47956): walks the map at game 0x6fa0, FindUnit per entry, skipped when 0. 0x1403c08d0.c (2580df99bb1ce2aa) raises PetSpawned right after the insert; CombatLog.lua:93 and 1844-1845 calls GetPlayerPets on it."
 grade = "fairly sure"
+name = "LuaGameLibGetPlayerPets"
 gap = "Read from the decompile; not run."
 
 ["0x1403b6de0.pets"]
@@ -17504,6 +17506,7 @@ gap = "Read from the decompile; not run."
 statement = "Shows a damage or heal result's floating number, at once or after the given delay. It tests neither caster nor target; its callers do."
 proof = "0x140563930.c (8eb22adb6de47956): copies the result (0x140567380), then calls 0x140563ad0 or queues it. Caller's test: record 0x1405d79f0."
 grade = "fairly sure"
+name = "ShowSpellResultFloater"
 gap = "0x140563ad0 is not named here."
 
 ["0x14047c1e0"]
@@ -17516,18 +17519,21 @@ gap = "A removal through another offset form would be missed by the grep."
 statement = "Raises the combat log line of a spell result. Caster and target are each traced to their player (the unit itself, or its owner). The line shows when that player is this client's player, or is in the same group. So the hit of the player's pet, or of a group member's pet, is logged once; a stranger's pet's hit on a creature is not."
 proof = "0x14060b2b0.c (5177399e24eaa595) and 0x14060afe0.c (1c1b132802264211): types 0x14 and 0x17, or the unit at 0x2b0; the player at game 0x78, or an equal non-zero 0x18a0 (group id, record opcode.0x262.player_fields) when class slot 0x10 (0x14001d310, returns 1) is non-zero; then CombatLogFilter 0x1403c2ee0."
 grade = "fairly sure"
+name = "RaiseSpellResultCombatLog"
 gap = "Read from the decompile; not run."
 
 ["0x140661d20"]
 statement = "The Lua method Unit:GetUnitOwner(): the owner of a type 24 (Pet) unit; nil for every other type, 25 (Esper Pet) included."
 proof = "0x140661d20.c (8eb22adb6de47956): unit 0x80 == 0x18, then FindUnit of 0x2b0."
 grade = "fairly sure"
+name = "LuaUnitGetUnitOwner"
 gap = "Read from the decompile; not run."
 
 ["0x14054cf70"]
 statement = "Whose a cast telegraph is, for its drawing: a caster in the player's pet list counts as the player's own (2), as do the player and the controlled unit; another friendly caster gives 1."
 proof = "0x14054cf70.c (49fd5a78aaad3411), called only by UpdateTelegraph 0x14054b1b0 (0x14054b26f): the map at game 0x6fa0, then game 0x6490 and 0x78, then GetUnitDispositionTo == 2."
 grade = "fairly sure"
+name = "GetTelegraphOwnerKind"
 gap = "The colours, and the results 0, 3 and 4, are not read."
 
 ["Spell4Effects.effectType.111"]
@@ -17564,18 +17570,21 @@ gap = "Read from Ghidra's decompile; not run."
 statement = "The unit a held ability's telegraph preview is drawn from: the player, or the player's pet when the button is switched by a pet that is out and the switched spell holds a type 111 (PetCastSpell) effect."
 proof = "Saved C 0x1405ca250.c (hash 5c0332ef738ce6d5): 0x1405a4ce0 returns 2 with the pet's unit id, GetAbilityItemSpell(item, 1), then a walk of its effects for type 0x6f. 0x1405a4ce0 (saved C cabfc399c345589f) returns 0 for no switch spell, 1 for no pet, 2 for a pet. Callers 0x1405ca010 and 0x1405ca390."
 grade = "fairly sure"
+name = "GetTelegraphPreviewUnit"
 gap = "Read from Ghidra's decompile; not run. The part for a Spell4Base that is no held ability is not read through."
 
 ["0x14046a5f0"]
 statement = "A unit's cooldown entry for a spell, or none."
 proof = "Saved C 0x14046a5f0.c (hash 8eb22adb6de47956): for the player the id passes through class mechanic slot 0x10, which is 0x1403b52b0 (returns its argument) in all six class tables; then the entry at unit 0x1608 with word 4 = 1 and word 8 = the id. Caller 0x1405650e0 line 99."
 grade = "fairly sure"
+name = "FindUnitSpellCooldown"
 gap = "Read from Ghidra's decompile; not run."
 
 ["0x14046a690"]
 statement = "Whether a unit has another cooldown entry, besides the one given, that covers a spell or is global."
 proof = "Saved C 0x14046a690.c (hash 8eb22adb6de47956): the same slot 0x10 call, then any entry other than the excluded one with word 8 = the id or word 4 = 0. Caller 0x1405c8950 lines 29-39."
 grade = "fairly sure"
+name = "HasOtherSpellCooldown"
 gap = "Read from Ghidra's decompile; not run."
 
 ["unit_create_tail.field_20"]
