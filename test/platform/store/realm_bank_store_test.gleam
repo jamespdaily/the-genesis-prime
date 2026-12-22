@@ -9,12 +9,14 @@
 ////   character's epoch is the request's and every item is held where its move leaves it, and
 ////   an item keeps its guid.
 
+import genesis_prime/data/message/item_place
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemMove,
   CharacterCreated, CharacterLoaded, ForItems, ForWorld, ItemMove, ItemPlace,
   Items, ItemsNotSaved, ItemsSaved, LoadCharacter, MoveItems, NewItem, World,
 }
+import genesis_prime/shared/item/item_lookup
 import gleam/int
 import gleam/list
 import platform/store/account_store_support.{type Store}
@@ -71,9 +73,10 @@ fn at(
   location location: Int,
   index index: Int,
 ) -> Result(HeldItem, Nil) {
-  list.find(items, fn(item) {
-    item.location == location && item.bag_index == index
-  })
+  item_lookup.held_at(
+    items:,
+    place: item_place.ItemPlace(location:, bag_index: index),
+  )
 }
 
 fn move(
