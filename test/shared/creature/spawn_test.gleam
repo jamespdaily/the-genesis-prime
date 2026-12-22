@@ -46,7 +46,7 @@ import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit.{Blow, Worked}
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_combat.{
-  Attackable, Charged, Hostile,
+  Attackable, Charged, Hostile, TargetAlone,
 }
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kinds}
@@ -2091,6 +2091,74 @@ pub fn a_special_follows_its_gos_when_they_end_before_the_cast_time_test() -> Ni
     as "the delays 0, 2500 and 200 sum to 2700, below the cast time; the damage row 166493 (phaseFlags 4) is go 2"
   assert hold_ms == 1500
     as "Spell4Effects 166492: durationTime 1500, phaseFlags 0xffff0004 names go 2"
+}
+
+pub fn a_cast_with_no_area_row_keeps_its_gos_hold_and_cast_time_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each spell has spell4AoeTargetConstraintsId 0 and loads as a cast at its target; its gos, hold
+  // and cast time are the plan's, as for an area cast: the running sum of the SpellPhase delays
+  // (`table_rows -- SpellPhase spell4IdOwner=N`), the hold of the NpcExecutionDelay rows (none
+  // of the three has one), and the Spell4 castTime. The row of a go that strikes is the one
+  // whose phaseFlags names it.
+  let stun = the_special_of(beast: special_beast(spell4_ids: [57_627]))
+  let assert TargetAlone(cast_ms:, gos:, hold_ms:) = stun.attack.cast
+    as "a spell with no area row aimed at its target is a cast at it"
+  assert cast_ms == 1000 as "Spell4 57627 has castTime 1000"
+  assert go_blows(gos) == [#(0, None), #(400, Some([137_743])), #(1000, None)]
+    as "SpellPhase delays 0, 400 and 600 sum to 0, 400 and 1000; damage row 137743 and the Stun state 138106 have phaseFlags 2, go 1"
+  assert hold_ms == 0 as "Spell4 57627 has no NpcExecutionDelay row"
+  assert stun.attack.reach >. 25.0 && stun.attack.adds_target_radius
+    as "the reach is the spell's targetMaxRange 25 and the creature's radius, and the target's"
+  let drag = the_special_of(beast: special_beast(spell4_ids: [57_057]))
+  let assert TargetAlone(
+    cast_ms: drag_cast_ms,
+    gos: drag_gos,
+    hold_ms: drag_hold,
+  ) = drag.attack.cast
+    as "Spell4 57057 is a cast at its target"
+  assert drag_cast_ms == 2250 as "Spell4 57057 has castTime 2250"
+  assert list.map(drag_gos, fn(go) { go.at_ms }) == [0, 100, 500, 1000, 2250]
+    as "SpellPhase delays 0, 100, 400, 500 and 1250 sum to these"
+  let assert [first, second, _, fourth, last] = drag_gos as "five gos"
+  assert #(first.strike, last.strike) == #(None, None)
+    as "no row names go 0 or the last go"
+  assert option.map(second.strike, fn(strike) { strike.spell4_effects_ids })
+    == Some([136_015])
+    as "damage 136015 has phaseFlags 2, go 1"
+  assert option.map(fourth.strike, fn(strike) {
+      list.map(strike.states, fn(state) { state.effect_id })
+    })
+    == Some([136_418])
+    as "state 136418 has phaseFlags 8, go 3"
+  assert drag_hold == 0 as "Spell4 57057 has no NpcExecutionDelay row"
+  let attack = the_special_of(beast: special_beast(spell4_ids: [79_582]))
+  let assert TargetAlone(
+    cast_ms: attack_cast_ms,
+    gos: attack_gos,
+    hold_ms: attack_hold,
+  ) = attack.attack.cast
+    as "Spell4 79582 is a cast at its target"
+  assert attack_cast_ms == 0 as "Spell4 79582 has castTime 0"
+  assert go_blows(attack_gos) == [#(0, Some([209_642]))]
+    as "no SpellPhase row: one go at 0, named by damage row 209642 (phaseFlags 1) and state 209644 (-1)"
+  assert attack_hold == 0 as "Spell4 79582 has no NpcExecutionDelay row"
+  // A kind built without `creature_attack.special_checked` (this one lists the special
+  // directly) still gets the aim checked by the load: 42588 has no area row and draws a telegraph.
+  let unchecked =
+    spawn.select(
+      kills: set.new(),
+      rows: [spawn_support.beast_row(number: 1)],
+      tables: character_tables.content_tables(),
+      formulas: rating_support.formulas(),
+      kinds: spawn_support.kinds_with_beast_specials(spell4_ids: [42_588]),
+      vendor_creatures: set.new(),
+      factions: creature_faction.none(),
+    )
+  assert list.map(unchecked.refusals, fn(refusal) { refusal.rule })
+    == [
+      "Creature2 73464's attack: Spell4 42588 has no area row (spell4AoeTargetConstraintsId 0), so its telegraph selects nobody, and it is not aimed at its cast's own target alone: Spell4Telegraph 6458 draws a telegraph the load does not place",
+    ]
+    as "a special with no area row that is not aimed at its target alone fails the load, checked or not"
 }
 
 pub fn a_special_with_a_cast_time_of_0_is_charged_with_the_gos_of_its_plan_test() -> Nil {

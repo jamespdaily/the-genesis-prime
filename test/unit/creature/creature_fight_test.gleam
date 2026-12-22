@@ -12776,3 +12776,246 @@ pub fn a_charge_break_unlists_the_states_of_the_entries_it_awaited_test() -> Nil
     })
   assert instance_ids == list.map(told, fn(tell) { tell.instance_id })
 }
+
+// An aimed cast: a special with no area row whose rows aim at the cast's own target
+// (`creature_combat.TargetAlone`), as Spell4 57627, Stemdragon Stun, is (`table_rows -- Spell4
+// 57627`, `-- Spell4Effects spellId=57627`): targetMaxRange 25.0, a damage row 137743 and a
+// Stun row 138106 (4,500 ms), both targetFlags 2. The gos here are Earthen Roar's (a go at
+// 2500 ms and the strike go at 3000 ms) so the helpers of that block time it; the reach is
+// the range 25.0 plus the beast's 3.0 (`spawn_support.beast_attack`), grown by the target's
+// radius.
+
+/// The strike of a go of the aimed special: the damage row 137743 and `states`, on the cast's
+/// target alone.
+fn aimed_strike(
+  states states: List(creature_combat.GoState),
+) -> Option(creature_combat.GoStrike) {
+  Some(creature_combat.GoStrike(
+    spell4_effects_ids: [137_743],
+    states:,
+    inside: area.InsideRow,
+  ))
+}
+
+/// The special aimed at the cast's own target: its strike go strikes with the damage row 137743
+/// and puts `states` on the target, and the creature is ready to cast it again at once.
+fn aimed_special(
+  states states: List(creature_combat.GoState),
+) -> creature_combat.Special {
+  let roar = spawn_support.earthen_roar(hold_ms: 1000)
+  let assert [blow] = roar.attack.offence.blows
+    as "Earthen Roar's one blow, which the aimed special carries under its own row id"
+  creature_combat.Special(
+    attack: creature_combat.Attack(
+      ..roar.attack,
+      offence: Offence(..roar.attack.offence, blows: [
+        Blow(..blow, spell4_effects_id: 137_743),
+      ]),
+      reach: 28.0,
+      adds_target_radius: True,
+      cast: creature_combat.TargetAlone(
+        cast_ms: 3000,
+        gos: [
+          creature_combat.Go(at_ms: 2500, strike: None),
+          creature_combat.Go(at_ms: 3000, strike: aimed_strike(states:)),
+        ],
+        hold_ms: 1000,
+      ),
+    ),
+    cooldown_ms: 0,
+  )
+}
+
+/// The special aimed at the target with a cast time of 0, as Spell4 79582 is (castTime 0,
+/// no SpellPhase row: one go at 0): it strikes the moment it is cast.
+fn aimed_at_once() -> creature_combat.Special {
+  let special = aimed_special(states: [])
+  creature_combat.Special(
+    ..special,
+    attack: creature_combat.Attack(
+      ..special.attack,
+      cast: creature_combat.TargetAlone(
+        cast_ms: 0,
+        gos: [
+          creature_combat.Go(at_ms: 0, strike: aimed_strike(states: [])),
+        ],
+        hold_ms: 0,
+      ),
+    ),
+  )
+}
+
+/// The beast casting the aimed special on player 2, who came 4 ahead of it, its cast open at
+/// 1500 ms and its first go gone at 4000 ms: the state and the timer of the strike go.
+fn aimed_between_gos(
+  special special: creature_combat.Special,
+) -> #(State, step.TimerId) {
+  let #(state, aggro) =
+    turn_fought(state: rootbrute_with(special:, viewers: [2]))
+  let #(state, _, go) = roar_opened(state:, aggro:)
+  let #(state, _, strike) = first_go_passed(state:, go:)
+  #(state, strike)
+}
+
+pub fn an_aimed_cast_strikes_the_creatures_target_alone_at_each_strike_go_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Players 2 and 3 stand 4 and 3 ahead of the creature, both well inside its reach; 3 has
+  // the higher threat, so it is the cast's target. An area row would choose both of them.
+  let #(state, strike) =
+    special_fought_by_two(special: aimed_special(states: [stun_row()]))
+  let #(_, struck) = strike_go_reached(state:, strike:)
+  assert struck_numbers(struck) == [3]
+    as "player 3, the cast's target, is struck; player 2 beside it is not"
+  let assert [
+    #(3, Attacks(tell: Strike(key:, striker:, offence:, controls:, ..))),
+  ] = fights_told(struck)
+  assert key.unit_id == unit_of(3) && key.occasion == strike_tell.AtGo(phase: 1)
+    as "the strike names the target's unit, at the strike go"
+  assert striker == CreatureStriker(unit_id: 7, spell4_id: Spell4Id(55_317))
+    as "named by the creature and its special"
+  assert list.map(offence.blows, fn(blow) { blow.spell4_effects_id })
+    == [137_743]
+    as "with the damage row of the go"
+  assert list.map(controls, fn(tell) { tell.effect_id }) == [138_106]
+    as "and the state row of the go lands on the target alone"
+}
+
+pub fn an_aimed_cast_strikes_nobody_when_its_target_is_beyond_reach_at_the_go_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The reach is the range 25.0 plus the beast's 3.0, grown by the player's hit radius: 29.2.
+  // The target stands 4 ahead when the cast opens, and walks to 29 (inside) or 30.5 (beyond)
+  // between the gos.
+  let #(state, strike) = aimed_between_gos(special: aimed_special(states: []))
+  let #(inside, _) =
+    tell(
+      state:,
+      at_ms: 4200,
+      message: moved_at(number: 2, x: 0.0, z: -29.0, seq: 2),
+    )
+  let #(_, struck) = strike_go_reached(state: inside, strike:)
+  assert struck_numbers(struck) == [2]
+    as "at 29 the target is within the reach: struck"
+  let #(beyond, _) =
+    tell(
+      state:,
+      at_ms: 4200,
+      message: moved_at(number: 2, x: 0.0, z: -30.5, seq: 2),
+    )
+  let #(_, missed) = strike_go_reached(state: beyond, strike:)
+  assert list.contains(said(missed), "0x7f4 to 2")
+    && list.contains(said(missed), "0x7fe to 2")
+    && fights_told(missed) == []
+    as "at 30.5 the go and the finish of the cast are sent, and no strike"
+  let assert [CastWent(went), CastFinished(..), ..] = news_to(missed, 2)
+  assert went.targets == [] as "the go names no unit"
+  assert list.map(timers(missed), fn(timer) { timer.1 }) == [1000]
+    as "the cast still holds: the creature waits its 1000 ms hold, then attacks again"
+}
+
+pub fn an_aimed_cast_with_a_cast_time_of_0_strikes_at_once_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, aggro) =
+    turn_fought(state: rootbrute_with(special: aimed_at_once(), viewers: [2]))
+  let #(state, opened) =
+    fire(state:, at_ms: 1500, timer: timer_for(aggro, 1500))
+  assert said(opened) |> list.contains("0x7ff to 2")
+    as "the cast opens at the attack tick"
+  assert fights_told(opened) == [] as "and strikes nobody yet"
+  let #(_, went) = fire(state:, at_ms: 1500, timer: timer_for(opened, 0))
+  let assert [#(2, Attacks(tell: Strike(key:, ..)))] = fights_told(went)
+    as "the go at 0 ms, in the same millisecond, strikes the target"
+  assert key.occasion == strike_tell.AtGo(phase: 0) && key.unit_id == unit_of(2)
+    as "at go 0, on the target's unit"
+}
+
+pub fn a_target_that_dies_or_leaves_before_the_go_leaves_the_aimed_cast_with_no_strike_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The target leaves sight between the gos: the creature leashes, as it does for an area cast.
+  let #(state, strike) = aimed_between_gos(special: aimed_special(states: []))
+  let #(leashed_state, leashed) =
+    tell(
+      state:,
+      at_ms: 4200,
+      message: creature_news_support.unseen(by: ConnectionId(2)),
+    )
+  assert list.contains(timers_cancelled(leashed), strike)
+    as "the leash cancels the pending go's timer"
+  let #(_, late) = strike_go_reached(state: leashed_state, strike:)
+  assert said(late) == [] && timers(late) == []
+    as "and the go that fires late does nothing"
+  // The target dies between the gos: its entry is erased and the creature leashes.
+  let #(died_state, died) =
+    tell(
+      state:,
+      at_ms: 4200,
+      message: creature.PlayerDied(by: map_support.address(number: 2)),
+    )
+  assert list.contains(timers_cancelled(died), strike)
+    as "the target's death cancels the pending go's timer"
+  let #(_, late) = strike_go_reached(state: died_state, strike:)
+  assert said(late) == [] && fights_told(late) == []
+    as "and the go that fires late strikes nobody"
+  // The creature is killed between the gos.
+  let #(_, killed) =
+    tell(
+      state:,
+      at_ms: 4200,
+      message: strike_of(number: 2, cast_id: 1, blows: [#(1, 1_000_000, 1.0)]),
+    )
+  assert list.contains(said(killed), "0x7fe to 2")
+    && !list.contains(said(killed), "0x7f4 to 2")
+    as "the cast finishes with the death and its strike go never went"
+  assert list.contains(timers_cancelled(killed), strike)
+    as "the pending go's timer is cancelled"
+  // A state on the creature breaks the cast: the late go does nothing.
+  let #(state, go) = {
+    let #(state, aggro) =
+      turn_fought(
+        state: rootbrute_with(special: aimed_special(states: []), viewers: [2]),
+      )
+    let #(state, _, go) = roar_opened(state:, aggro:)
+    #(state, go)
+  }
+  let #(state, stunned) = stunned_at(state:, at_ms: 2000)
+  assert list.any(news_to(stunned, 2), fn(news) {
+    creature_news_support.name_of(news) == "0x7f9"
+  })
+    as "a stun breaks the charge: the cast is interrupted"
+  assert list.contains(timers_cancelled(stunned), go)
+    as "and its go's timer is cancelled"
+  let #(_, late) = fire(state:, at_ms: 4000, timer: go)
+  assert said(late) == [] && timers(late) == []
+    as "the go that fires all the same finds no cast"
+}
+
+pub fn a_state_on_an_aimed_cast_lands_once_on_the_target_with_one_instance_id_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Spell4 57627's Stun, Spell4Effects 138106 (4,500 ms): one tell for the target, one id.
+  let #(state, strike) =
+    special_fought_by_two(special: aimed_special(states: [stun_row()]))
+  let #(state, struck) = strike_go_reached(state:, strike:)
+  let assert [#(3, key, told)] = controls_told(struck)
+    as "one strike, to the target, with one control tell"
+  let assert [control] = told as "one tell for the one state row"
+  assert control.effect_id == 138_106
+    && control.instance_id
+    == first_of(told_ids_of(taken: struck, player: 3, per_player: 1, before: 0))
+    as "the Stun row, under the id the creature's counter gives the target"
+  let #(_, closed) =
+    tell(
+      state:,
+      at_ms: 4600,
+      message: landed_states(key:, controls: told, ends_at_ms: 9000),
+    )
+  let assert [CastWent(went), ..] = news_to(closed, 3)
+  assert list.map(went.targets, fn(target) {
+      #(
+        target.unit_id,
+        list.map(target.effects, fn(effect) {
+          #(effect.spell4_effects_id, effect.instance_id)
+        }),
+      )
+    })
+    == [#(30, [#(138_106, control.instance_id)])]
+    as "the go lists the state once, for the target alone, with the id its tell carried"
+}
