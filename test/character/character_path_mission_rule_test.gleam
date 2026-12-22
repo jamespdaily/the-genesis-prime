@@ -14,7 +14,7 @@
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask, Ends}
+import genesis_prime/character/character_rule.{type Out, type Rules, Ends}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
 import genesis_prime/data/message/bit_stream
@@ -31,6 +31,7 @@ import gleam/string
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
+import support/path_unlock_support
 import tools/owned_test
 
 const dominion = 166
@@ -95,16 +96,6 @@ fn saved(answer answer: store.PathMissionsAnswer) -> character_ask.Outcome {
   character_ask.Answered(answer: store.ForPathMissions(answer:))
 }
 
-/// The requests to save path missions among the outs.
-fn asked(outs outs: List(Out)) -> List(store.Request) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Ask(request: store.PathMissions(..) as request, ..) -> Ok(request)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 fn row(
   mission mission: Int,
   completed completed: Bool,
@@ -167,7 +158,7 @@ pub fn one_kill_that_fits_two_missions_makes_one_save_and_two_progress_messages_
   use <- owned_test.run(60_000)
   let #(state, player, rules) = a_soldier(total: 100)
   let #(asking, outs) = killed(state:, player:, rules:)
-  assert asked(outs:)
+  assert path_unlock_support.asked(outs:)
     == [save_of(state:, rules:, missions: first_rows(), soldier_total: 125)]
     as "one save holds both missions, by id, and the experience of the completed one"
   assert driver.link_frames(outs:) == []
@@ -187,7 +178,7 @@ pub fn a_mission_saves_answer_decides_its_messages_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, player, rules) = a_soldier(total: 100)
   let #(asking, outs) = killed(state:, player:, rules:)
-  assert asked(outs:)
+  assert path_unlock_support.asked(outs:)
     == [save_of(state:, rules:, missions: first_rows(), soldier_total: 125)]
     as "the kill asks for the save"
   let told =
@@ -272,7 +263,7 @@ pub fn completing_a_mission_adds_the_formula_experience_once_and_sends_0x6bb_the
   assert state.path_experience.soldier == 125
   // The next kill moves 1792 alone: 1790 is complete, so no more experience.
   let #(asking, outs) = killed(state:, player:, rules:)
-  assert asked(outs:)
+  assert path_unlock_support.asked(outs:)
     == [
       save_of(
         state:,
@@ -289,7 +280,7 @@ pub fn completing_a_mission_adds_the_formula_experience_once_and_sends_0x6bb_the
   // At level 30 the mission completes and no experience is added.
   let #(state, player, rules) = a_soldier(total: past_level_thirty)
   let #(asking, outs) = killed(state:, player:, rules:)
-  assert asked(outs:)
+  assert path_unlock_support.asked(outs:)
     == [
       save_of(
         state:,

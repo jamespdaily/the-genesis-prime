@@ -22,6 +22,7 @@
 
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{GameFormulaId}
+import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_mission.{type PathMission}
 import genesis_prime/data/world/target_group
@@ -104,9 +105,7 @@ pub fn applied(
 }
 
 fn by_mission(rows: List(HeldPathMission)) -> Dict(Int, HeldPathMission) {
-  list.fold(rows, dict.new(), fn(rows, row) {
-    dict.insert(rows, row.path_mission_id, row)
-  })
+  dict.from_list(list.map(rows, fn(row) { #(row.path_mission_id, row) }))
 }
 
 /// The mission's row, or the one a mission with none holds.
@@ -188,7 +187,11 @@ fn added(
         )
       Ok(#(word, bits_set(word)))
     }
-    _, _ -> Error(Nil)
+    path_target.Checklist, Used(..)
+    | path_target.Checklist, Killed(..)
+    | path_target.Kills, Used(..)
+    | path_target.Uses, Killed(..)
+    -> Error(Nil)
   })
   case path_target.names(tables:, target:, unit: subject.unit) {
     True ->
@@ -211,25 +214,18 @@ fn bits_set(word: Int) -> Int {
 
 /// The path experience of one completed mission. The load's requirement holds the row.
 pub fn experience(tables tables: table_store.Tables) -> Int {
-  let assert Ok(row) =
-    game_formula.get(tables:, id: GameFormulaId(experience_formula))
-    as "the load checked GameFormula 378"
-  row.dataint0
+  case game_formula.get(tables:, id: GameFormulaId(experience_formula)) {
+    Ok(row) -> row.dataint0
+    Error(Nil) -> panic as "the table load checks GameFormula 378"
+  }
 }
 
 /// What the load must hold for the rule.
 pub fn requirements() -> List(table_store.Requirement) {
   [
-    table_store.Requirement(
+    formula_requirement.row_present(
       from_table: "the path mission's experience",
-      column: "GameFormula id",
-      to_table: "GameFormula",
-      missing: fn(tables) {
-        case game_formula.get(tables:, id: GameFormulaId(experience_formula)) {
-          Ok(_) -> []
-          Error(Nil) -> [experience_formula]
-        }
-      },
+      id: experience_formula,
     ),
   ]
 }

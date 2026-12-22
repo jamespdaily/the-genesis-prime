@@ -4620,30 +4620,38 @@ fn zones_owed_by(
 fn used_creatures(
   event event: objective_event.Event,
 ) -> List(achievement_earn.Subject) {
-  case event {
-    objective_event.Used(target:, by_item: False, ..) -> [
+  case own_use(event:) {
+    Ok(#(target, _)) -> [
       achievement_earn.UsedCreature(target.creature_id.value),
     ]
-    objective_event.Used(by_item: True, ..)
-    | objective_event.TalkedTo(..)
-    | objective_event.Killed(..)
-    | objective_event.Cast(..) -> []
+    Error(Nil) -> []
   }
 }
 
-/// The unit a use of the player's own counts for a path mission: none for a use by an item's
-/// spell, as `used_creatures`.
+/// The unit a use of the player's own counts for a path mission, as `used_creatures`.
 fn used_units(
   event event: objective_event.Event,
 ) -> List(path_mission.Subject) {
-  case event {
-    objective_event.Used(target:, checklist_index:, by_item: False, ..) -> [
-      path_mission.Used(unit: target, checklist_index:),
+  case own_use(event:) {
+    Ok(#(unit, checklist_index)) -> [
+      path_mission.Used(unit:, checklist_index:),
     ]
+    Error(Nil) -> []
+  }
+}
+
+/// The unit and checklist index of a use of the player's own: none for a use by an item's
+/// spell.
+fn own_use(
+  event event: objective_event.Event,
+) -> Result(#(target_group.Unit, Int), Nil) {
+  case event {
+    objective_event.Used(target:, checklist_index:, by_item: False, ..) ->
+      Ok(#(target, checklist_index))
     objective_event.Used(by_item: True, ..)
     | objective_event.TalkedTo(..)
     | objective_event.Killed(..)
-    | objective_event.Cast(..) -> []
+    | objective_event.Cast(..) -> Error(Nil)
   }
 }
 

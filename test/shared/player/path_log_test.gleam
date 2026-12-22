@@ -40,6 +40,7 @@ import gleam/set
 import gleam/string
 import support/fixture_tables
 import tools/owned_test
+import unitest
 
 /// The faction of a Dominion character (the client's check compares 0xA6).
 const dominion = 166
@@ -422,6 +423,7 @@ pub fn the_path_log_carries_stored_progress_and_leaves_out_what_the_client_would
 
 pub fn the_path_log_gaps_are_listed_after_progress_is_stored_test() -> Nil {
   use <- owned_test.run(10_000)
+  use <- unitest.tag("gaps")
   let missing = list.map(path_log.gaps(), fn(entry) { entry.missing })
   assert !list.any(missing, string.contains(_, "stores none"))
     as "the server stores progress, so that gap is gone"

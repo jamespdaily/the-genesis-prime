@@ -19,13 +19,12 @@
 import genesis_prime/character/path_mission.{
   type Book, type Subject, Advanced, Book, Killed, Used,
 }
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, UnitRaceId}
-import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{type HeldPathMission, HeldPathMission}
 import genesis_prime/shared/player/path_target
 import gleam/list
 import gleam/set
 import support/fixture_tables
+import support/quest_support
 import tools/owned_test
 
 const dominion = 166
@@ -36,24 +35,14 @@ const soldier = 0
 
 const explorer = 3
 
-/// A unit of the creature, whose faction, race and set no group here reads.
-fn unit(creature creature: Int) -> target_group.Unit {
-  target_group.Unit(
-    creature_id: Creature2Id(creature),
-    faction_id: Faction2Id(0),
-    unit_race_id: UnitRaceId(0),
-    set_id: 0,
-  )
-}
-
 fn kill(creature creature: Int) -> Subject {
-  Killed(unit: unit(creature:))
+  Killed(unit: quest_support.unit_of(creature:))
 }
 
 /// A use of a unit of the creature at the place `index` of a checklist, -1 for a unit with
 /// none.
 fn use_of(creature creature: Int, index index: Int) -> Subject {
-  Used(unit: unit(creature:), checklist_index: index)
+  Used(unit: quest_support.unit_of(creature:), checklist_index: index)
 }
 
 fn row(
@@ -292,13 +281,13 @@ pub fn a_beacon_use_starts_its_mission_and_a_kill_before_it_counts_nothing_test(
   assert path_target.offers(
     tables:,
     path: soldier,
-    unit: unit(creature: 35_434),
+    unit: quest_support.unit_of(creature: 35_434),
   )
     as "a Soldier is offered the beacon that no spell activates"
   assert !path_target.offers(
     tables:,
     path: explorer,
-    unit: unit(creature: 35_434),
+    unit: quest_support.unit_of(creature: 35_434),
   )
     as "an Explorer is not"
   list.each(
