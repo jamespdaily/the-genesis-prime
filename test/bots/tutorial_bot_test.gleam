@@ -119,6 +119,7 @@ fn heard(frames: List(Frame)) -> tutorial_bot.Units {
       spent: set.new(),
       dead: set.new(),
       fighting: set.new(),
+      factions: dict.new(),
     ),
     frames:,
   )
@@ -5943,6 +5944,32 @@ pub fn an_interaction_press_ends_by_what_the_server_wrote_to_its_last_answer_tes
   })
 }
 
+/// `env` on the clock of `time`, which an advance moves before it moves the peer's.
+fn on_the_clock(
+  env env: tutorial_bot.Env,
+  time time: driven_time.Time,
+) -> tutorial_bot.Env {
+  tutorial_bot.Env(
+    ..env,
+    advance: fn(ms) {
+      driven_time.advance(time:, ms:)
+      env.advance(ms)
+    },
+    now: fn() { driven_time.now(time:).monotonic_ms },
+  )
+}
+
+/// Everything sent to the subject so far, left there for the next read.
+fn sent_so_far(subject: process.Subject(Int)) -> List(Int) {
+  let sent =
+    already_there.drained(
+      from: subject,
+      because: "the answer put each of them there, in this process",
+    )
+  list.each(sent, process.send(subject, _))
+  sent
+}
+
 /// The map time the entry's 0x262 of the player was made at, which is the time of the
 /// server's clock the walker reads a path's time against.
 fn entry_map_time(entry entry: List(Frame)) -> Int {
@@ -6012,14 +6039,7 @@ pub fn a_slay_after_a_death_waits_for_the_creature_to_walk_home_and_kills_it_tes
           game: peer.game,
           have: <<>>,
           entry:,
-          env: tutorial_bot.Env(
-            ..env,
-            advance: fn(ms) {
-              driven_time.advance(time:, ms:)
-              env.advance(ms)
-            },
-            now:,
-          ),
+          env: on_the_clock(env:, time:),
           route_start: tutorial_bot_support.route_start,
           start_zone: tutorial_bot_support.start_zone(),
           creatures: [battle_beast],
@@ -6076,13 +6096,7 @@ pub fn a_second_slay_begins_at_full_health_test() -> Nil {
   let hurt_at = process.new_subject()
   let presses = process.new_subject()
   let health = fn() {
-    let hurt =
-      already_there.drained(
-        from: hurt_at,
-        because: "the answer put the time of the first press there, in this process",
-      )
-    list.each(hurt, process.send(hurt_at, _))
-    list.map(hurt, fn(at) {
+    list.map(sent_so_far(hurt_at), fn(at) {
       let healed = int.min(now() - at, heals_in_ms)
       own_health(10 + { most - 10 } * healed / heals_in_ms)
     })
@@ -6100,12 +6114,7 @@ pub fn a_second_slay_begins_at_full_health_test() -> Nil {
       answer: fn(sent) {
         case list.any(sent, fn(frame) { frame.message_id == 0x009A }) {
           True -> {
-            let before =
-              already_there.drained(
-                from: presses,
-                because: "the answer counted the presses there, in this process",
-              )
-            list.each(before, process.send(presses, _))
+            let before = sent_so_far(presses)
             process.send(presses, now())
             case before {
               [] -> {
@@ -6130,14 +6139,7 @@ pub fn a_second_slay_begins_at_full_health_test() -> Nil {
           game: peer.game,
           have: <<>>,
           entry:,
-          env: tutorial_bot.Env(
-            ..env,
-            advance: fn(ms) {
-              driven_time.advance(time:, ms:)
-              env.advance(ms)
-            },
-            now:,
-          ),
+          env: on_the_clock(env:, time:),
           route_start: tutorial_bot_support.route_start,
           start_zone: tutorial_bot_support.start_zone(),
           creatures: [battle_beast],

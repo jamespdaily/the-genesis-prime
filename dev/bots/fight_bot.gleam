@@ -337,8 +337,9 @@ fn state_told(frames frames: List(Frame), unit unit: Int) -> Bool {
 /// target's death among them or not, or the press the server refused.
 ///
 /// A press is answered by a go or a miss on the target, a go that struck as many units as
-/// its area may (`answers_the_press`), or a refusal of its client cast id, among the frames read after its 0x9a was sent: its own read and, under an open silence, the
-/// reads it waits for. The go (0x7f4) and the miss (0x7fb) carry the server's cast id and never
+/// its area may (`answers_the_press`), or a refusal of its client cast id, among the frames
+/// read after its 0x9a was sent: its own read and, under an open silence, the reads it waits
+/// for. The go (0x7f4) and the miss (0x7fb) carry the server's cast id and never
 /// the client id the press sent, and a RapidTap press's damage go is a Proxy child's with an
 /// id of its own, so the frames are told apart by when they were read and not by cast id. A go
 /// of an earlier press that is read after this press was sent still answers it: a gap, held by

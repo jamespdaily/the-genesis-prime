@@ -23,7 +23,7 @@ const pressed = [3302, 7156, 8156]
 
 // Whole server: each line is the walk of a real quest against the server's creatures, their routes and the real ground
 pub fn the_walker_gets_past_the_creatures_that_stopped_it_test() -> Nil {
-  use <- owned_test.run(216_000)
+  use <- owned_test.run(585_000)
   use <- unitest.tag("quest_walk")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(terrain_support.real_folder_present())

@@ -1014,8 +1014,8 @@ pub fn long_tests() -> List(LongTest) {
       "test/root/quest_walk_fights_test.gleam",
       "the_walker_gets_past_the_creatures_that_stopped_it_test",
       "quest-walk",
-      72_000,
-      "the walk of five quests against the server's creatures, their routes and the real ground, on a whole server: 72 s on a laptop, and over 60 s on CI (run 51151549912), its full time there not measured yet",
+      195_000,
+      "the walk of five quests against the server's creatures, their routes and the real ground, on a whole server: 195 s on CI (run 51174049966)",
     ),
     LongTest(
       "test/tools/fixture_tables_test.gleam",

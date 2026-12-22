@@ -570,6 +570,20 @@ pub type Units {
     dead: Set(Int),
     /// The units the last 0x89a of each says are in a fight, whichever read the news came in.
     fighting: Set(Int),
+    /// The faction each unit's 0x262 gave it, the bot's own unit among them.
+    factions: Dict(Int, Int),
+  )
+}
+
+/// Nothing heard of any unit.
+fn no_units() -> Units {
+  Units(
+    creatures: dict.new(),
+    others: dict.new(),
+    spent: set.new(),
+    dead: set.new(),
+    fighting: set.new(),
+    factions: dict.new(),
   )
 }
 
@@ -593,8 +607,6 @@ pub opaque type Bot {
     /// The maximum health the player's creation holds (property 7 of its 0x262): what a rest
     /// waits for. A level gained since can only raise it, and a rest then ends at the old one.
     max_health: Int,
-    /// The faction each unit's 0x262 gave it, the bot's own unit among them.
-    factions: Dict(Int, Int),
     /// What the fights press, chosen from the entry's loadout by `preflight` or
     /// `planned_if_any`, or why there is nothing to press.
     plan: Result(fight_plan.Plan, String),
@@ -1378,7 +1390,6 @@ fn exhausted(
   }
 }
 
-/// The point of a place, as the client reports a position.
 /// Every frame the server wrote to the bot, in order.
 fn frames_of(bot: Bot) -> List(Frame) {
   list.flatten(list.reverse(bot.chunks))
@@ -1414,13 +1425,7 @@ fn at_the_entry(
       env:,
       have:,
       chunks: [],
-      units: Units(
-        creatures: dict.new(),
-        others: dict.new(),
-        spent: set.new(),
-        dead: set.new(),
-        fighting: set.new(),
-      ),
+      units: no_units(),
       at: game_client.placed_at(unit: own),
       zone: start_zone,
       clock: 100,
@@ -1428,7 +1433,6 @@ fn at_the_entry(
       cast_id: 1,
       own: own.unit_id,
       max_health: max_health_of(unit: own),
-      factions: dict.new(),
       plan: Error("no step has planned the fights"),
       held_ms: 0,
       log: quest_plan.with_level(
@@ -1592,20 +1596,10 @@ fn entered_the_landing(
       ..bot,
       own: own.unit_id,
       max_health: max_health_of(unit: own),
-      factions: list.fold(landing, dict.new(), learn_faction),
       at: game_client.placed_at(unit: own),
       zone:,
       map_ahead_ms: own.tail.server_time_estimate_start - bot.env.now(),
-      units: hear(
-        units: Units(
-          creatures: dict.new(),
-          others: dict.new(),
-          spent: set.new(),
-          dead: set.new(),
-          fighting: set.new(),
-        ),
-        frames: landing,
-      ),
+      units: hear(units: no_units(), frames: landing),
     )
   answer_the_grant(bot, frames: landing, what: "the landing")
 }
@@ -1620,7 +1614,6 @@ fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
     have:,
     chunks: [frames, ..bot.chunks],
     units: hear(units: bot.units, frames:),
-    factions: list.fold(frames, bot.factions, learn_faction),
     offer: case list.last(game_client.offers_in(frames:)) {
       Ok(offer) if offer.dead == 1 -> Some(offer)
       Ok(_) -> None
@@ -1629,13 +1622,14 @@ fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
   )
 }
 
-/// What the units hold after the frames the bot read: each creature created, where each
-/// unit stands, and every unit a 0x88c marks dead, whichever read it came in, until a later
-/// 0x88c marks it alive.
+/// What the units hold after the frames the bot read: each creature created, each unit's
+/// faction, where each unit stands, and every unit a 0x88c marks dead, whichever read it
+/// came in, until a later 0x88c marks it alive.
 pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
   Units(
     ..units,
     creatures: list.fold(frames, units.creatures, learn),
+    factions: list.fold(frames, units.factions, learn_faction),
     others: list.fold(frames, units.others, fn(others, frame) {
       game_client.observe(others:, frame:)
     }),
@@ -1975,11 +1969,11 @@ fn loneliest(
   creatures creatures: List(Int),
   stand_metres stand_metres: Float,
 ) -> Result(#(Int, Point), Nil) {
-  use own <- result.try(dict.get(bot.factions, bot.own))
+  use own <- result.try(dict.get(bot.units.factions, bot.own))
   let levels = faction_level.build(tables: bot.env.sources.tables)
   let hostiles =
     list.filter(dict.to_list(bot.units.others), fn(held) {
-      case dict.get(bot.factions, held.0) {
+      case dict.get(bot.units.factions, held.0) {
         Ok(faction) ->
           !set.contains(bot.units.dead, held.0)
           && faction_level.hostile(levels:, from: own, to: faction)
@@ -2553,7 +2547,6 @@ fn slay(
   slay_since(bot:, creatures:, kills:, before: bot.units.dead)
 }
 
-/// The slay of `kills` units from the dead the bot held when it began.
 /// Goes on with the fight unless the unit is made for a group, before any press on it.
 fn unless_for_a_group(
   bot bot: Bot,
@@ -2566,6 +2559,7 @@ fn unless_for_a_group(
   }
 }
 
+/// The slay of `kills` units from the dead the bot held when it began.
 fn slay_since(
   bot bot: Bot,
   creatures creatures: List(Int),
@@ -2765,13 +2759,17 @@ fn motion_of(
   bot bot: Bot,
   unit_id unit_id: Int,
 ) -> Result(game_client.Motion, Nil) {
+  dict.get(motions_heard(bot:, unit_id:), unit_id)
+}
+
+/// The motion of the unit alone by every frame the bot read: empty for one it does not hold.
+fn motions_heard(bot bot: Bot, unit_id unit_id: Int) -> game_client.Motions {
   game_client.motions_of(
     motions: dict.new(),
     frames: frames_of(bot),
     unit_id:,
     route_of: route_of(bot.env.sources.tables, _),
   )
-  |> dict.get(unit_id)
 }
 
 /// The route a kind 5 command names, from the client's spline rows, walked in the mode, at
@@ -2805,10 +2803,7 @@ fn facing_the_unit(
   unit_id unit_id: Int,
   from from: Point,
 ) -> fn(List(Frame)) -> Nil {
-  let held =
-    motion_of(bot:, unit_id:)
-    |> result.map(fn(motion) { dict.from_list([#(unit_id, motion)]) })
-    |> result.unwrap(or: dict.new())
+  let held = motions_heard(bot:, unit_id:)
   fn(seen) {
     let motions =
       game_client.motions_of(

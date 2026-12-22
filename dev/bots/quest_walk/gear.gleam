@@ -22,6 +22,7 @@ import gleam/int
 import gleam/io
 import gleam/list
 import gleam/order
+import gleam/result
 
 /// The quality the walker's player is geared at (ItemQuality row 3): most of a zone's quest
 /// rewards. A guess at what a player of the level wears.
@@ -90,25 +91,18 @@ pub fn dressed(
   worn worn: List(Worn),
   rewards rewards: List(Reward),
 ) -> List(Worn) {
-  rewards
-  |> list.sort(stronger)
-  |> list.fold(#(dict.new(), list.new()), fn(so_far, reward) {
-    let #(taken, chosen) = so_far
-    case dict.has_key(taken, reward.bag_index) {
-      True -> so_far
-      False -> #(dict.insert(taken, reward.bag_index, Nil), [
-        Worn(bag_index: reward.bag_index, item2_id: reward.item2_id),
-        ..chosen
-      ])
-    }
-  })
-  |> fn(picked) {
-    let #(taken, chosen) = picked
-    list.append(
-      list.filter(worn, fn(worn) { !dict.has_key(taken, worn.bag_index) }),
-      chosen,
-    )
-  }
+  // The weakest first, since `dict.from_list` keeps the last of a bag index.
+  let taken =
+    rewards
+    |> list.sort(fn(a, b) { stronger(b, a) })
+    |> list.map(fn(reward) { #(reward.bag_index, reward.item2_id) })
+    |> dict.from_list
+  list.append(
+    list.filter(worn, fn(worn) { !dict.has_key(taken, worn.bag_index) }),
+    list.map(dict.to_list(taken), fn(slot) {
+      Worn(bag_index: slot.0, item2_id: slot.1)
+    }),
+  )
 }
 
 /// The higher power level first, then the lower item id.
@@ -117,8 +111,8 @@ fn stronger(a: Reward, b: Reward) -> order.Order {
   |> order.break_tie(int.compare(a.item2_id, b.item2_id))
 }
 
-/// The rewards of the quality that the quests of this level or below give, at the lowest
-/// bag index of each item's equipped slot flags.
+/// The rewards of the quality that the quests of this level or below give, each at the bag
+/// index its item is equipped at.
 fn rewards(
   tables tables: table_store.Tables,
   level level: Int,
@@ -127,13 +121,14 @@ fn rewards(
   let given = quest_reward_kind.given_item(quest_reward_kind.of_row(row))
   case given, quest2.get(tables:, id: Quest2Id(row.quest2_id)) {
     Ok(item2_id), Ok(quest) if quest.con_level <= level -> {
-      case
-        item2.get(tables:, id: item2_id),
+      let slot =
         item_property.equipped_slot_flags(tables:, item2_id: item2_id.value)
-      {
-        Ok(item), Ok(flags) if item.item_quality_id == quality && flags != 0 ->
+        |> result.replace_error(Nil)
+        |> result.try(item_property.equipped_slot_index)
+      case item2.get(tables:, id: item2_id), slot {
+        Ok(item), Ok(bag_index) if item.item_quality_id == quality ->
           Ok(Reward(
-            bag_index: lowest_bit(flags, 0),
+            bag_index:,
             item2_id: item2_id.value,
             power_level: item.power_level,
           ))
@@ -141,14 +136,6 @@ fn rewards(
       }
     }
     _, _ -> Error(Nil)
-  }
-}
-
-/// The place of the lowest bit of a mask that is not 0, counted from `from`.
-fn lowest_bit(mask: Int, from: Int) -> Int {
-  case int.bitwise_and(mask, 1) {
-    0 -> lowest_bit(int.bitwise_shift_right(mask, 1), from + 1)
-    _ -> from
   }
 }
 
