@@ -3385,9 +3385,10 @@ fn event_taken(
       let assert Ok(row) =
         creature2.get(tables: rules.tables, id: credit.creature_id)
         as "the kill's creature row was read by the experience rule"
+      let slain = killed_unit(rules:, credit:, row:)
       let event =
         objective_event.Killed(
-          target: killed_unit(rules:, credit:, row:),
+          target: slain,
           checklist_index: killed_index(facts:, credit:),
           difficulty: creature2.creature2_difficulty_id(row),
           hostile: killed_hostile(state:, rules:, credit:),
@@ -3412,11 +3413,11 @@ fn event_taken(
       let state =
         achievements_owed_by(state:, rules:, subjects: [
           achievement_earn.Creature(credit.creature_id.value),
-          achievement_earn.KilledUnit(unit: killed_unit(rules:, credit:, row:)),
+          achievement_earn.KilledUnit(unit: slain),
         ])
       let state =
         path_subjects_owed(state:, rules:, subjects: [
-          path_mission.Killed(unit: killed_unit(rules:, credit:, row:)),
+          path_mission.Killed(unit: slain),
         ])
       // The kill counts for the challenge the player has started, whose frames go before the
       // experience's.
@@ -3430,7 +3431,7 @@ fn event_taken(
             book: state.challenges,
             owner: track_owner(state:),
             now_ms: now.monotonic_ms,
-            unit: killed_unit(rules:, credit:, row:),
+            unit: slain,
           ),
         )
       let #(state, outs) =
@@ -4505,6 +4506,7 @@ fn path_subjects_owed(
   rules rules: Rules,
   subjects subjects: List(path_mission.Subject),
 ) -> State {
+  use <- bool.guard(when: subjects == [], return: state)
   let book = state.path_book
   let owed = list.append(book.owed, subjects)
   case path_advanced(state:, rules:, subjects: owed).changes {

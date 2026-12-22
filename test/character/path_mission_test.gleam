@@ -233,6 +233,35 @@ pub fn a_use_advances_the_missions_that_name_the_creature_test() -> Nil {
       completed: 0,
     )
     as "mode 0 adds one a use"
+  // 1151 again, in a world with its beacon (`0x140570990` offers a use target only at state
+  // word 1): the same use before the beacon is used, then after.
+  assert advance(
+      path: soldier,
+      faction: exile,
+      book: book(
+        rows: [row(mission: 1151, completed: False, word: 0, state: 0)],
+        held: [124],
+      ),
+      beaconed: [1151],
+      subjects: [use_of(creature: 24_855, index: -1)],
+    )
+    == Advanced(changes: [], completed: 0)
+    as "a use counts nothing before the mission's beacon is used"
+  assert advance(
+      path: soldier,
+      faction: exile,
+      book: book(
+        rows: [row(mission: 1151, completed: False, word: 0, state: 1)],
+        held: [124],
+      ),
+      beaconed: [1151],
+      subjects: [use_of(creature: 24_855, index: -1)],
+    )
+    == Advanced(
+      changes: [row(mission: 1151, completed: False, word: 1, state: 1)],
+      completed: 0,
+    )
+    as "a use of a started mission's target counts"
   // 802 (type 5, mode 2, Exile, episode 124): creature 21380, done at 4 places.
   assert advance(
       path: soldier,

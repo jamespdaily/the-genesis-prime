@@ -542,8 +542,8 @@ fn world_cast(
 /// The player's 0xb3, the use of a unit with no activate spell (genesis_prime/unit/cast/cast
 /// `activate_unit`), whose go the rule raises at once: the connection counts it for the
 /// objectives as an activate cast's go is counted. `use_targets` says whether a use of a
-/// unit counts for an open objective (`objective.use_targets`); the caller that holds the
-/// quest log builds it.
+/// unit counts now, for an open objective (`objective.use_targets`) or a path mission
+/// (`path_target.offers`); the caller builds it.
 pub fn activate_unit_message(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -587,9 +587,8 @@ pub fn activate_unit_message(
 
 /// What the creature or object a 0xb3 names is to the player, from the units the client
 /// shows: its Creature2 id and activate columns, its checklist index, its body now (a
-/// creature where its path puts it) and whether the server offers its use now (an open
-/// objective of the quest log counts it, `objective.use_targets`), or `Error(Nil)` for
-/// another player or no unit.
+/// creature where its path puts it) and whether the server offers its use now (what
+/// `use_targets` says of it), or `Error(Nil)` for another player or no unit.
 fn used_unit(
   tables tables: table_store.Tables,
   picture picture: shown.Picture,

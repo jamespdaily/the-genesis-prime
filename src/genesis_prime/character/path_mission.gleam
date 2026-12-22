@@ -29,6 +29,8 @@ import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{type HeldPathMission, HeldPathMission}
 import genesis_prime/shared/player/path_log
 import genesis_prime/shared/player/path_target
+import genesis_prime/shared/quest/quest_row
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -151,14 +153,10 @@ fn counted(
         dict.insert(rows, mission.id, HeldPathMission(..row, state_word: 1))
       False, False, True -> rows
       False, False, False ->
-        case path_target.of_mission(tables:, mission:) {
-          Ok(target) ->
-            case added(tables:, target:, row:, subject:) {
-              Ok(row) -> dict.insert(rows, mission.id, row)
-              Error(Nil) -> rows
-            }
-          Error(Nil) -> rows
-        }
+        path_target.of_mission(tables:, mission:)
+        |> result.try(added(tables:, target: _, row:, subject:))
+        |> result.map(dict.insert(rows, mission.id, _))
+        |> result.unwrap(rows)
     }
   })
 }
@@ -172,7 +170,11 @@ fn added(
   row row: HeldPathMission,
   subject subject: Subject,
 ) -> Result(HeldPathMission, Nil) {
-  use #(word, done) <- result.try(case target.counting, subject {
+  use <- bool.guard(
+    when: !path_target.names(tables:, target:, unit: subject.unit),
+    return: Error(Nil),
+  )
+  use #(word, done) <- result.map(case target.counting, subject {
     path_target.Kills, Killed(..) | path_target.Uses, Used(..) -> {
       let word = int.min(row.objective_word + 1, target.count)
       Ok(#(word, word))
@@ -185,7 +187,7 @@ fn added(
           row.objective_word,
           int.bitwise_shift_left(1, checklist_index),
         )
-      Ok(#(word, bits_set(word)))
+      Ok(#(word, quest_row.set_bits(of: word)))
     }
     path_target.Checklist, Used(..)
     | path_target.Checklist, Killed(..)
@@ -193,23 +195,7 @@ fn added(
     | path_target.Uses, Killed(..)
     -> Error(Nil)
   })
-  case path_target.names(tables:, target:, unit: subject.unit) {
-    True ->
-      Ok(
-        HeldPathMission(
-          ..row,
-          objective_word: word,
-          completed: done >= target.count,
-        ),
-      )
-    False -> Error(Nil)
-  }
-}
-
-fn bits_set(word: Int) -> Int {
-  int.to_base2(word)
-  |> string.to_graphemes
-  |> list.count(fn(digit) { digit == "1" })
+  HeldPathMission(..row, objective_word: word, completed: done >= target.count)
 }
 
 /// The path experience of one completed mission. The load's requirement holds the row.
