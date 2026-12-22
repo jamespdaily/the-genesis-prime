@@ -5717,8 +5717,8 @@ pub fn went_and_use_tool_stop_under_final_when_no_progress_frame_can_arrive_test
 
 /// The walker's run (`play_quest`) of quest 5866, the kill of one Creature2 25992 that
 /// Creature2 50949 gives, for a player whose bag holds `bag`. Both creatures stand beside the
-/// player, the peer grants the quest at its accept, and it answers an ability press with the
-/// creature's death and the quest's credit.
+/// player, the peer grants the quest at its accept, and it answers an ability press with its go
+/// on the creature, the creature's death and the quest's credit.
 fn walked_kill(bag bag: List(#(Int, Int))) -> PeerRun {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let sources = quest_plan_support.sources()
@@ -5737,6 +5737,11 @@ fn walked_kill(bag bag: List(#(Int, Int))) -> PeerRun {
         creature_id: 25_992,
       ),
     ])
+  // The press is read to the server's pong 1, which is on the socket before the run: the
+  // run reads the socket for nothing else.
+  tutorial_bot_support.write_frames(peer:, frames: [
+    Frame(message_id: 0x0001, body: <<1>>),
+  ])
   let until = fn(log) {
     quest_plan.state_of(log:, quest_id: 5866) == Some(quest_plan.Achieved)
   }
@@ -5744,12 +5749,13 @@ fn walked_kill(bag bag: List(#(Int, Int))) -> PeerRun {
     spawns: Some(set.from_list([50_949, 25_992])),
     peer:,
     sources:,
-    watching: unwatched(),
+    watching: Watching(..unwatched(), socket_in_settled: False),
     answer: fn(sent) {
       let sent_ids = list.map(sent, fn(frame) { frame.message_id })
       case list.contains(sent_ids, 0x035B), list.contains(sent_ids, 0x009A) {
         True, _ -> [quest_plan_support.told(quest: 5866, state: 1)]
         False, True -> [
+          go_of(cast_id: 90, units: [0x2002]),
           death(unit_id: 0x2002, dead: 1),
           quest_plan_support.credited(quest: 5866, slot: 0, progress: 1),
           quest_plan_support.told(quest: 5866, state: 2),

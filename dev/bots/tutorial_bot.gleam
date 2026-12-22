@@ -524,8 +524,9 @@ pub opaque type Bot {
     clock: Int,
     cast_id: Int,
     own: Int,
-    /// What the fights press, chosen from the entry's loadout by `preflight`.
-    plan: Option(fight_plan.Plan),
+    /// What the fights press, chosen from the entry's loadout by `preflight` or
+    /// `planned_if_any`, or why there is nothing to press.
+    plan: Result(fight_plan.Plan, String),
     /// How long the previous press holds the next press back, until a wait ends it: one rule
     /// for both presses. `pressed` sets it to the cooldown of its own activation spell (the
     /// global cooldown, 1500 ms), and `slay` waits the larger of that and the plan's killer
@@ -1357,7 +1358,7 @@ fn at_the_entry(
       clock: 100,
       cast_id: 1,
       own: own.unit_id,
-      plan: None,
+      plan: Error("no step has planned the fights"),
       held_ms: 0,
       log: quest_plan.with_level(
         log: quest_plan.hear(log: quest_plan.new(), frames: entry),
@@ -1413,7 +1414,7 @@ fn preflight(bot: Bot, route_start route_start: Int) -> Result(Bot, Halt) {
       Error(Stopped(bot:, stop: QuestGranted(quest_id: told.quest_id)))
     _ ->
       case fight_plan.plan(bag: abilities, rows: bot.env.rows) {
-        Ok(plan) -> Ok(Bot(..bot, plan: Some(plan)))
+        Ok(plan) -> Ok(Bot(..bot, plan: Ok(plan)))
         Error(fight_plan.UnknownBase(..) as error) ->
           Error(Blocked(bot:, reason: fight_plan.describe(error:)))
         Error(error) -> Error(Stopped(bot:, stop: NoFightingAbility(error:)))
@@ -1421,26 +1422,23 @@ fn preflight(bot: Bot, route_start route_start: Int) -> Result(Bot, Halt) {
   }
 }
 
-/// The bot with the fighting plan its entry's loadout gives, or with none where the entry
-/// holds no ability or the rows plan none: a quest with no fight plays without one, and a
-/// fight that begins then is a step that cannot go on.
+/// The bot with the fighting plan that the planned abilities of its entry's loadout give, or
+/// with why they give none: a quest with no fight plays without one, and a fight that begins
+/// then is a step that cannot go on.
 fn planned_if_any(bot: Bot) -> Result(Bot, Halt) {
+  let rows = bot.env.rows
   let abilities = game_client.loadout_in(frames: frames_of(bot)).abilities
-  fight_plan.plan(bag: abilities, rows: bot.env.rows)
-  |> result.map(fn(plan) { Bot(..bot, plan: Some(plan)) })
-  |> result.unwrap(or: bot)
-  |> Ok
+  let plan =
+    fight_plan.plan(bag: fight_plan.planned(bag: abilities, rows:), rows:)
+    |> result.map_error(fn(error) {
+      "the entry's loadout gives no fight plan: " <> fight_plan.describe(error:)
+    })
+  Ok(Bot(..bot, plan:))
 }
 
-/// What the fights press: the plan `preflight` made.
+/// What the fights press: the plan of the entry's loadout.
 fn plan_of(bot: Bot) -> Result(fight_plan.Plan, Halt) {
-  option.to_result(
-    bot.plan,
-    Blocked(
-      bot:,
-      reason: "a fight began before the preflight step planned the fights",
-    ),
-  )
+  result.map_error(bot.plan, Blocked(bot:, reason: _))
 }
 
 /// The ability of the fight bot that a press of the plan is.

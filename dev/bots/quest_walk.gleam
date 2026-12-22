@@ -316,7 +316,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest walk",
-      missing: "the fight bot stops two quests at a press it believes should strike: quest 5864 aims at the Turret creature 25993, a creature of creation type 13 with no creature_kind row, which the server keeps as a static object that no press selects, so its fourth kill never lands; quest 10541 stops at a press on unit 51 of creature 73465 with no go of the cast in the fixture walk of every quest, but completes when walked alone, so what it depends on in the state the earlier walks leave is open",
+      missing: "the fight bot stops two quests at a press whose go selects no unit: the fourth kill of quest 5864, whose targets include creature 25993, and a press on a unit of creature 73465 in quest 10541, which completes when walked alone; why the press misses is open",
     ),
     gap.Entry(
       area: "Quest walk",
