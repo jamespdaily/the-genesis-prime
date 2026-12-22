@@ -172,7 +172,9 @@ pub fn a_type_whose_check_is_read_in_full_has_a_sure_record_and_reads_test() -> 
   // 61 and 67: the client's read of the player's path mission count and path mission
   // completion (2026-12-05) settled each; the server holds none.
   // 103: the client's read of the caster of a spell effect held on a unit (2026-12-18).
-  [61, 67, 103]
+  // 289: bit 0 of the RealmDataCenter row's flags; 293: the account's held amount of one
+  // account currency (the quest walker's reading of the quests' gates).
+  [61, 67, 103, 289, 293]
   |> list.each(fn(type_id) {
     let label = "prerequisite type " <> int.to_string(type_id)
     assert !prerequisite.is_read(type_id:)

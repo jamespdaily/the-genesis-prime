@@ -81,6 +81,14 @@ pub fn guid_of(first: Int) -> Guid {
   guid
 }
 
+/// A GUID that holds `number` in its 16 wire bytes, so every number of a run has its own: the
+/// counts of `guid_of` repeat every 256 numbers.
+pub fn wide_guid(number: Int) -> Guid {
+  let assert Ok(guid) = guid.from_wire(<<number:size(128)>>)
+    as "sixteen bytes are a GUID"
+  guid
+}
+
 /// A 32-byte seed whose bytes count up from `first`.
 pub fn seed(first first: Int) -> BitArray {
   counting(next: first, remaining: 32, built: <<>>)

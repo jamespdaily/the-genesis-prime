@@ -17,6 +17,7 @@ import support/fixture_tables
 import support/item_sweep_support
 import support/literal_area
 import support/module_preload
+import support/quest_walk_support
 import support/spell_tables
 import support/world_content_support
 import tools/owned_test
@@ -52,6 +53,10 @@ import unitest
 /// and the server's answers are held to the committed baseline) are skipped the same way with
 /// `GENESIS_TEST_SKIP_ITEM_SWEEP=1`, and `./check` runs them in its item-sweep part
 /// (`gleam test -- --tag item_sweep`).
+/// The tests tagged `quest_walk` (a bot walks each quest the client's tables let a player start
+/// on the fixture world, and its lines are held to the committed baseline) are skipped the same
+/// way with `GENESIS_TEST_SKIP_QUEST_WALK=1`, and `./check` runs them in its quest-walk part
+/// (`gleam test -- --tag quest_walk`).
 /// The test tagged `client_rows` (the committed client rows against the client's
 /// own tables) is skipped the same way with `GENESIS_TEST_SKIP_CLIENT_ROWS=1`, and
 /// `./check` runs it in its client-suite part (`gleam test -- --tag client_rows`).
@@ -151,11 +156,15 @@ pub fn main() -> Nil {
 /// test is open, and a build a test pays for is thrown away when the runner ends that test, so
 /// a build that takes most of the limit is made here, as a full run makes its tables, and each
 /// test of the part then runs under the limit by its own work. The item sweep's run (the
-/// items of every spell, 56 s alone) is such a build, and so is the world content of the
+/// items of every spell, 56 s alone) is such a build, so is the quest walk's (the fixture
+/// world's quests, about two minutes alone), and so is the world content of the
 /// world-data part (210 s on a CI run, which the part's first test paid for).
 pub fn ahead_phases(arguments arguments: List(String)) -> List(String) {
   let tags = tags_asked(arguments)
-  list.filter(["item_sweep", "world_data", "real_start"], list.contains(tags, _))
+  list.filter(
+    ["item_sweep", "quest_walk", "world_data", "real_start"],
+    list.contains(tags, _),
+  )
 }
 
 /// The tags a run asks for: the argument after each `--tag`.
@@ -180,6 +189,17 @@ fn run_ahead_phase(phase: String) -> Nil {
           log: fixed_seed.new_log(),
         )
         let _run = item_sweep_support.run_of_all()
+        Nil
+      })
+    "quest_walk" ->
+      warm_up_phase(phase, fn() {
+        use <- bool.guard(when: !client_tables.present(), return: Nil)
+        fixed_seed.enter(
+          name: "quest_walk_run",
+          salt: fixed_seed.salt(),
+          log: fixed_seed.new_log(),
+        )
+        let _run = quest_walk_support.fixture_run()
         Nil
       })
     "world_data" ->
@@ -294,6 +314,7 @@ const skip_settings = [
   #("GENESIS_TEST_SKIP_SPELL_SWEEP", "spell_sweep"),
   #("GENESIS_TEST_SKIP_VENDOR_SWEEP", "vendor_sweep"),
   #("GENESIS_TEST_SKIP_ITEM_SWEEP", "item_sweep"),
+  #("GENESIS_TEST_SKIP_QUEST_WALK", "quest_walk"),
 ]
 
 pub fn a_run_of_the_item_sweep_tag_builds_its_sweep_before_the_runner_starts_test() -> Nil {
@@ -308,6 +329,8 @@ pub fn a_run_of_the_item_sweep_tag_builds_its_sweep_before_the_runner_starts_tes
     as "the world-data part's world content is built before the runner's limit starts counting"
   assert ahead_phases(["--tag", "vendor_sweep"]) == []
     as "the other sweeps' runs build none"
+  assert ahead_phases(["--tag", "quest_walk"]) == ["quest_walk"]
+    as "the quest walk's run of the fixture world's quests takes more than the runner's limit, so it is made before the limit starts counting"
   assert ahead_phases(["--test", "a/b_test.c_test"]) == []
     as "a run of one test by name builds none"
   assert ahead_phases(["--tag", "real_start"]) == ["real_start"]

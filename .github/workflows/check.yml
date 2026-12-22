@@ -156,6 +156,7 @@ jobs:
           - {name: spell-sweep}
           - {name: vendor-sweep}
           - {name: item-sweep}
+          - {name: quest-walk}
           - {name: real-tables}
           - {name: squirrel}
           - {name: client-suite}

@@ -14,6 +14,7 @@
 ////   the entries' order within an area.
 
 import bots/item_sweep
+import bots/quest_walk
 import bots/sitting_bot
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/seat_rule
@@ -256,6 +257,7 @@ pub fn registry() -> List(Entry) {
     spell_sweep.gaps(),
     vendor_sweep.gaps(),
     item_sweep.gaps(),
+    quest_walk.gaps(),
     cinematic.gaps(),
   ])
 }
