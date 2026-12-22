@@ -20,7 +20,7 @@
 # State.Running), started.NAME (inspect of State.StartedAt), identity.NAME (inspect of the
 # id), logs.NAME (logs, whatever its --since), stop.NAME (stop), start.NAME (start), ready
 # (exec of pg_isready), machine.start, network.exists, image.exists and image.prune,
-# build, images, rmi, postgres.make (run -d --name, no --replace), server (run
+# build, images, rmi, tag, postgres.make (run -d --name, no --replace), server (run
 # --replace), migrate (run --rm with an --entrypoint other than /bin/sh), scan
 # (run --rm --entrypoint /bin/sh), connections (lsof), token (gh auth ...: what `gh auth token --user
 # LOGIN` prints) and checks (every other gh call). Each gh call also adds a line to $FAKE_DIR/gh.tokens,
@@ -101,6 +101,7 @@ else
     build) key=build ;;
     images) key=images ;;
     rmi) key=rmi ;;
+    tag) key=tag ;;
     run)
       case "$*" in
         *'--entrypoint /bin/sh'*) key=scan ;;

@@ -244,7 +244,16 @@ pub fn prepare(
     answer: Answer(..quiet, exits: [1, 0]),
   )
   list.each(
-    ["build", "scan", "migrate", "server", "images", "image.prune", "rmi"],
+    [
+      "build",
+      "scan",
+      "tag",
+      "migrate",
+      "server",
+      "images",
+      "image.prune",
+      "rmi",
+    ],
     fn(key) { support.plant(scene:, key:, answer: quiet) },
   )
   plant_checks(scene:, exit: 0, output: "completed:success\n")
@@ -310,6 +319,15 @@ pub fn plant_failing_build(scene: Scene) -> Nil {
     scene:,
     key: "build",
     answer: Answer(exits: [1], output: "", error: "no space\n"),
+  )
+}
+
+/// Makes the check of a built image fail, so the image must not be used.
+pub fn plant_refused_image(scene: Scene) -> Nil {
+  support.plant(
+    scene:,
+    key: "scan",
+    answer: Answer(..support.quiet, exits: [1]),
   )
 }
 

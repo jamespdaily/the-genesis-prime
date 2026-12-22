@@ -179,8 +179,9 @@ fetch_repository() {
 }
 
 # build_image COMMIT: builds the image of the commit from a clean archive of it
-# and refuses it when it holds a file of the client's. Gives 2 for a commit with
-# no release/Containerfile.
+# and refuses it when it holds a file of the client's. The image gets its commit's
+# name only once its check has passed, since a later run deploys an image of that
+# name without a build. Gives 2 for a commit with no release/Containerfile.
 build_image() {
   local commit=$1
   # The caller tests this function's status, which turns set -e off inside it:
@@ -195,10 +196,11 @@ build_image() {
   fi
   log "building genesis-play:$commit"
   podman build --quiet --build-arg "REVISION=$commit" \
-    -t "genesis-play:$commit" -f "$context/release/Containerfile" "$context" >/dev/null || return 1
+    -t genesis-play:unchecked -f "$context/release/Containerfile" "$context" >/dev/null || return 1
   local client_folders=("$tables" "$terrain")
   [ ! -d "$client_files" ] || client_folders+=("$client_files")
-  "$here/check_image.sh" "genesis-play:$commit" "${client_folders[@]}"
+  "$here/check_image.sh" genesis-play:unchecked "${client_folders[@]}" || return 1
+  podman tag genesis-play:unchecked "genesis-play:$commit"
 }
 
 # migrate IMAGE: applies the migrations the image holds to the play database.

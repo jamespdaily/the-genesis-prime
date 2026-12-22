@@ -3,7 +3,8 @@
 //// `podman`, `gh` and `curl`, see `play_service_update_support`). Expected values
 //// are the updater's header: a server that is down is started again from the
 //// revision it was deployed with, unless a live session holds the lock, and each
-//// commit that does not build is posted to the channel once. From 2026-12-14 to
+//// commit that does not build is posted to the channel once. An image its check
+//// refuses never gets the commit's name, which the next run would deploy. From 2026-12-14 to
 //// 2026-12-21 every run's build failed, every 2 minutes, and nothing was posted.
 
 import gleam/list
@@ -96,4 +97,37 @@ pub fn a_commit_that_does_not_build_is_posted_to_the_channel_once_test() -> Nil 
     as { "another commit's build posts a second alert: " <> story }
   assert string.contains(next, string.slice(second, 0, 8))
     as { "the second alert names its commit: " <> story }
+}
+
+pub fn an_image_gets_its_commits_name_only_after_its_check_passed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each row: whether the check of the image fails, and whether it is named.
+  let rows = [#("the check refuses", True, False), #("it passes", False, True)]
+  list.each(rows, fn(row) {
+    let #(name, refused, named) = row
+    use scene <- support.with_scene
+    update.prepare(scene:, installed_edits: [], server: update.ComesUp)
+    case refused {
+      True -> update.plant_refused_image(scene)
+      False -> Nil
+    }
+    let commit =
+      update.push_commit(
+        scene:,
+        files: update.commit_files(folder: scripts, edits: []),
+      )
+    let ran = update.run_update(scene)
+    let story = update.story(scene, ran)
+    let assert [build] =
+      list.filter(support.calls(scene), string.contains(_, "build --quiet"))
+      as { name <> ": one build: " <> story }
+    assert !string.contains(build, "-t genesis-play:" <> commit)
+      as { name <> ": the build does not name the commit's image: " <> story }
+    assert update.called(
+        scene:,
+        text: "podman tag genesis-play:unchecked genesis-play:" <> commit,
+      )
+      == named
+      as { name <> ": " <> story }
+  })
 }
