@@ -11,7 +11,6 @@ import character/quest/dorian_support
 import character/quest/quest_turn_in_support
 import character/world_entry_support
 import genesis_prime/character/ability/ability_book_frame
-import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/barrier.{
   type Barrier, type Release, Release, Settled, Wait,
 }
@@ -5745,13 +5744,13 @@ pub fn a_skipped_save_leaves_the_age_counting_from_the_last_write_and_uses_no_se
 /// power 1 each) and 204 (category 2), and whose set 1 holds AMP 251. At level 50 one point of
 /// power costs 11111 credits to reset (`0x1403d16c0`, the vectors of `amp_reset_test`).
 fn an_amp_holder(credits credits: Int) -> #(Player, Rules) {
-  let #(entered, rules) = driver.a_character_of(class_id: 7, level: 50)
+  let #(entered, rules) = a_spellslinger_at(level: 50)
   let character =
     State(
       ..entered.character,
       action_sets: limited.saved_with_amps(
         tables: character_tables.shared(),
-        class_id: 7,
+        class_id: limited.spellslinger,
         level: 50,
         amps: [#(0, 220), #(0, 221), #(0, 204), #(1, 251)],
       ),
@@ -6010,11 +6009,7 @@ pub fn the_stores_answer_sends_the_new_bars_to_the_unit_with_the_reset_frames_be
     assert before == reset_frames(remaining:, credits:)
       as "0x0152, the set's 0x01A3 and the credits, written before the bars start"
     assert list.map(bars.held_amps, fn(amp) { amp.value }) == remaining
-      && list.map(
-        limited_action_set.held_amps(saved: saved.action_sets, set: 0),
-        fn(amp) { amp.value },
-      )
-      == remaining
+      && limited.held_amp_ids(saved: saved.action_sets, set: 0) == remaining
       && currency.credits(currencies: saved.currencies) == credits
       && saved.asking == None
       as "the state holds the new list and the credits"

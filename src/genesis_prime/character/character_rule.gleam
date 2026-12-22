@@ -2799,17 +2799,17 @@ fn amp_reset_answered(
         copied: [wait],
       )
     }
-    store.ItemsNotSaved as answer
-    | store.SaveRefused(..) as answer
-    | store.ItemsSaved as answer
-    | store.ItemMade(..) as answer
-    | store.Bought(..) as answer
-    | store.Sold(..) as answer
-    | store.TurnedIn(..) as answer
-    | store.DailyLoginClaimed(..) as answer
-    | store.RewardTrackClaimed(..) as answer
-    | store.RewardTrackAlreadyClaimed(..) as answer
-    | store.DailyLoginAlreadyClaimed(..) as answer -> {
+    store.ItemsNotSaved
+    | store.SaveRefused(..)
+    | store.ItemsSaved
+    | store.ItemMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) -> {
       let #(state, lines) =
         currency_set_missed(state:, what: "the AMP reset", answer:)
       intent_settled(

@@ -174,9 +174,9 @@
 ////   for it, so the rule that reads it never matches the kind again. Each kind expects the answers
 ////   of one group (`expects`), and an answer of another group is none it asked for.
 //// - **`end_saves`** says whether an end of the connection saves the place while a kind is out:
-////   not for a kind whose own request holds the place (a turn-in, an AMP reset, a save), the kinds that leave
-////   the stay (`LeavingMap`) or hold no player yet (`Loading`, `Joining`). It replaces the
-////   connection's status list `holds_a_player`.
+////   not for a kind whose own request holds the place (a turn-in, an AMP reset, a save), the
+////   kinds that leave the stay (`LeavingMap`) or hold no player yet (`Loading`, `Joining`). It
+////   replaces the connection's status list `holds_a_player`.
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
@@ -710,8 +710,9 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
 }
 
 /// Whether an end of the connection while `kind` is out saves the player's place: the kinds
-/// whose own request holds the place (a turn-in, an AMP reset, a save), that leave the stay or that hold no
-/// player yet do not, since the last save stands; every other kind is a player in the world.
+/// whose own request holds the place (a turn-in, an AMP reset, a save), that leave the stay or
+/// that hold no player yet do not, since the last save stands; every other kind is a player in
+/// the world.
 pub fn end_saves(kind kind: Kind) -> Bool {
   case kind {
     TurningIn(..)

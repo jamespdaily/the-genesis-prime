@@ -35,17 +35,17 @@ pub fn a_reset_writes_the_lists_and_the_credits_or_neither_test() -> Nil {
   let #(account, mine, _) =
     account_store_support.two_characters(store:, class_id: 7)
   let older =
-    account_store_support.login(
+    account_store_support.login_epoch(
       store:,
       account:,
       character_id: store.character_id(mine),
-    ).0
+    )
   let epoch =
-    account_store_support.login(
+    account_store_support.login_epoch(
       store:,
       account:,
       character_id: store.character_id(mine),
-    ).0
+    )
   mail_store_support.set_credits(
     store:,
     character_id: mine,
@@ -57,7 +57,7 @@ pub fn a_reset_writes_the_lists_and_the_credits_or_neither_test() -> Nil {
       account_store_support.save_at_a_spot(
         account:,
         character_id: mine,
-        epoch: character_support.epoch(epoch),
+        epoch:,
         sequence:,
         saved_at_unix_ms: 0,
         rest_experience: 0,

@@ -100,10 +100,11 @@ pub fn entered_at(
 }
 
 /// The tests' character of this class and level in the world after the store gave it these
-/// action sets and the map took it.
+/// currencies and action sets and the map took it.
 pub fn entered_holding_action_sets(
   class_id class_id: Int,
   level level: Int,
+  currencies currencies: List(store.HeldCurrency),
   action_sets action_sets: store.ActionSets,
 ) -> game_connection.State {
   let character =
@@ -121,7 +122,7 @@ pub fn entered_holding_action_sets(
       saved_experience: Some(experience_of(level:)),
       quests: [],
       items: world_entry_support.novice_items(character:),
-      currencies: [],
+      currencies:,
       action_sets:,
       reputations: [],
     )

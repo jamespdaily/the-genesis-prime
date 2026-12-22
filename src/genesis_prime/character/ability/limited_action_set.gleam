@@ -1301,7 +1301,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Ability builder",
-      missing: "The Primal Matrix's bonus AMP power and the AMPs an item unlocks are never given (the power bonus is 0 and the unlocked list is empty), and the AMP commit message (0x01A2) is not read; an AMP reset (0x0151) is read for action set 0 alone, and the client's own check for a running Update Action Set cast before a reset is not made.",
+      missing: "The Primal Matrix's bonus AMP power and the AMPs an item unlocks are never given (the power bonus is 0 and the unlocked list is empty), and the AMP commit message (0x01A2) is not read.",
     ),
     gap.Entry(
       area: "Ability builder",

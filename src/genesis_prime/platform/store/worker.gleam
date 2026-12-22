@@ -2043,9 +2043,10 @@ fn info(
 /// `ItemsSaved`), a merge and a delete `ItemsSaved`,
 /// a purchase `Bought` with the amount of its currency left and the stacks it made, a
 /// sale `Sold` with the amount of its currency held after it, a turn-in `TurnedIn` with the
-/// credits held after it and the stacks it made, a currency set `CurrencySet` with the
-/// amount held after it, as is an AMP reset, a daily login claim `DailyLoginClaimed` with the stacks it made and the
-/// row it stored (or `DailyLoginAlreadyClaimed` with the stored row when another claim moved first);
+/// credits held after it and the stacks it made, a currency set and an AMP reset `CurrencySet`
+/// with the amount held after it, a daily login claim `DailyLoginClaimed` with the stacks it
+/// made and the row it stored (or `DailyLoginAlreadyClaimed` with the stored row when another
+/// claim moved first);
 /// each answers `ItemsNotSaved` when it changed nothing and `SaveRefused` when a
 /// check or the unique key of the character_item table refused a place;
 /// `Error(Nil)` when the database is away.
@@ -2488,14 +2489,7 @@ fn turn_in_quest(
   }
   let transaction = fn() {
     in_unit(pool, fn(connection) {
-      use _ <- result.try(
-        sql.lock_character_for_save(connection, character_id, account_id)
-        |> result.map_error(Failed),
-      )
-      use saved <- result.try(
-        save_place(connection, save) |> result.map_error(Failed),
-      )
-      use <- bool.guard(saved.rows == [], Error(Unchanged))
+      use _ <- result.try(locked_place_save(connection:, save:))
       let made_words = word_lists(list.map(made, fn(one) { { one.1 }.words }))
       use rewarded <- result.try(
         sql.turn_in_rewards(
@@ -2641,14 +2635,7 @@ fn reset_amps(
   let character_id = store.character_id_number(save.character_id)
   let transaction = fn() {
     in_unit(pool, fn(connection) {
-      use _ <- result.try(
-        sql.lock_character_for_save(connection, character_id, account_id)
-        |> result.map_error(Failed),
-      )
-      use saved <- result.try(
-        save_place(connection, save) |> result.map_error(Failed),
-      )
-      use <- bool.guard(saved.rows == [], Error(Unchanged))
+      use _ <- result.try(locked_place_save(connection:, save:))
       use set <- result.try(
         sql.set_currency(
           connection,
@@ -2667,6 +2654,29 @@ fn reset_amps(
   }
   attempt_transaction(transaction)
   |> items_answer(saved: currency_set(_, amount: fn(row) { row.amount }))
+}
+
+/// The start of a transaction that writes the place with other writes: the character's row lock
+/// (lock_character_for_save.sql), then the place save (save_place.sql), `Unchanged` when the save
+/// matched no row.
+fn locked_place_save(
+  connection connection: pog.Connection,
+  save save: MoveRequest,
+) -> Result(Nil, RolledBack) {
+  let AccountId(account_id) = save.account_id
+  use _ <- result.try(
+    sql.lock_character_for_save(
+      connection,
+      store.character_id_number(save.character_id),
+      account_id,
+    )
+    |> result.map_error(Failed),
+  )
+  use saved <- result.try(
+    save_place(connection, save) |> result.map_error(Failed),
+  )
+  use <- bool.guard(saved.rows == [], Error(Unchanged))
+  Ok(Nil)
 }
 
 /// `attempt` of a transaction that a statement may roll back for changing nothing: it gives no

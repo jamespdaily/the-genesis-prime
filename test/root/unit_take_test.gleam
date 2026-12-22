@@ -1986,20 +1986,9 @@ pub fn a_step_ends_with_the_casts_that_stopped_persisting_ended_each_creature_to
 pub fn a_standing_spell_of_a_removed_amp_ends_when_the_bars_change_test() -> Nil {
   use <- owned_test.run(20_000)
   let tables = fixture_tables.shared()
-  let unit_settings = unit_take_support.the_unit_settings()
-  let #(unit_start, placement) =
+  let #(unit_start, _) =
     world_entry_support.start_inputs(class_id: 7, level: 50)
-  let assert Ok(entering) =
-    unit_entry.start(start: unit_start, placement:, unit_settings:)
-    as "the tables hold the level's rows"
-  let #(begun, _) =
-    unit_entry.begin(
-      state: entering,
-      from: unit_start.character,
-      block: [],
-      unit_settings:,
-      now: world_entry_support.now(),
-    )
+  let begun = unit_take_support.entered_as(class_id: 7, level: 50)
   let class_bar =
     limited_action_set_support.class_abilities_of(tables:, class_id: 7)
   let held =
