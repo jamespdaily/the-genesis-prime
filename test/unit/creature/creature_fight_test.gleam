@@ -13069,6 +13069,21 @@ fn self_move(
   )
 }
 
+/// A flight of `distance` metres straight toward the cast's target, not stopped short by the
+/// two radii.
+fn leap_toward(
+  distance distance: Float,
+  flight_ms flight_ms: Int,
+) -> forced_move.Move {
+  self_move(
+    way: forced_move.Toward,
+    mover: forced_move.Flight,
+    distance:,
+    flight_ms:,
+    flags: 2,
+  )
+}
+
 /// A flight of `distance` metres straight away from the cast's target.
 fn leap_away(
   distance distance: Float,
@@ -13605,13 +13620,7 @@ pub fn a_self_move_leaves_its_charge_open_and_the_next_go_strikes_from_where_it_
         special: self_mover(gos: [
           move_go(
             at_ms: 1000,
-            move: self_move(
-              way: forced_move.Toward,
-              mover: forced_move.Flight,
-              distance: 10.0,
-              flight_ms: 500,
-              flags: 2,
-            ),
+            move: leap_toward(distance: 10.0, flight_ms: 500),
           ),
           roar_go(at_ms: 2000, move: None),
           quiet_go(at_ms: 9000),
@@ -13673,13 +13682,7 @@ pub fn a_cast_end_and_a_landing_at_one_moment_end_the_same_in_either_order_test(
         special: self_mover(gos: [
           move_go(
             at_ms: 1000,
-            move: self_move(
-              way: forced_move.Toward,
-              mover: forced_move.Flight,
-              distance: 10.0,
-              flight_ms: 500,
-              flags: 2,
-            ),
+            move: leap_toward(distance: 10.0, flight_ms: 500),
           ),
           roar_go(at_ms: 1500, move: None),
         ]),

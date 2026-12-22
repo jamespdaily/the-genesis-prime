@@ -2816,7 +2816,7 @@ fn go_reached(
         strike:,
         go:,
         viewers:,
-        now_ms:,
+        here:,
       )
     None -> #(state, no_strike(go:, place: here), [])
   }
@@ -2861,11 +2861,10 @@ fn go_strikes(
   strike strike: creature_combat.GoStrike,
   go go: Int,
   viewers viewers: Set(UnitAddress),
-  now_ms now_ms: Int,
+  here here: Place,
 ) -> #(State, GoRound, List(Effect)) {
   let assert Fighting(threat:, target:, ..) = state.status
     as "a go is reached only while Fighting"
-  let here = creature_path.place_at(path: state.path, now_ms:)
   let struck = case attack.cast {
     Charged(area: row, anchor:, aims_at_target:, ..) ->
       case

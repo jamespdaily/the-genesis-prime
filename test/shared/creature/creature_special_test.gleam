@@ -1589,11 +1589,12 @@ fn plain_specials(tables tables: table_store.Tables) -> List(Int) {
 
 /// Whether the row holds the cause `why` names, read from the row's own columns and the plan's
 /// aims (`Spell4Effects.effectType.4`, `Spell4Effects.targetFlags`): the aim a targetFlags does
-/// not read, an aim at the caster (a state: aimed at a unit the strike does not name; a move: the
-/// creature moves itself, so the move is refused only beside others, targetFlags above 1), a
-/// row that holds no move, a move measured from the caster (dataBits05 bit 1) with a distance,
-/// a move of the creature as a second one can be, flag 2 of the effect's `flags` on a state, a prerequisite in one of
-/// the five columns, a delay, a duration of 0 on a state, or a state the rules do not read.
+/// not read, an aim at the caster (a state: aimed at a unit the strike does not name; a move:
+/// the creature moves itself, so the move is refused only beside others, targetFlags above 1),
+/// a row that holds no move, a move measured from the caster (dataBits05 bit 1) with a
+/// distance, a second move of the creature itself in its go, flag 2 of the effect's `flags` on
+/// a state, a prerequisite in one of the five columns, a delay, a duration of 0 on a state, or
+/// a state the rules do not read.
 fn holds_the_cause(
   effect effect: spell4_effects.Spell4Effects,
   why why: creature_attack.StateRefusal,

@@ -342,15 +342,15 @@ pub fn evaluated(
 /// `Ok(Nil)`: the attack rule evaluates it (`evaluated`); its target conditions row, if it names
 /// one, masks no state (`crowd_control.mask_of`: a row that masks nothing refuses no target, and
 /// a row the table lacks is refused by its id); the
-/// plan reads it, and a channel is one the round can carry (`channel_carried`); its damage rows
-/// name at least one go; it
-/// holds rows of damage (8), state (4), forced move (3) and NpcExecutionDelay (35) alone, each
-/// state and move row one a strike carries (`states_named`); its area and the hit shapes of
-/// each go read (`spell_area.hit_shapes_by_go`), one of the gos its damage rows name having a
-/// hit shape; each move of
-/// the creature itself one the fight carries out (`move_named`); and each delay row aims at the
-/// caster alone with a duration, names the cast's last go alone and sits behind no prerequisite. `sources`
-/// are the plan's rows (`spell_plan.sources_of`), grouped once by the load.
+/// plan reads it, and a channel is one the round can carry (`channel_carried`); its damage
+/// rows, state rows or moves of the creature itself name at least one go (`strike_gos_named`);
+/// it holds rows of damage (8), state (4), forced move (3) and NpcExecutionDelay (35) alone,
+/// each state and move row one a strike carries (`states_named`); its area and the hit shapes
+/// of each go read (`spell_area.hit_shapes_by_go`), one of its strike gos having a hit shape;
+/// each move of the creature itself one the fight carries out (`move_named`); and each delay
+/// row aims at the caster alone with a duration, names the cast's last go alone and sits behind
+/// no prerequisite. `sources` are the plan's rows (`spell_plan.sources_of`), grouped once by
+/// the load.
 pub fn special_checked(
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
@@ -405,8 +405,9 @@ pub fn special_checked(
 /// (`Spell4TargetMechanics.targetType`, the cast at its target) as "the cast's own target",
 /// a marked guess.
 pub type NotAimed {
-  /// A damage, state or forced-move row whose targetFlags is not 2 alone: it aims at the
-  /// caster or at foes around, which no area row chooses.
+  /// A damage, state or forced-move row, other than a move of the creature itself, whose
+  /// targetFlags is not 2 alone: it aims at the caster or at foes around, which no area row
+  /// chooses.
   RowNotAimedAtTarget(spell4_effects_id: Int, target_flags: Int)
   /// The spell's targeting kind is not 1 (`Spell4TargetMechanics.targetType`).
   TargetingKindNotTarget(target_type: Int)
@@ -554,11 +555,12 @@ fn only_strike_and_delay(
 /// (`strike_effects`, the plan's grouped rows built once by the load) that name the go `go`, as
 /// the strike of that go carries them. A forced move on a player is the server's own throw
 /// (`Spell4Effects.effectType.3.player`), which a strike does not build: a move row aimed at a
-/// foe, with no delay and no prerequisite, adds no state, and a move aimed at the caster, or
-/// behind a prerequisite or a delay, is refused. A state row aimed by a targetFlags the plan reads (1 to 7)
-/// and not at the caster, with no delay, no prerequisite and a duration, of a state the
-/// client's rules are read for, is carried (`Spell4Effects.effectType.4`). The first row the
-/// load does not carry is the refusal (`StateRowRefused`).
+/// foe, with no delay and no prerequisite, adds no state, and neither does a move of the
+/// creature itself (`move_named` reads it). A move aimed at the caster and others, or one at a
+/// foe behind a prerequisite or a delay, is refused. A state row aimed by a targetFlags the
+/// plan reads (1 to 7) and not at the caster, with no delay, no prerequisite and a duration, of
+/// a state the client's rules are read for, is carried (`Spell4Effects.effectType.4`). The
+/// first row the load does not carry is the refusal (`StateRowRefused`).
 pub fn states_named(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
@@ -583,7 +585,8 @@ pub fn states_named(
 /// (targetFlags 1).
 fn moves_itself(effect effect: Spell4Effects) -> Bool {
   effect_kind.kind_of(effect.effect_type) == effect_kind.ForcedMove
-  && effect.target_flags == 1
+  && spell_plan.aim_of(target_flags: effect.target_flags)
+  == Ok(spell_plan.AimsAtCaster)
 }
 
 /// The move of the creature itself that go `go` carries: the spell's type 3 row aimed at the
@@ -622,10 +625,6 @@ fn move_carried(
     Error(StateRowRefused(spell4_effects_id: effect.id, why:))
   }
   use <- behind_nothing(effect:, refused:)
-  use <- bool.guard(
-    when: effect.delay_time > 0,
-    return: refused(StateDelayed(delay_ms: effect.delay_time)),
-  )
   case forced_move.of_row(row: effect) {
     Error(error) -> refused(MoveRowNotRead(error:))
     Ok(move) ->
@@ -671,10 +670,6 @@ fn state_carried(
     return: refused(StateUntilRemoved),
   )
   use <- behind_nothing(effect:, refused:)
-  use <- bool.guard(
-    when: effect.delay_time > 0,
-    return: refused(StateDelayed(delay_ms: effect.delay_time)),
-  )
   use <- bool.guard(when: is_move, return: Ok(None))
   use <- bool.guard(
     when: effect.duration_time == 0,
@@ -705,8 +700,8 @@ fn state_carried(
   }
 }
 
-/// Runs the rest when the row names no prerequisite, else refuses it as `StateBehindPrerequisite`
-/// by `refused`.
+/// Runs the rest when the row names no prerequisite and has no delay, else refuses it by
+/// `refused`, as `StateBehindPrerequisite` or `StateDelayed`.
 fn behind_nothing(
   effect effect: Spell4Effects,
   refused refused: fn(StateRefusal) -> Result(a, Unevaluated),
@@ -714,6 +709,8 @@ fn behind_nothing(
 ) -> Result(a, Unevaluated) {
   case prerequisite_of(effect:) {
     Some(prerequisite_id) -> refused(StateBehindPrerequisite(prerequisite_id:))
+    None if effect.delay_time > 0 ->
+      refused(StateDelayed(delay_ms: effect.delay_time))
     None -> rest()
   }
 }
@@ -736,8 +733,8 @@ fn prerequisite_of(effect effect: Spell4Effects) -> Option(Int) {
 /// The spell has an area row its telegraph can be read from by the creature reading
 /// (`spell_area.CreatureReading`: the shapes it builds), its
 /// rows are placed alike, on the caster or on the cast's target (`spell_area.PlacedApart`), the
-/// hit shapes of each of its gos read (`spell_area.hit_shapes_by_go`), and at least one go its
-/// damage rows name has a hit shape: a cast none of whose strike gos can strike is
+/// hit shapes of each of its gos read (`spell_area.hit_shapes_by_go`), and at least one of its
+/// strike gos (`strike_gos_of`) has a hit shape: a cast none of whose strike gos can strike is
 /// `NoGoCanStrike`, whatever creature casts it.
 fn area_read(
   tables tables: table_store.Tables,
@@ -773,10 +770,11 @@ fn area_read(
 }
 
 /// A spell with no area row strikes its own target alone: its targeting kind is 1
-/// (`Spell4TargetMechanics.targetType`), every damage, state and forced-move row has targetFlags 2
-/// and no Spell4Telegraph row of it draws anything (a hit twin included). The rows' hit shapes
-/// are then the row's (`spell_area.hit_shapes_by_go` gives `InsideRow` for a spell with no hit
-/// row), and `strike_gos_named` has found a go its damage or state rows name.
+/// (`Spell4TargetMechanics.targetType`), every damage, state and forced-move row, bar a move of
+/// the creature itself, has targetFlags 2 and no Spell4Telegraph row of it draws anything (a
+/// hit twin included). The rows' hit shapes are then the row's (`spell_area.hit_shapes_by_go`
+/// gives `InsideRow` for a spell with no hit row), and `strike_gos_named` has found a go its
+/// damage rows, state rows or moves name.
 pub fn aimed_alone(
   tables tables: table_store.Tables,
   spell spell: Spell4,

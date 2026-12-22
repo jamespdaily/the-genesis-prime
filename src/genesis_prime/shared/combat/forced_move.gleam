@@ -29,7 +29,8 @@
 //// - **The row** is dataBits00, the kind 0 to 15, which is a way and a mover; 01 and 02 the
 ////   distance's minimum and maximum in metres; 03 the flight time in ms; 04 the gravity;
 ////   05 the flags (1 the reference unit is the effect's caster, else the cast's primary target,
-////   2 no stopping short by the radii, 4 face the reference unit, 8 face along the move, 0x10 the arc); 06 the apex
+////   2 no stopping short by the radii, 4 face the reference unit, 8 face along the move,
+////   0x10 the arc); 06 the apex
 ////   height; 07 the turn angle, which the client uses only when the reference unit is the
 ////   moved unit; 08 the turn rate; 09, which the client does not read
 ////   (`Spell4Effects.effectType.3`). A kind above 15 fails the load (`UnknownKind`).
