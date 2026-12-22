@@ -8,6 +8,9 @@ import bots/game_client
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/quest_objective_progress.{
+  QuestObjectiveProgress,
+}
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_cc_state_applied
@@ -37,6 +40,7 @@ import support/game_wire_support.{
 import support/login_support
 import support/planted_table
 import tools/owned_test
+import unit/cast/cast_support
 
 // Whole server: the 0x262 of each planted spawn and the unit ids a second bot sees need the map, the creatures and two connections under a listener
 pub fn a_bot_entering_warfare_woods_is_written_one_0x262_for_each_planted_spawn_and_a_second_bot_sees_the_same_unit_ids_test() -> Nil {
@@ -403,6 +407,40 @@ fn with_a_despawning_activate_spell(
   fixture_tables.on_rows(rows:, reaching: [], body:)
 }
 
+/// The player of this number enters the world and moves beside the spawn the test plants: its
+/// connection, what it was sent and the bytes read so far. `holding` runs for the character
+/// before it enters the world.
+fn player_beside_the_spawn(
+  started started: login_support.Started,
+  time time: driven_time.Time,
+  number number: Int,
+  character_name character_name: String,
+  holding holding: fn(Int) -> Nil,
+) -> #(game_client.Game, List(Frame), BitArray) {
+  let #(player, character) =
+    new_player_at_level(
+      started:,
+      number:,
+      character_name:,
+      class_id: 4,
+      level: 1,
+    )
+  holding(character)
+  send_play(game: player, character_id: character)
+  let #(entry, have) = game_client.read_entry_kept(game: player, have: <<>>)
+  let assert Ok(loaded) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1100))
+  game_client.send_world(
+    game: player,
+    message_id: terrain_loaded.message_id,
+    body: loaded,
+  )
+  let #(entered, have) = read_settled(time:, game: player, have:)
+  game_client.move_to(game: player, clock: 100, x: -46.5, y: 2.5, z: -96.5)
+  let #(moved, have) = read_settled(time:, game: player, have:)
+  #(player, list.flatten([entry, entered, moved]), have)
+}
+
 // Whole server: the press at the unit, the cast's go, the map's relay to the creature, the creature's own timer and the 0x355 the viewer's client reads need the connection, the map, the creature and the driven clock under a listener
 pub fn a_player_who_uses_a_quest_creature_whose_spell_despawns_it_sees_it_removed_after_the_delay_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -424,33 +462,18 @@ pub fn a_player_who_uses_a_quest_creature_whose_spell_despawns_it_sees_it_remove
       tables:,
       time:,
     )
-  let #(player, character) =
-    new_player_at_level(
+  let #(player, shown, have) =
+    player_beside_the_spawn(
       started:,
+      time:,
       number: 1,
       character_name: "Zed Qu",
-      class_id: 4,
-      level: 1,
+      holding: fn(_) { Nil },
     )
-  send_play(game: player, character_id: character)
-  let #(entry, have) = game_client.read_entry_kept(game: player, have: <<>>)
-  let assert Ok(loaded) =
-    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1100))
-  game_client.send_world(
-    game: player,
-    message_id: terrain_loaded.message_id,
-    body: loaded,
-  )
-  let #(entered, have) = read_settled(time:, game: player, have:)
-  game_client.move_to(game: player, clock: 100, x: -46.5, y: 2.5, z: -96.5)
-  let #(frames, have) = read_settled(time:, game: player, have:)
   let assert [seen] =
-    list.filter(
-      game_client.creatures_created_in(
-        frames: list.flatten([entry, entered, frames]),
-      ),
-      fn(creature) { creature.creature_id == 26_462 },
-    )
+    list.filter(game_client.creatures_created_in(frames: shown), fn(creature) {
+      creature.creature_id == 26_462
+    })
     as "the player's client is shown the Mollusk once"
   let assert Ok(press) =
     cast_activate.encode(CastActivate(
@@ -483,4 +506,129 @@ pub fn a_player_who_uses_a_quest_creature_whose_spell_despawns_it_sees_it_remove
   assert removed.unit_id == seen.unit_id
   game_client.close(game: player)
   login_support.stop(started)
+}
+
+// Whole server: the press, the cast's go, the map's relay to a second viewer, the release of the used object and the quest's progress need two connections, the map and the driven clock under a listener
+pub fn a_quest_object_with_a_fluff_row_is_used_and_a_second_player_sees_it_end_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 26259 is the object of objective 8862 of quest 5891: activateSpellCastTime
+  // 2000, activate spell 31873, whose Fluff row 59759 on the used unit lasts 5,000 ms.
+  // A use that counts the object releases it (objective `ReleaseUnit`), and only a player
+  // whose objective is open may use it, so the node ends with the object, at the go.
+  let object =
+    creature_spawn.Spawn(
+      ..spawn_support.loaded(creature_id: 26_259, level: 1),
+      id: spawn_id.SpawnId(1),
+      place: beast_place(x: -44.5, z: -96.5),
+    )
+  let time = driven_time.new()
+  let started =
+    world_with_spawns_respawning(
+      spawns: [object],
+      respawn_ms: 60_000,
+      tables: fixture_tables.shared(),
+      time:,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(watcher, _, watched_have) =
+    player_beside_the_spawn(
+      started:,
+      time:,
+      number: 2,
+      character_name: "Ada Vy",
+      holding: fn(_) { Nil },
+    )
+  let #(player, shown, have) =
+    player_beside_the_spawn(
+      started:,
+      time:,
+      number: 1,
+      character_name: "Zed Qu",
+      holding: fn(character) {
+        let assert Ok(_) =
+          pog.query(
+            "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, 5891, 1, 0, true, 0, '{0}', 0, '{0}', '{0,0,0,0,0,0}', '{}', '{}')",
+          )
+          |> pog.parameter(pog.int(character))
+          |> pog.execute(pool)
+          as "the character holds quest 5891"
+        Nil
+      },
+    )
+  let #(_, watched_have) =
+    read_settled(time:, game: watcher, have: watched_have)
+  let assert [seen] =
+    list.filter(game_client.creatures_created_in(frames: shown), fn(creature) {
+      creature.creature_id == 26_259
+    })
+    as "the player's client is shown the object once"
+
+  let assert Ok(press) =
+    cast_activate.encode(CastActivate(
+      client_cast_id: 1,
+      target_unit_id: seen.unit_id,
+    ))
+  game_client.send_world(
+    game: player,
+    message_id: cast_activate.message_id,
+    body: press,
+  )
+  let #(_, have) = read_settled(time:, game: player, have:)
+  let #(_, watched_have) =
+    read_settled(time:, game: watcher, have: watched_have)
+  driven_time.advance(time:, ms: 2000)
+  let #(went, have) = read_settled(time:, game: player, have:)
+  let #(watched, watched_have) =
+    read_settled(time:, game: watcher, have: watched_have)
+  assert game_connection_support.decoded(
+      went,
+      quest_objective_progress.message_id,
+      quest_objective_progress.decode,
+    )
+    == [QuestObjectiveProgress(quest_id: 5891, objective_index: 0, progress: 1)]
+    as "objective 8862 of quest 5891 advances at the go"
+  let assert [go] =
+    game_connection_support.decoded(
+      watched,
+      spell_go.message_id,
+      spell_go.decode,
+    )
+    as "opcode.0x7f4: the second player gets the go"
+  assert list.map(go.targets, fn(target) {
+      #(
+        target.unit_id,
+        list.map(target.effects, fn(info) { info.spell4_effects_id })
+          |> list.sort(by: int.compare),
+      )
+    })
+    == [#(seen.unit_id, [59_759, 66_200])]
+    as "the go lists the used unit with its Fluff row (Spell4Effects.effectType.17)"
+  // The client destroys the nodes of a unit it removes (0x1404550d0).
+  assert removed_units(went) == [seen.unit_id]
+    && removed_units(watched) == [seen.unit_id]
+    as "both players are sent the released object's 0x355"
+  assert cast_support.finished_ids(went) == [go.cast_id]
+    && cast_support.finished_ids(watched) == [go.cast_id]
+    as "cast.target_node_end: the released object's node ends with it"
+
+  driven_time.advance(time:, ms: 5000)
+  let #(later, _) = read_settled(time:, game: player, have:)
+  let #(others_later, _) =
+    read_settled(time:, game: watcher, have: watched_have)
+  assert cast_support.finished_ids(later) == []
+    && cast_support.finished_ids(others_later) == []
+    as "the cast ended once"
+  game_client.close(game: player)
+  game_client.close(game: watcher)
+  login_support.stop(started)
+}
+
+/// The units the frames' 0x355s remove.
+fn removed_units(frames: List(Frame)) -> List(Int) {
+  game_connection_support.decoded(
+    frames,
+    unit_destroyed.message_id,
+    unit_destroyed.decode,
+  )
+  |> list.map(fn(removed) { removed.unit_id })
 }

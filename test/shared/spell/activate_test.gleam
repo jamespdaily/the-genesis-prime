@@ -258,14 +258,14 @@ pub fn every_client_side_interaction_activate_spell_is_planned_or_names_its_gap_
   let count_of = fn(reason) {
     list.count(refusals, fn(found) { found == reason })
   }
-  assert count_of("aimed at the target") == 35
-    as "35 hold a Spell4Effects row aimed at the target or an area that the strike applies, which an activate cast strikes no one with (Spell4Effects targetFlags), among them Spell4 87571 (effect 229208, a Fluff row, which comes before its until-removed Knockdown row 229281 that the plan drops), Spell4 29217 (its CCStateSet row 163681), Spell4 29659 and 47304 (their until-removed or lasting rows 52518 and 134966, flags 3, which hold the bit of the primary target as well as the caster bit: the plan refused them as an unread aim before #794) and Spell4 82228 (its Fluff row 216478; its RavelSignal row 216305 behind target apply prerequisite 38432, one condition of type 76, no longer refuses it, since the client's check on type 76 always fails and the plan reads that); the other 39 of the 74 held only a RavelSignal row aimed there, which the plan drops with a log when the cast starts (Spell4Effects.effectType.81)"
+  assert count_of("aimed at the target") == 10
+    as "10 hold a Spell4Effects row aimed at the target or an area that the strike applies and the activate cast does not put on the used unit (Spell4Effects targetFlags), among them Spell4 87571 (effect 229281, a CrowdControl row; its Fluff row 229208 on the used unit no longer refuses it). Spell4 29659 and 47304 (Fluff rows 52518 and 134966, flags 3) and 82228 (Fluff row 216478) are planned: a Fluff or Scale row on the used unit stays in the plan, and the go lists it"
   assert count_of("disguise") == 4
     as "4 hold a DisguiseOutfit effect the server does not read (Spell4Effects.effectType.112). Gap: the issue Spells work in depth on the real client (#336) owns it"
   assert count_of("force remove counts") == 2
     as "2 hold a SpellForceRemove effect whose dataBits03 differs from its dataBits04 (Spell4Effects.effectType.80). Gap: the issue Spells work in depth on the real client (#336) owns it"
   assert count_of("lasting aim") == 0
-    as "none holds a Fluff, SpellForceRemove, Scale, ItemVisualSwap or RavelSignal effect aimed by flags the server does not read: Spell4 29659 (effect 52518, effectType 17, flags 3) and 47304 (effect 134966, effectType 17, flags 3) did before #794 and are now refused for their aim at the target (read with `table_rows -- Spell4Effects spellId=<id>`)"
+    as "none holds a Fluff, SpellForceRemove, Scale, ItemVisualSwap or RavelSignal effect aimed by flags the server does not read: Spell4 29659 (effect 52518, effectType 17, flags 3) and 47304 (effect 134966, effectType 17, flags 3) did before #794, and are planned now that a look on the used unit refuses nothing (read with `table_rows -- Spell4Effects spellId=<id>`)"
   assert count_of("stealth condition") == 1
     as "1 holds a Spell4Conditions row whose mask tests stealth, with the refusals 65 and 114 not checked. Gap: the issue Spells work in depth on the real client (#336) owns it"
   assert list.all([33_716, 33_966], fn(spell4_id) {
@@ -275,8 +275,8 @@ pub fn every_client_side_interaction_activate_spell_is_planned_or_names_its_gap_
     }
   })
     as "Spell4 33716 and 33966 are planned: each holds one CCStateSet row of state 11 (effects 191135 and 191167, read with `table_rows -- Spell4Effects`; 191135 behind caster apply 10128) and the plan reads a control row behind an apply prerequisite"
-  assert list.length(refusals) == 42
-    as "42 of the 767 are refused, each for one of the reasons above, so 725 are planned, among them Spell4 33716, 33966, 33742, 33743, 33967 and 33968 (state 11), 47274, 47396, 47446, 47509 and 47541 (state 26) and 82086 (a state aimed at the caster), which each hold a CCStateSet row of a state the server reads"
+  assert list.length(refusals) == 17
+    as "17 of the 767 are refused, each for one of the reasons above, so 750 are planned, among them Spell4 33716, 33966, 33742, 33743, 33967 and 33968 (state 11), 47274, 47396, 47446, 47509 and 47541 (state 26) and 82086 (a state aimed at the caster), which each hold a CCStateSet row of a state the server reads"
 }
 
 /// The short name of a refusal's reason, by the text of the plan's own reason; a reason
@@ -637,4 +637,121 @@ pub fn every_recall_action_names_its_spell_from_the_tables_test() -> Nil {
     tables: client_tables.shared(),
     which: "the client's table",
   )
+}
+
+pub fn a_fluff_or_scale_row_on_the_used_unit_is_kept_in_the_activate_plan_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let activations = activate.activations(tables: fixture_tables.shared())
+  // Spell4Effects 59759 of Spell4 31873 is a Fluff row (effectType 17) with targetFlags 2,
+  // the used unit; 161628 of 64848 a Fluff row with targetFlags 3, the caster and the used
+  // unit; 87984 of 39666 a Scale row (effectType 18) with targetFlags 2.
+  use #(spell4_id, effect_id) <- list.each([
+    #(31_873, 59_759),
+    #(64_848, 161_628),
+    #(39_666, 87_984),
+  ])
+  let assert Ok(Planned(spell:, ..)) =
+    activate.planned_of(activations:, spell4_id:)
+    as "a look on the used unit refuses no activate spell"
+  assert list.any(spell.effects, fn(effect) {
+    effect.effect_id == Spell4EffectsId(effect_id)
+  })
+    as "the plan keeps the row, so the go can list it on the used unit"
+}
+
+pub fn any_other_effect_on_the_used_unit_still_refuses_the_activate_spell_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // Each row is a copy of the Fluff row 59759 of Spell4 31873, so it sits beside that row,
+  // with the cells named replaced: a Proxy (effectType 26), Damage (8), ForcedMove (3),
+  // CrowdControl (4), ForceRemove (80) and PropertyModifier (11) row on the used unit, a
+  // Fluff row aimed at the area (targetFlags 4) or at the area and the used unit (6), and
+  // one behind a target apply prerequisite. The ForceRemove row names a spell the
+  // fixture holds (dataBits00 2, dataBits01), so the planner reads it.
+  use cells <- list.each([
+    [#("effectType", Integer(26))],
+    [#("effectType", Integer(8))],
+    [#("effectType", Integer(3))],
+    [#("effectType", Integer(4))],
+    [
+      #("effectType", Integer(80)),
+      #("dataBits00", Integer(2)),
+      #("dataBits01", Integer(31_873)),
+    ],
+    [#("effectType", Integer(11))],
+    [#("targetFlags", Integer(4))],
+    [#("targetFlags", Integer(6))],
+    [#("prerequisiteIdTargetApply", Integer(9358))],
+  ])
+  use tables <- fixture_tables.added(
+    table: "Spell4Effects",
+    copy_of: 59_759,
+    id: 99_096,
+    with: cells,
+  )
+  assert activate.planned_of(
+      activations: activate.activations(tables:),
+      spell4_id: 31_873,
+    )
+    == Ok(CannotBePlanned(
+      why: "the effect 99096 of the spell 31873 aims at the target or an area, and the activate cast strikes no one",
+    ))
+    as "the added row refuses the spell; the Fluff row beside it does not"
+}
+
+pub fn only_listed_activate_spells_with_fluff_or_scale_on_the_used_unit_stay_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("registry")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let activations = activate.activations(tables:)
+  let sources = spell_plan.sources_of(tables:)
+  let refused =
+    activate.activated_spell_ids(tables:, sources:)
+    |> set.to_list
+    |> list.sort(by: int.compare)
+    |> list.filter_map(fn(spell4_id) {
+      let looks =
+        list.any(spell_plan.effects_of(sources:, spell4_id:), fn(effect) {
+          { effect.effect_type == 17 || effect.effect_type == 18 }
+          && { effect.target_flags == 2 || effect.target_flags == 3 }
+        })
+      case looks, activate.planned_of(activations:, spell4_id:) {
+        True, Ok(CannotBePlanned(why:)) -> Ok(#(spell4_id, why))
+        _, _ -> Error(Nil)
+      }
+    })
+  // Each spell left holds beside its look a row of another kind on a unit the cast does not
+  // strike: that row's id, read from Spell4Effects with its effectType.
+  assert refused
+    == list.map(
+      [
+        // 3, ForcedMove, on the used unit.
+        #(5409, 9643),
+        // 8, Damage.
+        #(31_153, 57_530),
+        // 8, Damage.
+        #(35_732, 96_433),
+        // 4, CrowdControl.
+        #(43_140, 129_938),
+        // 3, ForcedMove.
+        #(47_782, 112_326),
+        // 4, CrowdControl, aimed at the area (targetFlags 4).
+        #(81_708, 214_863),
+        // 11, UnitPropertyModifier.
+        #(81_759, 215_135),
+        // 4, CrowdControl.
+        #(87_571, 229_281),
+      ],
+      fn(one) {
+        #(
+          one.0,
+          "the effect "
+            <> int.to_string(one.1)
+            <> " of the spell "
+            <> int.to_string(one.0)
+            <> " aims at the target or an area, and the activate cast strikes no one",
+        )
+      },
+    )
+    as "only these activate spells with a Fluff or Scale row on the used unit are still refused, each for its second row"
 }

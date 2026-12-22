@@ -2942,3 +2942,11 @@ Spell4	57627	Stemdragon Stun, a special with no area row, a stun aimed at the ca
 Spell4	57057	Snoglug Drag, a special with no area row: damage, forced move and state rows aimed at the cast target, cast 2250 ms	creature_special_test
 Spell4	79582	Gribbon Auto-Attack listed as a special, a cast time of 0 with no area row	creature_special_test, creature_fight_test
 Spell4	42588	Malgrave Small Dust Storm, no area row but one hit-twin telegraph row	creature_special_test
+Creature2	26259	quest 5891 object, activate spell 31873 with a timed Fluff on the used unit	activate_test, cast_activate_test, game_connection_activate_test
+Creature2	56175	activate spell 64848, a Fluff aimed at the caster and the used unit	activate_test
+Creature2	36128	activate spell 39666, a Scale on the used unit	activate_test
+Creature2	35918	activate spell 39892, a Fluff with no time on the used unit	cast_activate_test
+Creature2	29765	activate spell 65473, which removes the used unit before its Fluff ends	cast_activate_test
+Creature2	50989	activate spell 51348, a client-side interaction with a timed Fluff on the used unit	game_connection_activate_test
+Quest2	5891	its objective 8862 is advanced by the use of creature 26259	game_connection_activate_test
+Quest2	8025	a quest whose objective the use of creature 50989 advances	game_connection_activate_test
