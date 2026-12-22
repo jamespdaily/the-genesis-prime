@@ -2942,6 +2942,14 @@ Spell4	57627	Stemdragon Stun, a special with no area row, a stun aimed at the ca
 Spell4	57057	Snoglug Drag, a special with no area row: damage, forced move and state rows aimed at the cast target, cast 2250 ms	creature_special_test
 Spell4	79582	Gribbon Auto-Attack listed as a special, a cast time of 0 with no area row	creature_special_test, creature_fight_test
 Spell4	42588	Malgrave Small Dust Storm, no area row but one hit-twin telegraph row	creature_special_test
+Spell4	35556	Girrok Rolling Rampage, a creature special whose move row flies the caster toward its target in go 1	creature_special_test, creature_fight_test
+Spell4	41906	aimed special with no area row whose move row takes the caster to its target at once	creature_special_test, creature_fight_test
+Spell4	42052	Aggressor Bot Controlled Spin, caster moves in gos 1, 6 and 11: toward, a random way and away	creature_special_test, creature_fight_test
+Spell4	44189	Dagun Leaping Slam, whose go 0 holds only a move row of the caster	creature_special_test, creature_fight_test
+Spell4	46652	Spider Descent, a to-unit move of the caster that faces along its way	creature_special_test, creature_fight_test
+Spell4	52719	Gribbon Swooping Backdraft, caster-referenced move rows that displace nothing	creature_special_test, creature_fight_test
+Spell4	62750	Frizlet Flux Jump, an at-once move of the caster a random way by a random distance	creature_special_test, creature_fight_test
+Spell4	69355	Molten Fists, whose move rows of the caster are delayed	creature_special_test, creature_fight_test
 Creature2	26259	quest 5891 object, activate spell 31873 with a timed Fluff on the used unit	activate_test, cast_activate_test, game_connection_activate_test
 Creature2	56175	activate spell 64848, a Fluff aimed at the caster and the used unit	activate_test
 Creature2	36128	activate spell 39666, a Scale on the used unit	activate_test

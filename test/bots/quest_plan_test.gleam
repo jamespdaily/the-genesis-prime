@@ -52,8 +52,8 @@ import gleam/order
 import gleam/result
 import gleam/set
 import gleam/string
-import support/client_tables
 import shared/quest/prerequisite_support
+import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_plan_support
@@ -1205,6 +1205,36 @@ pub fn an_activation_cooldown_the_tables_do_not_give_is_an_error_and_never_a_wai
         )
     },
   )
+}
+
+pub fn a_press_waits_the_longest_time_that_an_earlier_press_of_its_spell_holds_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 73605's activate spell 34681 opens an interaction (castMethod 5) and Creature2
+  // 73463's, 85452, opens none (castMethod 0); each row sets the spell's own cooldown. The
+  // client opens no new interaction for 1000 ms after the last (`0x14039ce20`).
+  let rows = [
+    #(73_605, 34_681, 0, 0, 1000),
+    #(73_605, 34_681, 0, 1500, 1500),
+    #(73_605, 34_681, 5000, 1500, 5000),
+    #(73_463, 85_452, 0, 0, 0),
+    #(73_463, 85_452, 0, 1500, 1500),
+    #(73_463, 85_452, 5000, 1500, 5000),
+  ]
+  use #(creature, spell4_id, own_ms, cooldown_ms, wait_ms) <- list.each(rows)
+  use tables <- fixture_tables.changed(table: "Spell4", id: spell4_id, with: [
+    #("spellCoolDown", Integer(own_ms)),
+  ])
+  assert quest_plan.activation_wait_ms(tables:, creature:, cooldown_ms:)
+    == wait_ms
+    as {
+      "the wait of Creature2 "
+      <> int.to_string(creature)
+      <> " with its spell's own cooldown of "
+      <> int.to_string(own_ms)
+      <> " ms and a global one of "
+      <> int.to_string(cooldown_ms)
+      <> " ms"
+    }
 }
 
 pub fn the_departure_takes_the_terminal_of_the_bots_veteran_landing_test() -> Nil {

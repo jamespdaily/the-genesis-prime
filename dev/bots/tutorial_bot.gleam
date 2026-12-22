@@ -44,7 +44,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
-import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/interaction_result.{type InteractionResult}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
 }
@@ -524,8 +524,9 @@ pub opaque type Bot {
     clock: Int,
     cast_id: Int,
     own: Int,
-    /// What the fights press, chosen from the entry's loadout by `preflight`.
-    plan: Option(fight_plan.Plan),
+    /// What the fights press, chosen from the entry's loadout by `preflight` or
+    /// `planned_if_any`, or why there is nothing to press.
+    plan: Result(fight_plan.Plan, String),
     /// How long the previous press holds the next press back, until a wait ends it: one rule
     /// for both presses. `pressed` sets it to the cooldown of its own activation spell (the
     /// global cooldown, 1500 ms), and `slay` waits the larger of that and the plan's killer
@@ -626,6 +627,30 @@ pub fn play_search(
   use bot <- step(bot, "the search for a unit", fn(bot) {
     use #(bot, _, _) <- result.try(find(bot, creatures, StoredSpawn))
     Ok(bot)
+  })
+  Ok(played(bot))
+}
+
+/// Plays only the press on a unit of the creature as the plan's press makes it, from the
+/// entry. It gives every frame the server wrote, or the step it stopped at.
+pub fn play_press(
+  game game: Game,
+  have have: BitArray,
+  entry entry: List(Frame),
+  env env: Env,
+  start_zone start_zone: Int,
+  creature creature: Int,
+) -> Result(Played, Stuck) {
+  let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
+  use bot <- step(bot, "the press", fn(bot) {
+    use way <- result.try(
+      quest_plan.way_of(tables: bot.env.sources.tables, creature:)
+      |> result.replace_error(Blocked(
+        bot:,
+        reason: "no press of Creature2 " <> int.to_string(creature),
+      )),
+    )
+    press(bot:, ways: [way])
   })
   Ok(played(bot))
 }
@@ -1333,7 +1358,7 @@ fn at_the_entry(
       clock: 100,
       cast_id: 1,
       own: own.unit_id,
-      plan: None,
+      plan: Error("no step has planned the fights"),
       held_ms: 0,
       log: quest_plan.with_level(
         log: quest_plan.hear(log: quest_plan.new(), frames: entry),
@@ -1389,7 +1414,7 @@ fn preflight(bot: Bot, route_start route_start: Int) -> Result(Bot, Halt) {
       Error(Stopped(bot:, stop: QuestGranted(quest_id: told.quest_id)))
     _ ->
       case fight_plan.plan(bag: abilities, rows: bot.env.rows) {
-        Ok(plan) -> Ok(Bot(..bot, plan: Some(plan)))
+        Ok(plan) -> Ok(Bot(..bot, plan: Ok(plan)))
         Error(fight_plan.UnknownBase(..) as error) ->
           Error(Blocked(bot:, reason: fight_plan.describe(error:)))
         Error(error) -> Error(Stopped(bot:, stop: NoFightingAbility(error:)))
@@ -1397,26 +1422,23 @@ fn preflight(bot: Bot, route_start route_start: Int) -> Result(Bot, Halt) {
   }
 }
 
-/// The bot with the fighting plan its entry's loadout gives, or with none where the entry
-/// holds no ability or the rows plan none: a quest with no fight plays without one, and a
-/// fight that begins then is a step that cannot go on.
+/// The bot with the fighting plan that the planned abilities of its entry's loadout give, or
+/// with why they give none: a quest with no fight plays without one, and a fight that begins
+/// then is a step that cannot go on.
 fn planned_if_any(bot: Bot) -> Result(Bot, Halt) {
+  let rows = bot.env.rows
   let abilities = game_client.loadout_in(frames: frames_of(bot)).abilities
-  fight_plan.plan(bag: abilities, rows: bot.env.rows)
-  |> result.map(fn(plan) { Bot(..bot, plan: Some(plan)) })
-  |> result.unwrap(or: bot)
-  |> Ok
+  let plan =
+    fight_plan.plan(bag: fight_plan.planned(bag: abilities, rows:), rows:)
+    |> result.map_error(fn(error) {
+      "the entry's loadout gives no fight plan: " <> fight_plan.describe(error:)
+    })
+  Ok(Bot(..bot, plan:))
 }
 
-/// What the fights press: the plan `preflight` made.
+/// What the fights press: the plan of the entry's loadout.
 fn plan_of(bot: Bot) -> Result(fight_plan.Plan, Halt) {
-  option.to_result(
-    bot.plan,
-    Blocked(
-      bot:,
-      reason: "a fight began before the preflight step planned the fights",
-    ),
-  )
+  result.map_error(bot.plan, Blocked(bot:, reason: _))
 }
 
 /// The ability of the fight bot that a press of the plan is.
@@ -2055,7 +2077,7 @@ fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
 /// Presses the activate spell of the nearest unit not yet pressed of any of the ways' creatures,
 /// lets the cast time of that unit's creature pass and reads what its go counts.
 fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
-  use #(bot, _, creature) <- result.try(pressed(
+  use #(bot, server_cast_id, creature) <- result.try(pressed(
     bot,
     creatures: list.map(ways, fn(way) { way.creature }),
   ))
@@ -2068,8 +2090,54 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
         <> ", which no way names",
     )),
   )
-  bot.env.advance(way.cast_ms)
-  went(bot:)
+  case quest_plan.interaction_base(tables: bot.env.sources.tables, creature:) {
+    Ok(spell4_base_id) ->
+      interacted(
+        bot:,
+        cast_id: server_cast_id,
+        spell4_base_id:,
+        cast_ms: way.cast_ms,
+      )
+    Error(Nil) -> {
+      bot.env.advance(way.cast_ms)
+      went(bot:)
+    }
+  }
+}
+
+/// The press whose cast the client opens an interaction for, answered as the client answers
+/// it: the window began (result 3), the cast time passes, the player succeeded (result 1),
+/// at which the server sends the go. Progress the answer's read already holds is the go's.
+fn interacted(
+  bot bot: Bot,
+  cast_id cast_id: Int,
+  spell4_base_id spell4_base_id: Int,
+  cast_ms cast_ms: Int,
+) -> Result(Bot, Halt) {
+  let answer = fn(bot: Bot, result: InteractionResult) {
+    let #(answered, have) =
+      quest_bot.answer_window(
+        game: bot.game,
+        have: bot.have,
+        read: bot.env.reading,
+        cast_id:,
+        spell4_base_id:,
+        result:,
+      )
+    #(took(bot:, frames: answered.frames, have:), answered.progress)
+  }
+  let #(bot, _) = answer(bot, interaction_result.Started)
+  bot.env.advance(cast_ms)
+  let #(bot, progress) = answer(bot, interaction_result.Succeeded)
+  case progress, is_dead(bot:) {
+    [_, ..], _ -> Ok(bot)
+    [], True ->
+      Error(Blocked(
+        bot:,
+        reason: "the bot's own unit died (0x88c) in the interaction, which wrote no objective progress (0x361)",
+      ))
+    [], False -> went(bot:)
+  }
 }
 
 /// The bot after the go of the cast it let the cast time of pass, read for the objective's new
@@ -2203,7 +2271,11 @@ fn pressed(
       Blocked(bot:, reason: quest_plan.describe_cooldown(error:))
     }),
   )
-  bot.env.advance(cooldown_ms)
+  bot.env.advance(quest_plan.activation_wait_ms(
+    tables: bot.env.sources.tables,
+    creature:,
+    cooldown_ms:,
+  ))
   let bot = Bot(..bot, held_ms: cooldown_ms)
   let client_cast_id = bot.cast_id
   let #(answer, have) =
