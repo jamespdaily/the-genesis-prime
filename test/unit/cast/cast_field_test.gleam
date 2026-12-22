@@ -9,7 +9,6 @@ import bots/game_client
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/shared/combat/area.{Point, Pose}
-import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Caster, type Effect} as cast_state
@@ -70,7 +69,9 @@ pub fn restraint_field_strikes_and_roots_at_each_of_five_pulses_test() -> Nil {
         strike.select(
           asked:,
           attacker: strike_support.attacker(),
-          picture: dict.from_list([#(foe, creature_at(x: 0.0, z: -3.0))]),
+          picture: dict.from_list([
+            #(foe, strike_support.foe_at(x: 0.0, z: -3.0)),
+          ]),
           areas:,
           now_ms: channel_support.pressed_at_ms + after_ms,
         )
@@ -119,8 +120,8 @@ pub fn energy_auger_field_stays_where_it_was_placed_test() -> Nil {
           asked:,
           attacker: moved,
           picture: dict.from_list([
-            #(foe, creature_at(x: 0.0, z: -10.0)),
-            #(11, creature_at(x: 200.0, z: -10.0)),
+            #(foe, strike_support.foe_at(x: 0.0, z: -10.0)),
+            #(11, strike_support.foe_at(x: 200.0, z: -10.0)),
           ]),
           areas:,
           now_ms: channel_support.pressed_at_ms + after_ms,
@@ -154,8 +155,8 @@ pub fn restraint_field_follows_its_foe_test() -> Nil {
           asked:,
           attacker: strike_support.attacker(),
           picture: dict.from_list([
-            #(foe, creature_at(x: 0.0, z: 0.0 -. away)),
-            #(11, creature_at(x: 0.0, z: -3.0)),
+            #(foe, strike_support.foe_at(x: 0.0, z: 0.0 -. away)),
+            #(11, strike_support.foe_at(x: 0.0, z: -3.0)),
           ]),
           areas:,
           now_ms: channel_support.pressed_at_ms + after_ms,
@@ -311,15 +312,6 @@ fn standing(caster caster: Caster, x x: Float) -> Caster {
   cast_state.Caster(..caster, place: place_at(x:))
 }
 
-fn creature_at(x x: Float, z z: Float) {
-  strike_support.creature_at(
-    x:,
-    z:,
-    alive: True,
-    attackable: creature_combat.Attackable(exile: True, dominion: True),
-  )
-}
-
 fn casts(effects effects: List(Effect)) -> List(game_client.CastEvent) {
   game_client.casts_in(frames: support.writes(effects:))
 }
@@ -339,14 +331,15 @@ fn field_cast(effects effects: List(Effect), of spell4_id: Int) -> Int {
   cast_id
 }
 
-/// Each time a step writes the event, once for each frame.
-fn times_of(
+/// The time of each step that writes an event `wanted` picks, once for each such
+/// frame.
+fn times_where(
   steps steps: List(#(Int, List(Effect))),
-  event event: game_client.CastEvent,
+  wanted wanted: fn(game_client.CastEvent) -> Bool,
 ) -> List(Int) {
   list.flat_map(steps, fn(step) {
     casts(effects: step.1)
-    |> list.filter(fn(found) { found == event })
+    |> list.filter(wanted)
     |> list.map(fn(_) { step.0 })
   })
 }
@@ -356,15 +349,11 @@ fn gos_of(
   steps steps: List(#(Int, List(Effect))),
   cast_id cast_id: Int,
 ) -> List(Int) {
-  list.flat_map(steps, fn(step) {
-    casts(effects: step.1)
-    |> list.filter(fn(event) {
-      case event {
-        game_client.CastWent(cast_id: went, ..) -> went == cast_id
-        _ -> False
-      }
-    })
-    |> list.map(fn(_) { step.0 })
+  times_where(steps:, wanted: fn(event) {
+    case event {
+      game_client.CastWent(cast_id: went, ..) -> went == cast_id
+      _ -> False
+    }
   })
 }
 
@@ -377,7 +366,9 @@ fn went(run run: Run, cast_id cast_id: Int) -> List(Int) {
 }
 
 fn finished(run run: Run, cast_id cast_id: Int) -> List(Int) {
-  times_of(steps: run_steps(run:), event: game_client.CastFinished(cast_id))
+  times_where(steps: run_steps(run:), wanted: fn(event) {
+    event == game_client.CastFinished(cast_id)
+  })
 }
 
 /// Each go the rule asks of the spell when the scene is pressed, with its time: a go

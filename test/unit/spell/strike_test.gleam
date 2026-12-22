@@ -1361,13 +1361,13 @@ pub fn a_player_area_that_picks_at_random_follows_the_cast_id_and_every_go_of_on
     )
   let close_by =
     dict.from_list([
-      #(21, foe_at(x: 0.0, z: -1.0)),
-      #(22, foe_at(x: 0.0, z: -2.0)),
-      #(23, foe_at(x: 0.0, z: -3.0)),
-      #(24, foe_at(x: 0.0, z: -4.0)),
-      #(25, foe_at(x: 0.0, z: -5.0)),
-      #(26, foe_at(x: 0.0, z: -6.0)),
-      #(27, foe_at(x: 0.0, z: -9.0)),
+      #(21, strike_support.foe_at(x: 0.0, z: -1.0)),
+      #(22, strike_support.foe_at(x: 0.0, z: -2.0)),
+      #(23, strike_support.foe_at(x: 0.0, z: -3.0)),
+      #(24, strike_support.foe_at(x: 0.0, z: -4.0)),
+      #(25, strike_support.foe_at(x: 0.0, z: -5.0)),
+      #(26, strike_support.foe_at(x: 0.0, z: -6.0)),
+      #(27, strike_support.foe_at(x: 0.0, z: -9.0)),
     ])
   let by_go =
     list.map([0, 1, 2, 3], fn(phase) {
@@ -1497,15 +1497,6 @@ pub fn a_spell_the_areas_do_not_hold_strikes_nobody_test() -> Nil {
 }
 
 /// A foe at (x, z), alive and attackable by an Exile.
-fn foe_at(x x: Float, z z: Float) -> shown.Shown {
-  strike_support.creature_at(
-    x:,
-    z:,
-    alive: True,
-    attackable: Attackable(exile: True, dominion: True),
-  )
-}
-
 /// The foes `select` finds in the area of `spell4_id` for a go whose cast started at the
 /// origin facing -z, struck by a caster that has since moved to x 40 and turned half a turn
 /// (facing +z): the ids of the units in `candidates`, nearest first, at go `phase`. The primary
@@ -1532,7 +1523,7 @@ fn selected_after_the_caster_moved(
       attacker: strike.Attacker(..strike_support.attacker(), pose: moved),
       picture: dict.from_list(
         list.map(candidates, fn(candidate) {
-          #(candidate.0, foe_at(x: candidate.1, z: candidate.2))
+          #(candidate.0, strike_support.foe_at(x: candidate.1, z: candidate.2))
         }),
       ),
       areas:,
@@ -1681,7 +1672,7 @@ pub fn a_go_whose_phase_names_no_hit_row_selects_nobody_from_the_area_test() -> 
         fired: False,
       ),
       attacker: strike_support.attacker(),
-      picture: dict.from_list([#(21, foe_at(x: 0.0, z: -6.0))]),
+      picture: dict.from_list([#(21, strike_support.foe_at(x: 0.0, z: -6.0))]),
       areas:,
       now_ms: 0,
     )
@@ -1752,12 +1743,12 @@ pub fn crushs_second_spell_strikes_up_to_four_within_4_m_of_the_struck_foe_and_t
   let areas = spell_area.areas(tables: client_tables.shared())
   let around_the_foe =
     dict.from_list([
-      #(21, foe_at(x: 0.0, z: -3.0)),
-      #(22, foe_at(x: 0.0, z: -5.0)),
-      #(23, foe_at(x: 3.0, z: -3.0)),
-      #(24, foe_at(x: 0.0, z: -7.0)),
-      #(25, foe_at(x: 5.0, z: -3.0)),
-      #(26, foe_at(x: 0.0, z: -6.5)),
+      #(21, strike_support.foe_at(x: 0.0, z: -3.0)),
+      #(22, strike_support.foe_at(x: 0.0, z: -5.0)),
+      #(23, strike_support.foe_at(x: 3.0, z: -3.0)),
+      #(24, strike_support.foe_at(x: 0.0, z: -7.0)),
+      #(25, strike_support.foe_at(x: 5.0, z: -3.0)),
+      #(26, strike_support.foe_at(x: 0.0, z: -6.5)),
     ])
   let chosen =
     strike.select(
@@ -1787,13 +1778,13 @@ pub fn staggers_multiphase_spell_selects_up_to_five_within_8_m_at_each_phase_and
   let areas = spell_area.areas(tables: client_tables.shared())
   let close_by =
     dict.from_list([
-      #(21, foe_at(x: 0.0, z: -1.0)),
-      #(22, foe_at(x: 0.0, z: -2.0)),
-      #(23, foe_at(x: 0.0, z: -3.0)),
-      #(24, foe_at(x: 0.0, z: -4.0)),
-      #(25, foe_at(x: 0.0, z: -5.0)),
-      #(26, foe_at(x: 0.0, z: -6.0)),
-      #(27, foe_at(x: 0.0, z: -9.0)),
+      #(21, strike_support.foe_at(x: 0.0, z: -1.0)),
+      #(22, strike_support.foe_at(x: 0.0, z: -2.0)),
+      #(23, strike_support.foe_at(x: 0.0, z: -3.0)),
+      #(24, strike_support.foe_at(x: 0.0, z: -4.0)),
+      #(25, strike_support.foe_at(x: 0.0, z: -5.0)),
+      #(26, strike_support.foe_at(x: 0.0, z: -6.0)),
+      #(27, strike_support.foe_at(x: 0.0, z: -9.0)),
     ])
   list.each([0, 1, 2, 3], fn(phase) {
     let chosen =
@@ -1845,12 +1836,12 @@ pub fn each_pulse_of_electrocutes_channel_selects_the_foes_its_area_row_names_te
   let areas = spell_area.areas(tables: client_tables.shared())
   let close_by =
     dict.from_list([
-      #(21, foe_at(x: 0.0, z: -1.0)),
-      #(22, foe_at(x: 0.0, z: -2.0)),
-      #(23, foe_at(x: 0.0, z: -3.0)),
-      #(24, foe_at(x: 0.0, z: -4.0)),
-      #(25, foe_at(x: 0.0, z: -5.0)),
-      #(26, foe_at(x: 0.0, z: -6.0)),
+      #(21, strike_support.foe_at(x: 0.0, z: -1.0)),
+      #(22, strike_support.foe_at(x: 0.0, z: -2.0)),
+      #(23, strike_support.foe_at(x: 0.0, z: -3.0)),
+      #(24, strike_support.foe_at(x: 0.0, z: -4.0)),
+      #(25, strike_support.foe_at(x: 0.0, z: -5.0)),
+      #(26, strike_support.foe_at(x: 0.0, z: -6.0)),
     ])
   // Spell4.41276: channelInitialDelay 500, channelMaxTime 3000 and channelPulseTime
   // 500 give the pulses 0 to 5 of the recording's cast 2147485756 (0x7f4 phases 0 to 5).
@@ -1946,7 +1937,7 @@ pub fn mind_burst_at_p_points_strikes_with_only_the_damage_effect_of_p_minus_1_t
 
 pub fn a_3_point_mind_burst_tells_its_creature_only_effect_61995_test() -> Nil {
   use <- owned_test.run(60_000)
-  let picture = dict.from_list([#(21, foe_at(x: 0.0, z: -3.0))])
+  let picture = dict.from_list([#(21, strike_support.foe_at(x: 0.0, z: -3.0))])
   let chosen =
     strike.select(
       asked: mind_burst_go(points: 3),
@@ -3278,7 +3269,7 @@ pub fn a_tick_of_a_field_selects_the_units_inside_its_box_and_range_around_the_p
       picture: dict.merge(
         dict.from_list(
           list.map(placed, fn(entry) {
-            #(entry.0, foe_at(x: entry.1, z: entry.2))
+            #(entry.0, strike_support.foe_at(x: entry.1, z: entry.2))
           }),
         ),
         dict.from_list([#(25, friendly), #(26, dead)]),
@@ -3330,8 +3321,8 @@ pub fn a_tick_of_a_fixed_at_target_area_on_another_unit_stays_where_the_unit_sto
           attackable: Attackable(exile: False, dominion: True),
         ),
       ),
-      #(31, foe_at(x: 0.0, z: -20.0)),
-      #(32, foe_at(x: 20.0, z: -21.0)),
+      #(31, strike_support.foe_at(x: 0.0, z: -20.0)),
+      #(32, strike_support.foe_at(x: 20.0, z: -21.0)),
     ])
   let stood_at_the_go = Some(Pose(at: Point(x: 0.0, z: -20.0), yaw: 0.0))
   list.each(
@@ -3400,8 +3391,8 @@ pub fn a_tick_of_a_fixed_at_target_area_on_another_unit_stays_where_the_unit_sto
           faced_yaw:,
         ),
       ),
-      #(41, foe_at(x: -6.0, z: -20.0)),
-      #(42, foe_at(x: 0.0, z: -26.0)),
+      #(41, strike_support.foe_at(x: -6.0, z: -20.0)),
+      #(42, strike_support.foe_at(x: 0.0, z: -26.0)),
     ])
   }
   let boxed = fn(anchor) {
@@ -3477,7 +3468,10 @@ pub fn a_random_rows_tick_orders_by_the_cast_id_and_the_tick_so_ticks_differ_and
   let picture =
     dict.from_list(
       list.map(numbers(from: 21, to: 40), fn(unit_id) {
-        #(unit_id, foe_at(x: 0.0, z: int.to_float(unit_id) *. -0.5))
+        #(
+          unit_id,
+          strike_support.foe_at(x: 0.0, z: int.to_float(unit_id) *. -0.5),
+        )
       }),
     )
   let selected = fn(cast_id, tick) {
@@ -3508,7 +3502,7 @@ pub fn a_random_rows_tick_orders_by_the_cast_id_and_the_tick_so_ticks_differ_and
 
 pub fn a_tick_selects_nobody_without_an_area_row_a_hit_row_that_names_no_go_or_a_primary_target_the_picture_lost_test() -> Nil {
   use <- owned_test.run(60_000)
-  let picture = dict.from_list([#(21, foe_at(x: 0.0, z: -5.0))])
+  let picture = dict.from_list([#(21, strike_support.foe_at(x: 0.0, z: -5.0))])
   let near = circle(max_range: 20.0, order: area.Nearest)
   list.each(
     [
