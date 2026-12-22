@@ -46,6 +46,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order
 import gleam/result
 
 /// What the rule reads: the server's plans and areas of the abilities, and the ring of the
@@ -117,8 +118,17 @@ pub fn approach(
   let #(nearest, farthest) = press.reach_metres
   case metres >=. nearest -. 0.01 && metres <=. farthest +. 0.01 {
     True -> Strike
-    False -> StandAt(place: #(unit.0 +. press.stand_metres, unit.1, unit.2))
+    False ->
+      StandAt(place: stand_place(unit:, stand_metres: press.stand_metres))
   }
+}
+
+/// Where the walker stands to press a unit: `stand_metres` from it along x.
+pub fn stand_place(
+  unit unit: #(Float, Float, Float),
+  stand_metres stand_metres: Float,
+) -> #(Float, Float, Float) {
+  #(unit.0 +. stand_metres, unit.1, unit.2)
 }
 
 /// Whether the walker rests before its next fight.
@@ -149,12 +159,27 @@ pub fn rest(
 /// place the walker would stand at, the nearest of those with equal counts.
 pub fn loneliest(
   wanted wanted: List(#(Int, #(Float, Float, Float))),
-  hostiles _hostiles: List(#(Int, #(Float, Float, Float))),
-  stand_metres _stand_metres: Float,
-  ring_metres _ring_metres: Float,
-  from _from: #(Float, Float, Float),
+  hostiles hostiles: List(#(Int, #(Float, Float, Float))),
+  stand_metres stand_metres: Float,
+  ring_metres ring_metres: Float,
+  from from: #(Float, Float, Float),
 ) -> Result(#(Int, #(Float, Float, Float)), Nil) {
-  list.first(wanted)
+  list.map(wanted, fn(unit) {
+    let stand = stand_place(unit: unit.1, stand_metres:)
+    let crowd =
+      list.count(hostiles, fn(other) {
+        other.0 != unit.0
+        && creature_route.distance(stand, other.1) <=. ring_metres
+      })
+    #(crowd, creature_route.distance(from, unit.1), unit)
+  })
+  |> list.sort(fn(left, right) {
+    int.compare(left.0, right.0)
+    |> order.break_tie(float.compare(left.1, right.1))
+    |> order.break_tie(int.compare(left.2.0, right.2.0))
+  })
+  |> list.first
+  |> result.map(fn(best) { best.2 })
 }
 
 /// How many players a creature's difficulty row is made for.

@@ -69,6 +69,7 @@ import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/spell/spell_plan.{type Limits}
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/sight
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -560,6 +561,8 @@ pub opaque type Bot {
     /// The maximum health the player's creation holds (property 7 of its 0x262): what a rest
     /// waits for. A level gained since can only raise it, and a rest then ends at the old one.
     max_health: Int,
+    /// The faction each unit's 0x262 gave it, the bot's own unit among them.
+    factions: Dict(Int, Int),
     /// What the fights press, chosen from the entry's loadout by `preflight` or
     /// `planned_if_any`, or why there is nothing to press.
     plan: Result(fight_plan.Plan, String),
@@ -1396,6 +1399,7 @@ fn at_the_entry(
       cast_id: 1,
       own: own.unit_id,
       max_health: max_health_of(unit: own),
+      factions: dict.new(),
       plan: Error("no step has planned the fights"),
       held_ms: 0,
       log: quest_plan.with_level(
@@ -1559,6 +1563,7 @@ fn entered_the_landing(
       ..bot,
       own: own.unit_id,
       max_health: max_health_of(unit: own),
+      factions: list.fold(landing, dict.new(), learn_faction),
       at: game_client.placed_at(unit: own),
       zone:,
       map_ahead_ms: own.tail.server_time_estimate_start - bot.env.now(),
@@ -1586,6 +1591,7 @@ fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
     have:,
     chunks: [frames, ..bot.chunks],
     units: hear(units: bot.units, frames:),
+    factions: list.fold(frames, bot.factions, learn_faction),
     offer: case list.last(game_client.offers_in(frames:)) {
       Ok(offer) if offer.dead == 1 -> Some(offer)
       Ok(_) -> None
@@ -1673,6 +1679,23 @@ fn learn(creatures: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
         | Error(Nil) -> creatures
       }
     _ -> creatures
+  }
+}
+
+fn learn_faction(factions: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
+  case frame.message_id {
+    0x0262 ->
+      case game_client.created_unit(body: frame.body) {
+        Ok(game_client.CreatureCreated(unit:)) ->
+          dict.insert(factions, unit.unit_id, unit.tail.faction_id)
+        Ok(game_client.PlayerCreated(unit:)) ->
+          dict.insert(factions, unit.unit_id, unit.tail.faction_id)
+        Ok(game_client.ObjectCreated(..))
+        | Ok(game_client.GhostCreated(..))
+        | Ok(game_client.PickupCreated(..))
+        | Error(Nil) -> factions
+      }
+    _ -> factions
   }
 }
 
@@ -1880,38 +1903,67 @@ pub fn nearest(
   from from: Point,
   creatures creatures: List(Int),
 ) -> Result(#(Int, Point), Nil) {
-  let candidates =
-    list.filter_map(dict.to_list(units.others), fn(held) {
-      let #(unit_id, at) = held
-      case dict.get(units.creatures, unit_id) {
-        Ok(creature) ->
-          case
-            list.contains(creatures, creature)
-            && !set.contains(units.spent, unit_id)
-            && !set.contains(units.dead, unit_id)
-            && squared_distance(at, from) <=. sight.range *. sight.range
-          {
-            True -> Ok(#(unit_id, at))
-            False -> Error(Nil)
-          }
-        Error(Nil) -> Error(Nil)
+  wanted_in_sight(units:, from:, creatures:)
+  |> list.sort(fn(left, right) {
+    float.compare(
+      squared_distance(left.1, from),
+      squared_distance(right.1, from),
+    )
+    |> order.break_tie(int.compare(left.0, right.0))
+  })
+  |> list.first
+}
+
+/// Every unit of one of the creatures that is neither spent nor dead and stands within sight
+/// of the point, with where it stands.
+fn wanted_in_sight(
+  units units: Units,
+  from from: Point,
+  creatures creatures: List(Int),
+) -> List(#(Int, Point)) {
+  list.filter(dict.to_list(units.others), fn(held) {
+    let #(unit_id, at) = held
+    case dict.get(units.creatures, unit_id) {
+      Ok(creature) ->
+        list.contains(creatures, creature)
+        && !set.contains(units.spent, unit_id)
+        && !set.contains(units.dead, unit_id)
+        && squared_distance(at, from) <=. sight.range *. sight.range
+      Error(Nil) -> False
+    }
+  })
+}
+
+/// How near a hostile creature must be to a player to start a fight with it, in metres. A
+/// guess: the server's own choice of the `aggro_range` game number (migration 0010), which this
+/// repeats because the bot is not given the game numbers.
+const aggro_metres = 10.0
+
+/// The unit of the creatures to fight: the one in sight with the fewest other living units
+/// hostile to the bot's near the place it would stand at, the nearest of those.
+fn loneliest(
+  bot bot: Bot,
+  creatures creatures: List(Int),
+  stand_metres stand_metres: Float,
+) -> Result(#(Int, Point), Nil) {
+  use own <- result.try(dict.get(bot.factions, bot.own))
+  let levels = faction_level.build(tables: bot.env.sources.tables)
+  let hostiles =
+    list.filter(dict.to_list(bot.units.others), fn(held) {
+      case dict.get(bot.factions, held.0) {
+        Ok(faction) ->
+          !set.contains(bot.units.dead, held.0)
+          && faction_level.hostile(levels:, from: own, to: faction)
+        Error(Nil) -> False
       }
     })
-    |> list.sort(fn(left, right) {
-      case
-        float.compare(
-          squared_distance(left.1, from),
-          squared_distance(right.1, from),
-        )
-      {
-        order.Eq -> int.compare(left.0, right.0)
-        other -> other
-      }
-    })
-  case candidates {
-    [first, ..] -> Ok(first)
-    [] -> Error(Nil)
-  }
+  fight_plan.loneliest(
+    wanted: wanted_in_sight(units: bot.units, from: bot.at, creatures:),
+    hostiles:,
+    stand_metres:,
+    ring_metres: aggro_metres,
+    from: bot.at,
+  )
 }
 
 /// Finds the nearest unit of one of the creatures (`find`, from the stored spawns) and walks
@@ -2483,14 +2535,21 @@ fn slay_since(
     when: kills_since(units: bot.units, creatures:, before:) >= kills,
     return: Ok(bot),
   )
-  use #(bot, unit_id, at) <- result.try(find(bot, creatures, PlacedByObjective))
+  use #(bot, found, found_at) <- result.try(find(
+    bot,
+    creatures,
+    PlacedByObjective,
+  ))
   use plan <- result.try(plan_of(bot))
   let killer = plan.killer
+  let #(unit_id, at) =
+    loneliest(bot:, creatures:, stand_metres: killer.stand_metres)
+    |> result.unwrap(#(found, found_at))
   let unit = case motion_of(bot:, unit_id:) {
     Ok(motion) -> game_client.place_of(motion:, now_ms: map_now(bot:))
     Error(Nil) -> at
   }
-  let stands = #(unit.0 +. killer.stand_metres, unit.1, unit.2)
+  let stands = fight_plan.stand_place(unit:, stand_metres: killer.stand_metres)
   let bot = stand(bot:, from: stands, facing: unit)
   // A press within the last press's cooldown is held, and answers nothing until it ends: the
   // wait of the plan's killer holds the cooldown of its own spell, and an activation press
