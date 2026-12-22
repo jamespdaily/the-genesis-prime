@@ -30,6 +30,7 @@ import genesis_prime/shared/spell/activate.{
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/unit/cast/press as cast_press
+import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import support/fixture_tables
 import unit/cast/cast_support as support
@@ -2377,9 +2378,8 @@ pub fn a_used_unit_that_despawns_first_ends_the_activate_cast_once_test() -> Nil
   use <- owned_test.run(10_000)
   let #(state, pressed) =
     object_clicked(creature_id: an_object_that_despawns, at: 1000)
-  let #(_, steps) = support.run_timers(state:, effects: pressed, from_ms: 1000)
-  let effects = flattened(steps:)
-  assert support.used_unit_despawns(effects:)
+  let #(state, go) = go_fired(state:, pressed:, at: 1000)
+  assert support.used_unit_despawns(effects: go)
     == [
       cast_state.UsedUnitDespawns(
         unit_id: its_unit,
@@ -2388,11 +2388,14 @@ pub fn a_used_unit_that_despawns_first_ends_the_activate_cast_once_test() -> Nil
       ),
     ]
     as "the go tells the map the used unit leaves 8,000 ms after it, before row 163679's 10,000 ms"
-  let writes = support.writes(effects:)
+  let #(state, removed) =
+    cast_proc.unit_removed(cast: state, unit_id: its_unit, now_ms: 11_000)
+  let writes = support.writes(effects: removed)
   assert support.finished_ids(writes) == [support.pressed_id(effects: pressed)]
-    as "the cast ends with one 0x7fe"
-  let assert Ok(last) = list.last(steps)
-  assert written_at(steps: [last]) == [#(13_000, [0x07FE])]
-    as "at the row's end the 0x7fe alone is written: no 0x811 or other frame names the removed unit"
-  assert support.removed_targets(writes) == [] as "no 0x811 at any time"
+    as "the cast ends with one 0x7fe as the unit leaves"
+  assert support.removed_targets(writes) == []
+    as "no 0x811 names the unit that left"
+  let #(_, steps) = support.run_timers(state:, effects: go, from_ms: 3000)
+  assert support.writes(effects: flattened(steps:)) == []
+    as "the row's own end at 13,000 ms writes nothing"
 }

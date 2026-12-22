@@ -114,6 +114,18 @@ fn limits() -> List(Limit) {
     Limit(
       activate.gaps(),
       "Casting",
+      ["releases the object at the go", "shows for no time", "31873", "5891"],
+      "a counted use ends the look of a quest object at the go",
+    ),
+    Limit(
+      activate.gaps(),
+      "Casting",
+      ["carries no life of the creature", "comes into sight", "stack group"],
+      "a used unit's look is not shown to a player who comes into sight of it later, and other casters' casts on it do not count to a shared stack cap",
+    ),
+    Limit(
+      activate.gaps(),
+      "Casting",
       ["Heal", "RavelSignal", "UnitStateSet", "drops"],
       "an activate cast drops the target and area effects it cannot apply",
     ),

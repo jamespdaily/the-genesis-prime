@@ -53,8 +53,8 @@
 ////   result 148 or 149. A cap of 0 keeps one cast per spell and caster, a guess (the fact says
 ////   a cap of 0 sets no limit): so group 2124, of type 0 with cap 0, counts for each caster.
 ////   A creature's ledger applies it to a creature's casts (`genesis_prime/shared/unit/stack_ledger`);
-////   a player target is served by `own_pushed_off`, which counts only the caster's own casts for every
-////   type and takes a refusal as a landing. The client reads the
+////   a player target, and the unit an activate cast uses, are served by `own_pushed_off`, which
+////   counts only the caster's own casts for every type and takes a refusal as a landing. The client reads the
 ////   group only at load and in tooltips, and the rows give the cap but no rule for a cast at
 ////   it (`Spell4.spell4StackGroupId`, `Spell4StackGroup.stackCap`, `.stackTypeEnum`).
 ////   Guesses: a cast of equal priority replaces; a tie between the caster's own and another
@@ -501,8 +501,8 @@ pub type StackedCast {
   StackedCast(cast_id: Int, spell4_id: Spell4Id, stack: Stack, started_ms: Int)
 }
 
-/// What a new cast of `spell4_id` with `stack` pushes off the player `unit_id` from the caster's
-/// own casts there, the rule of a player target: the node of each cast of `holds` (the caster's
+/// What a new cast of `spell4_id` with `stack` pushes off the unit `unit_id` from the caster's
+/// own casts there, the rule of a player target and of the unit an activate cast uses: the node of each cast of `holds` (the caster's
 /// live and lingering holds on that unit) it names is taken off (`NodeOff`), and each cast of
 /// `kept` (casts that hold a change on the unit and no node there) it names is listed apart, since
 /// the change it holds ends it (`cast_control`), not a node. Both sets count against the cap
