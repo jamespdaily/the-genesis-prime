@@ -171,6 +171,7 @@ fn outside_the_world(
         | option.Some(character_ask.SavingTaxiNode(..))
         | option.Some(character_ask.RevokingTitle(..))
         | option.Some(character_ask.SavingShownTitle(..))
+        | option.Some(character_ask.ResettingAmps(..))
         | option.Some(character_ask.Binding(..))
         | option.Some(character_ask.Informing(..))
         | option.Some(character_ask.Finding(..))
