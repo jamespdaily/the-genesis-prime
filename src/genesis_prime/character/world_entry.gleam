@@ -2744,6 +2744,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Housing entry",
+      missing: "the way off the plot by its exit pad and the Escape House button: until the server has them, a character that never bound at a Transmat Terminal leaves its plot only by rapid transport",
+    ),
+    gap.Entry(
+      area: "Housing entry",
       missing: "what the House recall does to a character that holds no residence: the server moves nobody and logs a warning, and answers a use of the housing hologram (Creature2 26350) with the housing result 'not a homeowner', a marked guess, since every character's bag holds the House item and the client's tables name no effect without a residence",
     ),
     gap.Entry(
