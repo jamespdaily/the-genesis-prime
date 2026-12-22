@@ -44,6 +44,13 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the held list
 ////                                                stays; the next login loads what the table holds)
+//// SavingPathMissions an answer of the path missions ─▶ ReadSavingPathMissions   (PathMissionsSaved,
+////                                        PathMissionsAlreadyStored, PathMissionsNotHeld, PathMissionsRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place,
+////                                                unless the save pays experience (the store may
+////                                                have committed a total the place save would
+////                                                write back)
 //// SavingTaxiNode an answer of the taxi nodes ─▶ ReadSavingTaxiNode   (TaxiNodeSaved, TaxiNodeAlreadyStored,
 ////                                        TaxiNodeNotHeld, TaxiNodeRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -185,6 +192,7 @@ import genesis_prime/character/friendship/friendship
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
+import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/support/report
@@ -345,6 +353,15 @@ pub type Kind {
   /// batch: `achievement_earn.earned_by` made them): the held list and the one 0x00AF wait for
   /// the store's answer.
   SavingAchievements(changes: List(store.HeldAchievement))
+  /// The path mission rows `missions` the store is asked to save, with the experience on each path
+  /// after it as `path_experience`: the held rows, the experience and each 0x6BB wait for the
+  /// store's answer. `total` is the current path's new total when the save completes a mission
+  /// that pays, which the one 0x1AA carries.
+  SavingPathMissions(
+    missions: List(store.HeldPathMission),
+    path_experience: store.PathExperience,
+    total: Option(Int),
+  )
   /// The flight path node `node_id` (a TaxiNode id) the store is asked to save as unlocked, for
   /// the client's intent `seq` (a click on the node's creature): the character's set and the one
   /// 0x0186 wait for the store's answer, and so does the intent, so a second click is judged
@@ -569,6 +586,13 @@ pub type Reading {
     changes: List(store.HeldAchievement),
     answer: store.AchievementsAnswer,
   )
+  /// The answer of the saved path mission rows.
+  ReadSavingPathMissions(
+    missions: List(store.HeldPathMission),
+    path_experience: store.PathExperience,
+    total: Option(Int),
+    answer: store.PathMissionsAnswer,
+  )
   /// The answer of a saved taxi node.
   ReadSavingTaxiNode(node_id: Int, seq: Int, answer: store.TaxiNodesAnswer)
   /// The answer of a saved title.
@@ -683,6 +707,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Crafting(..)
     | Changing(..)
     | SavingAchievements(..)
+    | SavingPathMissions(..)
     | SavingTitle(..)
     | SavingTaxiNode(..)
     | RevokingTitle(..)
@@ -723,6 +748,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | LeavingMap(..)
     | Loading
     | Joining -> False
+    SavingPathMissions(total:, ..) -> total == None
     MovingItem(..)
     | MovingSatchel(..)
     | Buying(..)
@@ -794,6 +820,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Crafting(..)
     | Changing(..)
     | SavingAchievements(..)
+    | SavingPathMissions(..)
     | SavingTitle(..)
     | SavingTaxiNode(..)
     | RevokingTitle(..)
@@ -862,6 +889,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForAchievements(answer:), ExpectsAchievements(read:) ->
           ReadStore(reading: read(answer))
+        store.ForPathMissions(answer:), ExpectsPathMissions(read:) ->
+          ReadStore(reading: read(answer))
         store.ForTitles(answer:), ExpectsTitles(read:) ->
           ReadStore(reading: read(answer))
         store.ForFriendships(answer:), ExpectsFriendships(read:) ->
@@ -886,6 +915,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForInfo(..), _
         | store.ForResidence(..), _
         | store.ForAchievements(..), _
+        | store.ForPathMissions(..), _
         | store.ForTitles(..), _
         | store.ForLogin(..), _
         | store.ForSelect(..), _
@@ -929,6 +959,7 @@ type Expects {
   ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
   ExpectsResidence(read: fn(store.ResidenceAnswer) -> Reading)
   ExpectsAchievements(read: fn(store.AchievementsAnswer) -> Reading)
+  ExpectsPathMissions(read: fn(store.PathMissionsAnswer) -> Reading)
   ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   ExpectsMail(read: fn(store.MailAnswer) -> Reading)
@@ -1040,6 +1071,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
       })
+    SavingPathMissions(missions:, path_experience:, total:) ->
+      ExpectsPathMissions(fn(answer) {
+        ReadSavingPathMissions(missions:, path_experience:, total:, answer:)
+      })
     SavingTaxiNode(node_id:, seq:) ->
       ExpectsTaxiNodes(fn(answer) {
         ReadSavingTaxiNode(node_id:, seq:, answer:)
@@ -1135,6 +1170,7 @@ fn what(kind kind: Kind) -> String {
       <> int.to_string(message.tradeskill_schematic2_id)
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     SavingAchievements(changes:) -> achievement_book.save_named(changes:)
+    SavingPathMissions(missions:, ..) -> path_mission.save_named(missions:)
     SavingTaxiNode(node_id:, ..) ->
       "the save of the taxi node " <> int.to_string(node_id)
     SavingTitle(title_id:, ..) ->
@@ -1240,6 +1276,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Crafting(..) -> asked_for(kind:, asked: "a craft")
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
+    SavingPathMissions(..) -> asked_for(kind:, asked: "a path mission save")
     SavingTaxiNode(..) -> asked_for(kind:, asked: "a taxi node save")
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")
     RevokingTitle(..) -> asked_for(kind:, asked: "a title revoke")

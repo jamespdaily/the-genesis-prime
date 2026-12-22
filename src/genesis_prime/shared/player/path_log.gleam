@@ -56,10 +56,12 @@ import genesis_prime/data/message/path_episode_progress.{
 import genesis_prime/data/message/path_mission_progress.{
   type PathMissionProgress, PathMissionProgress,
 }
+import genesis_prime/data/message/path_mission_update
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_episode
 import genesis_prime/data/table/path_mission.{type PathMission}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/store/store.{type HeldPathMission}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/faction_level
 import gleam/bool
@@ -121,8 +123,8 @@ pub fn missions_of(
     PathMissionProgress(
       path_mission_id: row.id,
       completed: 0,
-      field_3: 0,
-      field_4: 0,
+      objective_word: 0,
+      state_word: 0,
     )
   })
 }
@@ -163,6 +165,7 @@ pub fn entry(
   world_zone_id world_zone_id: Int,
   faction faction: Int,
   held held: Set(Int),
+  stored _stored: List(HeldPathMission),
 ) -> PathLog {
   use <- bool.guard(
     when: !path_kind.is_read(path_kind.kind_of(number: path)),
@@ -220,6 +223,26 @@ pub fn frames(paths paths: PathLog) -> List(Frame) {
       None -> []
     },
   ])
+}
+
+/// The progress of a held row as the client's messages carry it.
+pub fn progress_of(row _row: HeldPathMission) -> PathMissionProgress {
+  PathMissionProgress(
+    path_mission_id: 0,
+    completed: 0,
+    objective_word: 0,
+    state_word: 0,
+  )
+}
+
+/// The 0x6BB that tells the client one mission's progress.
+pub fn update_frame(progress _progress: PathMissionProgress) -> Frame {
+  Frame(message_id: path_mission_update.message_id, body: <<>>)
+}
+
+/// The 0x6B5s and the 0x6BF of a path log, without the 0x6B4.
+pub fn zone_frames(paths _paths: PathLog) -> List(Frame) {
+  []
 }
 
 /// What the path log tells that differs from the client's.

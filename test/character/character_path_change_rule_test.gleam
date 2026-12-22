@@ -29,8 +29,11 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, Ask, Log}
 import genesis_prime/character/message as character_message
+import genesis_prime/character/path_mission
 import genesis_prime/character/path_window.{Change}
 import genesis_prime/data/message/disconnect_reason
+import genesis_prime/data/message/path_episode_progress
+import genesis_prime/data/message/path_mission_progress.{PathMissionProgress}
 import genesis_prime/data/table/id.{PrerequisiteId, Quest2Id}
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/quest2
@@ -42,6 +45,7 @@ import genesis_prime/shared/unit/copy
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/set
 import map/map_support
 import root/unit_take_support
 import support/character_rule_driver_support as driver
@@ -748,4 +752,64 @@ pub fn the_characters_own_readers_follow_the_new_path_after_a_change_test() -> N
     as "the Explorer column is as it was"
   assert gained.path_experience.soldier == scientist.path_experience.soldier
   assert gained.path_experience.settler == scientist.path_experience.settler
+}
+
+pub fn a_path_change_sends_the_new_paths_stored_progress_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Episode 227 (World 1387, WorldZone 1304) is the Scientist's; the player holds a row for
+  // its mission 1262 from the last time on that path.
+  let #(state, rules) =
+    holding(path: 3, mask: 0b1101, tokens: Some(100), changed_at: None)
+  let state =
+    State(
+      ..state,
+      path_book: path_mission.Book(
+        rows: [
+          store.HeldPathMission(
+            path_mission_id: 1262,
+            completed: True,
+            objective_word: 4,
+            state_word: 1,
+          ),
+        ],
+        held: set.new(),
+        owed: [],
+      ),
+    )
+  let #(asking, _) =
+    requested(state:, rules:, seq: 1, path: 2, pays: False, in_combat: False)
+  let #(saved, outs) =
+    unlock_support.answered_and_applied(
+      state: asking,
+      rules:,
+      answer: store.ItemsSaved,
+    )
+  let assert [#(1, frames)] = unlock_support.settled(outs:)
+    as "the change settles its one intent"
+  let assert [body] =
+    list.filter_map(frames, fn(frame) {
+      case frame.message_id == 0x06B5 {
+        True -> Ok(frame.body)
+        False -> Error(Nil)
+      }
+    })
+    as "the zone has one episode of path 2"
+  let assert Ok(episode) = path_episode_progress.decode(body)
+  let assert [first, ..rest] = episode.missions
+  assert first
+    == PathMissionProgress(
+      path_mission_id: 1262,
+      completed: 1,
+      objective_word: 4,
+      state_word: 1,
+    )
+    as "the mission goes out with its stored progress"
+  assert list.all(rest, fn(mission) {
+    mission.completed == 0
+    && mission.objective_word == 0
+    && mission.state_word == 0
+  })
+    as "the missions with no row go out empty"
+  assert saved.path_book.held == set.from_list([227])
+    as "the client holds the new path's episode"
 }

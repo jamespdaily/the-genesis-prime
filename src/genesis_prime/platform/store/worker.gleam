@@ -129,22 +129,22 @@ import genesis_prime/platform/store/store.{
   CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
   Deleted, ExperienceRefused, FillCharges, FindAccount, FindCharacterByName,
   ForAchievements, ForBind, ForFriendships, ForInfo, ForItems, ForLogin, ForMove,
-  ForSchematics, ForSelect, ForTradeskills, ForWorld, Friend, FriendAndRival,
-  FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
+  ForPathMissions, ForSchematics, ForSelect, ForTradeskills, ForWorld, Friend,
+  FriendAndRival, FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
   FriendshipRefused, FriendshipSaved, Friendships, HealthRefused, HeldCurrency,
   HeldItem, Ignore, Info, InfoNotFound, ItemMade, ItemWords, Items,
   ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
   ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveFromSatchel,
   MoveItems, MoveToSatchel, NameBreaksRule, NameStands, NameTaken, NeedsRename,
   NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
-  NotHeld, NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved,
-  QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
-  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePlace,
-  SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
-  SellToVendor, SetAccountCurrency, SetCurrency, SetFriendshipNote, SpendItem,
-  SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
-  TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
-  UnlockPath, UnsetItem, UsedSpawn, World,
+  NotHeld, NotTheAccounts, NothingSaved, PathMissions, PathMissionsNotHeld,
+  PlaceRefused, PlaceSaved, QuestLogRefused, ReadInfo, RemoveFriendship,
+  RenameCharacter, Renamed, RetypeFriendship, Rival, SaveAchievements,
+  SaveBindPoint, SavePlace, SaveRefused, SaveTradeskills, SchematicRefused,
+  Schematics, Select, SellToVendor, SetAccountCurrency, SetCurrency,
+  SetFriendshipNote, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
+  TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
+  TurnedIn, Unavailable, UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/dynamic/decode
@@ -628,6 +628,7 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Achievements(request:) ->
       achievements(pool, request)
       |> result.map(ForAchievements)
+    PathMissions(request: _) -> Ok(ForPathMissions(PathMissionsNotHeld))
     store.Titles(request:) ->
       titles(pool, request)
       |> result.map(store.ForTitles)
@@ -4483,6 +4484,7 @@ fn load_character(
             completed_filetime: row.completed_filetime,
           )
         }),
+        path_missions: [],
         materials: list.map(satchel_rows, fn(row) {
           store.HeldMaterial(material_id: row.material_id, count: row.count)
         }),

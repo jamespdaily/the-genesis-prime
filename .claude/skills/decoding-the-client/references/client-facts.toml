@@ -3991,6 +3991,11 @@ statement = "Message 0x6bc's body read by the client: path 2 (Scientist, 3 bits)
 proof = "The query process's emulate request (2026-11-01): ReadMessage06BCBody 0x14008d480 run as in vector.opcode.0x36.body with r8 = a zeroed 0x1c-byte record: result 0, record 02000000 01000000 02000000 03000000 04000000 04000000 000080bf (path at 0, the 16 bytes at 4, the 4-bit value in the byte at 0x14, the float -1.0 at 0x18), read position 167 bits, with 16 bytes of slack and with none; over the first 20 bytes, 0x80070026 at 160 bits with only the float's low 25 bits read (0x01800000 at 0x18). The bytes are the ones worked out by hand from the reader's field order for the server's test, unchanged."
 grade = "sure"
 
+["vector.opcode.0x6bb.body"]
+statement = "Message 0x6bb's body read by the client: mission 1790 (15 bits), completed 1 (1 bit), a first progress value 5 and a second 1 (32 bits each) are the 80 bits fe860500 00000100 0000 (10 bytes)."
+proof = "The query process's emulate request (2026-12-22): the reader 0x14008d580 run whole with calls followed, rcx = a planted received stream (chunk pointer at 0x10, read pointer at 0x18, bit offset at 0x20; the chunk's write pointer at 0x20 over the bytes and 16 bytes of slack), r8 = a zeroed 0x10-byte record: result 0, record fe060000 01000000 05000000 01000000 (the mission at 0, completed at 4, the two values at 8 and 0xc), the read pointer past the 10 bytes with bit offset 0."
+grade = "sure"
+
 ["vector.opcode.0x63d.body"]
 statement = "Message 0x63d's body read by the client: reason 16 (Invalid Login Token), value 0 and the float 0.0, the refusal the server sends for a bad login token, are the 96 bits 10000000 00000000 00000000 (12 bytes), read back to those values with or without bytes after them; the first 11 bytes alone fail with 0x80070026 after 88 bits."
 proof = "The query process's emulate request (2026-11-01): the reader 0x140081b60 run as in vector.opcode.0x36.body with r8 = a zeroed 0xc-byte record: result 0, record 100000000000000000000000 (reason at 0, value at 4, float at 8), read position 96 bits, with 16 bytes of slack and with none; over the first 11 bytes, 0x80070026 at 88 bits. The values are those auth_connection.gleam's refuse sends for reason_invalid_login_token (value 0, field_3 0)."

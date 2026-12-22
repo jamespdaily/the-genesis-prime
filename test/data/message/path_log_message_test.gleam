@@ -11,14 +11,20 @@
 //// - `opcode.0x6bf`, reader `0x14008d850`: 15 bits the client does not use, then the episode in
 ////   14 bits.
 ////
-//// Gap: no client vector of either message exists, so the bytes are the widths of the readers
-//// and not a run of the client's reader over a body.
+//// - `opcode.0x6bb`, reader `0x14008d580`: one mission of 0x6B5; `vector.opcode.0x6bb.body`
+////   is the client's reader run over the 10 bytes.
+////
+//// Gap: no client vector of 0x6B4, 0x6B5 or 0x6BF exists, so their bytes are the widths of the
+//// readers and not a run of the client's reader over a body.
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/path_clear.{PathClear}
 import genesis_prime/data/message/path_current_episode.{PathCurrentEpisode}
 import genesis_prime/data/message/path_episode_progress.{PathEpisodeProgress}
 import genesis_prime/data/message/path_mission_progress.{PathMissionProgress}
+import genesis_prime/data/message/path_mission_update.{PathMissionUpdate}
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/shared/player/path_log
 import gleam/bit_array
 import gleam/list
 import qcheck
@@ -77,8 +83,8 @@ pub fn path_episode_progress_round_trips_test() -> Nil {
         PathMissionProgress(
           path_mission_id: id,
           completed:,
-          field_3: first,
-          field_4: second,
+          objective_word: first,
+          state_word: second,
         )
       }),
     ),
@@ -110,14 +116,14 @@ pub fn path_episode_progress_bytes_match_client_reader_test() -> Nil {
       PathMissionProgress(
         path_mission_id: 1262,
         completed: 0,
-        field_3: 0,
-        field_4: 0,
+        objective_word: 0,
+        state_word: 0,
       ),
       PathMissionProgress(
         path_mission_id: 1365,
         completed: 1,
-        field_3: 0xDEADBEEF,
-        field_4: 0x01020304,
+        objective_word: 0xDEADBEEF,
+        state_word: 0x01020304,
       ),
     ]),
     encode: path_episode_progress.encode,
@@ -143,8 +149,8 @@ pub fn path_episode_progress_bytes_match_client_reader_test() -> Nil {
       PathMissionProgress(
         path_mission_id: 32_767,
         completed: 1,
-        field_3: 0xFFFFFFFF,
-        field_4: 0xFFFFFFFF,
+        objective_word: 0xFFFFFFFF,
+        state_word: 0xFFFFFFFF,
       ),
     ]),
     encode: path_episode_progress.encode,
@@ -162,8 +168,8 @@ pub fn path_episode_progress_bytes_match_client_reader_test() -> Nil {
     PathMissionProgress(
       path_mission_id: 1,
       completed: 0,
-      field_3: 0,
-      field_4: 0,
+      objective_word: 0,
+      state_word: 0,
     )
   assert does_not_fit(
     path_episode_progress.encode(
@@ -184,7 +190,7 @@ pub fn path_episode_progress_bytes_match_client_reader_test() -> Nil {
   assert does_not_fit(
     path_episode_progress.encode(
       PathEpisodeProgress(path_episode_id: 1, missions: [
-        PathMissionProgress(..mission, field_4: 4_294_967_296),
+        PathMissionProgress(..mission, state_word: 4_294_967_296),
       ]),
     ),
   )
@@ -258,4 +264,25 @@ pub fn path_clear_message_has_an_empty_body_test() -> Nil {
   // The codec refuses a byte after the empty body.
   assert path_clear.decode(<<0>>) == Error(bit_stream.TrailingBytes(1))
     as "one byte after the empty body is refused"
+}
+
+pub fn the_mission_progress_message_matches_the_clients_reader_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let progress =
+    PathMissionProgress(
+      path_mission_id: 1790,
+      completed: 1,
+      objective_word: 5,
+      state_word: 1,
+    )
+  let body = <<0xfe, 0x86, 0x05, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00>>
+  message_support.assert_vector(
+    name: "vector.opcode.0x6bb.body",
+    body:,
+    value: PathMissionUpdate(mission: progress),
+    encode: path_mission_update.encode,
+    decode: path_mission_update.decode,
+  )
+  assert path_log.update_frame(progress:) == Frame(message_id: 0x06BB, body:)
+    as "the server's frame of one mission's progress is that body"
 }

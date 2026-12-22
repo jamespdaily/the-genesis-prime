@@ -632,6 +632,7 @@ fn loaded_after_rest(
         account_currencies:,
         tradeskills:,
         achievements:,
+        path_missions: [],
         titles:,
         materials:,
         friendships:,

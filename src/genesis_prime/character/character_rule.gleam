@@ -1296,6 +1296,7 @@ fn read_store(
       change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
       achievements_answered(state:, rules:, now:, changes:, answer:)
+    character_ask.ReadSavingPathMissions(..) -> #(state, [])
     character_ask.ReadBinding(bind_point_id:, answer:) ->
       bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
@@ -2127,6 +2128,7 @@ fn read_map(
     | character_ask.Crafting(..)
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
+    | character_ask.SavingPathMissions(..)
     | character_ask.SavingTitle(..)
     | character_ask.SavingTaxiNode(..)
     | character_ask.RevokingTitle(..)
@@ -7091,14 +7093,17 @@ fn change_answered(
       frames: path_window.change_saved_frames(
         change:,
         experience: state.path_experience,
-        path_log: path_log.frames(paths: path_log.entry(
-          tables: rules.tables,
-          path: change.path_after,
-          world_id: start_place.world_id(place),
-          world_zone_id: start_place.world_zone_id(place),
-          faction: state.loaded.faction_id,
-          held: set.new(),
-        )),
+        path_log: path_log.frames(
+          paths: path_log.entry(
+            tables: rules.tables,
+            path: change.path_after,
+            world_id: start_place.world_id(place),
+            world_zone_id: start_place.world_zone_id(place),
+            faction: state.loaded.faction_id,
+            held: set.new(),
+            stored: [],
+          ),
+        ),
       ),
       told: quiet,
       copied: [wait],

@@ -187,6 +187,7 @@ import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Holder}
+import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -815,6 +816,7 @@ pub fn loaded(
         account_currencies: held_account_currencies,
         tradeskills:,
         achievements:,
+        path_missions: _,
         titles:,
         materials:,
         friendships:,
@@ -1564,6 +1566,7 @@ pub fn joined(
               world_zone_id: start_place.world_zone_id(place),
               faction: character.faction_id,
               held: set.new(),
+              stored: [],
             )
           // The Challenge log of the zone the character enters.
           let challenged =
@@ -1732,6 +1735,7 @@ pub fn joined(
               loot_owed: [],
               loot_holder:,
               achievements_owed: [],
+              path_book: path_mission.Book(rows: [], held: set.new(), owed: []),
               titles_owed: titles_owed_at(
                 entry:,
                 tables:,
