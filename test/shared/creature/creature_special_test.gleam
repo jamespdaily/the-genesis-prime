@@ -662,6 +662,28 @@ pub fn a_target_conditions_row_that_masks_no_state_loads_the_special_test() -> N
     as "the load refuses nothing of the special"
 }
 
+/// The no-area refusal is a rule of its own (`creature_attack`'s sentence): a cast with no area
+/// row that is not aimed at its own target alone stays refused, and the other refusals of the
+/// area row are unchanged by the lift.
+pub fn a_refused_area_row_special_other_than_the_no_area_case_stays_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 55317 (Earthen Roar): damage row 131967 is targetFlags 4, so with no area row the
+  // refusal names that row (Spell4Effects 131967, targetFlags 4).
+  let no_area_with_row =
+    roar_refused_when(table: "Spell4", id: 55_317, cells: [
+      #("spell4AoeTargetConstraintsId", Integer(0)),
+    ])
+  assert string.contains(
+      no_area_with_row,
+      "has no area row (spell4AoeTargetConstraintsId 0)",
+    )
+    && string.contains(
+      no_area_with_row,
+      "Spell4Effects 131967 has targetFlags 4, not 2",
+    )
+    as "a roar with no area row stays refused, naming the row that aims at foes around the caster"
+}
+
 pub fn the_refusals_each_name_what_the_changed_row_of_earthen_roar_breaks_test() -> Nil {
   use <- owned_test.run(60_000)
   // Synthetic: each change is one cell of a real row of Spell4 55317 (Spell4Effects 131967
@@ -688,24 +710,6 @@ pub fn the_refusals_each_name_what_the_changed_row_of_earthen_roar_breaks_test()
     "no area row",
   )
     as "a cast with no area selects nobody"
-  // Row a_refused_area_row_special_other_than_the_no_area_case_stays_refused_test: the no-area
-  // refusal keeps its sentence for a cast not aimed at its own target alone: Earthen
-  // Roar's damage row 131967 is targetFlags 4, so with no area row it names that row, and the
-  // area-row refusals around it (a cell that unmasks a state, a missing target row) are
-  // unchanged by the lift.
-  let no_area_with_row =
-    roar_refused_when(table: "Spell4", id: 55_317, cells: [
-      #("spell4AoeTargetConstraintsId", Integer(0)),
-    ])
-  assert string.contains(
-      no_area_with_row,
-      "has no area row (spell4AoeTargetConstraintsId 0)",
-    )
-    && string.contains(
-      no_area_with_row,
-      "Spell4Effects 131967 has targetFlags 4, not 2",
-    )
-    as "a roar with no area row stays refused, naming the row that aims at foes around the caster"
   assert string.contains(
     roar_refused_when(table: "Spell4Effects", id: 131_967, cells: [
       #("phaseFlags", Integer(0)),
