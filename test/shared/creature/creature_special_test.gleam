@@ -2006,14 +2006,16 @@ pub fn a_move_row_the_load_does_not_carry_is_refused_naming_it_test() -> Nil {
   // Each row is a move of the creature itself (type 3) the load refuses. 69355's row 173758 is
   // retail's: delayTime 400. No listed spell holds the others, so a row of Spell4 35556 (71867)
   // or 42052 (130954, moved to go 1, which 130950 names already) is changed. Flag 1 of
-  // dataBits05 measures the move from the caster, so its direction would be dataBits07's.
+  // dataBits05 measures the move from the caster, so its direction would be dataBits07's: it
+  // is refused above 0.001 m (981668463 as the row holds it), and 981668464 is the next
+  // distance up.
   let table = [
     #(69_355, 173_758, [], creature_attack.StateDelayed(400)),
     #(
       35_556,
       71_867,
-      [#("prerequisiteIdTargetApply", Integer(3773))],
-      creature_attack.StateBehindPrerequisite(3773),
+      [#("prerequisiteIdTargetApply", Integer(19))],
+      creature_attack.StateBehindPrerequisite(19),
     ),
     #(
       35_556,
@@ -2045,7 +2047,30 @@ pub fn a_move_row_the_load_does_not_carry_is_refused_naming_it_test() -> Nil {
       [#("dataBits05", Integer(1))],
       creature_attack.MoveReferredToCaster,
     ),
+    #(
+      35_556,
+      71_867,
+      from_caster(981_668_464),
+      creature_attack.MoveReferredToCaster,
+    ),
   ]
+  // At 0.001 m the same row loads, and its go (phaseFlags 2) moves nothing.
+  use still <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 71_867,
+    with: from_caster(981_668_463),
+  )
+  let still = character_tables.content_over(still)
+  assert creature_attack.special_checked(
+      tables: still,
+      sources: spell_plan.sources_of(tables: still),
+      spell4_id: 35_556,
+    )
+    == Ok(Nil)
+    as "a move from the caster of 0.001 m loads"
+  assert creature_attack.move_named(tables: still, spell4_id: 35_556, go: 1)
+    == Ok(None)
+    as "and moves nothing"
   list.each(table, fn(decision) {
     let #(spell4_id, row_id, cells, why) = decision
     use tables <- fixture_tables.changed(
@@ -2067,4 +2092,14 @@ pub fn a_move_row_the_load_does_not_carry_is_refused_naming_it_test() -> Nil {
         <> int.to_string(row_id)
       }
   })
+}
+
+/// The cells of a move measured from the caster whose least and most distance are `distance`,
+/// the bits of a 32-bit float.
+fn from_caster(distance distance: Int) -> List(#(String, planted_table.Cell)) {
+  [
+    #("dataBits01", Integer(distance)),
+    #("dataBits02", Integer(distance)),
+    #("dataBits05", Integer(1)),
+  ]
 }

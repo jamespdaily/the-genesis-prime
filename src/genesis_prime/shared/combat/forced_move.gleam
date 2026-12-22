@@ -19,12 +19,17 @@
 ////   ─▶ Tell(Creature) ─▶ creature `Thrown(move, draws, reference)`
 //// creature_fight `Thrown`: path(move, draws, place now, velocity now, radius, reference,
 ////   Circle(home, leash), now) ─▶ Timed ─▶ 0x638 [kind 0, kind 3 (+ kind 14)] to each viewer
+////
+//// plan: a special's ForcedMove row aimed at the caster alone (targetFlags 1) is the move of the
+////   go its phaseFlags name (shared/creature/creature_attack `move_named`)
+//// creature_fight at that go: path(move, draws of the cast id and the go index, place now, ..,
+////   Reference of the cast's own target) ─▶ the same Timed ─▶ 0x638
 //// ```
 ////
 //// - **The row** is dataBits00, the kind 0 to 15, which is a way and a mover; 01 and 02 the
 ////   distance's minimum and maximum in metres; 03 the flight time in ms; 04 the gravity;
-////   05 the flags (1 the reference unit is the effect's caster, 2 no stopping short by the
-////   radii, 4 face the reference unit, 8 face along the move, 0x10 the arc); 06 the apex
+////   05 the flags (1 the reference unit is the effect's caster, else the cast's primary target,
+////   2 no stopping short by the radii, 4 face the reference unit, 8 face along the move, 0x10 the arc); 06 the apex
 ////   height; 07 the turn angle, which the client uses only when the reference unit is the
 ////   moved unit; 08 the turn rate; 09, which the client does not read
 ////   (`Spell4Effects.effectType.3`). A kind above 15 fails the load (`UnknownKind`).
@@ -152,6 +157,17 @@ pub type RowError {
   NotAFloat(effect_id: Int, column: String)
 }
 
+/// What is wrong with a row that is no move, as the end of a sentence about the row.
+pub fn describe_error(error error: RowError) -> String {
+  case error {
+    UnknownKind(kind:, ..) ->
+      "its dataBits00 is "
+      <> int.to_string(kind)
+      <> ", which is no kind from 0 to 15"
+    NotAFloat(column:, ..) -> "it holds no finite number in " <> column
+  }
+}
+
 /// The bytes a throw draws from the caster's connection seed: two 32-bit words, one for
 /// each fraction of `Draws`. The connection draws them when `ForcedMoveStarts` is carried
 /// out, so a delayed throw draws at its own time and no rule keeps random state.
@@ -175,6 +191,13 @@ pub fn draws_of(bytes bytes: BitArray) -> Draws {
   let assert <<distance:size(32), angle:size(32), _:bits>> = bytes
     as "the connection draws draw_bytes bytes"
   Draws(distance: random.fraction(distance), angle: random.fraction(angle))
+}
+
+/// The fractions of the `draw_bytes` bytes a seed gives, the same for the same seed: for a
+/// move whose caller holds no stream of random values.
+pub fn seeded_draws(seed seed: BitArray) -> Draws {
+  let #(_, bytes) = random.bytes(random.new(seed:), count: draw_bytes)
+  draws_of(bytes:)
 }
 
 /// The move a type 3 row asks for.
@@ -465,7 +488,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Forced moves",
-      missing: "a forced move of the caster or of another player: only creatures are thrown",
+      missing: "a forced move of a casting player or of another player: only creatures are moved",
+    ),
+    gap.Entry(
+      area: "Forced moves",
+      missing: "a creature's own move of no distance, for which the client would hold it for the row's time: the server sends no path",
     ),
   ]
 }

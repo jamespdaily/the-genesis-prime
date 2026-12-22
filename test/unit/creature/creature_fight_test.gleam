@@ -13521,7 +13521,7 @@ pub fn the_moving_gos_strikes_are_picked_from_where_the_creature_stood_test() ->
       ],
       viewers: [2],
     )
-  let _ = strike_key(went, 2)
+  let _told_to_strike = strike_key(went, 2)
   assert is_at(place: landing_of(went), x: 0.0, z: 30.0)
     as "and the go moves the creature"
 }
@@ -13632,7 +13632,7 @@ pub fn a_self_move_leaves_its_charge_open_and_the_next_go_strikes_from_where_it_
     && !list.contains(said(moving), "0x7fe to 2")
     as "the creature's own move leaves its cast open"
   let #(_, struck) = fire(state:, at_ms: 3500, timer: timer_for(moving, 1000))
-  let _ = strike_key(struck, 2)
+  let _told_to_strike = strike_key(struck, 2)
   Nil
 }
 
