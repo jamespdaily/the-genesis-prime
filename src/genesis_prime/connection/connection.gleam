@@ -229,8 +229,8 @@ fn connected(
       Connected(session:),
       step.Effects([]),
     )
-    WatchEnded(watch:, ..) ->
-      settled(handled: watch_ended(session:, now:, watch:), now:)
+    WatchEnded(watch:, end:) ->
+      settled(handled: watch_ended(session:, now:, watch:, end:), now:)
     OwnEvent(TimerFired(timer:)) ->
       settled(handled: timer_fired(session:, now:, timer:), now:)
     OwnEvent(step.PeerClosed)
@@ -1025,13 +1025,16 @@ fn watch_ended(
   session session: Session,
   now now: Now,
   watch watch: WatchId,
+  end end: step.EndKind,
 ) -> exchange.Handled(Session) {
   case
     game_link.playing(session.linking) && watch != game_link.sessions_watch,
     session.status
   {
     True, InWorld(..) ->
-      case connection_character.whisper_watch_ended(session:, now:, watch:) {
+      case
+        connection_character.whisper_watch_ended(session:, now:, watch:, end:)
+      {
         Ok(handled) -> handled
         Error(Nil) -> connection_world.unit_watch_ended(session:, now:, watch:)
       }

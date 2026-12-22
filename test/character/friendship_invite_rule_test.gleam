@@ -444,6 +444,7 @@ pub fn friendship_rule_invite_watch_ended_gives_player_offline_test() -> Nil {
     character_rule.watch_ended(
       state:,
       watch: WatchId(invites_support.first_watch),
+      end: step.Crashed,
     )
     as "the end of an invite's watch is the invite rule's"
   assert support.results_of(outs:) == [#(sent_name, 4)]
@@ -550,6 +551,7 @@ pub fn friendship_rule_reply_without_pending_invite_is_dropped_test() -> Nil {
     character_rule.watch_ended(
       state: bare,
       watch: WatchId(invites_support.first_watch),
+      end: step.Crashed,
     )
     as "a watch end in the invite range is the invite rule's, and it goes on"
   assert invites_support.written_ids(outs:) == []

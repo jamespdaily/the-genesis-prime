@@ -1,0 +1,420 @@
+//// A character's side of its group (`genesis_prime/character/group/group`), and the two cases
+//// that need the character's own rule: a map change and a camp. Frames are read back with the
+//// client's layouts (`opcode.0x41d`, `opcode.0x42d`, `opcode.0x456`); the result and reason
+//// numbers are the client's (`GroupLib.Result`, `GroupLib.RemoveReason`).
+
+import bots/bot_frames
+import character/world_entry_support
+import genesis_prime/character/character_rule
+import genesis_prime/character/group/group.{
+  type Effect, type Player, type ShellEffect, type State, AsksToJoin, Invites,
+  Player, Send, Shell, TellConnection, TellGroups, TellPeer, Unwatch, Watch,
+}
+import genesis_prime/character/message as character_message
+import genesis_prime/data/message/group_invite.{GroupInvite}
+import genesis_prime/data/message/group_invite_result
+import genesis_prime/data/message/group_left
+import genesis_prime/data/message/group_remove_reason
+import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
+import genesis_prime/data/message/group_request_result
+import genesis_prime/data/message/group_result
+import genesis_prime/platform/groups/groups_rule.{
+  Absent, Addressed, Identity, InviteId, Message, Present,
+}
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/step/step.{ConnectionId, WatchId}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/player/after_save
+import genesis_prime/shared/group/group_tell
+import gleam/list
+import gleam/option.{Some}
+import support/character_rule_driver_support as driver
+import support/friendship_support
+import support/groups_rule_support as groups
+import tools/owned_test
+
+/// How long a connection waits to watch the groups service again, a guess the server makes.
+const retry_ms = 5000
+
+/// The player `number` on the connection `number`, ignoring the characters `ignored`.
+fn player(number number: Int, ignored ignored: List(Int)) -> Player {
+  Player(
+    connection: ConnectionId(number),
+    card: groups.card(number),
+    realm_name: friendship_support.realm_name(),
+    ignored:,
+  )
+}
+
+/// The feature of the player `number`, in the world.
+fn up(number number: Int) -> State {
+  let #(state, _) =
+    group.entered(
+      group: group.new(),
+      connection: ConnectionId(number),
+      me: groups.id(number),
+    )
+  state
+}
+
+fn frames(effects: List(Effect)) -> List(Frame) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      Send(frame:) -> Ok(frame)
+      group.Log(..) | Shell(..) -> Error(Nil)
+    }
+  })
+}
+
+fn shell(effects: List(Effect)) -> List(ShellEffect) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      Shell(effect:) -> Ok(effect)
+      group.Log(..) | Send(..) -> Error(Nil)
+    }
+  })
+}
+
+/// The name and result of each 0x41d, and no other frame.
+fn invite_results(
+  effects: List(Effect),
+) -> List(#(String, group_result.GroupResult)) {
+  let written = frames(effects)
+  let results =
+    bot_frames.decoded(
+      written,
+      group_invite_result.message_id,
+      group_invite_result.decode,
+    )
+  assert list.length(results) == list.length(written) as "0x41d only"
+  list.map(results, fn(message) { #(message.name, message.result) })
+}
+
+/// The name, result and join bit of each 0x456, and no other frame.
+fn request_results(
+  effects: List(Effect),
+) -> List(#(String, group_result.GroupResult, Int)) {
+  let written = frames(effects)
+  let results =
+    bot_frames.decoded(
+      written,
+      group_request_result.message_id,
+      group_request_result.decode,
+    )
+  assert list.length(results) == list.length(written) as "0x456 only"
+  list.map(results, fn(message) {
+    #(message.name, message.result, message.is_join)
+  })
+}
+
+fn invite(name: String, realm: String) -> group.Asked {
+  Invites(GroupInvite(name:, realm_name: realm))
+}
+
+fn join(name: String) -> group.Asked {
+  AsksToJoin(GroupRequestJoin(name:, realm_name: ""))
+}
+
+pub fn group_feature_invite_goes_to_the_named_target_through_a_watch_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state = up(1)
+  let ask = fn(asked) {
+    group.asked(group: state, player: player(1, []), asked:)
+  }
+  let #(sent, effects) = ask(invite("BO", ""))
+  let assert [
+    Watch(watch: WatchId(number), target:),
+    TellPeer(watch: told, tell:),
+  ] = shell(effects)
+    as "a watch on the name, then the tell through it"
+  assert target == step.CharacterNamed("bo") && told == WatchId(number)
+  assert tell
+    == group_tell.Invite(
+      from: ConnectionId(1),
+      watch: number,
+      invitee: "bo",
+      inviter: groups.card(1),
+    )
+  assert frames(effects) == []
+
+  let #(_, own) = ask(invite("ann", ""))
+  assert invite_results(own) == [#("ann", group_result.NoInvitingSelf)]
+    && shell(own) == []
+    as "a player does not invite itself"
+  let #(_, elsewhere) = ask(invite("Bo", "Elsewhere"))
+  assert invite_results(elsewhere) == [#("Bo", group_result.RealmNotFound)]
+    && shell(elsewhere) == []
+    as "the server holds one realm"
+
+  let assert Ok(#(_, ended)) =
+    group.watch_ended(group: sent, watch: WatchId(number), end: step.Crashed)
+    as "the watch is the group feature's"
+  assert invite_results(ended) == [#("BO", group_result.PlayerNotFound)]
+    as "no player holds the name"
+}
+
+pub fn group_feature_ignored_inviter_holds_no_slot_test() -> Nil {
+  use <- owned_test.run(5000)
+  let tell =
+    group_tell.Invite(
+      from: ConnectionId(1),
+      watch: 500_000_007,
+      invitee: "bo",
+      inviter: groups.card(1),
+    )
+  let #(_, ignored) =
+    group.told(group: up(2), player: player(2, [1]), tell:)
+  assert shell(ignored)
+    == [
+      TellConnection(
+        to: ConnectionId(1),
+        tell: group_tell.NotDelivered(
+          watch: 500_000_007,
+          sender: groups.id(1),
+        ),
+      ),
+    ]
+    && frames(ignored) == []
+    as "nothing reaches the service or the client"
+
+  let #(_, taken) = group.told(group: up(2), player: player(2, [3]), tell:)
+  let assert [TellGroups(message:, ..)] = shell(taken)
+    as "an inviter that is not ignored is offered"
+  assert message
+    == Message(
+      connection: ConnectionId(2),
+      command: groups_rule.Offer(from: groups.card(1), to: groups.card(2)),
+    )
+
+  // The sender's side: it sent the invite, and is told it was not delivered.
+  let #(sent, effects) =
+    group.asked(group: up(1), player: player(1, []), asked: invite("Bo", ""))
+  let assert [Watch(watch: WatchId(number), ..), ..] = shell(effects)
+    as "the invite goes through a watch"
+  let not_delivered = fn(sender) {
+    group.told(
+      group: sent,
+      player: player(1, []),
+      tell: group_tell.NotDelivered(watch: number, sender:),
+    )
+  }
+  let #(_, answered) = not_delivered(groups.id(1))
+  assert invite_results(answered) == [#("Bo", group_result.PlayerNotFound)]
+    && shell(answered) == [Unwatch(watch: WatchId(number))]
+    as "the sender cannot tell an ignore from an absent player, a guess"
+  let #(_, other) = not_delivered(groups.id(4))
+  assert other == [] as "a reply for a character it no longer plays"
+}
+
+pub fn group_feature_groups_down_answers_busy_test() -> Nil {
+  use <- owned_test.run(5000)
+  let down = group.State(..group.new(), service: group.Down(me: groups.id(1)))
+  let ask = fn(asked) {
+    group.asked(group: down, player: player(1, []), asked:)
+  }
+  let #(_, invited) = ask(invite("Bo", ""))
+  assert invite_results(invited) == [#("Bo", group_result.Busy)]
+    && shell(invited) == []
+  let #(_, joining) = ask(join("Bo"))
+  assert request_results(joining) == [#("Bo", group_result.Busy, 1)]
+    && shell(joining) == []
+}
+
+/// The service watch of a state in the world, open under `number`.
+fn watched(number: Int) -> State {
+  group.State(
+    ..group.new(),
+    service: group.Up(watch: WatchId(number), me: groups.id(1)),
+  )
+}
+
+pub fn group_feature_groups_watch_ended_clears_the_view_test() -> Nil {
+  use <- owned_test.run(5000)
+  let watch = WatchId(77)
+  let grouped =
+    group.State(..watched(77), group: Some(groups_rule.GroupId(3)))
+  let assert Ok(#(after, effects)) =
+    group.watch_ended(group: grouped, watch:, end: step.Crashed)
+    as "the service's watch is the feature's"
+  assert bot_frames.decoded(
+      frames(effects),
+      group_left.message_id,
+      group_left.decode,
+    )
+    == [
+      group_left.GroupLeft(
+        group_id: 3,
+        reason: group_remove_reason.RemovedByServer,
+      ),
+    ]
+    as "the client is out of the group the service held"
+  assert list.length(frames(effects)) == 1
+  assert shell(effects) == [group.StartsRetry(after_ms: retry_ms)]
+  assert after.group == option.None
+
+  let invited =
+    group.State(
+      ..watched(77),
+      invite: Some(group.OpenInvite(invite: InviteId(4), inviter: "Cy")),
+    )
+  let assert Ok(#(_, closed)) =
+    group.watch_ended(group: invited, watch:, end: step.Crashed)
+    as "the service's watch is the feature's"
+  assert invite_results(closed) == [#("Cy", group_result.ExpiredInvitee)]
+    as "the open invite's dialog closes"
+
+  let #(_, again) = group.retry_due(group: after, connection: ConnectionId(1))
+  let assert [
+    Watch(watch: fresh, target:),
+    TellGroups(watch: told, message:),
+  ] = shell(again)
+    as "the retry watches the service again, then says it is here"
+  assert target == step.Groups && told == fresh && fresh != watch
+  assert message
+    == Message(connection: ConnectionId(1), command: Present(groups.id(1)))
+}
+
+pub fn group_feature_groups_watch_stopped_writes_nothing_test() -> Nil {
+  use <- owned_test.run(5000)
+  let grouped =
+    group.State(..watched(77), group: Some(groups_rule.GroupId(3)))
+  let assert Ok(#(_, effects)) =
+    group.watch_ended(group: grouped, watch: WatchId(77), end: step.Stopped)
+    as "the service's watch is the feature's"
+  assert frames(effects) == [] && shell(effects) == []
+    as "the server is stopping"
+}
+
+pub fn group_feature_join_request_goes_through_the_members_name_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(_, effects) =
+    group.asked(group: up(1), player: player(1, []), asked: join("Bo"))
+  let assert [
+    Watch(watch: WatchId(number), target:),
+    TellPeer(watch: told, tell:),
+  ] = shell(effects)
+    as "a watch on the name, then the tell through it"
+  assert target == step.CharacterNamed("bo") && told == WatchId(number)
+  assert tell
+    == group_tell.JoinRequest(
+      from: ConnectionId(1),
+      watch: number,
+      member: "bo",
+      requester: groups.card(1),
+    )
+
+  let #(_, taken) = group.told(group: up(2), player: player(2, []), tell:)
+  let assert [TellGroups(message:, ..)] = shell(taken)
+    as "the named member's connection asks the service"
+  assert message
+    == Message(
+      connection: ConnectionId(2),
+      command: groups_rule.Request(
+        requester: groups.card(1),
+        member: groups.card(2),
+      ),
+    )
+}
+
+/// What the groups service is told by the outs of a character's step.
+fn told_service(outs: List(character_rule.Out)) -> List(groups_rule.Command) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.Grouped(TellGroups(message:, ..)) -> Ok(message.command)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn group_feature_map_change_and_map_crash_keep_membership_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(entry, rules) = driver.a_medic_at(level: 3)
+  let realm = friendship_support.realm()
+  let me =
+    Identity(
+      realm_id: realm,
+      character_id: store.character_id_number(
+        id: entry.character.loaded.character_id,
+      ),
+    )
+  let entered = character_message.GroupEntered(own_realm: realm)
+  let #(state, first) =
+    driver.steps(state: entry.character, rules:, messages: [entered])
+  assert told_service(first) == [Present(me)] as "once on entering the world"
+
+  // A map change and a map crash both end in the rejoin, then the entry to the map.
+  let #(rejoined, _, _) =
+    world_entry_support.rejoined(character: state, entered: entry.unit)
+  assert rejoined.group == state.group
+  let #(rejoined, again) =
+    driver.steps(state: rejoined, rules:, messages: [entered])
+  assert told_service(again) == [] as "the service is told nothing"
+
+  let #(_, camp) =
+    driver.steps(state: rejoined, rules:, messages: [
+      character_message.Save(then: after_save.Camped),
+    ])
+  assert told_service(camp) == [Absent(me)] as "once on leaving the world"
+
+  let #(_, next) =
+    driver.steps(state: entry.character, rules:, messages: [entered])
+  assert told_service(next) == [Present(me)] as "once on the next entry"
+}
+
+pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The connection 1 played the character 1, camped, and entered as the character 2.
+  let connection = ConnectionId(1)
+  let #(state, _) = group.left(group: up(1), connection:)
+  let #(state, _) = group.entered(group: state, connection:, me: groups.id(2))
+  let holder =
+    Player(..player(2, []), connection:, card: groups.card(2), ignored: [])
+  let tells = fn(named: String) {
+    [
+      group_tell.Invite(
+        from: ConnectionId(3),
+        watch: 500_000_001,
+        invitee: named,
+        inviter: groups.card(3),
+      ),
+      group_tell.JoinRequest(
+        from: ConnectionId(3),
+        watch: 500_000_002,
+        member: named,
+        requester: groups.card(3),
+      ),
+    ]
+  }
+  list.each(tells("ann"), fn(tell) {
+    let #(_, effects) = group.told(group: state, player: holder, tell:)
+    assert effects == [] as "a tell for the character it played before"
+  })
+  list.each(tells("bo"), fn(tell) {
+    let #(_, effects) = group.told(group: state, player: holder, tell:)
+    let assert [TellGroups(..)] = shell(effects)
+      as "a tell for the character it plays"
+  })
+
+  let deliveries = [
+    groups_rule.Invited(
+      invite: InviteId(1),
+      leader_index: 0,
+      inviter_index: 0,
+      members: [groups.card(3)],
+    ),
+    groups_rule.InviteResult(name: "Cy", result: group_result.Sent),
+    groups_rule.JoinRequested(
+      token: groups_rule.Token(1),
+      requester: groups.card(3),
+    ),
+    groups_rule.RequestResult(name: "Cy", result: group_result.SentToLeader),
+  ]
+  list.each(deliveries, fn(delivery) {
+    let taken = fn(to) {
+      group.delivered(group: state, addressed: Addressed(to:, delivery:)).1
+    }
+    assert taken(groups.id(1)) == [] as "for the character it played before"
+    assert list.length(frames(taken(groups.id(2)))) == 1
+      as "for the character it plays"
+  })
+}

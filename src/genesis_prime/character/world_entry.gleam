@@ -182,6 +182,7 @@ import genesis_prime/character/character_frame
 import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
 import genesis_prime/character/experience
+import genesis_prime/character/group/group
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
@@ -402,6 +403,9 @@ pub opaque type State {
     /// The friend invites the character holds and has sent; a map change keeps them, a play
     /// starts with none.
     invites: Invites,
+    /// The group the client shows and the watch on the groups service; a map change keeps
+    /// them, a play starts with none.
+    group: group.State,
     /// The reward track rows the character holds that the tables allow, as the store held them at
     /// login and as a claim saved them since (`contract_track.judged`): the claim judges against
     /// them.
@@ -1332,6 +1336,7 @@ fn joining_a_play(
               materials:,
               friendships:,
               invites: friend_invite.starting(numbers: invite_numbers),
+              group: group.new(),
               reward_tracks: reward_tracks.kept,
               daily_login:,
               generic_unlocks:,
@@ -1443,6 +1448,7 @@ pub fn joined(
       materials:,
       friendships:,
       invites:,
+      group:,
       reward_tracks:,
       daily_login:,
       generic_unlocks:,
@@ -1681,6 +1687,7 @@ pub fn joined(
               materials:,
               friendships:,
               invites:,
+              group:,
               reward_tracks:,
               daily_login:,
               generic_unlocks:,
@@ -2326,6 +2333,7 @@ pub fn rejoining(
     materials: character.materials,
     friendships: character.friendships,
     invites: character.invites,
+    group: character.group,
     reward_tracks: character.reward_tracks,
     daily_login: character.daily_login,
     generic_unlocks: character.generic_unlocks,
@@ -2375,6 +2383,7 @@ fn joining(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   invites invites: Invites,
+  group group: group.State,
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
@@ -2428,6 +2437,7 @@ fn joining(
       materials:,
       friendships:,
       invites:,
+      group:,
       reward_tracks:,
       daily_login:,
       generic_unlocks:,

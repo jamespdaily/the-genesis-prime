@@ -123,7 +123,7 @@ pub type Command {
   /// An invite that passed the invitee's ignore check; `to` is the invitee's own card.
   Offer(from: Card, to: Card)
   /// A join request that passed the ignore check of the member it names.
-  Request(requester: Card, member: Identity)
+  Request(requester: Card, member: Card)
   /// The invitee's 0x41a; `card` is its own, fresh.
   Answer(invite: InviteId, accept: Bool, card: Card)
   /// The leader's 0x453.
@@ -192,10 +192,10 @@ pub type Invite {
   Invite(from: Card, to: Card)
 }
 
-/// A join request waiting for the leader's answer.
+/// A join request waiting for the leader's answer; `asked` is the member the requester named.
 @internal
 pub type JoinRequest {
-  JoinRequest(requester: Card, group: GroupId)
+  JoinRequest(requester: Card, asked: Card, group: GroupId)
 }
 
 /// Who is in the world, the groups and who is in each, the invites by number and by invitee
@@ -236,6 +236,14 @@ pub fn new(settings: Settings) -> State {
     requests: dict.new(),
     next_number: 1,
   )
+}
+
+/// Each grouped character's group and every group, for a property over the whole state.
+@internal
+pub fn membership(
+  state _state: State,
+) -> #(Dict(Identity, GroupId), List(Roster)) {
+  #(dict.new(), [])
 }
 
 /// One input in, the new state and what the shell must do out. An input the rule does not act

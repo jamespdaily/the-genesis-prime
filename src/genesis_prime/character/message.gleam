@@ -28,6 +28,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{type Credited}
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
@@ -51,12 +52,14 @@ import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell.{type Tell}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/friendship/friend_tell
+import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/quest/objective_advance.{type Advance}
@@ -325,6 +328,15 @@ pub type Message {
   /// The player entered the world: the character asks the store for the mails due and the
   /// client's inbox (0x05A3) is sent. `own_realm` is the realm this server serves.
   MailEntered(own_realm: Int)
+  /// The player entered the world: the group feature watches the groups service and tells it
+  /// the character is there. `own_realm` is the realm this server serves.
+  GroupEntered(own_realm: Int)
+  /// What the client asked of its group, read.
+  GroupAsked(asked: group.Asked)
+  /// Another player's connection told this one of a group invite or join request.
+  GroupTold(tell: group_tell.Tell)
+  /// The groups service's delivery to this connection.
+  GroupDelivered(addressed: groups_rule.Addressed)
   /// The client's bug report (0x0830) or suggestion (0x0833), read: the character checks it and
   /// has the store save it; the client expects no answer. `own_realm` is the realm this server
   /// serves, which a report about a player must name.
@@ -380,6 +392,8 @@ pub type Timer {
   /// The invite numbered `invite` has waited out its time
   /// (genesis_prime/character/friendship/friend_invite `timeout_ms`).
   InviteTimer(invite: Int)
+  /// The wait after the groups service was lost is over.
+  GroupRetryTimer
   /// The time limit of the challenge the player is playing.
   ChallengeTimer
 }

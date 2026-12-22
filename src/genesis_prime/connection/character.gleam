@@ -131,11 +131,12 @@ pub fn whisper_watch_ended(
   session session: Session,
   now now: Now,
   watch watch: WatchId,
+  end end: step.EndKind,
 ) -> Result(Handled(Session), Nil) {
   case connection_state.character_of(session.status) {
     None -> Error(Nil)
     Some(character) ->
-      case character_rule.watch_ended(state: character, watch:) {
+      case character_rule.watch_ended(state: character, watch:, end:) {
         Error(Nil) -> Error(Nil)
         Ok(#(state, outs)) ->
           Ok(
@@ -459,6 +460,9 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [invite_effect(effect:)]),
       )
+    // Gap: the connection carries out no group effect.
+    [character_rule.Grouped(..), ..rest] ->
+      carried_out(session:, original:, now:, outs: rest, written:)
     [character_rule.RunCommand(command:), ..rest] ->
       case rest {
         [] -> connection_chat.Command(session:, written:, command:)
