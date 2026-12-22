@@ -3360,7 +3360,7 @@ fn fixture_area_of(
 /// by missing health (targetSelection 5) and its phase selects from it, by an instant heal aimed
 /// at the area or by a Proxy with no tickTime aimed at the area (Nullifier's field 58868 with
 /// its Proxy 141450 made once: the shape of Sentinel 54395, whose child starts on each ally);
-/// order 4, lowest health, is no area. An area that finds no allies, and a Proxy with a
+/// order 4, lowest health, builds the same way. An area that finds no allies, and a Proxy with a
 /// tickTime, which ticks on the units in the area, stay refused by name.
 pub fn an_area_that_finds_allies_builds_the_order_by_health_for_a_phase_that_selects_through_a_proxy_and_a_foes_area_stays_refused_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -3514,9 +3514,11 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
     list.filter(beneficial_and_targeted, selects_at_any_go)
     |> list.map(fn(found) { found.spell4_id.value })
     |> list.sort(int.compare)
+  // Pyrokinetic Flame's heal proxy and Voidspring's two fields.
+  let on_primary_target = [36_822, 39_261, 39_265]
   assert selecting == [36_660, 36_822, 39_261, 39_265, 41_369]
     as "of the beneficial spells that name their target, only Warden's child, Pyrokinetic Flame's heal proxy 36822 (planned once its damage row 100978 had an end), Voidspring's field 39261 and its Surge alternate's 39265 (area row 653, the allies of the lowest health) and Barrier's select units from their area"
-  list.each([36_822, 39_261, 39_265], fn(spell4_id) {
+  list.each(on_primary_target, fn(spell4_id) {
     assert started_as(spell4_id)
       == [spell_plan.Proxied(target: spell_plan.OnPrimaryTarget)]
       as {
@@ -3527,7 +3529,7 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
   })
   list.each(
     list.filter(selecting, fn(spell4_id) {
-      !list.contains([36_822, 39_261, 39_265], spell4_id)
+      !list.contains(on_primary_target, spell4_id)
     }),
     fn(spell4_id) {
       assert started_as(spell4_id)

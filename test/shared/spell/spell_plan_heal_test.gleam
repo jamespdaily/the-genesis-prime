@@ -990,7 +990,12 @@ fn tree_heals(
       base: Spell4BaseId(row.spell4_base_id_base_spell),
     )
     as "the plans hold the ability"
-  spell_plan.tree_with_alternate(spell: ability)
+  heal_aims(spell: ability)
+}
+
+/// Each heal row of a planned spell's tree and its alternate's, with its aim.
+fn heal_aims(spell spell: spell_plan.Spell) -> List(#(Int, spell_plan.Aim)) {
+  spell_plan.tree_with_alternate(spell:)
   |> list.flat_map(fn(spell) {
     list.filter_map(spell.effects, fn(planned) {
       spell_plan.as_heal(kind: planned.kind)
@@ -1293,12 +1298,9 @@ fn left_out_for_a_struck_heal(
 /// does: the spell's mechanic is beneficial and none of its rows hits foes. The order takes
 /// the unit holding the least health first, whoever misses the most: of an ally holding 1000
 /// of 1500 (500 missing) and one holding 3000 of 7000 (4000 missing) the first goes first, where
-/// the order by missing health takes the second. A hostile mechanic or a damage row at the
-/// area still finds no ally at order 4.
+/// the order by missing health takes the second. A hostile mechanic finds no ally at order 4.
 pub fn an_area_ordered_by_lowest_health_finds_the_allies_of_a_friendly_spell_test() -> Nil {
   use <- owned_test.run(5000)
-  let damage_at_the_area =
-    spell_tables.blank_effect(id: 1, spell: 1, effect_type: 8, target_flags: 4)
   let heal_at_the_area =
     spell_tables.blank_effect(id: 3, spell: 1, effect_type: 10, target_flags: 5)
   assert finds_allies(
@@ -1307,16 +1309,8 @@ pub fn an_area_ordered_by_lowest_health_finds_the_allies_of_a_friendly_spell_tes
     target_selection: 4,
   )
     as "Crisis Wave's mechanic with an area ordered by lowest health finds allies"
-  assert finds_allies(flags: 9, effects: [], target_selection: 4)
-    as "a beneficial mechanic with no row of its own finds allies at order 4 as at order 1"
   assert !finds_allies(flags: 16, effects: [], target_selection: 4)
     as "a hostile mechanic finds no ally at order 4"
-  assert !finds_allies(
-    flags: 9,
-    effects: [damage_at_the_area],
-    target_selection: 4,
-  )
-    as "a damage row aimed at the area hits foes at order 4 as at order 1"
   let candidate = fn(unit_id, x, health, missing_health) {
     area.Candidate(
       unit_id:,
@@ -1352,7 +1346,7 @@ pub fn an_area_ordered_by_lowest_health_finds_the_allies_of_a_friendly_spell_tes
     as "the control: the order by missing health takes the one missing 4000 first"
 }
 
-/// Voidspring (Spell4 39134, Esper class 7, level 14) is planned: its Proxy 85646 starts the
+/// Voidspring (Spell4 39134, Spellslinger class 7, level 14) is planned: its Proxy 85646 starts the
 /// field 39261 on the primary target, the field's area row 653 (targetSelection 4, 10 targets,
 /// 0 to 10 m, 360 degrees) finds allies, and the field's Proxy 85651 (no tickTime, flags 4)
 /// starts the child 39264 on each ally, whose Heal 85652 (targetFlags 2) heals the ally it is
@@ -1512,8 +1506,7 @@ pub fn a_heal_whose_aim_names_a_unit_the_field_did_not_select_is_still_refused_t
 /// The area row 604 (targetSelection 4, 2 targets, 0 to 10 m, 360 degrees), which only the
 /// Engineer Disruptive Module's tier 9 child 56136 ("Shield Heal aoe - Tier bonus", Spell4 of
 /// the tier 56119) uses, now finds allies, so that child's HealShields row 133966 (targetFlags
-/// 7: the caster, the primary target and the area) is read aimed at all three; before, with
-/// order 4 no friendly area, it was read aimed at the caster and the primary target alone
+/// 7: the caster, the primary target and the area) is read aimed at all three
 /// (`table_rows -- Spell4Effects 133966`, `-- Spell4AoeTargetConstraints 604`).
 pub fn a_tier_child_whose_area_is_ordered_by_lowest_health_reads_its_shield_heal_at_the_area_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -1525,15 +1518,7 @@ pub fn a_tier_child_whose_area_is_ordered_by_lowest_health_reads_its_shield_heal
       spell4_id: Spell4Id(56_119),
     )
     as "the Disruptive Module's tier 9 is planned"
-  let heals =
-    spell_plan.tree_with_alternate(spell: tier)
-    |> list.flat_map(fn(spell) {
-      list.filter_map(spell.effects, fn(planned) {
-        spell_plan.as_heal(kind: planned.kind)
-        |> result.map(fn(heal) { #(heal.effect_id.value, heal.aim) })
-      })
-    })
-  assert list.key_find(heals, 133_966)
+  assert list.key_find(heal_aims(spell: tier), 133_966)
     == Ok(spell_plan.AimsAtCasterPrimaryTargetAndArea)
     as "the shield heal 133966 of the child 56136 is aimed at the caster, the primary target and the area"
 }

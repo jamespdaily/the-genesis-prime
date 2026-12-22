@@ -5,7 +5,8 @@
 //// (genesis_prime/unit/spell/strike) reads it and decides nothing from the tables itself.
 ////
 //// ```
-//// plans (genesis_prime/shared/spell/spell_plan) ─▶ every Spell4 of every tree
+//// plans (genesis_prime/shared/spell/spell_plan) and the item spells that are played
+////   (genesis_prime/unit/spell/shortcut_spell) ─▶ every Spell4 of every tree
 ////   Spell4 ─▶ spell4AoeTargetConstraintsId ─▶ Spell4AoeTargetConstraints (the area row)
 ////        Spell4Base ─▶ spell4ValidTargetsId ─▶ Spell4ValidTargets
 ////   Spell4Telegraph rows of the spell ─▶ TelegraphDamage ─▶ the hit shapes
@@ -456,8 +457,8 @@ pub fn describe(error error: AreaError) -> String {
 }
 
 /// Every spell of every ability tree the plans hold, by Spell4 id, as the load keeps them: the
-/// level-1 abilities' and the later abilities' trees, the equip spells', and each tier's of
-/// those (`spell_plan.tier_plans`).
+/// level-1 abilities' and the later abilities' trees, the equip spells', each tier's of
+/// those (`spell_plan.tier_plans`), and the trees of the item spells the derivation is given.
 pub type Areas =
   Dict(Int, SpellArea)
 
@@ -465,26 +466,41 @@ const areas_key: table_store.DerivedKey(Areas) =
   table_store.DerivedKey("SpellAreas")
 
 /// The areas as a value the tables' load builds once, under the tables' key
-/// (genesis_prime/data/table/loader/store `derived`), after the ability trees: a
-/// missing row or an area the rule does not build fails the load, and a periodic damage
-/// row is left out of its spell's area.
-pub fn derivation() -> table_store.Derivation {
+/// (genesis_prime/data/table/loader/store `derived`), after the ability trees and whatever
+/// `item_spells` reads: a missing row or an area the rule does not build fails the load, and
+/// a periodic damage row is left out of its spell's area. `item_spells` gives the plans of
+/// the item spells that are played (genesis_prime/unit/spell/shortcut_spell), which this
+/// module does not know.
+pub fn derivation(
+  item_spells item_spells: fn(table_store.Tables) -> List(Spell),
+) -> table_store.Derivation {
   table_store.derivation(key: areas_key, build: fn(tables) {
-    build(tables:) |> result.map_error(fn(error) { describe(error:) })
+    build_with(tables:, spells: item_spells(tables))
+    |> result.map_error(fn(error) { describe(error:) })
   })
 }
 
-/// Builds every spell's area from the loaded tables, or why one cannot be built;
-/// the derivation's body, and the function a test of a refused row runs on planted
-/// tables. The ability trees, their tiers and the AMP spells must already be derived
-/// (genesis_prime/shared/spell/spell_plan `plans`, `tier_plans` and `amp_plans`).
+/// Builds the area of every spell of the ability trees from the loaded tables, or why one
+/// cannot be built: what the load builds less the item spells, and the function a test of a
+/// refused row runs on planted tables. The ability trees, their tiers and the AMP spells
+/// must already be derived (genesis_prime/shared/spell/spell_plan `plans`, `tier_plans` and
+/// `amp_plans`).
 pub fn build(tables tables: table_store.Tables) -> Result(Areas, AreaError) {
+  build_with(tables:, spells: [])
+}
+
+/// `build` with the trees of `spells` too.
+fn build_with(
+  tables tables: table_store.Tables,
+  spells spells: List(Spell),
+) -> Result(Areas, AreaError) {
   let started =
     list.append(
-      list.append(
+      list.flatten([
         dict.values(spell_plan.plans_with_later(tables:)),
         dict.values(spell_plan.standing_plans(tables:)),
-      )
+        spells,
+      ])
         |> list.flat_map(spells_of_tree),
       list.append(
         // A tier's alternate is planned inside the tier, not among the plans of its own.
@@ -841,8 +857,8 @@ fn area_of(
     )
   // A phase that selects units at some n, every effect chosen being the widest, or ticks on
   // the units of the area, must have an area row, and one that selects units in an order the
-  // server builds. An order by missing health is built only for a friendly area whose phases
-  // select units by its instant heals alone.
+  // server builds. An order by health is built only for a friendly area whose phases select
+  // units by nothing but its instant heals and the Proxies that start a child on each ally.
   let selects = phases_select(area:)
   case read, selects {
     None, True -> Error(NoAreaRow(spell4_id: id))
@@ -863,7 +879,7 @@ fn phases_select(area area: SpellArea) -> Bool {
 }
 
 /// Whether some phase selects units from the area by anything the caster's picture cannot
-/// order by missing health: a row that strikes the area, a periodic Proxy that ticks on the
+/// order by health: a row that strikes the area, a periodic Proxy that ticks on the
 /// units in it, or, where the area finds no allies, a Proxy that starts a child on each unit.
 /// An instant heal aimed at the area, and a Proxy that starts a child on each ally, select the
 /// allies the picture holds a health for.
@@ -2013,7 +2029,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Player area orders",
-      missing: "an area ordered by lowest health (Spell4AoeTargetConstraints targetSelection 4, Voidspring's row 653: the 10 allies holding the least health, the amount held and not the amount missing, as the text of Spell4 27181 reads \"lowest absolute health\", a guess, the client naming order 4 and ordering nothing) or by missing health (targetSelection 5) is built only for a friendly area (`SpellArea.finds_allies`) whose phases select units by its instant heals or by a Proxy with no tickTime that starts a child on each ally (Sentinel 54395, Mending Banner 33345, Mental Boon 33257 and Astral Infusion 35870; Warden 33392 and Barrier 78081 start a child whose hit row, a circle, is on the ally); Mental Boon says \"hurt allies\" (text 245408) and the order keeps an ally at full health a candidate after every hurt one, so a cast with fewer hurt allies than its count starts a child on unhurt ones too, a guess; an area that only a Proxy at the area uses never takes the caster as a candidate, since a Proxy names no caster of its own and no table field tells Affinity's \"yourself and an ally\" (text 316675) from Mending Banner's \"most injured ally\" (text 246918), a guess; the missing health is the maximum less the health as the caster's client was told of each ally, an amount and not a fraction, with ties to the nearer unit then the lower unit id and an ally at full health a candidate after every hurt one, all guesses, the client naming order 5 and ordering nothing; an area that finds the caster's allies (an instant heal aimed at it) selects the other Friendly players the caster has in sight, and the caster too as a candidate when a heal row of the phase is aimed at the area alone and none names the caster (Triage, Dual Fire and Regenerative Pulse, \"yourself or an ally\", text 195454; at distance 0 with no shape test when the area is centred on the caster, and from where it stands, by the area's own shape, when the area is centred on an ally a child cast was started on; the client names no order, so the caster's rank among units missing as much health, and first when every unit is at full health, is a guess), never the caster for a phase with a row that names it, which heals it by its flag, and an area whose valid targets hold bit 16 (the caster's party only) finds nobody, since every player has the group id 0; Furthest measures from the area's centre, Random orders by a mix of the cast id and the unit id (and, at a tick of a periodic Proxy, of the tick) and every go of a cast ranks alike, all guesses, the client naming the orders and ordering nothing",
+      missing: "an area ordered by lowest health (Spell4AoeTargetConstraints targetSelection 4, Voidspring's row 653: the 10 allies holding the least health, the amount held and not the amount missing, as the text of Spell4 27181 reads \"lowest absolute health\", a guess, the client naming order 4 and ordering nothing; the texts of three order 4 areas read \"most injured allies\" (317805 and 468923, Voidspring; 681699, item 74102), as order 5 texts do (245146 and 315701), which points to the amount missing, so if the guess is wrong an unhurt ally with a small health pool is taken before a badly hurt one with a large pool, which matters most for the 2 targets of row 604) or by missing health (targetSelection 5) is built only for a friendly area (`SpellArea.finds_allies`) whose phases select units by its instant heals or by a Proxy with no tickTime that starts a child on each ally (Sentinel 54395, Mending Banner 33345, Mental Boon 33257 and Astral Infusion 35870; Warden 33392 and Barrier 78081 start a child whose hit row, a circle, is on the ally); Mental Boon says \"hurt allies\" (text 245408) and the order keeps an ally at full health a candidate after every hurt one, so a cast with fewer hurt allies than its count starts a child on unhurt ones too, a guess; an area that only a Proxy at the area uses never takes the caster as a candidate, since a Proxy names no caster of its own and no table field tells Affinity's \"yourself and an ally\" (text 316675) from Mending Banner's \"most injured ally\" (text 246918), a guess; the missing health is the maximum less the health as the caster's client was told of each ally, an amount and not a fraction, with ties to the nearer unit then the lower unit id and an ally at full health a candidate after every hurt one, all guesses, the client naming order 5 and ordering nothing; an area that finds the caster's allies (an instant heal aimed at it) selects the other Friendly players the caster has in sight, and the caster too as a candidate when a heal row of the phase is aimed at the area alone and none names the caster (Triage, Dual Fire and Regenerative Pulse, \"yourself or an ally\", text 195454; at distance 0 with no shape test when the area is centred on the caster, and from where it stands, by the area's own shape, when the area is centred on an ally a child cast was started on; the client names no order, so the caster's rank among units missing as much health, and first when every unit is at full health, is a guess), never the caster for a phase with a row that names it, which heals it by its flag, and an area whose valid targets hold bit 16 (the caster's party only) finds nobody, since every player has the group id 0; Furthest measures from the area's centre, Random orders by a mix of the cast id and the unit id (and, at a tick of a periodic Proxy, of the tick) and every go of a cast ranks alike, all guesses, the client naming the orders and ordering nothing",
     ),
     gap.Entry(
       area: "Player area around another player",

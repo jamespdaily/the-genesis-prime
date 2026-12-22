@@ -56,16 +56,7 @@ pub fn with_scene(body body: fn(Scene) -> a) -> a {
   let assert Ok(Nil) = simplifile.create_directory_all(scene.home)
   let assert Ok(Nil) =
     simplifile.create_directory_all(scene.fakes <> "/answers")
-  let assert Ok(tool) =
-    simplifile.read(
-      "test/scripts/workflow/play_service/play_service_fake_tool.sh",
-    )
-    as "the fake tool's script is in the repository"
-  list.each(["podman", "lsof", "gh"], fn(name) {
-    let path = scene.fakes <> "/" <> name
-    let assert Ok(Nil) = simplifile.write(path, tool)
-    let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o755)
-  })
+  list.each(["podman", "lsof", "gh"], plant_tool(scene:, name: _))
   let assert Ok(look) =
     simplifile.read(
       "test/scripts/workflow/play_service/play_service_fake_look.sh",
@@ -75,6 +66,17 @@ pub fn with_scene(body body: fn(Scene) -> a) -> a {
   let assert Ok(Nil) = simplifile.write(look_path, look)
   let assert Ok(Nil) = simplifile.set_permissions_octal(look_path, 0o755)
   body(scene)
+}
+
+/// Puts the fake tool in the scene's folder of fakes under `name`, so a call of
+/// `name` is recorded and answered from the planted files.
+pub fn plant_tool(scene scene: Scene, name name: String) -> Nil {
+  let assert Ok(tool) =
+    simplifile.read(
+      "test/scripts/workflow/play_service/play_service_fake_tool.sh",
+    )
+    as "the fake tool's script is in the repository"
+  write_executable(scene.fakes <> "/" <> name, tool)
 }
 
 /// Plants what the fake tools answer to the call `key` names (see
@@ -208,6 +210,20 @@ pub fn plant_container(
     scene:,
     key: labels(name),
     answer: Answer(..quiet, output: line <> "\n"),
+  )
+}
+
+/// Plants a Podman machine that answers, with the play network and a running
+/// Postgres container that accepts connections.
+pub fn plant_database_up(scene: Scene) -> Nil {
+  list.each([info, "network.exists", ready], fn(key) {
+    plant(scene:, key:, answer: quiet)
+  })
+  plant_status(scene:, name: database_container, status: "running")
+  plant(
+    scene:,
+    key: "running." <> database_container,
+    answer: Answer(..quiet, output: "true\n"),
   )
 }
 
