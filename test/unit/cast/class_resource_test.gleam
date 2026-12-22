@@ -41,6 +41,7 @@ import genesis_prime/shared/spell/class_resource.{
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/cast/cost
+import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state as cast_state
 import gleam/float
 import gleam/int
@@ -53,6 +54,7 @@ import support/client_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/spell_tables
 import tools/owned_test
 import unit/cast/class_resource_support
 import unitest
@@ -1574,6 +1576,53 @@ pub fn one_call_with_a_class_vital_gain_and_a_focus_share_changes_the_class_slot
 }
 
 // ---- Dash energy: slot 7, stat 9 ----
+
+/// What the rule is asked to give for the gain of the Spell4Effects row, as the plan of
+/// its spell reads it.
+fn row_gain(
+  spell4_id spell4_id: Int,
+  effect_id effect_id: Int,
+) -> class_resource.Gain {
+  let assert Ok(spell) =
+    spell_tables.planned_alone(tables: fixture_tables.shared(), spell4_id:)
+    as "the spell plans"
+  let assert Ok(gain) =
+    spell_plan.payloads(spell:, as_kind: spell_plan.as_gain)
+    |> list.find(fn(gain) { gain.effect_id.value == effect_id })
+    as "the spell holds the gain"
+  cast_gate.gift_of(gift: gain.gift)
+}
+
+pub fn a_dash_gain_stops_at_the_maximum_and_a_spell_power_loss_at_0_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4Effects 221377: +100 of vital 16, into a dash meter of 150 out of 200.
+  let #(stalker, _) = pay(resources: new(5), slot: 7, amount: 50)
+  let #(stalker, effects) =
+    gained(resources: stalker, gains: [
+      row_gain(spell4_id: 55_339, effect_id: 221_377),
+    ])
+  assert changes(effects) == [#(7, 200.0)] && dash_of(stalker) == 200.0
+    as "+100 on 150 ends at the maximum of 200"
+  // Spell4Effects 177687: -25 of vital 9, on 10 Spell Power.
+  let #(slinger, _) = pay(resources: new(7), slot: 4, amount: 90)
+  let #(slinger, effects) =
+    gained(resources: slinger, gains: [
+      row_gain(spell4_id: 70_180, effect_id: 177_687),
+    ])
+  assert changes(effects) == [#(4, 0.0)]
+    && class_resource.value(resources: slinger, slot: 4) == 0.0
+    as "-25 on 10 ends at 0"
+}
+
+pub fn a_class_without_slot_4_gains_no_spell_power_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A Stalker holds slot 3, at 100: Spell4Effects 177687's -25 of vital 9 names slot 4.
+  let #(stalker, effects) =
+    gained(resources: new(5), gains: [
+      row_gain(spell4_id: 70_180, effect_id: 177_687),
+    ])
+  assert effects == [] && stalker == new(5) as "no change and no message"
+}
 
 /// The dash energy's timer, numbered 15 in `started` and `cancelled`.
 const dash_timer = 15

@@ -20,6 +20,9 @@ import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/action_set_switch_request.{
+  type ActionSetSwitchRequest,
+}
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request.{
@@ -49,6 +52,8 @@ pub type Intent {
   Chat(asked: chat.Asked)
   /// 0x00B1, the ability builder's save.
   ActionSetSaved(save: ActionSetSave)
+  /// 0x0174, the ability builder's set arrows.
+  ActionSetSwitched(request: ActionSetSwitchRequest)
   /// 0x0151, the ability builder's request to reset the AMPs of an action set.
   AmpReset(request: AmpResetRequest)
   /// 0x07EA or 0x0356.

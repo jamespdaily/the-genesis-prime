@@ -2,16 +2,19 @@
 
 A planted copy of the repository's scripts holds a planted scripts/setup/environment.sh (it records that it
 was loaded) and a planted `gleam` first on the PATH (it records its working folder and arguments in
-PLANT_DIR/calls and exits with the status PLANT_STATUS_OF_FILE names for the file it was given).
+PLANT_DIR/calls, stays while PLANT_DIR/hold exists, and exits with the status PLANT_STATUS_OF_FILE names for the file it was given).
 
 Run: python3.13 -I -m unittest discover -s scripts/workflow -p 'test_run_tests.py'
 """
 
 import re
 import shutil
+import signal
 import stat
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -22,6 +25,7 @@ RUNNABLE = shutil.which("sh") is not None and shutil.which("git") is not None
 
 GLEAM_STUB = """#!/bin/sh
 echo "$PWD|$*|loaded=${PLANT_ENVIRONMENT_LOADED:-no}" >>"$PLANT_DIR/calls"
+while [ -e "$PLANT_DIR/hold" ]; do sleep 0.05; done
 for failing in $PLANT_FAILING_FILES; do
   case "$*" in *"$failing") exit 1 ;; esac
 done
@@ -48,24 +52,48 @@ class RunTestsTest(unittest.TestCase):
         self.root = Path(directory.name).resolve()
         self.repository = self.root / "repository"
         (self.repository / "scripts" / "workflow").mkdir(parents=True)
-        for name in ("run_tests", "with_env"):
+        for name in ("run_tests", "with_env", "test_place.py"):
             executable(self.repository / "scripts" / "workflow" / name, (HERE / name).read_text())
         executable(self.repository / "scripts" / "setup" / "environment.sh", ENVIRONMENT_STUB)
         executable(self.root / "tools" / "gleam", GLEAM_STUB)
         self.dir = self.root / "state"
         self.dir.mkdir()
 
-    def run_script(self, *files: str, failing: str = "") -> subprocess.CompletedProcess:
-        env = {
-            "PATH": "%s:/usr/bin:/bin" % (self.root / "tools"),
+    def environment(self, failing: str = "", **settings: str) -> dict[str, str]:
+        # The load of the machine that runs these tests decides nothing unless a test sets the limit.
+        return {
+            "PATH": "%s:%s:/usr/bin:/bin" % (self.root / "tools", Path(sys.executable).parent),
             "HOME": str(self.root),
             "PLANT_DIR": str(self.dir),
             "PLANT_FAILING_FILES": failing,
+            "GENESIS_TEST_LOAD_LIMIT": "100000",
+            **settings,
         }
+
+    def run_script(self, *files: str, failing: str = "", **settings: str) -> subprocess.CompletedProcess:
         return subprocess.run(
-            ["scripts/workflow/run_tests", *files],
-            cwd=self.repository, env=env, capture_output=True, text=True, timeout=60,
+            ["scripts/workflow/run_tests", *files], cwd=self.repository,
+            env=self.environment(failing, **settings), capture_output=True, text=True, timeout=60,
         )
+
+    def start_held(self, file: str, **settings: str) -> subprocess.Popen:
+        """A run whose planted gleam has started and stays until `release`."""
+        (self.dir / "hold").touch()
+        started = len(self.calls()) + 1
+        run = subprocess.Popen(
+            ["scripts/workflow/run_tests", file], cwd=self.repository, env=self.environment(**settings),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        self.addCleanup(run.wait)
+        self.addCleanup(self.release)
+        deadline = time.monotonic() + 10
+        while len(self.calls()) < started:
+            self.assertLess(time.monotonic(), deadline, "the held run never started")
+            time.sleep(0.02)
+        return run
+
+    def release(self) -> None:
+        (self.dir / "hold").unlink(missing_ok=True)
 
     def calls(self) -> list[str]:
         log = self.dir / "calls"
@@ -91,6 +119,55 @@ class RunTestsTest(unittest.TestCase):
             "each file once, in the order named, and the failing first file did not stop the second",
         )
         self.assertEqual(self.run_script().returncode, 2, "no file named is a usage error")
+
+    def test_a_run_waits_for_the_place_another_run_holds(self):
+        first = self.start_held("test/a_test.gleam")
+        refused = self.run_script("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="0")
+        self.assertEqual(refused.returncode, 75, refused.stderr)
+        self.assertIn("NOTHING WAS RUN", refused.stderr)
+        self.assertEqual(len(self.calls()), 1, "the second run started no test")
+        self.release()
+        self.assertEqual(first.wait(timeout=30), 0)
+        self.assertEqual(self.run_script("test/b_test.gleam").returncode, 0)
+        self.assertEqual(len(self.calls()), 2, "the place was free once the first run ended")
+
+    def test_a_killed_holder_keeps_its_place_until_its_run_has_ended(self):
+        first = self.start_held("test/a_test.gleam")
+        first.send_signal(signal.SIGKILL)
+        first.wait(timeout=30)
+        refused = self.run_script("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="0")
+        self.assertEqual(refused.returncode, 75, "the planted gleam of the killed run still runs")
+        self.assertEqual(len(self.calls()), 1)
+        self.release()
+        self.assertEqual(self.run_script("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="10").returncode, 0)
+
+    def test_a_stopped_run_stops_its_tests_and_frees_the_place(self):
+        for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            with self.subTest(number=number):
+                run = self.start_held("test/a_test.gleam")
+                run.send_signal(number)
+                self.assertNotEqual(run.wait(timeout=30), 0)
+                # `hold` is still there, so the place is free only because the planted gleam was stopped.
+                self.start_held("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="5").send_signal(signal.SIGTERM)
+
+    def test_a_daemon_a_finished_run_leaves_behind_does_not_hold_the_place(self):
+        executable(self.root / "tools" / "gleam", "#!/bin/sh\nsleep 5 >/dev/null 2>&1 &\nexit 0\n")
+        for _ in range(2):
+            done = self.run_script("test/a_test.gleam", GENESIS_TEST_WAIT_SECONDS="0")
+            self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_no_run_starts_while_the_load_is_over_the_limit(self):
+        done = self.run_script("test/a_test.gleam", GENESIS_TEST_LOAD_LIMIT="0", GENESIS_TEST_WAIT_SECONDS="0")
+        self.assertEqual(done.returncode, 75, done.stderr)
+        self.assertIn("load", done.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_two_places_let_two_runs_go_at_once(self):
+        two = {"GENESIS_TEST_PLACES": "2", "GENESIS_TEST_WAIT_SECONDS": "0"}
+        self.start_held("test/a_test.gleam", **two)
+        self.start_held("test/b_test.gleam", **two)
+        self.assertEqual(self.run_script("test/c_test.gleam", **two).returncode, 75, "a third run has no place")
+        self.assertEqual(len(self.calls()), 2)
 
 
 class RemovedOptionTest(unittest.TestCase):

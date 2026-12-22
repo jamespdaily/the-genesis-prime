@@ -245,6 +245,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.LevelReplayed(asked:))
     client_message.ActionSetSave(message: save) ->
       ByCharacter(character.ActionSetSaved(save:))
+    client_message.ActionSetSwitchRequest(message: request) ->
+      ByCharacter(character.ActionSetSwitched(request:))
     client_message.InteractionRequest(message: request) ->
       ByCharacter(character.Interaction(interaction.RequestAsked(request:)))
     client_message.DialogResponsesShown(message: shown) ->

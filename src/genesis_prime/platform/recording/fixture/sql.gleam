@@ -300,6 +300,7 @@ pub type CharactersOfAccountsNamedRow {
     path_changed_at: Option(Int),
     shown_title_id: Int,
     input_key_set: Int,
+    active_action_set: Int,
     last_saved_at_unix_ms: Int,
   )
 }
@@ -313,7 +314,8 @@ pub type CharactersOfAccountsNamedRow {
 /// saved with (NULL when none was), its bind point (0 when it never bound), its
 /// rested experience pool, the mask of the paths it has unlocked, the time of its
 /// last path change (NULL when it never changed its path, in Unix milliseconds as
-/// the column holds it), the title it shows (0 for none) and the time of its last save
+/// the column holds it), the title it shows (0 for none), the action set it plays and the
+/// time of its last save
 /// (`last_saved_at_unix_ms`,
 /// in whole Unix milliseconds, the precision load_character.sql answers it at: a
 /// replay applies the fixture later than the recording, and the entry counts the
@@ -364,7 +366,8 @@ pub fn characters_of_accounts_named(
     use path_changed_at <- decode.field(32, decode.optional(decode.int))
     use shown_title_id <- decode.field(33, decode.int)
     use input_key_set <- decode.field(34, decode.int)
-    use last_saved_at_unix_ms <- decode.field(35, decode.int)
+    use active_action_set <- decode.field(35, decode.int)
+    use last_saved_at_unix_ms <- decode.field(36, decode.int)
     decode.success(CharactersOfAccountsNamedRow(
       character_id:,
       account_id:,
@@ -401,6 +404,7 @@ pub fn characters_of_accounts_named(
       path_changed_at:,
       shown_title_id:,
       input_key_set:,
+      active_action_set:,
       last_saved_at_unix_ms:,
     ))
   }
@@ -414,7 +418,8 @@ pub fn characters_of_accounts_named(
 -- saved with (NULL when none was), its bind point (0 when it never bound), its
 -- rested experience pool, the mask of the paths it has unlocked, the time of its
 -- last path change (NULL when it never changed its path, in Unix milliseconds as
--- the column holds it), the title it shows (0 for none) and the time of its last save
+-- the column holds it), the title it shows (0 for none), the action set it plays and the
+-- time of its last save
 -- (`last_saved_at_unix_ms`,
 -- in whole Unix milliseconds, the precision load_character.sql answers it at: a
 -- replay applies the fixture later than the recording, and the entry counts the
@@ -457,6 +462,7 @@ select
   path_changed_at,
   shown_title_id,
   input_key_set,
+  active_action_set::int as active_action_set,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character

@@ -2455,7 +2455,7 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    61 | 67 | 103 | 289 | 293 -> column_reading.Reads
+    61 | 67 | 103 | 190 | 273 | 289 | 293 -> column_reading.Reads
     5 ->
       open(
         "Whether the player's current faction object can differ from the base one",

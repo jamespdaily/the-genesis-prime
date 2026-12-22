@@ -36,6 +36,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/action_set_save
+import genesis_prime/data/message/action_set_switch_request
 import genesis_prime/data/message/amp_reset_request
 import genesis_prime/data/message/bug_report
 import genesis_prime/data/message/camp_finished
@@ -216,7 +217,8 @@ pub type Feature {
   Sprint
   /// The player's weapons toggle, 0x0177 (genesis_prime/unit/player/weapons).
   Weapons
-  /// The ability builder's Save, 0x00B1 (genesis_prime/character/ability/limited_action_set).
+  /// The ability builder's Save, 0x00B1, and its switch of the active set, 0x0174
+  /// (genesis_prime/character/ability/limited_action_set).
   LimitedActionSet
   /// The client's request to reset the AMPs of an action set, 0x0151
   /// (genesis_prime/character/ability/amp_reset).
@@ -653,6 +655,14 @@ const table = [
   ),
   Row(
     action_set_save.message_id,
+    InsideWorldMessage,
+    LimitedActionSet,
+    CharacterAfterUnit,
+    [LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    action_set_switch_request.message_id,
     InsideWorldMessage,
     LimitedActionSet,
     CharacterAfterUnit,

@@ -608,7 +608,7 @@ pub const unit_fact_features = [
   #("character/vendor/vendor_sale", [0x0166, 0x0167]),
   #("character/loot_take", [0x014F, 0x01AD]),
   #("character/tradeskill/tradeskill_trainer", [0x0857]),
-  #("character/ability/limited_action_set", [0x00B1]),
+  #("character/ability/limited_action_set", [0x00B1, 0x0174]),
   #("character/ability/amp_reset", [0x0151]),
   #("character/info/info", [0x0597]),
   #("character/friendship/friendship", [

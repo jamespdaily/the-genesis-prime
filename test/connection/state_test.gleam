@@ -24,6 +24,7 @@ pub fn a_connection_whose_amp_reset_is_lost_ends_with_no_save_test() -> Nil {
       level: 50,
       currencies: [store.HeldCurrency(currency_type_id: 1, amount: 50_000)],
       action_sets: store.ActionSets(
+        active: 0,
         opened_sets: [],
         slots: [],
         tiers: [],

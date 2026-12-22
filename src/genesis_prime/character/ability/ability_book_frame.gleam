@@ -16,6 +16,9 @@ import genesis_prime/data/message/ability_tiers.{AbilityTiers}
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/action_set_amps.{ActionSetAmps}
 import genesis_prime/data/message/action_set_saved.{ActionSetSaved}
+import genesis_prime/data/message/action_set_switch_result.{
+  ActionSetSwitchResult,
+}
 import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/message/amp_reset_result.{AmpResetResult}
 import genesis_prime/data/message/bit_stream
@@ -158,6 +161,17 @@ pub fn amp_list(set set: Int, ids ids: List(EldanAugmentationId)) -> Frame {
       action_set_amps.encode,
     )
   Frame(message_id: action_set_amps.message_id, body:)
+}
+
+/// 0x0175, the answer to the switch of the active set: the set asked for and an
+/// `AbilityBook.CodeEnumSpecError` (`opcode.0x175`).
+pub fn action_set_switched(index index: Int, error error: Int) -> Frame {
+  let body =
+    bit_stream.must(
+      ActionSetSwitchResult(action_set_index: index, error:),
+      action_set_switch_result.encode,
+    )
+  Frame(message_id: action_set_switch_result.message_id, body:)
 }
 
 /// 0x00B2, the answer to the builder's Save: the bit asks the client for a combat log
