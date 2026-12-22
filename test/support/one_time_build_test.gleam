@@ -61,6 +61,10 @@ fn builds() -> List(Build) {
     Build(family: "\"parsed:\" <> file.path", measure: Open),
     Build(family: "\"prerequisite_refusals\"", measure: Open),
     Build(family: "\"quest_plan_scripts\"", measure: Measured(9376)),
+    Build(
+      family: "\"quest_walk_fixture_run\"",
+      measure: Ahead(tag: "quest_walk"),
+    ),
     Build(family: "\"retail_giver_real\"", measure: Open),
     Build(family: "\"shipment\"", measure: Open),
     Build(family: "\"source_tree\"", measure: Measured(1135)),
