@@ -2,6 +2,7 @@
 //// hold the bags and both banks alike, and the entitlement the realm bank needs.
 
 import genesis_prime/data/message/item_place.{type ItemPlace}
+import genesis_prime/platform/store/store
 
 /// The location of the worn items and the bags.
 const worn_location = 0
@@ -10,7 +11,7 @@ const worn_location = 0
 pub const bank_location = 2
 
 /// The location of the realm bank (`player.realm_bank_capacity`).
-pub const realm_bank_location = 10
+pub const realm_bank_location = store.realm_bank_location
 
 /// The equipped slots of the bags that widen the bank (`0x1403b11b0`).
 pub const first_bank_bag_slot = 21

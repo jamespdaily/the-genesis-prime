@@ -416,7 +416,7 @@ fn rename_result(
 }
 
 /// 0x097F with the premium tier and 0x0968 with the account's entitlements: the
-/// RealmBankUnlock that every account is given, without which the client's realm bank has
+/// SharedRealmBankUnlock that every account is given, without which the client's realm bank has
 /// no slot (`player.realm_bank_capacity`), and the BaseCharacterSlots
 /// entitlement that raises the client's own 2 slots to `character_slots`. The
 /// latter entry is sent at 2 slots too, with a count of 0, which the client counts as

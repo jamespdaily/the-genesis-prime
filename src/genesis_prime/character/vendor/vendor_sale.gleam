@@ -90,7 +90,6 @@
 //// | the connection ends while the store works | the store finishes or rolls back; the next login loads whichever |
 
 import genesis_prime/character/interaction
-import genesis_prime/character/item/bank
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/inventory
 import genesis_prime/character/vendor/item_price
@@ -118,6 +117,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
   type SessionEpoch, ItemsNotSaved, SaveRefused, Sold,
 }
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/buyback.{
   type Buyback, type BuybackEntry, Buyback, BuybackEntry,
 }
@@ -255,10 +255,8 @@ const worn_location = 0
 /// The usable slots of the inventory are in this location (`inventory`).
 const inventory_location = 1
 
-/// The bank's locations (`0x1403d6a10`: 2 and 3 are refused with 23). A stack in the realm
-/// bank (10) is refused as they are.
-const bank_location = 2
-
+/// The bank's second location (`0x1403d6a10`: the bank and this one, 2 and 3, are refused
+/// with 23). A stack in the realm bank is refused as they are.
 const bank_vault_location = 3
 
 /// Item2Category Junk (`lua.Item.CodeEnumItem2Category`).
@@ -527,9 +525,9 @@ fn checked(
     Ok(stopped(code: stack_size, logged:)),
   )
   use <- bool.guard(
-    item.location == bank_location
+    item.location == bank_place.bank_location
       || item.location == bank_vault_location
-      || item.location == bank.realm_bank_location,
+      || item.location == bank_place.realm_bank_location,
     Ok(stopped(code: wont_buy, logged:)),
   )
   use bag <- result.try(

@@ -1256,6 +1256,10 @@ pub type MoveRequest {
   )
 }
 
+/// The location of the account's realm bank, one bank for every character of the account: a
+/// statement holds its rows as the character's only while it runs.
+pub const realm_bank_location = 10
+
 /// A place in the character's held items: the client's location (0 equipped, 1
 /// inventory, 2 bank, 10 the account's realm bank) and the slot in it, as `HeldItem` keeps
 /// them.

@@ -6,7 +6,6 @@
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldItem}
-import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/reward_property.{type ItemAllowances}
 import gleam/int
@@ -28,12 +27,6 @@ pub type Kind {
   /// The account's shared realm bank.
   RealmBank
 }
-
-/// The location of the character's own bank.
-pub const bank_location = bank_place.bank_location
-
-/// The location of the realm bank (`player.realm_bank_capacity`).
-pub const realm_bank_location = bank_place.realm_bank_location
 
 /// The slots of the realm bank of an account that holds the unlock and no
 /// SharedRealmBankSlots entitlement (`player.realm_bank_capacity`).

@@ -13,10 +13,12 @@ import genesis_prime/data/message/item_place
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemMove,
-  CharacterCreated, CharacterLoaded, ForItems, ForWorld, ItemMove, ItemPlace,
-  Items, ItemsNotSaved, ItemsSaved, LoadCharacter, MoveItems, NewItem, World,
+  CharacterCreated, CharacterLoaded, DeleteItem, ForItems, ForWorld, ItemMade,
+  ItemMove, ItemPlace, Items, ItemsNotSaved, ItemsSaved, LoadCharacter,
+  MergeItems, MoveItems, NewItem, SplitItem, World,
 }
 import genesis_prime/shared/item/item_lookup
+import gleam/dynamic/decode
 import gleam/int
 import gleam/list
 import platform/store/account_store_support.{type Store}
@@ -99,18 +101,42 @@ fn moved_under(
   epoch epoch: store.SessionEpoch,
   moves moves: List(ItemMove),
 ) -> store.ItemsAnswer {
+  answered(
+    store:,
+    request: MoveItems(
+      account_id: account,
+      character_id:,
+      session_epoch: epoch,
+      moves:,
+    ),
+  )
+}
+
+fn answered(
+  store store: Store,
+  request request: store.ItemsRequest,
+) -> store.ItemsAnswer {
   let assert ForItems(answer) =
-    account_store_support.ask(
-      store:,
-      request: Items(MoveItems(
-        account_id: account,
-        character_id:,
-        session_epoch: epoch,
-        moves:,
-      )),
-    )
-    as "a move is answered with the answer of the items"
+    account_store_support.ask(store:, request: Items(request))
+    as "an items request is answered with the answer of the items"
   answer
+}
+
+/// Each row of the realm bank: the item's guid and `xmin`, the transaction that wrote the row,
+/// which changes when the row is rewritten.
+fn realm_row_writers(store: Store) -> List(#(Int, String)) {
+  let row = {
+    use item_guid <- decode.field(0, decode.int)
+    use written_by <- decode.field(1, decode.string)
+    decode.success(#(item_guid, written_by))
+  }
+  let assert Ok(pog.Returned(rows:, ..)) =
+    pog.query(
+      "select item_guid, xmin::text from realm_bank_item order by item_guid",
+    )
+    |> pog.returning(row)
+    |> pog.execute(on: store.pool)
+  rows
 }
 
 /// The store's answer to a move, asked under the epoch of a login of its own.
@@ -325,6 +351,87 @@ pub fn an_expired_realm_bank_item_is_deleted_test() -> Nil {
   assert items == [placed(kept, realm, 1)]
   assert held(store:, account:, character_id:) == [placed(kept, realm, 1)]
     as "the row that ran out is deleted, not only left out"
+  account_store_support.stop(store)
+}
+
+/// A request that names no place of the realm bank leaves its rows as they are; a split, a
+/// merge and a delete that name one change them.
+pub fn only_a_request_that_names_the_realm_bank_rewrites_its_rows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let account =
+    account_store_support.insert_account(store:, login_name: "login-1")
+  let character_id = character(store:, account:, name: "Ab Cd", indexes: [4, 9])
+  let start = held(store:, account:, character_id:)
+  let assert Ok(deposit) = at(start, bags, 4)
+  let assert Ok(carried) = at(start, bags, 9)
+  // One login for every request: a load rewrites the realm bank's rows.
+  let epoch = account_store_support.login_epoch(store:, account:, character_id:)
+  assert moved_under(store:, account:, character_id:, epoch:, moves: [
+      move(deposit, realm, 0),
+    ])
+    == ItemsSaved
+  let written = realm_row_writers(store)
+  let assert [_] = written as "the deposit is a row of the realm bank"
+  // Takes two off the stack to the next slot, puts them back, and deletes the stack.
+  let split_merge_delete = fn(stack: HeldItem) {
+    let next = stack.bag_index + 1
+    let assert ItemMade(item_guid:) =
+      answered(
+        store:,
+        request: SplitItem(
+          account_id: account,
+          character_id:,
+          session_epoch: epoch,
+          source: stack,
+          count: 2,
+          to: ItemPlace(location: stack.location, bag_index: next),
+        ),
+      )
+      as "the split is saved"
+    assert answered(
+        store:,
+        request: MergeItems(
+          account_id: account,
+          character_id:,
+          session_epoch: epoch,
+          source: store.HeldItem(
+            ..stack,
+            item_guid:,
+            bag_index: next,
+            stack_count: 2,
+          ),
+          target: store.HeldItem(..stack, stack_count: stack.stack_count - 2),
+          count: 2,
+        ),
+      )
+      == ItemsSaved
+      as "the merge is saved"
+    assert answered(
+        store:,
+        request: DeleteItem(
+          account_id: account,
+          character_id:,
+          session_epoch: epoch,
+          item: stack,
+          learn: [],
+          open_sets: [],
+          unlock: [],
+        ),
+      )
+      == ItemsSaved
+      as "the delete is saved"
+  }
+  assert moved_under(store:, account:, character_id:, epoch:, moves: [
+      move(carried, bags, 1),
+    ])
+    == ItemsSaved
+  split_merge_delete(placed(carried, bags, 1))
+  assert realm_row_writers(store) == written
+    as "no request of the bags alone rewrites the realm bank"
+  split_merge_delete(placed(deposit, realm, 0))
+  assert realm_row_writers(store) == []
+    as "each request on the realm bank reaches its rows"
   account_store_support.stop(store)
 }
 

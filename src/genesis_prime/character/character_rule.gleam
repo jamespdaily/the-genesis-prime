@@ -5736,8 +5736,8 @@ fn inventory_effects(
   )
 }
 
-/// The client's 0x0182, 0x017D, 0x0149 or 0x00B6: a refusal is answered at once, an accepted change asks
-/// the store, and the intent stays unsettled until the answer.
+/// The client's 0x0182, 0x017D, 0x0149 or 0x00B6: a refusal is answered at once, an accepted
+/// change asks the store, and the intent stays unsettled until the answer.
 fn moved(
   state state: State,
   rules rules: Rules,
