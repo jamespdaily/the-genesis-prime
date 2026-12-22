@@ -249,7 +249,9 @@
 //// | a heal another player told reaches P during an ask (a save, a purchase, a turn-in) | waits in the connection's mailbox and is applied after the ask's answer, in arrival order, possibly after the caster's round closed | `a_heal_another_player_told_during_a_buy_is_applied_after_the_answer_to_the_life_the_strike_left_test` (the rule's side), `messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_arrival_order_test` (the shell's order) |
 //// | a heal another player told is waiting in the mailbox when P's connection ends | never taken: the process ends with the rest of its mailbox, no row is applied and no answer is told | `a_stop_during_an_ask_ends_the_wait_at_once_and_stopping_counts_from_the_stops_arrival_test` |
 
-import genesis_prime/data/table/id.{UnitProperty2Id}
+import genesis_prime/data/message/crowd_control_result.{type CrowdControlResult}
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/table/id.{type Spell4Id, UnitProperty2Id}
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
@@ -422,6 +424,13 @@ pub type Written {
   OwnDeathState(dead: Bool)
   /// 0x247 type 22 of the player (`opcode.0x247.death`).
   OwnDeathLogged
+  OwnStateBlocked(
+    caster_unit_id: Int,
+    spell4_id: Spell4Id,
+    state: CrowdControlState,
+    points: Int,
+    result: CrowdControlResult,
+  )
   /// 0x247 type 23 of the player (`opcode.0x247.death`).
   OwnCameBackLogged
   /// 0x262 of type 23: the player's ghost, at `place` (`0x140096970`).
@@ -460,6 +469,7 @@ pub fn life_events(effects effects: List(Effect)) -> List(LifeEvent) {
           | OwnAbsorption(..)
           | OwnHealth(..)
           | OwnDeathLogged
+          | OwnStateBlocked(..)
           | OwnCameBackLogged
           | GhostCreated(..)
           | OwnResurrectionWindow(..)

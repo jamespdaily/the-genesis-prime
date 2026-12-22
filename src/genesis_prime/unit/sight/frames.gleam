@@ -83,6 +83,7 @@ import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_frame
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/sight/shown
@@ -214,6 +215,14 @@ pub fn own_unit_frame(
     }
     player_life.OwnDeathState(dead:) -> death_state_frame(unit_id:, dead:)
     player_life.OwnDeathLogged -> combat_log_frame(unit_id:, died: True)
+    player_life.OwnStateBlocked(caster_unit_id:, spell4_id:, state:, ..) ->
+      cast_frame.control_logged_frame(
+        caster_unit_id:,
+        unit_id:,
+        spell4_id:,
+        state:,
+        removed: False,
+      )
     player_life.OwnCameBackLogged -> combat_log_frame(unit_id:, died: False)
     player_life.GhostCreated(place:) ->
       ghost_created_frame(entered:, place:, now:)
@@ -365,8 +374,7 @@ pub fn item_visuals_frame(
 /// 0x189 {unit, title}: the title shown on the unit, 0 for none (`opcode.0x189`): the client
 /// sets the unit's title, a unit it does not know is ignored.
 pub fn unit_title_frame(unit_id unit_id: Int, title_id title_id: Int) -> Frame {
-  let body =
-    bit_stream.must(UnitTitle(unit_id:, title_id:), unit_title.encode)
+  let body = bit_stream.must(UnitTitle(unit_id:, title_id:), unit_title.encode)
   Frame(message_id: unit_title.message_id, body:)
 }
 

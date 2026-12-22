@@ -23,18 +23,29 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_message
 import genesis_prime/data/message/combat_log.{CombatLog}
+import genesis_prime/data/message/combat_log_cc_state.{CombatLogCcState}
 import genesis_prime/data/message/combat_log_entry
 import genesis_prime/data/message/combat_log_flag.{CombatLogFlag}
 import genesis_prime/data/message/combat_log_interrupted.{CombatLogInterrupted}
 import genesis_prime/data/message/combat_log_kinds.{CombatLogKinds}
 import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/crowd_control_result
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/unit_stat_change
+import genesis_prime/data/message/unit_stat_changed
+import genesis_prime/data/message/unit_stat_interrupt_armor.{
+  UnitStatInterruptArmor,
+}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
-import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/link/routing.{InsideWorldMessage, OnItsOwn}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/unit/unit_news.{PeerNews}
+import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/combat_log_options.{Options}
@@ -58,6 +69,7 @@ import support/message_support
 import tools/owned_test
 import tools/wire_replay_support as support
 import unit/cast/cast_support
+import unit/life/player_life_support
 
 // ---- the codec ----
 
@@ -771,4 +783,176 @@ pub fn the_recorded_world_entry_options_replay_test() -> Nil {
         <> " for another player"
       }
   })
+}
+
+// ---- a state a player's armor blocked ----
+
+pub fn a_state_a_players_armor_blocked_is_logged_to_the_player_with_the_points_taken_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each row: the maximum's flat change on property 44, the armor the state removes, then
+  // the line's points and result and the armor stat 21 tells.
+  let rows = [
+    #(
+      "a stun that takes a point",
+      1.0,
+      1,
+      1,
+      crowd_control_result.TargetInterruptArmorReduced,
+      [0],
+    ),
+    #(
+      "a state that removes nothing",
+      1.0,
+      0,
+      0,
+      crowd_control_result.TargetInterruptArmorBlocked,
+      [],
+    ),
+    #(
+      "infinite armor",
+      -1.0,
+      1,
+      0,
+      crowd_control_result.TargetInfiniteInterruptArmor,
+      [],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, maximum, removes, points, result, armor) = row
+    let unit = unit_take_support.entered()
+    let #(life, effects) = stunned(unit:, maximum:, removes:)
+    let unit = unit_state.State(..unit, life:)
+    let outs = life_logged(unit:, effects:)
+    let assert [logged, ..stats] = armor_frames(outs)
+      as { name <> ": the line comes first" }
+    let assert Ok(decoded) = combat_log.decode(logged.body)
+      as "the 0x247 decodes"
+    assert logged.message_id == combat_log.message_id
+      && decoded
+      == CombatLog(
+        entry: combat_log_entry.CcState(CombatLogCcState(
+          state: crowd_control_state.Stun,
+          removed: 0,
+          interrupt_armor_hit: points,
+          result:,
+          diminishing_returns_id: 0,
+          caster_unit_id: 7,
+          target_unit_id: unit.unit_id,
+          spell4_id: 54_595,
+          combat_result: combat_result.Hit,
+        )),
+      )
+      as name
+    assert list.map(stats, interrupt_armor_told) == armor as name
+    // With the kind turned off the line alone goes.
+    let hidden =
+      unit_state.State(
+        ..unit,
+        // 0x2 is the bit of kind 1 (`CombatLogFilter`).
+        combat_log: Options(hides_other_players: 0, hidden_kinds: 0x2),
+      )
+    assert armor_frames(life_logged(unit: hidden, effects:)) == stats
+      as { name <> ": hidden, the stat 21 stays" }
+    assert list.all(effects, fn(effect) {
+      case effect {
+        player_life.StatesLanded(..) -> False
+        _ -> True
+      }
+    })
+      as { name <> ": and the state stays blocked" }
+  })
+}
+
+/// The unit's life with the armor of a change of `maximum` on property 44, struck by the
+/// creature's stun of Spell4 54595 (Spell4Effects 129426) that removes `removes` armor.
+fn stunned(
+  unit unit: unit_state.State,
+  maximum maximum: Float,
+  removes removes: Int,
+) -> #(player_life.Life, List(player_life.Effect)) {
+  let properties =
+    unit_properties.apply(
+      properties: unit.properties,
+      source: unit_properties.Source(
+        cast_id: 1,
+        effect_id: Spell4EffectsId(199_192),
+      ),
+      modifier: unit_properties.Change(
+        property: unit_properties.interrupt_armor_threshold,
+        mode: 3,
+        multiplier: 1.0,
+        flat: maximum,
+        per_level: 0.0,
+      ),
+    ).0
+  let #(life, _) = player_life.properties_changed(life: unit.life, properties:)
+  player_life.struck(
+    life:,
+    defence: player_life_support.defence(),
+    strike: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id: 2,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id: unit.unit_id,
+      ),
+      from: player_life_support.beast(),
+      striker: strike_tell.CreatureStriker(
+        unit_id: 7,
+        spell4_id: Spell4Id(54_595),
+      ),
+      offence: player_life_support.without_blows(),
+      controls: [],
+      gates: [],
+      stack: None,
+    ),
+    states: [
+      strike_tell.ControlLanded(
+        tell: strike_tell.ControlTell(
+          effect_id: 129_426,
+          instance_id: 4097,
+          row: crowd_control.Row(
+            state: crowd_control_state.Stun,
+            delay_ms: 0,
+            lasts: lasts.For(duration_ms: 2500),
+            armor_removed: removes,
+          ),
+          keeps_full_length: False,
+          throw: None,
+        ),
+        ends_at_ms: lasts.EndsAtMs(ms: 2500),
+        interrupted: None,
+      ),
+    ],
+    rolls: player_life_support.rolls,
+    place: player_life_support.place(),
+  )
+}
+
+fn life_logged(
+  unit unit: unit_state.State,
+  effects effects: List(player_life.Effect),
+) -> List(Out) {
+  life_effect.life_effects(
+    entered: unit,
+    unit_settings: unit_take_support.the_unit_settings(),
+    now: world_entry_support.now(),
+    effects:,
+  )
+}
+
+/// The 0x247 and 0x938 frames among the outs, in order.
+fn armor_frames(outs: List(Out)) -> List(Frame) {
+  list.filter(frames_of(outs), fn(frame) {
+    frame.message_id == combat_log.message_id
+    || frame.message_id == unit_stat_changed.message_id
+  })
+}
+
+/// The Interrupt Armor a 0x938 tells.
+fn interrupt_armor_told(frame: Frame) -> Int {
+  let assert Ok(changed) = unit_stat_changed.decode(frame.body)
+    as "a 0x938 decodes"
+  let assert unit_stat_change.InterruptArmor(UnitStatInterruptArmor(value:)) =
+    changed.change
+  value
 }
