@@ -483,7 +483,8 @@ pub fn applied(
     | store.ClaimDailyLogin(..)
     | store.ClaimRewardTrack(..)
     | store.OpenBag(..)
-    | store.CraftItem(..) -> panic as "only a spend or a delete is applied"
+    | store.CraftItem(..)
+    | store.ResetAmps(..) -> panic as "only a spend or a delete is applied"
   }
 }
 

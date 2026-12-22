@@ -11,7 +11,9 @@
 ////   pull of the report (`character_rule` `pull`).
 //// - Design 4.2a: a message from a character that is not the attached one is dropped.
 
+import character/ability/limited_action_set_support
 import character/world_entry_support
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest
@@ -35,7 +37,7 @@ import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_stealth
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id, EldanAugmentationId, Faction2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
@@ -56,6 +58,7 @@ import genesis_prime/shared/player/character_address.{
 }
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_carried
@@ -103,6 +106,7 @@ import root/ask_support
 import root/unit_take_support
 import support/connection_rule_support as support
 import support/creature_news_support
+import support/fixture_tables
 import support/place_support
 import support/route_walk_support as route_support
 import tools/owned_test
@@ -1974,4 +1978,75 @@ pub fn a_step_ends_with_the_casts_that_stopped_persisting_ended_each_creature_to
     && !cast_state.stealthed(cast: after.cast)
     && dict.is_empty(after.cast.creature_told)
     as "the unit keeps what the leaves changed: the hidden set, the cast and what the creatures were told"
+}
+
+/// AMP 220 of Spellslinger names Spell4 57379 (`EldanAugmentation.spell4IdAugment`), which
+/// stands while the AMP is held: the bars an AMP reset leaves no longer hold it, so it ends with
+/// its 0x7fe (`opcode.0x7fe`).
+pub fn a_standing_spell_of_a_removed_amp_ends_when_the_bars_change_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let tables = fixture_tables.shared()
+  let unit_settings = unit_take_support.the_unit_settings()
+  let #(unit_start, placement) =
+    world_entry_support.start_inputs(class_id: 7, level: 50)
+  let assert Ok(entering) =
+    unit_entry.start(start: unit_start, placement:, unit_settings:)
+    as "the tables hold the level's rows"
+  let #(begun, _) =
+    unit_entry.begin(
+      state: entering,
+      from: unit_start.character,
+      block: [],
+      unit_settings:,
+      now: world_entry_support.now(),
+    )
+  let class_bar =
+    limited_action_set_support.class_abilities_of(tables:, class_id: 7)
+  let held =
+    limited_action_set_support.saved_with_amps(
+      tables:,
+      class_id: 7,
+      level: 50,
+      amps: [#(0, 220)],
+    )
+  let #(left, _) =
+    limited_action_set.reset(
+      tiers: spell_tier.tiers(tables:),
+      player: limited_action_set_support.player_of(
+        tables:,
+        class_id: 7,
+        level: 50,
+      ),
+      saved: held,
+      class_bar:,
+      remaining: [],
+    )
+  let bars_changed = fn(unit: unit_state.State, saved) {
+    unit_take_support.take(
+      state: unit,
+      input: from_character(
+        unit_message.Copy(
+          from: unit_start.character,
+          revision: unit.copies.revisions.bars + 1,
+          change: copy.BarsChanged(bars: limited_action_set.held_bars(
+            saved:,
+            class_bar:,
+          )),
+          before: [],
+        ),
+      ),
+    )
+  }
+  let stands = fn(unit: unit_state.State) {
+    dict.values(unit.cast.standing)
+    |> list.any(fn(key) { key.spell4_id == 57_379 })
+  }
+  let #(holding, _) = bars_changed(begun, held)
+  assert holding.copies.bars.held_amps == [EldanAugmentationId(220)]
+    && stands(holding)
+    as "the setup: the AMP is held and its spell stands"
+  let #(after, outs) = bars_changed(holding, left)
+  assert after.copies.bars.held_amps == [] && !stands(after)
+    as "the spell of the removed AMP stands no more"
+  assert list.contains(ids(outs:), 0x07FE) as "and the client is told it ended"
 }

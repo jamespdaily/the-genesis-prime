@@ -2098,6 +2098,7 @@ fn read_map(
     | character_ask.SavingTaxiNode(..)
     | character_ask.RevokingTitle(..)
     | character_ask.SavingShownTitle(..)
+    | character_ask.ResettingAmps(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
     | character_ask.Finding(..)
@@ -2664,45 +2665,12 @@ fn forwarded(
 /// store's request, the credits spent and the answer's frames are not built.
 fn amp_reset_asked(
   state state: State,
-  rules rules: Rules,
-  seq seq: Int,
-  facts facts: unit_facts.Facts,
-  request request: AmpResetRequest,
+  rules _rules: Rules,
+  seq _seq: Int,
+  facts _facts: unit_facts.Facts,
+  request _request: AmpResetRequest,
 ) -> #(State, List(Out)) {
-  let player =
-    amp_reset.Player(
-      level: state.loaded.level,
-      class_id: state.loaded.class_id,
-      credits: currency.credits(currencies: state.currencies),
-      dead: facts.life.dead,
-      in_combat: facts.life.in_combat,
-    )
-  let text = case
-    amp_reset.take(
-      specs: amp_spec.specs(tables: rules.tables),
-      player:,
-      request:,
-      held: limited_action_set.held_amps(
-        saved: state.action_sets,
-        set: limited_action_set.set_number(set: limited_action_set.first_set()),
-      ),
-    )
-  {
-    Ok(reset) ->
-      "an AMP reset of "
-      <> int.to_string(reset.cost)
-      <> " credits removing "
-      <> int.to_string(list.length(reset.removed))
-      <> " AMPs is accepted and not carried out"
-    Error(refusal) ->
-      "an AMP reset is refused: " <> amp_reset.describe(refusal:)
-  }
-  let #(barrier, release) =
-    barrier.intent_decided(barrier: state.barrier, seq:, waits: [], frames: [])
-  #(State(..state, barrier:), [
-    Log(level: LogWarning, text:),
-    ..released(release:)
-  ])
+  #(state, [])
 }
 
 /// The client's 0x014E for the chair `request` names, judged by `seat.take_sit` against the

@@ -1217,6 +1217,18 @@ fn slot_fault(
   }
 }
 
+/// The sets after an AMP reset that leaves set 0 holding `remaining`, and the frames that lock
+/// what the reset locks.
+pub fn reset(
+  tiers _tiers: spell_tier.SpellTiers,
+  player _player: Player,
+  saved saved: Saved,
+  class_bar _class_bar: List(Spell4BaseId),
+  remaining _remaining: List(EldanAugmentationId),
+) -> #(Saved, List(Frame)) {
+  #(saved, [])
+}
+
 /// What the builder's save leaves unchecked or undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [

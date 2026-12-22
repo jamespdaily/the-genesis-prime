@@ -1074,29 +1074,32 @@ pub fn the_house_item_is_refused_in_the_action_set_slots_like_the_recall_item_te
     as "the sitting's own bar is accepted by an owner whose book holds the House item"
 }
 
+/// The twelve shortcuts of a 0x019D for these ids, slot 0 first: type 4 at location 4 names an
+/// ability, type 0 empties its slot (`opcode.0x19d`).
+fn shortcuts(ids: List(Int)) -> List(action_shortcut.ActionShortcut) {
+  list.index_map(ids, fn(id, slot) {
+    case id {
+      0 ->
+        ActionShortcut(
+          shortcut_type: 0,
+          location: 0,
+          bag_index: slot,
+          object_id: 0,
+        )
+      id ->
+        ActionShortcut(
+          shortcut_type: 4,
+          location: 4,
+          bag_index: slot,
+          object_id: id,
+        )
+    }
+  })
+}
+
 pub fn the_answer_is_the_set_then_0xb2_and_a_refusal_carries_the_result_and_the_held_set_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let shortcuts = fn(ids: List(Int)) {
-    list.index_map(ids, fn(id, slot) {
-      case id {
-        0 ->
-          ActionShortcut(
-            shortcut_type: 0,
-            location: 0,
-            bag_index: slot,
-            object_id: 0,
-          )
-        id ->
-          ActionShortcut(
-            shortcut_type: 4,
-            location: 4,
-            bag_index: slot,
-            object_id: id,
-          )
-      }
-    })
-  }
   // Accepted from no set at level 10 with Quick Draw to tier 2: the set 0, unlocked, result 1,
   // the twelve shortcuts, then the book's tiers, the points, and bit 1.
   let #(_, accepted) =
@@ -2747,4 +2750,132 @@ pub fn saved_sets_round_trip_through_their_rows_test() -> Nil {
       assert again == saved as "the rows of the sets read back as the same sets"
     },
   )
+}
+
+/// Spellslinger's Spell4Base 23274 (level 16), which AMP 196 unlocks: an AMP the class reaches
+/// by the chain 178, 182, 183, 184, 185, 196.
+const gated_ability = 23_274
+
+const gating_chain = [178, 182, 183, 184, 185, 196]
+
+/// A reset that removes the AMP that gates an ability locks it again, with the frames of a save:
+/// 0x019D for the bar (`opcode.0x19d`), 0x01A0 at tier 0 (`opcode.0x1a0`, and
+/// `Prerequisite.prerequisiteTypeId.227` for the gate) and 0x0169 for the points.
+pub fn a_reset_locks_only_the_abilities_whose_gating_amp_it_removes_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = fixture_tables.shared()
+  let player =
+    support.player_of(tables:, class_id: support.spellslinger, level: 50)
+  let class_bar =
+    support.class_abilities_of(tables:, class_id: support.spellslinger)
+  let own = support.own_bar(class_id: support.spellslinger)
+  let gated_bar =
+    list.index_map(own, fn(id, slot) {
+      case slot {
+        3 -> gated_ability
+        _ -> id
+      }
+    })
+  let raised = 27_638
+  let amps = [220, ..gating_chain]
+  // Sets 0 and 1 alike: the ability raised to tier 3, another to tier 2, the AMPs.
+  let entered = fn(bar) {
+    support.judged_with_rows(
+      tables:,
+      class_id: support.spellslinger,
+      level: 50,
+      rows: support.with_rows(
+        slots: list.append(
+          support.rows_of(set: 0, ids: bar),
+          support.rows_of(set: 1, ids: gated_bar),
+        ),
+        tiers: [
+          #(0, gated_ability, 3),
+          #(0, raised, 2),
+          #(1, gated_ability, 3),
+          #(1, raised, 2),
+        ],
+        amps: list.flat_map([0, 1], fn(set) {
+          list.map(amps, fn(id) { #(set, id) })
+        }),
+      ),
+    ).saved
+  }
+  let reset = fn(saved, remaining) {
+    limited_action_set.reset(
+      tiers: spell_tier.tiers(tables:),
+      player:,
+      saved:,
+      class_bar:,
+      remaining: list.map(remaining, EldanAugmentationId),
+    )
+  }
+  let tiers_held = fn(saved, set) {
+    limited_action_set.held_tiers(saved:, set:)
+    |> list.map(fn(held) { #({ held.0 }.value, held.1) })
+  }
+  let set_1 = fn(saved) {
+    let rows = limited_action_set.rows(saved:)
+    #(
+      list.filter(rows.slots, fn(row) { row.action_set == 1 }),
+      list.filter(rows.tiers, fn(row) { row.action_set == 1 }),
+      list.filter(rows.amps, fn(row) { row.action_set == 1 }),
+    )
+  }
+  [
+    #("a Full reset", gated_bar, []),
+    #("the ability not on the bar", own, []),
+    #("a partial reset that keeps another AMP", gated_bar, [220]),
+  ]
+  |> list.each(fn(row) {
+    let #(name, bar, remaining) = row
+    let before = entered(bar)
+    assert support.held_ids(tables:, saved: before) == bar
+      && support.held_amp_ids(before, 0) == amps
+      && list.key_find(tiers_held(before, 0), gated_ability) == Ok(3)
+      as { name <> ": the entry keeps the rows" }
+    let #(after, frames) = reset(before, remaining)
+    let emptied =
+      list.map(bar, fn(id) {
+        case id == gated_ability {
+          True -> 0
+          False -> id
+        }
+      })
+    assert support.held_ids(tables:, saved: after) == emptied
+      as { name <> ": the locked ability's slot is empty" }
+    assert tiers_held(after, 0) == [#(raised, 2)]
+      as { name <> ": its raised tier is dropped and the other kept" }
+    assert support.held_amp_ids(after, 0) == remaining
+      as { name <> ": set 0 holds what remains" }
+    assert list.map(frames, fn(frame) { frame.message_id })
+      == [0x019D, 0x01A0, 0x0169]
+      as { name <> ": the bar, the tiers and the points" }
+    let sent = support.the_action_set(frames:)
+    assert sent.action_set_index == 0
+      && sent.result == 1
+      && sent.shortcuts == shortcuts(emptied)
+      as { name <> ": 0x019D holds the bar without it" }
+    let shown = ability_book_support.tiers_in(frames:)
+    let tier_sent = fn(base) {
+      list.find(shown, fn(entry) { entry.spell4_base_id == base })
+      |> result.map(fn(entry) { entry.tier })
+    }
+    assert tier_sent(gated_ability) == Ok(0) && tier_sent(raised) == Ok(2)
+      as { name <> ": 0x01A0 shows the locked ability at tier 0" }
+    assert ability_points_support.points_in(frames:) == [#(40, 41)]
+      as { name <> ": only the other ability's 1 point stays spent" }
+    assert set_1(after) == set_1(before) as { name <> ": set 1 is untouched" }
+  })
+  // AMP 220 gates no ability.
+  let before = entered(gated_bar)
+  let #(after, frames) = reset(before, gating_chain)
+  assert frames == [] as "no ability is locked, so none of the three frames"
+  assert support.held_amp_ids(after, 0) == gating_chain
+    && limited_action_set.rows(saved: after).slots
+    == limited_action_set.rows(saved: before).slots
+    && limited_action_set.rows(saved: after).tiers
+    == limited_action_set.rows(saved: before).tiers
+    && set_1(after) == set_1(before)
+    as "only set 0's AMP list changes"
 }

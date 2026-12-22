@@ -574,6 +574,16 @@ pub fn own_request(
       store.OpenBag(..request, account_id:, character_id:, session_epoch:)
     store.CraftItem(..) ->
       store.CraftItem(..request, account_id:, character_id:, session_epoch:)
+    store.ResetAmps(place_save:, ..) ->
+      store.ResetAmps(
+        ..request,
+        place_save: store.SavePlace(
+          ..place_save,
+          account_id:,
+          character_id:,
+          session_epoch:,
+        ),
+      )
   }
 }
 

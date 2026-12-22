@@ -172,6 +172,7 @@
 ////   the stay (`LeavingMap`) or hold no player yet (`Loading`, `Joining`). It replaces the
 ////   connection's status list `holds_a_player`.
 
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
@@ -192,6 +193,7 @@ import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
   HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
@@ -240,6 +242,9 @@ pub type Kind {
   /// carries, and what its answer counts), for the client's intent `seq` when a 0x035D asked it
   /// and for none when the server completes the quest.
   TurningIn(turn_in: TurnIn, facts: unit_facts.Facts, seq: Option(Int))
+  /// A costed AMP reset the store is asked to save, for the client's intent `seq`: the sets as
+  /// the reset leaves them (`saved`), and the frames that tell the client of it.
+  ResettingAmps(saved: limited_action_set.Saved, frames: List(Frame), seq: Int)
   /// The place saved, with a report the unit gave, and what follows the answer.
   SavingPlace(then: AfterSave)
   /// A change of the held items the store is asked to save (`moving`: a move, merge, split or
@@ -644,6 +649,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
   case kind {
     SavingPlace(then:) -> Some(then)
     TurningIn(..)
+    | ResettingAmps(..)
     | MovingItem(..)
     | MovingSatchel(..)
     | Buying(..)
@@ -697,7 +703,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
   case kind {
     TurningIn(..) | SavingPlace(..) | LeavingMap(..) | Loading | Joining ->
       False
-    MovingItem(..)
+    ResettingAmps(..)
+    | MovingItem(..)
     | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
@@ -747,6 +754,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     LeavingMap(..) -> next_of_the_map_or_entry(kind:, ask: Leave, outcome:)
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
+    ResettingAmps(..) -> Stopped
     TurningIn(..)
     | SavingPlace(..)
     | MovingItem(..)
@@ -915,6 +923,7 @@ type Expects {
 /// The group of the store's answers `kind` expects: the one place a kind is told it.
 fn expects(kind kind: Kind) -> Expects {
   case kind {
+    ResettingAmps(..) -> ExpectsNone
     TurningIn(turn_in:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadTurnIn(turn_in:, facts:, seq:, answer:) })
     MovingItem(moving:, facts:, seq:) ->
@@ -1084,6 +1093,7 @@ fn next_of_the_map_or_entry(
 fn what(kind kind: Kind) -> String {
   case kind {
     TurningIn(turn_in:, ..) -> quest_turn_in.not_turned_in(turn_in:)
+    ResettingAmps(..) -> "the AMP reset"
     SavingPlace(..) -> "the save of the player's place"
     MovingItem(moving:, ..) -> inventory.not_done(moving.change)
     MovingSatchel(moving:, ..) -> satchel_move.not_done(change: moving.change)
@@ -1186,6 +1196,7 @@ fn not_asked(kind kind: Kind) -> Next {
       )
     TurningIn(..) ->
       NotAsked(text: what(kind:) <> ": the answer is none a turn-in asked for")
+    ResettingAmps(..) -> asked_for(kind:, asked: "an AMP reset")
     MovingItem(..) -> asked_for(kind:, asked: "an item change")
     MovingSatchel(..) -> asked_for(kind:, asked: "a move of crafting material")
     Buying(..) -> asked_for(kind:, asked: "a buy")
@@ -1201,8 +1212,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
     Unlocking(..) -> asked_for(kind:, asked: "a path unlock")
     ClaimingDailyLogin(..) -> asked_for(kind:, asked: "a daily login claim")
-    ClaimingRewardTrack(..) ->
-      asked_for(kind:, asked: "a reward track claim")
+    ClaimingRewardTrack(..) -> asked_for(kind:, asked: "a reward track claim")
     UnlockingGeneric(..) -> asked_for(kind:, asked: "a generic unlock")
     OpeningBag(..) -> asked_for(kind:, asked: "the opening of a loot bag")
     Crafting(..) -> asked_for(kind:, asked: "a craft")

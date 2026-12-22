@@ -2050,6 +2050,7 @@ fn info(
 /// `Error(Nil)` when the database is away.
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
+    store.ResetAmps(..) -> Ok(store.ItemsNotSaved)
     store.ClaimDailyLogin(
       account_id:,
       character_id:,
