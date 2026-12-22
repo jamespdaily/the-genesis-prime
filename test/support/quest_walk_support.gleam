@@ -18,6 +18,8 @@ import bots/spell_sweep
 import bots/tutorial_bot
 import data/world/terrain_support
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spline2
+import genesis_prime/data/table/spline2_node
 import genesis_prime/data/table/world
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/game_settings.{type GameSettings, GameSettings}
@@ -36,8 +38,10 @@ import support/client_tables
 import support/connection_rule_support
 import support/database_support
 import support/driven_time
+import support/fixture_tables
 import support/game_wire_support
 import support/login_support
+import support/planted_table
 
 /// The planted world the committed baseline is walked on: the tutorial path's spawn rows and
 /// every spawn row of the two landing worlds, 426 and 1387, the world database's own.
@@ -70,7 +74,27 @@ pub fn start(folder folder: String) -> World {
       numbers: function.identity,
       game: with_dev_commands,
     )
-  World(started:, time:, tables:, spawned: spawned_in(started:, content:))
+  World(
+    started:,
+    time:,
+    tables: with_splines(tables:),
+    spawned: spawned_in(started:, content:),
+  )
+}
+
+/// `tables` with the committed spline rows the server's content was loaded from, which the
+/// bot reads a walking creature's route from. Only these two: the other content tables hold
+/// the committed rows alone and would replace the client's whole ones.
+fn with_splines(tables tables: table_store.Tables) -> table_store.Tables {
+  let entries = [spline2.entry(), spline2_node.entry()]
+  use folder <- planted_table.in_folder(
+    list.map(entries, fn(entry) {
+      fixture_tables.file(table_store.schema(entry))
+    }),
+  )
+  let assert Ok(splines) = table_store.read_without_digest(folder:, entries:)
+    as "the committed spline rows read"
+  table_store.merge(tables:, more: splines)
 }
 
 /// The server over a whole world database in `folder` (the spawn files of Jim's world
@@ -95,7 +119,14 @@ pub fn start_whole(folder folder: String) -> World {
         ),
       ),
     )
-  World(started:, time:, tables:, spawned: spawned_in(started:, content:))
+  World(
+    started:,
+    time:,
+    // The bot reads what the server's content was loaded from: its routes' spline rows are
+    // content rows, and `every_table` holds the client's whole tables.
+    tables: table_store.merge(tables:, more: content),
+    spawned: spawned_in(started:, content:),
+  )
 }
 
 fn with_dev_commands(held: GameSettings) -> GameSettings {

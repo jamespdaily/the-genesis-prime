@@ -58,7 +58,9 @@ import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
-import genesis_prime/data/table/id.{Spline2Id}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/creature2_difficulty
+import genesis_prime/data/table/id.{Creature2Id, Spline2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spline2
@@ -185,10 +187,40 @@ pub type Stop {
 
 /// The stop a creature of this strength is to a player alone, or none.
 pub fn group_stop(
-  creature_id _creature_id: Int,
-  strength _strength: fight_plan.Strength,
+  creature_id creature_id: Int,
+  strength strength: fight_plan.Strength,
 ) -> Option(Stop) {
-  None
+  case strength {
+    fight_plan.Solo -> None
+    fight_plan.Group(players:) -> Some(GroupCreature(creature_id:, players:))
+  }
+}
+
+/// The stop the unit is to the bot alone, by the client's Creature2 row of what it was
+/// created as and that row's difficulty; none for a unit with no such rows.
+fn group_stop_of(bot bot: Bot, unit_id unit_id: Int) -> Option(Stop) {
+  let tables = bot.env.sources.tables
+  let difficulty = {
+    use creature_id <- result.try(dict.get(bot.units.creatures, unit_id))
+    use creature <- result.try(
+      creature2.get(tables:, id: Creature2Id(creature_id))
+      |> result.replace_error(Nil),
+    )
+    creature2_difficulty.get(
+      tables:,
+      id: creature2.creature2_difficulty_id(creature),
+    )
+    |> result.map(fn(row) { #(creature_id, row) })
+    |> result.replace_error(Nil)
+  }
+  case difficulty {
+    Ok(#(creature_id, row)) ->
+      group_stop(
+        creature_id:,
+        strength: fight_plan.strength_of(difficulty: row),
+      )
+    Error(Nil) -> None
+  }
 }
 
 /// The unit whose cast last struck the bot and the Creature2 the bot saw it created as.
@@ -294,8 +326,8 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     | NoChoiceOffered(..)
     | ChoiceRefused(..)
     | ChargeNotBroken(..)
-    | TurretFlowNotOnARealClock(..)
-    | GroupCreature(..) -> None
+    | TurretFlowNotOnARealClock(..) -> None
+    GroupCreature(..) -> Some(aside_kind.GroupCreature)
   }
 }
 
@@ -2525,6 +2557,18 @@ fn slay(
 }
 
 /// The slay of `kills` units from the dead the bot held when it began.
+/// Goes on with the fight unless the unit is made for a group, before any press on it.
+fn unless_for_a_group(
+  bot bot: Bot,
+  unit_id unit_id: Int,
+  fight fight: fn() -> Result(Bot, Halt),
+) -> Result(Bot, Halt) {
+  case group_stop_of(bot:, unit_id:) {
+    Some(stop) -> Error(Stopped(bot:, stop:))
+    None -> fight()
+  }
+}
+
 fn slay_since(
   bot bot: Bot,
   creatures creatures: List(Int),
@@ -2545,6 +2589,7 @@ fn slay_since(
   let #(unit_id, at) =
     loneliest(bot:, creatures:, stand_metres: killer.stand_metres)
     |> result.unwrap(#(found, found_at))
+  use <- unless_for_a_group(bot:, unit_id:)
   let unit = case motion_of(bot:, unit_id:) {
     Ok(motion) -> game_client.place_of(motion:, now_ms: map_now(bot:))
     Error(Nil) -> at

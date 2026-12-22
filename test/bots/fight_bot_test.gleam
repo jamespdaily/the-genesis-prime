@@ -12,8 +12,11 @@ import bots/socket_read
 import exception
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/miss_reason
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/spell_go.{SpellGo}
+import genesis_prime/data/message/spell_miss.{SpellMiss}
+import genesis_prime/data/message/spell_missed.{SpellMissed}
 import genesis_prime/data/message/spell_position.{SpellPosition}
 import genesis_prime/data/message/spell_started.{SpellStarted}
 import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
@@ -944,6 +947,20 @@ pub fn a_press_that_struck_its_full_count_of_others_is_no_failed_check_test() ->
     strikes_most: 5,
   )
     as "a go that struck as many others as the area may is the press's answer"
+  let assert [deflected, ..struck] = beside
+  assert fight_bot.answers_the_press(
+    seen: [
+      go_of_cast(cast_id: 5, units: struck),
+      cast_frame.missed_frame(
+        missed: SpellMissed(cast_id: 5, misses: [
+          SpellMiss(unit_id: deflected, reason: miss_reason.Dodge, time_ms: 0),
+        ]),
+      ),
+    ],
+    target:,
+    strikes_most: 5,
+  )
+    as "a deflected unit is one of the units the area took"
 }
 
 pub fn a_standing_unit_in_reach_left_out_of_the_go_still_fails_the_check_test() -> Nil {

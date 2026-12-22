@@ -188,10 +188,16 @@ pub type Strength {
   Group(players: Int)
 }
 
+/// The strength of a creature of this Creature2Difficulty row: its `group_value` is the
+/// players the row is made for, 0 for a creature of one player's strength (the client's
+/// Creature2Difficulty table).
 pub fn strength_of(
-  difficulty _difficulty: creature2_difficulty.Creature2Difficulty,
+  difficulty difficulty: creature2_difficulty.Creature2Difficulty,
 ) -> Strength {
-  Solo
+  case difficulty.group_value {
+    0 -> Solo
+    players -> Group(players:)
+  }
 }
 
 /// Why no plan is made.
@@ -465,7 +471,7 @@ fn press_of(
   let linger_ms = ends_ms - lands_ms
   let wait_ms =
     int.max(global_ms, int.max(ends_ms, lands_ms + spell.cooldown_ms))
-  use #(reach, strikes_most) <- result.try(reach_of(spell:, rows:))
+  use reach <- result.try(reach_of(spell:, rows:))
   use stand_metres <- result.map(stand_of(
     reach:,
     aggro_range_metres: rows.aggro_range_metres,
@@ -481,17 +487,16 @@ fn press_of(
     stand_metres:,
     reach_metres: #(reach.0, reach.1),
     strikes_damage:,
-    strikes_most:,
+    strikes_most: strikes_most(spell:, areas: rows.areas),
   )
 }
 
 /// The distances on the grid at which a creature facing the caster is struck, with a step of
-/// slack either side: the nearest and the farthest, and the distances between; and the most
-/// units the area strikes.
+/// slack either side: the nearest and the farthest, and the distances between.
 fn reach_of(
   spell spell: Spell,
   rows rows: Rows,
-) -> Result(#(#(Float, Float, List(Float)), Int), Nil) {
+) -> Result(#(Float, Float, List(Float)), Nil) {
   use found <- result.try(spell_area.of_spell(
     areas: rows.areas,
     spell4_id: spell.spell4_id,
@@ -507,13 +512,24 @@ fn reach_of(
       && striking(metres +. step_metres)
     })
   case list.first(held), list.last(held) {
-    Ok(nearest), Ok(farthest) -> {
-      let strikes_most =
-        option.map(found.row, fn(row) { row.target_count }) |> option.unwrap(0)
-      Ok(#(#(nearest, farthest, held), strikes_most))
-    }
+    Ok(nearest), Ok(farthest) -> Ok(#(nearest, farthest, held))
     _, _ -> Error(Nil)
   }
+}
+
+/// The most units one go of the press strikes: the largest target count among the areas of
+/// the damage in its tree, the Proxy children among it (a RapidTap's damage goes are a
+/// child's, with the child's area), 0 where none holds a count.
+fn strikes_most(spell spell: Spell, areas areas: spell_area.Areas) -> Int {
+  spell_plan.tree(spell:, started: fn(_) { True })
+  |> list.filter(fn(member) {
+    option.is_some(area_damage_delay_ms(member, areas))
+  })
+  |> list.filter_map(fn(member) {
+    spell_area.of_spell(areas:, spell4_id: member.spell4_id)
+  })
+  |> list.filter_map(fn(found) { option.to_result(found.row, Nil) })
+  |> list.fold(0, fn(most, row) { int.max(most, row.target_count) })
 }
 
 fn stand_of(

@@ -192,8 +192,9 @@ pub fn struck_or_missed(seen seen: List(Frame), target target: Int) -> Bool {
 }
 
 /// Whether the frames answer a press at the target whose area strikes at most
-/// `strikes_most` units (0 for no limit): the target is struck or missed, or a go struck as
-/// many units as the area may, which leaves a unit in reach out of it.
+/// `strikes_most` units (0 for no limit): the target is struck or missed, or a go took as
+/// many units as the area may, those it struck and those its miss (0x7fb) names, which
+/// leaves a unit in reach out of it.
 pub fn answers_the_press(
   seen seen: List(Frame),
   target target: Int,
@@ -201,9 +202,11 @@ pub fn answers_the_press(
 ) -> Bool {
   struck_or_missed(seen:, target:)
   || {
+    let missed = game_client.missed_in(frames: seen)
     strikes_most > 0
     && list.any(game_client.go_targets_in(frames: seen), fn(go) {
-      list.length(list.unique(go.1)) >= strikes_most
+      let deflected = list.key_filter(missed, go.0) |> list.flatten
+      list.length(list.unique(list.append(go.1, deflected))) >= strikes_most
     })
   }
 }
