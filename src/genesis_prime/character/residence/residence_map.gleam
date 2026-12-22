@@ -48,6 +48,8 @@ fn map_in(
 pub fn map_of(
   place place: Place,
   residence residence: Option(store.HeldResidence),
+  character_id _character_id: Int,
+  dungeon _dungeon: Bool,
 ) -> MapId {
   let world_id = start_place.world_id(place)
   case map_in(world_id:, residence:) {
@@ -73,6 +75,8 @@ pub fn go_outcome(
   current current: MapId,
   place place: Place,
   residence residence: Option(store.HeldResidence),
+  character_id _character_id: Int,
+  dungeon _dungeon: Bool,
 ) -> GoOutcome {
   case map_in(world_id: start_place.world_id(place), residence:) {
     None -> Refused

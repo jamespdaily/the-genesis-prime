@@ -2987,3 +2987,7 @@ Spell4	55446	Reap tier 6, two health gates on the struck unit	spell_plan_apply_g
 Spell4	55447	Reap tier 7, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55448	Reap tier 8, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55449	Reap tier 9, two health gates on the struck unit	spell_plan_apply_gate_test
+Creature2	33528	Kel Voreth entrance	portal_test
+Creature2	40771	Kel Voreth exit portal	portal_test
+World	1336	Ruins of Kel Voreth	residence_map_test
+WorldLocation2	40297	Kel Voreth start	portal_test

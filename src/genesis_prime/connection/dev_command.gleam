@@ -118,6 +118,7 @@ import genesis_prime/connection/state.{
 import genesis_prime/connection/unit_handle
 import genesis_prime/connection/world as connection_world
 import genesis_prime/data/table/id.{type Item2Id, CurrencyTypeId}
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/socket/exchange.{Asking, Continue, Done} as _
@@ -364,7 +365,7 @@ pub fn went(
   residence residence: Option(store.HeldResidence),
 ) -> exchange.Handled(Session) {
   case session.status {
-    InWorld(unit: entered, ..) ->
+    InWorld(unit: entered, character:, ..) ->
       case facts.life.dead {
         True -> refused(session:, written:, text: dead_text)
         False ->
@@ -383,6 +384,13 @@ pub fn went(
                   current: entered.map,
                   place:,
                   residence:,
+                  character_id: store.character_id_number(
+                    character.character_id,
+                  ),
+                  dungeon: dungeon.is_dungeon(
+                    tables: session.settings.tables,
+                    world_id: start_place.world_id(place),
+                  ),
                 )
               {
                 residence_map.Refused ->

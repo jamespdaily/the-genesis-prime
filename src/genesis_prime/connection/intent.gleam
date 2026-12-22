@@ -234,6 +234,9 @@ fn taken(message message: ClientMessage) -> Taken {
     client_message.Sprint(message: sprint) -> ByUnit(unit.Sprinting(sprint:))
     client_message.ToggleWeapons(message: toggle) ->
       ByUnit(unit.ToggledWeapons(toggle:))
+    client_message.InstanceSettingsChosen(message: choice) ->
+      ByUnit(unit.PortalChosen(choice:))
+    client_message.InstanceSettingsClosed(..) -> ByUnit(unit.PortalDialogClosed)
     client_message.CastBindPoint(message: press) -> ByUnit(unit.Binding(press:))
     client_message.StuckRecall(message: press) -> ByUnit(unit.Recalling(press:))
     client_message.RapidTransportRequest(message: press) ->

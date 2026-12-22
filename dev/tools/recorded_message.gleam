@@ -724,6 +724,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.RapidTransportRequest(..)
     | client_message.ActionSetSave(..)
     | client_message.ChooseResurrection(..)
+    | client_message.InstanceSettingsChosen(..)
+    | client_message.InstanceSettingsClosed(..)
     | client_message.WatchdogReport(..)
     | client_message.FrameTimeReport(..)
     | client_message.NetworkReport(..)

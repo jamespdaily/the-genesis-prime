@@ -572,6 +572,10 @@ fn intended(
         input: sprint_rule.KeyChanged(start: sprint.start == 1),
       )
     intent_unit.ToggledWeapons(toggle:) -> weapons.took(entered: state, toggle:)
+    intent_unit.PortalChosen(..) | intent_unit.PortalDialogClosed -> #(
+      state,
+      [],
+    )
   }
 }
 

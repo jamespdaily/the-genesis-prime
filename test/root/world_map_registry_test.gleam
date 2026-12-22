@@ -345,6 +345,8 @@ fn map_of_residence(residence residence_id: Int) -> MapId {
       residence_id:,
       housing_property_info_id: 35,
     )),
+    character_id: 1,
+    dungeon: False,
   )
 }
 

@@ -220,6 +220,7 @@ import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/reward_properties
 import genesis_prime/data/table/id.{type PrerequisiteId, type Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -2391,7 +2392,16 @@ fn joining(
   visibility visibility: Dict(Int, List(Prerequisite)),
   origin origin: Origin,
 ) -> Result(#(State, List(Effect)), StartFault) {
-  let map = residence_map.map_of(place:, residence:)
+  let map =
+    residence_map.map_of(
+      place:,
+      residence:,
+      character_id: store.character_id_number(character.character_id),
+      dungeon: dungeon.is_dungeon(
+        tables:,
+        world_id: start_place.world_id(place),
+      ),
+    )
   let hidden =
     visibility.hidden_at_entry(
       prerequisites: result.unwrap(dict.get(visibility, map.world_id), []),
