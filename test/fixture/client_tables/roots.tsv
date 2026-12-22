@@ -2958,3 +2958,5 @@ Creature2	29765	activate spell 65473, which removes the used unit before its Flu
 Creature2	50989	activate spell 51348, a client-side interaction with a timed Fluff on the used unit	game_connection_activate_test
 Quest2	5891	its objective 8862 is advanced by the use of creature 26259	game_connection_activate_test
 Quest2	8025	a quest whose objective the use of creature 50989 advances	game_connection_activate_test
+SpellLevel	1215	Engineer Mortar Strike, level 12 (class 2)	spell_area_test
+Spell4	49388	Warrior Flash Bang tier 9	spell_area_test

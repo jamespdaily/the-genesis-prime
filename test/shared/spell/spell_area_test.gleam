@@ -47,6 +47,8 @@ import genesis_prime/shared/spell/spend.{EqualTo}
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/spell/telegraph_window
 import genesis_prime/shared/spell/ticking
+import gleam/bit_array
+import gleam/crypto
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -1456,16 +1458,177 @@ pub fn the_anchor_of_a_planned_spell_is_read_from_its_hit_rows_on_the_clients_ro
     as "Spell4Effects 141450 and 175305 are no damage row and select no area, so the anchor Nullifier's row gives moves no strike"
 }
 
-pub fn a_shape_the_rule_does_not_build_fails_the_load_naming_it_test() -> Nil {
+// ---- a player's ring (shape 1) strikes, as a creature's does ----
+
+/// Whether go `go` of the spell's area takes a unit `distance` m from the centre, a unit
+/// with no body (hit radius 0) so that only the shapes' own geometry is read.
+fn takes_at(
+  spell spell: spell_area.SpellArea,
+  go go: Int,
+  distance distance: Float,
+) -> Bool {
+  let assert Some(row) = spell.row as "the spell has an area row"
+  let assert Some(inside) = spell_area.inside(spell:, phase: go)
+    as "the go has hit rows"
+  area.select_ordered(
+    candidates: [
+      area.Candidate(
+        unit_id: 1,
+        at: area.Point(x: 0.0, z: 0.0 -. distance),
+        hit_radius: 0.0,
+        health: 0,
+        missing_health: 0,
+      ),
+    ],
+    centre: area.Pose(at: area.Point(x: 0.0, z: 0.0), yaw: 0.0),
+    row:,
+    inside:,
+    seed: 0,
+  )
+  == [1]
+}
+
+pub fn mortar_strikes_its_circle_in_one_phase_and_its_ring_in_the_next_test() -> Nil {
   use <- owned_test.run(60_000)
-  // No level-1 tree spell has a hit row of shape 1, 3, 5 or 6.
-  list.each([1, 3, 5, 6], fn(shape) {
-    assert area_tables.built(
-        kick: area_tables.Kick(..area_tables.kick(), shape:),
-      )
-      == Error(ShapeNotBuilt(spell4_id: 58_591, telegraph_id: 168, shape:))
-      as "TelegraphDamage.damageShapeEnum: 1 ring, 3, 5 pie and 6 are not built"
+  // Spell4 41457, the child Mortar Strike (41543) starts: TelegraphDamage 2865 is a circle
+  // of radius 3 with phaseFlags 1, and 2867 a ring from 3 to 6 m with phaseFlags 2.
+  let mortar = fixture_area(spell4_id: 41_457)
+  assert spell_area.phase_count(spell: mortar) == 2
+    as "Spell4 41457 is Multiphase (castMethod 8) with two phases"
+  list.each(
+    [
+      #(2.0, True, False, "inside the circle and inside the ring's hole"),
+      #(4.5, False, True, "past the circle and in the ring"),
+      #(8.0, False, False, "past the ring"),
+    ],
+    fn(row) {
+      let #(distance, in_first, in_second, reason) = row
+      assert #(
+          takes_at(spell: mortar, go: 0, distance:),
+          takes_at(spell: mortar, go: 1, distance:),
+        )
+        == #(in_first, in_second)
+        as reason
+    },
+  )
+}
+
+pub fn a_foe_on_the_edge_of_the_mortars_circle_and_ring_takes_each_phase_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 3 m is the radius of TelegraphDamage 2865's circle and the inner radius of 2867's ring,
+  // so both shapes reach a unit there. Each phase holds one damage row of Spell4 41457
+  // (phaseFlags 1 aimed at the target and the area, 2 at the area), so it takes 2 hits, one
+  // of each.
+  let mortar = fixture_area(spell4_id: 41_457)
+  let hits_by_go =
+    list.map([0, 1], fn(go) {
+      let assert Ok(phase) =
+        spell_area.phase(spell: mortar, phase: go, spent: None)
+        as "the mortar holds the go"
+      case takes_at(spell: mortar, go:, distance: 3.0) {
+        True -> list.length(phase.damage)
+        False -> 0
+      }
+    })
+  assert hits_by_go == [1, 1] as "one hit in each phase, 2 in all"
+}
+
+/// The SHA-256 of what the creature reading builds from the hit rows of every spell that
+/// has a Spell4Telegraph row, in spell id order.
+fn creature_placements_digest(tables tables: table_store.Tables) -> String {
+  let links = spell_area.telegraph_links_by_spell(tables:)
+  dict.keys(links)
+  |> list.sort(int.compare)
+  |> list.map(fn(id) {
+    #(
+      id,
+      spell_area.hit_shapes_of(
+        tables:,
+        links:,
+        id:,
+        reading: spell_area.CreatureReading,
+      ),
+    )
   })
+  |> string.inspect
+  |> bit_array.from_string
+  |> crypto.hash(crypto.Sha256, _)
+  |> bit_array.base16_encode
+}
+
+pub fn mortar_strike_and_flash_bang_nine_plan_and_no_creature_placement_changes_test() -> Nil {
+  use <- owned_test.run(120_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  assert list.any(dict.values(spell_plan.plans_with_later(tables:)), fn(spell) {
+    spell.spell4_id == Spell4Id(41_543)
+  })
+    as "Mortar Strike (41543) is planned"
+  assert result.is_ok(spell_plan.in_tier_plans(
+    tier_plans: spell_plan.tier_plans(tables:),
+    spell4_id: Spell4Id(49_388),
+  ))
+    as "Flash Bang tier 9 (49388) is planned"
+  let areas = spell_area.areas(tables:)
+  let built = [41_543, 41_457, 49_388, 49_398]
+  assert list.filter(built, fn(id) {
+      result.is_ok(spell_area.of_spell(areas:, spell4_id: Spell4Id(id)))
+    })
+    == built
+    as "both spells and the children that hold their rings (41457, 49398) pass the area rule"
+  // Taken from the creature reading before a player's ring was built (origin/main 82f0b1836).
+  assert creature_placements_digest(tables:)
+    == "D95905D83A7A1A31A087CA1D37ED35831B60592CD7CE661041186907F9460989"
+    as "no creature row's placements change"
+}
+
+pub fn a_players_cross_pie_and_unhalved_box_stay_refused_by_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let with_shape = fn(shape) {
+    area_tables.built(kick: area_tables.Kick(..area_tables.kick(), shape:))
+  }
+  assert result.is_ok(with_shape(1))
+    as "TelegraphDamage.damageShapeEnum 1, a ring, is built for a player"
+  list.each([3, 5, 6], fn(shape) {
+    assert with_shape(shape)
+      == Error(ShapeNotBuilt(spell4_id: 58_591, telegraph_id: 168, shape:))
+      as "TelegraphDamage.damageShapeEnum: 3 cross, 5 pie and 6 unhalved box are not built"
+  })
+}
+
+pub fn a_ring_off_its_units_place_is_not_round_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A child started on each struck unit is centred on that unit's place with no facing, so
+  // a hit row on the unit is built only where no facing is read (`start_placed`).
+  let cone = fn(degrees, ahead, aside) {
+    Placement(
+      shape: Cone(inner: 3.0, outer: 6.0, degrees:),
+      ahead:,
+      aside:,
+      turn_degrees: 0.0,
+    )
+  }
+  list.each(
+    [
+      #(cone(360.0, 0.0, 0.0), True, "a full ring on the unit's place"),
+      #(cone(360.0, 0.0, -0.0), True, "an x offset of -0.0 moves nothing"),
+      #(cone(360.0, 2.0, 0.0), False, "a z offset moves along the unit's yaw"),
+      #(cone(360.0, 0.0, 2.0), False, "an x offset moves along the unit's yaw"),
+      #(cone(359.0, 0.0, 0.0), False, "a cone under 360 degrees reads the yaw"),
+    ],
+    fn(row) {
+      let #(shape, expected, reason) = row
+      assert spell_area.start_placed(
+          anchor: area.FollowsTarget,
+          start: spell_plan.Proxied(target: spell_plan.OnEachStruck),
+          shapes: [shape],
+          selected_by_row: None,
+        )
+        == expected
+        as reason
+    },
+  )
 }
 
 pub fn a_spell_whose_caster_rows_are_not_placed_alike_is_refused_by_name_test() -> Nil {
