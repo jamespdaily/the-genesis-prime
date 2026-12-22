@@ -26,8 +26,9 @@
 //// - A periodic Proxy aimed at the area (`Spell4Effects.effectType.26.periodic`, texts 574032
 ////   and 306769) ticks on the units inside at each tick (`PhaseStrike.ticks_on_area`).
 //// - An area row's targetSelection (Spell4AoeTargetConstraints): 1 Closest, 2 Furthest,
-////   3 Random (`area.select_ordered`); 4 and 5 order by a unit's health and are built only
-////   for an ally-finding area's instant heals, else refused (`SelectionNeedsHealth`).
+////   3 Random (`area.select_ordered`); 4 (lowest absolute health) and 5 (most health missing)
+////   order by a unit's health and are built only for an ally-finding area whose phases select
+////   by its instant heals or by a Proxy with no tickTime, else refused (`SelectionNeedsHealth`).
 //// - Valid-target bits 8, 32 and 64 are refused (`ValidTargetsNotBuilt`)
 ////   (Spell4ValidTargets.targetBitmask, `FillSpellAoeConstraints` 0x1405698c0).
 //// - One anchor for the spell (`anchor_of`): the caster (`targetTypeFlags` 1), the cast's
@@ -57,8 +58,8 @@ import genesis_prime/data/table/telegraph_damage
 import genesis_prime/shared/combat/area.{
   type Anchor, type Inside, type Placement, type Row, Box, Circle, Cone,
   FixedAtCaster, FixedAtTarget, FollowsCaster, FollowsTarget, Furthest,
-  InsideRow, InsideShapes, MissingMostHealth, Nearest, Placement, Random,
-  Rectangle, Row,
+  InsideRow, InsideShapes, LowestHealth, MissingMostHealth, Nearest, Placement,
+  Random, Rectangle, Row,
 }
 import genesis_prime/shared/combat/damage.{type Formula}
 import genesis_prime/shared/spell/effect_kind
@@ -246,9 +247,9 @@ pub type AreaError {
   /// An area row selects in no order the client names (`targetSelection` 0, None, or above 5).
   SelectionNotBuilt(spell4_id: Int, target_selection: Int)
   /// An area row selects units by a unit's health (`targetSelection` 4, LowestAbsoluteHealth,
-  /// or 5, MissingMostHealth) in a case the server does not build: a creature's row, a
-  /// player's order 4, and a player's order 5 whose phase selects units from the area other
-  /// than by an instant heal that reaches the caster's allies (`SpellArea.finds_allies`).
+  /// or 5, MissingMostHealth) in a case the server does not build: a creature's row, and a
+  /// player's row whose phase selects units from the area other than by an instant heal or a
+  /// Proxy with no tickTime that reaches the caster's allies (`SpellArea.finds_allies`).
   SelectionNeedsHealth(spell4_id: Int, target_selection: Int)
   /// A spell's valid targets hold a bit of the area record the strike does not read: the area
   /// may strike the dead (8), picks a creature cluster only (32) or units in combat only (64).
@@ -799,7 +800,7 @@ fn area_of(
   })
   let area_row = case read {
     Some(Ordered(row:)) -> Some(row)
-    Some(ByMissingHealth(..)) | Some(ByHealth(..)) | None -> None
+    Some(ByHealth(..)) | None -> None
   }
   use placed <- result.try(placed_rows(
     id:,
@@ -845,18 +846,12 @@ fn area_of(
   let selects = phases_select(area:)
   case read, selects {
     None, True -> Error(NoAreaRow(spell4_id: id))
-    Some(ByHealth(target_selection:)), True ->
-      Error(SelectionNeedsHealth(spell4_id: id, target_selection:))
-    Some(ByMissingHealth(row:)), True ->
+    Some(ByHealth(row:, target_selection:)), True ->
       case phases_select_beyond_allies(area:) {
-        True -> Error(SelectionNeedsHealth(spell4_id: id, target_selection: 5))
+        True -> Error(SelectionNeedsHealth(spell4_id: id, target_selection:))
         False -> Ok(SpellArea(..area, row: Some(row)))
       }
-    None, False
-    | Some(Ordered(..)), _
-    | Some(ByMissingHealth(..)), False
-    | Some(ByHealth(..)), False
-    -> Ok(area)
+    None, False | Some(Ordered(..)), _ | Some(ByHealth(..)), False -> Ok(area)
   }
 }
 
@@ -946,11 +941,10 @@ pub fn strikes_creatures(valid_targets valid_targets: Int) -> Bool {
 type OrderRead {
   /// An order `area.select_ordered` takes of every area: Closest, Furthest or Random.
   Ordered(row: Row)
-  /// MissingMostHealth (5), which `area.select_ordered` takes only of the allies a friendly
-  /// area finds, the units that hold a health.
-  ByMissingHealth(row: Row)
-  /// LowestAbsoluteHealth (4), which no strike chooses by: the row's selection number.
-  ByHealth(target_selection: Int)
+  /// LowestHealth (4) or MissingMostHealth (5), which `area.select_ordered` takes only of the
+  /// allies a friendly area finds, the units that hold a health: the row and its selection
+  /// number.
+  ByHealth(row: Row, target_selection: Int)
 }
 
 /// The spell's area row as its order reads: `None` for a spell with no area row, or the refusal
@@ -986,8 +980,11 @@ fn area_row_of(
         1 -> Ok(Some(Ordered(row: row_of(Nearest))))
         2 -> Ok(Some(Ordered(row: row_of(Furthest))))
         3 -> Ok(Some(Ordered(row: row_of(Random))))
-        4 -> Ok(Some(ByHealth(target_selection: constraints.target_selection)))
-        5 -> Ok(Some(ByMissingHealth(row: row_of(MissingMostHealth))))
+        4 -> Ok(Some(ByHealth(row: row_of(LowestHealth), target_selection: 4)))
+        5 ->
+          Ok(
+            Some(ByHealth(row: row_of(MissingMostHealth), target_selection: 5)),
+          )
         selection ->
           Error(SelectionNotBuilt(spell4_id: id, target_selection: selection))
       }
@@ -1847,10 +1844,8 @@ pub fn area_of_spell(
   use read <- result.try(area_row_of(tables:, id:, row:))
   case read {
     None -> Ok(None)
-    Some(ByHealth(target_selection:)) ->
+    Some(ByHealth(target_selection:, ..)) ->
       Error(SelectionNeedsHealth(spell4_id: id, target_selection:))
-    Some(ByMissingHealth(..)) ->
-      Error(SelectionNeedsHealth(spell4_id: id, target_selection: 5))
     Some(Ordered(row: area_row)) -> {
       let links = telegraph_links_by_spell(tables:)
       use shapes <- result.try(hit_shapes_of(
@@ -2018,7 +2013,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Player area orders",
-      missing: "a player's area ordered by lowest health (Spell4AoeTargetConstraints targetSelection 4, which no planned ability names) is read as no area and refused for a phase that selects units from it; an area ordered by missing health (targetSelection 5) is built only for a friendly area (`SpellArea.finds_allies`) whose phases select units by its instant heals or by a Proxy with no tickTime that starts a child on each ally (Sentinel 54395, Mending Banner 33345, Mental Boon 33257 and Astral Infusion 35870; Warden 33392 and Barrier 78081 start a child whose hit row, a circle, is on the ally); Mental Boon says \"hurt allies\" (text 245408) and the order keeps an ally at full health a candidate after every hurt one, so a cast with fewer hurt allies than its count starts a child on unhurt ones too, a guess; an area that only a Proxy at the area uses never takes the caster as a candidate, since a Proxy names no caster of its own and no table field tells Affinity's \"yourself and an ally\" (text 316675) from Mending Banner's \"most injured ally\" (text 246918), a guess; the missing health is the maximum less the health as the caster's client was told of each ally, an amount and not a fraction, with ties to the nearer unit then the lower unit id and an ally at full health a candidate after every hurt one, all guesses, the client naming order 5 and ordering nothing; an area that finds the caster's allies (an instant heal aimed at it) selects the other Friendly players the caster has in sight, and the caster too as a candidate when a heal row of the phase is aimed at the area alone and none names the caster (Triage, Dual Fire and Regenerative Pulse, \"yourself or an ally\", text 195454; at distance 0 with no shape test when the area is centred on the caster, and from where it stands, by the area's own shape, when the area is centred on an ally a child cast was started on; the client names no order, so the caster's rank among units missing as much health, and first when every unit is at full health, is a guess), never the caster for a phase with a row that names it, which heals it by its flag, and an area whose valid targets hold bit 16 (the caster's party only) finds nobody, since every player has the group id 0; Furthest measures from the area's centre, Random orders by a mix of the cast id and the unit id (and, at a tick of a periodic Proxy, of the tick) and every go of a cast ranks alike, all guesses, the client naming the orders and ordering nothing",
+      missing: "an area ordered by lowest health (Spell4AoeTargetConstraints targetSelection 4, Voidspring's row 653: the 10 allies holding the least health, the amount held and not the amount missing, as the text of Spell4 27181 reads \"lowest absolute health\", a guess, the client naming order 4 and ordering nothing) or by missing health (targetSelection 5) is built only for a friendly area (`SpellArea.finds_allies`) whose phases select units by its instant heals or by a Proxy with no tickTime that starts a child on each ally (Sentinel 54395, Mending Banner 33345, Mental Boon 33257 and Astral Infusion 35870; Warden 33392 and Barrier 78081 start a child whose hit row, a circle, is on the ally); Mental Boon says \"hurt allies\" (text 245408) and the order keeps an ally at full health a candidate after every hurt one, so a cast with fewer hurt allies than its count starts a child on unhurt ones too, a guess; an area that only a Proxy at the area uses never takes the caster as a candidate, since a Proxy names no caster of its own and no table field tells Affinity's \"yourself and an ally\" (text 316675) from Mending Banner's \"most injured ally\" (text 246918), a guess; the missing health is the maximum less the health as the caster's client was told of each ally, an amount and not a fraction, with ties to the nearer unit then the lower unit id and an ally at full health a candidate after every hurt one, all guesses, the client naming order 5 and ordering nothing; an area that finds the caster's allies (an instant heal aimed at it) selects the other Friendly players the caster has in sight, and the caster too as a candidate when a heal row of the phase is aimed at the area alone and none names the caster (Triage, Dual Fire and Regenerative Pulse, \"yourself or an ally\", text 195454; at distance 0 with no shape test when the area is centred on the caster, and from where it stands, by the area's own shape, when the area is centred on an ally a child cast was started on; the client names no order, so the caster's rank among units missing as much health, and first when every unit is at full health, is a guess), never the caster for a phase with a row that names it, which heals it by its flag, and an area whose valid targets hold bit 16 (the caster's party only) finds nobody, since every player has the group id 0; Furthest measures from the area's centre, Random orders by a mix of the cast id and the unit id (and, at a tick of a periodic Proxy, of the tick) and every go of a cast ranks alike, all guesses, the client naming the orders and ordering nothing",
     ),
     gap.Entry(
       area: "Player area around another player",

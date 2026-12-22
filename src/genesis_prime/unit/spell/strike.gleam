@@ -867,7 +867,7 @@ fn caster_candidate_of(
         unit_id: attacker.unit_id,
         at: attacker.pose.at,
         hit_radius: attacker.hit_radius,
-        health: 0,
+        health: attacker.vitals.health,
         missing_health: int.max(
           attacker.vitals.max_health - attacker.vitals.health,
           0,

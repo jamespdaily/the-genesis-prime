@@ -46,7 +46,10 @@
 ////   nearest first and Furthest the farthest first, each the lower unit id first on a tie;
 ////   Random takes the units by a 32-bit mix of a seed and the unit id (`mix`), a guess: the
 ////   client names Random and orders nothing. A player's strike seeds it with its cast id,
-////   so every go of one cast ranks the units alike. MissingMostHealth takes the unit whose
+////   so every go of one cast ranks the units alike. LowestHealth takes the unit holding the
+////   least health first, the nearer to the centre first on a tie: the amount held, not the
+////   amount missing, as the text of Spell4 27181 reads "lowest absolute health"; a guess, as
+////   the client orders nothing. MissingMostHealth takes the unit whose
 ////   maximum health less its health is the greatest first, the nearer to the centre first on a
 ////   tie, and a unit at full health after every hurt one: the amount, not the fraction, since
 ////   Spell4 27181 reads "lowest absolute health" for order 4 and 27182 "missing the most
@@ -562,8 +565,10 @@ fn ordered(
         mix(seed:, unit_id: second.unit_id),
       )
     }
-    // Stub: the order by lowest health is not built yet; ties by unit id only.
-    LowestHealth -> fn(_first: Found, _second: Found) { order.Eq }
+    LowestHealth -> fn(first: Found, second: Found) {
+      int.compare(first.health, second.health)
+      |> order.break_tie(float.compare(first.distance, second.distance))
+    }
     MissingMostHealth -> fn(first: Found, second: Found) {
       int.compare(second.missing_health, first.missing_health)
       |> order.break_tie(float.compare(first.distance, second.distance))

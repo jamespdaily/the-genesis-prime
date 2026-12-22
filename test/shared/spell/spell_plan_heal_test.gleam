@@ -901,11 +901,11 @@ fn finds_allies(
 /// A spell's area finds the caster's allies when its mechanic is beneficial (flags bit 0,
 /// `FillSpellRecord` 0x140568540 puts it in the record's bit 26), none of its damage or
 /// crowd-control rows aims past the caster, and its area row orders by distance, at random or
-/// by missing health (targetSelection 1, 2, 3 and 5, which the strike builds). Rows: the
+/// by health (targetSelection 1, 2, 3, 4 and 5, which the strike builds). Rows: the
 /// mechanics Crisis Wave (row 7, flags 9) and Triage (row 28, flags 41) hold, a hostile one
 /// (Impale's and Crush's flags 16: 27 planned abilities hit foes through a Proxy child with no
 /// damage row in their own spell), a spell with a damage row aimed at the area, and the order by
-/// lowest health (4), which no planned ability names.
+/// lowest health (4), which Voidspring's area row 653 names.
 pub fn a_spells_area_finds_allies_when_its_mechanic_is_beneficial_it_hits_no_foes_and_its_order_is_built_test() -> Nil {
   use <- owned_test.run(5000)
   let damage_at_the_area =
@@ -959,7 +959,14 @@ pub fn a_spells_area_finds_allies_when_its_mechanic_is_beneficial_it_hits_no_foe
       False,
       "a damage row aimed at the area hits foes at order 5 as at order 1",
     ),
-    #(9, [], 4, False, "an area ordered by lowest health is not built"),
+    #(9, [], 4, True, "an area ordered by lowest health (Voidspring's)"),
+    #(
+      9,
+      [damage_at_the_area],
+      4,
+      False,
+      "a damage row aimed at the area hits foes at order 4 as at order 1",
+    ),
     #(9, [], 0, False, "a spell with no area row finds nobody"),
   ]
   list.each(cases, fn(one) {
@@ -1500,4 +1507,33 @@ pub fn a_heal_whose_aim_names_a_unit_the_field_did_not_select_is_still_refused_t
         <> " of an ally field's child is read"
       }
   })
+}
+
+/// The area row 604 (targetSelection 4, 2 targets, 0 to 10 m, 360 degrees), which only the
+/// Engineer Disruptive Module's tier 9 child 56136 ("Shield Heal aoe - Tier bonus", Spell4 of
+/// the tier 56119) uses, now finds allies, so that child's HealShields row 133966 (targetFlags
+/// 7: the caster, the primary target and the area) is read aimed at all three; before, with
+/// order 4 no friendly area, it was read aimed at the caster and the primary target alone
+/// (`table_rows -- Spell4Effects 133966`, `-- Spell4AoeTargetConstraints 604`).
+pub fn a_tier_child_whose_area_is_ordered_by_lowest_health_reads_its_shield_heal_at_the_area_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let assert Ok(tier) =
+    spell_plan.in_tier_plans(
+      tier_plans: spell_plan.tier_plans(tables:),
+      spell4_id: Spell4Id(56_119),
+    )
+    as "the Disruptive Module's tier 9 is planned"
+  let heals =
+    spell_plan.tree_with_alternate(spell: tier)
+    |> list.flat_map(fn(spell) {
+      list.filter_map(spell.effects, fn(planned) {
+        spell_plan.as_heal(kind: planned.kind)
+        |> result.map(fn(heal) { #(heal.effect_id.value, heal.aim) })
+      })
+    })
+  assert list.key_find(heals, 133_966)
+    == Ok(spell_plan.AimsAtCasterPrimaryTargetAndArea)
+    as "the shield heal 133966 of the child 56136 is aimed at the caster, the primary target and the area"
 }

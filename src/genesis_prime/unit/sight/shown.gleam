@@ -368,7 +368,7 @@ pub fn ally_candidates(
           unit_id:,
           at: area.point_of(place),
           hit_radius: state.hit_radius,
-          health: 0,
+          health: state.health,
           missing_health: player_state.missing_health(state:),
         ))
       ShownPlayer(..) -> Error(Nil)

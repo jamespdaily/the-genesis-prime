@@ -2916,13 +2916,13 @@ fn unit_ids_of(selection selection: Selection) -> List(Int) {
   list.map(selection.players, fn(address) { address.unit_id })
 }
 
-/// Each pulse of Voidspring's field selects the 10 allies holding the least health inside the
+/// A go of Voidspring's field selects the 10 allies holding the least health inside the
 /// 10 m, the worst-off first: 12 allies at 1 m to 12 m ahead, missing 100 health for each
 /// metre, with the one at 11 m missing the most and outside the range. The ally 40 (10 m,
 /// missing 1000) is the tenth and the allies 41 and 42 are not selected; the ally 39 (9 m, 900)
-/// comes next to last. Voidspring's text 317805 says "up to 10 allies" and "lowest health";
-/// the client's code applies no order by health, so the absolute reading is a guess marked in
-/// `area`.
+/// comes next to last. The area row 653 holds targetCount 10 and targetSelection 4,
+/// LowestAbsoluteHealth; Voidspring's text 317805 says "most injured allies"; the client
+/// applies no order, so reading the lowest health held is a guess marked in `area`.
 pub fn voidspring_pulse_heals_the_most_injured_allies_in_range_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -2951,7 +2951,8 @@ pub fn voidspring_field_heals_no_foe_test() -> Nil {
   assert unit_ids_of(selection:) == [31] as "the ally is selected"
   assert selection.units == []
     as "the foe creature 20, 3 m away, is not selected"
-  assert selection.area == [] as "and it is not in the field's area"
+  assert selection.area == [31]
+    as "the field's area holds the ally alone, not the foe 20"
 }
 
 /// With no ally in range the field selects no one, and the rule answers an empty selection.
