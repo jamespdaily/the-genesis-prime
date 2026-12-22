@@ -29,6 +29,7 @@ import genesis_prime/data/gap
 import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/int
+import gleam/io
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -200,8 +201,16 @@ pub fn walk(
   case
     exception.rescue(fn() { seat.play(plan, fn(game) { prepare(game, plan) }) })
   {
-    Error(raised) ->
-      stopped("the bot's own check failed: " <> raised_words(raised:))
+    Error(raised) -> {
+      let said = raised_message(raised:)
+      io.println_error(
+        "the failed check of quest "
+        <> int.to_string(quest_id)
+        <> ": "
+        <> one_line(said),
+      )
+      stopped("the bot's own check failed: " <> check_named(said:))
+    }
     Ok(Error(stuck)) ->
       stopped("stuck at " <> stuck.step <> ": " <> one_line(stuck.reason))
     Ok(Ok(played)) -> {
@@ -254,26 +263,26 @@ pub fn walk(
   }
 }
 
-/// What a bot's failed check says, up to its first colon (what follows names the units and casts
-/// of that one run), so the line is the same on every run; a raise with no message says so.
-fn raised_words(raised raised: Exception) -> String {
-  let message = case raised {
+/// What a bot's failed check says; a raise with no message says so.
+fn raised_message(raised raised: Exception) -> String {
+  case raised {
     exception.Errored(term) ->
       decode.run(
         term,
         decode.field(atom.create("message"), decode.string, decode.success),
       )
-      |> result.replace_error(Nil)
-    exception.Thrown(_) | exception.Exited(_) -> Error(Nil)
+      |> result.unwrap(or: "it raised with no message")
+    exception.Thrown(_) | exception.Exited(_) -> "it raised with no message"
   }
-  case message {
-    Ok(text) ->
-      one_line(case string.split_once(text, ": ") {
-        Ok(#(head, _)) -> head
-        Error(Nil) -> text
-      })
-    Error(Nil) -> "it raised with no message"
-  }
+}
+
+/// The failed check's words up to its first colon, for the line: what follows names the units
+/// and casts of that one run, and the line is the same on every run.
+fn check_named(said said: String) -> String {
+  one_line(case string.split_once(said, ": ") {
+    Ok(#(head, _)) -> head
+    Error(Nil) -> said
+  })
 }
 
 /// The client's checks the plan answers, each as its `CanAcceptQuest` code and what it asks.
@@ -299,7 +308,9 @@ pub fn walk_all(
 }
 
 /// What the walker leaves out or stops at, for the coverage measure. The counts are the
-/// walker's lines of one whole-world run over the world database (5,194 Quest2 rows).
+/// walker's lines of one whole-world run over the world database (5,194 Quest2 rows); the
+/// 278 lost fights and 76 of the 82 missed presses are from a later run of the 423 quests
+/// that run had stopped for the walker's own reasons.
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
@@ -316,7 +327,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest walk",
-      missing: "the fight bot stops two quests at a press it believes should strike: quest 5864 aims at the Turret creature 25993, a creature of creation type 13 with no creature_kind row, which the server keeps as a static object that no press selects, so its fourth kill never lands; quest 10541 stops at a press on unit 51 of creature 73465 with no go of the cast in the fixture walk of every quest, but completes when walked alone, so what it depends on in the state the earlier walks leave is open",
+      missing: "the fight bot stops 82 quests at a press with no go or miss on its target, among them the fourth kill of quest 5864, whose targets include creature 25993, and a press on a unit of creature 73465 in quest 10541, which completes when walked alone; why the press misses is open",
+    ),
+    gap.Entry(
+      area: "Quest walk",
+      missing: "the fight bot loses the fight of 278 quests: its unit dies 3 times on the quest, so the walk states nothing for them past the accept; it fights with its level-1 abilities at every level, and why it loses is not measured",
     ),
     gap.Entry(
       area: "Quest walk",
