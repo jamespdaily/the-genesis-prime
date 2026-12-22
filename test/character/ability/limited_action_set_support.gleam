@@ -23,7 +23,7 @@ import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_tier
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import shared/spell/ability_book_support
 import support/character_intent_support
@@ -195,7 +195,12 @@ pub fn class_abilities(
 
 /// The ids of a bar, slot 0 first, 0 for an empty slot.
 pub fn ids_of(bar bar: limited_action_set.Bar) -> List(Int) {
-  list.map(limited_action_set.slots(bar:), fn(slot) {
+  slot_ids(slots: limited_action_set.slots(bar:))
+}
+
+/// The ids of a bar's slots as the unit's copy holds them, 0 for an empty slot.
+pub fn slot_ids(slots slots: List(Option(Spell4BaseId))) -> List(Int) {
+  list.map(slots, fn(slot) {
     case slot {
       Some(base) -> base.value
       None -> 0

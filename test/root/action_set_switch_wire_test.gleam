@@ -13,20 +13,13 @@ import genesis_prime/data/message/action_set_switch_request.{
   ActionSetSwitchRequest,
 }
 import genesis_prime/data/message/bit_stream
-import genesis_prime/data/message/item_use
 import genesis_prime/data/message/player_character_state
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store.{AccountId}
 import gleam/list
-import pog
-import shared/item/item_charge_support
-import support/driven_time
+import support/action_set_wire_support.{Holder}
 import support/game_wire_support
 import support/login_support
-import support/path_unlock_support
 import tools/owned_test
-
-const unlock_item = 41_263
 
 /// The active set each 0x025E names.
 fn active_sets(frames frames: List(Frame)) -> List(Int) {
@@ -41,38 +34,10 @@ fn active_sets(frames frames: List(Frame)) -> List(Int) {
 // Whole server: the switch of the active set: the client's 0x0174 through the connection, the unit's copy of the new bar, the answer's bytes, the place save of a logout and the entry's 0x025E after a relog need a real connection and a real database
 pub fn the_client_switches_sets_gets_0x175_and_finds_the_set_active_after_relog_test() -> Nil {
   use <- owned_test.run(60_000)
-  let time = driven_time.new()
-  let started =
-    login_support.start_with(time:, change: fn(settings) { settings })
-  let pool = pog.named_connection(started.settings.pool.pool_name)
-  let port = login_support.ports(started).game_port
-  let #(game, character) =
-    game_wire_support.new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Zed Qu",
-      class_id: 4,
-      level: 3,
-    )
-  item_charge_support.store_two_copies(pool:, character:, item2_id: unlock_item)
-  game_wire_support.send_play(game:, character_id: character)
-  let #(burst, have) = game_client.read_entry_kept(game:, have: <<>>)
+  let holder = action_set_wire_support.entered_holder()
+  let Holder(time:, started:, game:, burst:, ..) = holder
   assert active_sets(frames: burst) == [0] as "a new character is on set 0"
-  game_client.send_world(
-    game:,
-    message_id: item_use.message_id,
-    body: item_charge_support.bag_use_body(client_cast_id: 1, bag_index: 0),
-  )
-  let #(_, have) =
-    game_wire_support.await_settled(
-      time:,
-      game:,
-      have:,
-      what: "the opened set's 0x019D",
-      found: fn(frames) {
-        list.any(frames, fn(frame) { frame.message_id == 0x019D })
-      },
-    )
+  let #(_, have) = action_set_wire_support.use_first_copy(holder:)
   game_client.send_world(
     game:,
     message_id: action_set_switch_request.message_id,
@@ -90,16 +55,7 @@ pub fn the_client_switches_sets_gets_0x175_and_finds_the_set_active_after_relog_
       found: fn(frames) { action_sets.switch_answers(frames:) != [] },
     )
   assert action_sets.switch_answers(answered) == [#(1, 0)] as "set 1, Ok"
-  game_client.close(game:)
-  login_support.await_no_game_connection(started)
-  let again =
-    game_wire_support.in_select(
-      started:,
-      port:,
-      account: AccountId(path_unlock_support.account_of(pool:, character:)),
-    )
-  game_wire_support.send_play(game: again, character_id: character)
-  let #(reentry, _) = game_client.read_entry_kept(game: again, have: <<>>)
+  let reentry = action_set_wire_support.relog(holder:)
   assert active_sets(frames: reentry) == [1]
   login_support.stop(started)
 }

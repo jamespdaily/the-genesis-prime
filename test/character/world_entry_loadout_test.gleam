@@ -1248,12 +1248,7 @@ pub fn entry_names_the_active_set_in_0x25e_and_gives_the_unit_its_bar_test() -> 
     )
     as "0x25e decodes"
   assert state.active_action_set == 1
-  assert list.map(unit.copies.bars.bar, fn(slot) {
-      case slot {
-        Some(base) -> base.value
-        None -> 0
-      }
-    })
+  assert limited_action_set_support.slot_ids(slots: unit.copies.bars.bar)
     == limited_action_set_support.ids_b
     as "the unit holds set 1's bar"
 }

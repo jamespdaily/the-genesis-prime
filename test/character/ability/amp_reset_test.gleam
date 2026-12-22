@@ -19,8 +19,10 @@
 //// (`amp_spec.check`); for a list that passed it, that is the Lua tier rule's refusal.
 
 import character/ability/limited_action_set_support as limited
+import character/character_take_support
 import character/world_entry_support
 import genesis_prime/character/ability/amp_reset.{type Refusal, type Reset}
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/character.{State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{Ask, ToUnit}
@@ -535,22 +537,16 @@ pub fn a_reset_after_a_switch_removes_the_active_sets_amps_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(entered, rules) =
     driver.a_character_of(class_id: spellslinger, level: 50)
-  let rows =
-    store.ActionSets(
-      ..limited.with_rows(slots: [], tiers: [], amps: [
-        #(0, 204),
-        #(1, 220),
-        #(1, 221),
-      ]),
-      opened_sets: [1],
+  let #(held, _) =
+    limited_action_set.with_opened(
+      saved: limited.saved_with_amps(
+        tables: character_tables.shared(),
+        class_id: spellslinger,
+        level: 50,
+        amps: [#(0, 204), #(1, 220), #(1, 221)],
+      ),
+      sets: [1],
     )
-  let held =
-    limited.judged_with_rows(
-      tables: character_tables.shared(),
-      class_id: spellslinger,
-      level: 50,
-      rows:,
-    ).saved
   let start =
     State(
       ..entered.character,
@@ -566,8 +562,7 @@ pub fn a_reset_after_a_switch_removes_the_active_sets_amps_test() -> Nil {
       state: start,
       rules:,
       now: world_entry_support.now(),
-      message: character_message.Forwarded(
-        seq: 1,
+      message: character_take_support.forwarded(
         intent: intent_character.ActionSetSwitched(
           request: ActionSetSwitchRequest(action_set_index: 1),
         ),

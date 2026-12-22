@@ -2962,10 +2962,7 @@ pub fn an_ok_switch_sends_0x175_then_the_new_sets_bar_tiers_points_and_amps_test
   assert support.switch_answers(frames) == [#(1, 0)]
   let bar = support.the_action_set(frames:)
   assert bar.action_set_index == 1 && bar.result == 1
-  assert list.map(bar.shortcuts, fn(shortcut) {
-      #(shortcut.bag_index, shortcut.object_id)
-    })
-    == list.index_map(set_1, fn(id, slot) { #(slot, id) })
+  assert bar.shortcuts == shortcuts(set_1)
     as "every slot is written, so none of set 0's stays"
   let shown = ability_book_support.tiers_in(frames:)
   assert list.all(shown, fn(tier) { tier.action_set_index == 1 })

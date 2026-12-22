@@ -129,11 +129,6 @@ pub fn first_set() -> SetIndex {
   SetIndex(number: 0)
 }
 
-/// The number of a set, as the client's messages carry it.
-pub fn set_number(set set: SetIndex) -> Int {
-  set.number
-}
-
 /// The bars the player has saved, by set, the tiers above tier 1 the player holds, by set
 /// and ability, the AMPs the player holds, by set, in id order, and the sets the player
 /// `opened` with unlock items, in number order. A set with no entry has the class's bar, an
@@ -1045,12 +1040,7 @@ pub fn switch(
             ability_book_frame.action_set_switched(index:, error: spec_error_ok),
           ],
           set_frames(tiers:, player:, saved:, bar:),
-          [
-            ability_book_frame.amp_list(
-              set: active.number,
-              ids: held_amps(saved:, set: active.number),
-            ),
-          ],
+          [amp_list_frame(saved:)],
         ])
       #(saved, list.map(frames, Send))
     }
@@ -1138,7 +1128,7 @@ fn accepted(
   #(
     saved,
     list.append(list.map(set_frames(tiers:, player:, saved:, bar:), Send), [
-      Send(ability_book_frame.amp_list(set:, ids: held_amps)),
+      Send(amp_list_frame(saved:)),
       Send(ability_book_frame.action_set_saved(add_combat_log_line: True)),
     ]),
   )
@@ -1176,7 +1166,7 @@ fn set_frames(
       held_amps(saved:, set:)
     })
   [
-    answer(saved:, bar:, result: ability_book_frame.action_set_ok),
+    answer(set:, bar:, result: ability_book_frame.action_set_ok),
     ability_book_frame.tiers(
       abilities: player.book,
       sets: [set],
@@ -1201,8 +1191,8 @@ fn refused(
   let set = saved.active.number
   let held = bar_of(saved:, set: saved.active, class_bar:)
   #(saved, [
-    Send(answer(saved:, bar: held, result: result_of(fault:))),
-    Send(ability_book_frame.amp_list(set:, ids: held_amps(saved:, set:))),
+    Send(answer(set:, bar: held, result: result_of(fault:))),
+    Send(amp_list_frame(saved:)),
     Send(ability_book_frame.action_set_saved(add_combat_log_line: False)),
     Log(
       level: LogWarning,
@@ -1214,10 +1204,16 @@ fn refused(
   ])
 }
 
+/// The 0x01A3 of the active set's held AMPs.
+fn amp_list_frame(saved saved: Saved) -> Frame {
+  let set = saved.active.number
+  ability_book_frame.amp_list(set:, ids: held_amps(saved:, set:))
+}
+
 /// The 0x019D of the active set with every slot of a bar.
-fn answer(saved saved: Saved, bar bar: Bar, result result: Int) -> Frame {
+fn answer(set set: Int, bar bar: Bar, result result: Int) -> Frame {
   ability_book_frame.action_set(
-    set: saved.active.number,
+    set:,
     result:,
     slots: bar.slots,
     shortcuts: ability_book_frame.EverySlot,

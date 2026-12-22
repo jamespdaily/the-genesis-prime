@@ -54,6 +54,10 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Recorded sessions",
       missing: "a replay's starting rows hold no ability tier, no AMP and no tradeskill entry (`character_tradeskill`), so a character that held spent tiers, picked AMPs or learned tradeskills when the session was recorded enters every ability at tier 1 with no AMP and no tradeskill, the replay shows it with its points unspent, and a turn-in of a fixed tradeskill experience reward is refused in it as the client refuses a player with no active tradeskill.",
     ),
+    gap.Entry(
+      area: "Recorded sessions",
+      missing: "a replay's starting rows hold no opened action set (`character_action_set_unlock`) but keep the active one, so only set 0 is open in the replay, a switch to a set the player had opened is refused in it, and a character saved on set 1, 2 or 3 enters on a set that is not open and is sent no bar for it.",
+    ),
   ]
 }
 
