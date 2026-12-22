@@ -52,4 +52,5 @@ returning
   path_changed_at,
   shown_title_id,
   input_key_set,
+  active_action_set,
   floor(extract(epoch from last_saved_at) * 1000)::bigint as saved_at_unix_ms;

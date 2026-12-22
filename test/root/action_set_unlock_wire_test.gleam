@@ -16,18 +16,13 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/item_use
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store.{AccountId}
 import gleam/int
 import gleam/list
-import pog
 import shared/item/item_charge_support
-import support/driven_time
+import support/action_set_wire_support.{Holder}
 import support/game_wire_support
 import support/login_support
-import support/path_unlock_support
 import tools/owned_test
-
-const unlock_item = 41_263
 
 /// The set and bit 0 of each 0x019D.
 fn sets(frames frames: List(Frame)) -> List(#(Int, Int)) {
@@ -40,44 +35,18 @@ fn sets(frames frames: List(Frame)) -> List(#(Int, Int)) {
 // Whole server: the unlock item, a new item flow: the press's one store request that spends the item and opens the set, the 0x019D, the refusal of a second copy and the entry's burst after a relog need a real connection and a real database
 pub fn a_used_unlock_item_opens_the_set_now_and_after_relog_test() -> Nil {
   use <- owned_test.run(60_000)
-  let time = driven_time.new()
-  let started =
-    login_support.start_with(time:, change: fn(settings) { settings })
-  let pool = pog.named_connection(started.settings.pool.pool_name)
-  let port = login_support.ports(started).game_port
-  let #(game, character) =
-    game_wire_support.new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Zed Qu",
-      class_id: 4,
-      level: 3,
-    )
-  item_charge_support.store_two_copies(pool:, character:, item2_id: unlock_item)
-  game_wire_support.send_play(game:, character_id: character)
-  let #(burst, have) = game_client.read_entry_kept(game:, have: <<>>)
+  let holder = action_set_wire_support.entered_holder()
+  let Holder(time:, started:, pool:, game:, character:, burst:, ..) = holder
   assert sets(frames: burst) == [#(0, 1)] as "only set 0 is open at first"
   // The first copy.
-  game_client.send_world(
-    game:,
-    message_id: item_use.message_id,
-    body: item_charge_support.bag_use_body(client_cast_id: 1, bag_index: 0),
-  )
-  let #(first, have) =
-    game_wire_support.await_settled(
-      time:,
-      game:,
-      have:,
-      what: "the opened set's 0x019D",
-      found: fn(frames) { sets(frames:) != [] },
-    )
+  let #(first, have) = action_set_wire_support.use_first_copy(holder:)
   assert sets(frames: first) == [#(1, 1)] as "one 0x019D, set 1 unlocked"
   assert list.any(first, fn(frame) { frame.message_id == 0x0148 })
     as "the inventory frame tells the item removed"
   assert item_charge_support.bag_slots_of(
       pool:,
       character:,
-      item2_id: unlock_item,
+      item2_id: action_set_wire_support.unlock_item,
     )
     == [1]
     as "the first copy is gone from the store"
@@ -97,21 +66,12 @@ pub fn a_used_unlock_item_opens_the_set_now_and_after_relog_test() -> Nil {
   assert item_charge_support.bag_slots_of(
       pool:,
       character:,
-      item2_id: unlock_item,
+      item2_id: action_set_wire_support.unlock_item,
     )
     == [1]
     as "the second copy is kept"
   // The client leaves, and the next login is told both sets.
-  game_client.close(game:)
-  login_support.await_no_game_connection(started)
-  let again =
-    game_wire_support.in_select(
-      started:,
-      port:,
-      account: AccountId(path_unlock_support.account_of(pool:, character:)),
-    )
-  game_wire_support.send_play(game: again, character_id: character)
-  let #(reentry, _) = game_client.read_entry_kept(game: again, have: <<>>)
+  let reentry = action_set_wire_support.relog(holder:)
   assert sets(frames: reentry) == [#(0, 1), #(1, 1)]
   login_support.stop(started)
 }

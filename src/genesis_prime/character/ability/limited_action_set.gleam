@@ -1,8 +1,9 @@
-//// The ability builder's save: the client's 0xB1 holds the twelve Spell4Base ids of the
-//// action set's slots, the tier edits and the AMPs. The rule judges it and answers with the
-//// bar, tiers and AMPs the player has, the only way the client's bar, book tiers and AMP
-//// list change. The client's name is "limited action set" (`ActionSetLib`); a feature of the
-//// connection's rule (genesis_prime/connection/connection) taken from inside 0x038C in the world.
+//// The ability builder's save and the switch of the active set: the client's 0xB1 holds the
+//// twelve Spell4Base ids of the action set's slots, the tier edits and the AMPs, and its 0x0174
+//// the set it wants to play. The rule judges both, and a save is answered with the bar, tiers
+//// and AMPs the player has, the only way the client's bar, book tiers and AMP list change. The
+//// client's name is "limited action set" (`ActionSetLib`); a feature of the connection's rule
+//// (genesis_prime/connection/connection) taken from inside 0x038C in the world.
 ////
 //// ```
 //// load: ActionSlotPrereq + Prerequisite rows ─▶ Unlocks (slot ─▶ the levels it opens at)
@@ -11,10 +12,15 @@
 //// 0xB1 {12 ids, set, tier changes, AMP ids}
 ////      ─▶ take(unlocks, tiers, amps, player, saved, class_bar, save)
 ////      every check passes ─▶ Saved' and 0x019D (12 shortcuts, result 1), 0x01A0 (book's
-////         tiers, set 0), 0x0169 (points left), 0x01A3 (set's AMPs), 0x00B2 (bit 1)
+////         tiers, active set), 0x0169 (points left), 0x01A3 (set's AMPs), 0x00B2 (bit 1)
 ////      a check fails ─▶ Saved unchanged, 0x019D (held bar, result), 0x01A3 (held AMPs),
 ////         0x00B2 (bit 0), a warning
-//// place save ─▶ rows(saved) ─▶ the store's slot, tier and AMP rows, 12 slot rows a set
+//// 0x0174 {set} ─▶ switch(tiers, player, saved, class_bar, set)
+////      every check passes ─▶ Saved' and 0x0175 (Ok), then the new set's 0x019D, 0x01A0,
+////         0x0169 and 0x01A3
+////      a check fails ─▶ Saved unchanged, 0x0175 (error), a warning
+//// place save ─▶ rows(saved) ─▶ the store's slot, tier and AMP rows, 12 slot rows a set,
+////      and the active set
 //// entry ─▶ entering(unlocks, tiers, amps, class_id, points_total, level, book, rows)
 ////      ─▶ Saved, or a RowError that ends the entry
 //// ```
@@ -34,7 +40,7 @@
 ////   usable only while the set's AMP list holds that AMP (`ability_book.gates`); a save that
 ////   places it or raises its tier without the AMP in the same list is 18 (`AbilityLocked`).
 //// - Slots 8 and 9 (gadget, path) hold none: an id there is 18, the client's 24 (`0x1404aacb0`).
-//// - The answer is the active set (0) and the held bar of twelve, an empty slot as type 0.
+//// - The answer is the active set and its held bar of twelve, an empty slot as type 0.
 //// - A set opens with an unlock item (`SpellEffectType.UnlockActionBar`) and set 0 is open
 ////   to every character without one (the server's choice, a guess). Entry sends one 0x019D for
 ////   each open set and none for a locked one (`opened_frames`); the rows of the opened sets are
@@ -117,23 +123,21 @@ fn set_index(number number: Int) -> Result(SetIndex, Nil) {
   Ok(SetIndex(number:))
 }
 
-/// The set a connection starts with and the one the client treats as active until a message
-/// changes it (`opcode.0x19d`): the only set the server judges a save for.
+/// The set every character has open without an item, and the one it plays until it switches:
+/// the one the client treats as active for a new object (`opcode.0x19d`).
 pub fn first_set() -> SetIndex {
   SetIndex(number: 0)
-}
-
-/// The number of a set, as the client's messages carry it.
-pub fn set_number(set set: SetIndex) -> Int {
-  set.number
 }
 
 /// The bars the player has saved, by set, the tiers above tier 1 the player holds, by set
 /// and ability, the AMPs the player holds, by set, in id order, and the sets the player
 /// `opened` with unlock items, in number order. A set with no entry has the class's bar, an
-/// ability with no entry is at tier 1 and a set with no entry holds no AMP.
+/// ability with no entry is at tier 1 and a set with no entry holds no AMP. `active` is the set
+/// the player plays: the one a save and an AMP reset are judged for and whose bar, tiers and
+/// AMPs the unit stands on.
 pub opaque type Saved {
   Saved(
+    active: SetIndex,
     bars: Dict(Int, Bar),
     tiers: Dict(Int, Dict(Spell4BaseId, Int)),
     amps: Dict(Int, List(EldanAugmentationId)),
@@ -141,9 +145,21 @@ pub opaque type Saved {
   )
 }
 
-/// A player who has saved no bar, holds no tier above 1 and no AMP and has opened no set.
+/// A player who plays set 0, has saved no bar, holds no tier above 1 and no AMP and has
+/// opened no set.
 pub fn none() -> Saved {
-  Saved(bars: dict.new(), tiers: dict.new(), amps: dict.new(), opened: [])
+  Saved(
+    active: first_set(),
+    bars: dict.new(),
+    tiers: dict.new(),
+    amps: dict.new(),
+    opened: [],
+  )
+}
+
+/// The number of the set the player plays.
+pub fn active_set(saved saved: Saved) -> Int {
+  saved.active.number
 }
 
 /// The sets open to a character that opened the sets `opened` with unlock items, in number
@@ -212,11 +228,11 @@ pub fn held_bars(
   saved saved: Saved,
   class_bar class_bar: List(Spell4BaseId),
 ) -> copy.Bars {
-  let set = first_set().number
+  let set = saved.active.number
   copy.Bars(
     held_tiers: held_tiers(saved:, set:),
     held_amps: held_amps(saved:, set:),
-    bar: slots(bar: bar_of(saved:, set: first_set(), class_bar:)),
+    bar: slots(bar: bar_of(saved:, set: saved.active, class_bar:)),
     open_sets: open_sets(saved:),
   )
 }
@@ -290,12 +306,13 @@ pub fn held_tiers(
   |> list.sort(fn(a, b) { int.compare({ a.0 }.value, { b.0 }.value) })
 }
 
-/// The points the player's set 0 tiers cost: the sum of what each held tier costs from tier 1.
+/// The points the tiers of the player's active set cost: the sum of what each held tier costs
+/// from tier 1. Each set spends the level's points on its own (the server's choice, a guess).
 pub fn points_spent(
   tiers tiers: spell_tier.SpellTiers,
   saved saved: Saved,
 ) -> Int {
-  spell_tier.spent(tiers:, held: held_tiers(saved:, set: first_set().number))
+  spell_tier.spent(tiers:, held: held_tiers(saved:, set: saved.active.number))
 }
 
 /// The bar the player has in a set: the saved one, or the class's level-1 abilities in
@@ -323,6 +340,8 @@ pub type StoredRow {
   StoredTier(row: AbilityTierRow)
   /// An AMP held.
   StoredAmp(row: AmpRow)
+  /// The set the character plays.
+  StoredActiveSet(set: Int)
 }
 
 /// What the entry made of the stored rows: the player's saved sets, and each set whose stored
@@ -348,11 +367,12 @@ pub type RowError {
 /// saved set, in set then slot order, an empty slot with no ability; a tier row for each
 /// ability held above tier 1 in each set, in set then Spell4Base order; and an AMP row for each
 /// AMP held in each set, in set then EldanAugmentation order. None when nothing is saved.
-/// Every save of the place carries the whole of it: the store deletes the tier and AMP rows a
-/// save leaves out. The opened sets come with them for the next map's entry; the place save
-/// writes none of them.
+/// Every save of the place carries the whole of it and the active set: the store deletes the
+/// tier and AMP rows a save leaves out. The opened sets come with them for the next map's
+/// entry; the place save writes none of them.
 pub fn rows(saved saved: Saved) -> ActionSets {
   ActionSets(
+    active: saved.active.number,
     opened_sets: saved.opened,
     slots: in_set_order(sets: saved.bars, rows_of: fn(action_set, bar) {
       list.index_map(bar.slots, fn(slot_held, slot) {
@@ -453,6 +473,12 @@ pub fn entering(
   gates gates: List(ability_book.Gate),
   rows rows: ActionSets,
 ) -> Result(Judged, RowError) {
+  use active <- result.try(
+    set_index(number: rows.active)
+    |> result.replace_error(
+      RowOutsideTable(row: StoredActiveSet(set: rows.active)),
+    ),
+  )
   use sets <- result.try(slot_sets_of(rows: rows.slots))
   use stored <- result.try(tier_sets_of(rows: rows.tiers))
   use stored_amps <- result.map(amp_sets_of(rows: rows.amps))
@@ -461,6 +487,7 @@ pub fn entering(
   let open = open_slots(unlocks:, level:)
   let saved =
     Saved(
+      active:,
       bars: dict.map_values(sets, fn(set, slot_ids) {
         let book = available_in(set:, book:, gates:, amps:)
         Bar(
@@ -652,6 +679,8 @@ fn describe_stored(row row: StoredRow) -> String {
       <> int.to_string(row.action_set)
       <> " AMP "
       <> int.to_string(row.eldan_augmentation_id)
+    StoredActiveSet(set:) ->
+      "the saved active action set " <> int.to_string(set)
   }
 }
 
@@ -827,7 +856,7 @@ type Fault {
   InvalidActionSetTable(ids: Int)
   PlayerIsDead
   InCombat
-  InvalidSpecIndex(set: Int)
+  InvalidSpecIndex(set: Int, active: Int)
   BadSpellInActionSet(slot: Int, id: Int)
   /// An ability the bag holds that the save's own AMP list does not unlock.
   AbilityLocked(slot: Int, id: Int, amp: EldanAugmentationId)
@@ -873,10 +902,12 @@ fn describe_fault(fault fault: Fault) -> String {
       <> " ids, not 12 (InvalidActionSetTable)"
     PlayerIsDead -> "the player is dead (PlayerIsDead)"
     InCombat -> "the player is in combat (InCombat)"
-    InvalidSpecIndex(set:) ->
+    InvalidSpecIndex(set:, active:) ->
       "the save is for action set "
       <> int.to_string(set)
-      <> ", and the active set is 0 (InvalidSpecIndex)"
+      <> ", and the active set is "
+      <> int.to_string(active)
+      <> " (InvalidSpecIndex)"
     BadSpellInActionSet(slot:, id:) ->
       "slot "
       <> int.to_string(slot)
@@ -946,7 +977,7 @@ fn describe_fault(fault fault: Fault) -> String {
 /// `class_bar` is the class's level-1 abilities, the bar a player who has saved none holds.
 /// A save that fails a check leaves the bar, the tiers and the AMPs as they were and is answered
 /// with the result, the held bar and the held AMPs; an accepted save is answered with the bar,
-/// the book's tiers in set 0, the points left and the AMPs.
+/// the book's tiers in the active set, the points left and the AMPs.
 pub fn take(
   unlocks unlocks: Unlocks,
   tiers tiers: spell_tier.SpellTiers,
@@ -958,7 +989,7 @@ pub fn take(
 ) -> #(Saved, List(Effect)) {
   let sent = list.map(save.amp_ids, EldanAugmentationId)
   case
-    fault_of(unlocks:, player:, sent:, save:)
+    fault_of(unlocks:, player:, saved:, sent:, save:)
     |> result.try(fn(_) { tiers_after(tiers:, player:, sent:, saved:, save:) })
     |> result.try(fn(held) {
       amps_after(amps:, player:, saved:, save:)
@@ -969,6 +1000,105 @@ pub fn take(
       accepted(tiers:, player:, saved:, save:, held:, held_amps:)
     Error(fault) -> refused(saved:, class_bar:, fault:)
   }
+}
+
+/// What the client's 0x0174 is answered with (`opcode.0x174`, `opcode.0x175`): the set at
+/// `index` becomes the active one only when every check passes (`switched_to`). A refusal
+/// changes nothing and is answered with the 0x0175 alone. An accepted switch is answered with
+/// the 0x0175 and then what the client shows of the new set: its bar, the book's tiers in it,
+/// the points left and its AMPs. The running casts, toggles, cooldowns and charges stay as they
+/// are and no cooldown starts, which are the server's own guesses.
+pub fn switch(
+  tiers tiers: spell_tier.SpellTiers,
+  player player: Player,
+  saved saved: Saved,
+  class_bar class_bar: List(Spell4BaseId),
+  index index: Int,
+) -> #(Saved, List(Effect)) {
+  case switched_to(player:, saved:, index:) {
+    Error(refusal) -> {
+      let error = spec_error_of(refusal:)
+      #(saved, [
+        Send(ability_book_frame.action_set_switched(index:, error:)),
+        Log(
+          level: LogWarning,
+          text: "0x0174 for action set "
+            <> int.to_string(index)
+            <> " refused with error "
+            <> int.to_string(error)
+            <> ": "
+            <> describe_switch_refusal(refusal:),
+        ),
+      ])
+    }
+    Ok(active) -> {
+      let saved = Saved(..saved, active:)
+      let bar = bar_of(saved:, set: active, class_bar:)
+      let frames =
+        list.flatten([
+          [
+            ability_book_frame.action_set_switched(index:, error: spec_error_ok),
+          ],
+          set_frames(tiers:, player:, saved:, bar:),
+          [amp_list_frame(saved:)],
+        ])
+      #(saved, list.map(frames, Send))
+    }
+  }
+}
+
+/// The error of an accepted switch (`AbilityBook.CodeEnumSpecError` Ok).
+const spec_error_ok = 0
+
+/// A check a switch fails, as the client names it (`AbilityBook.CodeEnumSpecError`). The
+/// client's PvPRestricted and InVoid are never answered (`gaps`).
+type SwitchRefusal {
+  NoSuchSet
+  SetAlreadyActive
+  SwitchWhileDead
+  SwitchInCombat
+  SetLocked
+}
+
+fn spec_error_of(refusal refusal: SwitchRefusal) -> Int {
+  case refusal {
+    NoSuchSet -> 1
+    SetAlreadyActive -> 2
+    SwitchInCombat -> 3
+    SwitchWhileDead -> 4
+    SetLocked -> 5
+  }
+}
+
+fn describe_switch_refusal(refusal refusal: SwitchRefusal) -> String {
+  case refusal {
+    NoSuchSet -> "there are four sets, 0 to 3 (InvalidIndex)"
+    SetAlreadyActive -> "it is the active set (NoChange)"
+    SwitchWhileDead -> "the player is dead (InvalidPlayer)"
+    SwitchInCombat -> "the player is in combat (InCombat)"
+    SetLocked -> "the set is not open (IndexLocked)"
+  }
+}
+
+/// The set a switch to `index` makes active, or the first check it fails: an index above 3 (the
+/// client's own check, `0x1403cd800`), the set already active, a dead player (the server's
+/// choice), one in combat, and a set that is not open.
+fn switched_to(
+  player player: Player,
+  saved saved: Saved,
+  index index: Int,
+) -> Result(SetIndex, SwitchRefusal) {
+  use set <- result.try(
+    set_index(number: index) |> result.replace_error(NoSuchSet),
+  )
+  use <- bool.guard(when: set == saved.active, return: Error(SetAlreadyActive))
+  use <- bool.guard(when: player.dead, return: Error(SwitchWhileDead))
+  use <- bool.guard(when: player.in_combat, return: Error(SwitchInCombat))
+  use <- bool.guard(
+    when: !list.contains(open_sets(saved:), set.number),
+    return: Error(SetLocked),
+  )
+  Ok(set)
 }
 
 /// The saved bars with the save's bar in the active set, the tiers it leaves and its AMPs,
@@ -990,7 +1120,7 @@ fn accepted(
         }
       }),
     )
-  let set = first_set().number
+  let set = saved.active.number
   let saved =
     Saved(..saved, bars: dict.insert(saved.bars, set, bar))
     |> with_tiers(held:)
@@ -998,7 +1128,7 @@ fn accepted(
   #(
     saved,
     list.append(list.map(set_frames(tiers:, player:, saved:, bar:), Send), [
-      Send(ability_book_frame.amp_list(set:, ids: held_amps)),
+      Send(amp_list_frame(saved:)),
       Send(ability_book_frame.action_set_saved(add_combat_log_line: True)),
     ]),
   )
@@ -1006,7 +1136,7 @@ fn accepted(
 
 /// The saved sets with these tiers above 1 in the active set: no entry for none.
 fn with_tiers(saved: Saved, held held: Dict(Spell4BaseId, Int)) -> Saved {
-  let set = first_set().number
+  let set = saved.active.number
   Saved(..saved, tiers: case dict.is_empty(held) {
     True -> dict.delete(saved.tiers, set)
     False -> dict.insert(saved.tiers, set, held)
@@ -1015,7 +1145,7 @@ fn with_tiers(saved: Saved, held held: Dict(Spell4BaseId, Int)) -> Saved {
 
 /// The saved sets with these AMPs in the active set: no entry for none.
 fn with_amps(saved: Saved, ids ids: List(EldanAugmentationId)) -> Saved {
-  let set = first_set().number
+  let set = saved.active.number
   Saved(..saved, amps: case ids {
     [] -> dict.delete(saved.amps, set)
     ids -> dict.insert(saved.amps, set, ids)
@@ -1030,13 +1160,13 @@ fn set_frames(
   saved saved: Saved,
   bar bar: Bar,
 ) -> List(Frame) {
-  let set = first_set().number
+  let set = saved.active.number
   let locked =
     ability_book_frame.locked_by_set(gates: player.gates, held_amps: fn(set) {
       held_amps(saved:, set:)
     })
   [
-    answer(bar:, result: ability_book_frame.action_set_ok),
+    answer(set:, bar:, result: ability_book_frame.action_set_ok),
     ability_book_frame.tiers(
       abilities: player.book,
       sets: [set],
@@ -1058,13 +1188,11 @@ fn refused(
   class_bar class_bar: List(Spell4BaseId),
   fault fault: Fault,
 ) -> #(Saved, List(Effect)) {
-  let held = bar_of(saved:, set: first_set(), class_bar:)
+  let set = saved.active.number
+  let held = bar_of(saved:, set: saved.active, class_bar:)
   #(saved, [
-    Send(answer(bar: held, result: result_of(fault:))),
-    Send(ability_book_frame.amp_list(
-      set: first_set().number,
-      ids: held_amps(saved:, set: first_set().number),
-    )),
+    Send(answer(set:, bar: held, result: result_of(fault:))),
+    Send(amp_list_frame(saved:)),
     Send(ability_book_frame.action_set_saved(add_combat_log_line: False)),
     Log(
       level: LogWarning,
@@ -1076,10 +1204,16 @@ fn refused(
   ])
 }
 
+/// The 0x01A3 of the active set's held AMPs.
+fn amp_list_frame(saved saved: Saved) -> Frame {
+  let set = saved.active.number
+  ability_book_frame.amp_list(set:, ids: held_amps(saved:, set:))
+}
+
 /// The 0x019D of the active set with every slot of a bar.
-fn answer(bar bar: Bar, result result: Int) -> Frame {
+fn answer(set set: Int, bar bar: Bar, result result: Int) -> Frame {
   ability_book_frame.action_set(
-    set: first_set().number,
+    set:,
     result:,
     slots: bar.slots,
     shortcuts: ability_book_frame.EverySlot,
@@ -1092,6 +1226,7 @@ fn answer(bar bar: Bar, result result: Int) -> Frame {
 fn fault_of(
   unlocks unlocks: Unlocks,
   player player: Player,
+  saved saved: Saved,
   sent sent: List(EldanAugmentationId),
   save save: action_set_save.ActionSetSave,
 ) -> Result(Nil, Fault) {
@@ -1103,8 +1238,11 @@ fn fault_of(
   use <- bool.guard(when: player.dead, return: Error(PlayerIsDead))
   use <- bool.guard(when: player.in_combat, return: Error(InCombat))
   use <- bool.guard(
-    when: set_index(number: save.action_set_index) != Ok(first_set()),
-    return: Error(InvalidSpecIndex(set: save.action_set_index)),
+    when: save.action_set_index != saved.active.number,
+    return: Error(InvalidSpecIndex(
+      set: save.action_set_index,
+      active: saved.active.number,
+    )),
   )
   let open = open_slots(unlocks:, level: player.level)
   use <- slot_fault(ids:, player:, sent:, open:)
@@ -1135,7 +1273,7 @@ fn tiers_after(
   save save: action_set_save.ActionSetSave,
 ) -> Result(Dict(Spell4BaseId, Int), Fault) {
   let held =
-    dict.get(saved.tiers, first_set().number) |> result.unwrap(dict.new())
+    dict.get(saved.tiers, saved.active.number) |> result.unwrap(dict.new())
   use #(after, _) <- result.try(
     list.try_fold(save.tier_changes, #(held, []), fn(state, change) {
       let #(now, seen) = state
@@ -1204,7 +1342,7 @@ fn amps_after(
   save save: action_set_save.ActionSetSave,
 ) -> Result(List(EldanAugmentationId), Fault) {
   let sent = list.map(save.amp_ids, EldanAugmentationId)
-  let held = held_amps(saved:, set: first_set().number)
+  let held = held_amps(saved:, set: saved.active.number)
   case
     list.find(sent, fn(id) { list.count(sent, fn(other) { other == id }) > 1 }),
     list.find(held, fn(id) { !list.contains(sent, id) })
@@ -1296,7 +1434,7 @@ fn slot_fault(
   }
 }
 
-/// The sets after an AMP reset that leaves set 0 holding `remaining`, and the frames that lock
+/// The sets after an AMP reset that leaves the active set holding `remaining`, and the frames that lock
 /// what the reset locks. An ability whose unlocking AMP the reset removes leaves the bar and
 /// loses its raised tier, and the client is told with 0x019D, 0x01A0 and 0x0169; a reset that
 /// removes no such AMP locks nothing and has no frames. That the three frames are what locks
@@ -1308,7 +1446,7 @@ pub fn reset(
   class_bar class_bar: List(Spell4BaseId),
   remaining remaining: List(EldanAugmentationId),
 ) -> #(Saved, List(Frame)) {
-  let set = first_set().number
+  let set = saved.active.number
   let locked_before =
     ability_book.locked(gates: player.gates, amps: held_amps(saved:, set:))
   let lost =
@@ -1337,7 +1475,7 @@ pub fn reset(
     Error(Nil) -> saved.bars
   }
   let saved = with_tiers(Saved(..saved, bars:), held:)
-  let bar = bar_of(saved:, set: first_set(), class_bar:)
+  let bar = bar_of(saved:, set: saved.active, class_bar:)
   #(saved, set_frames(tiers:, player:, saved:, bar:))
 }
 
@@ -1366,7 +1504,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Ability builder",
-      missing: "Sets 1 to 3 open with their unlock items, but only action set 0 is judged, its bar, tiers and AMP list: a save for another set is refused, and a switch to one is not built. Set 0 is open to every character without its item, which is a guess. The rows stored for sets 1 to 3 are judged at entry as the rows of set 0 are, and kept or dropped the same way.",
+      missing: "Set 0 is open to every character without its unlock item, which is a guess. A switch of the active set is never answered PvPRestricted or InVoid, since the server has neither. That each set spends the level's ability points on its own, that a switch leaves the running casts, toggles, cooldowns and charges as they are and starts no cooldown, and that the new set's bar, tiers, points and AMPs follow the switch's answer are the server's own guesses.",
     ),
     gap.Entry(
       area: "Ability builder",
