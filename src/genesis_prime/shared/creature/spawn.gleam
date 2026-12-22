@@ -1609,7 +1609,7 @@ fn special_plans(
       list.map(spell4_ids, fn(spell4_id) {
         #(
           spell4_id,
-          spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
+          spell_plan.creature_spell(tables:, sources:, spell4_id:)
             |> result.map(fn(spell) {
               SpecialPlan(
                 spell:,

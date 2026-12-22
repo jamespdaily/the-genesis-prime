@@ -400,8 +400,8 @@ pub type ProxyTarget {
   OnEachAlly
 }
 
-/// The times of a Channeled spell, in milliseconds (Spell4.channelInitialDelay,
-/// channelMaxTime and channelPulseTime).
+/// The times of a Channeled or ChanneledField spell, in milliseconds
+/// (Spell4.channelInitialDelay, channelMaxTime and channelPulseTime).
 pub type Channel {
   Channel(initial_delay_ms: Int, max_time_ms: Int, pulse_time_ms: Int)
 }
@@ -543,7 +543,8 @@ pub type Spell {
     threshold_ms: Int,
     /// The spells a tap or charge level casts, in order.
     stages: List(Stage),
-    /// The pulse times of a Channeled spell.
+    /// The pulse times of a Channeled or ChanneledField spell; none for a field a creature
+    /// casts (`creature_spell`).
     channel: Option(Channel),
     /// The spell's effect rows, each an envelope (`genesis_prime/shared/spell/spell_effect`) round
     /// its kind, sorted by the rank of the kind and, within a kind, in row order (`rank`).
@@ -3834,12 +3835,13 @@ pub fn effects_by_spell(
   })
 }
 
-/// The rows of the spell with the phase_flags its pulses read: in a Channeled spell whose
-/// spellChannelFlags lacks bit 1 (`fires_every_pulse`), a row of phaseFlags 1 and no tickTime
-/// names every pulse (-1), where the client's column says 1. The client reads no effect row's
-/// phase (`opcode.0x7f4.phase`), and the texts of the rows say every pulse
-/// (`Spell4Effects.phaseFlags.channel`). Any other row, and every row of a spell with no
-/// Spell4 or Spell4Base row, is left as the table holds it.
+/// The rows of the spell with the phase_flags its pulses read: in a Channeled or ChanneledField
+/// spell whose spellChannelFlags lacks bit 1 (`fires_every_pulse`), a row of phaseFlags 1 and no
+/// tickTime names every pulse (-1), where the client's column says 1. The client reads no effect
+/// row's phase (`opcode.0x7f4.phase`), and the texts of a Channeled spell's rows say every pulse
+/// (`Spell4Effects.phaseFlags.channel`); that a field's rows do the same is a guess, as no text
+/// was checked for them. Any other row, and every row of a spell with no Spell4 or Spell4Base
+/// row, is left as the table holds it.
 fn pulse_phased(
   rows rows: List(spell4_effects.Spell4Effects),
   tables tables: table_store.Tables,
@@ -4489,8 +4491,11 @@ fn spell_of(
 /// A Proxy that starts its child on each ally of the area (`OnEachAlly`) fires at one go of
 /// its spell only: the texts say the child acts once on "yourself and N allies", and a Proxy
 /// whose phaseFlags name several gos would act on an ally at each go it stands in the area at.
-/// A Proxy that names several gos is refused (`ProxyOnEachAllyAtSeveralGos`).
+/// A Proxy that names several gos is refused (`ProxyOnEachAllyAtSeveralGos`), except in a
+/// ChanneledField, whose text says it acts on the allies at every pulse (Voidspring's field
+/// 39261 heals every 1 s for 12 s, text 317805).
 fn each_ally_proxies_fire_once(spell spell: Spell) -> Result(Nil, PlanError) {
+  use <- bool.guard(when: spell.method == ChanneledField, return: Ok(Nil))
   let gos = go_numbers(go_count: go_count(spell:))
   list.try_each(payloads(spell:, as_kind: as_proxy), fn(proxy) {
     let named =
@@ -6055,11 +6060,23 @@ pub fn spell_alone(
 /// The plan of a spell a creature casts, planned alone: a ChanneledField has no
 /// channel in it, since how a creature casts a field is not settled.
 pub fn creature_spell(
-  tables _tables: table_store.Tables,
-  sources _sources: Sources,
-  spell4_id _spell4_id: Int,
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
 ) -> Result(Spell, PlanError) {
-  todo as "a creature's plan of a spell"
+  use spell <- result.map(spell_alone(tables:, sources:, spell4_id:, chain: []))
+  case spell.method {
+    ChanneledField -> Spell(..spell, channel: None)
+    Normal
+    | Channeled
+    | PressHold
+    | ClientSideInteraction
+    | RapidTap
+    | ChargeRelease
+    | Multiphase
+    | Transactional
+    | OtherMethod(..) -> spell
+  }
 }
 
 /// A row's reading or the error that fails the load of its spell.
@@ -7753,13 +7770,14 @@ fn phase_delays(
   }
 }
 
-/// The channel of a Channeled spell: its pulse time must give a count of pulses.
+/// The channel of a Channeled or ChanneledField spell, for which the client keeps the same
+/// channel record (`0x14055e180`): its pulse time must give a count of pulses.
 fn channel_of(
   row row: spell4.Spell4,
   method method: CastMethod,
 ) -> Result(Option(Channel), PlanError) {
   case method {
-    Channeled ->
+    Channeled | ChanneledField ->
       case row.channel_pulse_time > 0 {
         True ->
           Ok(
@@ -7773,7 +7791,6 @@ fn channel_of(
       }
     Normal
     | PressHold
-    | ChanneledField
     | ClientSideInteraction
     | RapidTap
     | ChargeRelease
@@ -7857,15 +7874,24 @@ pub fn aura_ends_ms(
   option.map(spell.aura_ms, fn(aura_ms) { started_ms + aura_ms })
 }
 
-/// Whether a row of phaseFlags 1 in the spell names every pulse of its channel: a Channeled
-/// spell whose spellChannelFlags lacks bit 1, the complement of `compares_telegraph_phase` for
-/// a Channeled spell (`Spell4Effects.phaseFlags.channel`).
+/// Whether a row of phaseFlags 1 in the spell names every pulse of its channel: a Channeled or
+/// ChanneledField spell whose spellChannelFlags lacks bit 1, the complement of
+/// `compares_telegraph_phase` for those two (`Spell4Effects.phaseFlags.channel`).
 fn fires_every_pulse(
   row row: spell4.Spell4,
   base base: spell4_base.Spell4Base,
 ) -> Bool {
-  method_of(base.cast_method) == Channeled
-  && !spell_effect.has_flag(flags: row.spell_channel_flags, bit: 1)
+  case method_of(base.cast_method) {
+    Channeled | ChanneledField -> !compares_telegraph_phase(row:, base:)
+    Normal
+    | PressHold
+    | ClientSideInteraction
+    | RapidTap
+    | ChargeRelease
+    | Multiphase
+    | Transactional
+    | OtherMethod(..) -> False
+  }
 }
 
 fn method_of(cast_method: Int) -> CastMethod {
@@ -8956,7 +8982,7 @@ pub fn channel_go_times_ms(channel channel: Channel) -> List(Int) {
 /// The time of a channel's finish timer when that is after its last pulse. The cast
 /// ends at the later of that time and the close of its last go's strike round, so
 /// the client has all the gos before the 0x7fe (`cast.channel_sequence`). A channel
-/// whose last pulse is at channelMaxTime, and every spell that is not Channeled,
+/// whose last pulse is at channelMaxTime, and every spell with no channel,
 /// ends with its last go.
 pub fn finish_after_ms(spell spell: Spell) -> Option(Int) {
   case spell.channel {
@@ -9227,10 +9253,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Resource gains",
       missing: "a gain of Focus is read from dataBits02 alone, though dataBits01 differs from it on eleven rows (a Warrior's Harvest tiers, which a class with no Focus never gives, and one gift to another unit); the client's code reads neither column",
-    ),
-    gap.Entry(
-      area: "Channelled fields",
-      missing: "the channel of a field (castMethod 3, ChanneledField) is not run: the plan gives it no channel, so it goes once, and a Proxy row with no tickTime acts once, at that go. Voidspring's field 39261 (channelMaxTime 12000, channelPulseTime 1000, text 317805: its heal every 1 s for 12 s) so heals the allies once",
     ),
     gap.Entry(
       area: "Spell areas",

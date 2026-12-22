@@ -362,7 +362,7 @@ pub fn special_checked(
     },
   )
   use spell <- result.try(
-    spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
+    spell_plan.creature_spell(tables:, sources:, spell4_id:)
     |> result.map_error(fn(error) { NotPlanned(spell4_id:, error:) }),
   )
   let times_ms = spell_plan.go_times_ms(spell:)
@@ -377,12 +377,7 @@ pub fn special_checked(
       states_named(tables:, spell4_id:, go:) |> result.replace(Nil)
     }),
   )
-  use Nil <- result.try(area_read(
-    tables:,
-    spell: row,
-    times_ms:,
-    effects:,
-  ))
+  use Nil <- result.try(area_read(tables:, spell: row, times_ms:, effects:))
   delays_checked(sources:, tables:, spell4_id:, effects:, go_count:)
 }
 

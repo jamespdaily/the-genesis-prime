@@ -6,12 +6,11 @@
 //// spell (`0x14055e180`). Times are in ms after the press.
 
 import bots/game_client
-import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/shared/combat/area.{Point, Pose}
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/spell/spell_area
-import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Caster, type Effect} as cast_state
 import genesis_prime/unit/spell/strike.{Attacker}
@@ -20,6 +19,7 @@ import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import support/already_there
 import support/channel_support.{type Run, type Scene}
 import support/fixture_tables
 import support/place_support
@@ -229,18 +229,17 @@ pub fn moving_or_pressing_another_ability_leaves_the_field_pulsing_test() -> Nil
   assert gos_of(steps: timed, cast_id: field)
     == [500, 1000, 1500, 2000, 2500, 3000]
     as "the field goes at every pulse"
-  let assert Ok(kicked) =
-    spell_plan.in_plans(plans: scene.plans, base: Spell4BaseId(38_017))
-    as "the plans hold Kick"
-  let Spell4Id(kick_spell4) = kicked.spell4_id
-  let assert [_] =
-    list.filter(casts(effects: all), fn(event) {
-      case event {
-        game_client.CastStarted(spell4_id:, ..) -> spell4_id == kick_spell4
-        _ -> False
-      }
+  // The caster is sent no 0x7ff of its own press: its 0x7fd confirms it.
+  let confirmed_at =
+    list.flat_map(timed, fn(step) {
+      list.filter_map(casts(effects: step.1), fn(event) {
+        case event {
+          game_client.CastConfirmed(..) -> Ok(step.0)
+          _ -> Error(Nil)
+        }
+      })
     })
-    as "the other ability was cast"
+  assert confirmed_at == [1000] as "the other ability was cast"
   Nil
 }
 
@@ -417,7 +416,12 @@ fn field_goes(
       },
       leaves_open: fn(_) { False },
     )
-  let at_once = list.map(received(asked_at_once, []), fn(asked) { #(0, asked) })
+  let at_once =
+    already_there.drained(
+      from: asked_at_once,
+      because: "this process sends each ask while it runs the press",
+    )
+    |> list.map(fn(asked) { #(0, asked) })
   let later =
     list.flat_map(fired, fn(step) {
       list.map(step.asked, fn(asked) {
@@ -427,14 +431,4 @@ fn field_goes(
   list.filter(list.append(at_once, later), fn(go) {
     { go.1 }.spell4_id == Spell4Id(spell4_id)
   })
-}
-
-fn received(
-  subject: process.Subject(cast_state.GoAsked),
-  so_far: List(cast_state.GoAsked),
-) -> List(cast_state.GoAsked) {
-  case process.receive(subject, 0) {
-    Ok(asked) -> received(subject, [asked, ..so_far])
-    Error(Nil) -> list.reverse(so_far)
-  }
 }
