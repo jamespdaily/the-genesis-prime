@@ -2128,9 +2128,15 @@ fn interacted(
   }
   let #(bot, _) = answer(bot, interaction_result.Started)
   bot.env.advance(cast_ms)
-  case answer(bot, interaction_result.Succeeded) {
-    #(bot, []) -> went(bot:)
-    #(bot, [_, ..]) -> Ok(bot)
+  let #(bot, progress) = answer(bot, interaction_result.Succeeded)
+  case progress, is_dead(bot:) {
+    [_, ..], _ -> Ok(bot)
+    [], True ->
+      Error(Blocked(
+        bot:,
+        reason: "the bot's own unit died (0x88c) in the interaction, which wrote no objective progress (0x361)",
+      ))
+    [], False -> went(bot:)
   }
 }
 
@@ -2265,7 +2271,11 @@ fn pressed(
       Blocked(bot:, reason: quest_plan.describe_cooldown(error:))
     }),
   )
-  bot.env.advance(cooldown_ms)
+  bot.env.advance(quest_plan.activation_wait_ms(
+    tables: bot.env.sources.tables,
+    creature:,
+    cooldown_ms:,
+  ))
   let bot = Bot(..bot, held_ms: cooldown_ms)
   let client_cast_id = bot.cast_id
   let #(answer, have) =

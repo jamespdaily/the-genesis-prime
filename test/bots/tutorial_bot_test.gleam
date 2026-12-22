@@ -5819,6 +5819,67 @@ pub fn a_walked_fight_with_no_plan_names_why_the_bag_gave_none_test() -> Nil {
     }
 }
 
+/// Plays the press on a unit of the creature beside the player, over a peer that answers the
+/// press with the start of its cast and the bot's Succeeded (0x805) with `succeeded`.
+fn walked_press(
+  creature creature: Int,
+  spell4_id spell4_id: Int,
+  succeeded succeeded: List(Frame),
+) -> PeerRun {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let entry =
+    list.append(
+      tutorial_bot_support.entry_with(
+        quest_id: 10_527,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2001,
+        creature_id: creature,
+      ),
+    )
+  run_playing_over_peer(
+    spawns: None,
+    peer:,
+    sources: quest_plan_support.sources(),
+    watching: unwatched(),
+    answer: fn(sent) {
+      let pressed = list.any(sent, fn(frame) { frame.message_id == 0x0097 })
+      let done =
+        list.any(interaction_answers(sent:), fn(answer) {
+          result.map(answer, fn(answer) { answer.result })
+          == Ok(interaction_result.Succeeded)
+        })
+      case pressed, done {
+        True, _ -> [
+          cast_frame.confirmed_frame(
+            client_cast_id: 1,
+            start: started(cast_id: 70, spell4_id:, root: spell4_id, caster: 1),
+          ),
+        ]
+        False, True -> succeeded
+        False, False -> []
+      }
+    },
+    playing: fn(env) {
+      tutorial_bot.play_press(
+        game: peer.game,
+        have: <<>>,
+        entry:,
+        env:,
+        start_zone: tutorial_bot_support.start_zone(),
+        creature:,
+      )
+    },
+  )
+}
+
+/// Each 0x805 of the frames, decoded.
+fn interaction_answers(sent sent: List(Frame)) {
+  list.filter(sent, fn(frame) { frame.message_id == 0x0805 })
+  |> list.map(fn(frame) { client_side_interaction_result.decode(frame.body) })
+}
+
 pub fn a_walked_press_answers_its_interaction_as_the_client_does_test() -> Nil {
   use <- owned_test.run(20_000)
   // Creature2 73605's activate spell 34681 is of Spell4Base 20651, castMethod 5, and Creature2
@@ -5838,56 +5899,10 @@ pub fn a_walked_press_answers_its_interaction_as_the_client_does_test() -> Nil {
     #(73_463, 85_452, []),
   ]
   use #(creature, spell4_id, answers) <- list.each(rows)
-  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
-  let entry =
-    list.append(
-      tutorial_bot_support.entry_with(
-        quest_id: 10_527,
-        bag: tutorial_bot_support.medic_bag,
-      ),
-      tutorial_bot_support.standing_beside_the_player(
-        unit_id: 0x2001,
-        creature_id: creature,
-      ),
-    )
-  let run =
-    run_playing_over_peer(
-      spawns: None,
-      peer:,
-      sources: quest_plan_support.sources(),
-      watching: unwatched(),
-      answer: fn(sent) {
-        case list.any(sent, fn(frame) { frame.message_id == 0x0097 }) {
-          True -> [
-            cast_frame.confirmed_frame(
-              client_cast_id: 1,
-              start: started(
-                cast_id: 70,
-                spell4_id:,
-                root: spell4_id,
-                caster: 1,
-              ),
-            ),
-          ]
-          False -> []
-        }
-      },
-      playing: fn(env) {
-        tutorial_bot.play_press(
-          game: peer.game,
-          have: <<>>,
-          entry:,
-          env:,
-          start_zone: tutorial_bot_support.start_zone(),
-          creature:,
-        )
-      },
-    )
+  let run = walked_press(creature:, spell4_id:, succeeded: [])
   assert list.any(run.sent, fn(frame) { frame.message_id == 0x0097 })
     as { "the unit is pressed: " <> int.to_string(creature) }
-  let sent_answers =
-    list.filter(run.sent, fn(frame) { frame.message_id == 0x0805 })
-    |> list.map(fn(frame) { client_side_interaction_result.decode(frame.body) })
+  let sent_answers = interaction_answers(sent: run.sent)
   assert sent_answers == answers
     as {
       "the interaction answers of the press on "
@@ -5895,4 +5910,32 @@ pub fn a_walked_press_answers_its_interaction_as_the_client_does_test() -> Nil {
       <> ": "
       <> string.inspect(sent_answers)
     }
+}
+
+pub fn an_interaction_press_ends_by_what_the_server_wrote_to_its_last_answer_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let press = fn(succeeded) {
+    walked_press(creature: 73_605, spell4_id: 34_681, succeeded:).ended
+  }
+  let credit = quest_plan_support.credited(quest: 10_527, slot: 0, progress: 1)
+  let own_death = death(unit_id: exile_unit(), dead: 1)
+  let played = [
+    #("the credit", [credit]),
+    #("the credit, then the bot's death", [credit, own_death]),
+  ]
+  list.each(played, fn(row) {
+    let ended = press(row.1)
+    let assert Played(_) = ended
+      as { row.0 <> " ends the press done: " <> string.inspect(ended) }
+  })
+  let stuck = [
+    #("the bot's death", [own_death], "the bot's own unit died (0x88c)"),
+    #("nothing", [], "the server has nothing more to write"),
+  ]
+  list.each(stuck, fn(row) {
+    let assert Stuck(stuck) = press(row.1)
+      as { row.0 <> " ends the press with no progress" }
+    assert string.contains(stuck.reason, row.2)
+      as { row.0 <> ": " <> stuck.reason }
+  })
 }

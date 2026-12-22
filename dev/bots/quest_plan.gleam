@@ -1902,6 +1902,33 @@ pub fn activation_cooldown_ms(
   |> result.map_error(Unreadable)
 }
 
+/// How long the bot waits before a press of the creature, so that no earlier press of the
+/// same spell still holds it: the longest of the global cooldown (`cooldown_ms`), the spell's
+/// own cooldown (Spell4 `spellCoolDown`) and, for a press that opens an interaction, the time
+/// the client lets pass before it opens the next one.
+pub fn activation_wait_ms(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+  cooldown_ms cooldown_ms: Int,
+) -> Int {
+  let own_ms =
+    activation_of(tables:, creature:)
+    |> result.try(fn(activation) {
+      spell4.get(tables:, id: Spell4Id(activation.1))
+    })
+    |> result.map(fn(spell) { spell.spell_cool_down })
+    |> result.unwrap(or: 0)
+  let interaction_ms = case interaction_base(tables:, creature:) {
+    Ok(_) -> interaction_gap_ms
+    Error(Nil) -> 0
+  }
+  int.max(cooldown_ms, int.max(own_ms, interaction_ms))
+}
+
+/// The client opens no new interaction of interactionType 1 to 3 or 7 this soon after the last
+/// one ended (`0x14039ce20`). The bot waits it for every type, as it reads no type.
+const interaction_gap_ms = 1000
+
 /// The press of a projector the objective names, to its landing.
 fn project(
   tables tables: table_store.Tables,

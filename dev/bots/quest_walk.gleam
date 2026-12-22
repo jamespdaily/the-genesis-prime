@@ -29,6 +29,7 @@ import genesis_prime/data/gap
 import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/int
+import gleam/io
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -200,8 +201,16 @@ pub fn walk(
   case
     exception.rescue(fn() { seat.play(plan, fn(game) { prepare(game, plan) }) })
   {
-    Error(raised) ->
-      stopped("the bot's own check failed: " <> raised_words(raised:))
+    Error(raised) -> {
+      let said = raised_message(raised:)
+      io.println_error(
+        "the failed check of quest "
+        <> int.to_string(quest_id)
+        <> ": "
+        <> one_line(said),
+      )
+      stopped("the bot's own check failed: " <> check_named(said:))
+    }
     Ok(Error(stuck)) ->
       stopped("stuck at " <> stuck.step <> ": " <> one_line(stuck.reason))
     Ok(Ok(played)) -> {
@@ -254,26 +263,26 @@ pub fn walk(
   }
 }
 
-/// What a bot's failed check says, up to its first colon (what follows names the units and casts
-/// of that one run), so the line is the same on every run; a raise with no message says so.
-fn raised_words(raised raised: Exception) -> String {
-  let message = case raised {
+/// What a bot's failed check says; a raise with no message says so.
+fn raised_message(raised raised: Exception) -> String {
+  case raised {
     exception.Errored(term) ->
       decode.run(
         term,
         decode.field(atom.create("message"), decode.string, decode.success),
       )
-      |> result.replace_error(Nil)
-    exception.Thrown(_) | exception.Exited(_) -> Error(Nil)
+      |> result.unwrap(or: "it raised with no message")
+    exception.Thrown(_) | exception.Exited(_) -> "it raised with no message"
   }
-  case message {
-    Ok(text) ->
-      one_line(case string.split_once(text, ": ") {
-        Ok(#(head, _)) -> head
-        Error(Nil) -> text
-      })
-    Error(Nil) -> "it raised with no message"
-  }
+}
+
+/// The failed check's words up to its first colon, for the line: what follows names the units
+/// and casts of that one run, and the line is the same on every run.
+fn check_named(said said: String) -> String {
+  one_line(case string.split_once(said, ": ") {
+    Ok(#(head, _)) -> head
+    Error(Nil) -> said
+  })
 }
 
 /// The client's checks the plan answers, each as its `CanAcceptQuest` code and what it asks.
