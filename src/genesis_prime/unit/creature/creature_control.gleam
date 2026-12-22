@@ -18,7 +18,8 @@
 ////
 //// - **Whether a state lands** is the server's rule (the client reads no Interrupt Armor in
 ////   any CC handler, `UnitProperty2.InterruptArmor_Threshold`): only at armor 0; above 0 the
-////   rows' armor is destroyed (dataBits03, never below 0) with 0x938 stat 21 to the viewers.
+////   rows' armor is destroyed (dataBits03, never below 0) with 0x938 stat 21 to the viewers
+////   (genesis_prime/shared/combat/interrupt_armor, which a player's armor follows too).
 //// - **Armor refills** to its maximum `interrupt_armor_refill_ms` after the strike that last
 ////   destroyed a point; the wait is a server choice (genesis_prime/data/world/game_number).
 //// - **A change of the maximum** (a modifier on property 44) keeps armor and stat 21 one value:
@@ -44,13 +45,15 @@
 ////   number from the creature's rule (`control_timer`), never used twice in a creature's life.
 
 import genesis_prime/data/gap
-import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/message/crowd_control_state
 import genesis_prime/platform/step/step.{type Address}
+import genesis_prime/shared/combat/interrupt_armor
 import genesis_prime/shared/combat/strike_tell.{
   type ControlLanded, type Tell, ControlLanded,
 }
 import genesis_prime/shared/creature/creature_combat.{type InterruptArmor}
 import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/held_controls
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/unit/unit_news.{type News}
 import gleam/int
@@ -58,26 +61,16 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
-/// One state a creature holds: the state, the cast it came from (the strike's cast id,
-/// which its 0x880 names), the instance id the caster's go gave it, the address of the
-/// caster's unit, the monotonic time it ends at, and its number for the
-/// creature's life, which its timer is made from.
-pub type Control {
-  Control(
-    number: Int,
-    state: CrowdControlState,
-    cast_id: Int,
-    instance_id: Int,
-    caster: Address,
-    ends_at_ms: lasts.Ends,
-  )
-}
+/// One state a creature holds: the shared control (genesis_prime/shared/spell/held_controls)
+/// with the address of the caster's unit as its caster.
+pub type Control =
+  held_controls.Control(Address)
 
-/// The states a creature holds, the number of its next control, and its current
-/// Interrupt Armor when it is below its maximum (none is the maximum: the state of a
-/// creature no strike has worn down, or whose armor refilled).
+/// The states a creature holds (genesis_prime/shared/spell/held_controls, shared with a
+/// player's), and its current Interrupt Armor when it is below its maximum (none is the
+/// maximum: the state of a creature no strike has worn down, or whose armor refilled).
 pub opaque type State {
-  State(controls: List(Control), next_number: Int, armor: Option(Int))
+  State(held: held_controls.Held(Address), armor: Option(Int))
 }
 
 /// What the feature asks the creature's rule to do, in order.
@@ -109,29 +102,27 @@ pub type Landing {
 
 /// A creature that holds no state.
 pub fn new() -> State {
-  State(controls: [], next_number: 1, armor: None)
+  State(held: held_controls.new(), armor: None)
 }
 
 /// Whether the creature holds any state: the fight starts no charge while it does
 /// (genesis_prime/unit/creature/creature_fight `Fighter.holds_a_state`).
 pub fn holds(state state: State) -> Bool {
-  state.controls != []
+  held_controls.controls(state.held) != []
 }
 
 /// Whether the creature holds a state a mask names (bit n is state n): the check the
 /// client makes of a caster's states against a spell's caster conditions
 /// (`CheckSpellCCConditions`, `0x1403b2c40`), here for the creature's attack.
 pub fn refuses(state state: State, mask mask: Int) -> Bool {
-  list.map(state.controls, fn(control) { control.state })
+  held_controls.states(state.held)
   |> crowd_control.first_masked(mask:, held: _)
   |> result.is_ok
 }
 
 /// The numbers of the states the creature holds (`Unit.CodeEnumCCState`), one for each control.
 pub fn state_numbers(state state: State) -> List(Int) {
-  list.map(state.controls, fn(control) {
-    crowd_control_state.to_value(control.state)
-  })
+  list.map(held_controls.states(state.held), crowd_control_state.to_value)
 }
 
 /// Whether the creature holds a state that stops it moving: one of the states in
@@ -159,7 +150,7 @@ pub fn hard_held(state state: State) -> Bool {
 /// Whether the creature holds anything a death must drop: a state, or armor worn below its
 /// maximum with its refill waiting.
 pub fn holds_anything(state state: State) -> Bool {
-  state.controls != [] || option.is_some(state.armor)
+  holds(state:) || option.is_some(state.armor)
 }
 
 /// The strike's states meet a living creature with this Interrupt Armor maximum: with
@@ -176,97 +167,86 @@ pub fn land(
   refill_ms refill_ms: Int,
   now_ms now_ms: Int,
 ) -> Landing {
-  case armor {
-    creature_combat.InfiniteArmor ->
-      Landing(state:, landed: [], armor_removed: 0, effects: [])
-    creature_combat.NoArmor -> held(state:, tell:, now_ms:)
+  let current = case armor {
     creature_combat.Armor(points: maximum) ->
-      armored(state:, tell:, maximum:, refill_ms:, now_ms:)
+      option.unwrap(state.armor, maximum)
+    creature_combat.NoArmor | creature_combat.InfiniteArmor -> 0
+  }
+  let points = list.map(tell.controls, fn(told) { told.row.armor_removed })
+  case interrupt_armor.met(maximum: armor, current:, points:) {
+    interrupt_armor.Lands -> held(state:, tell:, now_ms:)
+    interrupt_armor.Blocks(left:, ..) if left == current ->
+      Landing(state:, landed: [], armor_removed: 0, effects: [])
+    interrupt_armor.Blocks(left:, ..) ->
+      worn(state:, left:, armor_removed: current - left, refill_ms:)
   }
 }
 
-/// A strike's states meet armor with this maximum: at 0 they land and a refill already
-/// waiting is left alone; above 0 none lands and the rows' armor is destroyed, never below
-/// 0, which starts the refill wait again; rows that destroy nothing change nothing.
-fn armored(
+/// The armor worn to `left`: the viewers are told, and the refill wait starts again, a
+/// waiting one cancelled first.
+fn worn(
   state state: State,
-  tell tell: Tell,
-  maximum maximum: Int,
+  left left: Int,
+  armor_removed armor_removed: Int,
   refill_ms refill_ms: Int,
-  now_ms now_ms: Int,
 ) -> Landing {
-  let current = option.unwrap(state.armor, maximum)
   let restarted = case state.armor {
     Some(_) -> [CancelRefill, StartRefill(after_ms: refill_ms)]
     None -> [StartRefill(after_ms: refill_ms)]
   }
-  let destroyed =
-    int.sum(list.map(tell.controls, fn(told) { told.row.armor_removed }))
-  case current, destroyed {
-    0, _ -> held(state:, tell:, now_ms:)
-    _, 0 -> Landing(state:, landed: [], armor_removed: 0, effects: [])
-    _, _ -> {
-      let left = int.max(0, current - destroyed)
-      Landing(
-        state: State(..state, armor: Some(left)),
-        landed: [],
-        armor_removed: current - left,
-        effects: [ToViewers(unit_news.InterruptArmor(armor: left)), ..restarted],
-      )
-    }
-  }
+  Landing(
+    state: State(..state, armor: Some(left)),
+    landed: [],
+    armor_removed:,
+    effects: [ToViewers(unit_news.InterruptArmor(armor: left)), ..restarted],
+  )
 }
 
 /// Each state of the strike becomes a control, with its timer and its 0x87f.
 fn held(state state: State, tell tell: Tell, now_ms now_ms: Int) -> Landing {
-  let #(state, held) =
-    list.map_fold(over: tell.controls, from: state, with: fn(state, told) {
-      let hold_ms = case told.row.lasts {
+  let #(held, landed) =
+    list.map_fold(over: tell.controls, from: state.held, with: fn(held, told) {
+      let ends_at_ms = case told.row.lasts {
         lasts.For(duration_ms:) ->
           lasts.EndsAtMs(ms: now_ms + told.row.delay_ms + duration_ms)
         lasts.UntilRemoved -> lasts.EndsUntilRemoved
       }
-      let control =
-        Control(
-          number: state.next_number,
+      let #(held, control) =
+        held_controls.add(
+          held:,
           state: told.row.state,
           cast_id: tell.key.cast_id,
           instance_id: told.instance_id,
           caster: tell.from,
-          ends_at_ms: hold_ms,
+          ends_at_ms:,
         )
-      #(
-        State(
-          ..state,
-          controls: list.append(state.controls, [control]),
-          next_number: state.next_number + 1,
-        ),
-        #(
-          ControlLanded(
-            tell: told,
-            ends_at_ms: control.ends_at_ms,
-            interrupted: None,
-          ),
-          [
-            ToViewers(unit_news.CrowdControlApplied(
-              state: told.row.state,
-              instance_id: told.instance_id,
-            )),
-            ..case hold_ms {
-              lasts.EndsAtMs(ms:) -> [
-                StartTimer(control: control.number, after_ms: ms - now_ms),
-              ]
-              lasts.EndsUntilRemoved -> []
-            }
-          ],
-        ),
-      )
+      #(held, #(told, control))
     })
   Landing(
-    state:,
-    landed: list.map(held, fn(one) { one.0 }),
+    state: State(..state, held:),
+    landed: list.map(landed, fn(one) {
+      ControlLanded(
+        tell: one.0,
+        ends_at_ms: { one.1 }.ends_at_ms,
+        interrupted: None,
+      )
+    }),
     armor_removed: 0,
-    effects: list.flat_map(held, fn(one) { one.1 }),
+    effects: list.flat_map(landed, fn(one) {
+      let #(told, control) = one
+      [
+        ToViewers(unit_news.CrowdControlApplied(
+          state: told.row.state,
+          instance_id: told.instance_id,
+        )),
+        ..case control.ends_at_ms {
+          lasts.EndsAtMs(ms:) -> [
+            StartTimer(control: control.number, after_ms: ms - now_ms),
+          ]
+          lasts.EndsUntilRemoved -> []
+        }
+      ]
+    }),
   )
 }
 
@@ -344,21 +324,9 @@ fn shown(state state: State, armor armor: InterruptArmor) -> Int {
 /// (unit, state, cast id, instance id, 0). A number that names no control, because the
 /// creature died or the control was ended already, does nothing.
 pub fn ended(state state: State, number number: Int) -> #(State, List(Effect)) {
-  case list.find(state.controls, fn(control) { control.number == number }) {
+  case held_controls.end_number(held: state.held, number:) {
     Error(Nil) -> #(state, [])
-    Ok(control) -> #(
-      State(
-        ..state,
-        controls: list.filter(state.controls, fn(held) { held.number != number }),
-      ),
-      [
-        ToViewers(unit_news.CrowdControlEnded(
-          state: control.state,
-          cast_id: control.cast_id,
-          instance_id: control.instance_id,
-        )),
-      ],
-    )
+    Ok(#(held, control)) -> #(State(..state, held:), [end_news(control:)])
   }
 }
 
@@ -372,10 +340,9 @@ pub fn ended_by(
   caster caster: Address,
   cast_id cast_id: Int,
 ) -> #(State, List(Effect)) {
-  list.filter(state.controls, fn(control) {
+  ended_where(state:, when: fn(control) {
     control.caster == caster && control.cast_id == cast_id
   })
-  |> ended_all(state:, controls: _)
 }
 
 /// The caster at `caster` is gone (its connection ended, so no node of its tells the creature
@@ -385,33 +352,40 @@ pub fn caster_gone(
   state state: State,
   caster caster: Address,
 ) -> #(State, List(Effect)) {
-  list.filter(state.controls, fn(control) {
+  ended_where(state:, when: fn(control) {
     control.caster == caster && control.ends_at_ms == lasts.EndsUntilRemoved
   })
-  |> ended_all(state:, controls: _)
 }
 
-/// Each of these controls ends, in the order given: its timer is cancelled when it has one
-/// and the viewers are sent its 0x880.
-fn ended_all(
+/// Each control `when` is true of ends, in the order held: its timer is cancelled when it
+/// has one and the viewers are sent its 0x880.
+fn ended_where(
   state state: State,
-  controls controls: List(Control),
+  when when: fn(Control) -> Bool,
 ) -> #(State, List(Effect)) {
-  list.fold(controls, #(state, []), fn(so_far, control) {
-    let #(state, effects) = so_far
-    let #(state, ending) = ended(state:, number: control.number)
-    #(
-      state,
-      list.append(effects, list.append(timer_cancelled(control:), ending)),
-    )
-  })
+  let #(held, ended) = held_controls.end_where(held: state.held, when:)
+  #(
+    State(..state, held:),
+    list.flat_map(ended, fn(control) {
+      list.append(timer_cancelled(control:), [end_news(control:)])
+    }),
+  )
+}
+
+/// The viewers' 0x880 of a control that ended.
+fn end_news(control control: Control) -> Effect {
+  ToViewers(unit_news.CrowdControlEnded(
+    state: control.state,
+    cast_id: control.cast_id,
+    instance_id: control.instance_id,
+  ))
 }
 
 /// The cancel of a control's timer: a state with no timer has none.
 fn timer_cancelled(control control: Control) -> List(Effect) {
-  case control.ends_at_ms {
-    lasts.EndsAtMs(..) -> [CancelTimer(control: control.number)]
-    lasts.EndsUntilRemoved -> []
+  case held_controls.has_timer(control:) {
+    True -> [CancelTimer(control: control.number)]
+    False -> []
   }
 }
 
@@ -419,10 +393,11 @@ fn timer_cancelled(control control: Control) -> List(Effect) {
 /// (`cc_state.end`), and its armor is back at the maximum with the refill timer cancelled,
 /// as the creature's next life will be.
 pub fn died(state state: State) -> #(State, List(Effect)) {
+  let #(held, dropped) = held_controls.drop_all(held: state.held)
   #(
-    State(..state, controls: [], armor: None),
+    State(held:, armor: None),
     list.append(
-      list.flat_map(state.controls, fn(control) { timer_cancelled(control:) }),
+      list.flat_map(dropped, fn(control) { timer_cancelled(control:) }),
       case state.armor {
         Some(_) -> [CancelRefill]
         None -> []
@@ -457,6 +432,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Creature crowd control",
       missing: "the client's signal that a Stun, Knockdown or Knockback stops every cast (CCStates flag 0x10, not decoded): the server follows a retail record instead",
+    ),
+    gap.Entry(
+      area: "Creature crowd control",
+      missing: "the floater of a player's strike on a creature with Interrupt Armor: the client shows the player a chat line only",
     ),
   ]
 }

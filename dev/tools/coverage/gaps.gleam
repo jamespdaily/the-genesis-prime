@@ -14,12 +14,14 @@
 ////   the entries' order within an area.
 
 import bots/item_sweep
+import bots/quest_walk
 import bots/sitting_bot
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/seat_rule
 import bots/spell_sweep
 import bots/tutorial_bot
 import bots/vendor_sweep
+import genesis_prime/character/ability/amp_reset
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/chat/dev_command
@@ -122,6 +124,7 @@ import genesis_prime/unit/creature/creature_control
 import genesis_prime/unit/creature/creature_fight
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/life/landing as connection_landing
+import genesis_prime/unit/life/player_control
 import genesis_prime/unit/movement/dash
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/weapons
@@ -191,6 +194,7 @@ pub fn registry() -> List(Entry) {
     unit_properties.gaps(),
     gear.gaps(),
     creature_control.gaps(),
+    player_control.gaps(),
     creature.gaps(),
     creature_fight.gaps(),
     creature_attack_guess.gaps(),
@@ -231,6 +235,7 @@ pub fn registry() -> List(Entry) {
     cast_press.gaps(),
     activate.gaps(),
     limited_action_set.gaps(),
+    amp_reset.gaps(),
     cast.gaps(),
     cast_control.gaps(),
     cast_cost.gaps(),
@@ -252,6 +257,7 @@ pub fn registry() -> List(Entry) {
     spell_sweep.gaps(),
     vendor_sweep.gaps(),
     item_sweep.gaps(),
+    quest_walk.gaps(),
     cinematic.gaps(),
   ])
 }

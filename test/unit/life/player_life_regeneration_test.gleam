@@ -60,6 +60,7 @@ fn blow(cast_id cast_id: Int, damage damage: Int) -> strike_tell.Tell {
     ),
     controls: [],
     gates: [],
+    stack: None,
   )
 }
 
@@ -72,6 +73,7 @@ fn struck(
     life:,
     defence: player_life_support.defence(),
     strike: blow(cast_id:, damage:),
+    states: [],
     rolls: player_life_support.rolls,
     place: player_life_support.place(),
   )

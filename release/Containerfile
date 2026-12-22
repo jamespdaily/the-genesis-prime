@@ -45,6 +45,7 @@ RUN set -eu; \
     install -m 0755 /tmp/fetched/rebar3 /opt/tools/rebar3; \
     rm -rf /tmp/fetched
 COPY gleam.toml manifest.toml ./
+COPY vendor vendor
 RUN gleam deps download
 COPY src src
 COPY priv priv

@@ -26,7 +26,7 @@ Run `gleam build`, the tests you touch (each file by unitest's positional filter
 
 Before you hand back, review your own diff for repeats: each function, list of variants or `case` you added that does the work of one that already exists (the brief's reuse map names them; search for the rest). Call or extend the existing one instead, and name what you merged in the hand-back.
 
-Hand back once, as a comment on the step's issue, then return under 150 words: the commit, and any deviation or finding outside the list, with the comment's link. A lost or compacted message then loses nothing. Use this block in a first build and in a fix round; a field with nothing new is `none`, never missing. The heading is exactly `**Hand-back** <branch> @ <commit>`. Paths under /private/tmp are not evidence: paste the lines, or attach the file as an issue artifact.
+Hand back once, as a comment on the step's issue, then return only the commit, and any deviation or finding outside the list, with the comment's link. A lost or compacted message then loses nothing. Use this block in a first build and in a fix round; a field with nothing new is `none`, never missing. The heading is exactly `**Hand-back** <branch> @ <commit>`. Paths under /private/tmp are not evidence: paste the lines, or attach the file as an issue artifact.
 
 ```
 **Hand-back** <branch> @ <commit>

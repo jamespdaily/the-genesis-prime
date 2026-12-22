@@ -12,6 +12,7 @@
 ////   SentByTarget  ─▶ casting.target_taken    ─▶ a strike's answer
 ////   SentByPlayer  ─▶ landing.struck | landing.changed | casting.player_taken | casting.ally_event_taken
 ////   SentByKill    ─▶ ToCharacter(Event(Killed(credit)))
+////   SentByPushOff ─▶ casting.pushed_off_taken ─▶ the nodes of the replaced casts end
 //// ```
 ////
 //// - **A send names the unit it was sent to**, and the unit takes it only when that is its
@@ -79,6 +80,13 @@ pub fn taken(
             event:,
           )
       }
+    exchange.SentByPushOff(pushed:) ->
+      connection_casting.pushed_off_taken(
+        entered:,
+        unit_settings:,
+        now:,
+        pushed:,
+      )
     exchange.SentByKill(credit:) -> #(entered, [
       out.ToCharacter(message: character_message.Event(
         from: entered.address,

@@ -127,6 +127,7 @@ import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/platform/address/spawn_source.{type Summoned, Summoned}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/combat/rating.{type Formulas}
@@ -546,8 +547,8 @@ pub type SpawnError {
   /// The creature's attack spell has a cast time and its area cannot be read from the
   /// tables (genesis_prime/shared/spell/spell_area `area_of_spell`).
   AttackAreaNotRead(creature_id: Creature2Id, error: spell_area.AreaError)
-  /// The creature's attack spell has a cast time and no area row, so a charge would have
-  /// nothing to strike.
+  /// The creature's auto-attack has a cast time and no area row, so a charge would have
+  /// nothing to strike (a special with none strikes its cast's own target, `TargetAlone`).
   ChargeHasNoArea(creature_id: Creature2Id, spell4_id: Int)
   /// A special of the creature's kind could not be planned for its gos and hold
   /// (genesis_prime/shared/spell/spell_plan `spell_alone`); the special's own check refuses such a
@@ -594,7 +595,7 @@ type Catalog {
     worlds: Set(Int),
     property_rows: Dict(Int, #(Float, Int)),
     run_stopped_by: Int,
-    special_plans: Dict(Int, Result(Spell, PlanError)),
+    special_plans: Dict(Int, Result(SpecialPlan, PlanError)),
     kill_named: Set(Int),
   )
 }
@@ -1574,13 +1575,29 @@ fn catalog(
   )
 }
 
-/// The plan of each spell a kind lists as a special (`spell_plan.spell_alone`), by Spell4
-/// id: the gos and the hold of a special come from it. The plan's rows are grouped once,
-/// and only when a kind lists a special.
+/// A special's plan with what each of its gos carries: the states it puts on a struck unit
+/// (genesis_prime/shared/creature/creature_attack `states_named`) and its move of the creature
+/// itself (`move_named`), one pair per go in order, read once for the spell. `carried` is the
+/// first state or move row the load does not carry when there is one. `effects` are the spell's
+/// rows, from which a spell with no area row is checked to aim at its target alone.
+type SpecialPlan {
+  SpecialPlan(
+    spell: Spell,
+    effects: List(spell4_effects.Spell4Effects),
+    carried: Result(
+      List(#(List(creature_combat.GoState), Option(forced_move.Move))),
+      creature_attack.Unevaluated,
+    ),
+  )
+}
+
+/// The plan of each spell a kind lists as a special (`creature_attack.creature_spell`), by Spell4
+/// id: the gos and the hold of a special come from it, and the states of each go. The plan's
+/// rows are grouped once, and only when a kind lists a special.
 fn special_plans(
   tables tables: table_store.Tables,
   kinds kinds: Kinds,
-) -> Dict(Int, Result(Spell, PlanError)) {
+) -> Dict(Int, Result(SpecialPlan, PlanError)) {
   let spell4_ids =
     list.flat_map([kinds.default, ..dict.values(kinds.by_creature)], fn(kind) {
       list.map(kind.specials, fn(special) { special.spell4_id })
@@ -1593,7 +1610,29 @@ fn special_plans(
       list.map(spell4_ids, fn(spell4_id) {
         #(
           spell4_id,
-          spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: []),
+          creature_attack.creature_spell(tables:, sources:, spell4_id:)
+            |> result.map(fn(spell) {
+              SpecialPlan(
+                spell:,
+                effects: spell_plan.effects_of(sources:, spell4_id:),
+                carried: spell_plan.go_numbers(
+                  go_count: list.length(spell_plan.go_times_ms(spell:)),
+                )
+                  |> list.try_map(fn(go) {
+                    use states <- result.try(creature_attack.states_named(
+                      tables:,
+                      spell4_id:,
+                      go:,
+                    ))
+                    use move <- result.map(creature_attack.move_named(
+                      tables:,
+                      spell4_id:,
+                      go:,
+                    ))
+                    #(states, move)
+                  }),
+              )
+            }),
         )
       })
       |> dict.from_list
@@ -1873,7 +1912,9 @@ type Role {
 /// carries that time and its area and anchor (`spell_area.area_of_spell`), the telegraph rows
 /// the client makes of it (`telegraph_entries.draws_of`), whether its aim follows the target
 /// (`Spell4.propertyFlags` bit 0x2), its gos and its hold
-/// (`timeline_of`), and an area it lacks or cannot read fails the load. A charge on its
+/// (`timeline_of`), and an area it lacks or cannot read fails the load, except a special that
+/// has no area row and is aimed at its cast's own target alone (`creature_attack.aimed_alone`
+/// checks it again here): it is a `TargetAlone` cast with its gos and hold. A charge on its
 /// caster reaches the smaller of the area row's `maxRange` and the farthest point of its hit
 /// shapes (`area.farthest_of`: 85469 and 86978 have a `targetMaxRange` of 0 and a 30 m
 /// rectangle, 55317 a cone to 5.5 under a `maxRange` of 10). A charge on its target is cast
@@ -1966,23 +2007,52 @@ fn attack_of(
   }
   use cast <- result.try(case instant {
     True -> Ok(creature_combat.Instant)
-    False ->
-      case
-        spell_area.area_of_spell(tables: catalog.tables, spell4_id: spell4_id)
-      {
-        Error(error) -> Error(AttackAreaNotRead(creature_id:, error:))
-        Ok(None) ->
-          Error(ChargeHasNoArea(creature_id:, spell4_id: spell4_id.value))
-        Ok(Some(spell_area.CreatureArea(row: area_row, inside:, anchor:))) -> {
-          use #(gos, hold_ms) <- result.map(timeline_of(
-            catalog:,
-            role:,
-            creature_id:,
-            spell4_id:,
-            cast_ms: spell.cast_time,
-            applied: list.map(effects, fn(applied) { applied.0 }),
-            inside:,
-          ))
+    False -> {
+      use area_read <- result.try(
+        case
+          spell_area.area_of_spell(tables: catalog.tables, spell4_id: spell4_id),
+          role
+        {
+          Error(error), _ -> Error(AttackAreaNotRead(creature_id:, error:))
+          Ok(None), AutoAttack ->
+            Error(ChargeHasNoArea(creature_id:, spell4_id: spell4_id.value))
+          // A special with no area row strikes its cast's own target alone, when the rows say so
+          // (`creature_attack.aimed_alone`, which `creature_attack.special_checked` also runs):
+          // its gos strike that target. A special whose plan the load could not make is refused
+          // by `timeline_of`.
+          Ok(None), Special ->
+            case dict.get(catalog.special_plans, spell4_id.value) {
+              Ok(Ok(SpecialPlan(effects:, ..))) ->
+                creature_attack.aimed_alone(
+                  tables: catalog.tables,
+                  spell:,
+                  effects:,
+                )
+                |> result.map_error(fn(unevaluated) {
+                  AttackNotEvaluated(creature_id:, unevaluated:)
+                })
+                |> result.replace(None)
+              Ok(Error(_)) | Error(Nil) -> Ok(None)
+            }
+          Ok(Some(area_read)), Special -> Ok(Some(area_read))
+          Ok(Some(area_read)), AutoAttack -> Ok(Some(area_read))
+        },
+      )
+      let inside = case area_read {
+        Some(spell_area.CreatureArea(inside:, ..)) -> inside
+        None -> area.InsideRow
+      }
+      use #(gos, hold_ms) <- result.map(timeline_of(
+        catalog:,
+        role:,
+        creature_id:,
+        spell4_id:,
+        cast_ms: spell.cast_time,
+        applied: list.map(effects, fn(applied) { applied.0 }),
+        inside:,
+      ))
+      case area_read {
+        Some(spell_area.CreatureArea(row: area_row, inside:, anchor:)) ->
           creature_combat.Charged(
             cast_ms: spell.cast_time,
             area: area_row,
@@ -1999,8 +2069,10 @@ fn attack_of(
             gos:,
             hold_ms:,
           )
-        }
+        None ->
+          creature_combat.TargetAlone(cast_ms: spell.cast_time, gos:, hold_ms:)
       }
+    }
   })
   let #(reach, adds_target_radius) = case cast {
     creature_combat.Charged(area: row, inside:, anchor:, ..) ->
@@ -2024,6 +2096,10 @@ fn attack_of(
     creature_combat.Instant -> #(
       spell.target_max_range +. hit_radius.of_creature(display:),
       False,
+    )
+    creature_combat.TargetAlone(..) -> #(
+      spell.target_max_range +. hit_radius.of_creature(display:),
+      True,
     )
   }
   let attack =
@@ -2054,9 +2130,11 @@ fn attack_of(
 /// (`spell_area.hit_shapes_by_go`), a go with no such rows or no such shape strikes nobody, and
 /// the hold is the summed `delay_ms` and `duration_ms` of its NpcExecutionDelay rows at the
 /// cast's last go. An auto-attack with a cast time has one go at its cast time that strikes with
-/// every applied row inside `inside`, and no hold, whether or not another kind lists its spell
-/// as a special. A special the plan could not read, one with no go time or
-/// one whose shapes cannot be read fails the load.
+/// every applied row inside `inside`, no state and no hold, whether or not another kind lists
+/// its spell as a special: states are a special's. A special the plan could not read, one with
+/// no go time, one whose shapes cannot be read or one with a state row the load does not carry
+/// (`creature_attack.special_checked` refuses it first) fails the load. A special with no area row
+/// passes `InsideRow`: its gos strike one unit, the cast's target, so no shape is read.
 fn timeline_of(
   catalog catalog: Catalog,
   role role: Role,
@@ -2076,18 +2154,27 @@ fn timeline_of(
         [
           creature_combat.Go(
             at_ms: cast_ms,
-            strike: Some(creature_combat.GoStrike(
-              spell4_effects_ids: list.map(applied, fn(row) { row.id }),
-              inside:,
-            )),
+            strike: Some(
+              creature_combat.GoStrike(
+                spell4_effects_ids: list.map(applied, fn(row) { row.id }),
+                inside:,
+                states: [],
+              ),
+            ),
+            move: None,
           ),
         ],
         0,
       ))
     Ok(Error(error)) ->
       Error(SpecialNotPlanned(creature_id:, spell4_id: spell4_id.value, error:))
-    Ok(Ok(spell)) -> {
+    Ok(Ok(SpecialPlan(spell:, carried:, ..))) -> {
       let times_ms = spell_plan.go_times_ms(spell:)
+      use carried <- result.try(
+        result.map_error(carried, fn(unevaluated) {
+          AttackNotEvaluated(creature_id:, unevaluated:)
+        }),
+      )
       use shapes <- result.map(
         spell_area.hit_shapes_by_go(
           tables: catalog.tables,
@@ -2109,25 +2196,29 @@ fn timeline_of(
         |> list.fold(0, fn(held, delay) {
           held + delay.delay_ms + delay.duration_ms
         })
-      #(
-        list.zip(times_ms, shapes)
-          |> list.index_map(fn(go, index) {
-            creature_combat.Go(
-              at_ms: go.0,
-              strike: strike_of_go(applied:, go: index, inside: go.1),
-            )
-          }),
-        hold_ms,
-      )
+      let gos =
+        list.zip(list.zip(times_ms, shapes), carried)
+        |> list.index_map(fn(go, index) {
+          let #(#(at_ms, inside), #(states, move)) = go
+          creature_combat.Go(
+            at_ms:,
+            strike: strike_of_go(applied:, states:, go: index, inside:),
+            move:,
+          )
+        })
+      #(gos, hold_ms)
     }
   }
 }
 
-/// What go `go` of a special strikes with: the applied damage rows whose phase flags name it,
-/// inside the hit shapes the go's phase names that the client draws then (`inside`, `None` when
-/// the spell has hit rows and none is drawn). Nothing when no row or no shape is left.
+/// What go `go` of a special strikes with: the applied damage rows whose phase flags name it
+/// and the states it puts on the struck unit (`states`), inside the hit shapes the go's phase
+/// names that the client draws then (`inside`, `None` when the spell has hit rows and none is
+/// drawn). A go with states and no damage row still strikes: its strike has no blow and
+/// carries the states. Nothing when no row, no state or no shape is left.
 fn strike_of_go(
   applied applied: List(spell4_effects.Spell4Effects),
+  states states: List(creature_combat.GoState),
   go go: Int,
   inside inside: Option(area.Inside),
 ) -> Option(creature_combat.GoStrike) {
@@ -2135,12 +2226,13 @@ fn strike_of_go(
     list.filter(applied, fn(row) {
       spell_effect.names_phase(phase_flags: row.phase_flags, phase: go)
     })
-  case named, inside {
-    [], _ | _, None -> None
-    rows, Some(inside) ->
+  case named, states, inside {
+    [], [], _ | _, _, None -> None
+    rows, states, Some(inside) ->
       Some(creature_combat.GoStrike(
         spell4_effects_ids: list.map(rows, fn(row) { row.id }),
         inside:,
+        states:,
       ))
   }
 }
@@ -2150,7 +2242,9 @@ fn strike_of_go(
 /// Support Rating (36), times its DamageDealtMultiplier of the effect's damage type
 /// (140 + type) for the types physical, tech and magic. Any other type has no multiplier,
 /// which is a choice: the client's tooltip takes the larger of the property and a floor of 1
-/// or 0 (`UnitProperty2.damage_heal_multipliers`).
+/// or 0 (`UnitProperty2.damage_heal_multipliers`). A formula that reads the struck unit's
+/// maximum health or shield is left to that unit's owner to finish with its vitals when the
+/// blow lands (`ByTarget`).
 fn blow_damage(
   formula formula: damage.Formula,
   damage_type damage_type: Int,
@@ -2167,30 +2261,42 @@ fn blow_damage(
     | damage_type.Suffocate
     | damage_type.Other(..) -> 1.0
   }
-  hit.Worked(
-    float.round(damage.creature_value(
-      formula:,
-      creature: damage.Creature(
-        level:,
-        attributes: damage.Attributes(
-          strength: value(unit_properties.strength.value),
-          dexterity: value(unit_properties.dexterity.value),
-          technology: value(unit_properties.technology.value),
-          magic: value(unit_properties.magic.value),
-          wisdom: value(unit_properties.wisdom.value),
-          stamina: value(unit_properties.stamina.value),
-        ),
-        assault_power: damage.power_of(rating: value(
-          unit_properties.assault_rating.value,
-        )),
-        support_power: damage.power_of(rating: value(
-          unit_properties.support_rating.value,
-        )),
+  let creature =
+    damage.Creature(
+      level:,
+      attributes: damage.Attributes(
+        strength: value(unit_properties.strength.value),
+        dexterity: value(unit_properties.dexterity.value),
+        technology: value(unit_properties.technology.value),
+        magic: value(unit_properties.magic.value),
+        wisdom: value(unit_properties.wisdom.value),
+        stamina: value(unit_properties.stamina.value),
       ),
-      scaling:,
-      multiplier:,
-    )),
-  )
+      assault_power: damage.power_of(rating: value(
+        unit_properties.assault_rating.value,
+      )),
+      support_power: damage.power_of(rating: value(
+        unit_properties.support_rating.value,
+      )),
+    )
+  case damage.names_target_kind(formula:) {
+    True ->
+      hit.ByTarget(damage.creature_partial(
+        formula:,
+        creature:,
+        scaling:,
+        multiplier:,
+      ))
+    False ->
+      hit.Worked(
+        float.round(damage.creature_value(
+          formula:,
+          creature:,
+          scaling:,
+          multiplier:,
+        )),
+      )
+  }
 }
 
 /// The creature's offence: `blows`, and its critical hit chance, severity and

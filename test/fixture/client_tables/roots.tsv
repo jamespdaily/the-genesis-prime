@@ -2917,3 +2917,73 @@ Quest2	9512	quest with a type 2 row and a column naming faction 480	quest_reputa
 Quest2	4046	quest with a type 2 reward row of faction 703, which has flags bit 0	quest_reputation_test
 Quest2	3724	quest needing faction 609 at level 6	quest_reputation_test
 Quest2	3725	quest needing faction 609 at level 6	quest_reputation_test
+SpellLevel	634	Medic level 16 ability gated by type 227 on AMP 643	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1198	Medic level 16 ability gated by type 227 on AMP 708	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1192	Medic level 16 ability gated by type 227 on AMP 675	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1114	Engineer level 16 ability gated by type 227 on AMP 424	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1217	Engineer level 16 ability gated by type 227 on AMP 520	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1231	Engineer level 16 ability gated by type 227 on AMP 552	ability_gate_test, limited_action_set_gate_test
+SpellLevel	932	Warrior level 16 ability gated by type 227 on AMP 40	ability_gate_test, limited_action_set_gate_test
+SpellLevel	937	Warrior level 16 ability gated by type 227 on AMP 66	ability_gate_test, limited_action_set_gate_test
+SpellLevel	928	Warrior level 16 ability gated by type 227 on AMP 98	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1101	Spellslinger level 16 ability gated by type 227 on AMP 196	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1146	Spellslinger level 16 ability gated by type 227 on AMP 470	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1269	Spellslinger level 16 ability gated by type 227 on AMP 254	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1159	Stalker level 16 ability gated by type 227 on AMP 937	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1174	Stalker level 16 ability gated by type 227 on AMP 938	ability_gate_test, limited_action_set_gate_test
+SpellLevel	984	Stalker level 16 ability gated by type 227 on AMP 939	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1057	Esper level 16 ability gated by type 227 on AMP 940	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1065	Esper level 16 ability gated by type 227 on AMP 941	ability_gate_test, limited_action_set_gate_test
+SpellLevel	1071	Esper level 16 ability gated by type 227 on AMP 942	ability_gate_test, limited_action_set_gate_test
+Spell4	27776	spell whose Spell4Effects 89682 is a damage row of one parameter, type 7 (the target's maximum health, 0.1)	damage_target_vital_test, player_life_test
+Spell4	69420	spell whose Spell4Effects 174006 is a damage row of type 4 (Magic) and type 15 (the target's shield), 0.2 each	damage_target_vital_test, player_life_test
+Spell4	41004	spell whose Spell4Effects 91684 is a damage row of type 7 (the target's maximum health, 0.4) with a timed state row 138608	damage_target_vital_test, creature_special_test, player_life_test
+Spell4	57627	Stemdragon Stun, a special with no area row, a stun aimed at the cast target (targetFlags 2), cast 1000 ms	creature_special_test, spawn_test, creature_fight_test, game_wire_creature_test
+Spell4	57057	Snoglug Drag, a special with no area row: damage, forced move and state rows aimed at the cast target, cast 2250 ms	creature_special_test
+Spell4	79582	Gribbon Auto-Attack listed as a special, a cast time of 0 with no area row	creature_special_test, creature_fight_test
+Spell4	42588	Malgrave Small Dust Storm, no area row but one hit-twin telegraph row	creature_special_test
+Spell4	34426	Energy Auger, which places the field 34458 by a Proxy	cast_field_test, game_wire_field_test
+Spell4	34458	Energy Auger's field, a ChanneledField of 6 goes	spell_plan_test, cast_field_test
+Spell4	32815	Restraint, which places the field 38836 by a Proxy	cast_field_test
+Spell4	38836	Restraint's field, a ChanneledField of 5 goes	spell_plan_test, cast_field_test
+Spell4	39261	Voidspring's field, a ChanneledField of 13 goes whose Proxy acts on each ally	spell_plan_test
+Spell4	76745	a ChanneledField whose spellChannelFlags has bit 1	spell_plan_test
+Spell4	47518	a creature's ChanneledField of a cast time of 200 ms	creature_special_test
+SpellLevel	994	Energy Auger at level 22, a Medic ability after level 1	cast_field_test, game_wire_field_test
+SpellLevel	770	Restraint at level 14, an Esper ability after level 1	cast_field_test
+Item2	41263	Action Set 2 unlock item, ItemSpecial 7953, Spell4 67740 (effect type 20, set 1)	shortcut_spell_test, cast_item_use_test, action_set_unlock_wire_test
+Item2	41264	Action Set 3 unlock item, ItemSpecial 7954, Spell4 67741 (effect type 20, set 2)	shortcut_spell_test
+Item2	41265	Action Set 4 unlock item, ItemSpecial 7955, Spell4 67742 (effect type 20, set 3)	shortcut_spell_test
+Item2	41266	Action Set unlock item of set 0, ItemSpecial 7956, Spell4 67532 (effect type 20, set 0)	shortcut_spell_test
+Spell4	35556	Girrok Rolling Rampage, a creature special whose move row flies the caster toward its target in go 1	creature_special_test, creature_fight_test
+Spell4	41906	aimed special with no area row whose move row takes the caster to its target at once	creature_special_test, creature_fight_test
+Spell4	42052	Aggressor Bot Controlled Spin, caster moves in gos 1, 6 and 11: toward, a random way and away	creature_special_test, creature_fight_test
+Spell4	44189	Dagun Leaping Slam, whose go 0 holds only a move row of the caster	creature_special_test, creature_fight_test
+Spell4	46652	Spider Descent, a to-unit move of the caster that faces along its way	creature_special_test, creature_fight_test
+Spell4	52719	Gribbon Swooping Backdraft, caster-referenced move rows that displace nothing	creature_special_test, creature_fight_test
+Spell4	62750	Frizlet Flux Jump, an at-once move of the caster a random way by a random distance	creature_special_test, creature_fight_test
+Spell4	69355	Molten Fists, whose move rows of the caster are delayed	creature_special_test, creature_fight_test
+Creature2	26259	quest 5891 object, activate spell 31873 with a timed Fluff on the used unit	activate_test, cast_activate_test, game_connection_activate_test
+Creature2	56175	activate spell 64848, a Fluff aimed at the caster and the used unit	activate_test
+Creature2	36128	activate spell 39666, a Scale on the used unit	activate_test
+Creature2	35918	activate spell 39892, a Fluff with no time on the used unit	cast_activate_test
+Creature2	29765	activate spell 65473, which removes the used unit before its Fluff ends	cast_activate_test
+Creature2	50989	activate spell 51348, a client-side interaction with a timed Fluff on the used unit	game_connection_activate_test
+Quest2	5891	its objective 8862 is advanced by the use of creature 26259	game_connection_activate_test
+Quest2	8025	a quest whose objective the use of creature 50989 advances	game_connection_activate_test
+Spell4	38507	Runic Healing tier 1, -25 Spell Power	spell_plan_gain_test
+Spell4	59937	Whiplash tier 5, a dash energy gain	spell_plan_gain_test
+Spell4	59938	Whiplash tier 6, a dash energy gain	spell_plan_gain_test
+Spell4	59939	Whiplash tier 7, a dash energy gain	spell_plan_gain_test
+Spell4	59940	Whiplash tier 8, a dash energy gain	spell_plan_gain_test
+Spell4	59941	Whiplash tier 9, a dash energy gain	spell_plan_gain_test
+Spell4	55339	Bio Shell tier 9, a dash energy gain	spell_plan_gain_test
+Spell4	48855	Restores Dodge Stamina, a share of the dash energy that is refused	spell_plan_gain_test
+SpellLevel	1215	Engineer Mortar Strike, level 12 (class 2)	spell_area_test
+Spell4	55653	Electrocute tier 9	spell_plan_return_proxy_test
+Spell4	43568	A Proxy cycle whose edge back has no gate	spell_plan_return_proxy_test
+Spell4	55445	Reap tier 5, two health gates on the struck unit	spell_plan_apply_gate_test
+Spell4	55446	Reap tier 6, two health gates on the struck unit	spell_plan_apply_gate_test
+Spell4	55447	Reap tier 7, two health gates on the struck unit	spell_plan_apply_gate_test
+Spell4	55448	Reap tier 8, two health gates on the struck unit	spell_plan_apply_gate_test
+Spell4	55449	Reap tier 9, two health gates on the struck unit	spell_plan_apply_gate_test

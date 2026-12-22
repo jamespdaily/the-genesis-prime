@@ -8,7 +8,9 @@ import genesis_prime/platform/step/step.{type LogLevel, type TimerId}
 import genesis_prime/shared/combat/area.{type Pose, Point, Pose}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/strike_tell
-import genesis_prime/shared/creature/creature_combat.{type Attackable, Hostile}
+import genesis_prime/shared/creature/creature_combat.{
+  type Attackable, Attackable, Hostile,
+}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_area.{DamageEffect}
@@ -51,6 +53,7 @@ pub fn attacker() -> Attacker {
     vitals: attacker_support.novice_vitals(),
     properties: properties_support.fresh(level: 1),
     players_in_sight: dict.new(),
+    in_group: fn(_, _) { False },
   )
 }
 
@@ -165,6 +168,16 @@ pub fn creature_at(
   attackable attackable: Attackable,
 ) -> shown.Shown {
   creature_facing(x:, z:, alive:, attackable:, faced_yaw: option.None)
+}
+
+/// A standing, living creature at `x`, `z` that both factions may attack.
+pub fn foe_at(x x: Float, z z: Float) -> shown.Shown {
+  creature_at(
+    x:,
+    z:,
+    alive: True,
+    attackable: Attackable(exile: True, dominion: True),
+  )
 }
 
 /// The same creature held to the yaw `faced_yaw` by its owner's news, or facing as its place
@@ -289,9 +302,22 @@ pub fn rounds_closed(
   #(cast_state.GoAsked, List(cast_state.Struck), dict.Dict(Int, List(Int))),
 ) {
   list.map(only(effects:, kinds: [RoundClosed]), fn(effect) {
-    let assert strike.Went(asked:, struck:, gates_passed:) = effect
+    let assert strike.Went(asked:, struck:, gates_passed:, ..) = effect
       as "only the closed rounds were kept"
     #(asked, struck, gates_passed)
+  })
+}
+
+/// The rounds that closed with a go, each as the creatures whose node the go does not make
+/// (`Went.node_left_out`, by unit id) and the creatures whose entry the creature may hold
+/// (`Went.stack_lodged`, as unit id and life).
+pub fn rounds_closed_stacks(
+  effects effects: List(strike.Effect),
+) -> List(#(dict.Dict(Int, strike_tell.NodeLeftOut), List(#(Int, Int)))) {
+  list.map(only(effects:, kinds: [RoundClosed]), fn(effect) {
+    let assert strike.Went(node_left_out:, stack_lodged:, ..) = effect
+      as "only the closed rounds were kept"
+    #(node_left_out, stack_lodged)
   })
 }
 

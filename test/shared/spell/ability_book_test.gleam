@@ -6,6 +6,10 @@
 ////   39339, 18578); Medic (Class 4) 614 (4, 26038), 1087 (5, 25692), 1191, 1194 and 1221
 ////   (6, 25530, 25579, 38210); Spellslinger (Class 7) 1012 (4, 20718), 1270 (5, 30666),
 ////   1144, 1148 and 1155 (6, 23441, 23479, 23012).
+//// - `Prerequisite.prerequisiteTypeId.227`: the Warrior's SpellLevel 928, 932 and 937 (level 16,
+////   Spell4Base 35146, 21806 and 18572) name Prerequisite 24580, 24539 and 24564, each an AMP
+////   condition (AMP 98, 40 and 66): the bag holds them from level 16, the book shows them
+////   locked until the AMP is picked (`table_rows -- SpellLevel 928 932 937`).
 //// - `0x1403bb040`: the client's own availability check asks the rows of the player's
 ////   class for `characterLevel` at or below the unit's level, with the prerequisite passed.
 //// - The innate sits at the index the three level-1 abilities number (3): Class
@@ -33,6 +37,7 @@ import shared/spell/ability_book_support as support
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/spell_tables
 import tools/owned_test
 import unitest
 
@@ -112,14 +117,14 @@ pub fn the_bag_at_a_level_is_the_bar_the_innate_then_the_rows_up_to_the_level_te
 
 pub fn a_row_with_a_prerequisite_or_above_the_level_is_never_in_the_bag_test() -> Nil {
   use <- owned_test.run(10_000)
-  // A copy of Warrior's SpellLevel 929 (level 6, base 37245) that names a prerequisite and
-  // a level the character has passed: the client's own check gates it by the prerequisite
+  // A copy of Warrior's SpellLevel 929 (level 6, base 37245) that names Prerequisite 3 (one
+  // condition, of type 3, which is no AMP condition) and a level the character has passed: the client's own check gates it by the prerequisite
   // (0x1403bb040), and a level's grant holds no row with one.
   use tables <- fixture_tables.added(
     table: "SpellLevel",
     copy_of: 929,
     id: 99_001,
-    with: [#("prerequisiteId", Integer(227)), #("characterLevel", Integer(4))],
+    with: [#("prerequisiteId", Integer(3)), #("characterLevel", Integer(4))],
   )
   let set = support.loadout_of(tables:, class_id: 1)
   assert values(bases: ability_book.bag(
@@ -129,9 +134,9 @@ pub fn a_row_with_a_prerequisite_or_above_the_level_is_never_in_the_bag_test() -
     ))
     == [
       18_309, 37_968, 38_017, 30_828, 7575, 18_359, 19_778, 37_245, 39_339,
-      18_578, 36_860, 23_169, 18_547, 30_896,
+      18_578, 36_860, 23_169, 18_547, 35_146, 21_806, 18_572, 30_896,
     ]
-    as "the Warrior's bag at level 50 holds 37245 once, from SpellLevel 929, and nothing from the row with a prerequisite; the fixture's SpellLevel 948 (level 9, Spell4 57248, base 36860, no prerequisite), 938 (level 10, Spell4 38787, base 23169, no prerequisite), 931 (level 14, Spell4 32320, base 18547, no prerequisite) and 922 (level 24, Spell4 46935, base 30896, no prerequisite) are the last rows the Warrior's bag holds"
+    as "the Warrior's bag at level 50 holds 37245 once, from SpellLevel 929, and nothing from the row whose prerequisite is no AMP condition; the fixture's SpellLevel 948 (level 9, Spell4 57248, base 36860, no prerequisite), 938 (level 10, Spell4 38787, base 23169, no prerequisite), 931 (level 14, Spell4 32320, base 18547, no prerequisite), 928, 932 and 937 (level 16, each gated by a type 227 AMP condition, Prerequisite 24580, 24539 and 24564) and 922 (level 24, Spell4 46935, base 30896, no prerequisite) are the last rows the Warrior's bag holds"
   assert values(bases: ability_book.granted(
       loadout: set,
       from_level: 1,
@@ -199,7 +204,7 @@ pub fn the_bag_at_a_higher_level_is_the_bag_at_a_lower_one_plus_what_the_rise_gr
   })
 }
 
-pub fn a_character_of_any_class_at_level_50_holds_29_bag_entries_test() -> Nil {
+pub fn a_character_of_any_class_at_level_50_holds_29_bag_entries_and_the_abilities_its_amps_gate_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -214,9 +219,10 @@ pub fn a_character_of_any_class_at_level_50_holds_29_bag_entries_test() -> Nil {
         level: 50,
         house_item: False,
       ))
-    assert list.length(bag) == 29
-      as "3 level-1 abilities, the innate, the Recall Ability item, and 24 abilities above level 1"
-    assert list.length(list.unique(bag)) == 29
+    let gated = spell_tables.gated_rows_of(tables:, class_id:, level: 50)
+    assert list.length(bag) == 29 + gated
+      as "3 level-1 abilities, the innate, the Recall Ability item, 24 abilities above level 1 and the abilities a type 227 AMP condition gates"
+    assert list.length(list.unique(bag)) == 29 + gated
       as "no two bag items share a base, which the client finds the spell by (0x14077dfa0)"
     assert option.map(held.innate, fn(innate) { innate.active_base.value })
       == option.from_result(list.first(list.drop(bag, 3)))

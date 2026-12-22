@@ -18,6 +18,7 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/spell/effect_row_read
 import gleam/int
 import gleam/list
+import gleam/option
 import gleam/result
 import gleam/set
 import gleam/string
@@ -264,6 +265,20 @@ pub fn a_periodic_row_of_types_8_10_and_118_that_lasts_until_removed_is_not_read
       effect: row,
     )
   }
+  // These rows are read alone, in no tree, so the place of their spell is the table's
+  // (`places`), whose strike is the first Proxy of the whole table; a tree gives a spell its own
+  // strike (`places_in_tree`). That changes none of these rows, so the table's place holds.
+  assert list.all(until_removed, fn(row) {
+    let place = place_of(row.spell_id)
+    is_read(row)
+    == effect_row_read.is_read(
+      tables:,
+      sources:,
+      place: spell_plan.RowPlace(..place, struck_by: option.None),
+      effect: row,
+    )
+  })
+    as "no row that lasts until removed is read differently when no Proxy strikes its spell"
   // A damage row (type 8) of an aura that ends ticks to the aura's end (spell_area
   // `damage_row_of`); every other such row has no schedule, so it is not read.
   let #(damage_in_aura, others) =

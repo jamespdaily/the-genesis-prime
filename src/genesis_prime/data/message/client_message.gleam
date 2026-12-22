@@ -9,6 +9,10 @@
 
 import genesis_prime/data/message/ability_hold.{type AbilityHold}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/action_set_switch_request.{
+  type ActionSetSwitchRequest,
+}
+import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/bug_report.{type BugReport}
 import genesis_prime/data/message/camp_finished.{type CampFinished}
@@ -16,6 +20,7 @@ import genesis_prime/data/message/camp_request.{type CampRequest}
 import genesis_prime/data/message/cancel_buff.{type CancelBuff}
 import genesis_prime/data/message/cancel_cast.{type CancelCast}
 import genesis_prime/data/message/cast_ability.{type CastAbility}
+import genesis_prime/data/message/cast_ability_at_point.{type CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{type CastActivate}
 import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
@@ -237,6 +242,7 @@ pub type ClientMessage {
   SendWhisper(message: SendWhisper)
   WhoRequest(message: WhoRequest)
   CastAbility(message: CastAbility)
+  CastAbilityAtPoint(message: CastAbilityAtPoint)
   CastActivate(message: CastActivate)
   CastBindPoint(message: CastBindPoint)
   ItemUse(message: ItemUse)
@@ -251,6 +257,8 @@ pub type ClientMessage {
   ItemSalvageRequest(message: ItemSalvageRequest)
   SupplySatchelMoveIn(message: SupplySatchelMoveIn)
   SupplySatchelMoveOut(message: SupplySatchelMoveOut)
+  AmpResetRequest(message: AmpResetRequest)
+  ActionSetSwitchRequest(message: ActionSetSwitchRequest)
   ActionSetSave(message: ActionSetSave)
   Dash(message: Dash)
   DashPress(message: DashPress)
@@ -409,6 +417,13 @@ pub fn decode(
     0x01D4 -> decoded(body, message_id, send_whisper.decode, SendWhisper)
     0x0959 -> decoded(body, message_id, who_request.decode, WhoRequest)
     0x009A -> decoded(body, message_id, cast_ability.decode, CastAbility)
+    0x009B ->
+      decoded(
+        body,
+        message_id,
+        cast_ability_at_point.decode,
+        CastAbilityAtPoint,
+      )
     0x0097 -> decoded(body, message_id, cast_activate.decode, CastActivate)
     0x0098 -> decoded(body, message_id, cast_bind_point.decode, CastBindPoint)
     0x0943 -> decoded(body, message_id, item_use.decode, ItemUse)
@@ -449,6 +464,15 @@ pub fn decode(
         message_id,
         supply_satchel_move_out.decode,
         SupplySatchelMoveOut,
+      )
+    0x0151 ->
+      decoded(body, message_id, amp_reset_request.decode, AmpResetRequest)
+    0x0174 ->
+      decoded(
+        body,
+        message_id,
+        action_set_switch_request.decode,
+        ActionSetSwitchRequest,
       )
     0x00B1 -> decoded(body, message_id, action_set_save.decode, ActionSetSave)
     0x015C -> decoded(body, message_id, dash.decode, Dash)
@@ -720,6 +744,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     SendWhisper(message:) -> send_whisper.encode(message)
     WhoRequest(message:) -> who_request.encode(message)
     CastAbility(message:) -> cast_ability.encode(message)
+    CastAbilityAtPoint(message:) -> cast_ability_at_point.encode(message)
     CastActivate(message:) -> cast_activate.encode(message)
     CastBindPoint(message:) -> cast_bind_point.encode(message)
     ItemUse(message:) -> item_use.encode(message)
@@ -734,6 +759,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     ItemSalvageRequest(message:) -> item_salvage_request.encode(message)
     SupplySatchelMoveIn(message:) -> supply_satchel_move_in.encode(message)
     SupplySatchelMoveOut(message:) -> supply_satchel_move_out.encode(message)
+    AmpResetRequest(message:) -> amp_reset_request.encode(message)
+    ActionSetSwitchRequest(message:) ->
+      action_set_switch_request.encode(message)
     ActionSetSave(message:) -> action_set_save.encode(message)
     Dash(message:) -> dash.encode(message)
     DashPress(message:) -> dash_press.encode(message)
@@ -863,6 +891,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     SendWhisper(..) -> send_whisper.message_id
     WhoRequest(..) -> who_request.message_id
     CastAbility(..) -> cast_ability.message_id
+    CastAbilityAtPoint(..) -> cast_ability_at_point.message_id
     CastActivate(..) -> cast_activate.message_id
     CastBindPoint(..) -> cast_bind_point.message_id
     ItemUse(..) -> item_use.message_id
@@ -877,6 +906,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     ItemSalvageRequest(..) -> item_salvage_request.message_id
     SupplySatchelMoveIn(..) -> supply_satchel_move_in.message_id
     SupplySatchelMoveOut(..) -> supply_satchel_move_out.message_id
+    AmpResetRequest(..) -> amp_reset_request.message_id
+    ActionSetSwitchRequest(..) -> action_set_switch_request.message_id
     ActionSetSave(..) -> action_set_save.message_id
     Dash(..) -> dash.message_id
     DashPress(..) -> dash_press.message_id
@@ -997,6 +1028,7 @@ pub fn name(message: ClientMessage) -> String {
     SendWhisper(..) -> "send_whisper"
     WhoRequest(..) -> "who_request"
     CastAbility(..) -> "cast_ability"
+    CastAbilityAtPoint(..) -> "cast_ability_at_point"
     CastActivate(..) -> "cast_activate"
     CastBindPoint(..) -> "cast_bind_point"
     ItemUse(..) -> "item_use"
@@ -1011,6 +1043,8 @@ pub fn name(message: ClientMessage) -> String {
     ItemSalvageRequest(..) -> "item_salvage_request"
     SupplySatchelMoveIn(..) -> "supply_satchel_move_in"
     SupplySatchelMoveOut(..) -> "supply_satchel_move_out"
+    AmpResetRequest(..) -> "amp_reset_request"
+    ActionSetSwitchRequest(..) -> "action_set_switch_request"
     ActionSetSave(..) -> "action_set_save"
     Dash(..) -> "dash"
     DashPress(..) -> "dash_press"

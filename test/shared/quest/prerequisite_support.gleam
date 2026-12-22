@@ -4,8 +4,8 @@
 import genesis_prime/data/message/achievement_entry.{AchievementEntry}
 import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/id.{
-  type PrerequisiteId, type Spell4BaseId, Item2Id, PrerequisiteId, Spell4BaseId,
-  Spell4Id,
+  type PrerequisiteId, type Spell4BaseId, EldanAugmentationId, Item2Id,
+  PrerequisiteId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
@@ -635,6 +635,19 @@ pub fn barred_by_slots(
   )
 }
 
+/// The subject whose checker holds only these AMPs (EldanAugmentation ids) in the active set.
+pub fn amped(subject subject: Subject, amps amps: List(Int)) -> Subject {
+  Subject(
+    ..subject,
+    checker: option.Some(
+      Checker(
+        ..empty_checker(),
+        amps: option.Some(list.map(amps, EldanAugmentationId)),
+      ),
+    ),
+  )
+}
+
 /// The same subject with this first unit.
 pub fn of_unit(subject subject: Subject, unit unit: FirstUnit) -> Subject {
   Subject(..subject, first_unit: unit)
@@ -657,6 +670,7 @@ pub fn checker(
     bar: None,
     achievements: None,
     generic_unlocks: None,
+    amps: None,
     materials: [],
   )
 }
@@ -793,6 +807,7 @@ pub fn comparisons(
 /// 870 and in zone 1411 under 1305 under 1304.
 pub fn player() -> Player {
   Player(
+    open_sets: [],
     race_id: 3,
     class_id: 5,
     level: 20,
@@ -812,6 +827,7 @@ pub fn player() -> Player {
 pub fn creature_facts() -> CreatureFacts {
   CreatureFacts(
     player: Player(
+      open_sets: [],
       race_id: 0,
       class_id: 23,
       level: 9,

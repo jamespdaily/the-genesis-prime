@@ -42,10 +42,12 @@ import genesis_prime/data/table/spell4_effects.{
   type Spell4Effects, Spell4Effects,
 }
 import genesis_prime/data/table/spell_level
+import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage.{Formula, Parameter}
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting.{LastingRow}
 import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{
   AimedAtOtherUnits, AimsAtArea, AimsAtCaster, AimsAtCasterAndArea,
   AimsAtCasterAndPrimaryTarget, AimsAtPrimaryTarget, Always, Applied, Heal,
@@ -58,6 +60,7 @@ import genesis_prime/unit/spell/effect_row_read
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{Some}
 import gleam/result
 import gleam/set
 import gleam/string
@@ -898,11 +901,11 @@ fn finds_allies(
 /// A spell's area finds the caster's allies when its mechanic is beneficial (flags bit 0,
 /// `FillSpellRecord` 0x140568540 puts it in the record's bit 26), none of its damage or
 /// crowd-control rows aims past the caster, and its area row orders by distance, at random or
-/// by missing health (targetSelection 1, 2, 3 and 5, which the strike builds). Rows: the
+/// by health (targetSelection 1, 2, 3, 4 and 5, which the strike builds). Rows: the
 /// mechanics Crisis Wave (row 7, flags 9) and Triage (row 28, flags 41) hold, a hostile one
 /// (Impale's and Crush's flags 16: 27 planned abilities hit foes through a Proxy child with no
 /// damage row in their own spell), a spell with a damage row aimed at the area, and the order by
-/// lowest health (4), which no planned ability names.
+/// lowest health (4), which Voidspring's area row 653 names.
 pub fn a_spells_area_finds_allies_when_its_mechanic_is_beneficial_it_hits_no_foes_and_its_order_is_built_test() -> Nil {
   use <- owned_test.run(5000)
   let damage_at_the_area =
@@ -956,7 +959,14 @@ pub fn a_spells_area_finds_allies_when_its_mechanic_is_beneficial_it_hits_no_foe
       False,
       "a damage row aimed at the area hits foes at order 5 as at order 1",
     ),
-    #(9, [], 4, False, "an area ordered by lowest health is not built"),
+    #(9, [], 4, True, "an area ordered by lowest health (Voidspring's)"),
+    #(
+      9,
+      [damage_at_the_area],
+      4,
+      False,
+      "a damage row aimed at the area hits foes at order 4 as at order 1",
+    ),
     #(9, [], 0, False, "a spell with no area row finds nobody"),
   ]
   list.each(cases, fn(one) {
@@ -980,7 +990,12 @@ fn tree_heals(
       base: Spell4BaseId(row.spell4_base_id_base_spell),
     )
     as "the plans hold the ability"
-  spell_plan.tree_with_alternate(spell: ability)
+  heal_aims(spell: ability)
+}
+
+/// Each heal row of a planned spell's tree and its alternate's, with its aim.
+fn heal_aims(spell spell: spell_plan.Spell) -> List(#(Int, spell_plan.Aim)) {
+  spell_plan.tree_with_alternate(spell:)
   |> list.flat_map(fn(spell) {
     list.filter_map(spell.effects, fn(planned) {
       spell_plan.as_heal(kind: planned.kind)
@@ -1254,4 +1269,256 @@ pub fn a_healing_potions_area_heal_is_read_as_the_casters_own_heal_test() -> Nil
   let assert [heal] =
     list.filter_map(spell_tables.planned_kinds(reading:), spell_plan.as_heal)
   assert heal.aim == AimsAtCaster as "the potion heals the caster alone"
+}
+
+// ---- Voidspring: a field whose heal orders its allies by lowest health ----
+
+/// The area row 653's Spell4s: Voidspring's field 39261, its Surge alternate's 39265 and the
+/// fields of the tiers 2 to 9 of both (`table_rows -- Spell4 39261 39265 51809 53493`).
+const voidspring_fields = [
+  39_261, 39_265, 51_809, 51_810, 51_811, 51_812, 51_813, 51_814, 51_815, 51_816,
+  53_493, 53_494, 53_495, 53_496, 53_497, 53_498, 53_499, 53_500,
+]
+
+/// Whether the plan or the tier plans hold a spell left out for a heal on a struck unit.
+fn left_out_for_a_struck_heal(
+  left_out left_out: List(spell_plan.Unplanned),
+  spell4_ids spell4_ids: List(Int),
+) -> List(Int) {
+  list.filter_map(left_out, fn(one) {
+    case one.error, list.contains(spell4_ids, one.spell4_id) {
+      spell_plan.HealOnStruckUnit(..), True -> Ok(one.spell4_id)
+      _, _ -> Error(Nil)
+    }
+  })
+}
+
+/// An area ordered by the lowest health (targetSelection 4, the client's lowest absolute
+/// health) finds the allies of a friendly spell as one ordered by distance or missing health
+/// does: the spell's mechanic is beneficial and none of its rows hits foes. The order takes
+/// the unit holding the least health first, whoever misses the most: of an ally holding 1000
+/// of 1500 (500 missing) and one holding 3000 of 7000 (4000 missing) the first goes first, where
+/// the order by missing health takes the second. A hostile mechanic finds no ally at order 4.
+pub fn an_area_ordered_by_lowest_health_finds_the_allies_of_a_friendly_spell_test() -> Nil {
+  use <- owned_test.run(5000)
+  let heal_at_the_area =
+    spell_tables.blank_effect(id: 3, spell: 1, effect_type: 10, target_flags: 5)
+  assert finds_allies(
+    flags: 9,
+    effects: [heal_at_the_area],
+    target_selection: 4,
+  )
+    as "Crisis Wave's mechanic with an area ordered by lowest health finds allies"
+  assert !finds_allies(flags: 16, effects: [], target_selection: 4)
+    as "a hostile mechanic finds no ally at order 4"
+  let candidate = fn(unit_id, x, health, missing_health) {
+    area.Candidate(
+      unit_id:,
+      at: area.Point(x:, z: 0.0),
+      hit_radius: 0.0,
+      health:,
+      missing_health:,
+    )
+  }
+  let candidates = [
+    candidate(1, 2.0, 3000, 4000),
+    candidate(2, 5.0, 1000, 500),
+    candidate(3, 1.0, 6500, 0),
+  ]
+  let select = fn(order) {
+    area.select_ordered(
+      candidates:,
+      centre: area.Pose(at: area.Point(x: 0.0, z: 0.0), yaw: 0.0),
+      row: area.Row(
+        min_range: 0.0,
+        max_range: 10.0,
+        degrees: 360.0,
+        target_count: 2,
+        order:,
+      ),
+      inside: area.InsideRow,
+      seed: 0,
+    )
+  }
+  assert select(area.LowestHealth) == [2, 1]
+    as "the least health first (1000, then 3000), the unit holding 6500 left out by the count of 2"
+  assert select(area.MissingMostHealth) == [1, 2]
+    as "the control: the order by missing health takes the one missing 4000 first"
+}
+
+/// Voidspring (Spell4 39134, Spellslinger class 7, level 14) is planned: its Proxy 85646 starts the
+/// field 39261 on the primary target, the field's area row 653 (targetSelection 4, 10 targets,
+/// 0 to 10 m, 360 degrees) finds allies, and the field's Proxy 85651 (no tickTime, flags 4)
+/// starts the child 39264 on each ally, whose Heal 85652 (targetFlags 2) heals the ally it is
+/// started on. No refusal names it, so it leaves the list of unplanned abilities
+/// (`table_rows -- Spell4Effects 85646 85651 85652`, `-- Spell4 39134 39261 39264`).
+pub fn voidspring_plans_with_its_field_and_heal_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let assert Ok(left_out) =
+    spell_plan.unplanned(tables:, area_checked: spell_area.checker)
+    as "the plans load"
+  assert !list.any(left_out, fn(one) { one.spell4_id == 39_134 })
+    as "Voidspring is not listed unplanned"
+  assert result.is_ok(spell_plan.in_plans(
+    plans: spell_plan.plans_with_later(tables:),
+    base: Spell4BaseId(23_481),
+  ))
+    as "the plans hold Voidspring's base 23481"
+  assert list.key_find(tree_proxies(tables:, spell4_id: 39_134), 85_646)
+    == Ok(spell_plan.OnPrimaryTarget)
+    as "Proxy 85646 starts the field on the primary target"
+  assert list.key_find(tree_proxies(tables:, spell4_id: 39_134), 85_651)
+    == Ok(spell_plan.OnEachAlly)
+    as "Proxy 85651 starts its child on each ally the field selects"
+  assert list.key_find(tree_heals(tables:, spell4_id: 39_134), 85_652)
+    == Ok(AimsAtPrimaryTarget)
+    as "Heal 85652 heals the ally it is started on"
+  let areas = spell_area.areas(tables:)
+  let assert Ok(field) =
+    spell_area.of_spell(areas:, spell4_id: Spell4Id(39_261))
+    as "the field is in the areas"
+  assert field.finds_allies as "the field's area finds allies"
+  assert field.row
+    == Some(area.Row(
+      min_range: 0.0,
+      max_range: 10.0,
+      degrees: 360.0,
+      target_count: 10,
+      order: area.LowestHealth,
+    ))
+    as "area row 653: the 10 allies holding the least health inside 10 m, all round"
+}
+
+/// The 18 Spell4s of area row 653 (the fields of Voidspring, its Surge alternate and their
+/// tiers 2 to 9) all find allies, the tiers 2 to 9 of Voidspring (Spell4 51800 to 51807) are
+/// planned, and none of these is refused for a heal on a struck unit (the Surge alternate's
+/// field 39265 starts 39412 with Heal 86252 in the same way).
+pub fn voidspring_tiers_two_to_nine_and_the_surge_field_plan_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let areas = spell_area.areas(tables:)
+  assert list.length(voidspring_fields) == 18 as "area row 653 holds 18 Spell4s"
+  list.each(voidspring_fields, fn(spell4_id) {
+    let assert Ok(field) =
+      spell_area.of_spell(areas:, spell4_id: Spell4Id(spell4_id))
+      as { "Spell4 " <> int.to_string(spell4_id) <> " is in the areas" }
+    assert field.finds_allies
+      as {
+        "the field "
+        <> int.to_string(spell4_id)
+        <> " of area row 653 finds allies"
+      }
+  })
+  let tiers = [51_800, 51_801, 51_802, 51_803, 51_804, 51_805, 51_806, 51_807]
+  let tier_plans = spell_plan.tier_plans(tables:)
+  list.each(tiers, fn(spell4_id) {
+    assert result.is_ok(spell_plan.in_tier_plans(
+      tier_plans:,
+      spell4_id: Spell4Id(spell4_id),
+    ))
+      as {
+        "the tier row "
+        <> int.to_string(spell4_id)
+        <> " of Voidspring is planned"
+      }
+  })
+  let ids = list.append(tiers, [39_134, 47_600, ..voidspring_fields])
+  assert left_out_for_a_struck_heal(
+      left_out: spell_plan.unplanned_tiers(tables:),
+      spell4_ids: ids,
+    )
+    == []
+    as "no tier of Voidspring is left out for a heal on a struck unit"
+  let assert Ok(left_out) =
+    spell_plan.unplanned(tables:, area_checked: spell_area.checker)
+    as "the plans load"
+  assert left_out_for_a_struck_heal(left_out:, spell4_ids: ids) == []
+    as "neither Voidspring nor its Surge alternate is"
+  assert list.key_find(tree_heals(tables:, spell4_id: 39_134), 86_252)
+    == Ok(AimsAtPrimaryTarget)
+    as "the Surge alternate's Heal 86252 is read in the tree of Voidspring"
+}
+
+/// A heal that aims at the primary target of a child a Proxy starts on each struck unit is still
+/// refused when that unit is not one an ally field selected: over the client's tables, the heal
+/// rows of the children of foe areas whose flags name the primary target (bit 2) read as
+/// `HealOnStruckUnit`, while Voidspring's 85652 and the Surge alternate's 86252, whose children
+/// 39264 and 39412 are started by a field that selects allies, do not.
+pub fn a_heal_whose_aim_names_a_unit_the_field_did_not_select_is_still_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let sources = spell_plan.sources_of(tables:)
+  let rows = spell4_effects.all(tables)
+  let place_of = effect_row_read.places(tables:, effects: rows)
+  let struck = spell_plan.struck_unit_children(tables:, effects: rows)
+  assert !list.any([39_264, 39_412], fn(spell4_id) {
+    dict.has_key(struck, spell4_id)
+  })
+    as "the children of Voidspring's field are started on allies, not on struck units"
+  let heals_a_struck_unit =
+    list.filter(rows, fn(row) {
+      dict.has_key(struck, row.spell_id)
+      && { row.effect_type == 10 || row.effect_type == 118 }
+      && int.bitwise_and(row.target_flags, 2) != 0
+    })
+  assert heals_a_struck_unit != []
+    as "the client's tables hold heals on the primary target of a struck-unit child"
+  list.each(heals_a_struck_unit, fn(row) {
+    assert case
+      spell_plan.read_row(
+        tables:,
+        sources:,
+        place: place_of(row.spell_id),
+        effect: row,
+      )
+    {
+      Error(spell_plan.HealOnStruckUnit(..)) -> True
+      _ -> False
+    }
+      as {
+        "the heal row "
+        <> int.to_string(row.id)
+        <> " in a child on each struck unit is refused"
+      }
+  })
+  list.each([#(39_264, 85_652), #(39_412, 86_252)], fn(one) {
+    let #(spell4_id, row_id) = one
+    let assert Ok(row) = list.find(rows, fn(row) { row.id == row_id })
+      as "the heal row is in the table"
+    assert result.is_ok(spell_plan.read_row(
+      tables:,
+      sources:,
+      place: place_of(spell4_id),
+      effect: row,
+    ))
+      as {
+        "the heal row "
+        <> int.to_string(row_id)
+        <> " of an ally field's child is read"
+      }
+  })
+}
+
+/// The area row 604 (targetSelection 4, 2 targets, 0 to 10 m, 360 degrees), which only the
+/// Engineer Disruptive Module's tier 9 child 56136 ("Shield Heal aoe - Tier bonus", Spell4 of
+/// the tier 56119) uses, now finds allies, so that child's HealShields row 133966 (targetFlags
+/// 7: the caster, the primary target and the area) is read aimed at all three
+/// (`table_rows -- Spell4Effects 133966`, `-- Spell4AoeTargetConstraints 604`).
+pub fn a_tier_child_whose_area_is_ordered_by_lowest_health_reads_its_shield_heal_at_the_area_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let assert Ok(tier) =
+    spell_plan.in_tier_plans(
+      tier_plans: spell_plan.tier_plans(tables:),
+      spell4_id: Spell4Id(56_119),
+    )
+    as "the Disruptive Module's tier 9 is planned"
+  assert list.key_find(heal_aims(spell: tier), 133_966)
+    == Ok(spell_plan.AimsAtCasterPrimaryTargetAndArea)
+    as "the shield heal 133966 of the child 56136 is aimed at the caster, the primary target and the area"
 }

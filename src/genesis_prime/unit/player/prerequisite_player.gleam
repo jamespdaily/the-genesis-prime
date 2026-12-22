@@ -36,6 +36,7 @@ pub fn of(
     zone: start_place.world_zone_id(movement.place(state: entered.movement)),
     level: formula_level(entered:),
     true_level: unit_state.level_of(entered:),
+    open_sets: entered.copies.bars.open_sets,
   )
 }
 
@@ -58,6 +59,7 @@ pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
     bar: Some(entered.copies.bars.bar),
     achievements: None,
     generic_unlocks: Some(entered.copies.generic_unlocks),
+    amps: Some(entered.copies.bars.held_amps),
   )
 }
 

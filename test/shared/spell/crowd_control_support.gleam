@@ -13,6 +13,7 @@ import gleam/option.{None}
 /// Kick's Knockdown, Spell4Effects 140382: delayTime 166, durationTime 3000, state 8.
 pub fn kick_knockdown(instance_id instance_id: Int) -> strike_tell.ControlTell {
   ControlTell(
+    keeps_full_length: False,
     effect_id: 140_382,
     instance_id:,
     row: Row(
@@ -28,6 +29,7 @@ pub fn kick_knockdown(instance_id instance_id: Int) -> strike_tell.ControlTell {
 /// Stagger's Stun, Spell4Effects 83827: delayTime 0, durationTime 2500, state 0.
 pub fn stagger_stun(instance_id instance_id: Int) -> strike_tell.ControlTell {
   ControlTell(
+    keeps_full_length: False,
     effect_id: 83_827,
     instance_id:,
     row: Row(
@@ -43,6 +45,7 @@ pub fn stagger_stun(instance_id instance_id: Int) -> strike_tell.ControlTell {
 /// Gate's Stun, Spell4Effects 100836: delayTime 0, durationTime 3250, state 0.
 pub fn gate_stun(instance_id instance_id: Int) -> strike_tell.ControlTell {
   ControlTell(
+    keeps_full_length: False,
     effect_id: 100_836,
     instance_id:,
     row: Row(
@@ -52,6 +55,36 @@ pub fn gate_stun(instance_id instance_id: Int) -> strike_tell.ControlTell {
       armor_removed: 1,
     ),
     throw: None,
+  )
+}
+
+/// The Stun of the creature attack Spell4 54595, Spell4Effects 129426
+/// (`table_rows -- Spell4Effects 129426`): delayTime 0, durationTime 2500, state 0;
+/// dataBits03 is 1, here `removes`.
+pub fn beast_stun(
+  instance_id instance_id: Int,
+  removes removes: Int,
+) -> strike_tell.ControlTell {
+  ControlTell(
+    keeps_full_length: False,
+    effect_id: 129_426,
+    instance_id:,
+    row: Row(
+      state: Stun,
+      delay_ms: 0,
+      lasts: lasts.For(duration_ms: 2500),
+      armor_removed: removes,
+    ),
+    throw: None,
+  )
+}
+
+/// That Stun as a player's rule proposed it, the instance id 4097.
+pub fn beast_stun_landed(removes removes: Int) -> strike_tell.ControlLanded {
+  ControlLanded(
+    tell: beast_stun(instance_id: 4097, removes:),
+    ends_at_ms: lasts.EndsAtMs(ms: 2500),
+    interrupted: None,
   )
 }
 
@@ -82,6 +115,7 @@ pub fn holding(
   instance_id instance_id: Int,
 ) -> strike_tell.ControlTell {
   ControlTell(
+    keeps_full_length: False,
     effect_id: 0,
     instance_id:,
     row: Row(

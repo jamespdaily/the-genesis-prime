@@ -162,15 +162,7 @@ pub fn run_scripted(
 ) -> Run {
   let #(state, raw, spends) = pressed(scene:)
   let #(state, pressed) =
-    support.answered_each(
-      caster: scene.caster,
-      state:,
-      effects: raw,
-      at: pressed_at_ms,
-      struck_of: fn(_) { scene.struck },
-      rolls: [],
-      poses: dict.new(),
-    )
+    answered(scene:, state:, effects: raw, struck_of: fn(_) { scene.struck })
   let press =
     Step(
       after_ms: 0,
@@ -230,6 +222,24 @@ pub fn pressed(scene scene: Scene) -> #(State, List(Effect), Int) {
       bag_index: scene.bag_index,
     ),
     at: pressed_at_ms,
+  )
+}
+
+/// The press's effects with each go they ask answered by `struck_of`, at the press.
+pub fn answered(
+  scene scene: Scene,
+  state state: State,
+  effects effects: List(Effect),
+  struck_of struck_of: fn(cast_state.GoAsked) -> List(cast_state.Struck),
+) -> #(State, List(Effect)) {
+  support.answered_each(
+    caster: scene.caster,
+    state:,
+    effects:,
+    at: pressed_at_ms,
+    struck_of:,
+    rolls: [],
+    poses: dict.new(),
   )
 }
 

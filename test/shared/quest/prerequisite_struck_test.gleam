@@ -10,10 +10,13 @@
 ////   holds only once the casts move into it. Type 50 reads the caster's casts, which
 ////   the subject holds, and type 37 draws a roll for each test and reads none of the unit's
 ////   state (`Prerequisite.prerequisiteTypeId.15`, `.59`, `.129`, `.37`).
+//// - `Prerequisite.prerequisiteTypeId.40`: the first unit's health as a percentage, read from
+////   the client's Prerequisite 13985 (comparison 6, value 30: at most 30) and 13986
+////   (comparison 3: above 30).
 
 import genesis_prime/shared/quest/prerequisite.{
   type Subject, Fails, NonPlayer, NotRead, OtherPlayer, Passes, TheChecker,
-  UnknownUnit,
+  UnknownUnit, Vital,
 }
 import gleam/int
 import gleam/list
@@ -111,5 +114,43 @@ pub fn struck_unread_types_are_casts_only_test() -> Nil {
       support.loaded_with_arcs(id: 1, rows: [row], arcs: [support.behind_arc()])
     assert prerequisite.struck_unread_types(prerequisite) == []
       as { "type " <> int.to_string(type_id) <> " is read on a struck unit" }
+  })
+}
+
+/// A struck unit the caster's picture holds no health for: neither gate of the pair passes,
+/// so neither row lands.
+pub fn a_type_40_gate_on_a_unit_of_unknown_health_is_not_read_test() -> Nil {
+  use <- owned_test.run(5000)
+  let subject = struck_subject(first_unit: NonPlayer(creature2_id: 15_727))
+  list.each([13_985, 13_986], fn(id) {
+    assert prerequisite.check(
+        prerequisite: support.fixture_row(row: id),
+        subject:,
+      )
+      == NotRead(prerequisite_type: 40)
+      as "a gate on health is not read for a unit of unknown health"
+  })
+}
+
+/// The cast rule checks a struck player's gate itself, from the health its picture holds of
+/// that player (`cast_tick.struck_subject`, `prerequisite.with_health`): a player no strike
+/// of a creature reaches has no other checker. With no health held the gate is not read.
+pub fn a_type_40_gate_on_a_struck_player_is_decided_or_named_unread_test() -> Nil {
+  use <- owned_test.run(5000)
+  let unknown = struck_subject(first_unit: OtherPlayer)
+  let at_most_30 = support.fixture_row(row: 13_985)
+  let above_30 = support.fixture_row(row: 13_986)
+  assert prerequisite.check(prerequisite: at_most_30, subject: unknown)
+    == NotRead(prerequisite_type: 40)
+    as "a player the picture holds no health for is not read, and type 40 is named"
+  list.each([#(25.0, Passes, Fails), #(80.0, Fails, Passes)], fn(row) {
+    let #(health, low, high) = row
+    let subject =
+      prerequisite.with_health(
+        subject: unknown,
+        health: Vital(current: health, maximum: 100.0),
+      )
+    assert prerequisite.check(prerequisite: at_most_30, subject:) == low
+    assert prerequisite.check(prerequisite: above_30, subject:) == high
   })
 }

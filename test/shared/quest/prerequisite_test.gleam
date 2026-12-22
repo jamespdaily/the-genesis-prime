@@ -683,10 +683,10 @@ pub fn the_types_the_server_decides_are_those_is_read_names_test() -> Nil {
       57, 58, 59, 60, 64, 68, 69, 71, 72, 73, 74, 75, 76, 77, 86, 87, 94, 102,
       108, 109, 116, 117, 118, 123, 125, 129, 130, 132, 142, 143, 144, 156, 157,
       158, 161, 165, 167, 177, 179, 181, 193, 194, 195, 201, 202, 203, 204, 214,
-      221, 231, 232, 243, 245, 246, 247, 249, 250, 257, 258, 269, 274, 282, 284,
-      288, 290, 295, 296, 297, 298, 299, 300,
+      221, 227, 231, 232, 239, 243, 245, 246, 247, 249, 250, 257, 258, 269, 274,
+      282, 284, 288, 290, 295, 296, 297, 298, 299, 300,
     ]
-    as "the types the server reads (1 to 4, 6, 7, 10, 11, 12, 13, 14, 15, 16, 19, 22, 23, 26 to 28, 30, 33 to 40, 43, 44, 47, 50, 52, 56, 59, 60, 64, 68, 69, 71, 73, 74, 76, 77, 86, 87, 94, 102, 108, 109, 116, 117, 118, 123, 125, 129, 130, 142, 143, 167, 177, 179, 193, 194, 195, 201, 203, 204, 214, 221, 231, 232, 243, 245, 246, 250, 269, 288, 290, 295; Prerequisite.prerequisiteTypeId.1, .2, .3, .4, .6, .7, .10, .11, .12, .13, .14, .16, .19, .22, .26, .27, .30, .38, .39, .40, .43, .44, .47, .52, .56, .60, .64, .68, .69, .74, .76, .77, .86, .87, .94, .102, .108, .109, .116, .117, .118, .123, .129, .130, .142, .143, .167, .177, .193, .194, .195, .201, .203, .204, .214, .221, .231, .232, .243, .245, .246, .250, .269, .288, .290, .295) and the types the client's check has no case for, which it fails as the client does (0x1404a2100: 0, those 24 and those above 295)"
+    as "the types the server reads (1 to 4, 6, 7, 10, 11, 12, 13, 14, 15, 16, 19, 22, 23, 26 to 28, 30, 33 to 40, 43, 44, 47, 50, 52, 56, 59, 60, 64, 68, 69, 71, 73, 74, 76, 77, 86, 87, 94, 102, 108, 109, 116, 117, 118, 123, 125, 129, 130, 142, 143, 167, 177, 179, 193, 194, 195, 201, 203, 204, 214, 221, 227, 231, 232, 239, 243, 245, 246, 250, 269, 288, 290, 295; Prerequisite.prerequisiteTypeId.1, .2, .3, .4, .6, .7, .10, .11, .12, .13, .14, .16, .19, .22, .26, .27, .30, .38, .39, .40, .43, .44, .47, .52, .56, .60, .64, .68, .69, .74, .76, .77, .86, .87, .94, .102, .108, .109, .116, .117, .118, .123, .129, .130, .142, .143, .167, .177, .193, .194, .195, .201, .203, .204, .214, .221, .227, .231, .232, .239, .243, .245, .246, .250, .269, .288, .290, .295) and the types the client's check has no case for, which it fails as the client does (0x1404a2100: 0, those 24 and those above 295)"
 }
 
 pub fn is_read_is_true_for_a_type_exactly_when_condition_of_decodes_it_or_it_needs_a_named_row_test() -> Nil {
@@ -714,4 +714,42 @@ fn types_up_to_300() -> List(Int) {
   int.range(from: 300, to: -1, with: [], run: fn(types, type_id) {
     [type_id, ..types]
   })
+}
+
+/// `Prerequisite.prerequisiteTypeId.239`: the set is the condition's value (the objectId is not
+/// read); comparison 1 passes on an open set, 2 on one that is not open, any other fails. A set of
+/// 4 or above is not open, and a unit that is no player fails.
+pub fn type_239_reads_whether_the_action_set_is_open_test() -> Nil {
+  use <- owned_test.run(5000)
+  let holder =
+    prerequisite_support.of_player(
+      player: prerequisite.Player(..prerequisite_support.player(), open_sets: [
+        0,
+        2,
+      ]),
+    )
+  let of_set = fn(value, subject) {
+    prerequisite_support.comparisons(
+      type_id: 239,
+      object_id: 20,
+      value:,
+      subject:,
+    )
+  }
+  let open = [Passes, Fails, Fails, Fails, Fails, Fails]
+  let not_open = [Fails, Passes, Fails, Fails, Fails, Fails]
+  assert of_set(0, holder) == open
+  assert of_set(2, holder) == open
+  assert of_set(1, holder) == not_open
+  assert of_set(3, holder) == not_open
+  assert of_set(4, holder) == not_open
+  assert of_set(
+      2,
+      prerequisite_support.of_unit(
+        subject: holder,
+        unit: prerequisite.NonPlayer(1),
+      ),
+    )
+    == list.repeat(Fails, 6)
+    as "a creature holds no action sets"
 }

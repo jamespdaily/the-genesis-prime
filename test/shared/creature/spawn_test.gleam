@@ -46,7 +46,7 @@ import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit.{Blow, Worked}
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_combat.{
-  Attackable, Charged, Hostile,
+  Attackable, Charged, Hostile, TargetAlone,
 }
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kinds}
@@ -2093,6 +2093,74 @@ pub fn a_special_follows_its_gos_when_they_end_before_the_cast_time_test() -> Ni
     as "Spell4Effects 166492: durationTime 1500, phaseFlags 0xffff0004 names go 2"
 }
 
+pub fn a_cast_with_no_area_row_keeps_its_gos_hold_and_cast_time_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each spell has spell4AoeTargetConstraintsId 0 and loads as a cast at its target; its gos, hold
+  // and cast time are the plan's, as for an area cast: the running sum of the SpellPhase delays
+  // (`table_rows -- SpellPhase spell4IdOwner=N`), the hold of the NpcExecutionDelay rows (none
+  // of the three has one), and the Spell4 castTime. The row of a go that strikes is the one
+  // whose phaseFlags names it.
+  let stun = the_special_of(beast: special_beast(spell4_ids: [57_627]))
+  let assert TargetAlone(cast_ms:, gos:, hold_ms:) = stun.attack.cast
+    as "a spell with no area row aimed at its target is a cast at it"
+  assert cast_ms == 1000 as "Spell4 57627 has castTime 1000"
+  assert go_blows(gos) == [#(0, None), #(400, Some([137_743])), #(1000, None)]
+    as "SpellPhase delays 0, 400 and 600 sum to 0, 400 and 1000; damage row 137743 and the Stun state 138106 have phaseFlags 2, go 1"
+  assert hold_ms == 0 as "Spell4 57627 has no NpcExecutionDelay row"
+  assert stun.attack.reach >. 25.0 && stun.attack.adds_target_radius
+    as "the reach is the spell's targetMaxRange 25 and the creature's radius, and the target's"
+  let drag = the_special_of(beast: special_beast(spell4_ids: [57_057]))
+  let assert TargetAlone(
+    cast_ms: drag_cast_ms,
+    gos: drag_gos,
+    hold_ms: drag_hold,
+  ) = drag.attack.cast
+    as "Spell4 57057 is a cast at its target"
+  assert drag_cast_ms == 2250 as "Spell4 57057 has castTime 2250"
+  assert list.map(drag_gos, fn(go) { go.at_ms }) == [0, 100, 500, 1000, 2250]
+    as "SpellPhase delays 0, 100, 400, 500 and 1250 sum to these"
+  let assert [first, second, _, fourth, last] = drag_gos as "five gos"
+  assert #(first.strike, last.strike) == #(None, None)
+    as "no row names go 0 or the last go"
+  assert option.map(second.strike, fn(strike) { strike.spell4_effects_ids })
+    == Some([136_015])
+    as "damage 136015 has phaseFlags 2, go 1"
+  assert option.map(fourth.strike, fn(strike) {
+      list.map(strike.states, fn(state) { state.effect_id })
+    })
+    == Some([136_418])
+    as "state 136418 has phaseFlags 8, go 3"
+  assert drag_hold == 0 as "Spell4 57057 has no NpcExecutionDelay row"
+  let attack = the_special_of(beast: special_beast(spell4_ids: [79_582]))
+  let assert TargetAlone(
+    cast_ms: attack_cast_ms,
+    gos: attack_gos,
+    hold_ms: attack_hold,
+  ) = attack.attack.cast
+    as "Spell4 79582 is a cast at its target"
+  assert attack_cast_ms == 0 as "Spell4 79582 has castTime 0"
+  assert go_blows(attack_gos) == [#(0, Some([209_642]))]
+    as "no SpellPhase row: one go at 0, named by damage row 209642 (phaseFlags 1) and state 209644 (-1)"
+  assert attack_hold == 0 as "Spell4 79582 has no NpcExecutionDelay row"
+  // A kind built without `creature_attack.special_checked` (this one lists the special
+  // directly) still gets the aim checked by the load: 42588 has no area row and draws a telegraph.
+  let unchecked =
+    spawn.select(
+      kills: set.new(),
+      rows: [spawn_support.beast_row(number: 1)],
+      tables: character_tables.content_tables(),
+      formulas: rating_support.formulas(),
+      kinds: spawn_support.kinds_with_beast_specials(spell4_ids: [42_588]),
+      vendor_creatures: set.new(),
+      factions: creature_faction.none(),
+    )
+  assert list.map(unchecked.refusals, fn(refusal) { refusal.rule })
+    == [
+      "Creature2 73464's attack: Spell4 42588 has no area row (spell4AoeTargetConstraintsId 0), so its telegraph selects nobody, and it is not aimed at its cast's own target alone: Spell4Telegraph 6458 draws a telegraph the load does not place",
+    ]
+    as "a special with no area row that is not aimed at its target alone fails the load, checked or not"
+}
+
 pub fn a_special_with_a_cast_time_of_0_is_charged_with_the_gos_of_its_plan_test() -> Nil {
   use <- owned_test.run(60_000)
   // Each case is a spell with castTime 0 (`table_rows -- Spell4 N`) as the Beast's special: its
@@ -2312,22 +2380,30 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
     as "Ice Breath is a charge"
   assert gos
     == [
-      creature_combat.Go(at_ms: 2600, strike: None),
+      creature_combat.Go(at_ms: 2600, strike: None, move: None),
       creature_combat.Go(
         at_ms: 3000,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [132_757],
-          inside: area.InsideShapes([ice_breath_cone(turn: 10.0)]),
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [132_757],
+            inside: area.InsideShapes([ice_breath_cone(turn: 10.0)]),
+            states: [],
+          ),
+        ),
+        move: None,
       ),
       creature_combat.Go(
         at_ms: 3500,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [132_757],
-          inside: area.InsideShapes([ice_breath_cone(turn: -10.0)]),
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [132_757],
+            inside: area.InsideShapes([ice_breath_cone(turn: -10.0)]),
+            states: [],
+          ),
+        ),
+        move: None,
       ),
-      creature_combat.Go(at_ms: 3800, strike: None),
+      creature_combat.Go(at_ms: 3800, strike: None, move: None),
     ]
     as "the blow of row 132757 at gos 1 and 2, each with its own cone, and no strike at gos 0 and 3"
   assert hold_ms == 500 as "Spell4Effects 132758 holds 500 ms"
@@ -2342,35 +2418,43 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
     as "Spell4 45951 is a charge"
   assert other_gos
     == [
-      creature_combat.Go(at_ms: 200, strike: None),
+      creature_combat.Go(at_ms: 200, strike: None, move: None),
       creature_combat.Go(
         at_ms: 1000,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [107_436],
-          inside: area.InsideShapes([
-            area.Placement(
-              shape: area.Box(width: 2.0, length: 4.0),
-              ahead: 4.0,
-              aside: 0.0,
-              turn_degrees: 0.0,
-            ),
-          ]),
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [107_436],
+            inside: area.InsideShapes([
+              area.Placement(
+                shape: area.Box(width: 2.0, length: 4.0),
+                ahead: 4.0,
+                aside: 0.0,
+                turn_degrees: 0.0,
+              ),
+            ]),
+            states: [],
+          ),
+        ),
+        move: None,
       ),
-      creature_combat.Go(at_ms: 1200, strike: None),
+      creature_combat.Go(at_ms: 1200, strike: None, move: None),
       creature_combat.Go(
         at_ms: 1800,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [107_454],
-          inside: area.InsideShapes([
-            area.Placement(
-              shape: area.Circle(radius: 4.0),
-              ahead: 0.0,
-              aside: 0.0,
-              turn_degrees: 0.0,
-            ),
-          ]),
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [107_454],
+            inside: area.InsideShapes([
+              area.Placement(
+                shape: area.Circle(radius: 4.0),
+                ahead: 0.0,
+                aside: 0.0,
+                turn_degrees: 0.0,
+              ),
+            ]),
+            states: [],
+          ),
+        ),
+        move: None,
       ),
     ]
     as "Spell4Effects 107436 (phaseFlags 2) strikes go 1 inside row 4664's box and 107454 (phaseFlags 8) go 3 inside row 4665's circle"
@@ -2393,13 +2477,76 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
     == [
       creature_combat.Go(
         at_ms: cast_ms,
-        strike: Some(creature_combat.GoStrike(
-          spell4_effects_ids: [224_644],
-          inside: turret_inside,
-        )),
+        strike: Some(
+          creature_combat.GoStrike(
+            spell4_effects_ids: [224_644],
+            inside: turret_inside,
+            states: [],
+          ),
+        ),
+        move: None,
       ),
     ]
     as "one go at the cast time, with the attack's blow and the charge's own shape"
+}
+
+/// The Sim-Turret's Spell4 85469 with a state row added beside its damage row 224644: a copy of
+/// that row made a Knockdown (effectType 4, state 8, aimed at a foe, 2,000 ms) with the given
+/// `delayTime`. Synthetic: no retail auto-attack spell with a cast time holds a state row
+/// (`table_rows -- Spell4Effects spellId=85469`, 86978 and 5649: types 8 and 17 only).
+fn turret_with_a_state_row(
+  delay_ms delay_ms: Int,
+  body body: fn(creature_spawn.Spawn) -> a,
+) -> a {
+  use tables <- fixture_tables.added(
+    table: "Spell4Effects",
+    copy_of: 224_644,
+    id: 224_699,
+    with: [
+      #("effectType", Integer(4)),
+      #("targetFlags", Integer(4)),
+      #("dataBits00", Integer(8)),
+      #("durationTime", Integer(2000)),
+      #("delayTime", Integer(delay_ms)),
+    ],
+  )
+  body(spawn_support.sim_turret_over(
+    tables: character_tables.content_over(tables),
+    number: 1,
+    place: place_support.at(
+      world_id: 3460,
+      world_zone_id: 6009,
+      x: 0.0,
+      y: 0.0,
+      z: 0.0,
+    ),
+  ))
+}
+
+pub fn an_auto_attack_with_a_cast_time_carries_no_state_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The creature's states are a special's (`creature_attack.special_checked` reads them at
+  // load); an auto-attack's strike carries its damage rows alone.
+  use turret <- turret_with_a_state_row(delay_ms: 0)
+  let assert Charged(gos:, ..) = turret.combat.attack.cast
+    as "the turret's attack is a charge"
+  assert list.flat_map(gos, fn(go) {
+      case go.strike {
+        Some(strike) -> strike.states
+        None -> []
+      }
+    })
+    == []
+    as "a state row of an auto-attack's spell is not told"
+}
+
+pub fn an_auto_attack_whose_spell_holds_a_refused_state_row_still_spawns_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A state row with a delay is one the load refuses on a special (`StateDelayed`); on an
+  // auto-attack it is not read, so the spawn does not fail on it.
+  use turret <- turret_with_a_state_row(delay_ms: 1000)
+  assert turret.combat.attack.spell4_id == Spell4Id(85_469)
+    as "the turret spawns with its attack"
 }
 
 pub fn a_go_whose_damage_rows_all_fail_the_creatures_difficulty_strikes_no_one_test() -> Nil {
@@ -2671,19 +2818,19 @@ pub fn an_alternate_whose_damage_formula_follows_the_creatures_dexterity_test() 
 pub fn an_alternate_with_an_unread_damage_formula_refuses_the_spawn_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 6651's damage row 185104 (the Beast, difficulty 1, takes it) reads types 2 and
-  // 12, both summed now; planted with type 7, the target's maximum health, a vital kind the
+  // 12, both summed now; planted with type 8, the caster's maximum health, a vital kind the
   // creature formula does not read, it refuses the spawn.
   use tables <- fixture_tables.changed(
     table: "Spell4Effects",
     id: 185_104,
-    with: [#("parameterType00", Integer(7))],
+    with: [#("parameterType00", Integer(8))],
   )
   let content = character_tables.content_over(tables:)
   let assert [Refusal(rule:, ..)] =
     autos_selection_in(content:, spell4_ids: [5649, 6651]).refusals
     as "the spawn whose alternate has an unread formula is refused"
   assert string.contains(rule, "185104")
-    && string.contains(rule, "parameter type 7")
+    && string.contains(rule, "parameter type 8")
     as "the refusal names the effect and the parameter"
   let assert [Refusal(rule: lead_rule, ..)] =
     autos_selection_in(content:, spell4_ids: [6651, 5649]).refusals
@@ -2913,8 +3060,10 @@ pub fn the_eldan_security_construct_loads_laser_bolt_with_its_circle_on_the_targ
           at_ms: 3000,
           strike: Some(creature_combat.GoStrike(
             spell4_effects_ids: [133_289],
+            states: [],
             inside: circle_of_4,
           )),
+          move: None,
         ),
       ]
       as "SpellPhase 11613 at 3000 and the damage row 133289 (phaseFlags 1, go 0)"

@@ -27,8 +27,10 @@ import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/table/id.{
   ClassId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{TimerId}
+import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell.{
@@ -48,6 +50,7 @@ import genesis_prime/unit/life/player_life.{
 }
 import genesis_prime/unit/life/resurrection
 import gleam/float
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
@@ -56,6 +59,7 @@ import support/character_tables
 import support/fixture_tables
 import support/message_support
 import support/properties_support
+import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support
 import unit/life/player_life_support
@@ -68,6 +72,7 @@ fn attack(cast_id: Int) -> strike_tell.Tell {
     offence: spawn_support.beast_attack().offence,
     controls: [],
     gates: [],
+    stack: None,
   )
 }
 
@@ -260,6 +265,7 @@ pub fn a_creatures_hit_takes_the_shield_first_up_to_its_share_and_the_rest_from_
       ),
       defence: defence_of(3),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -275,6 +281,7 @@ pub fn a_creatures_hit_takes_the_shield_first_up_to_its_share_and_the_rest_from_
       ),
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -303,6 +310,7 @@ pub fn a_creatures_hit_takes_the_shield_first_up_to_its_share_and_the_rest_from_
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
         ..,
       ),
@@ -331,6 +339,7 @@ pub fn health_is_floored_at_0_the_answer_is_landed_and_killed_and_a_later_strike
       ),
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -353,6 +362,7 @@ pub fn health_is_floored_at_0_the_answer_is_landed_and_killed_and_a_later_strike
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
         ..,
       ),
@@ -368,6 +378,7 @@ pub fn health_is_floored_at_0_the_answer_is_landed_and_killed_and_a_later_strike
       life:,
       defence: defence_of(1),
       strike: attack(2),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -451,6 +462,7 @@ pub fn a_death_with_no_fighter_is_no_combat_left_and_a_death_with_one_is_test() 
       life:,
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -463,6 +475,7 @@ pub fn a_death_with_no_fighter_is_no_combat_left_and_a_death_with_one_is_test() 
       life: fighting,
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -519,6 +532,7 @@ fn struck_until_dead(
       life:,
       defence: defence_of(1),
       strike: attack(cast_id),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -551,6 +565,7 @@ fn a_dead_warrior() -> #(player_life.Life, List(player_life.Effect)) {
         ToClient(..)
         | ToViewers(..)
         | StreamTo(..)
+        | player_life.StatesLanded(..)
         | player_life.BlowTaken(..)
         | player_life.CombatLeft
         | EndCasts
@@ -628,6 +643,7 @@ pub fn a_strike_on_a_dead_player_is_refused_dead_test() -> Nil {
       life:,
       defence: defence_of(1),
       strike: attack(9999),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -777,6 +793,7 @@ pub fn wake_here_brings_the_player_back_at_full_health_and_full_shield_where_its
       life:,
       defence: defence_of(1),
       strike: attack(9999),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -856,6 +873,7 @@ pub fn a_player_enters_at_the_health_saved_capped_at_the_maximum_and_at_full_whe
       life: below,
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -913,6 +931,7 @@ pub fn a_player_that_entered_dead_refuses_a_strike_takes_no_threat_and_comes_bac
       life: dead,
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -973,6 +992,7 @@ pub fn a_save_keeps_the_health_the_player_has_and_0_while_it_is_dead_test() -> N
       ),
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -987,6 +1007,7 @@ pub fn a_save_keeps_the_health_the_player_has_and_0_while_it_is_dead_test() -> N
       ),
       defence: defence_of(1),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -1141,11 +1162,10 @@ pub fn the_regeneration_numbers_follow_the_properties_test() -> Nil {
   assert player_life.health(life:) == 60 as "the multiplier 2.0 adds 50 to 10"
 }
 
-pub fn a_creatures_strike_leaves_a_players_interrupt_armor_test() -> Nil {
+pub fn a_creatures_blow_without_a_state_leaves_a_players_interrupt_armor_test() -> Nil {
   use <- owned_test.run(5000)
-  // No creature's strike carries a crowd-control state today (`player_life.struck`
-  // answers `controls: []`), so nothing wears a player's Interrupt Armor down: the
-  // armor a type 52 row gave is held and shown (the gap is stated in `struck`).
+  // Only a strike's crowd-control state takes a player's Interrupt Armor
+  // (`player_life_interrupt_armor_test`): a blow alone leaves what a type 52 row gave.
   let source =
     unit_properties.Source(cast_id: 1, effect_id: Spell4EffectsId(199_192))
   // The maximum the row raises (property 44) comes first, as the connection does it.
@@ -1171,6 +1191,7 @@ pub fn a_creatures_strike_leaves_a_players_interrupt_armor_test() -> Nil {
       life: armed,
       defence: defence_of(3),
       strike: attack(1),
+      states: [],
       rolls: player_life_support.rolls,
       place: test_place(),
     )
@@ -1190,6 +1211,7 @@ fn writes_armor(effect: player_life.Effect) -> Bool {
     ToViewers(..) -> False
     Answer(..)
     | StreamTo(..)
+    | player_life.StatesLanded(..)
     | player_life.BlowTaken(..)
     | player_life.CombatLeft
     | EndCasts
@@ -1288,6 +1310,7 @@ fn blow_by_31(
     life:,
     defence:,
     strike: Strike(..attack(1), striker: striker_31(), offence:),
+    states: [],
     rolls:,
     place: test_place(),
   )
@@ -1317,6 +1340,7 @@ fn mark_of(effect: player_life.Effect) -> Mark {
     player_life.ToClient(..)
     | player_life.ToViewers(..)
     | player_life.StreamTo(..)
+    | player_life.StatesLanded(..)
     | player_life.CombatLeft
     | player_life.EndCasts
     | player_life.GoToHolocrypt
@@ -1425,6 +1449,124 @@ pub fn a_blow_that_takes_the_shield_from_above_0_to_0_tells_shield_depleted_test
       ),
     ]
     as "the shield went from 2 to 0 in this blow"
+}
+
+/// The Beast's strike with these `blows` on a player of this health and shield, on a defence
+/// that stops nothing and, when `shield_takes_all`, lets the shield take every point it holds.
+fn struck_by_blows(
+  health health: Int,
+  shield shield: Int,
+  shield_takes_all shield_takes_all: Bool,
+  blows blows: List(hit.Blow),
+) -> player_life.Life {
+  let defence = case shield_takes_all {
+    True -> hit.Defence(..hit.unprotected, shield_mitigation_max: 1.0)
+    False -> hit.unprotected
+  }
+  let #(life, _) =
+    player_life_support.struck(
+      life: player_life.new(
+        health:,
+        shield:,
+        regeneration: player_life_support.regeneration,
+      ),
+      defence:,
+      offence: hit.Offence(
+        blows:,
+        crit_chance: 0.0,
+        crit_severity: 1.0,
+        strikethrough: 0.0,
+      ),
+      cast_id: 1,
+    )
+  life
+}
+
+/// A blow of magic damage of the client's effect `effect_id` that waits for the struck unit's
+/// vitals: the creature (level 10, Magic 50) makes its partial and the player's life finishes
+/// it.
+fn target_vital_blow(effect_id effect_id: Int) -> hit.Blow {
+  let row: spell4_effects.Spell4Effects =
+    spell_tables.effect_row_in(tables: fixture_tables.shared(), id: effect_id)
+  let assert Ok(formula) = damage.formula_of(effect: row)
+    as "the row's dataBits00 is a finite float"
+  hit.Blow(
+    spell4_effects_id: effect_id,
+    damage_type: 3,
+    damage: hit.ByTarget(damage.creature_partial(
+      formula:,
+      creature: damage.Creature(
+        level: 10,
+        attributes: damage.Attributes(
+          strength: 0.0,
+          dexterity: 0.0,
+          technology: 0.0,
+          magic: 50.0,
+          wisdom: 0.0,
+          stamina: 0.0,
+        ),
+        assault_power: 0.0,
+        support_power: 0.0,
+      ),
+      scaling: damage.CreatureScaling(
+        per_level: 70.0,
+        base: 100.0,
+        overflow: 1.0,
+        divisor: 1.0,
+      ),
+      multiplier: 1.0,
+    )),
+    delay_ms: 0,
+    threat_multiplier: 1.0,
+  )
+}
+
+pub fn a_creatures_target_vital_blow_is_finished_with_the_players_maximum_health_at_the_hit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  [#(1000, 600), #(500, 300), #(2000, 1200)]
+  |> list.each(fn(row) {
+    let #(max_health, left) = row
+    let life =
+      struck_by_blows(
+        health: max_health,
+        shield: 0,
+        shield_takes_all: False,
+        blows: [target_vital_blow(effect_id: 91_684)],
+      )
+    let reason =
+      "type 7 x 0.4 of the player's maximum health "
+      <> int.to_string(max_health)
+      <> " is lost, so the health is "
+      <> int.to_string(left)
+    assert player_life.health(life:) == left as reason
+  })
+  let on_a_full_shield =
+    struck_by_blows(health: 1000, shield: 300, shield_takes_all: True, blows: [
+      target_vital_blow(effect_id: 174_006),
+    ])
+  assert #(
+      player_life.health(life: on_a_full_shield),
+      player_life.shield(life: on_a_full_shield),
+    )
+    == #(1000, 230)
+    as "Magic 50 x 0.2 is 10 and type 15 x 0.2 of the shield 300 is 60: the shield takes the 70"
+  let on_a_spent_shield =
+    struck_by_blows(health: 1000, shield: 300, shield_takes_all: True, blows: [
+      hit.Blow(
+        spell4_effects_id: 62_159,
+        damage_type: 3,
+        damage: hit.Worked(300),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      ),
+      target_vital_blow(effect_id: 174_006),
+    ])
+  assert #(
+      player_life.health(life: on_a_spent_shield),
+      player_life.shield(life: on_a_spent_shield),
+    )
+    == #(990, 0)
+    as "the first blow takes the shield to 0, so the second reads shield 0 (not the maximum 300): its 10 of Magic falls on the health"
 }
 
 pub fn a_blow_on_a_shield_already_at_0_tells_no_shield_depleted_test() -> Nil {

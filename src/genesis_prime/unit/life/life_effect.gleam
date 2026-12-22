@@ -30,15 +30,12 @@ pub fn life_effects(
 ) -> List(Out) {
   list.flat_map(effects, fn(effect) {
     case effect {
-      // The client's combat log options can hide the death entry (kind 22).
+      // The client's combat log options can hide the death entry (kind 22) and the line
+      // of a state the armor met (kind 1).
       player_life.ToClient(written: player_life.OwnDeathLogged as written) ->
-        combat_log_options.written(
-          options: entered.combat_log,
-          kind: combat_log_options.death,
-          unit_id: entered.unit_id,
-          own_unit_id: entered.unit_id,
-          frame: connection_frames.own_unit_frame(entered:, now:, written:),
-        )
+        logged(entered:, now:, kind: combat_log_options.death, written:)
+      player_life.ToClient(written: player_life.OwnStateBlocked(..) as written) ->
+        logged(entered:, now:, kind: combat_log_options.cc_state, written:)
       player_life.ToClient(written:) -> [
         out.Write(connection_frames.own_unit_frame(entered:, now:, written:)),
       ]
@@ -73,6 +70,7 @@ pub fn life_effects(
       | player_life.CombatLeft
       | player_life.EndCasts
       | player_life.GoToHolocrypt
+      | player_life.StatesLanded(..)
       | player_life.TellMap(..) -> []
     }
   })
@@ -90,4 +88,20 @@ pub fn life_changed(
   let #(life, effects) = change(entered)
   let changed = unit_state.State(..entered, life:)
   #(changed, life_effects(entered:, unit_settings:, now:, effects:))
+}
+
+/// A line of the player's combat log about its own unit, unless its options hide `kind`.
+fn logged(
+  entered entered: unit_state.State,
+  now now: Now,
+  kind kind: Int,
+  written written: player_life.Written,
+) -> List(Out) {
+  combat_log_options.written(
+    options: entered.combat_log,
+    kind:,
+    unit_id: entered.unit_id,
+    own_unit_id: entered.unit_id,
+    frame: connection_frames.own_unit_frame(entered:, now:, written:),
+  )
 }

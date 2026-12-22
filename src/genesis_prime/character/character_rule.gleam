@@ -45,6 +45,16 @@
 ////        answer: CurrencySet (a paid change) or ItemsSaved (a free one) ─▶ Copy(Path), then at
 ////        the unit's Applied Settled(0x06B3(0), 0x0967 when paid, 0x06BC, the path log of the
 ////        zone); the other answer, ItemsNotSaved and SaveRefused ─▶ Ends, the state kept
+////   Forwarded(seq, AmpReset, facts) ─▶ amp_reset.take: a refusal ─▶ a log line, Settled with no
+////        frame; allowed ─▶ Ask(ResettingAmps) (one store request: the whole place save with the
+////        remaining lists, and the credits); its answer: CurrencySet ─▶ Copy(Bars, before:
+////        0x0152, 0x01A3, the lock's 0x019D, 0x01A0 and 0x0169, 0x0919), then at the unit's
+////        Applied Settled; ItemsNotSaved and SaveRefused ─▶ a log line, Settled with no frame,
+////        the state kept
+////   Forwarded(seq, ActionSetSwitched, facts) ─▶ limited_action_set.switch: a refusal ─▶ a log
+////        line, Settled(0x0175); allowed ─▶ Copy(Bars, before: 0x0175, 0x019D, 0x01A0, 0x0169,
+////        0x01A3), then at the unit's Applied Settled; a set whose bar, tiers and AMPs are the
+////        old set's ─▶ Settled with those frames and no copy
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Added or AlreadyStored ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
@@ -116,6 +126,7 @@
 
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
+import genesis_prime/character/ability/amp_reset
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency
 import genesis_prime/character/achievement_earn
@@ -183,6 +194,10 @@ import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/action_set_switch_request.{
+  type ActionSetSwitchRequest,
+}
+import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
@@ -595,10 +610,26 @@ fn taken(
       title_revoked(state:, rules:, title_id:)
     character_message.TitleShowRequested(title_id:) ->
       title_show_requested(state:, rules:, now:, title_id:)
-    character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
+    character_message.Spend(
+      from:,
+      ref:,
+      item_guid:,
+      facts:,
+      teaches:,
+      open_sets:,
+    ) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
-        True -> spend_taken(state:, rules:, ref:, item_guid:, facts:, teaches:)
+        True ->
+          spend_taken(
+            state:,
+            rules:,
+            ref:,
+            item_guid:,
+            facts:,
+            teaches:,
+            open_sets:,
+          )
       }
     character_message.Learn(from:, tradeskill_schematic2_id:) ->
       case from == state.unit {
@@ -1173,6 +1204,8 @@ fn read_store(
   case reading {
     character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) ->
       turn_in_answered(state:, rules:, now:, turn_in:, facts:, seq:, answer:)
+    character_ask.ReadResettingAmps(saved:, frames:, seq:, answer:) ->
+      amp_reset_answered(state:, rules:, saved:, frames:, seq:, answer:)
     character_ask.ReadMovingItem(moving:, facts:, seq:, answer:) ->
       move_answered(state:, rules:, now:, moving:, facts:, seq:, answer:)
     character_ask.ReadMovingSatchel(moving:, facts:, seq:, answer:) ->
@@ -1209,7 +1242,15 @@ fn read_store(
       )
     character_ask.ReadPayingFare(fare:, for:, answer:) ->
       fare_paid_answered(state:, fare:, for:, answer:)
-    character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:) ->
+    character_ask.ReadSpending(
+      ref:,
+      item:,
+      spend:,
+      facts:,
+      teaches:,
+      open_sets:,
+      answer:,
+    ) ->
       spend_answered(
         state:,
         rules:,
@@ -1219,6 +1260,7 @@ fn read_store(
         spend:,
         facts:,
         teaches:,
+        open_sets:,
         answer:,
       )
     character_ask.ReadSave(then:, answer:) ->
@@ -2096,6 +2138,7 @@ fn read_map(
     | character_ask.SavingTaxiNode(..)
     | character_ask.RevokingTitle(..)
     | character_ask.SavingShownTitle(..)
+    | character_ask.ResettingAmps(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
     | character_ask.Finding(..)
@@ -2494,10 +2537,7 @@ fn chat_decided_now(
           }
         }
         chat.TellSay(said:) -> #(barrier, [
-          tells_map(
-            state:,
-            told: map_message.Say(from: state.unit, said:),
-          ),
+          tells_map(state:, told: map_message.Say(from: state.unit, said:)),
           ..outs
         ])
         chat.RunCommand(command:) -> #(barrier, [RunCommand(command:), ..outs])
@@ -2648,12 +2688,174 @@ fn forwarded(
       panic as "the random roll request is the character's own and is not forwarded by the unit"
     intent_character.Emote(..) ->
       panic as "the emote message is the character's own and is not forwarded by the unit"
+    intent_character.AmpReset(request:) ->
+      amp_reset_asked(state:, rules:, now:, seq:, facts:, request:)
+    intent_character.ActionSetSwitched(request:) ->
+      set_switched(state:, rules:, seq:, request:, facts:)
     intent_character.ChairSit(request:) ->
       chair_sit_asked(state:, rules:, seq:, facts:, request:)
     intent_character.PathUnlock(request:) ->
       path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
     intent_character.PathChange(request:) ->
       path_change_asked(state:, rules:, now:, seq:, facts:, request:)
+  }
+}
+
+/// The client's 0x0151, judged by `amp_reset.take` against the level, the credits, the life and
+/// the fight and the AMPs the active set holds. A refusal is logged and answered with nothing. An
+/// accepted reset asks the store to save the lists it leaves and the credits left as one change:
+/// the whole place save, numbered above every save before it so that an older one retried does
+/// not write the removed AMPs back. The lists wait in the ask and enter the state once saved.
+fn amp_reset_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  request request: AmpResetRequest,
+) -> #(State, List(Out)) {
+  let held_credits = currency.credits(currencies: state.currencies)
+  let player =
+    amp_reset.Player(
+      level: state.loaded.level,
+      class_id: state.loaded.class_id,
+      credits: held_credits,
+      dead: facts.life.dead,
+      in_combat: facts.life.in_combat,
+      active_set: limited_action_set.active_set(saved: state.action_sets),
+    )
+  case
+    amp_reset.take(
+      specs: amp_spec.specs(tables: rules.tables),
+      player:,
+      request:,
+      held: limited_action_set.held_amps(
+        saved: state.action_sets,
+        set: player.active_set,
+      ),
+    )
+  {
+    Error(refusal) ->
+      intent_dropped(
+        state:,
+        seq:,
+        text: "an AMP reset is refused: " <> amp_reset.describe(refusal:),
+      )
+    Ok(reset) -> {
+      let #(saved, locks) =
+        limited_action_set.reset(
+          tiers: spell_tier.tiers(tables: rules.tables),
+          player: builder_player(state:, rules:, facts:),
+          saved: state.action_sets,
+          class_bar: rules.loadout.abilities,
+          remaining: reset.remaining,
+        )
+      let report =
+        written_report(
+          state:,
+          place: facts.place,
+          health: Some(facts.life.saved_health),
+        )
+      let #(saves, place_save) =
+        report_save(
+          state: State(..state, action_sets: saved),
+          rules:,
+          now:,
+          report:,
+        )
+      let kind =
+        character_ask.ResettingAmps(
+          saved:,
+          frames: list.append(amp_reset.answer(reset:), locks),
+          seq:,
+        )
+      let request =
+        store.Items(store.ResetAmps(
+          place_save:,
+          credits_held: held_credits,
+          credits_after: held_credits - reset.cost,
+        ))
+      #(
+        State(
+          ..state,
+          saves: character.forget_acknowledged(saves:),
+          asking: Some(kind),
+          report: Some(report),
+        ),
+        [Ask(request:, kind:)],
+      )
+    }
+  }
+}
+
+/// The store answered an AMP reset. Saved: the lists and the credits are the ones it wrote, and
+/// the unit gets the bars with the reset's frames to write first, 0x0919 last; the intent is
+/// settled when the unit applied them. Not saved: a line, nothing changes or is sent, and the
+/// intent is settled at once.
+fn amp_reset_answered(
+  state state: State,
+  rules rules: Rules,
+  saved saved: limited_action_set.Saved,
+  frames frames: List(Frame),
+  seq seq: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  case answer {
+    store.CurrencySet(amount:) -> {
+      let state =
+        State(
+          ..state,
+          action_sets: saved,
+          currencies: currency.with_amount(
+            currencies: state.currencies,
+            currency_type_id: currency.credits_type,
+            total: amount,
+          ),
+        )
+      let bars =
+        limited_action_set.held_bars(saved:, class_bar: rules.loadout.abilities)
+      let #(state, out, wait) =
+        copy_sent(
+          state:,
+          change: BarsChanged(bars:),
+          before: list.append(frames, [
+            currency.changed_frame(
+              currency_type_id: currency.credits_type,
+              total: amount,
+            ),
+          ]),
+        )
+      intent_settled(
+        state:,
+        seq:,
+        before: [out],
+        frames: [],
+        told: quiet,
+        copied: [wait],
+      )
+    }
+    store.ItemsNotSaved
+    | store.SaveRefused(..)
+    | store.ItemsSaved
+    | store.ItemMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) -> {
+      let #(state, lines) =
+        currency_set_missed(state:, what: "the AMP reset", answer:)
+      intent_settled(
+        state:,
+        seq:,
+        before: lines,
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
+    }
   }
 }
 
@@ -2736,10 +2938,7 @@ fn release_chair(state state: State, chair_unit_id chair_unit_id: Int) -> Out {
 }
 
 /// A tell of the character for its map, which its unit passes on as it is.
-fn tells_map(
-  state state: State,
-  told told: map_message.CharacterTold,
-) -> Out {
+fn tells_map(state state: State, told told: map_message.CharacterTold) -> Out {
   ToUnit(unit_message.TellMap(from: state.address, told:))
 }
 
@@ -2773,9 +2972,7 @@ fn stood(state state: State, frame frame: Frame) -> #(State, List(Out)) {
 }
 
 /// The ability builder's save, judged against the level, the points, the book, and the life
-/// and combat the facts hold. The answer goes with the copy of the bars when what the unit
-/// reads changes, so it is written before the standing spells the new AMPs start; when that
-/// does not change, it settles the intent at once.
+/// and combat the facts hold.
 fn bars_saved(
   state state: State,
   rules rules: Rules,
@@ -2784,31 +2981,46 @@ fn bars_saved(
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   let tables = rules.tables
-  let level = state.loaded.level
-  let player =
-    limited_action_set.Player(
-      level:,
-      class_id: state.loaded.class_id,
-      points_total: ability_points.total(tables:, level:),
-      book: ability_book.book(
-        tables:,
-        loadout: rules.loadout,
-        level:,
-        house_item: state.house_item,
-      ),
-      dead: facts.life.dead,
-      in_combat: facts.life.in_combat,
-    )
-  let #(saved, effects) =
-    limited_action_set.take(
-      unlocks: limited_action_set.unlocks(tables:),
-      tiers: spell_tier.tiers(tables:),
-      amps: amp_spec.specs(tables:),
-      player:,
-      saved: state.action_sets,
-      class_bar: rules.loadout.abilities,
-      save:,
-    )
+  limited_action_set.take(
+    unlocks: limited_action_set.unlocks(tables:),
+    tiers: spell_tier.tiers(tables:),
+    amps: amp_spec.specs(tables:),
+    player: builder_player(state:, rules:, facts:),
+    saved: state.action_sets,
+    class_bar: rules.loadout.abilities,
+    save:,
+  )
+  |> sets_answered(state:, rules:, seq:, judged: _)
+}
+
+/// The client's 0x0174, judged against the open sets and the life and combat the facts hold.
+fn set_switched(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  request request: ActionSetSwitchRequest,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  limited_action_set.switch(
+    tiers: spell_tier.tiers(tables: rules.tables),
+    player: builder_player(state:, rules:, facts:),
+    saved: state.action_sets,
+    class_bar: rules.loadout.abilities,
+    index: request.action_set_index,
+  )
+  |> sets_answered(state:, rules:, seq:, judged: _)
+}
+
+/// The end of a save and of a switch of the action sets, from what the rule `judged`. The answer
+/// goes with the copy of the bars when what the unit reads changes, so it is written before the
+/// standing spells the new AMPs start; when that does not change, it settles the intent at once.
+fn sets_answered(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  judged judged: #(limited_action_set.Saved, List(limited_action_set.Effect)),
+) -> #(State, List(Out)) {
+  let #(saved, effects) = judged
   let #(logs, answer, _) =
     sorted(effects:, by: fn(effect) {
       case effect {
@@ -2848,6 +3060,31 @@ fn bars_saved(
       )
     }
   }
+}
+
+/// The player the action sets' rules read: the level with its points, book and gates, and the
+/// life and fight of the facts.
+fn builder_player(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+) -> limited_action_set.Player {
+  let tables = rules.tables
+  let level = state.loaded.level
+  limited_action_set.Player(
+    level:,
+    class_id: state.loaded.class_id,
+    points_total: ability_points.total(tables:, level:),
+    book: ability_book.book(
+      tables:,
+      loadout: rules.loadout,
+      level:,
+      house_item: state.house_item,
+    ),
+    gates: ability_book.gates(loadout: rules.loadout, level:),
+    dead: facts.life.dead,
+    in_combat: facts.life.in_combat,
+  )
 }
 
 /// A gain of experience, whatever its source: the experience is the character's and so is the
@@ -2923,6 +3160,10 @@ fn gained(
             from_level:,
             to_level: progress.level,
             house_item: state.house_item,
+            held_amps: limited_action_set.held_amps(
+              saved: state.action_sets,
+              set: _,
+            ),
           ),
         )
       // A rise that first opens the essence pool tells the client the day's rotation, which the
@@ -5467,6 +5708,7 @@ fn wearer_of(
     achievements: state.achievements,
     loadout: rules.loadout,
     materials: state.materials,
+    open_sets: limited_action_set.open_sets(saved: state.action_sets),
   )
 }
 
@@ -7734,6 +7976,7 @@ fn spend_taken(
   item_guid item_guid: Int,
   facts facts: unit_facts.Facts,
   teaches teaches: List(Int),
+  open_sets open_sets: List(Int),
 ) -> #(State, List(Out)) {
   let held = item_lookup.held_with_guid(items: state.items, guid: item_guid)
   case ref > state.spend_answered, held {
@@ -7754,7 +7997,7 @@ fn spend_taken(
           <> ": its use is not charged",
       )
     True, Some(item) ->
-      spend_asked(state:, rules:, ref:, item:, facts:, teaches:)
+      spend_asked(state:, rules:, ref:, item:, facts:, teaches:, open_sets:)
   }
 }
 
@@ -7766,6 +8009,7 @@ fn spend_asked(
   item item: HeldItem,
   facts facts: unit_facts.Facts,
   teaches teaches: List(Int),
+  open_sets open_sets: List(Int),
 ) -> #(State, List(Out)) {
   case spend_of_row(tables: rules.tables, item:) {
     Error(error) -> #(state, [
@@ -7785,6 +8029,7 @@ fn spend_asked(
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
           learn: teaches,
+          open_sets:,
           unlock: [],
         )
       {
@@ -7792,7 +8037,14 @@ fn spend_asked(
           asks_store(
             state:,
             request:,
-            kind: character_ask.Spending(ref:, item:, spend:, facts:, teaches:),
+            kind: character_ask.Spending(
+              ref:,
+              item:,
+              spend:,
+              facts:,
+              teaches:,
+              open_sets:,
+            ),
           )
         None ->
           spend_unwritten(
@@ -7850,6 +8102,7 @@ fn spend_answered(
   spend spend: item_charge.Spend,
   facts facts: unit_facts.Facts,
   teaches teaches: List(Int),
+  open_sets open_sets: List(Int),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let what =
@@ -7876,14 +8129,18 @@ fn spend_answered(
     store.ItemsSaved -> {
       let #(taught, logs, frames) =
         recipes_taught(state:, rules:, teaches:, because: what)
-      answered(
-        achievements_owed_by(state: taught, rules:, subjects: [
-          achievement_earn.ItemUsed(item.item2_id.value),
-        ]),
-        item_charge.spent(items: state.items, item:, spend:).0,
-        logs,
-        frames,
-      )
+      let #(spent, outs) =
+        answered(
+          achievements_owed_by(state: taught, rules:, subjects: [
+            achievement_earn.ItemUsed(item.item2_id.value),
+          ]),
+          item_charge.spent(items: state.items, item:, spend:).0,
+          logs,
+          frames,
+        )
+      let #(opened, told) =
+        action_sets_opened(state: spent, rules:, sets: open_sets)
+      #(opened, list.append(outs, told))
     }
     store.ItemsNotSaved ->
       answered(
@@ -7926,6 +8183,36 @@ fn spend_answered(
         text: what <> ": the answer is none a spend asked for",
       ),
     ])
+  }
+}
+
+/// The action sets a stored spend opened: the character holds them, and each that was not open
+/// goes to the unit with its 0x019D, in the copy of the bars its prerequisites read. None
+/// that is new: nothing.
+fn action_sets_opened(
+  state state: State,
+  rules rules: Rules,
+  sets sets: List(Int),
+) -> #(State, List(Out)) {
+  let class_bar = rules.loadout.abilities
+  case limited_action_set.with_opened(saved: state.action_sets, sets:) {
+    #(_, []) -> #(state, [])
+    #(saved, new) -> {
+      let #(state, out, _) =
+        copy_sent(
+          state: State(..state, action_sets: saved),
+          change: BarsChanged(bars: limited_action_set.held_bars(
+            saved:,
+            class_bar:,
+          )),
+          before: limited_action_set.opened_frames(
+            saved:,
+            sets: new,
+            class_bar:,
+          ),
+        )
+      #(state, [out])
+    }
   }
 }
 
@@ -9878,6 +10165,7 @@ fn generic_unlock_asked(
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
           learn: [],
+          open_sets: [],
           unlock: entries,
         )
       {

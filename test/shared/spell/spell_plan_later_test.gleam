@@ -4,6 +4,8 @@
 //// - `SpellLevel.spell4Id.no_prerequisite`: each of the six classes has 27 rows with no
 ////   prerequisite, 3 at level 1 and 24 above it, 162 in all, none naming a class's innate
 ////   base; `table_rows -- SpellLevel prerequisiteId=0`.
+//// - The rows an AMP gates: each class has 3 SpellLevel rows at level 16 whose Prerequisite row
+////   holds one condition, type 227 comparison 1 (`prerequisite.gating_amp`), 18 in all.
 //// - The rows the cases edit: SpellLevel 929 (Warrior, level 6) names Spell4 57694 (base
 ////   37245), whose one effect row is Spell4Effects 138014; SpellLevel 919 (Warrior, level 1)
 ////   names Spell4 32078 (base 18309); Class 1's first innate is Spell4 46867.
@@ -405,17 +407,23 @@ pub fn the_shared_fold_plans_or_leaves_out_a_list_of_roots_as_the_later_abilitie
   })
 }
 
-pub fn every_no_prerequisite_row_is_planned_or_listed_unplanned_test() -> Nil {
+pub fn every_no_prerequisite_row_and_every_amp_gated_row_is_planned_or_listed_unplanned_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let assert Ok(left_out) =
     spell_plan.unplanned(tables:, area_checked: spell_area.checker)
-  let rows =
+  let no_prerequisite =
     spell_level.all(tables)
     |> list.filter(fn(row) { loadout.is_class_ability(row:) })
-  assert list.length(rows) == 162
+  assert list.length(no_prerequisite) == 162
     as "SpellLevel.spell4Id.no_prerequisite: 27 rows for each of the six classes"
+  let assert Ok(gated) = loadout.gated_rows(tables:)
+    as "every SpellLevel row's Prerequisite row is in the tables"
+  assert list.length(gated) == 18
+    as "18 SpellLevel rows above level 1 are gated by an AMP, 3 for each of the six classes"
+  let rows =
+    list.append(no_prerequisite, list.map(gated, fn(entry) { entry.0 }))
   assert list.all(left_out, fn(one) {
     spell_plan.describe(error: one.error) != ""
     && list.any(rows, fn(row) {
@@ -714,6 +722,8 @@ pub fn the_abilities_held_back_only_by_a_flag_0_or_2_hit_row_are_planned_test() 
     as "Pyrokinetic Flame is planned: the torch's damage row 100978 (tickTime, flags bit 2) lasts until removed, and its spell 43973 is an aura that ends, so it ticks to the aura's end"
   assert !list.any(left_out, fn(one) { one.spell4_id == 32_814 })
     as "Telekinetic Storm is planned: its spell 32828's damage row 62036 (tickTime 1000, flags 514) lasts until removed, and the spell is an aura of 7000 ms that ends it"
+  assert !list.any(left_out, fn(one) { one.spell4_id == 41_543 })
+    as "Mortar Strike is planned: its child 41457's ring, TelegraphDamage 2867, is built"
   list.each(
     [
       #(
@@ -723,10 +733,9 @@ pub fn the_abilities_held_back_only_by_a_flag_0_or_2_hit_row_are_planned_test() 
       ),
       #(
         38_860,
-        "placed on another unit or drawn another way",
-        "Tether Mine: the rows 1962 (flags 2) and 10894 (flags 1) are placed apart",
+        "has a hit telegraph placed on the cast's target and is cast at a place on the ground",
+        "Tether Mine: the rows 1962 (flags 2) and 10894 (flags 1) are placed alike, so they are one centre when the caster is the primary target, but the spell is cast at a place on the ground and whom its press names is not settled",
       ),
-      #(41_543, "of shape 1", "Mortar Strike: row 2867 is of shape 1"),
       #(
         41_398,
         "has a Proxy effect 92875 that casts the Spell4 row 77068 every tickTime on the allies in its area",
@@ -1107,9 +1116,7 @@ pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_e
   assert reading_of(228_254)
     == Ok(spell_plan.LeftOut(why: spell_plan.TypeNotRead))
     as "Barrier's row 228254 (type 148) is a type no rule reads"
-  // Voidspring (its area 653 is ordered by the
-  // lowest health, which no friendly area builds, so its Proxy starts on a creature) and
-  // Field Probes keep their own sentences, and Projected Spirit's Proxy 77150 fires at each of
+  // Field Probes keeps its own sentence, and Projected Spirit's Proxy 77150 fires at each of
   // the five gos of spell 36696 (phaseFlags -1) while its texts (292646, 488045: "restoring ...
   // health to yourself and N allies") say the health is restored once.
   list.each(
@@ -1117,10 +1124,6 @@ pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_e
       #(
         36_233,
         "Proxy effect 77150 that starts a child on each ally in its area at 5 gos",
-      ),
-      #(
-        39_134,
-        "Proxy effect 85651 that starts a child on each struck unit, which holds the Heal or HealShields effect 85652",
       ),
       #(41_398, "every tickTime on the allies in its area"),
     ],
@@ -1185,6 +1188,19 @@ pub fn every_proxy_row_with_no_ticktime_aimed_at_the_area_of_an_ally_finding_spe
     }
   })
 }
+
+/// The rows of a planned tree that keep a state with a life on the area's units in a spell whose
+/// area finds the caster's allies: Spell4Effects 210628, the Fluff of Spell4 79790 (Warrior,
+/// "Power Link - ON - Proc Removal / Caster Fluff", flags 2, until removed), a child of the
+/// Warrior's gated ability. `table_rows -- Spell4Effects 210628`.
+const state_rows_that_land_nowhere = [210_628]
+
+/// The rows of a planned tree that a unit other than the caster would keep until removed, in a
+/// spell that is no aura with an end: Spell4Effects 210445, 210446 and 210447, the three
+/// UnitPropertyModifier rows of Spell4 79787 (Warrior, "Power Link - Buff - Tier 1", aimed at the
+/// caster and the area, type 11, flags 2), a child of the Warrior's gated ability.
+/// `table_rows -- Spell4Effects 210445`.
+const until_removed_rows_in_no_aura = [210_445, 210_446, 210_447]
 
 pub fn every_non_heal_row_aimed_at_the_area_of_an_ally_finding_spell_in_the_planned_trees_is_a_modifier_read_for_allies_or_a_lasting_row_with_no_life_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -1258,11 +1274,33 @@ pub fn every_non_heal_row_aimed_at_the_area_of_an_ally_finding_spell_in_the_plan
       | effect_kind.FullScreenEffect
       | effect_kind.ForceRemove -> {
         assert !lasting.has_life(row: spell_plan.lasting_row_of(effect: row))
+          || list.contains(state_rows_that_land_nowhere, row.id)
           as { why <> " keeps a state with no life, so no node holds it" }
       }
       _ -> Nil
     }
   })
+  // The rows named above that do keep a state (flags bit 2, until removed) are those and no
+  // others: the strike gives an ally only the kinds `area_finds_allies` names, so such a row
+  // lands on nobody, and the plan states it as a gap (`spell_plan.gaps`).
+  assert list.filter_map(area_rows, fn(entry) {
+      let row = entry.1
+      case
+        effect_kind.kind_of(effect_type: row.effect_type),
+        lasting.has_life(row: spell_plan.lasting_row_of(effect: row))
+      {
+        effect_kind.Fluff, True
+        | effect_kind.Scale, True
+        | effect_kind.ItemVisualSwap, True
+        | effect_kind.RavelSignal, True
+        | effect_kind.FullScreenEffect, True
+        | effect_kind.ForceRemove, True
+        -> Ok(row.id)
+        _, _ -> Error(Nil)
+      }
+    })
+    == state_rows_that_land_nowhere
+    as "the rows that keep a state on the area's allies are the named ones"
   // A spell with a modifier row aimed at the area whose valid targets find no player reaches no
   // ally: the mask takes only the caster's group (bit 16), which no player of the server has.
   list.each(started, fn(entry) {
@@ -1340,12 +1378,30 @@ pub fn every_non_heal_row_aimed_at_the_area_of_an_ally_finding_spell_in_the_plan
       as { why <> " names the primary target" }
     assert place_of(spell4_id).finds_allies
       as { why <> " is in a place that finds allies" }
-    let assert Ok(#(spell, _)) =
-      list.find(started, fn(entry) { { entry.0 }.spell4_id.value == spell4_id })
-      as { why <> " is in a spell of a planned tree" }
-    assert option.is_some(spell_plan.aura_ends_ms(spell:, started_ms: 0))
-      as { why <> " is in a spell that is an aura with an end" }
   })
+  // Each such row is in a spell that is an aura with an end, but the named ones: the rows of the
+  // Warrior's gated Power Link spells, which the plan lands on the caster alone (the gap in
+  // `spell_plan.gaps`).
+  assert list.filter_map(until_removed_rows, fn(entry) {
+      let #(spell4_id, row) = entry
+      let assert Ok(#(spell, _)) =
+        list.find(started, fn(entry) {
+          { entry.0 }.spell4_id.value == spell4_id
+        })
+        as {
+          "the until-removed row "
+          <> int.to_string(row.id)
+          <> " of Spell4 "
+          <> int.to_string(spell4_id)
+          <> " is in a spell of a planned tree"
+        }
+      case option.is_some(spell_plan.aura_ends_ms(spell:, started_ms: 0)) {
+        True -> Error(Nil)
+        False -> Ok(row.id)
+      }
+    })
+    == until_removed_rows_in_no_aura
+    as "the until-removed rows in a spell that is no aura with an end are the named ones"
   // A press at another player selects nothing from its area, which makes the units the area
   // hit the allies it found: no spell cast by a press at a unit (a Targeted mechanic) holds a
   // modifier row aimed at the area of a place that finds allies.
@@ -1416,13 +1472,16 @@ pub fn no_planned_proxy_starts_its_child_on_each_ally_at_more_than_one_go_test()
   use <- unitest.guard(client_tables.present())
   // The texts of a Proxy at the allies of an area ("yourself and N allies") say the child acts
   // once on each ally, so a Proxy whose phaseFlags name two or more gos of its spell, which
-  // would act on an ally at each, is refused (`ProxyOnEachAllyAtSeveralGos`).
+  // would act on an ally at each, is refused (`ProxyOnEachAllyAtSeveralGos`). A
+  // ChanneledField is not: its text says it acts on the allies at every pulse (text 317805,
+  // Voidspring's heal every 1 s for 12 s).
   let tables = client_tables.shared()
   let several =
     dict.values(spell_plan.plans_with_later(tables:))
     |> list.flat_map(fn(plan) {
       spell_plan.tree(spell: plan, started: fn(_) { True })
     })
+    |> list.filter(fn(spell) { spell.method != spell_plan.ChanneledField })
     |> list.flat_map(fn(spell) {
       spell_plan.payloads(spell:, as_kind: spell_plan.as_proxy)
       |> list.filter(fn(proxy) { proxy.target == spell_plan.OnEachAlly })
@@ -1438,7 +1497,7 @@ pub fn no_planned_proxy_starts_its_child_on_each_ally_at_more_than_one_go_test()
       |> list.map(fn(proxy) { #(spell.spell4_id.value, proxy.effect_id.value) })
     })
   assert several == []
-    as "no planned Proxy at the allies of an area fires at two gos or more of its spell"
+    as "no planned Proxy at the allies of an area outside a field fires at two gos or more"
 }
 
 pub fn every_row_of_nullifiers_tree_is_read_and_its_ability_is_planned_test() -> Nil {
@@ -1759,21 +1818,35 @@ type NamedDifference {
   )
 }
 
+/// Runic Healing's tiers 5 to 9 differ from tier 4 in the surge alternate alone. Each names
+/// its own tier of the surged spell, 52711 to 52715, which the plans leave out for a proxy
+/// that starts a child on each ally at several gos, so a surged press casts tier 4's, 52710.
+fn surge_alternate_differences() -> List(NamedDifference) {
+  list.map(
+    [#(5, 52_711), #(6, 52_712), #(7, 52_713), #(8, 52_714), #(9, 52_715)],
+    fn(one) {
+      let #(tier, alternate) = one
+      NamedDifference(
+        base: 23_012,
+        tier:,
+        reason: "the surge alternate is "
+          <> int.to_string(alternate)
+          <> " against 52710; it is not planned, so the server casts 52710 under Spell Surge",
+        cleared: fn(held, played) {
+          assert held.spell4_id_mechanic_alternate_spell == alternate
+          assert played.spell4_id_mechanic_alternate_spell == 52_710
+          #(
+            spell4.Spell4(..held, spell4_id_mechanic_alternate_spell: 0),
+            spell4.Spell4(..played, spell4_id_mechanic_alternate_spell: 0),
+          )
+        },
+      )
+    },
+  )
+}
+
 fn named_differences() -> List(NamedDifference) {
   [
-    NamedDifference(
-      base: 23_500,
-      tier: 5,
-      reason: "the caster conditions row is 1 against 43, whose bit 0, the only bit the plan reads, is the same",
-      cleared: fn(held, played) {
-        assert held.spell4_conditions_id_caster == 1
-        assert played.spell4_conditions_id_caster == 43
-        #(
-          spell4.Spell4(..held, spell4_conditions_id_caster: 0),
-          spell4.Spell4(..played, spell4_conditions_id_caster: 0),
-        )
-      },
-    ),
     NamedDifference(
       base: 38_210,
       tier: 9,
@@ -1798,6 +1871,19 @@ fn named_differences() -> List(NamedDifference) {
       },
     ),
     NamedDifference(
+      base: 23_337,
+      tier: 9,
+      reason: "the property flags add 0x100000, which FillSpellRecord 0x140568540 copies to the record's flag 0x10000 and no reader of the record's flags tests (a text search of the saved C for `0x108) & 0x10000` finds only the two writers, 0x140568540 and 0x1407a1eb0), and no plan reads",
+      cleared: fn(held, played) {
+        assert int.bitwise_and(held.property_flags, 0x100000) == 0x100000
+        assert int.bitwise_and(played.property_flags, 0x100000) == 0
+        #(
+          spell4.Spell4(..held, property_flags: 0),
+          spell4.Spell4(..played, property_flags: 0),
+        )
+      },
+    ),
+    NamedDifference(
       base: 37_245,
       tier: 9,
       reason: "the property flags add 0x100, outlives the caster",
@@ -1810,6 +1896,7 @@ fn named_differences() -> List(NamedDifference) {
         )
       },
     ),
+    ..surge_alternate_differences()
   ]
 }
 

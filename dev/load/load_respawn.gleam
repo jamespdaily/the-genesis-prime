@@ -24,7 +24,7 @@ import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/unit_news.{type News, PeerNews}
 import genesis_prime/unit/exchange.{
   type StaySent, SentByFoe, SentByKill, SentByLine, SentByMap, SentByMove,
-  SentByPeer, SentByPlayer, SentByTarget,
+  SentByPeer, SentByPlayer, SentByPushOff, SentByTarget,
 }
 import gleam/dict.{type Dict}
 import gleam/int
@@ -96,6 +96,7 @@ fn of_sent(sent: StaySent) -> Told {
     | SentByTarget(..)
     | SentByPlayer(..)
     | SentByKill(..)
+    | SentByPushOff(..)
     | SentByLine(..) -> Unrelated
   }
 }

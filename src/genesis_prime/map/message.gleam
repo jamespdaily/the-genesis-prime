@@ -29,7 +29,7 @@ import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/combat/player_change.{type PlayerChange}
 import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
-  type PlayerStrike, type Tell as StrikeTell,
+  type PlayerStrike, type Pushed, type Tell as StrikeTell,
 }
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object
@@ -51,6 +51,10 @@ pub type Payload {
   KillCredit(credit: Credit)
   /// The creature threatens, releases or strikes the player.
   Fight(told: Fight)
+  /// The creature's ledger replaced casts of the player: their nodes on the creature are over
+  /// (genesis_prime/shared/combat/strike_tell `Pushed`, whose table holds what a lost or late tell
+  /// does).
+  PushedOff(pushed: Pushed)
 }
 
 /// What the map sends a player's connection for a creature: the creature's news,
@@ -301,6 +305,8 @@ pub type Message {
   /// Take the player of the unit `unit` out of the map, with its unit, the watch on its
   /// connection and the registration of its address. An ask, answered `Left` whether the
   /// unit was in the map or not.
+  /// Not a re-wrap: `UnitNamed` of the link names the unit whose frames it holds, while this
+  /// ask takes the unit out of the map; the one address field is all they share.
   Leave(unit: UnitAddress)
   /// A development command of the connection's player: start `creature_id` as a
   /// run-only spawn at the place and facing the map holds for the player, and
@@ -471,6 +477,8 @@ pub type Notice {
   /// ending, so this connection sends `by` its 0x355 and no more moves. A notice of
   /// an earlier generation than the one this connection holds for `by` changes
   /// nothing.
+  /// Not a re-wrap: the map builds this for a player's unit and `Outgoing`'s `Seen` and
+  /// `Unseen` for a creature, each from its own sight; neither is built from the other.
   UnseenBy(by: UnitAddress, generation: Generation)
   /// The player no longer sees the creature `unit_id`, from the sight `generation`
   /// names: the connection writes the 0x355 of the unit if its client shows it, after

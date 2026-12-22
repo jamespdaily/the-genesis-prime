@@ -202,6 +202,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.Camping(unit.CampOver(finished:)))
     client_message.CastAbility(message: press) ->
       ByUnit(unit.Casting(unit.Pressed(press:)))
+    client_message.CastAbilityAtPoint(message: press) ->
+      ByUnit(unit.Casting(unit.PressedAtPoint(press:)))
     client_message.AbilityHold(message: hold) ->
       ByUnit(unit.Casting(unit.KeyHeld(hold:)))
     client_message.CancelCast(message: cancel) ->
@@ -246,6 +248,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.LevelReplayed(asked:))
     client_message.ActionSetSave(message: save) ->
       ByCharacter(character.ActionSetSaved(save:))
+    client_message.ActionSetSwitchRequest(message: request) ->
+      ByCharacter(character.ActionSetSwitched(request:))
     client_message.InteractionRequest(message: request) ->
       ByCharacter(character.Interaction(interaction.RequestAsked(request:)))
     client_message.DialogResponsesShown(message: shown) ->
@@ -310,6 +314,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ))
     client_message.RandomRollRequest(message: request) ->
       ByCharacter(character.Roll(request:))
+    client_message.AmpResetRequest(message: request) ->
+      ByCharacter(character.AmpReset(request:))
     client_message.ChairSitRequest(message: request) ->
       ByCharacter(character.ChairSit(request:))
     client_message.EmoteRequest(message: request) ->

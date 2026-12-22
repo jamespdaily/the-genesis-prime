@@ -31,7 +31,7 @@ import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/sight/held_state
 import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}
-import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
+import genesis_prime/unit/sight/shown.{ShownCreature, ShownPlayer}
 import gleam/dict
 import gleam/float
 import gleam/int
@@ -102,25 +102,6 @@ fn creature(
   )
 }
 
-/// A static object of no particular creature, standing at the origin.
-fn an_object() -> shown.Shown {
-  ShownObject(
-    spawn_id: SpawnId(2),
-    creature_id: Creature2Id(26_462),
-    faction_id: 0,
-    checklist_index: 0,
-    place: place_support.at(
-      world_id: 3460,
-      world_zone_id: 6009,
-      x: 0.0,
-      y: 0.0,
-      z: 0.0,
-    ),
-    hit_radius: 0.5,
-    hostile_to: Hostile(exile: False, dominion: False),
-  )
-}
-
 fn picture() -> shown.Picture {
   dict.from_list([
     #(1, creature(x: 1.0, attackable: both, alive: True)),
@@ -134,7 +115,11 @@ fn picture() -> shown.Picture {
 
 pub fn each_shown_creature_holds_its_dead_flag_and_a_player_or_object_none_test() -> Nil {
   use <- owned_test.run(5000)
-  assert shown.dead_creatures_of(picture: dict.insert(picture(), 8, an_object()))
+  assert shown.dead_creatures_of(picture: dict.insert(
+      picture(),
+      8,
+      shown_creature_support.an_object(),
+    ))
     == dict.from_list([
       #(1, False),
       #(2, True),
@@ -158,12 +143,14 @@ pub fn only_alive_hostile_or_neutral_creatures_other_than_the_caster_are_candida
         unit_id: 1,
         at: Point(x: 1.0, z: -3.0),
         hit_radius: 3.0,
+        health: 0,
         missing_health: 0,
       ),
       Candidate(
         unit_id: 5,
         at: Point(x: 5.0, z: -3.0),
         hit_radius: 3.0,
+        health: 0,
         missing_health: 0,
       ),
     ]
@@ -297,7 +284,7 @@ pub fn a_shown_static_object_is_never_a_candidate_nor_a_creatures_place_or_life_
   use <- owned_test.run(5000)
   // A server choice of the static objects' design (the issue's "Design"
   // artifact): an object has no fight state, so no area strikes it.
-  let picture = dict.insert(picture(), 6, an_object())
+  let picture = dict.insert(picture(), 6, shown_creature_support.an_object())
   list.each([Exile, Dominion], fn(faction) {
     assert !list.any(
       shown.candidates(picture:, faction:, caster_unit_id: 7, now_ms: 0),
@@ -325,18 +312,21 @@ pub fn the_faction_level_read_is_the_casters_own_test() -> Nil {
         unit_id: 1,
         at: Point(x: 1.0, z: -3.0),
         hit_radius: 3.0,
+        health: 0,
         missing_health: 0,
       ),
       Candidate(
         unit_id: 4,
         at: Point(x: 4.0, z: -3.0),
         hit_radius: 3.0,
+        health: 0,
         missing_health: 0,
       ),
       Candidate(
         unit_id: 5,
         at: Point(x: 5.0, z: -3.0),
         hit_radius: 3.0,
+        health: 0,
         missing_health: 0,
       ),
     ]
@@ -357,6 +347,7 @@ pub fn a_creature_marked_dead_by_its_news_is_no_longer_a_candidate_test() -> Nil
         unit_id: 5,
         at: Point(x: 5.0, z: -3.0),
         hit_radius: 3.0,
+        health: 0,
         missing_health: 0,
       ),
     ]
@@ -365,7 +356,8 @@ pub fn a_creature_marked_dead_by_its_news_is_no_longer_a_candidate_test() -> Nil
 
 pub fn combat_news_marks_only_a_shown_creature_in_combat_test() -> Nil {
   use <- owned_test.run(5000)
-  let with_object = dict.insert(picture(), 8, an_object())
+  let with_object =
+    dict.insert(picture(), 8, shown_creature_support.an_object())
   let assert Ok(ShownCreature(in_combat: before, ..)) = dict.get(with_object, 1)
   assert !before as "a creature is shown out of combat"
   let fighting =
@@ -519,7 +511,7 @@ pub fn a_unit_that_is_not_a_shown_creature_has_no_pose_test() -> Nil {
     dict.from_list([
       #(1, facing_creature(x: 10.0, z: -20.0)),
       #(2, ShownPlayer(state: player_state_support.a_player())),
-      #(3, an_object()),
+      #(3, shown_creature_support.an_object()),
     ])
   assert shown.pose_of(picture:, unit_id: 2, now_ms: 0, viewer: a_viewer())
     == Error(Nil)
@@ -553,7 +545,7 @@ pub fn a_strike_centre_is_a_players_place_with_no_facing_a_creatures_pose_and_no
     dict.from_list([
       #(1, facing_creature(x: 10.0, z: -20.0)),
       #(2, ShownPlayer(state: player_state_support.a_player())),
-      #(3, an_object()),
+      #(3, shown_creature_support.an_object()),
       #(
         4,
         ShownPlayer(
@@ -618,7 +610,8 @@ pub fn a_died_news_clears_a_creatures_held_states_and_only_its_own_test() -> Nil
   let assert Ok(ShownCreature(held: after, ..)) = dict.get(dead, 1)
   assert after == []
     as "a Died news (opcode.0x88c, SetUnitDead) ends the creature's states with its life"
-  let with_object = dict.insert(picture(), 8, an_object())
+  let with_object =
+    dict.insert(picture(), 8, shown_creature_support.an_object())
   assert shown.with_held_applied(
       picture: with_object,
       unit_id: 8,
@@ -1074,7 +1067,7 @@ pub fn no_creature_with_a_face_comes_back_with_every_entry_unchanged_test() -> N
         ),
       ),
       #(5, facing_creature(x: 0.0, z: 0.0)),
-      #(6, an_object()),
+      #(6, shown_creature_support.an_object()),
       #(
         7,
         shown_creature_support.facing(
@@ -1360,7 +1353,7 @@ pub fn two_creatures_resolved_together_read_the_input_picture_test() -> Nil {
 fn player_after(
   change: fn(shown.Picture, Int) -> shown.Picture,
 ) -> PlayerState {
-  let before = dict.insert(picture(), 8, an_object())
+  let before = dict.insert(picture(), 8, shown_creature_support.an_object())
   let after = change(before, 3)
   assert dict.get(after, 1) == dict.get(before, 1)
     as "a change to the player leaves the creature as it was"
@@ -1377,7 +1370,7 @@ fn unchanged_at(
   unit_id unit_id: Int,
   change change: fn(shown.Picture, Int) -> shown.Picture,
 ) -> Bool {
-  let before = dict.insert(picture(), 8, an_object())
+  let before = dict.insert(picture(), 8, shown_creature_support.an_object())
   change(before, unit_id) == before
 }
 
@@ -1579,22 +1572,24 @@ pub fn only_alive_friendly_players_with_a_place_other_than_the_caster_are_ally_c
         ),
       ),
     ])
-  let candidate = fn(unit_id, x, missing_health) {
+  let candidate = fn(unit_id, x, health, missing_health) {
     Candidate(
       unit_id:,
       at: Point(x:, z: -1.0),
       hit_radius: place_support.player_hit_radius,
+      health:,
       missing_health:,
     )
   }
+  let full = player_state_support.full_health
   assert shown.ally_candidates(picture:, caster_unit_id: 5)
     == [
-      candidate(1, 1.0, 0),
-      candidate(9, 9.0, 0),
-      candidate(10, 10.0, 3500),
-      candidate(12, 12.0, 0),
+      candidate(1, 1.0, full, 0),
+      candidate(9, 9.0, full, 0),
+      candidate(10, 10.0, 1500, 3500),
+      candidate(12, 12.0, 6000, 0),
     ]
-    as "unit 2 is dead, 3 is Neutral and 4 Hostile to the caster, 5 is the caster, 6 has no place yet, 7 is a creature, 11 is dead and misses all its health; unit 1, in the picture twice, is one candidate; a unit at full health misses 0, one holding 1500 of 5000 misses 3500, and one holding more than its maximum (a maximum the picture holds one news behind) misses 0"
+    as "unit 2 is dead, 3 is Neutral and 4 Hostile to the caster, 5 is the caster, 6 has no place yet, 7 is a creature, 11 is dead and misses all its health; unit 1, in the picture twice, is one candidate; a unit at full health misses 0, one holding 1500 of 5000 misses 3500, and one holding more than its maximum (a maximum the picture holds one news behind) misses 0, its health the picture's"
 }
 
 /// The player with the health and the maximum its viewer's client holds.
@@ -1631,7 +1626,7 @@ pub fn facts_hold_the_talkable_creatures_and_objects_as_of_the_units_now_test() 
     dict.from_list([
       #(1, running),
       #(2, creature(x: 2.0, attackable: both, alive: False)),
-      #(3, an_object()),
+      #(3, shown_creature_support.an_object()),
       #(4, ShownPlayer(state: player_state_support.a_player())),
       #(5, ShownCreature(..from, hostile_to: hostile)),
     ])

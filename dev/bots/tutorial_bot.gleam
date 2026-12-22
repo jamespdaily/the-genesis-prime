@@ -44,7 +44,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
-import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/interaction_result.{type InteractionResult}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
 }
@@ -53,6 +53,7 @@ import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
+import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_kind
@@ -464,6 +465,12 @@ pub fn missing_spawn(
   }
 }
 
+/// The reason of a stop on an accept: the server answered the press with no quest state, as it
+/// does for an accept it refuses (a refusal is no frame the client reads).
+pub fn gave_no_quest_state(quest_id quest_id: Int) -> String {
+  "the accept of quest " <> int.to_string(quest_id) <> " gave no quest state"
+}
+
 /// Why a step cannot go on, with the bot as it stood, holding every frame the step read: it
 /// is stuck for a reason that names no evidence (a failure of the run before the landing),
 /// or it reached a stop the script's limits name. Past the landing, a halt that names its
@@ -517,8 +524,9 @@ pub opaque type Bot {
     clock: Int,
     cast_id: Int,
     own: Int,
-    /// What the fights press, chosen from the entry's loadout by `preflight`.
-    plan: Option(fight_plan.Plan),
+    /// What the fights press, chosen from the entry's loadout by `preflight` or
+    /// `planned_if_any`, or why there is nothing to press.
+    plan: Result(fight_plan.Plan, String),
     /// How long the previous press holds the next press back, until a wait ends it: one rule
     /// for both presses. `pressed` sets it to the cooldown of its own activation spell (the
     /// global cooldown, 1500 ms), and `slay` waits the larger of that and the plan's killer
@@ -567,6 +575,43 @@ pub fn play(
   go(bot:, until:)
 }
 
+/// Plays one quest alone from the entry of a character already made fit for it: the bot
+/// answers the entry, lets `prepare` act on the connection (it sends what the quest asks of
+/// the player, and the bot reads the answers), then takes the quest as `quest_plan.taking`
+/// says (an accept at its givers, or the turn-in of a quest that completes untaken) and
+/// plays its slots and its turn-in until `until` holds of what the server told. The bot is
+/// past any landing, so a step that cannot go on ends the run with the stop that names it.
+/// It gives every frame the server wrote, or the step it stopped at.
+pub fn play_quest(
+  game game: Game,
+  have have: BitArray,
+  entry entry: List(Frame),
+  env env: Env,
+  start_zone start_zone: Int,
+  row row: quest2.Quest2,
+  prepare prepare: fn(Game) -> Nil,
+  until until: fn(quest_plan.Log) -> Bool,
+) -> Result(Played, Stuck) {
+  let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
+  use bot <- step(bot, "enter the simulation", entered)
+  use bot <- step(bot, "the ability of the entry", planned_if_any)
+  use bot <- step(bot, "the preparation of the player", fn(bot) {
+    prepare(bot.game)
+    let began = list.length(bot.chunks)
+    Ok(heard_since(bot: settle(bot), began:))
+  })
+  let bot = Bot(..bot, landed: True)
+  let action = quest_plan.taking(sources: bot.env.sources, log: bot.log, row:)
+  case action {
+    quest_plan.Stop(reason:) -> Ok(played_at(bot:, stop: Unplayable(reason:)))
+    _ ->
+      step(bot, name_of(action:), carry_out_or_set_aside(_, action:), go(
+        _,
+        until:,
+      ))
+  }
+}
+
 /// Plays only the search for a unit of one of the creatures, from the entry: the run
 /// stops at `missing_spawn` when no creature has a loaded row, else it waits for a unit.
 /// It gives every frame the server wrote, or the step it stopped at.
@@ -582,6 +627,30 @@ pub fn play_search(
   use bot <- step(bot, "the search for a unit", fn(bot) {
     use #(bot, _, _) <- result.try(find(bot, creatures, StoredSpawn))
     Ok(bot)
+  })
+  Ok(played(bot))
+}
+
+/// Plays only the press on a unit of the creature as the plan's press makes it, from the
+/// entry. It gives every frame the server wrote, or the step it stopped at.
+pub fn play_press(
+  game game: Game,
+  have have: BitArray,
+  entry entry: List(Frame),
+  env env: Env,
+  start_zone start_zone: Int,
+  creature creature: Int,
+) -> Result(Played, Stuck) {
+  let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
+  use bot <- step(bot, "the press", fn(bot) {
+    use way <- result.try(
+      quest_plan.way_of(tables: bot.env.sources.tables, creature:)
+      |> result.replace_error(Blocked(
+        bot:,
+        reason: "no press of Creature2 " <> int.to_string(creature),
+      )),
+    )
+    press(bot:, ways: [way])
   })
   Ok(played(bot))
 }
@@ -1289,7 +1358,7 @@ fn at_the_entry(
       clock: 100,
       cast_id: 1,
       own: own.unit_id,
-      plan: None,
+      plan: Error("no step has planned the fights"),
       held_ms: 0,
       log: quest_plan.with_level(
         log: quest_plan.hear(log: quest_plan.new(), frames: entry),
@@ -1345,7 +1414,7 @@ fn preflight(bot: Bot, route_start route_start: Int) -> Result(Bot, Halt) {
       Error(Stopped(bot:, stop: QuestGranted(quest_id: told.quest_id)))
     _ ->
       case fight_plan.plan(bag: abilities, rows: bot.env.rows) {
-        Ok(plan) -> Ok(Bot(..bot, plan: Some(plan)))
+        Ok(plan) -> Ok(Bot(..bot, plan: Ok(plan)))
         Error(fight_plan.UnknownBase(..) as error) ->
           Error(Blocked(bot:, reason: fight_plan.describe(error:)))
         Error(error) -> Error(Stopped(bot:, stop: NoFightingAbility(error:)))
@@ -1353,15 +1422,23 @@ fn preflight(bot: Bot, route_start route_start: Int) -> Result(Bot, Halt) {
   }
 }
 
-/// What the fights press: the plan `preflight` made.
+/// The bot with the fighting plan that the planned abilities of its entry's loadout give, or
+/// with why they give none: a quest with no fight plays without one, and a fight that begins
+/// then is a step that cannot go on.
+fn planned_if_any(bot: Bot) -> Result(Bot, Halt) {
+  let rows = bot.env.rows
+  let abilities = game_client.loadout_in(frames: frames_of(bot)).abilities
+  let plan =
+    fight_plan.plan(bag: fight_plan.planned(bag: abilities, rows:), rows:)
+    |> result.map_error(fn(error) {
+      "the entry's loadout gives no fight plan: " <> fight_plan.describe(error:)
+    })
+  Ok(Bot(..bot, plan:))
+}
+
+/// What the fights press: the plan of the entry's loadout.
 fn plan_of(bot: Bot) -> Result(fight_plan.Plan, Halt) {
-  option.to_result(
-    bot.plan,
-    Blocked(
-      bot:,
-      reason: "a fight began before the preflight step planned the fights",
-    ),
-  )
+  result.map_error(bot.plan, Blocked(bot:, reason: _))
 }
 
 /// The ability of the fight bot that a press of the plan is.
@@ -1859,12 +1936,7 @@ fn accept_from(
       {
         Ok(read) -> Ok(read)
         Error(bot) ->
-          Error(Blocked(
-            bot:,
-            reason: "the accept of quest "
-              <> int.to_string(quest_id)
-              <> " gave no quest state",
-          ))
+          Error(Blocked(bot:, reason: gave_no_quest_state(quest_id:)))
       }
     _ -> Ok(bot)
   }
@@ -2005,7 +2077,7 @@ fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
 /// Presses the activate spell of the nearest unit not yet pressed of any of the ways' creatures,
 /// lets the cast time of that unit's creature pass and reads what its go counts.
 fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
-  use #(bot, _, creature) <- result.try(pressed(
+  use #(bot, server_cast_id, creature) <- result.try(pressed(
     bot,
     creatures: list.map(ways, fn(way) { way.creature }),
   ))
@@ -2018,8 +2090,54 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
         <> ", which no way names",
     )),
   )
-  bot.env.advance(way.cast_ms)
-  went(bot:)
+  case quest_plan.interaction_base(tables: bot.env.sources.tables, creature:) {
+    Ok(spell4_base_id) ->
+      interacted(
+        bot:,
+        cast_id: server_cast_id,
+        spell4_base_id:,
+        cast_ms: way.cast_ms,
+      )
+    Error(Nil) -> {
+      bot.env.advance(way.cast_ms)
+      went(bot:)
+    }
+  }
+}
+
+/// The press whose cast the client opens an interaction for, answered as the client answers
+/// it: the window began (result 3), the cast time passes, the player succeeded (result 1),
+/// at which the server sends the go. Progress the answer's read already holds is the go's.
+fn interacted(
+  bot bot: Bot,
+  cast_id cast_id: Int,
+  spell4_base_id spell4_base_id: Int,
+  cast_ms cast_ms: Int,
+) -> Result(Bot, Halt) {
+  let answer = fn(bot: Bot, result: InteractionResult) {
+    let #(answered, have) =
+      quest_bot.answer_window(
+        game: bot.game,
+        have: bot.have,
+        read: bot.env.reading,
+        cast_id:,
+        spell4_base_id:,
+        result:,
+      )
+    #(took(bot:, frames: answered.frames, have:), answered.progress)
+  }
+  let #(bot, _) = answer(bot, interaction_result.Started)
+  bot.env.advance(cast_ms)
+  let #(bot, progress) = answer(bot, interaction_result.Succeeded)
+  case progress, is_dead(bot:) {
+    [_, ..], _ -> Ok(bot)
+    [], True ->
+      Error(Blocked(
+        bot:,
+        reason: "the bot's own unit died (0x88c) in the interaction, which wrote no objective progress (0x361)",
+      ))
+    [], False -> went(bot:)
+  }
 }
 
 /// The bot after the go of the cast it let the cast time of pass, read for the objective's new
@@ -2153,7 +2271,11 @@ fn pressed(
       Blocked(bot:, reason: quest_plan.describe_cooldown(error:))
     }),
   )
-  bot.env.advance(cooldown_ms)
+  bot.env.advance(quest_plan.activation_wait_ms(
+    tables: bot.env.sources.tables,
+    creature:,
+    cooldown_ms:,
+  ))
   let bot = Bot(..bot, held_ms: cooldown_ms)
   let client_cast_id = bot.cast_id
   let #(answer, have) =
@@ -2319,6 +2441,9 @@ fn slay_since(
   let bot = move(bot, to: stands)
   face(bot:, from: stands, target: at)
   let bot = Bot(..bot, clock: bot.clock + 100)
+  // The server's answer to the move and the facing is read before the clock moves: a frame
+  // still in flight at the advance makes what the read holds depend on timing.
+  let bot = settle(bot)
   // A press within the last press's cooldown is held, and answers nothing until it ends: the
   // wait of the plan's killer holds the cooldown of its own spell, and an activation press
   // before it holds the next press by its own spell's.
@@ -2668,6 +2793,9 @@ fn open_and_press(
   let killer = plan.killer
   turret_settled(bot:, turret:, when: "before the interrupting press")
   let interrupt_cast = bot.cast_id
+  // The press's own frames are counted from here: the read before the advance and the one
+  // after it.
+  let before = list.length(bot.chunks)
   game_client.press_ability(
     game: bot.game,
     client_cast_id: interrupt_cast,
@@ -2677,6 +2805,10 @@ fn open_and_press(
   // The id is spent from the press on: a halt after it, which past the landing sets the
   // turret's quest aside and goes on, hands the next press an id no earlier press sent.
   let bot = Bot(..bot, cast_id: interrupt_cast + 1)
+  // The server's answer to the press is read before the clock moves: a frame still in flight
+  // at the advance makes what the read holds depend on timing.
+  turret_settled(bot:, turret:, when: "before the read of the press's answer")
+  let bot = settle(bot)
   bot.env.advance(interrupter.lands_ms)
   let verdict_of = fn(frames) {
     charge_verdict(
@@ -2699,7 +2831,6 @@ fn open_and_press(
   // delays, which the clock has run, and a connection's pong follows every frame the turret
   // and the connection wrote for it (`settle`). A charge still unbroken then gets the cast's
   // whole life, and one still unbroken after that is a stun that did not land.
-  let before = list.length(bot.chunks)
   let since = fn(bot: Bot) {
     list.take(bot.chunks, list.length(bot.chunks) - before)
     |> list.reverse

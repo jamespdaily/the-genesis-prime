@@ -55,6 +55,7 @@ const camp_rows = [#(0x00BF, routing.Camp), #(0x00C0, routing.Camp)]
 
 const cast_rows = [
   #(0x009A, routing.Cast),
+  #(0x009B, routing.Cast),
   #(0x04DB, routing.Cast),
   #(0x00E3, routing.Cast),
   #(0x0801, routing.Cast),
@@ -222,6 +223,25 @@ pub fn the_action_set_save_is_a_row_taken_inside_0x038c_with_the_player_in_the_w
     == Error(Nil)
     as "it is not taken before the hello reply"
   assert routing.route(AtWorld, OnItsOwn, 0x00B1) == Error(Nil)
+    as "it is not taken outside 0x038C"
+}
+
+pub fn the_amp_reset_is_a_row_the_character_takes_after_the_unit_reads_the_life_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert routing.route(AtWorld, InsideWorldMessage, 0x0151)
+    == Ok(routing.AmpReset)
+    as "0x0151 is the AMP reset row in the world (opcode.0x151: sent through SendWorldMessage, so inside 0x038C)"
+  let assert Ok(routed) =
+    routing.placed(arrival: InsideWorldMessage, message_id: 0x0151)
+    as "0x0151 has a row inside the carrier"
+  assert routed.owner == CharacterAfterUnit
+    as "it is the character's after the unit, like the save"
+  assert routed.reads == [LifeFact]
+    as "it reads the life: the rule refuses a dead player and one in combat"
+  assert routing.route(AtCharacterSelect, InsideWorldMessage, 0x0151)
+    == Error(Nil)
+    as "it is not taken in character select"
+  assert routing.route(AtWorld, OnItsOwn, 0x0151) == Error(Nil)
     as "it is not taken outside 0x038C"
 }
 
@@ -593,6 +613,7 @@ const owners = [
   #(InsideWorldMessage, 0x00BF, Unit, []),
   #(InsideWorldMessage, 0x00C0, Unit, []),
   #(InsideWorldMessage, 0x009A, Unit, []),
+  #(InsideWorldMessage, 0x009B, Unit, []),
   #(InsideWorldMessage, 0x04DB, Unit, []),
   #(InsideWorldMessage, 0x00E3, Unit, []),
   #(InsideWorldMessage, 0x0801, Unit, []),
@@ -651,6 +672,9 @@ const owners = [
   // The request for a random roll reads no unit fact: the character draws the number and writes
   // the answer under its own identity.
   #(InsideWorldMessage, 0x071B, Character, []),
+  // The AMP reset request reads the life: the character judges it against the dead and the fight.
+  #(InsideWorldMessage, 0x0151, CharacterAfterUnit, [LifeFact]),
+  #(InsideWorldMessage, 0x0174, CharacterAfterUnit, [LifeFact]),
   // The request to sit reads the picture, the place, the life and what controls the player;
   // the emote message reads no unit fact: the character's seat answers it.
   #(InsideWorldMessage, 0x014E, CharacterAfterUnit, [

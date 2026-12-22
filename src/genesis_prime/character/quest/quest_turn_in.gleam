@@ -67,14 +67,13 @@
 ////   once and gives nothing. The reputation is the quest's type 2 rows and Quest2 reputation columns
 ////   (`genesis_prime/character/reputation_standing`), saved in the same transaction; a faction
 ////   with no Faction2 row is logged once and gives nothing. The account currencies are the type 7
-////   rows of a currency the client's AccountCurrencyType table has a row for (the client keeps a type 7
-////   row only when its currency's row names an AccountItem row, which the currencies of all six
-////   quests with a type 7 reward do: `0x1405a7c90.rewards`), each currency's
+////   rows of a currency the client keeps (its AccountCurrencyType row must name an AccountItem row,
+////   which the currencies of all six quests with a type 7 reward do: `0x1405a7c90.rewards`), each currency's
 ////   rows added into one amount to add to the account's total
 ////   (`genesis_prime/character/quest/quest_account_currency_reward`); the total is shared by every
 ////   character of the account, so the store adds the amount to the total it holds and answers
-////   with the new total, which `answered` takes. A currency with no row is logged once and gives
-////   nothing. A rotation essence reward (type 10) is its rows' amounts of the day's one essence,
+////   with the new total, which `answered` takes. A currency the client does not keep is logged once
+////   and gives nothing. A rotation essence reward (type 10) is its rows' amounts of the day's one essence,
 ////   joined to the account currencies as one more change
 ////   (`genesis_prime/character/quest/rotation_essence_reward`); the character's level after the
 ////   quest's experience says which essences are open, and a level with none logs the reward once
@@ -1433,10 +1432,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Quest turn-in",
       missing: "a column of a faction whose Faction2 flags have bit 0, which the client does not list: the server's listing does not read the flags, and no column of the client's tables names such a faction",
-    ),
-    gap.Entry(
-      area: "Quest turn-in",
-      missing: "a type 7 reward the client drops at load: it keeps a row only when its currency's AccountCurrencyType row names an AccountItem row (`0x1405a7c90`), and every currency the six quests with a type 7 reward pay does, so the client drops none and the server gives every one",
     ),
     gap.Entry(
       area: "Quest turn-in",

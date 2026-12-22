@@ -61,7 +61,7 @@ import support/world_content_support
 import tools/coverage
 import tools/coverage/checklist
 import tools/coverage/engine.{
-  type EngineDeclaration, EngineDeclaration, Listed, Missing,
+  type EngineDeclaration, EngineDeclaration, Listed, Missing, Unreachable,
 }
 import tools/coverage/measurement.{
   type Measurement, type TypeLine, Handled, HandledWithUnstatedGap, Measured,
@@ -624,6 +624,32 @@ pub fn a_handled_type_with_unread_rows_and_no_stated_gap_stops_the_measure_test(
     ])
     == []
     as "with the gap stated the same unread row stops nothing"
+}
+
+pub fn the_checklist_names_the_owners_of_unreachable_rows_with_the_engines_own_noun_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  // A planted engine whose unreachable rows belong to spells: the line names their owners
+  // with the engine's noun, and not as quest ids (`checklist.unreachable_line`).
+  let declared =
+    EngineDeclaration(
+      ..coverage_support.engine_named("Quest objectives"),
+      unreachable_rows: fn(_) {
+        Some(Unreachable(
+          reason: "no Spell4 row",
+          fact_key: "a.key",
+          by_type: [#(7, 2)],
+          owner_ids: [11, 12],
+          owner_noun: "spell ids",
+        ))
+      },
+    )
+  let text =
+    checklist.render([measured_over_planted_objectives(declared, planted_types)])
+  assert string.contains(text, "2 rows (type 7: 2) under the spell ids 11, 12,")
+    as "the line names the owners with the noun the engine gives"
+  assert !string.contains(text, "under the quest ids")
+    as "no quest ids are named for rows that are not a quest's"
 }
 
 pub fn the_coverage_measure_prints_guessed_and_punching_creatures_by_reason_test() -> Nil {

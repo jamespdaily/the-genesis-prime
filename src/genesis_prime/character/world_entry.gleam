@@ -97,7 +97,8 @@
 ////   location 4, bag index from 0: the abilities, then the innate's Spell4Base
 ////   at index 3; abilities are not saved, so their guid is `loadout.item_guid`,
 ////   `opcode.0x111.ability_guid`), then the tier 1 of each of them in action
-////   sets 0 to 3 (0x1A0) and action set 0 with the abilities in bar slots 0 to 2
+////   sets 0 to 3 (0x1A0) and each open action set with its bar, the class's abilities in
+////   slots 0 to 2 where none is saved
 ////   (0x19D; the innate is in no action set), then, with an innate, 0x19F {0}, which
 ////   points the innate button at slot 0 (`opcode.0x111.ability_bag`, `opcode.0x1a0`,
 ////   `opcode.0x19d`, `opcode.0x19f`, `lua.ActionBarFrame.ActionBarInnate`). Without
@@ -546,7 +547,13 @@ fn start_or_fault(
           house_item:,
         )
       use judged <- result.try(
-        judged_bars(tables:, character:, book:, rows: action_sets)
+        judged_bars(
+          tables:,
+          character:,
+          book:,
+          gates: ability_book.gates(loadout:, level: character.level),
+          rows: action_sets,
+        )
         |> result.map_error(fn(error) {
           ActionRow(character_id: character_number(character), error:)
         }),
@@ -1271,6 +1278,7 @@ fn joining_a_play(
           standings:,
           materials:,
           bind_point: bind_point.held,
+          active_action_set: action_sets.active,
         )
       case
         contract_track.entries(
@@ -1491,6 +1499,7 @@ pub fn joined(
             tables:,
             character:,
             book:,
+            gates: ability_book.gates(loadout:, level: character.level),
             rows: action_sets,
           )
           let action_sets = judged.saved
@@ -1894,6 +1903,7 @@ fn judged_bars(
   tables tables: table_store.Tables,
   character character: Character,
   book book: List(Spell4BaseId),
+  gates gates: List(ability_book.Gate),
   rows rows: store.ActionSets,
 ) -> Result(limited_action_set.Judged, limited_action_set.RowError) {
   limited_action_set.entering(
@@ -1904,6 +1914,7 @@ fn judged_bars(
     points_total: ability_points.total(tables:, level: character.level),
     level: character.level,
     book:,
+    gates:,
     rows:,
   )
 }
@@ -1915,10 +1926,11 @@ fn with_saved_bars(
   tables tables: table_store.Tables,
   character character: Character,
   book book: List(Spell4BaseId),
+  gates gates: List(ability_book.Gate),
   rows rows: store.ActionSets,
   next next: fn(limited_action_set.Judged) -> Result(Joined, Nil),
 ) -> Result(Joined, Nil) {
-  case judged_bars(tables:, character:, book:, rows:) {
+  case judged_bars(tables:, character:, book:, gates:, rows:) {
     Ok(judged) -> next(judged)
     Error(error) ->
       Ok(
@@ -2388,6 +2400,9 @@ fn joining(
       place:,
       quests: quest_log.view(log: quests),
       health: entering_health(tables:, character:, items:, saved_health:),
+      open_sets: limited_action_set.open_sets_of(
+        opened: action_sets.opened_sets,
+      ),
     )
   let state =
     Joining(
@@ -2608,9 +2623,9 @@ fn amp_lists_sent(
 
 /// The loadout's messages, in order: each ability and the innate, the tiers of the
 /// ability book (the bag and the alternates a surged press casts, `ability_book.book`, each
-/// alternate at the tier of the ability that names it, `limited_action_set.book_tier_of`),
-/// action set 0 with the bar the player has (the class's, or the one saved in the builder)
-/// and the innate's index.
+/// alternate at the tier of the ability that names it, `limited_action_set.shown_tier_of`, 0 for a gated ability whose AMP the set lacks),
+/// each open action set with the bar the player has in it (the class's, or the one saved in
+/// the builder) and the innate's index.
 fn loadout_sent(
   character_number character_number: Int,
   loadout loadout: Loadout,
@@ -2635,6 +2650,13 @@ fn loadout_sent(
     Some(_) -> [innate_index_frame()]
     None -> []
   }
+  let locked =
+    ability_book_frame.locked_by_set(
+      gates: ability_book.gates(loadout:, level:),
+      held_amps: fn(set) {
+        limited_action_set.held_amps(saved: action_sets, set:)
+      },
+    )
   list.flatten([
     abilities,
     [
@@ -2643,27 +2665,26 @@ fn loadout_sent(
           abilities: book,
           sets: ability_book_frame.every_set(),
           tier_of: fn(set, base) {
-            limited_action_set.book_tier_of(
+            limited_action_set.shown_tier_of(
               tiers:,
               saved: action_sets,
               set:,
               book:,
+              locked:,
               base:,
             )
           },
         ),
       ),
-      Send(ability_book_frame.action_set(
-        set: limited_action_set.set_number(set: limited_action_set.first_set()),
-        result: ability_book_frame.action_set_ok,
-        slots: limited_action_set.slots(bar: limited_action_set.bar_of(
-          saved: action_sets,
-          set: limited_action_set.first_set(),
-          class_bar: loadout.abilities,
-        )),
-        shortcuts: ability_book_frame.FilledSlots,
-      )),
     ],
+    list.map(
+      limited_action_set.opened_frames(
+        saved: action_sets,
+        sets: limited_action_set.open_sets(saved: action_sets),
+        class_bar: loadout.abilities,
+      ),
+      Send,
+    ),
     innate,
   ])
 }

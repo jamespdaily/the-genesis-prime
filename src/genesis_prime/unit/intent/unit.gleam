@@ -16,6 +16,7 @@ import genesis_prime/data/message/camp_request.{type CampRequest}
 import genesis_prime/data/message/cancel_buff.{type CancelBuff}
 import genesis_prime/data/message/cancel_cast.{type CancelCast}
 import genesis_prime/data/message/cast_ability.{type CastAbility}
+import genesis_prime/data/message/cast_ability_at_point.{type CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{type CastActivate}
 import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
@@ -139,6 +140,8 @@ pub type Camp {
 pub type Cast {
   /// 0x009A, the press of an ability.
   Pressed(press: CastAbility)
+  /// 0x009B, the press of an ability at a point placed on the ground.
+  PressedAtPoint(press: CastAbilityAtPoint)
   /// 0x04DB, the key or button of an ability goes down or up under the client's
   /// hold-to-continue-casting setting.
   KeyHeld(hold: AbilityHold)

@@ -7,9 +7,11 @@
 
 import character/ability/limited_action_set_support as limited
 import character/character_loot_support as loot
+import character/character_take_support
 import character/quest/dorian_support
 import character/quest/quest_turn_in_support
 import character/world_entry_support
+import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/barrier.{
   type Barrier, type Release, Release, Settled, Wait,
 }
@@ -24,6 +26,7 @@ import genesis_prime/character/experience.{
   Credited, GainSent, LevelRose, Progress,
 }
 import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/item/currency
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_window
@@ -31,6 +34,10 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/action_set_switch_request.{
+  ActionSetSwitchRequest,
+}
+import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_line
@@ -87,6 +94,7 @@ import gleam/result
 import gleam/set
 import gleam/string
 import map/map_support
+import shared/spell/ability_book_support
 import support/character_intent_support
 import support/character_rule_driver_support.{type Player, Seen} as driver
 import support/character_tables
@@ -105,7 +113,7 @@ fn frame(id: Int) -> Frame {
 }
 
 fn no_bars() -> copy.Bars {
-  copy.Bars(held_tiers: [], held_amps: [], bar: [])
+  copy.Bars(open_sets: [], held_tiers: [], held_amps: [], bar: [])
 }
 
 fn no_quests() -> copy.Quests {
@@ -120,7 +128,12 @@ fn no_quests() -> copy.Quests {
 pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() -> Nil {
   use <- owned_test.run(10_000)
   let amps =
-    copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)], bar: [])
+    copy.Bars(
+      open_sets: [],
+      held_tiers: [],
+      held_amps: [EldanAugmentationId(220)],
+      bar: [],
+    )
   let level_change =
     LevelChanged(
       level: 4,
@@ -314,7 +327,12 @@ pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test
       unconfirmed: [spend],
     )
   let amps =
-    copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)], bar: [])
+    copy.Bars(
+      open_sets: [],
+      held_tiers: [],
+      held_amps: [EldanAugmentationId(220)],
+      bar: [],
+    )
   // A copy of a kind that carries no items leaves the unspent list as it was and writes no
   // true frame: its own frames tell the client (shape review L4).
   let rows = [
@@ -1140,6 +1158,70 @@ pub fn a_save_that_changes_the_bars_sends_a_copy_with_the_answer_and_one_that_do
     == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
 }
 
+/// The Spellslinger's gated ability (SpellLevel 1101, Spell4Base 23274, level 16) and the AMPs
+/// that make it available: 196 and the 11 power of category 3's tiers 0 and 1 it needs.
+const gated_ability = 23_274
+
+const gating_amps = [178, 182, 183, 184, 185, 196]
+
+/// The frames the answer to a save of the class's own bar and these AMPs carries before the
+/// copy, for a Spellslinger of level 50.
+fn answer_to_amps(amp_ids amp_ids: List(Int)) -> List(Frame) {
+  let #(entered, rules) = a_spellslinger_at(level: 50)
+  let #(_, outs) =
+    character_rule.step(
+      state: entered.character,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Forwarded(
+        seq: 1,
+        intent: intent_character.ActionSetSaved(
+          save: character_intent_support.action_set_save(
+            body: limited.amps_body(class_id: limited.spellslinger, amp_ids:),
+          ),
+        ),
+        facts: facts_support.none(),
+      ),
+    )
+  case outs {
+    [ToUnit(unit_message.Copy(before:, ..))] -> before
+    [ToLink(link_message.Settled(frames:, ..))] -> frames
+    _ -> panic as "a save is answered by one copy or one settled intent"
+  }
+}
+
+pub fn an_accepted_save_that_makes_a_gated_ability_available_sends_its_tier_frame_after_the_answer_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let answer = answer_to_amps(amp_ids: gating_amps)
+  assert cast_support.ids(frames: answer)
+    == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
+    as "the tier frame follows the answer and the AMPs follow the tier frame"
+  let tiers =
+    ability_book_support.tiers_in(frames: answer)
+    |> list.filter(fn(tier) {
+      tier.spell4_base_id == gated_ability && tier.action_set_index == 0
+    })
+  assert list.map(tiers, fn(tier) { tier.tier }) == [1]
+    as "the gated ability is in the active set's tiers at tier 1, so the client's builder offers it (a guess: no recording holds the order of an AMP unlock)"
+}
+
+pub fn an_accepted_save_that_picks_no_amp_gating_an_ability_sends_the_tier_frame_with_that_ability_at_tier_0_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Every accepted save answers with the book's tiers (0x01A0): a save that picks none of the
+  // AMPs that gate abilities sends them with each gated ability at tier 0, which the client's
+  // builder draws locked.
+  let answer = answer_to_amps(amp_ids: [182, 183, 184])
+  assert cast_support.ids(frames: answer)
+    == [0x019D, 0x01A0, 0x0169, 0x01A3, 0x00B2]
+  let tiers =
+    ability_book_support.tiers_in(frames: answer)
+    |> list.filter(fn(tier) {
+      tier.spell4_base_id == gated_ability && tier.action_set_index == 0
+    })
+  assert list.map(tiers, fn(tier) { tier.tier }) == [0]
+    as "the gated ability stays at tier 0 while 196 is not picked"
+}
+
 // ---- part 7a2: the save, the asks, the unattached senders, the events during an ask ----
 
 fn the_unit_reports(
@@ -1508,8 +1590,16 @@ fn items_reading(
       character_ask.ReadSelling(sale:, facts:, seq:, answer:)
     character_ask.Granting(grant:) ->
       character_ask.ReadGranting(grant:, answer:)
-    character_ask.Spending(ref:, item:, spend:, facts:, teaches:) ->
-      character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
+    character_ask.Spending(ref:, item:, spend:, facts:, teaches:, open_sets:) ->
+      character_ask.ReadSpending(
+        ref:,
+        item:,
+        spend:,
+        facts:,
+        teaches:,
+        open_sets:,
+        answer:,
+      )
     character_ask.Unlocking(unlock:, seq:) ->
       character_ask.ReadUnlocking(unlock:, seq:, answer:)
     character_ask.Changing(change:, seq:, place:) ->
@@ -1628,6 +1718,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
     )
   let spending =
     character_ask.Spending(
+      open_sets: [],
       ref: 1,
       item: held,
       spend: item_charge.Gone,
@@ -2263,6 +2354,7 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
     // answered with the true copy. Design 4.2a.
     #("Spend", fn(from) {
       character_message.Spend(
+        open_sets: [],
         from:,
         ref: 1,
         item_guid: 50,
@@ -3687,6 +3779,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
     #(
       "Spend",
       character_message.Spend(
+        open_sets: [],
         from: unit,
         ref: 1,
         item_guid: 50,
@@ -5668,4 +5761,396 @@ pub fn a_skipped_save_leaves_the_age_counting_from_the_last_write_and_uses_no_se
     report: report(7),
   )
     as "the next tick is skipped: the age counts from the write that was asked"
+}
+
+// ---- the AMP reset: one store transaction, then the client's lists ----
+
+/// A Spellslinger of level 50 holding `credits`, whose set 0 holds AMPs 220 and 221 (category 1,
+/// power 1 each) and 204 (category 2), and whose set 1 holds AMP 251. At level 50 one point of
+/// power costs 11111 credits to reset (`0x1403d16c0`, the vectors of `amp_reset_test`).
+fn an_amp_holder(credits credits: Int) -> #(Player, Rules) {
+  let #(entered, rules) = a_spellslinger_at(level: 50)
+  let character =
+    State(
+      ..entered.character,
+      action_sets: limited.saved_with_amps(
+        tables: character_tables.shared(),
+        class_id: limited.spellslinger,
+        level: 50,
+        amps: [#(0, 220), #(0, 221), #(0, 204), #(1, 251)],
+      ),
+      currencies: currency.with_amount(
+        currencies: entered.character.currencies,
+        currency_type_id: currency.credits_type,
+        total: credits,
+      ),
+    )
+  #(driver.Player(..entered, character:), rules)
+}
+
+/// The facts the unit read at `place` with this health, alive and out of combat.
+fn reset_facts(
+  at place: start_place.Place,
+  health health: Int,
+) -> unit_facts.Facts {
+  let none = facts_support.none()
+  unit_facts.Facts(
+    ..none,
+    place:,
+    life: unit_facts.OwnLife(
+      dead: False,
+      in_combat: False,
+      saved_health: health,
+    ),
+  )
+}
+
+/// The client's 0x0151 of this reset type and id, set 0, taken as intent 1.
+fn reset_asked(
+  state state: character.State,
+  rules rules: Rules,
+  reset_type reset_type: Int,
+  id id: Int,
+  facts facts: unit_facts.Facts,
+) -> #(character.State, List(Out)) {
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.now(),
+    message: character_message.Forwarded(
+      seq: 1,
+      intent: intent_character.AmpReset(request: AmpResetRequest(
+        action_set_index: 0,
+        reset_type:,
+        id:,
+      )),
+      facts:,
+    ),
+  )
+}
+
+/// The store's answer to the character's ask, taken.
+fn store_said(
+  state state: character.State,
+  rules rules: Rules,
+  answer answer: store.ItemsAnswer,
+) -> #(character.State, List(Out)) {
+  driver.steps(state:, rules:, messages: [
+    character_message.Answered(
+      outcome: character_ask.Answered(answer: store.ForItems(answer:)),
+    ),
+  ])
+}
+
+/// The AMP ids the place save holds for a set.
+fn amp_ids_saved(save save: store.MoveRequest, set set: Int) -> List(Int) {
+  save.action_sets.amps
+  |> list.filter(fn(row) { row.action_set == set })
+  |> list.map(fn(row) { row.eldan_augmentation_id })
+}
+
+pub fn a_costed_reset_asks_one_store_transaction_with_the_credits_fence_and_the_remaining_lists_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = an_amp_holder(credits: 50_000)
+  let here = entered.unit.entered_at
+  let #(saving, _) =
+    a_periodic_save_at(
+      state: entered.character,
+      rules:,
+      ms: 10_000,
+      report: the_unit_reports(revision: 1, at: here, health: 90),
+    )
+  let saved = acknowledged_at(state: saving, rules:, ms: 10_000)
+  assert saved.saves.acknowledged != None as "a save is acknowledged"
+  let facts = reset_facts(at: moved_to(place: here, x: 100.0), health: 77)
+  // A Section reset of category 1 removes set 0's 220 and 221, 2 power: 22222 credits. Set 1's
+  // 251 is of the same category and stays.
+  let #(asking, outs) =
+    reset_asked(state: saved, rules:, reset_type: 1, id: 1, facts:)
+  let assert [
+    Ask(
+      request: store.Items(store.ResetAmps(
+        place_save:,
+        credits_held: 50_000,
+        credits_after: 27_778,
+      )),
+      kind: character_ask.ResettingAmps(seq: 1, ..),
+    ),
+  ] = outs
+    as "one ask of the store and nothing else: nothing is sent before it answers"
+  assert amp_ids_saved(save: place_save, set: 0) == [204]
+    && amp_ids_saved(save: place_save, set: 1) == [251]
+    as "the save holds what remains of set 0 and the other set as it was"
+  assert place_save.save_sequence == saved.saves.save_sequence + 1
+    as "the transaction takes the next save number"
+  assert place_save.place == facts.place
+    && place_save.health == Some(77)
+    && place_save.saved_at_unix_ms
+    == step.unix_milliseconds(now: world_entry_support.now())
+    as "the place and health are the facts' and the time the clock's"
+  assert asking.saves.save_sequence == place_save.save_sequence
+    && asking.saves.acknowledged == None
+    as "the number is used and the acknowledged save is forgotten"
+  assert asking.report
+    == Some(unit_report.Report(
+      revision: 1,
+      place: facts.place,
+      health: Some(77),
+    ))
+    as "what the transaction writes is the newest report held"
+  assert asking.action_sets == saved.action_sets
+    && asking.currencies == saved.currencies
+    as "the state takes the new lists and credits only when they are saved"
+}
+
+pub fn an_amp_reset_clears_the_last_save_so_the_next_equal_save_is_asked_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = an_amp_holder(credits: 50_000)
+  let here = entered.unit.entered_at
+  let report = fn(revision) {
+    the_unit_reports(revision:, at: here, health: 90)
+  }
+  let #(saving, _) =
+    a_periodic_save_at(
+      state: entered.character,
+      rules:,
+      ms: 10_000,
+      report: report(1),
+    )
+  let saved = acknowledged_at(state: saving, rules:, ms: 10_000)
+  assert a_periodic_save_is_skipped_at(
+    state: saved,
+    rules:,
+    ms: 40_000,
+    report: report(2),
+  )
+    as "without a reset the equal save is skipped"
+  let #(asking, _) =
+    reset_asked(
+      state: saved,
+      rules:,
+      reset_type: 0,
+      id: 0,
+      facts: reset_facts(at: here, health: 90),
+    )
+  assert asking.asking != None as "the reset is asked"
+  // Nothing is saved, so the state is as before the reset; only the last save is forgotten.
+  let #(after, _) =
+    store_said(state: asking, rules:, answer: store.ItemsNotSaved)
+  let #(_, outs) =
+    a_periodic_save_at(state: after, rules:, ms: 40_000, report: report(3))
+  assert list.length(saves_asked(outs:)) == 1
+    as "the save after the reset is asked, though its input equals the acknowledged save's"
+}
+
+pub fn a_refused_reset_asks_nothing_and_releases_the_intent_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = an_amp_holder(credits: 50_000)
+  let #(poor, _) = an_amp_holder(credits: 33_332)
+  let alive = reset_facts(at: entered.unit.entered_at, health: 90)
+  [
+    #(
+      "dead",
+      entered,
+      unit_facts.Facts(
+        ..alive,
+        life: unit_facts.OwnLife(..alive.life, dead: True),
+      ),
+    ),
+    #(
+      "in combat",
+      entered,
+      unit_facts.Facts(
+        ..alive,
+        life: unit_facts.OwnLife(..alive.life, in_combat: True),
+      ),
+    ),
+    // A Full reset of 3 power costs 33333.
+    #("one credit short", poor, alive),
+  ]
+  |> list.each(fn(row) {
+    let #(name, player, facts) = row
+    let #(after, outs) =
+      reset_asked(state: player.character, rules:, reset_type: 0, id: 0, facts:)
+    let assert [
+      Log(level: LogWarning, ..),
+      ToLink(link_message.Settled(seq: 1, frames: [])),
+    ] = outs
+      as { name <> ": a line, no ask and no frame, and the intent is released" }
+    assert after.asking == None
+      && after.action_sets == player.character.action_sets
+      && after.currencies == player.character.currencies
+      && after.saves == player.character.saves
+      as { name <> ": nothing changes" }
+  })
+}
+
+/// The frames of a reset of set 0 that leaves it `remaining` and the character `credits`: the
+/// 0x0152 (`opcode.0x152`), the 0x01A3 (`opcode.0x1a3`) and the 0x0919 (`opcode.0x919`).
+fn reset_frames(
+  remaining remaining: List(Int),
+  credits credits: Int,
+) -> List(Frame) {
+  [
+    ability_book_frame.amp_reset_result(set: 0),
+    ability_book_frame.amp_list(
+      set: 0,
+      ids: list.map(remaining, EldanAugmentationId),
+    ),
+    currency.changed_frame(
+      currency_type_id: currency.credits_type,
+      total: credits,
+    ),
+  ]
+}
+
+pub fn the_stores_answer_sends_the_new_bars_to_the_unit_with_the_reset_frames_before_them_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = an_amp_holder(credits: 50_000)
+  let facts = reset_facts(at: entered.unit.entered_at, health: 90)
+  // A Section reset of category 1 leaves 204 for 22222 credits; a Full reset leaves no AMP for
+  // 33333, and its empty list is still sent.
+  [#(1, 1, [204], 27_778), #(0, 0, [], 16_667)]
+  |> list.each(fn(row) {
+    let #(reset_type, id, remaining, credits) = row
+    let #(asking, _) =
+      reset_asked(state: entered.character, rules:, reset_type:, id:, facts:)
+    assert asking.asking != None as "the reset is asked"
+    let #(saved, outs) =
+      store_said(
+        state: asking,
+        rules:,
+        answer: store.CurrencySet(amount: credits),
+      )
+    let assert [
+      ToUnit(unit_message.Copy(
+        revision:,
+        change: BarsChanged(bars:),
+        before:,
+        ..,
+      )),
+    ] = outs
+      as "the only out is the copy of the bars: the intent waits for the unit"
+    assert before == reset_frames(remaining:, credits:)
+      as "0x0152, the set's 0x01A3 and the credits, written before the bars start"
+    assert list.map(bars.held_amps, fn(amp) { amp.value }) == remaining
+      && limited.held_amp_ids(saved: saved.action_sets, set: 0) == remaining
+      && currency.credits(currencies: saved.currencies) == credits
+      && saved.asking == None
+      as "the state holds the new list and the credits"
+    let applied = fn(state, from, revision) {
+      driver.steps(state:, rules:, messages: [
+        character_message.Applied(from:, kind: BarsKind, revision:),
+      ])
+    }
+    let another =
+      unit_address.issue(
+        map: MapId(world_id: 3460, instance: 0),
+        incarnation: 1,
+        number: 999,
+        rank: 9,
+      )
+    let #(_, stale) = applied(saved, entered.unit.address, revision - 1)
+    let #(_, other) = applied(saved, another, revision)
+    assert stale == [] && list.all(other, is_log)
+      as "a stale Applied and another unit's release nothing"
+    let #(_, outs) = applied(saved, entered.unit.address, revision)
+    assert outs == [ToLink(link_message.Settled(seq: 1, frames: []))]
+      as "the unit's Applied releases the intent"
+    let #(_, outs) = character_rule.attached(state: saved)
+    assert list.take(outs, 2)
+      == [
+        ToLink(link_message.Frames(frames: before)),
+        ToLink(link_message.Settled(seq: 1, frames: [])),
+      ]
+      as "a new unit's start releases the frames the lost copy carried, and the intent"
+  })
+}
+
+pub fn a_store_answer_that_saved_no_reset_sends_nothing_and_keeps_the_state_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = an_amp_holder(credits: 50_000)
+  [
+    store.ItemsNotSaved,
+    store.SaveRefused(constraint: "character_currency_amount_is_not_negative"),
+  ]
+  |> list.each(fn(answer) {
+    let #(asking, _) =
+      reset_asked(
+        state: entered.character,
+        rules:,
+        reset_type: 0,
+        id: 0,
+        facts: reset_facts(at: entered.unit.entered_at, health: 90),
+      )
+    assert asking.asking != None as "the reset is asked"
+    let #(after, outs) = store_said(state: asking, rules:, answer:)
+    let assert [Log(..), ToLink(link_message.Settled(seq: 1, frames: []))] =
+      outs
+      as "a line and the released intent: no frame and no copy"
+    assert after.asking == None
+      && after.action_sets == entered.character.action_sets
+      && after.currencies == entered.character.currencies
+      as "the lists and the credits stay"
+  })
+}
+
+// ---- the switch of the active set, 0x0174 ----
+
+/// The client's 0x0174 for set `index`, taken as intent 1.
+fn switch_asked(
+  state state: character.State,
+  rules rules: Rules,
+  index index: Int,
+) -> #(character.State, List(Out)) {
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.now(),
+    message: character_take_support.forwarded(
+      intent: intent_character.ActionSetSwitched(
+        request: ActionSetSwitchRequest(action_set_index: index),
+      ),
+      facts: facts_support.none(),
+    ),
+  )
+}
+
+pub fn a_switch_sends_the_unit_the_new_bar_and_a_refused_one_sends_no_copy_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = a_spellslinger_at(level: 10)
+  let rows =
+    store.ActionSets(
+      ..limited.with_rows(
+        slots: limited.rows_of(set: 1, ids: limited.ids_b),
+        tiers: [],
+        amps: [],
+      ),
+      opened_sets: [1],
+    )
+  let start =
+    State(
+      ..entered.character,
+      action_sets: limited.judged_with_rows(
+        tables: character_tables.shared(),
+        class_id: limited.spellslinger,
+        level: 10,
+        rows:,
+      ).saved,
+    )
+  let #(_, outs) = switch_asked(state: start, rules:, index: 1)
+  let assert [
+    ToUnit(unit_message.Copy(change: BarsChanged(bars:), before:, ..)),
+  ] = outs
+    as "the switch changes the bar: one copy of the bars"
+  assert limited.slot_ids(slots: bars.bar) == limited.ids_b
+    as "the unit gets set 1's bar"
+  assert cast_support.ids(frames: before)
+    == [0x0175, 0x019D, 0x01A0, 0x0169, 0x01A3]
+  // Set 2 is not open: a refusal is a line and its answer, and no copy.
+  let #(after, outs) = switch_asked(state: start, rules:, index: 2)
+  let assert [Log(..), ToLink(link_message.Settled(seq: 1, frames:))] = outs
+    as "no copy: the refusal settles the intent at once"
+  assert cast_support.ids(frames: frames) == [0x0175]
+  assert after.action_sets == start.action_sets
 }

@@ -6,7 +6,9 @@
 import bots/sitting_bot/ability.{type Choice}
 import genesis_prime/data/message/cast_result.{type CastResult}
 import genesis_prime/data/table/game_formula
-import genesis_prime/data/table/id.{GameFormulaId, Spell4BaseId, SpellCoolDownId}
+import genesis_prime/data/table/id.{
+  GameFormulaId, Spell4BaseId, Spell4Id, SpellCoolDownId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
@@ -85,12 +87,7 @@ pub fn of_choices(
     set.from_list(list.map(choices, fn(choice) { choice.spell4_base_id }))
   let tier_one = tier_one_rows(tables:, wanted:)
   let effects = effect_types_of(tables:, spells: tier_one)
-  use surge <- result.try(
-    game_formula.get(tables:, id: GameFormulaId(surge_formula))
-    |> result.map(fn(formula) { formula.dataint0 })
-    |> result.replace_error(NoSurgeFormula),
-  )
-  let surgers = casters_of(tables:, spell: surge)
+  use surgers <- result.try(surgers_of(tables:))
   list.try_map(choices, fn(choice) {
     use row <- result.try(
       dict.get(tier_one, choice.spell4_base_id)
@@ -129,6 +126,53 @@ pub fn of_choices(
         row:,
         cast_method: base.cast_method,
       ),
+    )
+  })
+}
+
+/// The expectation of each tier row, in the order of `tiers`, which names for each the base, the
+/// tier (2 to 9) and the tier's Spell4 id. A tier row is its ability's tier-1 expectation (in
+/// `tier_ones`) with what the tier's own Spell4 row changes: its id, cast time, cooldown, channel,
+/// threshold, effects, prerequisites, cost gate and Spell Surge. The sweep makes no second press
+/// of a tier row, because the tier pass buys many rows and each second press costs a wait.
+pub fn of_tiers(
+  tables tables: table_store.Tables,
+  tier_ones tier_ones: List(Expected),
+  tiers tiers: List(#(Int, Int, Int)),
+) -> Result(List(Expected), Failure) {
+  use rows <- result.try(
+    list.try_map(tiers, fn(entry) {
+      spell4.get(tables:, id: Spell4Id(entry.2))
+      |> result.replace_error(NoTierOneRow(spell4_base_id: entry.0))
+    }),
+  )
+  let effects =
+    effect_types_of(
+      tables:,
+      spells: list.map(rows, fn(row) { #(row.id, row) }) |> dict.from_list,
+    )
+  use surgers <- result.try(surgers_of(tables:))
+  list.zip(tiers, rows)
+  |> list.try_map(fn(entry) {
+    let #(#(base, tier, _), row) = entry
+    use one <- result.map(
+      list.find(tier_ones, fn(one) { one.spell4_base_id == base })
+      |> result.replace_error(NoTierOneRow(spell4_base_id: base)),
+    )
+    Expected(
+      ..one,
+      spell4_id: row.id,
+      name: one.name <> " tier " <> int.to_string(tier),
+      cast_time_ms: row.cast_time,
+      cooldown_ms: row.spell_cool_down,
+      channel_ms: row.channel_max_time,
+      threshold_ms: row.threshold_time,
+      effect_types: dict.get(effects, row.id) |> result.unwrap([]),
+      caster_prerequisite_id: row.prerequisite_id_caster_cast,
+      target_prerequisite_id: row.prerequisite_id_target_cast,
+      resource_gated: resource_gated(row:),
+      surges: set.contains(surgers, row.id),
+      second_press: None,
     )
   })
 }
@@ -192,6 +236,15 @@ fn tier_one_rows(
       False -> found
     }
   })
+}
+
+/// The Spell4 rows whose cast gives the caster Spell Surge.
+fn surgers_of(
+  tables tables: table_store.Tables,
+) -> Result(set.Set(Int), Failure) {
+  game_formula.get(tables:, id: GameFormulaId(surge_formula))
+  |> result.map(fn(formula) { casters_of(tables:, spell: formula.dataint0) })
+  |> result.replace_error(NoSurgeFormula)
 }
 
 /// The Spell4 rows with an effect that casts the spell.
@@ -313,9 +366,14 @@ pub fn global_time_of(
 }
 
 /// How many slots the bag of the abilities at this level holds: each ability the level has
-/// given, and the Recall item.
-pub fn bag_slots(abilities abilities: List(Expected), level level: Int) -> Int {
-  list.count(abilities, fn(row) { row.level <= level }) + 1
+/// given, the `gated` abilities an AMP unlocks (the sweep does not press them, so `abilities`
+/// leaves them out) and the Recall item.
+pub fn bag_slots(
+  abilities abilities: List(Expected),
+  gated gated: Int,
+  level level: Int,
+) -> Int {
+  list.count(abilities, fn(row) { row.level <= level }) + gated + 1
 }
 
 /// How long the bot waits after a press before the next: the longest cast time, channel, threshold

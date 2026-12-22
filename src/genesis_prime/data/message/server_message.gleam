@@ -26,6 +26,10 @@ import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/message/action_set.{type ActionSet}
 import genesis_prime/data/message/action_set_amps.{type ActionSetAmps}
 import genesis_prime/data/message/action_set_saved.{type ActionSetSaved}
+import genesis_prime/data/message/action_set_switch_result.{
+  type ActionSetSwitchResult,
+}
+import genesis_prime/data/message/amp_reset_result.{type AmpResetResult}
 import genesis_prime/data/message/bind_point.{type BindPoint}
 import genesis_prime/data/message/bit_stream.{type DecodeError}
 import genesis_prime/data/message/buyback_added.{type BuybackAdded}
@@ -345,6 +349,8 @@ pub type ServerMessage {
   AbilityTiers(message: AbilityTiers)
   SpellUpdate(message: SpellUpdate)
   ActionSetAmps(message: ActionSetAmps)
+  AmpResetResult(message: AmpResetResult)
+  ActionSetSwitchResult(message: ActionSetSwitchResult)
   AbilityPoints(message: AbilityPoints)
   AbilityCharges(message: AbilityCharges)
   ActionSet(message: ActionSet)
@@ -684,6 +690,14 @@ pub fn decode(
     0x01A0 -> decoded(body, message_id, ability_tiers.decode, AbilityTiers)
     0x017B -> decoded(body, message_id, spell_update.decode, SpellUpdate)
     0x01A3 -> decoded(body, message_id, action_set_amps.decode, ActionSetAmps)
+    0x0152 -> decoded(body, message_id, amp_reset_result.decode, AmpResetResult)
+    0x0175 ->
+      decoded(
+        body,
+        message_id,
+        action_set_switch_result.decode,
+        ActionSetSwitchResult,
+      )
     0x0169 -> decoded(body, message_id, ability_points.decode, AbilityPoints)
     0x0914 -> decoded(body, message_id, ability_charges.decode, AbilityCharges)
     0x019D -> decoded(body, message_id, action_set.decode, ActionSet)
@@ -1078,6 +1092,8 @@ pub fn name(message: ServerMessage) -> String {
     AbilityTiers(..) -> "ability_tiers"
     SpellUpdate(..) -> "spell_update"
     ActionSetAmps(..) -> "action_set_amps"
+    AmpResetResult(..) -> "amp_reset_result"
+    ActionSetSwitchResult(..) -> "action_set_switch_result"
     AbilityPoints(..) -> "ability_points"
     AbilityCharges(..) -> "ability_charges"
     ActionSet(..) -> "action_set"

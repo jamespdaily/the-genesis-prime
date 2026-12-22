@@ -81,7 +81,13 @@ fn at(
 }
 
 fn beast(unit_id: Int, at: Point) -> Candidate {
-  Candidate(unit_id:, at:, hit_radius: beast_hit_radius, missing_health: 0)
+  Candidate(
+    unit_id:,
+    at:,
+    hit_radius: beast_hit_radius,
+    health: 0,
+    missing_health: 0,
+  )
 }
 
 const origin = Pose(at: Point(x: 0.0, z: 0.0), yaw: 0.0)
@@ -246,7 +252,13 @@ pub fn paralytic_surge_strikes_a_unit_in_its_box_only_in_its_cone_only_or_in_bot
   // (hit radius 0), so that only the shapes' own geometry is read; a Beast's hit
   // radius of 3 would grow both shapes.
   let point_unit = fn(unit_id, at) {
-    Candidate(unit_id:, at:, hit_radius: 0.0, missing_health: 0)
+    Candidate(
+      unit_id:,
+      at:,
+      hit_radius: 0.0,
+      health: 0,
+      missing_health: 0,
+    )
   }
   let candidates = [
     point_unit(1, at(distance: 2.0, degrees: 0.0, yaw: 0.0)),
@@ -626,6 +638,7 @@ pub fn the_origin_of_a_placement_is_the_point_the_hit_measures_from_test() -> Ni
                   unit_id: 1,
                   at: there,
                   hit_radius: 0.0,
+                  health: 0,
                   missing_health: 0,
                 ),
               ],
@@ -775,7 +788,7 @@ pub fn every_order_selects_only_units_inside_and_at_most_the_target_count_test()
   use <- owned_test.run(60_000)
   qcheck.given(
     qcheck.tuple4(
-      qcheck.bounded_int(from: 0, to: 3),
+      qcheck.bounded_int(from: 0, to: 4),
       qcheck.bounded_int(from: 0, to: 1_000_000_000),
       qcheck.list_from(qcheck.bounded_int(from: 1, to: 40)),
       qcheck.bounded_int(from: 0, to: 6),
@@ -786,10 +799,11 @@ pub fn every_order_selects_only_units_inside_and_at_most_the_target_count_test()
         0 -> area.Nearest
         1 -> area.Furthest
         2 -> area.Random
+        3 -> area.LowestHealth
         _ -> area.MissingMostHealth
       }
-      // Unit n stands n m out and misses n mod 7 health: the 30 m row holds units 1 to 30
-      // and not 31 to 40.
+      // Unit n stands n m out, holds n mod 11 health and misses n mod 7: the 30 m row holds
+      // units 1 to 30 and not 31 to 40.
       let candidates =
         list.unique(unit_ids)
         |> list.map(fn(unit_id) {
@@ -798,6 +812,7 @@ pub fn every_order_selects_only_units_inside_and_at_most_the_target_count_test()
               unit_id,
               at(distance: int.to_float(unit_id), degrees: 0.0, yaw: 0.0),
             ),
+            health: unit_id % 11,
             missing_health: unit_id % 7,
           )
         })
@@ -831,6 +846,15 @@ pub fn every_order_selects_only_units_inside_and_at_most_the_target_count_test()
         }
         area.Random -> {
           assert list.unique(found) == found as "Random takes no unit twice"
+        }
+        area.LowestHealth -> {
+          let by_health_then_nearest =
+            list.sort(inside_ids, fn(first, second) {
+              int.compare(first % 11, second % 11)
+              |> order.break_tie(int.compare(first, second))
+            })
+          assert found == list.take(by_health_then_nearest, target_count)
+            as "LowestHealth takes the units holding the least health first, the nearer first on a tie"
         }
         area.MissingMostHealth -> {
           let by_missing_then_nearest =
@@ -934,6 +958,7 @@ fn held(
         unit_id: unit.0,
         at: at(distance: unit.1, degrees: unit.2, yaw: 0.0),
         hit_radius:,
+        health: 0,
         missing_health: 0,
       )
     }),

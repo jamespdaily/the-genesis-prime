@@ -693,7 +693,9 @@ fn proxy_row_landed(
       [],
       Some(proxy),
     )
-    spell_plan.OnEachStruck | spell_plan.OnEachAlly ->
+    spell_plan.OnEachStruck
+    | spell_plan.OnEachOtherStruck
+    | spell_plan.OnEachAlly ->
       case proxy_tick_refusal(cast:, caster:, holder:, proxy:) {
         Some(logs) -> #(cast_state.with_tick(row:, tick:), caster, logs, None)
         None -> #(
@@ -1014,7 +1016,9 @@ pub fn proxies_ticking(
                 player: named_player,
                 creature: named_creature,
               )
-            spell_plan.OnEachStruck | spell_plan.OnEachAlly -> primary_target
+            spell_plan.OnEachStruck
+            | spell_plan.OnEachOtherStruck
+            | spell_plan.OnEachAlly -> primary_target
           },
           life: 0,
           effect_id: proxy.effect_id,
@@ -1578,6 +1582,11 @@ pub fn nodes_aimed(aimed aimed: Aimed) -> List(Int) {
   )
 }
 
+/// Whether a reached row gives its unit a node: the rows `node_row_of` reads.
+pub fn gives_a_node(entry entry: Reached) -> Bool {
+  result.is_ok(node_row_of(entry:))
+}
+
 /// The effect a reached row gives the node on its unit, with the life it gives: a Fluff
 /// row, a property or cooldown modifier, a stealth and a proc row live their own delay and
 /// duration and are listed in a unit create (`Listed`, with the row's Spell4Effects id); a
@@ -1605,6 +1614,7 @@ fn node_row_of(entry entry: Reached) -> Result(lasting.NodeEffect, Nil) {
     | spell_plan.HealEffect(..), cast_state.Described(..)
     | spell_plan.HealEffect(..), cast_state.CooldownKept(..)
     | spell_plan.ProxyEffect(..), _
+    | spell_plan.ReturnProxyEffect(..), _
     | spell_plan.GainEffect(..), _
     | spell_plan.RemoveEffect(..), _
     | spell_plan.ForcedMoveEffect(..), _
@@ -2040,6 +2050,7 @@ pub fn target_gate(
         spell_plan.OnCaster, _ | spell_plan.OnPrimaryTarget, True -> subject
         spell_plan.OnPrimaryTarget, False
         | spell_plan.OnEachStruck, _
+        | spell_plan.OnEachOtherStruck, _
         | spell_plan.OnEachAlly, _
         ->
           struck_subject(

@@ -1,6 +1,6 @@
 dev/bots/bot_frames 1
 dev/bots/frame_reader 2
-dev/bots/game_client 59
+dev/bots/game_client 57
 dev/bots/item_bot 6
 dev/bots/login_client 12
 dev/bots/quest_bot 1
@@ -95,7 +95,7 @@ genesis_prime/shared/unit/unit_properties 5
 genesis_prime/unit/cast/cast 1
 genesis_prime/unit/cast/control 2
 genesis_prime/unit/cast/frame 1
-genesis_prime/unit/creature/creature_fight 22
+genesis_prime/unit/creature/creature_fight 19
 genesis_prime/unit/entry 1
 genesis_prime/unit/life/life 1
 genesis_prime/unit/life/player_life 1

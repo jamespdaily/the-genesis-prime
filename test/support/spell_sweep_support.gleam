@@ -6,29 +6,41 @@
 import bots/game_client
 import bots/sitting_bot/ability.{Known}
 import bots/spell_sweep
+import bots/spell_sweep/crash
 import bots/spell_sweep/expect.{type Expected}
+import bots/spell_sweep/flag
 import bots/spell_sweep/gate
+import bots/spell_sweep/plan
+import bots/spell_sweep/tier_pass
+import genesis_prime/character/ability/ability_points
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_display_info
 import genesis_prime/data/table/id.{
-  Creature2DisplayInfoId, Creature2Id, Spell4Id,
+  Creature2DisplayInfoId, Creature2Id, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_tier
 import gleam/bool
+import gleam/dict
+import gleam/function
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import gleam/string
+import support/character_tables
 import support/client_tables
 import support/database_support
 import support/driven_time
 import support/fixed_seed
+import support/fixture_tables
 import support/game_wire_support
 import support/login_support
+import support/planted_table
 
 /// The level the sweep's characters are made at: the bag then holds every ability of the class.
 pub const level = 50
@@ -67,16 +79,58 @@ pub fn expectations(
   rows
 }
 
+/// The world-data folder the sweep's world loads: no row, so the world holds only the
+/// migrations' seeded spawns (the ring's creatures). The shared folder plants three Virtual
+/// Battle Beasts on a route through the ring, and a beast in reach of a press answered it with
+/// a cast on one run and no target on the next, as the sim time of the press shifted.
+const no_world_data_spawns = "test/fixture/world_data_ring"
+
+/// The content tables of the world with the deflect taken off the creatures of the ring (Creature2
+/// 73492 and 73567, which share a Creature2Difficulty): that row's multiplier 101 is the base of
+/// their deflect chance (CreatureLevel row 101 0.05 times the multiplier), and a deflected strike
+/// lists no description row, which the sweep reads as no target in reach. Taken off, "no target"
+/// means nobody was in reach.
+fn content_without_deflect(
+  tables tables: table_store.Tables,
+) -> table_store.Tables {
+  let difficulty_of = fn(creature_id) {
+    let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
+      as "the ring's creature has a Creature2 row"
+    creature.creature2_difficulty_id
+  }
+  let difficulty = difficulty_of(ring_creature)
+  assert difficulty_of(ring_second_creature) == difficulty
+    as "the ring's two creatures share a Creature2Difficulty"
+  let assert Ok(rows) =
+    fixture_tables.change_all(rows: fixture_tables.rows(), edits: [
+      #("Creature2Difficulty", difficulty, [
+        #("unitPropertyMultiplier101", planted_table.Float(0.0)),
+      ]),
+    ])
+    as "the creature's Creature2Difficulty row holds the column unitPropertyMultiplier101"
+  use edited <- fixture_tables.on_rows(rows:, reaching: [])
+  character_tables.content_over(tables: edited)
+}
+
 /// One class's sweep on a server and a clock of its own.
 pub fn run_class(
   class_id class_id: Int,
   faction_id faction_id: Int,
+  tiers tiers: Bool,
 ) -> ClassRun {
   let tables = client_tables.shared()
+  let watch = crash.start()
   let time = driven_time.new()
   let started =
-    game_wire_support.world_with_the_markers_creatures(tables:, time:)
-  let #(game, frames, have, _character) =
+    game_wire_support.world_over_content(
+      folder: no_world_data_spawns,
+      content: content_without_deflect(tables:),
+      tables:,
+      time:,
+      tutorial: False,
+      numbers: function.identity,
+    )
+  let #(game, frames, have, character) =
     game_wire_support.a_player_of_a_faction_at_the_marker_ring(
       started:,
       class_id:,
@@ -87,18 +141,26 @@ pub fn run_class(
     )
   let expected = expectations(class_id:, faction_id:)
   let creature = game_wire_support.the_target_at_slot_0(frames:).unit_id
+  let passes = case tiers {
+    True -> tier_passes(tables:, expected:)
+    False -> []
+  }
   let swept =
     spell_sweep.sweep(
       seat: spell_sweep.Seat(
         game:,
         entry: frames,
         creature:,
+        character_id: character,
         read: fn(have) { game_wire_support.read_settled(time:, game:, have:) },
         advance: fn(ms) { driven_time.advance(time:, ms:) },
+        crashes: fn() { crash.lines(watch:) },
       ),
       have:,
       abilities: expected,
+      passes:,
     )
+  crash.stop(watch:)
   game_client.close(game:)
   login_support.stop(started)
   ClassRun(
@@ -110,31 +172,149 @@ pub fn run_class(
   )
 }
 
-/// The six classes' sweeps at the faction, made once for the run.
+/// The tier rows of the class's abilities in the passes they are bought in. A tier that costs
+/// more than all the points is a swept ability that cannot be bought, and stops the run.
+fn tier_passes(
+  tables tables: table_store.Tables,
+  expected expected: List(Expected),
+) -> List(List(#(tier_pass.Item, Expected))) {
+  let tiers = spell_tier.tiers(tables:)
+  let bases =
+    tier_pass.bought_bases(
+      tiers:,
+      bases: list.map(expected, fn(row) { Spell4BaseId(row.spell4_base_id) }),
+    )
+  let items = tier_pass.items_of(tiers:, bases:, level:)
+  let tier_pass.Passes(passes:, unreachable:) =
+    tier_pass.plan(items:, points: ability_points.total(tables:, level:))
+  assert unreachable == []
+    as "every tier of a swept ability can be bought within the ability points"
+  let assert Ok(rows) =
+    expect.of_tiers(
+      tables:,
+      tier_ones: expected,
+      tiers: list.map(items, fn(item) {
+        #(item.base.value, item.tier, item.spell4_id.value)
+      }),
+    )
+    as "every tier row has a Spell4 row of its ability"
+  let by_id =
+    list.zip(items, rows)
+    |> list.map(fn(entry) { #({ entry.0 }.spell4_id.value, entry.1) })
+    |> dict.from_list
+  list.map(passes, fn(pass) {
+    list.map(pass, fn(item) {
+      let assert Ok(row) = dict.get(by_id, item.spell4_id.value)
+        as "each item has its expectation"
+      #(item, row)
+    })
+  })
+}
+
+/// The six classes' sweeps at the faction, each ability pressed at tier 1, made once for the
+/// run.
 pub fn run_of(faction_id faction_id: Int) -> List(ClassRun) {
   database_support.once("spell_sweep_run_" <> int.to_string(faction_id), fn() {
     // The run is made once and shared by the tests, so the first to ask would give its name
     // and salt to the dice of every sweep: the sweep's answers are held to a baseline and
     // must not depend on either. The name is not chosen from any line's answer.
     fixed_seed.under(name: "spell sweep run", run: fn() {
-      list.map(gate.classes, fn(class_id) { run_class(class_id:, faction_id:) })
+      list.map(gate.classes, fn(class_id) {
+        run_class(class_id:, faction_id:, tiers: False)
+      })
     })
   })
 }
 
+/// The six classes' sweeps at the faction with the tiers 2 to 9 bought and pressed after the
+/// tier-1 presses, and how long they took on the real clock, in milliseconds: the run is made
+/// once, so the time is that run's, however many tests read it.
+pub fn tiered_run_of(faction_id faction_id: Int) -> #(List(ClassRun), Int) {
+  database_support.once(
+    "spell_sweep_tiered_run_" <> int.to_string(faction_id),
+    fn() {
+      // The seed's name is the plain run's (`run_of`): the tier-1 presses are the same.
+      spell_sweep.timed(fn() {
+        fixed_seed.under(name: "spell sweep run", run: fn() {
+          list.map(gate.classes, fn(class_id) {
+            run_class(class_id:, faction_id:, tiers: True)
+          })
+        })
+      })
+    },
+  )
+}
+
 /// The run as the gate reads it: the classes it seated and a line for each ability.
 pub fn gate_run(runs runs: List(ClassRun)) -> gate.Run {
+  let plan = plan.of_tables(client_tables.shared())
   gate.Run(
     seated: list.map(runs, fn(run) { run.class_id }),
     lines: list.flat_map(runs, fn(run) {
-      spell_sweep.lines(rows: run.sweep.rows)
+      spell_sweep.lines(rows: run.sweep.rows, planned: planned_in(plan:))
     }),
   )
+}
+
+fn planned_in(plan plan: plan.Plan) -> fn(spell_sweep.Row) -> Bool {
+  fn(row: spell_sweep.Row) {
+    plan.is_planned(plan:, row: row.expected, tier: row.tier)
+  }
+}
+
+/// What fails the part: the gate's failures against the baseline, each flagged row (a crash, a
+/// refusal of a planned ability its raw rows do not explain, an answer of an ability the plans
+/// leave out that is not the refusal as an unknown spell), each row the plans neither hold nor
+/// list, and each class whose node wrote error lines while the bot played the character again and
+/// saved a tier pass (they belong to no ability's row).
+pub fn part_failures(
+  baseline baseline: List(gate.Line),
+  runs runs: List(ClassRun),
+) -> List(String) {
+  let plan = plan.of_tables(client_tables.shared())
+  let rows = list.flat_map(runs, fn(run) { run.sweep.rows })
+  let named = fn(row: spell_sweep.Row) {
+    "class "
+    <> int.to_string(row.expected.class_id)
+    <> " spell "
+    <> int.to_string(row.expected.spell4_id)
+    <> " tier "
+    <> int.to_string(row.tier)
+    <> ": "
+  }
+  list.flatten([
+    gate.compare(baseline:, run: gate_run(runs:)).failures,
+    list.map(spell_sweep.flags(rows:, planned: planned_in(plan:)), fn(flagged) {
+      named(flagged.0) <> flag.describe(flag: flagged.1)
+    }),
+    list.filter_map(rows, fn(row) {
+      case plan.status(plan:, row: row.expected, tier: row.tier) {
+        plan.Unlisted ->
+          Ok(named(row) <> "the plans neither hold it nor list it unplanned")
+        _ -> Error(Nil)
+      }
+    }),
+    list.filter_map(runs, fn(run) {
+      case run.sweep.outside {
+        [] -> Error(Nil)
+        lines ->
+          Ok(
+            "class "
+            <> int.to_string(run.class_id)
+            <> ": error lines written while the bot played again and saved a tier pass: "
+            <> string.join(lines, " | "),
+          )
+      }
+    }),
+  ])
 }
 
 /// The creature of the ring the sweep presses at: the creature Creature2 73492 that stands at
 /// the ring's slot 0 (`game_wire_support.the_target_at_slot_0`).
 const ring_creature = 73_492
+
+/// The creature of the ring's slot 1 (Creature2 73567; the slots hold 73492, 73567, 73492).
+const ring_second_creature = 73_567
 
 /// Why the first go of a Caster-kind ability struck no unit in the sweep's scene, from the
 /// client's rows read as the server's area rule reads them. The sweep's answer is its first go's.
@@ -210,6 +390,7 @@ fn reaches_none(
       unit_id: 2,
       at: there,
       hit_radius: hit_radius.of_creature(display: info),
+      health: 0,
       missing_health: 0,
     )
   let pose =

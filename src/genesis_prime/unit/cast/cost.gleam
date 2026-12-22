@@ -41,6 +41,7 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/quest/prerequisite
@@ -58,6 +59,7 @@ import genesis_prime/unit/cast/state.{
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Paid, Pay, QuestAdvanced,
   Refuse, Send, SendLogged, ShortcutCast, StartTimer, StealthChanged, Strike,
   TargetChangeEnds, TargetChangeStarts, TickStrike, Unheld, Unpaid, UnreadSpend,
+  UsedUnitDespawns,
 }
 import gleam/bool
 import gleam/dict
@@ -70,15 +72,18 @@ import gleam/result
 /// The result the caster's own held states give a press whose caster conditions mask one
 /// of them: the lowest masked state's Caster_CannotBe result (`CheckSpellCCConditions`,
 /// `0x1403b2c40`, called by `CheckCastCaster` at `0x1403affa2`), none when the mask holds
-/// none of them. The client's cast request word at 0x48 is read as 0 for every
-/// press, so the check always applies; the client sets it for the presses the ride spells
-/// make, which this server does not read.
+/// none of them. The held states are the player's own casts' (`cast.restrictions`) and the
+/// ones other units' strikes hold on it (`held`, `Caster.held`). The client's cast request
+/// word at 0x48 is read as 0 for every press, so the check always applies; the client sets
+/// it for the presses the ride spells make, which this server does not read.
 pub fn restricted(
   cast cast: State,
+  held held: List(CrowdControlState),
   spell spell: Spell,
 ) -> Option(cast_result.CastResult) {
   dict.values(cast.restrictions)
   |> list.map(fn(restriction) { restriction.state })
+  |> list.append(held)
   |> crowd_control.first_masked(mask: spell.caster_cc_mask, held: _)
   |> result.map(fn(state) {
     cast_result.from_value(crowd_control.caster_result(state:))
@@ -391,6 +396,7 @@ pub fn after_payments(
         | CreatureControlsEnd(..)
         | ForcedMoveStarts(..)
         | CreatureDespawns(..)
+        | UsedUnitDespawns(..)
         | CreatureHoldsUnitStates(..)
         | StealthChanged(..)
         | Activated(..)

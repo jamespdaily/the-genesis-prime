@@ -2216,12 +2216,26 @@ id = 0x009A
 name = "cast_ability"
 direction = "client_to_server"
 evidence = "opcode.0x9a"
-summary = "the client casts the spell of an ability bag slot: its own id for the cast, the bag index the ability's item was added at (message 0x111 with location 4), the target unit id (0 for none) and a bit that is 1 for a press and 0 only under a console setting; a cast placed on the ground is message 0x9b, which the schema does not hold"
+summary = "the client casts the spell of an ability bag slot: its own id for the cast, the bag index the ability's item was added at (message 0x111 with location 4), the target unit id (0 for none) and a bit that is 1 for a press and 0 only under a console setting; a cast placed on the ground is message 0x9b"
 fields = [
   { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x9a", named_by = "opcode.0x9a" },
   { name = "bag_index", kind = "unsigned", bits = 16, evidence = "opcode.0x9a", named_by = "opcode.0x9a" },
   { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x9a", named_by = "opcode.0x9a" },
   { name = "press", kind = "unsigned", bits = 1, evidence = "opcode.0x9a", named_by = "opcode.0x9a" },
+]
+
+[[message]]
+id = 0x009B
+name = "cast_ability_at_point"
+direction = "client_to_server"
+evidence = "opcode.0x9b"
+summary = "the client casts the spell of an ability bag slot at a point the player placed on the ground, for a spell of targeting kind 4 alone: its own id for the cast (the counter of 0x9a), the bag index, then the point's position; it carries no target unit and no press bit"
+fields = [
+  { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "bag_index", kind = "unsigned", bits = 16, evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "x", kind = "float32", evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "y", kind = "float32", evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "z", kind = "float32", evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
 ]
 
 [[message]]
@@ -2586,6 +2600,50 @@ summary = "one action set's AMPs: the set's index, which the client refuses abov
 fields = [
   { name = "action_set_index", kind = "unsigned_below", bits = 3, limit = 4, evidence = "opcode.0x1a3", named_by = "opcode.0x1a3" },
   { name = "amp_ids", kind = "array", count_bits = 7, element = "unsigned", element_bits = 16, evidence = "opcode.0x1a3", named_by = "opcode.0x1a3" },
+]
+
+[[message]]
+id = 0x0151
+name = "amp_reset_request"
+direction = "client_to_server"
+evidence = "opcode.0x151"
+summary = "the request to reset AMPs: the active action set, the reset type (0 Full, 1 Section, 2 Single) and the id (a category for a Section, an AMP for a Single), which the client sends only when the reset costs credits, and never in combat, with no player, during the Update Action Set cast, for a type above 2, or for a Section or Single with no row; no recording and no retail capture holds this message, so the layout is the writer's and is checked by round trip only"
+fields = [
+  { name = "action_set_index", kind = "unsigned", bits = 3, evidence = "opcode.0x151", named_by = "opcode.0x151" },
+  { name = "reset_type", kind = "unsigned", bits = 3, evidence = "opcode.0x151", named_by = "opcode.0x151" },
+  { name = "id", kind = "unsigned", bits = 32, evidence = "opcode.0x151", named_by = "opcode.0x151" },
+]
+
+[[message]]
+id = 0x0152
+name = "amp_reset_result"
+direction = "server_to_client"
+evidence = "opcode.0x152"
+summary = "the answer to an AMP reset: the action sets it names, each of which the client empties of its AMPs (a set above 3 is left alone), and one result for each, which the client reads as an action set result (1 is ok); the 0x01A3 of the AMPs that remain follows it; no recording and no retail capture holds this message, so the layout is the reader's and is checked by round trip only"
+fields = [
+  { name = "set_indices", kind = "array", count_bits = 7, element = "unsigned", element_bits = 8, evidence = "opcode.0x152", named_by = "opcode.0x152" },
+  { name = "results", kind = "array", counted_by = "set_indices", element = "unsigned", element_bits = 8, evidence = "opcode.0x152", named_by = "opcode.0x152" },
+]
+
+[[message]]
+id = 0x0174
+name = "action_set_switch_request"
+direction = "client_to_server"
+evidence = "opcode.0x174"
+summary = "the request to switch the active action set: the set asked for, 0 to 3, which the client sends only for a set that is open and not active, out of combat and outside a PvP-restricted place; it changes nothing until the 0x0175 answers; no recording and no retail capture holds this message, so the layout is the writer's and is checked by round trip only"
+fields = [
+  { name = "action_set_index", kind = "unsigned", bits = 3, evidence = "opcode.0x174", named_by = "opcode.0x174" },
+]
+
+[[message]]
+id = 0x0175
+name = "action_set_switch_result"
+direction = "server_to_client"
+evidence = "opcode.0x175"
+summary = "the answer to an action set switch: the set asked for and an AbilityBook.CodeEnumSpecError (0 Ok, 1 InvalidIndex, 2 NoChange, 3 InCombat, 4 InvalidPlayer, 5 IndexLocked, 6 PvPRestricted, 7 InVoid); with Ok the client makes that set the active one and rebuilds its bar from what it holds for that set, and with an error it keeps its set and shows the error's text; no recording and no retail capture holds this message, so the layout is the reader's and is checked by round trip only"
+fields = [
+  { name = "action_set_index", kind = "unsigned", bits = 3, evidence = "opcode.0x175", named_by = "opcode.0x175" },
+  { name = "error", kind = "unsigned", bits = 32, evidence = "opcode.0x175", named_by = "opcode.0x175" },
 ]
 
 [[message]]

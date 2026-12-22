@@ -270,7 +270,9 @@ class WaitTest(unittest.TestCase):
 
 @unittest.skipUnless(RUNNABLE, "pr_wait.sh needs bash and python3.13")
 class PullRequestWaitScriptTest(unittest.TestCase):
-    def wait(self, arguments: tuple[str, ...] = ("7",), timeout: float = 60, **plant: str) -> subprocess.CompletedProcess:
+    def wait(self, arguments: tuple[str, ...] = ("7",), timeout: float = 90, **plant: str) -> subprocess.CompletedProcess:
+        """Runs the script on the planted `gh`. The deadline and the call limit are far longer than a
+        planted call takes on a loaded machine, so only a test that sets one of them short meets it."""
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             stub = root / "bin" / "gh"
@@ -280,7 +282,7 @@ class PullRequestWaitScriptTest(unittest.TestCase):
             for variable, (name, default) in PER_CALL.items():
                 (root / name).write_text("\n".join(plant.pop(variable, default).split(",")) + "\n")
             environment = {"PATH": f"{stub.parent}:{os.environ['PATH']}", "PLANT_DIR": str(root), "PR_WAIT_POLL_SECONDS": "0.01",
-                           "PR_WAIT_DEADLINE_SECONDS": "1", "PR_WAIT_CALL_SECONDS": "1", **plant}
+                           "PR_WAIT_DEADLINE_SECONDS": "60", "PR_WAIT_CALL_SECONDS": "30", **plant}
             done = subprocess.run(["bash", str(SCRIPT), *arguments], capture_output=True, text=True, env=environment, timeout=timeout)
             calls = root / "calls"
             done.calls = calls.read_text().splitlines() if calls.exists() else []
@@ -293,13 +295,13 @@ class PullRequestWaitScriptTest(unittest.TestCase):
         self.assertFalse([call for call in done.calls if "--watch" in call], done.calls)
 
     def test_a_gh_call_that_never_returns_is_cut_at_the_call_limit_and_counted_a_failed_try(self):
-        done = self.wait(PLANT_HANG="1", PR_WAIT_DEADLINE_SECONDS="30", timeout=30)
+        done = self.wait(PLANT_HANG="1", PR_WAIT_CALL_SECONDS="2")
         self.assertEqual(done.returncode, 3, done.stderr)
         self.assertIn("a GitHub call failed", done.stderr)
         self.assertEqual(len(done.calls), pr_wait.TRIES, done.calls)
 
     def test_pending_for_ever_exits_4_with_its_line_end_to_end(self):
-        done = self.wait(PLANT_PENDING="build")
+        done = self.wait(PLANT_PENDING="build", PR_WAIT_DEADLINE_SECONDS="1")
         self.assertEqual(done.returncode, 4, done.stderr)
         self.assertIn("pr_wait: deadline of 1 s passed on pull request 7; still pending: build", done.stderr)
 

@@ -1158,6 +1158,7 @@ fn deadline_breaches(
           }
         syntax.CalledByName(..)
         | syntax.CalledThroughVariable(..)
+        | syntax.CalledThroughField(..)
         | syntax.CalledOtherwise -> Error(Nil)
       }
     })
@@ -1275,34 +1276,30 @@ fn pong_breaches(
     |> list.filter(fn(read) {
       #(read.module, read.function) != primitive_function
     })
-  let unlisted =
-    list.filter(reads, fn(read) {
-      !list.any(listed, fn(row) {
+  let against_list =
+    list_file.against_found(
+      found: reads,
+      rows: listed,
+      matches: fn(row, read) {
         row.module == read.module && row.function == read.function
-      })
-    })
-    |> list.map(fn(read) {
-      Breach(
-        path: read.path,
-        line: read.line,
-        rule: "a pong read in a test: read with `game_wire_support.read_settled`, which waits for the processes that read the clock, or `await_settled` for a named frame",
-      )
-    })
-  let stale =
-    list.filter(listed, fn(row) {
-      !list.any(reads, fn(read) {
-        row.module == read.module && row.function == read.function
-      })
-    })
-    |> list.map(fn(row) {
-      list_file.breach(
-        path: list_path,
-        line: row.line,
-        name: row.module <> " " <> row.function,
-        what: "reads no pong: take its row off the list",
-      )
-    })
-  list.flatten([unlisted, stale, list_breaches(listed:, most_rows:)])
+      },
+      unlisted: fn(read) {
+        Breach(
+          path: read.path,
+          line: read.line,
+          rule: "a pong read in a test: read with `game_wire_support.read_settled`, which waits for the processes that read the clock, or `await_settled` for a named frame",
+        )
+      },
+      gone: fn(row) {
+        list_file.breach(
+          path: list_path,
+          line: row.line,
+          name: row.module <> " " <> row.function,
+          what: "reads no pong: take its row off the list",
+        )
+      },
+    )
+  list.append(against_list, list_breaches(listed:, most_rows:))
 }
 
 /// Every pong read of the file when it is a test module, in the order written.

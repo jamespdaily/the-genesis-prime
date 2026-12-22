@@ -35,27 +35,41 @@
 //// - **The client applies no effect itself**: the server names the effect in
 ////   0x7f4, so the server follows the table's prerequisite (`Spell4Effects.184741`).
 
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/float32
 import genesis_prime/data/table/id.{PrerequisiteId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite
-import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4.{type Spell4}
 import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
+import genesis_prime/data/table/spell4_telegraph
 import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/quest/prerequisite as game_prerequisite
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/target_mechanic
+import gleam/bool
 import gleam/dict.{type Dict}
+import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 
 /// The prerequisite type of the unit's difficulty (`0x14049eeb0`).
 const difficulty_type = 179
+
+/// The most metres of a move measured from the caster that is taken as no move, rounded as
+/// the row holds it: Spell4Effects 124849 and 124862 (Spell4 52719) and 137398 (Spell4 57585)
+/// hold 0.001 m. A guess: the client would hold the unit for the row's time.
+const still_within_m = 0.001
 
 /// Why a damage effect's caster prerequisite is not one the server evaluates.
 pub type Unevaluated {
@@ -107,8 +121,8 @@ pub type Unevaluated {
   /// The special's Spell4 has no row in the client's table.
   NoSpellRow(spell4_id: Int)
   /// The special is a ChanneledField cast (Spell4Base.castMethod 3) with a cast time of 0: the
-  /// client keeps a channel record for it that the plan does not read, so the number of gos the
-  /// client expects of it is not settled.
+  /// client keeps a channel record for it that a creature's plan leaves out, so the number of gos
+  /// the client expects of it is not settled.
   ChanneledFieldNotRead(spell4_id: Int)
   /// The special is a channel whose last pulse falls before its channelMaxTime, where the
   /// client's cast ends; the creature's round writes its 0x7fe after the last go and has no
@@ -132,16 +146,18 @@ pub type Unevaluated {
   NoGo(spell4_id: Int)
   /// The special's go times (milliseconds from the cast's start) do not rise.
   GosDoNotRise(spell4_id: Int, times_ms: List(Int))
-  /// No damage row of the special names a go, so the cast strikes nobody.
+  /// No damage row, state row or move of the creature itself names a go, so the cast does
+  /// nothing.
   NoStrikePhase(spell4_id: Int)
-  /// Every go the special's damage rows name has no hit row drawn at its time, so the cast
-  /// strikes nobody whatever creature casts it.
+  /// Every go the special's damage rows and state rows name has no hit row drawn at its time, so
+  /// the cast strikes nobody whatever creature casts it.
   NoGoCanStrike(spell4_id: Int)
-  /// An effect row of the special is of a type other than damage (8) and NpcExecutionDelay
-  /// (35).
+  /// An effect row of the special is of a type other than damage (8), crowd-control state (4),
+  /// forced move (3) and NpcExecutionDelay (35).
   OtherEffectType(spell4_effects_id: Int, effect_type: Int)
-  /// The special has no area row, so its telegraph selects nobody.
-  NoAreaRow(spell4_id: Int)
+  /// The special has no area row, so its telegraph selects nobody, and it is not a cast that
+  /// strikes its own target alone (`not_aimed` says what it lacks).
+  NoAreaRow(spell4_id: Int, not_aimed: NotAimed)
   /// The special's area cannot be read from the tables.
   AreaNotRead(spell4_id: Int, error: spell_area.AreaError)
   /// An NpcExecutionDelay row the plan does not apply: aimed at a unit other than the caster,
@@ -151,29 +167,81 @@ pub type Unevaluated {
   DelayNamesAnotherGo(spell4_effects_id: Int, gos: List(Int), last_go: Int)
   /// An NpcExecutionDelay row behind a prerequisite, which no rule reads for a delay.
   DelayBehindPrerequisite(spell4_effects_id: Int, prerequisite_id: Int)
+  /// A crowd-control state row (type 4), or a forced-move row (type 3), that a special's
+  /// strike does not carry onto a player, for the reason `why`.
+  StateRowRefused(spell4_effects_id: Int, why: StateRefusal)
 }
 
-const damage_effects_key: table_store.DerivedKey(Dict(Int, List(Spell4Effects))) =
-  table_store.DerivedKey("CreatureDamageEffects")
+/// Why a state or forced-move row of a special is not carried onto a player: the decisions
+/// of the load, one each.
+pub type StateRefusal {
+  /// The row's targetFlags is 0 or has bit 8 or above, which no aim reads
+  /// (genesis_prime/shared/spell/spell_plan `aim_of`): the strike carries only the aims the
+  /// plan reads.
+  StateAimNotRead(target_flags: Int)
+  /// The row's targetFlags has bit 1: the state is aimed at a unit the strike does not name.
+  StateAimedElsewhere
+  /// The row's flags have bit 2: the state lasts until its cast's effects end, and a
+  /// creature's strike has no node for it on the player.
+  StateUntilRemoved
+  /// The row is behind a prerequisite the strike's gates do not carry for a player.
+  StateBehindPrerequisite(prerequisite_id: Int)
+  /// The row's delayTime is above 0: the client never applies a state whose go effect has a
+  /// delay (`opcode.0x87f.effect_delay`).
+  StateDelayed(delay_ms: Int)
+  /// The row's durationTime is 0: the client holds the state until the server ends it, and
+  /// the server has not chosen when a creature's state of this kind ends.
+  StateWithoutDuration
+  /// The state is Tether (19) or PositionSwitch (20): no client rule for it is read.
+  StateNotRead(state: Int)
+  /// A forced-move row (type 3) aimed at the caster and at others (targetFlags 3, 5 or 7):
+  /// the strike carries no move of the creature itself beside a strike on others.
+  MoveAimedAtCasterAndOthers
+  /// A move of the creature itself whose row holds no move (genesis_prime/shared/combat/
+  /// forced_move `of_row`).
+  MoveRowNotRead(error: forced_move.RowError)
+  /// A move of the creature itself measured from the caster (dataBits05 bit 1) with a
+  /// distance above 0.001 m: its direction would be the row's dataBits07, which is not read.
+  MoveReferredToCaster
+  /// A second move of the creature itself that names go `go`.
+  SecondMoveInGo(go: Int)
+}
 
-/// The damage effects (type 8) of each spell, in the order they take effect
-/// (`Spell4Effects.orderIndex`, then the row id), as a value the tables' load builds once
-/// (genesis_prime/data/table/loader/store `derived`): the content load asks for them once for
-/// every spell of every creature, and the table holds one row per effect of every spell.
-/// The rows are the plan's (`spell_plan.effects_by_spell`), so a special's strike names the
-/// pulses the plan's rows name.
+const strike_effects_key: table_store.DerivedKey(Dict(Int, List(Spell4Effects))) =
+  table_store.DerivedKey("CreatureStrikeEffects")
+
+/// The damage (type 8), crowd-control state (type 4) and forced-move (type 3) effects of each
+/// spell, in the order they take effect (`Spell4Effects.orderIndex`, then the row id), as a
+/// value the tables' load builds once (genesis_prime/data/table/loader/store `derived`): the
+/// content load asks for them once for every spell of every creature, and the table holds one
+/// row per effect of every spell. The rows are the plan's (`spell_plan.effects_by_spell`), so a
+/// special's strike names the pulses the plan's rows name.
 pub fn derivation() -> table_store.Derivation {
-  table_store.derivation(key: damage_effects_key, build: fn(tables) {
+  table_store.derivation(key: strike_effects_key, build: fn(tables) {
     Ok(
       spell_plan.effects_by_spell(tables:)
       |> dict.map_values(fn(_, effects) {
         list.filter(effects, fn(effect) {
-          effect_kind.kind_of(effect.effect_type) == effect_kind.Damage
+          let kind = effect_kind.kind_of(effect.effect_type)
+          kind == effect_kind.Damage
+          || kind == effect_kind.CrowdControl
+          || kind == effect_kind.ForcedMove
         })
       })
       |> dict.filter(fn(_, effects) { effects != [] }),
     )
   })
+}
+
+/// The effects of the spell that a strike reads, in the order they take effect, from the value
+/// the tables' load built.
+fn strike_effects(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> List(Spell4Effects) {
+  table_store.derived(tables:, key: strike_effects_key)
+  |> dict.get(spell4_id)
+  |> result.unwrap([])
 }
 
 /// The damage effects (type 8) of the spell, in the order they take effect, from the value
@@ -182,9 +250,10 @@ pub fn damage_effects(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
 ) -> List(Spell4Effects) {
-  table_store.derived(tables:, key: damage_effects_key)
-  |> dict.get(spell4_id)
-  |> result.unwrap([])
+  strike_effects(tables:, spell4_id:)
+  |> list.filter(fn(effect) {
+    effect_kind.kind_of(effect.effect_type) == effect_kind.Damage
+  })
 }
 
 /// The prerequisite type of a unit that is the target of a live cast
@@ -273,13 +342,15 @@ pub fn evaluated(
 /// `Ok(Nil)`: the attack rule evaluates it (`evaluated`); its target conditions row, if it names
 /// one, masks no state (`crowd_control.mask_of`: a row that masks nothing refuses no target, and
 /// a row the table lacks is refused by its id); the
-/// plan reads it, and a channel is one the round can carry (`channel_carried`); its damage rows
-/// name at least one go; it
-/// holds rows of damage (8) and NpcExecutionDelay (35) alone; its area and the hit shapes of
-/// each go read (`spell_area.hit_shapes_by_go`), one of the gos its damage rows name having a
-/// hit shape; and each delay row aims at the caster alone
-/// with a duration, names the cast's last go alone and sits behind no prerequisite. `sources`
-/// are the plan's rows (`spell_plan.sources_of`), grouped once by the load.
+/// plan reads it, and a channel is one the round can carry (`channel_carried`); its damage
+/// rows, state rows or moves of the creature itself name at least one go (`strike_gos_named`);
+/// it holds rows of damage (8), state (4), forced move (3) and NpcExecutionDelay (35) alone,
+/// each state and move row one a strike carries (`states_named`); its area and the hit shapes
+/// of each go read (`spell_area.hit_shapes_by_go`), one of its strike gos having a hit shape;
+/// each move of the creature itself one the fight carries out (`move_named`); and each delay
+/// row aims at the caster alone with a duration, names the cast's last go alone and sits behind
+/// no prerequisite. `sources` are the plan's rows (`spell_plan.sources_of`), grouped once by
+/// the load.
 pub fn special_checked(
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
@@ -309,7 +380,7 @@ pub fn special_checked(
     },
   )
   use spell <- result.try(
-    spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
+    creature_spell(tables:, sources:, spell4_id:)
     |> result.map_error(fn(error) { NotPlanned(spell4_id:, error:) }),
   )
   let times_ms = spell_plan.go_times_ms(spell:)
@@ -318,9 +389,48 @@ pub fn special_checked(
   let effects = spell_plan.effects_of(sources:, spell4_id:)
   let go_count = list.length(times_ms)
   use Nil <- result.try(strike_gos_named(spell4_id:, effects:, go_count:))
-  use Nil <- result.try(only_damage_and_delay(effects:))
-  use Nil <- result.try(area_read(tables:, spell4_id:, times_ms:, effects:))
+  use Nil <- result.try(only_strike_and_delay(effects:))
+  use Nil <- result.try(
+    list.try_each(spell_plan.go_numbers(go_count:), fn(go) {
+      use _ <- result.try(states_named(tables:, spell4_id:, go:))
+      move_named(tables:, spell4_id:, go:) |> result.replace(Nil)
+    }),
+  )
+  use Nil <- result.try(area_read(tables:, spell: row, times_ms:, effects:))
   delays_checked(sources:, tables:, spell4_id:, effects:, go_count:)
+}
+
+/// Why a special with no area row is not a cast at its own target. The client never reads
+/// `Spell4Effects.targetFlags`; this project reads flag 2 on every row with the targeting kind 1
+/// (`Spell4TargetMechanics.targetType`, the cast at its target) as "the cast's own target",
+/// a marked guess.
+pub type NotAimed {
+  /// A damage, state or forced-move row, other than a move of the creature itself, whose
+  /// targetFlags is not 2 alone: it aims at the caster or at foes around, which no area row
+  /// chooses.
+  RowNotAimedAtTarget(spell4_effects_id: Int, target_flags: Int)
+  /// The spell's targeting kind is not 1 (`Spell4TargetMechanics.targetType`).
+  TargetingKindNotTarget(target_type: Int)
+  /// The tables lack the Spell4Base or Spell4TargetMechanics row the kind is read from.
+  TargetingKindNotRead
+  /// A Spell4Telegraph row draws something the load does not place for a cast with no area row.
+  TelegraphDrawn(spell4_telegraph_id: Int)
+}
+
+/// The plan of a spell a creature casts, planned alone: a ChanneledField has no
+/// channel in it, since how a creature casts a field is not settled.
+pub fn creature_spell(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+  spell4_id spell4_id: Int,
+) -> Result(spell_plan.Spell, spell_plan.PlanError) {
+  use spell <- result.map(
+    spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: []),
+  )
+  case spell.method == spell_plan.ChanneledField {
+    True -> spell_plan.Spell(..spell, channel: None)
+    False -> spell
+  }
 }
 
 /// A channel the creature's round can carry, given the spell's go times (`times_ms`, which
@@ -375,13 +485,15 @@ fn gos_named(
   |> list.filter(fn(go) { spell_effect.names_phase(phase_flags:, phase: go) })
 }
 
-/// The indexes of the gos the damage rows of the spell name, in go order.
-fn damage_gos_named(
+/// The indexes of the gos the damage rows and state rows name, in go order: a go a state row
+/// alone names still strikes, and a go a move of the creature itself alone names does not.
+fn strike_gos_of(
   effects effects: List(Spell4Effects),
   go_count go_count: Int,
 ) -> List(Int) {
   list.filter(effects, fn(effect) {
-    effect_kind.kind_of(effect.effect_type) == effect_kind.Damage
+    let kind = effect_kind.kind_of(effect.effect_type)
+    kind == effect_kind.Damage || kind == effect_kind.CrowdControl
   })
   |> list.flat_map(fn(effect) {
     gos_named(phase_flags: effect.phase_flags, go_count:)
@@ -390,33 +502,39 @@ fn damage_gos_named(
   |> list.sort(int.compare)
 }
 
-/// The damage rows name at least one go of the cast: `NoStrikePhase` otherwise.
+/// The damage rows, state rows or moves of the creature name at least one go of the cast:
+/// `NoStrikePhase` otherwise.
 fn strike_gos_named(
   spell4_id spell4_id: Int,
   effects effects: List(Spell4Effects),
   go_count go_count: Int,
 ) -> Result(Nil, Unevaluated) {
-  case damage_gos_named(effects:, go_count:) {
-    [] -> Error(NoStrikePhase(spell4_id:))
-    [_, ..] -> Ok(Nil)
+  let moves = fn(effect: Spell4Effects) {
+    moves_itself(effect:)
+    && gos_named(phase_flags: effect.phase_flags, go_count:) != []
+  }
+  case strike_gos_of(effects:, go_count:), list.any(effects, moves) {
+    [], False -> Error(NoStrikePhase(spell4_id:))
+    [], True | [_, ..], _ -> Ok(Nil)
   }
 }
 
-/// The spell's effect rows are of damage and NpcExecutionDelay alone: the first other row
-/// is the refusal.
-fn only_damage_and_delay(
+/// The spell's effect rows are of damage, state, forced move and NpcExecutionDelay alone: the
+/// first other row is the refusal.
+fn only_strike_and_delay(
   effects effects: List(Spell4Effects),
 ) -> Result(Nil, Unevaluated) {
   list.try_each(effects, fn(effect) {
     case effect_kind.kind_of(effect.effect_type) {
-      effect_kind.Damage | effect_kind.NpcExecutionDelay -> Ok(Nil)
+      effect_kind.Damage
+      | effect_kind.NpcExecutionDelay
+      | effect_kind.CrowdControl
+      | effect_kind.ForcedMove -> Ok(Nil)
       effect_kind.Proxy
       | effect_kind.VitalModifier
       | effect_kind.Fluff
       | effect_kind.ForceRemove
-      | effect_kind.CrowdControl
       | effect_kind.PropertyModifier
-      | effect_kind.ForcedMove
       | effect_kind.CooldownModifier
       | effect_kind.Stealth
       | effect_kind.RemoveStealth
@@ -441,6 +559,7 @@ fn only_damage_and_delay(
       | effect_kind.ChargeChange
       | effect_kind.Teleport
       | effect_kind.RapidTransport
+      | effect_kind.UnlockActionBar
       | effect_kind.Unread(..) ->
         Error(OtherEffectType(
           spell4_effects_id: effect.id,
@@ -450,21 +569,201 @@ fn only_damage_and_delay(
   })
 }
 
+/// The crowd-control state rows (type 4) and forced-move rows (type 3) of the spell's effects
+/// (`strike_effects`, the plan's grouped rows built once by the load) that name the go `go`, as
+/// the strike of that go carries them. A forced move on a player is the server's own throw
+/// (`Spell4Effects.effectType.3.player`), which a strike does not build: a move row aimed at a
+/// foe, with no delay and no prerequisite, adds no state, and neither does a move of the
+/// creature itself (`move_named` reads it). A move aimed at the caster and others, or one at a
+/// foe behind a prerequisite or a delay, is refused. A state row aimed by a targetFlags the
+/// plan reads (1 to 7) and not at the caster, with no delay, no prerequisite and a duration, of
+/// a state the client's rules are read for, is carried (`Spell4Effects.effectType.4`). The
+/// first row the load does not carry is the refusal (`StateRowRefused`).
+pub fn states_named(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  go go: Int,
+) -> Result(List(creature_combat.GoState), Unevaluated) {
+  strike_effects(tables:, spell4_id:)
+  |> list.filter(fn(effect) {
+    effect_kind.kind_of(effect.effect_type) != effect_kind.Damage
+    && spell_effect.names_phase(phase_flags: effect.phase_flags, phase: go)
+  })
+  |> list.try_fold([], fn(states, effect) {
+    use state <- result.map(state_carried(effect:))
+    case state {
+      Some(state) -> [state, ..states]
+      None -> states
+    }
+  })
+  |> result.map(list.reverse)
+}
+
+/// Whether the row moves the creature that casts it: a forced move aimed at the caster alone
+/// (targetFlags 1).
+fn moves_itself(effect effect: Spell4Effects) -> Bool {
+  effect_kind.kind_of(effect.effect_type) == effect_kind.ForcedMove
+  && spell_plan.aim_of(target_flags: effect.target_flags)
+  == Ok(spell_plan.AimsAtCaster)
+}
+
+/// The move of the creature itself that go `go` carries: the spell's type 3 row aimed at the
+/// caster alone that names the go (`moves_itself`), `None` when none does. The load refuses a
+/// second such row in the go (`SecondMoveInGo`), and what `move_carried` refuses.
+pub fn move_named(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  go go: Int,
+) -> Result(Option(forced_move.Move), Unevaluated) {
+  let named =
+    strike_effects(tables:, spell4_id:)
+    |> list.filter(fn(effect) {
+      moves_itself(effect:)
+      && spell_effect.names_phase(phase_flags: effect.phase_flags, phase: go)
+    })
+  case named {
+    [] -> Ok(None)
+    [effect] -> move_carried(effect:)
+    [_, second, ..] ->
+      Error(StateRowRefused(
+        spell4_effects_id: second.id,
+        why: SecondMoveInGo(go:),
+      ))
+  }
+}
+
+/// The move a row that moves the creature itself asks for, or the reason the load does not
+/// carry it. A move measured from the caster (dataBits05 flag 1) is measured from the unit
+/// it moves, so one of no distance (`still_within_m`) moves nothing, `None`, and a longer one
+/// is refused: its direction would be dataBits07's (`Spell4Effects.effectType.3`).
+fn move_carried(
+  effect effect: Spell4Effects,
+) -> Result(Option(forced_move.Move), Unevaluated) {
+  let refused = fn(why) {
+    Error(StateRowRefused(spell4_effects_id: effect.id, why:))
+  }
+  use <- behind_nothing(effect:, refused:)
+  case forced_move.of_row(row: effect) {
+    Error(error) -> refused(MoveRowNotRead(error:))
+    Ok(move) ->
+      case
+        spell_effect.has_flag(flags: move.flags, bit: 1),
+        move.max_distance >. float32.rounded(still_within_m)
+      {
+        False, _ -> Ok(Some(move))
+        True, False -> Ok(None)
+        True, True -> refused(MoveReferredToCaster)
+      }
+  }
+}
+
+/// The state a state or move row puts on a struck player, `None` for a move row the strike does
+/// not build and for a move of the creature itself (`move_named`), or the reason the load does
+/// not carry the row.
+fn state_carried(
+  effect effect: Spell4Effects,
+) -> Result(Option(creature_combat.GoState), Unevaluated) {
+  let refused = fn(why) {
+    Error(StateRowRefused(spell4_effects_id: effect.id, why:))
+  }
+  let is_move =
+    effect_kind.kind_of(effect.effect_type) == effect_kind.ForcedMove
+  use <- bool.guard(when: moves_itself(effect:), return: Ok(None))
+  use aim <- result.try(
+    spell_plan.aim_of(target_flags: effect.target_flags)
+    |> result.replace_error(StateRowRefused(
+      spell4_effects_id: effect.id,
+      why: StateAimNotRead(target_flags: effect.target_flags),
+    )),
+  )
+  use <- bool.guard(
+    when: spell_plan.reaches_caster(aim:),
+    return: refused(case is_move {
+      True -> MoveAimedAtCasterAndOthers
+      False -> StateAimedElsewhere
+    }),
+  )
+  use <- bool.guard(
+    when: !is_move && spell_effect.has_flag(flags: effect.flags, bit: 2),
+    return: refused(StateUntilRemoved),
+  )
+  use <- behind_nothing(effect:, refused:)
+  use <- bool.guard(when: is_move, return: Ok(None))
+  use <- bool.guard(
+    when: effect.duration_time == 0,
+    return: refused(StateWithoutDuration),
+  )
+  case effect.data_bits00 {
+    state if state < 0 || state > 27 || state == 19 || state == 20 ->
+      refused(StateNotRead(state:))
+    state ->
+      Ok(
+        Some(creature_combat.GoState(
+          effect_id: effect.id,
+          keeps_full_length: spell_effect.has_flag(
+            flags: effect.data_bits02,
+            bit: 2,
+          ),
+          row: crowd_control.Row(
+            state: crowd_control_state.from_value(state),
+            delay_ms: 0,
+            lasts: lasts.of_row(
+              until_removed: False,
+              duration_ms: effect.duration_time,
+            ),
+            armor_removed: effect.data_bits03,
+          ),
+        )),
+      )
+  }
+}
+
+/// Runs the rest when the row names no prerequisite and has no delay, else refuses it by
+/// `refused`, as `StateBehindPrerequisite` or `StateDelayed`.
+fn behind_nothing(
+  effect effect: Spell4Effects,
+  refused refused: fn(StateRefusal) -> Result(a, Unevaluated),
+  rest rest: fn() -> Result(a, Unevaluated),
+) -> Result(a, Unevaluated) {
+  case prerequisite_of(effect:) {
+    Some(prerequisite_id) -> refused(StateBehindPrerequisite(prerequisite_id:))
+    None if effect.delay_time > 0 ->
+      refused(StateDelayed(delay_ms: effect.delay_time))
+    None -> rest()
+  }
+}
+
+/// The first prerequisite the row names among its five columns.
+fn prerequisite_of(effect effect: Spell4Effects) -> Option(Int) {
+  list.find(
+    [
+      effect.prerequisite_id_caster_apply,
+      effect.prerequisite_id_target_apply,
+      effect.prerequisite_id_caster_persistence,
+      effect.prerequisite_id_target_persistence,
+      effect.prerequisite_id_target_suspend,
+    ],
+    fn(prerequisite_id) { prerequisite_id != 0 },
+  )
+  |> option.from_result
+}
+
 /// The spell has an area row its telegraph can be read from by the creature reading
 /// (`spell_area.CreatureReading`: the shapes it builds), its
 /// rows are placed alike, on the caster or on the cast's target (`spell_area.PlacedApart`), the
-/// hit shapes of each of its gos read (`spell_area.hit_shapes_by_go`), and at least one go its
-/// damage rows name has a hit shape: a cast none of whose strike gos can strike is
+/// hit shapes of each of its gos read (`spell_area.hit_shapes_by_go`), and at least one of its
+/// strike gos (`strike_gos_of`) has a hit shape: a cast none of whose strike gos can strike is
 /// `NoGoCanStrike`, whatever creature casts it.
 fn area_read(
   tables tables: table_store.Tables,
-  spell4_id spell4_id: Int,
+  spell spell: Spell4,
   times_ms times_ms: List(Int),
   effects effects: List(Spell4Effects),
 ) -> Result(Nil, Unevaluated) {
+  let spell4_id = spell.id
   case spell_area.area_of_spell(tables:, spell4_id: Spell4Id(spell4_id)) {
     Error(error) -> Error(AreaNotRead(spell4_id:, error:))
-    Ok(None) -> Error(NoAreaRow(spell4_id:))
+    Ok(None) -> aimed_alone(tables:, spell:, effects:)
     Ok(Some(_)) -> {
       use shapes <- result.try(
         spell_area.hit_shapes_by_go(
@@ -474,8 +773,7 @@ fn area_read(
         )
         |> result.map_error(fn(error) { AreaNotRead(spell4_id:, error:) }),
       )
-      let strike_gos =
-        damage_gos_named(effects:, go_count: list.length(times_ms))
+      let strike_gos = strike_gos_of(effects:, go_count: list.length(times_ms))
       let can_strike =
         list.index_map(shapes, fn(shape, go) {
           option.is_some(shape) && list.contains(strike_gos, go)
@@ -486,6 +784,71 @@ fn area_read(
         False -> Error(NoGoCanStrike(spell4_id:))
       }
     }
+  }
+}
+
+/// A spell with no area row strikes its own target alone: its targeting kind is 1
+/// (`Spell4TargetMechanics.targetType`), every damage, state and forced-move row, bar a move of
+/// the creature itself, has targetFlags 2 and no Spell4Telegraph row of it draws anything (a
+/// hit twin included). The rows' hit shapes are then the row's (`spell_area.hit_shapes_by_go`
+/// gives `InsideRow` for a spell with no hit row), and `strike_gos_named` has found a go its
+/// damage rows, state rows or moves name.
+pub fn aimed_alone(
+  tables tables: table_store.Tables,
+  spell spell: Spell4,
+  effects effects: List(Spell4Effects),
+) -> Result(Nil, Unevaluated) {
+  let spell4_id = spell.id
+  aimed_alone_why(tables:, spell:, effects:)
+  |> result.map_error(fn(not_aimed) { NoAreaRow(spell4_id:, not_aimed:) })
+}
+
+fn aimed_alone_why(
+  tables tables: table_store.Tables,
+  spell spell: Spell4,
+  effects effects: List(Spell4Effects),
+) -> Result(Nil, NotAimed) {
+  let spell4_id = spell.id
+  use Nil <- result.try(
+    list.try_each(effects, fn(effect) {
+      let aimed_at_target =
+        spell_plan.aim_of(target_flags: effect.target_flags)
+        == Ok(spell_plan.AimsAtPrimaryTarget)
+      case
+        aimed_at_target
+        || moves_itself(effect:)
+        || effect_kind.kind_of(effect.effect_type)
+        == effect_kind.NpcExecutionDelay
+      {
+        True -> Ok(Nil)
+        False ->
+          Error(RowNotAimedAtTarget(
+            spell4_effects_id: effect.id,
+            target_flags: effect.target_flags,
+          ))
+      }
+    }),
+  )
+  use Nil <- result.try(
+    case
+      target_mechanic.rows_of_base(
+        tables:,
+        base_id: spell4.spell4_base_id_base_spell(spell),
+      )
+    {
+      Error(_) -> Error(TargetingKindNotRead)
+      Ok(#(_, mechanics)) if mechanics.target_type == 1 -> Ok(Nil)
+      Ok(#(_, mechanics)) ->
+        Error(TargetingKindNotTarget(target_type: mechanics.target_type))
+    },
+  )
+  case
+    list.find(spell4_telegraph.all(tables), fn(link) {
+      link.spell4_id == spell4_id
+    })
+  {
+    Ok(link) -> Error(TelegraphDrawn(spell4_telegraph_id: link.id))
+    Error(Nil) -> Ok(Nil)
   }
 }
 
@@ -538,24 +901,13 @@ fn delays_checked(
           ))
       },
     )
-    case
-      list.find(
-        [
-          effect.prerequisite_id_caster_apply,
-          effect.prerequisite_id_target_apply,
-          effect.prerequisite_id_caster_persistence,
-          effect.prerequisite_id_target_persistence,
-          effect.prerequisite_id_target_suspend,
-        ],
-        fn(prerequisite_id) { prerequisite_id != 0 },
-      )
-    {
-      Ok(prerequisite_id) ->
+    case prerequisite_of(effect:) {
+      Some(prerequisite_id) ->
         Error(DelayBehindPrerequisite(
           spell4_effects_id: effect.id,
           prerequisite_id:,
         ))
-      Error(Nil) -> Ok(Nil)
+      None -> Ok(Nil)
     }
   })
 }
@@ -823,7 +1175,7 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
     ChanneledFieldNotRead(spell4_id:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
-      <> " is a ChanneledField cast (castMethod 3) with a cast time of 0, whose channel record the plan does not read, so its go count is not settled"
+      <> " is a ChanneledField cast (castMethod 3) with a cast time of 0, whose channel record a creature's plan leaves out, so its go count is not settled"
     ChannelEndsAfterItsLastPulse(spell4_id:, max_time_ms:, last_pulse_ms:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
@@ -863,7 +1215,7 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
     NoStrikePhase(spell4_id:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
-      <> " has no damage row whose phaseFlags name a go, so its cast strikes nobody"
+      <> " has no damage or state row whose phaseFlags name a go, nor a move of the creature, so its cast does nothing"
     NoGoCanStrike(spell4_id:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
@@ -873,11 +1225,29 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       <> int.to_string(spell4_effects_id)
       <> " has effect type "
       <> int.to_string(effect_type)
-      <> ", which a creature's special does not apply (only damage, type 8, and NpcExecutionDelay, type 35)"
-    NoAreaRow(spell4_id:) ->
+      <> ", which a creature's special does not apply (only damage, type 8, state, type 4, forced move, type 3, and NpcExecutionDelay, type 35)"
+    NoAreaRow(spell4_id:, not_aimed:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
-      <> " has no area row (spell4AoeTargetConstraintsId 0), so its telegraph selects nobody"
+      <> " has no area row (spell4AoeTargetConstraintsId 0), so its telegraph selects nobody, and it is not aimed at its cast's own target alone: "
+      <> case not_aimed {
+        RowNotAimedAtTarget(spell4_effects_id:, target_flags:) ->
+          "Spell4Effects "
+          <> int.to_string(spell4_effects_id)
+          <> " has targetFlags "
+          <> int.to_string(target_flags)
+          <> ", not 2"
+        TargetingKindNotTarget(target_type:) ->
+          "its Spell4TargetMechanics targetType is "
+          <> int.to_string(target_type)
+          <> ", not 1 (the cast at its target)"
+        TargetingKindNotRead ->
+          "its Spell4Base or Spell4TargetMechanics row is missing"
+        TelegraphDrawn(spell4_telegraph_id:) ->
+          "Spell4Telegraph "
+          <> int.to_string(spell4_telegraph_id)
+          <> " draws a telegraph the load does not place"
+      }
     AreaNotRead(spell4_id:, error:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
@@ -895,12 +1265,51 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       <> ", and the creature's hold follows the cast's last go, go "
       <> int.to_string(last_go)
       <> ", alone"
+    StateRowRefused(spell4_effects_id:, why:) ->
+      "Spell4Effects "
+      <> int.to_string(spell4_effects_id)
+      <> " is a state or move row a creature's strike does not carry onto a player: "
+      <> state_refusal_sentence(why:)
     DelayBehindPrerequisite(spell4_effects_id:, prerequisite_id:) ->
       "Spell4Effects "
       <> int.to_string(spell4_effects_id)
       <> " is an NpcExecutionDelay row behind prerequisite "
       <> int.to_string(prerequisite_id)
       <> ", which no creature rule reads for a hold"
+  }
+}
+
+/// The reason a state or move row is refused, as a sentence.
+fn state_refusal_sentence(why why: StateRefusal) -> String {
+  case why {
+    StateAimNotRead(target_flags:) ->
+      "its targetFlags, "
+      <> int.to_string(target_flags)
+      <> ", is not one the plan reads: "
+      <> spell_plan.aim_values_read_text(target_flags:)
+    StateAimedElsewhere ->
+      "its targetFlags has bit 1, so it is aimed at another unit"
+    StateUntilRemoved ->
+      "its flags have bit 2, so it lasts until its cast's effects end"
+    StateBehindPrerequisite(prerequisite_id:) ->
+      "it is behind prerequisite " <> int.to_string(prerequisite_id)
+    StateDelayed(delay_ms:) ->
+      "its delayTime is "
+      <> int.to_string(delay_ms)
+      <> " ms, and the client never applies a state whose go effect has a delay"
+    StateWithoutDuration ->
+      "its durationTime is 0: the client holds such a state until the server ends it (Spell4Effects.effectType.4.zero_duration), and the server has not chosen when a creature's state of this kind ends"
+    StateNotRead(state:) ->
+      "its state, " <> int.to_string(state) <> ", has no client rule read"
+    MoveAimedAtCasterAndOthers ->
+      "it is a forced move aimed at the caster and at others"
+    MoveRowNotRead(error:) -> forced_move.describe_error(error:)
+    MoveReferredToCaster ->
+      "it is a move measured from the caster with a distance above "
+      <> float.to_string(still_within_m)
+      <> " m, and dataBits07 is not read"
+    SecondMoveInGo(go:) ->
+      "it is a second move of the creature in go " <> int.to_string(go)
   }
 }
 

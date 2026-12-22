@@ -8,6 +8,12 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8, the pending work discarded,
 ////                                                nothing saved (the store may be committing)
+//// ResettingAmps an answer of the items ─▶ ReadResettingAmps   (the credits left, not saved,
+////             refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8, nothing saved (the request holds the
+////                                                place, and the store may be committing it with the
+////                                                lists and the credits)
 //// SavingPlace an answer of the save    ─▶ ReadSave   (saved: the lines)
 ////             unavailable, not running, ended, no answer in time, the server began stopping
 ////                                     ─▶ SaveUnanswered   the outcome for `save_retry.decide`, which
@@ -168,10 +174,11 @@
 ////   for it, so the rule that reads it never matches the kind again. Each kind expects the answers
 ////   of one group (`expects`), and an answer of another group is none it asked for.
 //// - **`end_saves`** says whether an end of the connection saves the place while a kind is out:
-////   not for a kind whose own request holds the place (a turn-in, a save), the kinds that leave
-////   the stay (`LeavingMap`) or hold no player yet (`Loading`, `Joining`). It replaces the
-////   connection's status list `holds_a_player`.
+////   not for a kind whose own request holds the place (a turn-in, an AMP reset, a save), the
+////   kinds that leave the stay (`LeavingMap`) or hold no player yet (`Loading`, `Joining`). It
+////   replaces the connection's status list `holds_a_player`.
 
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
@@ -192,6 +199,7 @@ import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
   HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
@@ -240,6 +248,9 @@ pub type Kind {
   /// carries, and what its answer counts), for the client's intent `seq` when a 0x035D asked it
   /// and for none when the server completes the quest.
   TurningIn(turn_in: TurnIn, facts: unit_facts.Facts, seq: Option(Int))
+  /// A costed AMP reset the store is asked to save, for the client's intent `seq`: the sets as
+  /// the reset leaves them (`saved`), and the frames that tell the client of it.
+  ResettingAmps(saved: limited_action_set.Saved, frames: List(Frame), seq: Int)
   /// The place saved, with a report the unit gave, and what follows the answer.
   SavingPlace(then: AfterSave)
   /// A change of the held items the store is asked to save (`moving`: a move, merge, split or
@@ -288,6 +299,7 @@ pub type Kind {
     spend: item_charge.Spend,
     facts: unit_facts.Facts,
     teaches: List(Int),
+    open_sets: List(Int),
   )
   /// The learn of one crafting recipe the store is asked to save (`schematic_book.learn` made
   /// `message`): the frame and the set change wait for the store's answer.
@@ -447,6 +459,13 @@ pub type Reading {
     seq: Option(Int),
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to an AMP reset.
+  ReadResettingAmps(
+    saved: limited_action_set.Saved,
+    frames: List(Frame),
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to a move, merge, split or delete.
   ReadMovingItem(
     moving: inventory.Moving,
@@ -494,6 +513,7 @@ pub type Reading {
     spend: item_charge.Spend,
     facts: unit_facts.Facts,
     teaches: List(Int),
+    open_sets: List(Int),
     answer: store.ItemsAnswer,
   )
   /// The answer of a save of the player's place, with what follows the save.
@@ -644,6 +664,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
   case kind {
     SavingPlace(then:) -> Some(then)
     TurningIn(..)
+    | ResettingAmps(..)
     | MovingItem(..)
     | MovingSatchel(..)
     | Buying(..)
@@ -691,12 +712,17 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
 }
 
 /// Whether an end of the connection while `kind` is out saves the player's place: the kinds
-/// whose own request holds the place (a turn-in, a save), that leave the stay or that hold no
-/// player yet do not, since the last save stands; every other kind is a player in the world.
+/// whose own request holds the place (a turn-in, an AMP reset, a save), that leave the stay or
+/// that hold no player yet do not, since the last save stands; every other kind is a player in
+/// the world.
 pub fn end_saves(kind kind: Kind) -> Bool {
   case kind {
-    TurningIn(..) | SavingPlace(..) | LeavingMap(..) | Loading | Joining ->
-      False
+    TurningIn(..)
+    | ResettingAmps(..)
+    | SavingPlace(..)
+    | LeavingMap(..)
+    | Loading
+    | Joining -> False
     MovingItem(..)
     | MovingSatchel(..)
     | Buying(..)
@@ -748,6 +774,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
     TurningIn(..)
+    | ResettingAmps(..)
     | SavingPlace(..)
     | MovingItem(..)
     | MovingSatchel(..)
@@ -917,6 +944,10 @@ fn expects(kind kind: Kind) -> Expects {
   case kind {
     TurningIn(turn_in:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadTurnIn(turn_in:, facts:, seq:, answer:) })
+    ResettingAmps(saved:, frames:, seq:) ->
+      ExpectsItems(fn(answer) {
+        ReadResettingAmps(saved:, frames:, seq:, answer:)
+      })
     MovingItem(moving:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadMovingItem(moving:, facts:, seq:, answer:) })
     MovingSatchel(moving:, facts:, seq:) ->
@@ -941,9 +972,9 @@ fn expects(kind kind: Kind) -> Expects {
       })
     PayingFare(fare:, for:) ->
       ExpectsItems(fn(answer) { ReadPayingFare(fare:, for:, answer:) })
-    Spending(ref:, item:, spend:, facts:, teaches:) ->
+    Spending(ref:, item:, spend:, facts:, teaches:, open_sets:) ->
       ExpectsItems(fn(answer) {
-        ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
+        ReadSpending(ref:, item:, spend:, facts:, teaches:, open_sets:, answer:)
       })
     SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
     Learning(message:) ->
@@ -1084,6 +1115,7 @@ fn next_of_the_map_or_entry(
 fn what(kind kind: Kind) -> String {
   case kind {
     TurningIn(turn_in:, ..) -> quest_turn_in.not_turned_in(turn_in:)
+    ResettingAmps(..) -> "the AMP reset"
     SavingPlace(..) -> "the save of the player's place"
     MovingItem(moving:, ..) -> inventory.not_done(moving.change)
     MovingSatchel(moving:, ..) -> satchel_move.not_done(change: moving.change)
@@ -1164,7 +1196,7 @@ pub fn unsaved_line(saved saved: Saved, reason reason: String) -> String {
 
 /// An ask that ended with no answer: a save is decided by `save_retry.decide` from `outcome`;
 /// any other is lost, with the player's place saved by the connection's end unless the ask's own
-/// request saved it (a turn-in's), for the store may be committing it.
+/// request saved it (a turn-in's, an AMP reset's), for the store may be committing it.
 fn without_answer(
   kind kind: Kind,
   why why: String,
@@ -1186,6 +1218,7 @@ fn not_asked(kind kind: Kind) -> Next {
       )
     TurningIn(..) ->
       NotAsked(text: what(kind:) <> ": the answer is none a turn-in asked for")
+    ResettingAmps(..) -> asked_for(kind:, asked: "an AMP reset")
     MovingItem(..) -> asked_for(kind:, asked: "an item change")
     MovingSatchel(..) -> asked_for(kind:, asked: "a move of crafting material")
     Buying(..) -> asked_for(kind:, asked: "a buy")
@@ -1201,8 +1234,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
     Unlocking(..) -> asked_for(kind:, asked: "a path unlock")
     ClaimingDailyLogin(..) -> asked_for(kind:, asked: "a daily login claim")
-    ClaimingRewardTrack(..) ->
-      asked_for(kind:, asked: "a reward track claim")
+    ClaimingRewardTrack(..) -> asked_for(kind:, asked: "a reward track claim")
     UnlockingGeneric(..) -> asked_for(kind:, asked: "a generic unlock")
     OpeningBag(..) -> asked_for(kind:, asked: "the opening of a loot bag")
     Crafting(..) -> asked_for(kind:, asked: "a craft")

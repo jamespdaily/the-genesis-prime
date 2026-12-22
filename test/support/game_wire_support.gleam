@@ -32,6 +32,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/game_settings.{type GameSettings}
 import genesis_prime/platform/hand_off.{Holder, Put, SessionKey}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/readiness
@@ -368,6 +369,30 @@ pub fn new_player_at_level(
   class_id class_id: Int,
   level level: Int,
 ) -> #(game_client.Game, Int) {
+  new_player_of_path(
+    started:,
+    number:,
+    character_name:,
+    class_id:,
+    path: 2,
+    level:,
+    guid_of: support.guid_of,
+  )
+}
+
+/// A player as `new_player` makes it, of the class, the path and the level given, with the
+/// GUIDs of its account (`guid_of(0x20 + number)`) and its key (`guid_of(number)`) that
+/// `guid_of` builds: the library's counts repeat every 256 numbers, so a run of more
+/// players brings a count of its own.
+pub fn new_player_of_path(
+  started started: login_support.Started,
+  number number: Int,
+  character_name character_name: String,
+  class_id class_id: Int,
+  path path: Int,
+  level level: Int,
+  guid_of guid_of: fn(Int) -> guid.Guid,
+) -> #(game_client.Game, Int) {
   let port = login_support.ports(started).game_port
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let login_name = case number {
@@ -380,7 +405,7 @@ pub fn new_player_at_level(
       support.jim().game_account_id,
     )
     _ -> {
-      let id = support.guid_of(0x20 + number)
+      let id = guid_of(0x20 + number)
       #(
         AccountId(login_support.insert_other(
           started:,
@@ -397,7 +422,7 @@ pub fn new_player_at_level(
       account:,
       name: character_name,
       class_id:,
-      path: 2,
+      path:,
       level:,
     )
   let game =
@@ -407,7 +432,7 @@ pub fn new_player_at_level(
       account:,
       login_name:,
       game_account_id:,
-      key: support.guid_of(number),
+      key: guid_of(number),
     )
   #(game, character)
 }
@@ -750,7 +775,33 @@ pub fn start_with_world_data_on(
   time time: driven_time.Time,
   adjusted adjusted: fn(server.Settings) -> server.Settings,
 ) -> login_support.Started {
-  login_support.start_with(time:, change: with_world_data(folder:, adjusted:))
+  start_with_world_data_over(
+    folder:,
+    content: character_tables.content_tables(),
+    time:,
+    adjusted:,
+  )
+}
+
+/// As `start_with_world_data_on`, the content load reading `content` in place of the shared
+/// content tables: a test that changes a row the content load works a spawn out from (a
+/// creature's difficulty) passes the content tables over its own rows
+/// (`character_tables.content_over`).
+pub fn start_with_world_data_over(
+  folder folder: String,
+  content content: table_store.Tables,
+  time time: driven_time.Time,
+  adjusted adjusted: fn(server.Settings) -> server.Settings,
+) -> login_support.Started {
+  login_support.start_with(
+    time:,
+    change: with_world_data_over(
+      folder:,
+      content:,
+      terrain: terrain_support.flat_reader(),
+      adjusted:,
+    ),
+  )
 }
 
 /// The change of the server's settings that imports the planted world-database file
@@ -773,6 +824,22 @@ pub fn with_world_data_on_ground(
   terrain terrain: content_terrain.Reader,
   adjusted adjusted: fn(server.Settings) -> server.Settings,
 ) -> fn(server.Settings) -> server.Settings {
+  with_world_data_over(
+    folder:,
+    content: character_tables.content_tables(),
+    terrain:,
+    adjusted:,
+  )
+}
+
+/// As `with_world_data_on_ground`, the content load reading `content` in place of the shared
+/// content tables.
+pub fn with_world_data_over(
+  folder folder: String,
+  content content: table_store.Tables,
+  terrain terrain: content_terrain.Reader,
+  adjusted adjusted: fn(server.Settings) -> server.Settings,
+) -> fn(server.Settings) -> server.Settings {
   fn(settings: server.Settings) {
     let pool =
       pog.Config(
@@ -790,7 +857,7 @@ pub fn with_world_data_on_ground(
     let assert Ok(Nil) =
       language_file_support.with_no_texts(fn(file) {
         content.load(
-          tables: character_tables.content_tables(),
+          tables: content,
           migrations: genesis_prime.load_migrations(),
           pool: pog.Config(..pool, pool_name: process.new_name("load_pool")),
           ask: readiness.Settings(
@@ -837,7 +904,11 @@ pub fn with_world_data_on_ground(
 // 0; Faction2 167 is the Exile, 166 the Dominion), so an Exile character (faction
 // 167) may attack it. Paralytic Surge reaches 15
 // (Spell4 42352 targetMaxRange), and a creature's aggro range is 10 (migration 0010),
-// so the character stands 12 beyond the slot, away from the ring's centre.
+// so the character stands 12 beyond the slot, away from the ring's centre. As the frames carry
+// the two places (float32), the character is 12.000007629 m from the slot-0 creature, centre to
+// centre: an area of maxRange 12.0 (Spell4AoeTargetConstraints row 210, the constraint of
+// Razor Storm's tiers 3, 5 and 9) misses it by 7.6 micrometres, and the sweep's no-target rows
+// of those spells hold by that margin alone. A change of the place moves them: retake the rows.
 
 /// The marker's centre and the ring's radius, half the marker's 38.
 pub const marker_51740 = #(-142.06599, -860.46375, 556.80902)
@@ -934,6 +1005,25 @@ pub fn world_on(
   )
 }
 
+/// The world of `world_on` whose content load reads the edited `tables` and not the shared
+/// content tables, so an edit of a row the load reads (a creature's difficulty, as
+/// `on_rows_with_turrets_that_never_deflect` makes) reaches the world's spawns.
+pub fn world_on_edited(
+  folder folder: String,
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+  tutorial tutorial: Bool,
+) -> login_support.Started {
+  world_over_content(
+    folder:,
+    content: character_tables.content_over(tables:),
+    tables:,
+    time:,
+    tutorial:,
+    numbers: function.identity,
+  )
+}
+
 /// The world of `world_on` whose game connections take the game numbers `numbers` makes
 /// of the tests' own.
 pub fn world_with_numbers(
@@ -943,11 +1033,73 @@ pub fn world_with_numbers(
   tutorial tutorial: Bool,
   numbers numbers: fn(GameNumbers) -> GameNumbers,
 ) -> login_support.Started {
-  start_with_world_data_on(folder:, time:, adjusted: fn(settings) {
+  world_over_content(
+    folder:,
+    content: character_tables.content_tables(),
+    tables:,
+    time:,
+    tutorial:,
+    numbers:,
+  )
+}
+
+/// The world of `world_with_numbers` whose content load reads `content` (see
+/// `start_with_world_data_over`).
+pub fn world_over_content(
+  folder folder: String,
+  content content: table_store.Tables,
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+  tutorial tutorial: Bool,
+  numbers numbers: fn(GameNumbers) -> GameNumbers,
+) -> login_support.Started {
+  world_over_content_with(
+    folder:,
+    content:,
+    tables:,
+    time:,
+    tutorial:,
+    numbers:,
+    game: function.identity,
+  )
+}
+
+/// The world of `world_over_content` whose game connections hold the game settings `game`
+/// makes of the tests' own: a test that drives a character by the development chat commands
+/// turns them on here.
+pub fn world_over_content_with(
+  folder folder: String,
+  content content: table_store.Tables,
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+  tutorial tutorial: Bool,
+  numbers numbers: fn(GameNumbers) -> GameNumbers,
+  game game: fn(GameSettings) -> GameSettings,
+) -> login_support.Started {
+  start_with_world_data_over(
+    folder:,
+    content:,
+    time:,
+    adjusted: game_adjusted(tables:, tutorial:, numbers:, game:),
+  )
+}
+
+/// The change of the server's settings `world_over_content_with` passes through: the game
+/// connections take the game numbers `numbers` and the game settings `game` makes of the
+/// tests' own, and the tables `tables`; with `tutorial`, also the content the load put under
+/// the settings' spawn key (the tutorial's chain, its landings and the objectives' scripts).
+pub fn game_adjusted(
+  tables tables: table_store.Tables,
+  tutorial tutorial: Bool,
+  numbers numbers: fn(GameNumbers) -> GameNumbers,
+  game game: fn(GameSettings) -> GameSettings,
+) -> fn(server.Settings) -> server.Settings {
+  fn(settings: server.Settings) {
     let held =
       connection_state.Settings(
         ..settings.game.settings,
         numbers: numbers(settings.game.settings.numbers),
+        game: game(settings.game.settings.game),
       )
     let key = settings.world.spawns
     server.Settings(
@@ -977,7 +1129,7 @@ pub fn world_with_numbers(
         False -> connection_state.Settings(..held, tables:)
       }),
     )
-  })
+  }
 }
 
 /// The same Medic of the level given, holding the experience its last save kept (`None`
@@ -1024,15 +1176,33 @@ pub fn a_player_of_a_faction_at_the_marker_ring(
   level level: Int,
   saved_experience saved_experience: Option(Int),
 ) -> #(game_client.Game, List(Frame), BitArray, Int) {
+  a_numbered_player_at_the_marker_ring(
+    started:,
+    number: 1,
+    character_name: "Zed Qu",
+    class_id:,
+    faction_id:,
+    sixth:,
+    level:,
+    saved_experience:,
+  )
+}
+
+/// The same player as the account number and the character name given make it: a test of
+/// two players at the ring gives each its own account (`new_player_at_level`).
+pub fn a_numbered_player_at_the_marker_ring(
+  started started: login_support.Started,
+  number number: Int,
+  character_name character_name: String,
+  class_id class_id: Int,
+  faction_id faction_id: Int,
+  sixth sixth: Int,
+  level level: Int,
+  saved_experience saved_experience: Option(Int),
+) -> #(game_client.Game, List(Frame), BitArray, Int) {
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
-    new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Zed Qu",
-      class_id:,
-      level:,
-    )
+    new_player_at_level(started:, number:, character_name:, class_id:, level:)
   case saved_experience {
     Some(experience) -> {
       let assert Ok(_) =
@@ -1752,10 +1922,13 @@ pub fn entry_stat(entry entry: List(Frame), stat_id stat_id: Int) -> Int {
 
 /// Runs the body on the client's rows with Paralytic Surge's recharge taken off (as
 /// `on_rows_without_paralytic_surges_recharge`), the other classes' stuns' recharge taken off
-/// (`without_the_interrupters_recharge`) and the Sim-Turrets' deflect taken off: their
-/// base deflect chance is 0.016 (CreatureLevel row 101 0.05 times Creature2Difficulty 1's
-/// multiplier 101 of 0.32, as `Creature2.73464.crit_deflect_glance` has it), and the
-/// presses the opening holds are only enough to destroy a turret when none of them deflects.
+/// (`without_the_interrupters_recharge`) and the deflect of every Creature2Difficulty 1 creature
+/// taken off: their base deflect chance is 0.016 (CreatureLevel row 101 0.05 times
+/// Creature2Difficulty 1's multiplier 101 of 0.32, as `Creature2.73464.crit_deflect_glance` has
+/// it), and the presses the opening holds are only enough to destroy a creature of the quest's
+/// fights when none of them deflects. In `test/fixture/world_data_bot_measure` the edit reaches
+/// 443 spawn rows of 36 Creature2 ids (the Virtual Battle Beast 73464 27 times, the Sim-Turret
+/// 73494 twice, 182 Levian Longsnout critters 50812, 115 lightning hazards 38674, 40 Jabbits 27183).
 pub fn on_rows_with_turrets_that_never_deflect(
   body body: fn(table_store.Tables) -> a,
 ) -> a {

@@ -624,6 +624,7 @@ pub fn caster() -> Caster {
     place:,
     abilities: abilities(),
     book: list.append(abilities(), [Spell4BaseId(52_215), Spell4BaseId(20_685)]),
+    locked: [],
     surge_spell: Spell4Id(47_439),
     weapon: Some(Item2Id(81_351)),
     attack: Some(attack_of(class_id: 1, weapon: Some(Item2Id(81_351)))),
@@ -636,6 +637,7 @@ pub fn caster() -> Caster {
     pvp_flagged: False,
     group_id: 0,
     dead: False,
+    held: [],
     resources: class_resource_support.new(resource: full_slot_1()),
     in_combat: False,
     life_vitals: dict.new(),
@@ -647,6 +649,7 @@ pub fn caster() -> Caster {
     schematics: set.new(),
     quests: quest_support.view_of(rows: []),
     player: prerequisite.Player(
+      open_sets: [],
       race_id: 1,
       class_id: 1,
       level: 1,
@@ -669,6 +672,7 @@ pub fn caster() -> Caster {
       achievements: None,
       materials: [],
       generic_unlocks: None,
+      amps: None,
     ),
     bind_held: True,
     state_flags: 0,
@@ -988,6 +992,16 @@ pub fn despawns(effects effects: List(Effect)) -> List(Effect) {
   list.filter(effects, fn(effect) {
     case effect {
       cast_state.CreatureDespawns(..) -> True
+      _ -> False
+    }
+  })
+}
+
+/// The removals of the unit a player used that the effects tell the map, in order.
+pub fn used_unit_despawns(effects effects: List(Effect)) -> List(Effect) {
+  list.filter(effects, fn(effect) {
+    case effect {
+      cast_state.UsedUnitDespawns(..) -> True
       _ -> False
     }
   })
@@ -1560,16 +1574,28 @@ pub fn pressed_counting(
   target target: Int,
   at ms: Int,
 ) -> #(State, List(Effect), Int) {
+  // The message the client sends for the ability's kind, a Ground one placed where the
+  // caster, and so the creature in sight, stands.
+  let #(message_id, body) =
+    game_client.press_message(
+      kind: case cast_press.ability_at(caster:, plans:, bag_index:) {
+        Ok(spell) -> spell.targeting.kind
+        Error(Nil) -> target_mechanic.Caster
+      },
+      client_cast_id: 9,
+      bag_index:,
+      target:,
+      point: #(
+        start_place.x(caster.place),
+        start_place.y(caster.place),
+        start_place.z(caster.place),
+      ),
+    )
   let assert Ok(taken) =
     cast.take(
       target_of: creature_in_sight,
       cast: state,
-      asked: intent_support.pressed(body: press_body(
-        client_cast_id: 9,
-        bag_index:,
-        target:,
-        press: 1,
-      )),
+      asked: intent_support.cast(message_id:, body:),
       caster:,
       plans:,
       now: at(ms:),
@@ -1921,6 +1947,87 @@ pub fn went_of_spell(
     rolls: [],
     heal_rolls: [],
     gates_passed: dict.new(),
+    node_left_out: dict.new(),
+    stack_lodged: [],
+    fired:,
+  )
+}
+
+/// A press at the bag index, its one go answered at `ms` for a round that struck these units, with
+/// the strike round's account of the creatures whose node it left out (`node_left_out`) and of
+/// those whose ledger it may hold the cast in (`stack_lodged`): the cast id, the press's effects
+/// and the go's.
+pub fn pressed_stacked_in(
+  plans plans: Plans,
+  state state: State,
+  bag_index bag_index: Int,
+  struck struck: List(cast_state.Struck),
+  node_left_out node_left_out: dict.Dict(Int, strike_tell.NodeLeftOut),
+  stack_lodged stack_lodged: List(#(Int, Int)),
+  at ms: Int,
+) -> #(State, Int, List(Effect), List(Effect)) {
+  let #(state, pressed) =
+    pressed_raw_in(
+      plans:,
+      state:,
+      caster: caster(),
+      bag_index:,
+      target: 0,
+      at: ms,
+    )
+  let assert [asked, ..] =
+    list.filter_map(pressed, fn(effect) {
+      case effect {
+        cast_state.Strike(asked:) -> Ok(asked)
+        _ -> Error(Nil)
+      }
+    })
+    as "the press asks for its go"
+  let #(state, went) =
+    went_stacked(
+      cast: state,
+      cast_id: asked.cast_id,
+      phase: asked.phase,
+      fired: asked.fired,
+      spell: Error(Nil),
+      struck:,
+      node_left_out:,
+      stack_lodged:,
+      at: ms,
+    )
+  #(state, asked.cast_id, pressed, went)
+}
+
+/// A go of the cast `cast_id` at `ms` for a round that struck these units, with the strike
+/// round's account of the creatures whose node it left out and of those whose ledger may hold
+/// the cast, as `cast.went` takes them.
+pub fn went_stacked(
+  cast cast: State,
+  cast_id cast_id: Int,
+  phase phase: Int,
+  fired fired: Bool,
+  spell spell: Result(Spell, Nil),
+  struck struck: List(cast_state.Struck),
+  node_left_out node_left_out: dict.Dict(Int, strike_tell.NodeLeftOut),
+  stack_lodged stack_lodged: List(#(Int, Int)),
+  at ms: Int,
+) -> #(State, List(Effect)) {
+  cast.went(
+    cast:,
+    caster: caster(),
+    now: at(ms:),
+    cast_id:,
+    phase:,
+    spell:,
+    struck:,
+    poses: dict.new(),
+    indexes: dict.new(),
+    units: dict.new(),
+    rolls: [],
+    heal_rolls: [],
+    gates_passed: dict.new(),
+    node_left_out:,
+    stack_lodged:,
     fired:,
   )
 }
@@ -2097,6 +2204,8 @@ pub fn answered_finding(
             rolls:,
             heal_rolls:,
             gates_passed: dict.new(),
+            node_left_out: dict.new(),
+            stack_lodged: [],
             fired: asked.fired,
           )
           |> then_procs_known(caster:, at: ms, poses:, units:, drawn: None)

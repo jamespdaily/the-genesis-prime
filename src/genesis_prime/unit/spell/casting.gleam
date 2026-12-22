@@ -110,6 +110,7 @@ import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/life/healing as connection_healing
 import genesis_prime/unit/life/landing as connection_landing
+import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/player/objective as connection_objective
@@ -147,7 +148,7 @@ import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}
 import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell.{
-  type Answered, type PlayerAnswered, type PlayerEvent,
+  type Answered, type PlayerAnswered, type PlayerEvent, type Pushed,
 }
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/quest/objective_event
@@ -894,6 +895,30 @@ pub fn player_taken(
   round_carried(entered:, unit_settings:, now:, updated:, effects:)
 }
 
+/// The casts of this player that a creature's ledger replaced (`SentByPushOff`): the strike
+/// rule files the push in its open rounds first (a node not yet made is never made), then the
+/// cast rule ends the nodes already made on the creature, and the effects it asks for are
+/// carried out. A tell for a stay this unit has left is dropped by the stay fence
+/// (`connection.stay_sent`).
+pub fn pushed_off_taken(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  pushed pushed: Pushed,
+) -> #(unit_state.State, List(Out)) {
+  let entered =
+    with_strike(
+      entered:,
+      strike: strike.pushed_off(strike: entered.strike, pushed:),
+    )
+  cast_carried(
+    entered:,
+    unit_settings:,
+    now:,
+    taken: cast.pushed_off(cast: entered.cast, now:, pushed:),
+  )
+}
+
 /// The events of a blow on the ally `event.unit_id` that its connection told this caster
 /// (`PlayerTell.Event`): they are pending as events of that ally, and the pass that draws and
 /// fires follows (`raised`), so the entries the cast holds on that ally take their chance words
@@ -1063,6 +1088,10 @@ pub fn caster_of(
       level:,
       house_item: entered.house_item,
     ),
+    locked: ability_book.locked(
+      gates: ability_book.gates(loadout: entered.loadout, level:),
+      amps: entered.copies.bars.held_amps,
+    ),
     surge_spell: spell_surge.spell(tables:),
     weapon: entered.copies.gear.weapon,
     attack: attack_of(tables:, entered:),
@@ -1084,6 +1113,7 @@ pub fn caster_of(
     pvp_flagged: int.bitwise_and(entered.unit.pvp_flags, 1) == 1,
     group_id: entered.unit.group_id,
     dead: player_life.state(life:) == player_life.Dead,
+    held: player_control.states(state: entered.controls),
     resources: entered.resources,
     in_combat: player_life.in_combat(life:),
     life_vitals: dict.from_list([
@@ -1209,8 +1239,8 @@ pub fn worn_wanted(
 
 /// The spells the AMPs of the active set put on the player, in AMP id order, each as its plan
 /// from `amp_plans` (`spell_plan.amp_plans`) with no item, and the Spell4 ids of those the plans
-/// leave out, which the cast rule logs once (`cast.standing_unbuilt`). Only the active set stands
-/// (`limited_action_set.first_set`): the set a player picks into and the only one the server
+/// leave out, which the cast rule logs once (`cast.standing_unbuilt`). Only the active set
+/// stands (`limited_action_set.active_set`): the set a player picks into and the one the server
 /// judges. A held AMP has a row: the entry drops a stored list the check refuses, which holds
 /// an AMP with no row (`limited_action_set.entering`), and a pick is checked against the rows
 /// (`amp_spec.check`).
@@ -1882,6 +1912,10 @@ fn effect_carried(
       entered,
       [creature_despawned(entered:, unit_id:, life:, went_at_ms:, delay_ms:)],
     )
+    cast_state.UsedUnitDespawns(unit_id:, went_at_ms:, delay_ms:) -> #(
+      entered,
+      used_unit_despawned(entered:, unit_id:, went_at_ms:, delay_ms:),
+    )
     cast_state.CreatureHoldsUnitStates(unit_id:, life:, went_at_ms:, rows:) -> #(
       entered,
       [
@@ -2047,6 +2081,27 @@ fn creature_despawned(
     life:,
     payload: map_message.Despawn(delay_ms:, went_at_ms:),
   )
+}
+
+/// The removal of the unit the player used, told to its creature when the picture holds it
+/// alive (`creature_despawned`) and to no one when the unit is another player, a static
+/// object, dead or gone from the picture: the activate cast names the unit and the creature's
+/// process, which holds the life, is the one that carries the removal out.
+fn used_unit_despawned(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+  went_at_ms went_at_ms: Int,
+  delay_ms delay_ms: Int,
+) -> List(Out) {
+  case dict.get(entered.shown, unit_id) {
+    Ok(shown.ShownCreature(life:, alive: True, ..)) -> [
+      creature_despawned(entered:, unit_id:, life:, went_at_ms:, delay_ms:),
+    ]
+    Ok(shown.ShownCreature(alive: False, ..))
+    | Ok(shown.ShownObject(..))
+    | Ok(shown.ShownPlayer(..))
+    | Error(Nil) -> []
+  }
 }
 
 /// The unit states the go holds on the creature `unit_id` of `life`, told through the
@@ -2234,6 +2289,14 @@ fn attacker_of(
       viewers: entered.viewers,
       picture: entered.shown,
     ),
+    in_group: fn(group, unit_id) {
+      shown.in_group(
+        tables: unit_settings.tables,
+        picture: entered.shown,
+        group:,
+        unit_id:,
+      )
+    },
   )
 }
 
@@ -2289,7 +2352,7 @@ fn strike_carried_out(
         out.StartTimer(timer:, after_ms:),
       ])
       strike.CancelTimer(timer:) -> #(entered, [out.CancelTimer(timer:)])
-      strike.Went(asked:, struck:, gates_passed:) -> {
+      strike.Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:) -> {
         let needed =
           cast_gate.rolls_needed(
             cast: entered.cast,
@@ -2329,6 +2392,8 @@ fn strike_carried_out(
             ),
             struck:,
             gates_passed:,
+            node_left_out:,
+            stack_lodged:,
             poses: shown.poses_of(
               picture: entered.shown,
               unit_ids:,

@@ -27,7 +27,7 @@ import glance
 import gleam/bool
 import gleam/dict
 import gleam/list
-import gleam/option.{Some}
+import gleam/option
 import gleam/result
 import gleam/set
 import gleam/string
@@ -322,12 +322,11 @@ fn mentioned(
       syntax.Unqualified(name:, ..) ->
         result.or(imported_unqualified(module:, name:), Ok(#(own, name)))
       syntax.Qualified(qualifier:, name:, ..) ->
-        list.find_map(module.imports, fn(import_) {
-          case syntax.import_name(import_.definition) == Some(qualifier) {
-            True -> Ok(#(import_.definition.module, name))
-            False -> Error(Nil)
-          }
-        })
+        syntax.module_imported_as(
+          imports: list.map(module.imports, fn(import_) { import_.definition }),
+          qualifier:,
+        )
+        |> result.map(fn(imported) { #(imported, name) })
     }
   })
 }
@@ -545,7 +544,7 @@ fn arms(module: glance.Module) -> List(String) {
           syntax.CalledByName(name:) -> Ok(name)
           syntax.CalledThroughVariable(variable:, label:) ->
             Ok(variable <> "." <> label)
-          syntax.CalledOtherwise -> Error(Nil)
+          syntax.CalledThroughField(..) | syntax.CalledOtherwise -> Error(Nil)
         }
       _ -> Error(Nil)
     }

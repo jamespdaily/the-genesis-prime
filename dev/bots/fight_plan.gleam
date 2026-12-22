@@ -30,7 +30,8 @@
 ////
 //// Where the rows cannot say, the rule says so: a bag that holds no killer or no interrupter
 //// is `NoKiller` or `NoInterrupter` with the bag's contents, and a base the plans do not hold
-//// is `UnknownBase`, a failure of the run's rows and no limit of the script.
+//// is `UnknownBase`, a failure of the run's rows and no limit of the script, unless the
+//// caller plans from `planned`, the bases they hold.
 
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/combat/area
@@ -151,20 +152,24 @@ pub fn plan(
 }
 
 /// The killer alone, for a bot that strikes and crowd-controls nothing: the press `plan` would
-/// choose as its killer among the bases the plans hold, or why those hold none. A bag slot whose
-/// base no plan holds is left out of the choice and of the bag a refusal names, since the press
-/// needs one ability and not the whole bag (a bot's own bag holds bases beyond the level-1
-/// abilities the plans cover).
+/// choose as its killer among the bases the plans hold (`planned`), or why those hold none.
 pub fn killer(
   bag bag: List(#(Int, Int)),
   rows rows: Rows,
 ) -> Result(Press, PlanError) {
-  let planned =
-    list.filter(bag, fn(entry) {
-      spell_plan.in_plans(rows.plans, Spell4BaseId(entry.1)) |> result.is_ok
-    })
-  use #(ordered, held) <- result.try(held_in(bag: planned, rows:))
+  use #(ordered, held) <- result.try(held_in(bag: planned(bag:, rows:), rows:))
   killer_of(ordered:, held:, rows:)
+}
+
+/// The bag entries whose base the plans hold. A bot whose bag may hold more than the level-1
+/// abilities the plans cover plans its fight from these, and a refusal then names these alone.
+pub fn planned(
+  bag bag: List(#(Int, Int)),
+  rows rows: Rows,
+) -> List(#(Int, Int)) {
+  list.filter(bag, fn(entry) {
+    spell_plan.in_plans(rows.plans, Spell4BaseId(entry.1)) |> result.is_ok
+  })
 }
 
 /// The bag in slot order without the Recall Ability item, and the plan of each slot's spell.
@@ -433,6 +438,7 @@ fn strikes_at(found found: spell_area.SpellArea, metres metres: Float) -> Bool {
       unit_id: 1,
       at: area.Point(x: 0.0, z: float.negate(metres)),
       hit_radius: 0.0,
+      health: 0,
       missing_health: 0,
     )
   let centre = area.Pose(at: area.Point(x: 0.0, z: 0.0), yaw: 0.0)

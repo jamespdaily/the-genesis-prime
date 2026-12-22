@@ -26,8 +26,6 @@ pub type Answer {
   NoTargetInReach
   /// No frame for the press inside the reply window.
   NoAnswer
-  /// The bot sent nothing: the client sends 0x9b for this ability, which the schema lacks.
-  NotPressable
 }
 
 /// The answer the frames give to the press `client_cast_id` of the spell `spell4_id` sent at
@@ -198,7 +196,7 @@ pub fn complete(answer answer: Answer) -> Bool {
     Cast(went_rows: Some(_), finished: True) -> True
     Cast(..) -> False
     Confirmed(went:) -> went
-    Refused(..) | NoTargetInReach | NotPressable -> True
+    Refused(..) | NoTargetInReach -> True
     NoAnswer -> False
   }
 }
@@ -232,12 +230,8 @@ pub fn describe(answer answer: Answer) -> String {
       <> ")"
     NoTargetInReach -> "no target in reach"
     NoAnswer -> "no answer"
-    NotPressable -> "not pressable, client sends 0x009B"
   }
 }
-
-/// The word of a spell the bot does not press.
-pub const not_pressable_word = "not pressable"
 
 /// The answer as the baseline file holds it.
 pub fn word(answer answer: Answer) -> String {
@@ -249,6 +243,5 @@ pub fn word(answer answer: Answer) -> String {
     Refused(result:) -> "refused " <> int.to_string(result)
     NoTargetInReach -> "no target"
     NoAnswer -> "none"
-    NotPressable -> not_pressable_word
   }
 }

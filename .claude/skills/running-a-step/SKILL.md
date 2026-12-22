@@ -21,7 +21,7 @@ Test list (with a Design and its review when needed), shape (when processes chan
 - Merge with `scripts/workflow/merge_when_green.sh P`, one at a time (it moves each closed issue's card to Done); the merge line carries `step_measure.py N`.
 - After each merge, say in one line what can start now (a step whose blockers are all merged, or that stacks on a named base branch, and that changes no function a running builder changes; the sharing rules above still decide); then remove the step's worktree from the main checkout (`git -C <main checkout> worktree remove`, never from inside it, which leaves the shell in a folder that no longer exists) and stop each agent that has finished.
 - Name every agent after its step and role (`bot-step-builder`, `loot-investigator`), so Jim can follow who does what and a message can reach one by name.
-- When work runs and Jim has sent no message for 10 minutes, send one line saying what is running, then at most one more every 30 minutes; when he writes again after a gap, open with where the work stands (done, in progress, waiting on him) before anything else.
+- When work runs and Jim has been quiet for a while, say in one line what is running, and again when that changes; when he writes again after a gap, open with where the work stands (done, in progress, waiting on him) before anything else.
 - Every message to Jim follows his plain-words rule: the answer first, no issue number without its title, numbers with their unit.
 
 ## Design and test list
@@ -31,10 +31,10 @@ Test list (with a Design and its review when needed), shape (when processes chan
 - A whole-server test only for a new message, a new order across processes, or a client flow none walks yet; it carries a `// Whole server:` marker with its reason. Each listed test names its layer; one above the pure rule says why the rule cannot decide it, else it is a row of the rule's table test.
 - A Design, with one review before any code (`scripts/workflow/codex_review.sh ask`, else a `reviewer`), only for a step that adds or changes a process or plans over about 150 lines.
 - For a change the client sees, trace the client's code from the step's messages to the visible goal; each check on that path is a test.
-- Every client address the step will cite in code has a fact record before the builder starts: the investigator or the client-decoder writes the missing ones, and Jim approves them in the batch with the test list. Seen: three pull requests of "Combat and creatures" (the table sweep, the equip add-on and the records pull request the sweep needed) failed the fact-checker in CI on a cited address with no record, each then waiting for Jim's approval.
+- Every client address the step will cite in code has a fact record before the builder starts: the investigator or the client-decoder writes the missing ones, and Jim approves them in the batch with the test list. Seen: pull requests failed the fact-checker in CI on a cited address with no record, each then waiting for Jim's approval.
 - Weigh at least two options; reject one only on a measured cost or a client fact. Take the one that removes the cause for every case shown.
 - Before approving, settle the review's open questions and trace every input the changed process takes.
-- Steps that share no function run at once; parts that share one are one build. At most four builders and two test runs run at once, and a test run starts only while `uptime` load is under 6 (Jim, 2026-12-16; the test runs share one Postgres). A Design investigator takes no builder slot.
+- Steps that share no function run at once; parts that share one are one build. At most four builders and two test runs run at once, and a test run starts only while `uptime` load is under 6 (Jim's limit; the test runs share one Postgres). A Design investigator takes no builder slot.
 - A step that builds on an unmerged step stacks on its branch (`gh stack link`, then `gh stack merge`); the base merges main at each builder session's start (no CI runs on a conflict).
 
 ## The shape
@@ -53,7 +53,7 @@ A step that changes processes, supervision or what one process asks another gets
 - Run `scripts/workflow/test_list_check.py N BASE HEAD` first; a missing test goes to the fix round without a reviewer.
 - A comment not headed `**Hand-back** <branch> @ <commit>`, or a hand-back with a field missing, goes back to the builder.
 - After the hand-back check and before the result review, a Sonnet agent runs `/simplify` in the builder's worktree (the builder has no Skill tool) and posts a `## Simplify` comment: the findings per dimension (reuse, simplification, efficiency, altitude) and what each became. Its fixes are pushed before the last CI run.
-- One result review per build, on the pushed commit once CI is green on it: by Codex (`scripts/workflow/codex_review.sh code`, with the test list and design text in its prompt) for a diff under about 300 changed lines (not billed to Claude: Jim, 2026-12-01); by a `reviewer` for a larger or riskier one; either review also reads the diff for simplification, wasted work and whether the fix sits at the root cause (the reviewer's list names them; a Codex prompt says so); a CI failure goes to the builder with the findings.
+- One result review per build, on the pushed commit once CI is green on it: by Codex (`scripts/workflow/codex_review.sh code`, with the test list and design text in its prompt) for a diff under about 300 changed lines (Jim's choice: not billed to Claude); by a `reviewer` for a larger or riskier one; either review also reads the diff for simplification, wasted work and whether the fix sits at the root cause (the reviewer's list names them; a Codex prompt says so); a CI failure goes to the builder with the findings.
 - The coordinator reads every diff against the step's skills.
 - A `## Result review` comment gives one line per finding: `fixed`, `deferred` or `rejected`, and `Codex` or `reviewer`, so a later count of what each check caught needs no guessing.
 

@@ -19,4 +19,4 @@ Name what Eldan (`the-eldan-experiment`) and bezgelor (a public clone, read only
 
 Send lookups that do not depend on each other together, in one turn, and filter each command's output to the lines the question needs.
 
-Write the full report, with each claim's evidence, where your prompt says. Then return under 150 words: the answer first, what is still open, and where the full report is.
+Write the full report, with each claim's evidence, where your prompt says. Then return only the answer, what is still open, and where the full report is.

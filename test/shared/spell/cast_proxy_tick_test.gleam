@@ -21,7 +21,6 @@
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/spell_finished
 import genesis_prime/data/message/spell_go
-import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/data/table/loader/store
@@ -2021,6 +2020,7 @@ pub fn restrictors_field_over_the_clients_rows_asks_eight_times_and_each_child_c
         controls: [
           strike_tell.ControlLanded(
             tell: strike_tell.ControlTell(
+              keeps_full_length: False,
               effect_id: snare.effect_id.value,
               instance_id: asked.cast_id,
               row: snare.row,
@@ -2095,11 +2095,8 @@ pub fn restrictors_field_over_the_clients_rows_asks_eight_times_and_each_child_c
     list.flat_map(steps, fn(step) {
       support.removed_targets(support.writes(effects: step.1))
     })
-  let cast_and_unit = fn(child: #(Int, spell_started.SpellStarted)) {
-    #({ child.1 }.cast_id, [{ child.1 }.primary_target_unit_id])
-  }
-  assert removed == list.map(list.take(children, 14), cast_and_unit)
-    as "stack group 1771 holds one snare of a caster on a unit: each child takes the snare the same caster's last child gave that unit off it (0x811), so the units found twice in a row lose the oldest each tick and the last tick's children keep theirs"
+  assert removed == []
+    as "stack group 1771's one snare of a caster on a creature is held by the creature's ledger, which tells the caster a push-off (`cast.pushed_off`): no creature answers in this run, so the caster takes no snare off by itself"
   Nil
 }
 

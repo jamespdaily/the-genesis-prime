@@ -17,6 +17,7 @@
 //// - A creature that is not a foe or is dead is never selected
 ////   (`Spell4ValidTargets.targetBitmask`, `0x1403ad540`).
 
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId, Spell4Id}
@@ -30,18 +31,20 @@ import genesis_prime/shared/combat/hit.{
   type Offence, Blow, Offence, Rolls, Worked,
 }
 import genesis_prime/shared/combat/strike_tell.{
-  Answered, Dead, Deflected, Key, Landed, Refused,
+  Answered, Dead, Declined, Deflected, Key, Landed, Lodged, Refused,
 }
 import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/spell/class_resource.{Resource}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area.{DamageEffect}
 import genesis_prime/shared/spell/spell_plan.{AimsAtArea}
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/state.{type GoAsked, GoAsked} as cast_state
@@ -107,7 +110,9 @@ fn selection(
     gates: [],
     players: [],
     acts_on_each_unit: False,
+    leaves_out_primary: False,
     heals: [],
+    stacks: [],
   )
 }
 
@@ -149,7 +154,13 @@ fn answer(
 }
 
 fn landed() -> strike_tell.Outcome {
-  Landed(descriptions: [], controls: [], armor_removed: 0, gates_passed: [])
+  Landed(
+    descriptions: [],
+    controls: [],
+    armor_removed: 0,
+    gates_passed: [],
+    stack: None,
+  )
 }
 
 fn tells(effects effects: List(Effect)) -> List(strike.Effect) {
@@ -323,7 +334,9 @@ pub fn a_strike_carries_the_casters_blows_by_the_clients_formula_with_its_gear_a
         gates: [],
         players: [],
         acts_on_each_unit: False,
+        leaves_out_primary: False,
         heals: [],
+        stacks: [],
       ),
       attacker: Attacker(..strike_support.attacker(), stats: novice),
       formulas: rating_support.formulas(),
@@ -1098,6 +1111,57 @@ pub fn the_caster_selects_the_foes_inside_kicks_cone_nearest_first_test() -> Nil
     as "Kick's one damage effect, aimed at the area"
 }
 
+/// A spell whose Spell4Base names an AoE TargetGroup (`targetGroupIdAoeGroup`) selects only
+/// the units of that group. Kick's area (58591) is given False Retreat's group 4324 (TargetGroup
+/// type 1, data0 Creature2 35444): of the creatures in its cone, only the one of Creature2
+/// 35444 is selected, and the group's test is the picture's (`shown.in_group`, the client's
+/// `0x1403b4a20`). A guess: the client copies the group to the area record and the Lua
+/// `GetAOETargetInfo` names it `idTarget` (`0x1405698c0`), but no client code that applies it was
+/// found, so keeping the members is the column's name read at its word.
+pub fn an_area_that_names_a_target_group_selects_only_the_units_in_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let both = Attackable(exile: True, dominion: True)
+  let assert shown.ShownCreature(..) as creature =
+    strike_support.creature_at(x: 0.0, z: -5.0, alive: True, attackable: both)
+    as "`creature_at` is a shown creature"
+  let decoy = shown.ShownCreature(..creature, creature_id: Creature2Id(35_444))
+  let picture = dict.insert(picture(), 22, decoy)
+  fixture_tables.added(
+    table: "Creature2",
+    copy_of: 73_464,
+    id: 35_444,
+    with: [],
+    body: fn(tables) {
+      let in_group = fn(group, unit_id) {
+        shown.in_group(tables:, picture:, group:, unit_id:)
+      }
+      let attacker = strike.Attacker(..strike_support.attacker(), in_group:)
+      let named =
+        kick_areas_changed(change: fn(kick) {
+          spell_area.SpellArea(..kick, aoe_group: Some(4324))
+        })
+      assert selected_units(selection: strike.select(
+          asked: asked(cast_id: 5, phase: 0),
+          attacker:,
+          picture:,
+          areas: named,
+          now_ms: 0,
+        ))
+        == [22]
+        as "the cone holds 21, 22, 23 and 25; only 22 is of Creature2 35444, which TargetGroup 4324 names"
+      assert selected_units(selection: strike.select(
+          asked: asked(cast_id: 5, phase: 0),
+          attacker:,
+          picture:,
+          areas: spell_tables.fixture_areas(),
+          now_ms: 0,
+        ))
+        == [21, 22, 23, 25]
+        as "Kick's own area names no group: all four are selected, the group test is never asked"
+    },
+  )
+}
+
 /// The fixture's areas with Kick's area (58591) changed by `change`.
 fn kick_areas_changed(
   change change: fn(spell_area.SpellArea) -> spell_area.SpellArea,
@@ -1299,13 +1363,13 @@ pub fn a_player_area_that_picks_at_random_follows_the_cast_id_and_every_go_of_on
     )
   let close_by =
     dict.from_list([
-      #(21, foe_at(x: 0.0, z: -1.0)),
-      #(22, foe_at(x: 0.0, z: -2.0)),
-      #(23, foe_at(x: 0.0, z: -3.0)),
-      #(24, foe_at(x: 0.0, z: -4.0)),
-      #(25, foe_at(x: 0.0, z: -5.0)),
-      #(26, foe_at(x: 0.0, z: -6.0)),
-      #(27, foe_at(x: 0.0, z: -9.0)),
+      #(21, strike_support.foe_at(x: 0.0, z: -1.0)),
+      #(22, strike_support.foe_at(x: 0.0, z: -2.0)),
+      #(23, strike_support.foe_at(x: 0.0, z: -3.0)),
+      #(24, strike_support.foe_at(x: 0.0, z: -4.0)),
+      #(25, strike_support.foe_at(x: 0.0, z: -5.0)),
+      #(26, strike_support.foe_at(x: 0.0, z: -6.0)),
+      #(27, strike_support.foe_at(x: 0.0, z: -9.0)),
     ])
   let by_go =
     list.map([0, 1, 2, 3], fn(phase) {
@@ -1434,16 +1498,6 @@ pub fn a_spell_the_areas_do_not_hold_strikes_nobody_test() -> Nil {
   assert chosen.units == [] && chosen.blows == []
 }
 
-/// A foe at (x, z), alive and attackable by an Exile.
-fn foe_at(x x: Float, z z: Float) -> shown.Shown {
-  strike_support.creature_at(
-    x:,
-    z:,
-    alive: True,
-    attackable: Attackable(exile: True, dominion: True),
-  )
-}
-
 /// The foes `select` finds in the area of `spell4_id` for a go whose cast started at the
 /// origin facing -z, struck by a caster that has since moved to x 40 and turned half a turn
 /// (facing +z): the ids of the units in `candidates`, nearest first, at go `phase`. The primary
@@ -1470,7 +1524,7 @@ fn selected_after_the_caster_moved(
       attacker: strike.Attacker(..strike_support.attacker(), pose: moved),
       picture: dict.from_list(
         list.map(candidates, fn(candidate) {
-          #(candidate.0, foe_at(x: candidate.1, z: candidate.2))
+          #(candidate.0, strike_support.foe_at(x: candidate.1, z: candidate.2))
         }),
       ),
       areas:,
@@ -1619,7 +1673,7 @@ pub fn a_go_whose_phase_names_no_hit_row_selects_nobody_from_the_area_test() -> 
         fired: False,
       ),
       attacker: strike_support.attacker(),
-      picture: dict.from_list([#(21, foe_at(x: 0.0, z: -6.0))]),
+      picture: dict.from_list([#(21, strike_support.foe_at(x: 0.0, z: -6.0))]),
       areas:,
       now_ms: 0,
     )
@@ -1690,12 +1744,12 @@ pub fn crushs_second_spell_strikes_up_to_four_within_4_m_of_the_struck_foe_and_t
   let areas = spell_area.areas(tables: client_tables.shared())
   let around_the_foe =
     dict.from_list([
-      #(21, foe_at(x: 0.0, z: -3.0)),
-      #(22, foe_at(x: 0.0, z: -5.0)),
-      #(23, foe_at(x: 3.0, z: -3.0)),
-      #(24, foe_at(x: 0.0, z: -7.0)),
-      #(25, foe_at(x: 5.0, z: -3.0)),
-      #(26, foe_at(x: 0.0, z: -6.5)),
+      #(21, strike_support.foe_at(x: 0.0, z: -3.0)),
+      #(22, strike_support.foe_at(x: 0.0, z: -5.0)),
+      #(23, strike_support.foe_at(x: 3.0, z: -3.0)),
+      #(24, strike_support.foe_at(x: 0.0, z: -7.0)),
+      #(25, strike_support.foe_at(x: 5.0, z: -3.0)),
+      #(26, strike_support.foe_at(x: 0.0, z: -6.5)),
     ])
   let chosen =
     strike.select(
@@ -1725,13 +1779,13 @@ pub fn staggers_multiphase_spell_selects_up_to_five_within_8_m_at_each_phase_and
   let areas = spell_area.areas(tables: client_tables.shared())
   let close_by =
     dict.from_list([
-      #(21, foe_at(x: 0.0, z: -1.0)),
-      #(22, foe_at(x: 0.0, z: -2.0)),
-      #(23, foe_at(x: 0.0, z: -3.0)),
-      #(24, foe_at(x: 0.0, z: -4.0)),
-      #(25, foe_at(x: 0.0, z: -5.0)),
-      #(26, foe_at(x: 0.0, z: -6.0)),
-      #(27, foe_at(x: 0.0, z: -9.0)),
+      #(21, strike_support.foe_at(x: 0.0, z: -1.0)),
+      #(22, strike_support.foe_at(x: 0.0, z: -2.0)),
+      #(23, strike_support.foe_at(x: 0.0, z: -3.0)),
+      #(24, strike_support.foe_at(x: 0.0, z: -4.0)),
+      #(25, strike_support.foe_at(x: 0.0, z: -5.0)),
+      #(26, strike_support.foe_at(x: 0.0, z: -6.0)),
+      #(27, strike_support.foe_at(x: 0.0, z: -9.0)),
     ])
   list.each([0, 1, 2, 3], fn(phase) {
     let chosen =
@@ -1783,12 +1837,12 @@ pub fn each_pulse_of_electrocutes_channel_selects_the_foes_its_area_row_names_te
   let areas = spell_area.areas(tables: client_tables.shared())
   let close_by =
     dict.from_list([
-      #(21, foe_at(x: 0.0, z: -1.0)),
-      #(22, foe_at(x: 0.0, z: -2.0)),
-      #(23, foe_at(x: 0.0, z: -3.0)),
-      #(24, foe_at(x: 0.0, z: -4.0)),
-      #(25, foe_at(x: 0.0, z: -5.0)),
-      #(26, foe_at(x: 0.0, z: -6.0)),
+      #(21, strike_support.foe_at(x: 0.0, z: -1.0)),
+      #(22, strike_support.foe_at(x: 0.0, z: -2.0)),
+      #(23, strike_support.foe_at(x: 0.0, z: -3.0)),
+      #(24, strike_support.foe_at(x: 0.0, z: -4.0)),
+      #(25, strike_support.foe_at(x: 0.0, z: -5.0)),
+      #(26, strike_support.foe_at(x: 0.0, z: -6.0)),
     ])
   // Spell4.41276: channelInitialDelay 500, channelMaxTime 3000 and channelPulseTime
   // 500 give the pulses 0 to 5 of the recording's cast 2147485756 (0x7f4 phases 0 to 5).
@@ -1884,7 +1938,7 @@ pub fn mind_burst_at_p_points_strikes_with_only_the_damage_effect_of_p_minus_1_t
 
 pub fn a_3_point_mind_burst_tells_its_creature_only_effect_61995_test() -> Nil {
   use <- owned_test.run(60_000)
-  let picture = dict.from_list([#(21, foe_at(x: 0.0, z: -3.0))])
+  let picture = dict.from_list([#(21, strike_support.foe_at(x: 0.0, z: -3.0))])
   let chosen =
     strike.select(
       asked: mind_burst_go(points: 3),
@@ -2283,6 +2337,7 @@ pub fn a_state_aimed_at_the_primary_target_is_told_to_it_alone_test() -> Nil {
         controls: [landed],
         armor_removed: 0,
         gates_passed: [],
+        stack: None,
       ),
       now_ms: 1050,
     )
@@ -2369,7 +2424,9 @@ fn offence_of_player(
         gates: [],
         players: [],
         acts_on_each_unit: False,
+        leaves_out_primary: False,
         heals: [],
+        stacks: [],
       ),
       attacker: Attacker(
         ..strike_support.attacker(),
@@ -3129,6 +3186,7 @@ pub fn an_answer_after_the_deadline_that_broke_a_cast_logs_no_interrupt_test() -
         controls: [marked],
         armor_removed: 0,
         gates_passed: [],
+        stack: None,
       ),
       now_ms: 2500,
     )
@@ -3213,7 +3271,7 @@ pub fn a_tick_of_a_field_selects_the_units_inside_its_box_and_range_around_the_p
       picture: dict.merge(
         dict.from_list(
           list.map(placed, fn(entry) {
-            #(entry.0, foe_at(x: entry.1, z: entry.2))
+            #(entry.0, strike_support.foe_at(x: entry.1, z: entry.2))
           }),
         ),
         dict.from_list([#(25, friendly), #(26, dead)]),
@@ -3265,8 +3323,8 @@ pub fn a_tick_of_a_fixed_at_target_area_on_another_unit_stays_where_the_unit_sto
           attackable: Attackable(exile: False, dominion: True),
         ),
       ),
-      #(31, foe_at(x: 0.0, z: -20.0)),
-      #(32, foe_at(x: 20.0, z: -21.0)),
+      #(31, strike_support.foe_at(x: 0.0, z: -20.0)),
+      #(32, strike_support.foe_at(x: 20.0, z: -21.0)),
     ])
   let stood_at_the_go = Some(Pose(at: Point(x: 0.0, z: -20.0), yaw: 0.0))
   list.each(
@@ -3335,8 +3393,8 @@ pub fn a_tick_of_a_fixed_at_target_area_on_another_unit_stays_where_the_unit_sto
           faced_yaw:,
         ),
       ),
-      #(41, foe_at(x: -6.0, z: -20.0)),
-      #(42, foe_at(x: 0.0, z: -26.0)),
+      #(41, strike_support.foe_at(x: -6.0, z: -20.0)),
+      #(42, strike_support.foe_at(x: 0.0, z: -26.0)),
     ])
   }
   let boxed = fn(anchor) {
@@ -3412,7 +3470,10 @@ pub fn a_random_rows_tick_orders_by_the_cast_id_and_the_tick_so_ticks_differ_and
   let picture =
     dict.from_list(
       list.map(numbers(from: 21, to: 40), fn(unit_id) {
-        #(unit_id, foe_at(x: 0.0, z: int.to_float(unit_id) *. -0.5))
+        #(
+          unit_id,
+          strike_support.foe_at(x: 0.0, z: int.to_float(unit_id) *. -0.5),
+        )
       }),
     )
   let selected = fn(cast_id, tick) {
@@ -3443,7 +3504,7 @@ pub fn a_random_rows_tick_orders_by_the_cast_id_and_the_tick_so_ticks_differ_and
 
 pub fn a_tick_selects_nobody_without_an_area_row_a_hit_row_that_names_no_go_or_a_primary_target_the_picture_lost_test() -> Nil {
   use <- owned_test.run(60_000)
-  let picture = dict.from_list([#(21, foe_at(x: 0.0, z: -5.0))])
+  let picture = dict.from_list([#(21, strike_support.foe_at(x: 0.0, z: -5.0))])
   let near = circle(max_range: 20.0, order: area.Nearest)
   list.each(
     [
@@ -3495,6 +3556,405 @@ pub fn a_tick_selects_nobody_without_an_area_row_a_hit_row_that_names_no_go_or_a
   )
 }
 
+// ---- the stack a strike carries to a creature ----
+
+/// Group 143 (Fissure): one instance, type 0, counted across casters.
+fn fissure_stack() -> lasting.Stack {
+  lasting.Stack(
+    group_id: 143,
+    cap: 1,
+    kind: lasting.SharedByCasters,
+    priority: 100,
+  )
+}
+
+/// A Fluff-like lasting row of 20 s aimed at `aim`, the Spell4Effects id 901.
+fn node_row(aim aim: spell_plan.Aim) -> spell_plan.Kind {
+  spell_plan.LastingEffect(spell_plan.Lasting(
+    effect_id: Spell4EffectsId(901),
+    phase_flags: -1,
+    aim:,
+    row: lasting.LastingRow(delay_ms: 0, lasts: lasts.For(duration_ms: 20_000)),
+    condition: spell_plan.Always,
+    tag: spend.always,
+  ))
+}
+
+/// Kick's area (58591) with its spell given `stack`, its one lasting row aimed at `aim`, and
+/// its blows kept or taken off.
+fn kick_with_node(
+  stack stack: lasting.Stack,
+  aim aim: spell_plan.Aim,
+  blows blows: Bool,
+  outlives_caster outlives_caster: Bool,
+) -> spell_area.Areas {
+  kick_areas_changed(change: fn(kick) {
+    spell_area.SpellArea(
+      ..kick,
+      damage: case blows {
+        True -> kick.damage
+        False -> []
+      },
+      spell: support.with_effects(
+        spell: spell_plan.Spell(
+          ..kick.spell,
+          effects: [],
+          stack:,
+          outlives_caster:,
+          groups: [],
+        ),
+        kinds: [node_row(aim:)],
+      ),
+    )
+  })
+}
+
+fn select_with(areas areas: spell_area.Areas) -> Selection {
+  strike.select(
+    asked: asked(cast_id: 5, phase: 0),
+    attacker: strike_support.attacker(),
+    picture: picture(),
+    areas:,
+    now_ms: 500,
+  )
+}
+
+/// The tell of cast 5 of Kick's spell a node row of the Spell4Effects id 901 gives, which a
+/// 20 s row started at the go at 500 ms ends at 20500 ms.
+fn fissure_tell() -> strike_tell.StackTell {
+  strike_tell.StackTell(
+    cast: lasting.StackedCast(
+      cast_id: 5,
+      spell4_id: Spell4Id(58_591),
+      stack: fissure_stack(),
+      started_ms: 500,
+    ),
+    outlives_caster: False,
+    ends: unit_casts.EndsAt(ms: 20_500),
+    effect_id: 901,
+    groups: [],
+  )
+}
+
+pub fn a_strike_is_told_to_a_creature_only_a_stack_bearing_node_reaches_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let in_the_cone = [21, 22, 23, 25]
+  // A Fluff-only buff aimed at the area: no blow, no state, yet the creatures inside the cone
+  // are selected and each is told the stack (the 417 spells whose node has no strike row).
+  let buff_only =
+    select_with(areas: kick_with_node(
+      stack: fissure_stack(),
+      aim: spell_plan.AimsAtArea,
+      blows: False,
+      outlives_caster: False,
+    ))
+  assert selected_units(selection: buff_only) == in_the_cone
+    as "a stack-bearing node row aimed at the area selects the cone's creatures though the spell has no blow"
+  assert buff_only.blows == [] as "the spell has no blow"
+  assert buff_only.stacks
+    == list.map(in_the_cone, fn(unit_id) { #(unit_id, fissure_tell()) })
+    as "each selected creature is told the cast's stack, the row's effect id and its end"
+  // A spell with blows and a node: the stack rides the blows.
+  let with_blows =
+    select_with(areas: kick_with_node(
+      stack: fissure_stack(),
+      aim: spell_plan.AimsAtArea,
+      blows: True,
+      outlives_caster: False,
+    ))
+  assert list.length(with_blows.blows) == 1 as "Kick's blow stays"
+  assert with_blows.stacks
+    == list.map(in_the_cone, fn(unit_id) { #(unit_id, fissure_tell()) })
+    as "a spell with blows and a node tells the stack with the strike"
+  // A node on the caster: no creature is told a stack.
+  let on_the_caster =
+    select_with(areas: kick_with_node(
+      stack: fissure_stack(),
+      aim: spell_plan.AimsAtCaster,
+      blows: False,
+      outlives_caster: False,
+    ))
+  assert selected_units(selection: on_the_caster) == []
+    as "a node on the caster selects no creature"
+  assert on_the_caster.stacks == [] as "a node on the caster tells no stack"
+  assert select_with(areas: kick_with_node(
+      stack: fissure_stack(),
+      aim: spell_plan.AimsAtCaster,
+      blows: True,
+      outlives_caster: False,
+    )).stacks
+    == []
+    as "a node on the caster tells no stack to the creatures its blows strike"
+  // A spell in no stack group: no tell.
+  let group_less =
+    lasting.Stack(group_id: 0, cap: 0, kind: lasting.PerCaster, priority: 100)
+  assert select_with(areas: kick_with_node(
+      stack: group_less,
+      aim: spell_plan.AimsAtArea,
+      blows: False,
+      outlives_caster: False,
+    )).stacks
+    == []
+    as "a spell with no stack group tells no stack"
+  assert select_with(areas: kick_with_node(
+      stack: group_less,
+      aim: spell_plan.AimsAtArea,
+      blows: True,
+      outlives_caster: False,
+    )).stacks
+    == []
+    as "a spell with no stack group and blows tells no stack"
+  // A spell that outlives its caster says so.
+  assert list.map(
+      select_with(areas: kick_with_node(
+        stack: fissure_stack(),
+        aim: spell_plan.AimsAtArea,
+        blows: False,
+        outlives_caster: True,
+      )).stacks,
+      fn(stacked) { { stacked.1 }.outlives_caster },
+    )
+    == [True, True, True, True]
+    as "propertyFlags 0x100 rides the tell"
+}
+
+pub fn a_ledger_entry_carries_the_spell_groups_of_its_spell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The spell lists its groups as the plan reads them (Spell4GroupList, `spell_plan.groups_of`):
+  // the tell each creature gets lists them, which is what a type 129 prerequisite on the
+  // creature reads.
+  let areas =
+    kick_with_node(
+      stack: fissure_stack(),
+      aim: spell_plan.AimsAtArea,
+      blows: False,
+      outlives_caster: False,
+    )
+  let assert Ok(kick) = dict.get(areas, 58_591)
+    as "Kick is in the fixture's areas"
+  let grouped =
+    dict.insert(
+      areas,
+      58_591,
+      spell_area.SpellArea(
+        ..kick,
+        spell: spell_plan.Spell(..kick.spell, groups: [143, 313]),
+      ),
+    )
+  assert list.map(select_with(areas: grouped).stacks, fn(stacked) {
+      { stacked.1 }.groups
+    })
+    == [[143, 313], [143, 313], [143, 313], [143, 313]]
+    as "each creature in the cone is told the spell's groups"
+  assert list.map(select_with(areas:).stacks, fn(stacked) {
+      { stacked.1 }.groups
+    })
+    == [[], [], [], []]
+    as "a spell in no group tells none"
+}
+
+/// A stack tell of cast 5, whose node row is the Spell4Effects id 901.
+fn lodged_by(cast_id cast_id: Int) -> strike_tell.StackTell {
+  strike_tell.StackTell(
+    ..fissure_tell(),
+    cast: lasting.StackedCast(..fissure_tell().cast, cast_id:),
+  )
+}
+
+fn with_stacks(
+  selection selection: Selection,
+  units units: List(Int),
+) -> Selection {
+  Selection(
+    ..selection,
+    stacks: list.map(units, fn(unit_id) { #(unit_id, lodged_by(cast_id: 5)) }),
+  )
+}
+
+fn lodged_landing(
+  answer answer: strike_tell.StackAnswer,
+) -> strike_tell.Outcome {
+  Landed(
+    descriptions: [],
+    controls: [],
+    armor_removed: 0,
+    gates_passed: [],
+    stack: Some(answer),
+  )
+}
+
+fn key_of(unit_id unit_id: Int) -> strike_tell.Key {
+  Key(cast_id: 5, occasion: strike_tell.AtGo(phase: 0), unit_id:)
+}
+
+fn unstruck_hit(unit_id unit_id: Int) -> cast_state.Struck {
+  cast_state.Hit(
+    unit_id:,
+    unit: cast_state.HitCreature(life: 3),
+    descriptions: [],
+    controls: [],
+    armor_removed: 0,
+    ticking: [],
+  )
+}
+
+pub fn a_refused_stack_only_strike_leaves_its_place_answered_test() -> Nil {
+  use <- owned_test.run(5000)
+  let go = asked(cast_id: 5, phase: 0)
+  // A strike with only a stack: told, and a creature that refuses it is answered as a unit
+  // no strike is told to (`strike.filled`).
+  let #(state, started) =
+    begun(
+      state: strike.new(),
+      selection: with_stacks(
+        selection: selection(asked: go, units: [10], damaging: False),
+        units: [10],
+      ),
+      now_ms: 1000,
+    )
+  assert list.length(tells(effects: started)) == 1
+    as "a unit only a stack reaches is told a strike"
+  let #(_, closing) =
+    answer(
+      state:,
+      key: key_of(unit_id: 10),
+      outcome: Refused(why: Dead),
+      now_ms: 1100,
+    )
+  assert went(effects: closing) == [#(5, 0, [unstruck_hit(unit_id: 10)])]
+    as "a creature that refuses a stack-only strike stays in the go as an unstruck unit, answered"
+  assert strike_support.rounds_closed_stacks(effects: closing)
+    == [#(dict.new(), [])]
+    as "it holds no entry and its node is not left out for a reason"
+  // A strike with blows: a refusal leaves the unit out.
+  let #(state, _) =
+    begun(
+      state: strike.new(),
+      selection: with_stacks(
+        selection: selection(asked: go, units: [10], damaging: True),
+        units: [10],
+      ),
+      now_ms: 1000,
+    )
+  let #(_, closing) =
+    answer(
+      state:,
+      key: key_of(unit_id: 10),
+      outcome: Refused(why: Dead),
+      now_ms: 1100,
+    )
+  assert went(effects: closing) == [#(5, 0, [])]
+    as "a creature that refuses a strike with blows is left out of the go"
+}
+
+pub fn a_creature_told_a_stack_that_misses_the_deadline_is_left_out_and_listed_in_stack_lodged_test() -> Nil {
+  use <- owned_test.run(5000)
+  let go = asked(cast_id: 5, phase: 0)
+  let units = [10, 11, 12, 13, 14, 15]
+  // Units 10 to 14 are told a stack; 15 is told blows alone.
+  let #(state, _) =
+    begun(
+      state: strike.new(),
+      selection: with_stacks(
+        selection: selection(asked: go, units:, damaging: True),
+        units: [10, 11, 12, 13, 14],
+      ),
+      now_ms: 1000,
+    )
+  let declined = cast_result.StackingTargetHasMorePowerfulSpells
+  let answers = [
+    #(10, lodged_landing(answer: Lodged)),
+    #(11, lodged_landing(answer: Declined(result: declined))),
+    #(12, Refused(why: Dead)),
+    #(13, Deflected(gates_passed: [])),
+  ]
+  let state =
+    list.fold(answers, state, fn(state, each) {
+      let #(next, _) =
+        answer(
+          state:,
+          key: key_of(unit_id: each.0),
+          outcome: each.1,
+          now_ms: 1100,
+        )
+      next
+    })
+  let #(_, closing) = strike.timer_fired(strike: state, now: at(ms: 2000))
+  assert strike_support.rounds_closed_stacks(effects: closing)
+    == [
+      #(dict.from_list([#(11, strike_tell.StackRefused(result: declined))]), [
+        #(10, 3),
+        #(14, 3),
+      ]),
+    ]
+    as "the go lists the creature that answered Lodged and the one that never answered its stack, with its life; a declined, a refused, a deflected and a no-stack creature are not listed, and the declined one's node is left out with its result"
+}
+
+pub fn a_push_off_marks_an_answered_place_and_leaves_a_waiting_one_test() -> Nil {
+  use <- owned_test.run(5000)
+  let go = asked(cast_id: 5, phase: 0)
+  let #(waiting_both, _) =
+    begun(
+      state: strike.new(),
+      selection: with_stacks(
+        selection: selection(asked: go, units: [10, 11], damaging: True),
+        units: [10, 11],
+      ),
+      now_ms: 1000,
+    )
+  let #(ten_answered, _) =
+    answer(
+      state: waiting_both,
+      key: key_of(unit_id: 10),
+      outcome: lodged_landing(answer: Lodged),
+      now_ms: 1100,
+    )
+  let closed_after = fn(state) {
+    let #(_, closing) =
+      answer(
+        state:,
+        key: key_of(unit_id: 11),
+        outcome: lodged_landing(answer: Lodged),
+        now_ms: 1200,
+      )
+    strike_support.rounds_closed_stacks(effects: closing)
+  }
+  let push = fn(state, unit_id, life, cast_ids) {
+    strike.pushed_off(
+      strike: state,
+      pushed: strike_tell.Pushed(unit_id:, life:, cast_ids:),
+    )
+  }
+  // An answered place of an open round of the cast takes the push.
+  let pushed = push(ten_answered, 10, 3, [5])
+  assert closed_after(pushed)
+    == [
+      #(dict.from_list([#(10, strike_tell.PushedBeforeClose)]), [#(11, 3)]),
+    ]
+    as "the answered place is left out of the node and no longer lodged: the node is never made"
+  assert push(pushed, 10, 3, [5]) == pushed
+    as "a second push of the cast finds the place marked and changes nothing"
+  // A place that waits, a place of another life and another cast change nothing.
+  assert push(ten_answered, 11, 3, [5]) == ten_answered
+    as "a waiting place is left as it is"
+  assert closed_after(push(ten_answered, 11, 3, [5]))
+    == [#(dict.new(), [#(10, 3), #(11, 3)])]
+    as "the waiting unit's later answer lodges as it would"
+  assert push(ten_answered, 10, 4, [5]) == ten_answered
+    as "a place of another life is left as it is"
+  assert push(ten_answered, 10, 3, [6]) == ten_answered
+    as "a cast the round is not of is left as it is"
+  // A round that closed is not open.
+  let #(closed, _) =
+    answer(
+      state: ten_answered,
+      key: key_of(unit_id: 11),
+      outcome: lodged_landing(answer: Lodged),
+      now_ms: 1200,
+    )
+  assert push(closed, 10, 3, [5]) == closed as "a closed round takes no push"
+}
+
 /// The integers from `from` to `to`, both included.
 fn numbers(from from: Int, to to: Int) -> List(Int) {
   list.reverse(
@@ -3502,4 +3962,135 @@ fn numbers(from from: Int, to to: Int) -> List(Int) {
       [number, ..all]
     }),
   )
+}
+
+/// What a closed round told before it was built from one walk of its places: the units each
+/// kind of place names, taken by four walks.
+fn round_closed_in_four_walks(round round: strike.Round) -> strike.Effect {
+  let unit_of = fn(struck) {
+    case struck {
+      cast_state.Hit(unit_id:, ..)
+      | cast_state.Immune(unit_id:, ..)
+      | cast_state.Deflected(unit_id:) -> unit_id
+    }
+  }
+  let struck =
+    list.filter_map(round.places, fn(place) {
+      case place {
+        strike.Answered(struck:, ..) -> Ok(struck)
+        strike.Waiting(..) | strike.LeftOut(..) -> Error(Nil)
+      }
+    })
+  let gates_passed =
+    list.filter_map(round.places, fn(place) {
+      case place {
+        strike.Answered(struck:, gates_passed: [_, ..] as passed, ..) ->
+          Ok(#(unit_of(struck), passed))
+        strike.Answered(gates_passed: [], ..)
+        | strike.Waiting(..)
+        | strike.LeftOut(..) -> Error(Nil)
+      }
+    })
+    |> dict.from_list
+  let node_left_out =
+    list.filter_map(round.places, fn(place) {
+      case place {
+        strike.Answered(struck:, node_left_out: Some(why), ..) ->
+          Ok(#(unit_of(struck), why))
+        strike.Answered(node_left_out: None, ..)
+        | strike.Waiting(..)
+        | strike.LeftOut(..) -> Error(Nil)
+      }
+    })
+    |> dict.from_list
+  let stack_lodged =
+    list.filter_map(round.places, fn(place) {
+      case place {
+        strike.Answered(struck:, lodged: True, ..) ->
+          case struck {
+            cast_state.Hit(unit_id:, unit: cast_state.HitCreature(life:), ..)
+            | cast_state.Immune(
+                unit_id:,
+                unit: cast_state.HitCreature(life:),
+                ..,
+              ) -> Ok(#(unit_id, life))
+            cast_state.Hit(..)
+            | cast_state.Immune(..)
+            | cast_state.Deflected(..) -> Error(Nil)
+          }
+        strike.LeftOut(unit_id:, lodging_life: Some(life)) ->
+          Ok(#(unit_id, life))
+        strike.Answered(lodged: False, ..)
+        | strike.Waiting(..)
+        | strike.LeftOut(..) -> Error(Nil)
+      }
+    })
+  case round.asked {
+    strike.ForGo(asked:) ->
+      strike.Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:)
+    strike.ForTick(asked:) ->
+      strike.Ticked(asked:, struck: list.first(struck) |> option.from_result)
+  }
+}
+
+/// A round of every kind of place: an answered creature that passed gates and lodged, one
+/// whose node was left out, a deflect, an answered hit that did not lodge, a guarded creature
+/// that lodged, a unit left out that may hold an entry, one that holds none, and a unit
+/// still waiting. The closed round's news is what the four-walk version made of it, for the
+/// go and for the tick.
+pub fn settle_folds_the_places_in_one_walk_test() -> Nil {
+  use <- owned_test.run(5000)
+  let go = asked(cast_id: 5, phase: 0)
+  let answered = fn(struck, gates_passed, node_left_out, lodged) {
+    strike.Answered(struck:, gates_passed:, node_left_out:, lodged:)
+  }
+  let places = [
+    answered(unstruck_hit(unit_id: 10), [4, 7], None, True),
+    answered(
+      unstruck_hit(unit_id: 11),
+      [],
+      Some(strike_tell.StackRefused(
+        result: cast_result.StackingTargetHasMorePowerfulSpells,
+      )),
+      False,
+    ),
+    answered(cast_state.Deflected(unit_id: 12), [], None, False),
+    answered(unstruck_hit(unit_id: 13), [9], None, False),
+    answered(
+      cast_state.Immune(
+        unit_id: 14,
+        unit: cast_state.HitCreature(life: 6),
+        controls: [],
+        armor_removed: 0,
+        ticking: [],
+      ),
+      [],
+      Some(strike_tell.PushedBeforeClose),
+      True,
+    ),
+    strike.LeftOut(unit_id: 15, lodging_life: Some(2)),
+    strike.LeftOut(unit_id: 16, lodging_life: None),
+    strike.Waiting(
+      unit_id: 17,
+      awaits: strike.AwaitedCreature(
+        life: 3,
+        ticking: [],
+        stack: strike.NoStack,
+      ),
+    ),
+  ]
+  let go_round =
+    strike.Round(asked: strike.ForGo(asked: go), places:, deadline_ms: 2000)
+  assert strike.round_closed(round: go_round)
+    == round_closed_in_four_walks(round: go_round)
+    as "a go's round tells what the four walks told"
+  let tick_round =
+    strike.Round(
+      asked: strike.ForTick(asked: tick_asked(go: 0, tick: 1)),
+      places:,
+      deadline_ms: 2000,
+    )
+  assert strike.round_closed(round: tick_round)
+    == round_closed_in_four_walks(round: tick_round)
+    as "a tick's round tells what the four walks told"
 }

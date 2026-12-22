@@ -78,23 +78,22 @@ fn a_strike() -> step.Event(
   step.ConnectionEvent(exchange.Message, exchange.Answer),
 ) {
   connection_support.foe(
-    strike_tell.Attacks(
-      tell: strike_tell.Strike(
-        key: strike_tell.Key(
-          cast_id: 2_147_500_000,
-          occasion: strike_tell.AtGo(phase: 0),
-          unit_id: connection_support.own_unit_id,
-        ),
-        from: connection_support.fighter(),
-        striker: spawn_support.beast_striker(),
-        offence: spawn_support.dealing(
-          offence: spawn_support.beast_attack().offence,
-          damage: 1000,
-        ),
-        controls: [],
-        gates: [],
+    strike_tell.Attacks(tell: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id: 2_147_500_000,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id: connection_support.own_unit_id,
       ),
-    ),
+      from: connection_support.fighter(),
+      striker: spawn_support.beast_striker(),
+      offence: spawn_support.dealing(
+        offence: spawn_support.beast_attack().offence,
+        damage: 1000,
+      ),
+      controls: [],
+      gates: [],
+      stack: None,
+    )),
   )
 }
 
@@ -174,6 +173,7 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
         )
       assert support_items.spend_asked(pressed)
         == SpendItem(
+          open_sets: [],
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: support_items.epoch(),

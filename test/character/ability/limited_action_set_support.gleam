@@ -4,6 +4,7 @@
 //// frames hold. The expected values are written in the tests, each from the client's rows
 //// or the recording.
 
+import bots/bot_frames
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set.{
   type Effect, Log, Send,
@@ -11,6 +12,7 @@ import genesis_prime/character/ability/limited_action_set.{
 import genesis_prime/data/message/action_set.{type ActionSet}
 import genesis_prime/data/message/action_set_amps
 import genesis_prime/data/message/action_set_saved
+import genesis_prime/data/message/action_set_switch_result
 import genesis_prime/data/table/id.{type Spell4BaseId, ClassId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -21,7 +23,7 @@ import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_tier
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import shared/spell/ability_book_support
 import support/character_intent_support
@@ -84,6 +86,8 @@ pub fn with_rows(
   amps amps: List(#(Int, Int)),
 ) -> store.ActionSets {
   store.ActionSets(
+    active: 0,
+    opened_sets: [],
     slots:,
     tiers: list.map(tiers, tier_row),
     amps: list.map(amps, amp_row),
@@ -173,6 +177,10 @@ pub fn player_of(
       level:,
       house_item: False,
     ),
+    gates: ability_book.gates(
+      loadout: ability_book_support.loadout_of(tables:, class_id:),
+      level:,
+    ),
     dead: False,
     in_combat: False,
   )
@@ -187,7 +195,12 @@ pub fn class_abilities(
 
 /// The ids of a bar, slot 0 first, 0 for an empty slot.
 pub fn ids_of(bar bar: limited_action_set.Bar) -> List(Int) {
-  list.map(limited_action_set.slots(bar:), fn(slot) {
+  slot_ids(slots: limited_action_set.slots(bar:))
+}
+
+/// The ids of a bar's slots as the unit's copy holds them, 0 for an empty slot.
+pub fn slot_ids(slots slots: List(Option(Spell4BaseId))) -> List(Int) {
+  list.map(slots, fn(slot) {
     case slot {
       Some(base) -> base.value
       None -> 0
@@ -230,6 +243,23 @@ pub fn taken_as(
     saved:,
     class_bar: class_abilities_of(tables:, class_id:),
     save: character_intent_support.action_set_save(body:),
+  )
+}
+
+/// What the client's 0x0174 for set `index` leads to on the committed rows, for this player
+/// of the Spellslinger who holds these saved sets.
+pub fn switched(
+  saved saved: limited_action_set.Saved,
+  player player: limited_action_set.Player,
+  index index: Int,
+) -> #(limited_action_set.Saved, List(Effect)) {
+  let tables = fixture_tables.shared()
+  limited_action_set.switch(
+    tiers: spell_tier.tiers(tables:),
+    player:,
+    saved:,
+    class_bar: class_abilities(tables:),
+    index:,
   )
 }
 
@@ -310,6 +340,7 @@ pub fn judged_with_rows(
       points_total: player.points_total,
       level:,
       book: player.book,
+      gates: player.gates,
       rows:,
     )
     as "rows of sets 0 to 3 and ids the table holds are rows the entry judges, not refuses"
@@ -330,6 +361,17 @@ pub fn held_amp_ids(
   set set: Int,
 ) -> List(Int) {
   list.map(limited_action_set.held_amps(saved:, set:), fn(id) { id.value })
+}
+
+/// Each 0x0175 among the frames, as the set it names and its
+/// `AbilityBook.CodeEnumSpecError`.
+pub fn switch_answers(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  bot_frames.decoded(
+    frames,
+    action_set_switch_result.message_id,
+    action_set_switch_result.decode,
+  )
+  |> list.map(fn(message) { #(message.action_set_index, message.error) })
 }
 
 /// The 0x01A3 among frames, as a set and its ids: each is read by the client's layout.
