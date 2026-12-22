@@ -57,6 +57,7 @@
 import bots/aside_kind
 import bots/bot_frames
 import bots/refusal_kind
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/wearer
 import genesis_prime/character/quest/collect_source
@@ -2102,6 +2103,7 @@ pub fn wearer_of(
   log log: Log,
 ) -> Wearer {
   wearer.of(
+    open_sets: limited_action_set.open_sets_of(opened: []),
     tables:,
     faction_id: family.factions.current,
     level: log.level,

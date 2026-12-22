@@ -109,7 +109,7 @@ fn frame(id: Int) -> Frame {
 }
 
 fn no_bars() -> copy.Bars {
-  copy.Bars(held_tiers: [], held_amps: [], bar: [])
+  copy.Bars(open_sets: [], held_tiers: [], held_amps: [], bar: [])
 }
 
 fn no_quests() -> copy.Quests {
@@ -124,7 +124,12 @@ fn no_quests() -> copy.Quests {
 pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() -> Nil {
   use <- owned_test.run(10_000)
   let amps =
-    copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)], bar: [])
+    copy.Bars(
+      open_sets: [],
+      held_tiers: [],
+      held_amps: [EldanAugmentationId(220)],
+      bar: [],
+    )
   let level_change =
     LevelChanged(
       level: 4,
@@ -318,7 +323,12 @@ pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test
       unconfirmed: [spend],
     )
   let amps =
-    copy.Bars(held_tiers: [], held_amps: [EldanAugmentationId(220)], bar: [])
+    copy.Bars(
+      open_sets: [],
+      held_tiers: [],
+      held_amps: [EldanAugmentationId(220)],
+      bar: [],
+    )
   // A copy of a kind that carries no items leaves the unspent list as it was and writes no
   // true frame: its own frames tell the client (shape review L4).
   let rows = [
@@ -1576,8 +1586,16 @@ fn items_reading(
       character_ask.ReadSelling(sale:, facts:, seq:, answer:)
     character_ask.Granting(grant:) ->
       character_ask.ReadGranting(grant:, answer:)
-    character_ask.Spending(ref:, item:, spend:, facts:, teaches:) ->
-      character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
+    character_ask.Spending(ref:, item:, spend:, facts:, teaches:, open_sets:) ->
+      character_ask.ReadSpending(
+        ref:,
+        item:,
+        spend:,
+        facts:,
+        teaches:,
+        open_sets:,
+        answer:,
+      )
     character_ask.Unlocking(unlock:, seq:) ->
       character_ask.ReadUnlocking(unlock:, seq:, answer:)
     character_ask.Changing(change:, seq:, place:) ->
@@ -1696,6 +1714,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
     )
   let spending =
     character_ask.Spending(
+      open_sets: [],
       ref: 1,
       item: held,
       spend: item_charge.Gone,
@@ -2331,6 +2350,7 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
     // answered with the true copy. Design 4.2a.
     #("Spend", fn(from) {
       character_message.Spend(
+        open_sets: [],
         from:,
         ref: 1,
         item_guid: 50,
@@ -3755,6 +3775,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
     #(
       "Spend",
       character_message.Spend(
+        open_sets: [],
         from: unit,
         ref: 1,
         item_guid: 50,

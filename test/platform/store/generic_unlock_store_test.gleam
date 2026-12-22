@@ -36,6 +36,7 @@ fn deleting(
   unlock unlock: List(Int),
 ) -> store.Request {
   store.Items(DeleteItem(
+    open_sets: [],
     account_id: stored.account,
     character_id: stored.character_id,
     session_epoch: epoch,

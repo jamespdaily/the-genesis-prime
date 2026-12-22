@@ -543,6 +543,7 @@ fn only_strike_and_delay(
       | effect_kind.ChargeChange
       | effect_kind.Teleport
       | effect_kind.RapidTransport
+      | effect_kind.UnlockActionBar
       | effect_kind.Unread(..) ->
         Error(OtherEffectType(
           spell4_effects_id: effect.id,

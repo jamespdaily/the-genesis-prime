@@ -1173,6 +1173,7 @@ pub fn request(
       )
     Deleted(item:, ..) ->
       store.DeleteItem(
+        open_sets: [],
         account_id:,
         character_id:,
         session_epoch:,
