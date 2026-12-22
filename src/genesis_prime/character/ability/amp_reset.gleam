@@ -12,7 +12,9 @@
 ////
 //// Marked guesses, the server's own: a set other than 0 is refused (the server keeps one list)
 //// and a dead player and one in combat are refused (the client's own checks of both are not read
-//// closely enough to hold the line).
+//// closely enough to hold the line). No recording holds a reset, so two more are the server's
+//// choice: the credits and the lists are saved as one store change, and a reset that is refused,
+//// by this rule or by the store, is answered with nothing.
 ////
 //// A Single reset is also refused when the list that remains fails the save's own check of a
 //// list (`amp_spec.check`, `0x1403d02a0`). For a list that passed the check when it was saved,
@@ -290,12 +292,12 @@ pub fn answer(reset reset: Reset) -> List(Frame) {
   ]
 }
 
-/// What the reset leaves unbuilt, for the coverage measure.
+/// What the reset leaves unchecked or undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Ability builder",
-      missing: "The AMP reset (0x0151) is read, priced and judged, and the character logs the outcome; the credits are not charged, the list is not saved and the client gets no 0x0152 or 0x01A3, so a reset has no effect. Only action set 0 is judged.",
+      missing: "An AMP reset (0x0151) is judged for action set 0 alone, and the client's own check for a running Update Action Set cast before a reset is not made.",
     ),
   ]
 }
