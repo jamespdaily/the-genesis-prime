@@ -23,7 +23,7 @@
 //// - The client names each check's result (`lua.ActionSetLib.CodeEnumLimitedActionSetResult`).
 //// - The order 25, 27, 30 is the client's (`0x1407580e0`); 2, 13, 18, 40 are the server's mapping.
 //// - Tiers after the bar: 18, 13, 41, 42; order and mapping are the server's (`0x140748390`).
-//// - AMPs after the tiers: 13, 43 (the paid reset the stock client cannot send, `opcode.0x151`).
+//// - AMPs after the tiers: 13, 43 (a dropped held AMP; the paid reset removes one, `opcode.0x151`).
 //// - Tiers and AMPs save with the bar, whole; every entry rejudges them (`rows`, `entering`).
 //// - A stored tier stays only while the book, the Spell4 rows and the level allow.
 //// - Stored tiers over the level's points reset to 1 with a refund (the server's choice).
@@ -939,37 +939,63 @@ fn accepted(
     )
   let set = first_set().number
   let saved =
-    Saved(
-      bars: dict.insert(saved.bars, set, bar),
-      tiers: case dict.is_empty(held) {
-        True -> dict.delete(saved.tiers, set)
-        False -> dict.insert(saved.tiers, set, held)
-      },
-      amps: case held_amps {
-        [] -> dict.delete(saved.amps, set)
-        held_amps -> dict.insert(saved.amps, set, held_amps)
-      },
-    )
-  let spent = points_spent(tiers:, saved:)
+    Saved(..saved, bars: dict.insert(saved.bars, set, bar))
+    |> with_tiers(held:)
+    |> with_amps(ids: held_amps)
+  #(
+    saved,
+    list.append(list.map(set_frames(tiers:, player:, saved:, bar:), Send), [
+      Send(ability_book_frame.amp_list(set:, ids: held_amps)),
+      Send(ability_book_frame.action_set_saved(add_combat_log_line: True)),
+    ]),
+  )
+}
+
+/// The saved sets with these tiers above 1 in the active set: no entry for none.
+fn with_tiers(saved: Saved, held held: Dict(Spell4BaseId, Int)) -> Saved {
+  let set = first_set().number
+  Saved(..saved, tiers: case dict.is_empty(held) {
+    True -> dict.delete(saved.tiers, set)
+    False -> dict.insert(saved.tiers, set, held)
+  })
+}
+
+/// The saved sets with these AMPs in the active set: no entry for none.
+fn with_amps(saved: Saved, ids ids: List(EldanAugmentationId)) -> Saved {
+  let set = first_set().number
+  Saved(..saved, amps: case ids {
+    [] -> dict.delete(saved.amps, set)
+    ids -> dict.insert(saved.amps, set, ids)
+  })
+}
+
+/// The frames that show the player the active set's bar, the book's tiers in it and the
+/// points left: 0x019D, 0x01A0 and 0x0169.
+fn set_frames(
+  tiers tiers: spell_tier.SpellTiers,
+  player player: Player,
+  saved saved: Saved,
+  bar bar: Bar,
+) -> List(Frame) {
+  let set = first_set().number
   let locked =
     ability_book_frame.locked_by_set(gates: player.gates, held_amps: fn(set) {
-      amps_of(amps: saved.amps, set:)
+      held_amps(saved:, set:)
     })
-  #(saved, [
-    Send(answer(bar:, result: ability_book_frame.action_set_ok)),
-    Send(
-      ability_book_frame.tiers(
-        abilities: player.book,
-        sets: [set],
-        tier_of: fn(set, base) {
-          shown_tier_of(tiers:, saved:, set:, book: player.book, locked:, base:)
-        },
-      ),
+  [
+    answer(bar:, result: ability_book_frame.action_set_ok),
+    ability_book_frame.tiers(
+      abilities: player.book,
+      sets: [set],
+      tier_of: fn(set, base) {
+        shown_tier_of(tiers:, saved:, set:, book: player.book, locked:, base:)
+      },
     ),
-    Send(ability_points.points_frame(total: player.points_total, spent:)),
-    Send(ability_book_frame.amp_list(set:, ids: held_amps)),
-    Send(ability_book_frame.action_set_saved(add_combat_log_line: True)),
-  ])
+    ability_points.points_frame(
+      total: player.points_total,
+      spent: points_spent(tiers:, saved:),
+    ),
+  ]
 }
 
 /// The saved bars as they were, answered with the held bar, the held AMPs and the check the
@@ -1114,9 +1140,9 @@ fn tiers_after(
 }
 
 /// The AMPs the active set holds after the save, in id order, or the first check the list
-/// fails: an id twice 13, a held AMP the list leaves out 43 (removing an AMP is the paid reset,
-/// which the stock client cannot send, `opcode.0x151`), then the client's own check of the held
-/// AMPs and the ones the list adds (`amp_spec.check`). Both server checks are the server's
+/// fails: an id twice 13, a held AMP the list leaves out 43 (the stock client never sends such
+/// a save: it removes an AMP by the paid reset, `opcode.0x151`), then the client's own check of
+/// the held AMPs and the ones the list adds (`amp_spec.check`). Both server checks are the server's
 /// mapping: the client never refuses a repeat and makes no check of the list it sends.
 fn amps_after(
   amps amps: amp_spec.Specs,
@@ -1217,6 +1243,51 @@ fn slot_fault(
   }
 }
 
+/// The sets after an AMP reset that leaves set 0 holding `remaining`, and the frames that lock
+/// what the reset locks. An ability whose unlocking AMP the reset removes leaves the bar and
+/// loses its raised tier, and the client is told with 0x019D, 0x01A0 and 0x0169; a reset that
+/// removes no such AMP locks nothing and has no frames. That the three frames are what locks
+/// an ability is the server's own guess: they are what an accepted save sends.
+pub fn reset(
+  tiers tiers: spell_tier.SpellTiers,
+  player player: Player,
+  saved saved: Saved,
+  class_bar class_bar: List(Spell4BaseId),
+  remaining remaining: List(EldanAugmentationId),
+) -> #(Saved, List(Frame)) {
+  let set = first_set().number
+  let locked_before =
+    ability_book.locked(gates: player.gates, amps: held_amps(saved:, set:))
+  let lost =
+    ability_book.locked(gates: player.gates, amps: remaining)
+    |> list.filter(fn(base) { !list.contains(locked_before, base) })
+  let saved = with_amps(saved, ids: remaining)
+  use <- bool.guard(when: list.is_empty(lost), return: #(saved, []))
+  let held =
+    dict.get(saved.tiers, set)
+    |> result.unwrap(dict.new())
+    |> dict.drop(lost)
+  let emptied = fn(bar: Bar) {
+    Bar(
+      slots: list.map(bar.slots, fn(slot) {
+        option.then(slot, fn(base) {
+          case list.contains(lost, base) {
+            True -> None
+            False -> Some(base)
+          }
+        })
+      }),
+    )
+  }
+  let bars = case dict.get(saved.bars, set) {
+    Ok(bar) -> dict.insert(saved.bars, set, emptied(bar))
+    Error(Nil) -> saved.bars
+  }
+  let saved = with_tiers(Saved(..saved, bars:), held:)
+  let bar = bar_of(saved:, set: first_set(), class_bar:)
+  #(saved, set_frames(tiers:, player:, saved:, bar:))
+}
+
 /// What the builder's save leaves unchecked or undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
@@ -1230,7 +1301,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Ability builder",
-      missing: "The Primal Matrix's bonus AMP power and the AMPs an item unlocks are never given (the power bonus is 0 and the unlocked list is empty), and the AMP commit message (0x01A2) is not read; the AMP reset (0x0151) is read and refused or priced, but its credits are not charged and its lists are not saved.",
+      missing: "The Primal Matrix's bonus AMP power and the AMPs an item unlocks are never given (the power bonus is 0 and the unlocked list is empty), and the AMP commit message (0x01A2) is not read.",
     ),
     gap.Entry(
       area: "Ability builder",
