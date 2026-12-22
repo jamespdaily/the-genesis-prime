@@ -630,6 +630,30 @@ pub fn play_search(
   Ok(played(bot))
 }
 
+/// Plays only the press on a unit of the creature as the plan's press makes it, from the
+/// entry. It gives every frame the server wrote, or the step it stopped at.
+pub fn play_press(
+  game game: Game,
+  have have: BitArray,
+  entry entry: List(Frame),
+  env env: Env,
+  start_zone start_zone: Int,
+  creature creature: Int,
+) -> Result(Played, Stuck) {
+  let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
+  use bot <- step(bot, "the press", fn(bot) {
+    use way <- result.try(
+      quest_plan.way_of(tables: bot.env.sources.tables, creature:)
+      |> result.replace_error(Blocked(
+        bot:,
+        reason: "no press of Creature2 " <> int.to_string(creature),
+      )),
+    )
+    press(bot:, ways: [way])
+  })
+  Ok(played(bot))
+}
+
 /// Plays only the slay of `kills` units of the creatures, from the entry: the checks of the
 /// entry's loadout, then the fight. It gives every frame the server wrote, or the step it
 /// stopped at.

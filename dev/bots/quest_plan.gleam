@@ -1649,7 +1649,9 @@ fn class_without_way(
 /// the column is a step (`is_a_step`), with the cast time of that press; none for a creature
 /// with no such column, a column whose prerequisite the check cannot judge (`NotRead`), a
 /// column that is no step or no Spell4 row to give its cast time.
-fn way_of(
+/// The press of a unit of the creature as a way through a step, or none for a creature whose
+/// activate spell is no step.
+pub fn way_of(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Result(Way, Nil) {

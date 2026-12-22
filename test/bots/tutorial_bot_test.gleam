@@ -35,11 +35,15 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
+import genesis_prime/data/message/client_side_interaction_result.{
+  ClientSideInteractionResult,
+}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/interaction_request
+import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/player_movement
 import genesis_prime/data/message/quest_accept
@@ -63,7 +67,7 @@ import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
-import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/id.{Quest2Id, Spell4Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place
@@ -749,6 +753,37 @@ fn run_over_peer_until(
   watching watching: Watching,
   answer answer: fn(List(Frame)) -> List(Frame),
 ) -> PeerRun {
+  run_playing_over_peer(
+    spawns:,
+    peer:,
+    sources:,
+    watching:,
+    answer:,
+    playing: fn(env) {
+      tutorial_bot.play(
+        game: peer.game,
+        have: <<>>,
+        entry:,
+        env:,
+        route_start:,
+        start_zone: tutorial_bot_support.start_zone(),
+        until: watching.until,
+      )
+    },
+  )
+}
+
+/// A run of `playing` over a scripted peer, in the environment that reads what the peer wrote
+/// and answers what the bot sent.
+fn run_playing_over_peer(
+  spawns spawns: Option(set.Set(Int)),
+  peer peer: tutorial_bot_support.Peer,
+  sources sources: quest_plan.Sources,
+  watching watching: Watching,
+  answer answer: fn(List(Frame)) -> List(Frame),
+  playing playing: fn(tutorial_bot.Env) ->
+    Result(tutorial_bot.Played, tutorial_bot.Stuck),
+) -> PeerRun {
   let reads = process.new_subject()
   let advances = process.new_subject()
   let advanced_since_a_read = process.new_subject()
@@ -796,19 +831,7 @@ fn run_over_peer_until(
       places: watching.places,
       heard: watching.heard,
     )
-  let ended = case
-    socket_failure.rescued(fn() {
-      tutorial_bot.play(
-        game: peer.game,
-        have: <<>>,
-        entry:,
-        env:,
-        route_start:,
-        start_zone: tutorial_bot_support.start_zone(),
-        until: watching.until,
-      )
-    })
-  {
+  let ended = case socket_failure.rescued(fn() { playing(env) }) {
     Ok(Ok(played)) -> Played(played)
     Ok(Error(stuck)) -> Stuck(stuck)
     Error(raised) ->
@@ -5690,4 +5713,180 @@ pub fn went_and_use_tool_stop_under_final_when_no_progress_frame_can_arrive_test
     as { "with the reason: " <> stuck.reason }
   assert list.length(tool_presses_in(sent: run.sent)) == 1
     as "the tool was pressed once"
+}
+
+/// The walker's run (`play_quest`) of quest 5866, the kill of one Creature2 25992 that
+/// Creature2 50949 gives, for a player whose bag holds `bag`. Both creatures stand beside the
+/// player, the peer grants the quest at its accept, and it answers an ability press with the
+/// creature's death and the quest's credit.
+fn walked_kill(bag bag: List(#(Int, Int))) -> PeerRun {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let sources = quest_plan_support.sources()
+  let assert Ok(row) = quest2.get(tables: sources.tables, id: Quest2Id(5866))
+    as "the fixture holds Quest2 5866"
+  let entry =
+    list.flatten([
+      tutorial_bot_support.entry_with(quest_id: 5866, bag:)
+        |> list.filter(fn(frame) { frame.message_id != 0x035C }),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2001,
+        creature_id: 50_949,
+      ),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2002,
+        creature_id: 25_992,
+      ),
+    ])
+  let until = fn(log) {
+    quest_plan.state_of(log:, quest_id: 5866) == Some(quest_plan.Achieved)
+  }
+  run_playing_over_peer(
+    spawns: Some(set.from_list([50_949, 25_992])),
+    peer:,
+    sources:,
+    watching: unwatched(),
+    answer: fn(sent) {
+      let sent_ids = list.map(sent, fn(frame) { frame.message_id })
+      case list.contains(sent_ids, 0x035B), list.contains(sent_ids, 0x009A) {
+        True, _ -> [quest_plan_support.told(quest: 5866, state: 1)]
+        False, True -> [
+          death(unit_id: 0x2002, dead: 1),
+          quest_plan_support.credited(quest: 5866, slot: 0, progress: 1),
+          quest_plan_support.told(quest: 5866, state: 2),
+        ]
+        False, False -> []
+      }
+    },
+    playing: fn(env) {
+      tutorial_bot.play_quest(
+        game: peer.game,
+        have: <<>>,
+        entry:,
+        env:,
+        start_zone: tutorial_bot_support.start_zone(),
+        row:,
+        prepare: fn(_) { Nil },
+        until:,
+      )
+    },
+  )
+}
+
+/// Spell4Base 18359 is the Warrior's at level 4 (`SpellLevel`, class 1), which no plan holds.
+const level_four_base = 18_359
+
+pub fn a_walked_fight_past_level_three_presses_the_level_one_killer_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let level_one = [#(1, 18_309), #(2, 37_968), #(3, 38_017)]
+  let assert Ok(plan) =
+    fight_plan.plan(bag: level_one, rows: tutorial_bot_support.fight_rows())
+    as "the level-1 bag makes a plan"
+  let run = walked_kill(bag: [#(0, level_four_base), ..level_one])
+  let pressed =
+    list.filter_map(run.sent, fn(frame) {
+      case frame.message_id {
+        0x009A ->
+          result.map(cast_ability.decode(frame.body), fn(press) {
+            press.bag_index
+          })
+          |> result.replace_error(Nil)
+        _ -> Error(Nil)
+      }
+    })
+  assert list.first(pressed) == Ok(plan.killer.bag_index)
+    as "the fight presses the level-1 killer's slot"
+}
+
+pub fn a_walked_fight_with_no_plan_names_why_the_bag_gave_none_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Gamma Rays (Spell4Base 16322) is planned and no killer.
+  let run = walked_kill(bag: [#(0, level_four_base), #(1, 16_322)])
+  let assert Played(played) = run.ended
+    as "a fight with no plan sets its quest aside and the run goes on"
+  let words =
+    fight_plan.describe(error: fight_plan.NoKiller(bag: [#(1, 16_322)]))
+  assert list.any(played.aside, fn(aside) {
+    aside.quest_id == 5866 && string.contains(aside.reason, words)
+  })
+    as {
+      "the quest is set aside for the bag: " <> string.inspect(played.aside)
+    }
+}
+
+pub fn a_walked_press_answers_its_interaction_as_the_client_does_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Creature2 73605's activate spell 34681 is of Spell4Base 20651, castMethod 5, and Creature2
+  // 73463's activate spell 85452 is of castMethod 0.
+  let answer = fn(result) {
+    ClientSideInteractionResult(
+      cast_id: 70,
+      result:,
+      spell4_base_id_plus_one: 20_652,
+    )
+  }
+  let rows = [
+    #(73_605, 34_681, [
+      Ok(answer(interaction_result.Started)),
+      Ok(answer(interaction_result.Succeeded)),
+    ]),
+    #(73_463, 85_452, []),
+  ]
+  use #(creature, spell4_id, answers) <- list.each(rows)
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let entry =
+    list.append(
+      tutorial_bot_support.entry_with(
+        quest_id: 10_527,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2001,
+        creature_id: creature,
+      ),
+    )
+  let run =
+    run_playing_over_peer(
+      spawns: None,
+      peer:,
+      sources: quest_plan_support.sources(),
+      watching: unwatched(),
+      answer: fn(sent) {
+        case list.any(sent, fn(frame) { frame.message_id == 0x0097 }) {
+          True -> [
+            cast_frame.confirmed_frame(
+              client_cast_id: 1,
+              start: started(
+                cast_id: 70,
+                spell4_id:,
+                root: spell4_id,
+                caster: 1,
+              ),
+            ),
+          ]
+          False -> []
+        }
+      },
+      playing: fn(env) {
+        tutorial_bot.play_press(
+          game: peer.game,
+          have: <<>>,
+          entry:,
+          env:,
+          start_zone: tutorial_bot_support.start_zone(),
+          creature:,
+        )
+      },
+    )
+  assert list.any(run.sent, fn(frame) { frame.message_id == 0x0097 })
+    as { "the unit is pressed: " <> int.to_string(creature) }
+  let sent_answers =
+    list.filter(run.sent, fn(frame) { frame.message_id == 0x0805 })
+    |> list.map(fn(frame) { client_side_interaction_result.decode(frame.body) })
+  assert sent_answers == answers
+    as {
+      "the interaction answers of the press on "
+      <> int.to_string(creature)
+      <> ": "
+      <> string.inspect(sent_answers)
+    }
 }

@@ -22,7 +22,13 @@ pub fn the_gaps_name_the_prerequisite_quests_the_type_33_objective_the_fight_sto
     as "a gap counts the quests a prerequisite leaves out"
   assert says(["type 33", "9097", "9101"])
     as "a gap names the quests that stop at the type 33 objective"
-  assert says(["5864", "25993", "10541"]) as "a gap names the two fight stops"
+  assert says([
+    "5864", "25993", "10541", "73465", "selects no unit",
+    "why the press misses is open",
+  ])
+    as "a gap names the two fight stops"
+  assert !says(["no press selects"])
+    as "no gap says the Turret creature cannot be selected"
   assert says(["faction 438", "faction 648", "faction 609", "5"])
     as "a gap names the five reputation quests"
   assert gaps.breaches(entries:) == []

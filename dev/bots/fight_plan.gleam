@@ -167,6 +167,14 @@ pub fn killer(
   killer_of(ordered:, held:, rows:)
 }
 
+/// The bag entries whose base the plans hold.
+pub fn planned(
+  bag bag: List(#(Int, Int)),
+  rows _rows: Rows,
+) -> List(#(Int, Int)) {
+  bag
+}
+
 /// The bag in slot order without the Recall Ability item, and the plan of each slot's spell.
 fn held_in(
   bag bag: List(#(Int, Int)),
