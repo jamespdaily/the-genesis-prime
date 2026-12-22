@@ -1151,7 +1151,11 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
         ),
         aims_at_target: False,
         gos: [
-          creature_combat.Go(at_ms: 2500, strike: option.None),
+          creature_combat.Go(
+            at_ms: 2500,
+            strike: option.None,
+            move: option.None,
+          ),
           creature_combat.Go(
             at_ms: 3000,
             strike: option.Some(
@@ -1161,6 +1165,7 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
                 states: [],
               ),
             ),
+            move: option.None,
           ),
         ],
         hold_ms:,
@@ -1242,7 +1247,11 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
         ),
         aims_at_target: False,
         gos: [
-          creature_combat.Go(at_ms: 2600, strike: option.None),
+          creature_combat.Go(
+            at_ms: 2600,
+            strike: option.None,
+            move: option.None,
+          ),
           creature_combat.Go(
             at_ms: 3000,
             strike: option.Some(
@@ -1252,6 +1261,7 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
                 states: [],
               ),
             ),
+            move: option.None,
           ),
           creature_combat.Go(
             at_ms: 3500,
@@ -1262,8 +1272,13 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
                 states: [],
               ),
             ),
+            move: option.None,
           ),
-          creature_combat.Go(at_ms: 3800, strike: option.None),
+          creature_combat.Go(
+            at_ms: 3800,
+            strike: option.None,
+            move: option.None,
+          ),
         ],
         hold_ms:,
       ),
