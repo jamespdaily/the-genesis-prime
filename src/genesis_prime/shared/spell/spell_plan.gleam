@@ -544,7 +544,7 @@ pub type Spell {
     /// The spells a tap or charge level casts, in order.
     stages: List(Stage),
     /// The pulse times of a Channeled or ChanneledField spell; none for a field a creature
-    /// casts (`creature_spell`).
+    /// casts (`creature_attack.creature_spell`).
     channel: Option(Channel),
     /// The spell's effect rows, each an envelope (`genesis_prime/shared/spell/spell_effect`) round
     /// its kind, sorted by the rank of the kind and, within a kind, in row order (`rank`).
@@ -6057,28 +6057,6 @@ pub fn spell_alone(
   )
 }
 
-/// The plan of a spell a creature casts, planned alone: a ChanneledField has no
-/// channel in it, since how a creature casts a field is not settled.
-pub fn creature_spell(
-  tables tables: table_store.Tables,
-  sources sources: Sources,
-  spell4_id spell4_id: Int,
-) -> Result(Spell, PlanError) {
-  use spell <- result.map(spell_alone(tables:, sources:, spell4_id:, chain: []))
-  case spell.method {
-    ChanneledField -> Spell(..spell, channel: None)
-    Normal
-    | Channeled
-    | PressHold
-    | ClientSideInteraction
-    | RapidTap
-    | ChargeRelease
-    | Multiphase
-    | Transactional
-    | OtherMethod(..) -> spell
-  }
-}
-
 /// A row's reading or the error that fails the load of its spell.
 type Reading =
   Result(RowReading, PlanError)
@@ -7770,25 +7748,11 @@ fn phase_delays(
   }
 }
 
-/// The channel of a Channeled or ChanneledField spell, for which the client keeps the same
-/// channel record (`0x14055e180`): its pulse time must give a count of pulses.
-fn channel_of(
-  row row: spell4.Spell4,
-  method method: CastMethod,
-) -> Result(Option(Channel), PlanError) {
+/// Whether the client keeps a channel record for a spell of the method, the same one for a
+/// Channeled spell and a ChanneledField (`0x14055e180`).
+fn keeps_channel(method: CastMethod) -> Bool {
   case method {
-    Channeled | ChanneledField ->
-      case row.channel_pulse_time > 0 {
-        True ->
-          Ok(
-            Some(Channel(
-              initial_delay_ms: row.channel_initial_delay,
-              max_time_ms: row.channel_max_time,
-              pulse_time_ms: row.channel_pulse_time,
-            )),
-          )
-        False -> Error(ChannelWithoutPulse(spell4_id: row.id))
-      }
+    Channeled | ChanneledField -> True
     Normal
     | PressHold
     | ClientSideInteraction
@@ -7796,7 +7760,27 @@ fn channel_of(
     | ChargeRelease
     | Multiphase
     | Transactional
-    | OtherMethod(..) -> Ok(None)
+    | OtherMethod(..) -> False
+  }
+}
+
+/// The channel of a spell that keeps one (`keeps_channel`): its pulse time must give a count
+/// of pulses.
+fn channel_of(
+  row row: spell4.Spell4,
+  method method: CastMethod,
+) -> Result(Option(Channel), PlanError) {
+  case keeps_channel(method), row.channel_pulse_time > 0 {
+    True, True ->
+      Ok(
+        Some(Channel(
+          initial_delay_ms: row.channel_initial_delay,
+          max_time_ms: row.channel_max_time,
+          pulse_time_ms: row.channel_pulse_time,
+        )),
+      )
+    True, False -> Error(ChannelWithoutPulse(spell4_id: row.id))
+    False, _ -> Ok(None)
   }
 }
 
@@ -7807,17 +7791,11 @@ pub fn compares_telegraph_phase(
   row row: spell4.Spell4,
   base base: spell4_base.Spell4Base,
 ) -> Bool {
-  case method_of(base.cast_method) {
-    Multiphase -> True
-    Channeled | ChanneledField ->
-      spell_effect.has_flag(flags: row.spell_channel_flags, bit: 1)
-    Normal
-    | PressHold
-    | ClientSideInteraction
-    | RapidTap
-    | ChargeRelease
-    | Transactional
-    | OtherMethod(..) -> False
+  let method = method_of(base.cast_method)
+  method == Multiphase
+  || {
+    keeps_channel(method)
+    && spell_effect.has_flag(flags: row.spell_channel_flags, bit: 1)
   }
 }
 
@@ -7874,24 +7852,15 @@ pub fn aura_ends_ms(
   option.map(spell.aura_ms, fn(aura_ms) { started_ms + aura_ms })
 }
 
-/// Whether a row of phaseFlags 1 in the spell names every pulse of its channel: a Channeled or
-/// ChanneledField spell whose spellChannelFlags lacks bit 1, the complement of
-/// `compares_telegraph_phase` for those two (`Spell4Effects.phaseFlags.channel`).
+/// Whether a row of phaseFlags 1 in the spell names every pulse of its channel: a spell that
+/// keeps a channel (`keeps_channel`) and whose spellChannelFlags lacks bit 1, the complement of
+/// `compares_telegraph_phase` for such a spell (`Spell4Effects.phaseFlags.channel`).
 fn fires_every_pulse(
   row row: spell4.Spell4,
   base base: spell4_base.Spell4Base,
 ) -> Bool {
-  case method_of(base.cast_method) {
-    Channeled | ChanneledField -> !compares_telegraph_phase(row:, base:)
-    Normal
-    | PressHold
-    | ClientSideInteraction
-    | RapidTap
-    | ChargeRelease
-    | Multiphase
-    | Transactional
-    | OtherMethod(..) -> False
-  }
+  keeps_channel(method_of(base.cast_method))
+  && !compares_telegraph_phase(row:, base:)
 }
 
 fn method_of(cast_method: Int) -> CastMethod {

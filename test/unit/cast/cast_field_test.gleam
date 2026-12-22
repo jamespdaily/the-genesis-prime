@@ -5,13 +5,14 @@
 //// (`0x14053d1f0`) and keeps a channel record for a ChanneledField as for a Channeled
 //// spell (`0x14055e180`). Times are in ms after the press.
 
-import bots/game_client
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/shared/combat/area.{Point, Pose}
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Caster, type Effect} as cast_state
+import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/strike.{Attacker}
 import gleam/dict
 import gleam/erlang/process
@@ -19,7 +20,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import support/already_there
-import support/channel_support.{type Run, type Scene}
+import support/channel_support.{type Scene}
 import support/fixture_tables
 import support/place_support
 import support/spell_tables
@@ -40,44 +41,38 @@ const restraint_field = 38_836
 /// The unit Restraint's go strikes, on which its field is cast.
 const foe = 10
 
+/// The go times of the two fields' channel records.
+const auger_pulses = [500, 1000, 1500, 2000, 2500, 3000]
+
+const restraint_pulses = [0, 1000, 2000, 3000, 4000]
+
 pub fn energy_auger_field_sends_six_gos_then_finishes_test() -> Nil {
   use <- owned_test.run(10_000)
   let run = channel_support.run_channel(scene: auger())
   let field =
     field_cast(effects: channel_support.effects(run:), of: auger_field)
-  assert went(run:, cast_id: field) == [500, 1000, 1500, 2000, 2500, 3000]
+  let steps = list.map(run.steps, fn(step) { #(step.after_ms, step.effects) })
+  assert gos_of(steps:, cast_id: field) == auger_pulses
     as "opcode.0x7f4: one go at each pulse of channel 500/3000/500"
-  assert finished(run:, cast_id: field) == [3000]
+  assert finishes_of(steps:, cast_id: field) == [3000]
     as "opcode.0x7fe: one, with the last go and none at the start"
 }
 
 pub fn restraint_field_strikes_and_roots_at_each_of_five_pulses_test() -> Nil {
   use <- owned_test.run(10_000)
-  let goes =
-    field_goes(
-      scene: restraint_on_a_foe(),
-      of: restraint_field,
-      before: fn(_, caster) { caster },
-    )
-  let areas = spell_area.areas(tables: fixture_tables.shared())
   // Text 243885: the field damages and roots every second. Spell4Effects 84027 is its
   // damage row and 84023 its crowd-control row.
   let struck =
-    list.map(goes, fn(go) {
-      let #(after_ms, asked) = go
-      let selection =
-        strike.select(
-          asked:,
-          attacker: strike_support.attacker(),
-          picture: dict.from_list([
-            #(foe, strike_support.foe_at(x: 0.0, z: -3.0)),
-          ]),
-          areas:,
-          now_ms: channel_support.pressed_at_ms + after_ms,
-        )
+    selections(
+      goes: restraint_goes(),
+      attacker: strike_support.attacker(),
+      units: fn(_) { [#(foe, strike_support.foe_at(x: 0.0, z: -3.0))] },
+    )
+    |> list.map(fn(struck) {
+      let #(after_ms, selection) = struck
       #(
         after_ms,
-        list.map(selection.units, fn(aimed) { aimed.unit_id }),
+        unit_ids(selection:),
         list.any(selection.blows, fn(blow) {
           blow.effect_id == Spell4EffectsId(84_027)
         }),
@@ -87,7 +82,7 @@ pub fn restraint_field_strikes_and_roots_at_each_of_five_pulses_test() -> Nil {
       )
     })
   assert struck
-    == list.map([0, 1000, 2000, 3000, 4000], fn(after_ms) {
+    == list.map(restraint_pulses, fn(after_ms) {
       #(after_ms, [foe], True, True)
     })
     as "each of the five gos strikes the foe with the damage and the root"
@@ -103,7 +98,6 @@ pub fn energy_auger_field_stays_where_it_was_placed_test() -> Nil {
         False -> caster
       }
     })
-  let areas = spell_area.areas(tables: fixture_tables.shared())
   let moved =
     Attacker(
       ..strike_support.attacker(),
@@ -113,64 +107,39 @@ pub fn energy_auger_field_stays_where_it_was_placed_test() -> Nil {
   // TelegraphDamage 717 targetTypeFlags 8: the rectangle stays at the place held when the
   // field was cast. One foe 10 m ahead of that place, one 10 m ahead of the caster now.
   let struck =
-    list.map(goes, fn(go) {
-      let #(after_ms, asked) = go
-      let selection =
-        strike.select(
-          asked:,
-          attacker: moved,
-          picture: dict.from_list([
-            #(foe, strike_support.foe_at(x: 0.0, z: -10.0)),
-            #(11, strike_support.foe_at(x: 200.0, z: -10.0)),
-          ]),
-          areas:,
-          now_ms: channel_support.pressed_at_ms + after_ms,
-        )
-      #(after_ms, list.map(selection.units, fn(aimed) { aimed.unit_id }))
+    selections(goes:, attacker: moved, units: fn(_) {
+      [
+        #(foe, strike_support.foe_at(x: 0.0, z: -10.0)),
+        #(11, strike_support.foe_at(x: 200.0, z: -10.0)),
+      ]
     })
-  assert struck
-    == list.map([500, 1000, 1500, 2000, 2500, 3000], fn(after_ms) {
-      #(after_ms, [foe])
-    })
+    |> list.map(fn(struck) { #(struck.0, unit_ids(selection: struck.1)) })
+  assert struck == list.map(auger_pulses, fn(after_ms) { #(after_ms, [foe]) })
     as "every pulse strikes at the place the field was put, not by the caster"
 }
 
 pub fn restraint_field_follows_its_foe_test() -> Nil {
   use <- owned_test.run(10_000)
-  let goes =
-    field_goes(
-      scene: restraint_on_a_foe(),
-      of: restraint_field,
-      before: fn(_, caster) { caster },
-    )
-  let areas = spell_area.areas(tables: fixture_tables.shared())
   // TelegraphDamage 4755 targetTypeFlags 2: the 5 m circle is on the field's target. The
   // foe is further off at each pulse; unit 11 stays where the foe was first struck.
   let struck =
-    list.map(goes, fn(go) {
-      let #(after_ms, asked) = go
-      let away = 20.0 +. int.to_float(after_ms / 100)
-      let selection =
-        strike.select(
-          asked:,
-          attacker: strike_support.attacker(),
-          picture: dict.from_list([
-            #(foe, strike_support.foe_at(x: 0.0, z: 0.0 -. away)),
-            #(11, strike_support.foe_at(x: 0.0, z: -3.0)),
-          ]),
-          areas:,
-          now_ms: channel_support.pressed_at_ms + after_ms,
-        )
-      #(
-        after_ms,
-        asked.primary_target,
-        list.map(selection.units, fn(aimed) { aimed.unit_id }),
-      )
+    selections(
+      goes: restraint_goes(),
+      attacker: strike_support.attacker(),
+      units: fn(after_ms) {
+        let away = 20.0 +. int.to_float(after_ms / 100)
+        [
+          #(foe, strike_support.foe_at(x: 0.0, z: 0.0 -. away)),
+          #(11, strike_support.foe_at(x: 0.0, z: -3.0)),
+        ]
+      },
+    )
+    |> list.map(fn(struck) {
+      let #(after_ms, selection) = struck
+      #(after_ms, selection.asked.primary_target, unit_ids(selection:))
     })
   assert struck
-    == list.map([0, 1000, 2000, 3000, 4000], fn(after_ms) {
-      #(after_ms, foe, [foe])
-    })
+    == list.map(restraint_pulses, fn(after_ms) { #(after_ms, foe, [foe]) })
     as "every pulse is centred on the foe where it now stands"
 }
 
@@ -184,15 +153,9 @@ pub fn moving_or_pressing_another_ability_leaves_the_field_pulsing_test() -> Nil
   let moved = standing(caster: scene.caster, x: 50.0)
   let #(state, raw, _) = channel_support.pressed(scene:)
   let #(state, pressed) =
-    support.answered_each(
-      caster: scene.caster,
-      state:,
-      effects: raw,
-      at: channel_support.pressed_at_ms,
-      struck_of: fn(_) { [] },
-      rolls: [],
-      poses: dict.new(),
-    )
+    channel_support.answered(scene:, state:, effects: raw, struck_of: fn(_) {
+      []
+    })
   let #(_, steps, _) =
     support.run_timers_checked(
       caster: moved,
@@ -227,21 +190,14 @@ pub fn moving_or_pressing_another_ability_leaves_the_field_pulsing_test() -> Nil
     })
   let all = list.flat_map([#(0, pressed), ..timed], fn(step) { step.1 })
   let field = field_cast(effects: all, of: auger_field)
-  assert gos_of(steps: timed, cast_id: field)
-    == [500, 1000, 1500, 2000, 2500, 3000]
+  assert gos_of(steps: timed, cast_id: field) == auger_pulses
     as "the field goes at every pulse"
   // The caster is sent no 0x7ff of its own press: its 0x7fd confirms it.
   let confirmed_at =
     list.flat_map(timed, fn(step) {
-      list.filter_map(casts(effects: step.1), fn(event) {
-        case event {
-          game_client.CastConfirmed(..) -> Ok(step.0)
-          _ -> Error(Nil)
-        }
-      })
+      list.map(support.confirmed_in(effects: step.1), fn(_) { step.0 })
     })
   assert confirmed_at == [1000] as "the other ability was cast"
-  Nil
 }
 
 pub fn caster_death_finishes_the_field_and_no_later_pulse_acts_test() -> Nil {
@@ -263,7 +219,10 @@ pub fn caster_death_finishes_the_field_and_no_later_pulse_acts_test() -> Nil {
       caster: support.dead_caster(),
       now: Now(monotonic_ms: channel_support.pressed_at_ms + 1200, filetime: 0),
     )
-  assert list.contains(casts(effects: died), game_client.CastFinished(field))
+  assert list.contains(
+    support.finished_ids(support.writes(effects: died)),
+    field,
+  )
     as "opcode.0x7fe: the death ends the field's cast"
   let #(_, later, _) =
     support.run_timers_checked(
@@ -304,7 +263,7 @@ fn at_the_origin(scene: Scene) -> Scene {
   channel_support.Scene(..scene, caster: standing(caster: scene.caster, x: 0.0))
 }
 
-fn place_at(x x: Float) {
+fn place_at(x x: Float) -> Place {
   place_support.at(world_id: 3460, world_zone_id: 5967, x:, y: 0.0, z: 0.0)
 }
 
@@ -312,34 +271,25 @@ fn standing(caster caster: Caster, x x: Float) -> Caster {
   cast_state.Caster(..caster, place: place_at(x:))
 }
 
-fn casts(effects effects: List(Effect)) -> List(game_client.CastEvent) {
-  game_client.casts_in(frames: support.writes(effects:))
-}
-
 /// The cast id of the one cast of the spell that the effects start.
 fn field_cast(effects effects: List(Effect), of spell4_id: Int) -> Int {
-  let assert [cast_id] =
-    list.filter_map(casts(effects:), fn(event) {
-      case event {
-        game_client.CastStarted(cast_id:, spell4_id: started, ..)
-          if started == spell4_id
-        -> Ok(cast_id)
-        _ -> Error(Nil)
-      }
+  let assert [start] =
+    list.filter(support.started_in(effects:), fn(start) {
+      start.spell4_id == spell4_id
     })
     as "one cast of the field starts"
-  cast_id
+  start.cast_id
 }
 
-/// The time of each step that writes an event `wanted` picks, once for each such
-/// frame.
-fn times_where(
+/// The time of each step, once for each time `ids_in` reads the cast from its effects.
+fn times_of(
   steps steps: List(#(Int, List(Effect))),
-  wanted wanted: fn(game_client.CastEvent) -> Bool,
+  cast_id cast_id: Int,
+  ids_in ids_in: fn(List(Effect)) -> List(Int),
 ) -> List(Int) {
   list.flat_map(steps, fn(step) {
-    casts(effects: step.1)
-    |> list.filter(wanted)
+    ids_in(step.1)
+    |> list.filter(fn(id) { id == cast_id })
     |> list.map(fn(_) { step.0 })
   })
 }
@@ -349,26 +299,53 @@ fn gos_of(
   steps steps: List(#(Int, List(Effect))),
   cast_id cast_id: Int,
 ) -> List(Int) {
-  times_where(steps:, wanted: fn(event) {
-    case event {
-      game_client.CastWent(cast_id: went, ..) -> went == cast_id
-      _ -> False
-    }
+  times_of(steps:, cast_id:, ids_in: fn(effects) {
+    list.map(support.goes_in(effects:), fn(go) { go.cast_id })
   })
 }
 
-fn run_steps(run run: Run) -> List(#(Int, List(Effect))) {
-  list.map(run.steps, fn(step) { #(step.after_ms, step.effects) })
-}
-
-fn went(run run: Run, cast_id cast_id: Int) -> List(Int) {
-  gos_of(steps: run_steps(run:), cast_id:)
-}
-
-fn finished(run run: Run, cast_id cast_id: Int) -> List(Int) {
-  times_where(steps: run_steps(run:), wanted: fn(event) {
-    event == game_client.CastFinished(cast_id)
+/// The time of each 0x7fe of the cast.
+fn finishes_of(
+  steps steps: List(#(Int, List(Effect))),
+  cast_id cast_id: Int,
+) -> List(Int) {
+  times_of(steps:, cast_id:, ids_in: fn(effects) {
+    support.finished_ids(support.writes(effects:))
   })
+}
+
+/// Restraint's gos (`field_goes`), with nothing changing the caster.
+fn restraint_goes() -> List(#(Int, cast_state.GoAsked)) {
+  field_goes(
+    scene: restraint_on_a_foe(),
+    of: restraint_field,
+    before: fn(_, caster) { caster },
+  )
+}
+
+/// What the rule selects at each go, for the attacker and the units standing at its time.
+fn selections(
+  goes goes: List(#(Int, cast_state.GoAsked)),
+  attacker attacker: strike.Attacker,
+  units units: fn(Int) -> List(#(Int, shown.Shown)),
+) -> List(#(Int, strike.Selection)) {
+  let areas = spell_area.areas(tables: fixture_tables.shared())
+  list.map(goes, fn(go) {
+    let #(after_ms, asked) = go
+    let selection =
+      strike.select(
+        asked:,
+        attacker:,
+        picture: dict.from_list(units(after_ms)),
+        areas:,
+        now_ms: channel_support.pressed_at_ms + after_ms,
+      )
+    #(after_ms, selection)
+  })
+}
+
+fn unit_ids(selection selection: strike.Selection) -> List(Int) {
+  list.map(selection.units, fn(aimed) { aimed.unit_id })
 }
 
 /// Each go the rule asks of the spell when the scene is pressed, with its time: a go
@@ -382,18 +359,10 @@ fn field_goes(
   let asked_at_once = process.new_subject()
   let #(state, raw, _) = channel_support.pressed(scene:)
   let #(state, pressed) =
-    support.answered_each(
-      caster: scene.caster,
-      state:,
-      effects: raw,
-      at: channel_support.pressed_at_ms,
-      struck_of: fn(asked) {
-        process.send(asked_at_once, asked)
-        scene.struck
-      },
-      rolls: [],
-      poses: dict.new(),
-    )
+    channel_support.answered(scene:, state:, effects: raw, struck_of: fn(asked) {
+      process.send(asked_at_once, asked)
+      scene.struck
+    })
   let #(_, fired, _) =
     support.run_timers_scripted(
       caster: scene.caster,

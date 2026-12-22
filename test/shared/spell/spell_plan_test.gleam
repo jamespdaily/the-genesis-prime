@@ -1525,11 +1525,6 @@ pub fn effects_by_spell_holds_the_client_rows_but_for_the_phase_flags_the_rule_n
     as "the class holds 4,002 rows in channels of several pulses and 529 in channels of one pulse (4,531), as the client's tables hold them"
 }
 
-/// The times of the gos of the client's spell planned alone, in ms after the press.
-fn go_times_of(spell4_id spell4_id: Int) -> List(Int) {
-  spell_plan.go_times_ms(spell: spell_tables.client_spell(spell4_id:))
-}
-
 /// `count` times `pulse` ms apart from `first`.
 fn pulses(first first: Int, pulse pulse: Int, count count: Int) -> List(Int) {
   number_support.counting(from: 0, count:)
@@ -1550,7 +1545,9 @@ pub fn channeled_field_goes_at_every_pulse_the_client_counts_test() -> Nil {
     ],
     fn(found) {
       let #(reason, spell4_id, expected) = found
-      assert go_times_of(spell4_id:) == expected as reason
+      assert spell_plan.go_times_ms(spell: spell_tables.client_spell(spell4_id:))
+        == expected
+        as reason
     },
   )
 }
@@ -1588,9 +1585,10 @@ pub fn a_field_with_channel_flag_bit_one_keeps_its_phases_test() -> Nil {
     )
     == 1
     as "row 199309 keeps its phaseFlags under the bit"
-  use tables <- fixture_tables.changed(table: "Spell4", id: 76_745, with: [
-    #("spellChannelFlags", Integer(0)),
-  ])
+  use tables <- fixture_tables.changes_deriving(
+    edits: [#("Spell4", 76_745, [#("spellChannelFlags", Integer(0))])],
+    derivations: [],
+  )
   assert phase_flags_read(tables:, spell4_id: 76_745, row_id: 199_309) == -1
     as "the same row of the same field without the bit names every pulse"
 }

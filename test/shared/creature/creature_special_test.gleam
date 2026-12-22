@@ -1925,7 +1925,7 @@ pub fn a_creature_field_special_is_cast_as_before_test() -> Nil {
   // Spell4 47518 is a field of cast time 200 ms whose channel is 0/20000/250.
   let tables = fixture_tables.shared()
   let assert Ok(spell) =
-    spell_plan.creature_spell(
+    creature_attack.creature_spell(
       tables:,
       sources: spell_plan.sources_of(tables:),
       spell4_id: 47_518,

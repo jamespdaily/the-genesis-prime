@@ -101,15 +101,12 @@ pub fn a_player_damages_a_foe_at_each_energy_auger_pulse_test() -> Nil {
   assert refusals(frames: at_press) == []
     as "opcode.0x7fc: the press is not refused"
   let #(_, hits) =
-    list.fold([1, 2, 3, 4, 5, 6, 7], #(have, []), fn(read, _) {
+    list.map_fold([1, 2, 3, 4, 5, 6, 7], have, fn(have, _) {
       driven_time.advance(time:, ms: 500)
-      let #(written, have) = read_settled(time:, game:, have: read.0)
-      #(have, [auger_hits(frames: written, on: creature.unit_id), ..read.1])
+      let #(written, have) = read_settled(time:, game:, have:)
+      #(have, auger_hits(frames: written, on: creature.unit_id))
     })
-  assert [
-      auger_hits(frames: at_press, on: creature.unit_id),
-      ..list.reverse(hits)
-    ]
+  assert [auger_hits(frames: at_press, on: creature.unit_id), ..hits]
     == [0, 1, 1, 1, 1, 1, 1, 0]
     as "opcode.0x7f4: none at the press, one hit on the foe at each of 500..3000 ms, none after"
   game_client.close(game:)

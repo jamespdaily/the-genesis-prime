@@ -362,7 +362,7 @@ pub fn special_checked(
     },
   )
   use spell <- result.try(
-    spell_plan.creature_spell(tables:, sources:, spell4_id:)
+    creature_spell(tables:, sources:, spell4_id:)
     |> result.map_error(fn(error) { NotPlanned(spell4_id:, error:) }),
   )
   let times_ms = spell_plan.go_times_ms(spell:)
@@ -395,6 +395,22 @@ pub type NotAimed {
   TargetingKindNotRead
   /// A Spell4Telegraph row draws something the load does not place for a cast with no area row.
   TelegraphDrawn(spell4_telegraph_id: Int)
+}
+
+/// The plan of a spell a creature casts, planned alone: a ChanneledField has no
+/// channel in it, since how a creature casts a field is not settled.
+pub fn creature_spell(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+  spell4_id spell4_id: Int,
+) -> Result(spell_plan.Spell, spell_plan.PlanError) {
+  use spell <- result.map(
+    spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: []),
+  )
+  case spell.method == spell_plan.ChanneledField {
+    True -> spell_plan.Spell(..spell, channel: None)
+    False -> spell
+  }
 }
 
 /// A channel the creature's round can carry, given the spell's go times (`times_ms`, which
