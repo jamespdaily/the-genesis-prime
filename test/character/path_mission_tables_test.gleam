@@ -1,4 +1,4 @@
-//// What the path mission rules read from the client's tables (`path_mission`, `path_target`).
+//// What the path mission rules read from the client's tables (`path_mission`, `path_mission_target`).
 //// Expected values come from these places.
 //// - `GameFormula` 378 (`0x14067c010`): its `dataint0`, 25, is the path experience of one
 ////   completed mission.
@@ -10,7 +10,7 @@ import genesis_prime/character/path_mission
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_mission as path_mission_table
-import genesis_prime/shared/player/path_target
+import genesis_prime/data/world/path_mission_target
 import gleam/list
 import gleam/result
 import support/client_tables
@@ -60,7 +60,7 @@ pub fn mission_experience_is_the_clients_game_formula_378_row_test() -> Nil {
     as "PathMission's rows of types 4 to 7 and 17"
   let #(targeted, untargeted) =
     list.partition(driven, fn(mission) {
-      result.is_ok(path_target.of_mission(tables:, mission:))
+      result.is_ok(path_mission_target.of_mission(tables:, mission:))
     })
   assert list.length(targeted) == 202 as "each names a creature or a group"
   assert list.map(untargeted, fn(mission) { mission.id }) == [3256]

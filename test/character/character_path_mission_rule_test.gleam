@@ -26,6 +26,7 @@ import genesis_prime/platform/store/store.{
   type HeldPathMission, HeldPathMission, PathExperience,
 }
 import gleam/list
+import gleam/option.{None}
 import gleam/set
 import gleam/string
 import support/character_rule_driver_support as driver
@@ -60,6 +61,7 @@ fn a_soldier(total total: Int) -> #(State, driver.Player, Rules) {
       path_book: path_mission.Book(
         rows: [],
         held: set.from_list([253]),
+        current: None,
         owed: [],
       ),
     )

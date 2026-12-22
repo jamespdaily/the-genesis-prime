@@ -236,11 +236,13 @@ import genesis_prime/root/table_loader/requirement
 /// - PathEpisode, with PathMission and WorldZone: the path episode of a zone and the missions
 ///   the path log lists (genesis_prime/shared/player/path_log).
 /// - PathExplorerActivate, PathSoldierAssassinate and PathSoldierSWAT, with PathSoldierActivate:
-///   what a path mission's kills and uses count (genesis_prime/shared/player/path_target).
+///   what a path mission's kills and uses count
+///   (genesis_prime/data/world/path_mission_target).
 /// - PathLevel: the path level a total experience reaches (genesis_prime/character/path_gain).
 /// - PathSoldierActivate: whether a type 28 objective is a checklist, which a
 ///   prerequisite's progress condition reads (genesis_prime/shared/quest/prerequisite), and
-///   what a mission of types 5 and 6 counts (genesis_prime/shared/player/path_target).
+///   what a mission of types 5 and 6 counts
+///   (genesis_prime/data/world/path_mission_target).
 /// - Race: a player's hit radius (genesis_prime/shared/combat/hit_radius).
 /// - RewardPropertyPremiumModifier and RewardProperty: the allowances a premium
 ///   tier gives and which of them are integers (genesis_prime/shared/item/reward_property).

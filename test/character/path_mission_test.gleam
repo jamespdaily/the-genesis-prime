@@ -26,6 +26,7 @@ import genesis_prime/shared/player/path_target
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/set
 import support/fixture_tables
 import support/quest_support
@@ -65,7 +66,7 @@ fn row(
 
 /// A book that holds the rows and the episodes, with nothing owed.
 fn book(rows rows: List(HeldPathMission), held held: List(Int)) -> Book {
-  Book(rows:, held: set.from_list(held), owed: [])
+  Book(rows:, held: set.from_list(held), current: None, owed: [])
 }
 
 fn advance(
@@ -399,6 +400,7 @@ pub fn a_beacon_use_starts_its_mission_and_a_kill_before_it_counts_nothing_test(
 // Mission 665 (type 5) is PathSoldierActivate 9: four uses of Creature2 19161, mode 1, so
 // its second word keeps one bit for each unit, at the unit's checklist index.
 pub fn the_targets_of_a_path_checklist_get_distinct_indexes_and_complete_it_test() -> Nil {
+  use <- owned_test.run(60_000)
   let spawns = [SpawnId(1), SpawnId(2), SpawnId(3), SpawnId(4)]
   let indexes =
     checklist_index.assign(
@@ -425,4 +427,29 @@ pub fn the_targets_of_a_path_checklist_get_distinct_indexes_and_complete_it_test
       subjects: list.map(held, use_of(creature: 19_161, index: _)),
     )
   assert completed == 1
+}
+
+// The rule queues the changed rows as the events come, so a later event counts over them
+// and not over the saved rows alone.
+pub fn what_an_event_owes_adds_to_what_is_owed_already_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let owing = fn(held_book, creature) {
+    path_mission.owing(
+      tables: fixture_tables.shared(),
+      path: soldier,
+      faction: exile,
+      book: held_book,
+      beaconed: set.new(),
+      subjects: [kill(creature:)],
+    )
+  }
+  let saved = [row(mission: 1965, completed: False, word: 3, state: 0)]
+  let after =
+    book(rows: saved, held: [458])
+    |> owing(34_900)
+    |> owing(62_078)
+  assert after.owed == [row(mission: 1965, completed: False, word: 5, state: 0)]
+  assert after.rows == saved as "nothing is held until the store answers"
+  assert owing(book(rows: saved, held: [458]), 19_234).owed == []
+    as "a kill that moves no mission owes nothing"
 }

@@ -31,7 +31,7 @@
 //// - **A held episode** is not sent again, but 0x6BF still names it. The client deletes the old
 ////   copy of an episode when a new one arrives and raises its refresh while its map still
 ////   points at the deleted one (`0x14056e520`), so a caller whose client holds an episode
-////   passes it in. World entry sends 0x6B4 first, which drops every episode the client holds
+////   passes it in, and a zone report sends 0x6BF only when the current episode changes. World entry sends 0x6B4 first, which drops every episode the client holds
 ////   (`opcode.0x6b4`), and so passes none. A zone report (0x63a, 0xf2) passes the episodes
 ////   held, and is sent no 0x6B4.
 //// - **Progress** is the character's stored row of a mission (`path_mission`), and not
@@ -39,7 +39,7 @@
 ////
 //// Gaps, each stated where the client's rule is not applied:
 //// - Missions 645 and 835 name no beacon creature, so their kills count with no start, and
-////   mission 3256 names no target, so nothing counts for it (`path_target`).
+////   mission 3256 names no target, so nothing counts for it (`path_mission_target`).
 //// - The client's own check of a mission also tests the mission type's path against the
 ////   player's path or the unlocked paths, and the prerequisite column (`0x1403d7c30`); neither
 ////   is applied here, so the server sends missions of the episode's path that the client may
@@ -91,6 +91,11 @@ pub type PathLog {
   )
 }
 
+/// The episode the log names as current.
+pub fn current_episode(paths paths: PathLog) -> Option(Int) {
+  option.map(paths.current, fn(current) { current.path_episode_id })
+}
+
 /// The episode of the path at the world and zone, by the client's own choice (`0x140491a20`),
 /// or `Error(Nil)` when no zone of the chain has one or the path is one the client refuses.
 pub fn episode_for_zone(
@@ -119,9 +124,23 @@ pub fn listed(
   path_episode_id path_episode_id: Int,
   faction faction: Int,
 ) -> List(PathMission) {
+  listed_in(
+    tables:,
+    path_episode_ids: set.from_list([path_episode_id]),
+    faction:,
+  )
+}
+
+/// The missions `listed` gives for each of the episodes, all in id order.
+pub fn listed_in(
+  tables tables: table_store.Tables,
+  path_episode_ids path_episode_ids: Set(Int),
+  faction faction: Int,
+) -> List(PathMission) {
   path_mission.all(tables)
   |> list.filter(fn(row) {
-    row.path_episode_id == path_episode_id && faction_passes(row:, faction:)
+    set.contains(path_episode_ids, row.path_episode_id)
+    && faction_passes(row:, faction:)
   })
   |> first_of_each_type_and_object
 }
@@ -154,17 +173,21 @@ fn faction_passes(row row: PathMission, faction faction: Int) -> Bool {
   }
 }
 
-/// The missions with each later one that repeats the type and object of an earlier one left
-/// out. The client (`0x14056da50`) stops reading its list at the first repeat and drops every
+/// The missions with each later one that repeats the type and object of an earlier one of
+/// its episode left out. The client (`0x14056da50`) stops reading its list at the first repeat and drops every
 /// mission after it, so a repeat sent would also cost the distinct missions that follow it.
 fn first_of_each_type_and_object(rows: List(PathMission)) -> List(PathMission) {
   let #(kept, _) =
     list.fold(rows, #([], set.new()), fn(state, row) {
       let #(kept, seen) = state
-      let pair = #(row.path_mission_type_enum, row.object_id)
-      case set.contains(seen, pair) {
+      let key = #(
+        row.path_episode_id,
+        row.path_mission_type_enum,
+        row.object_id,
+      )
+      case set.contains(seen, key) {
         True -> state
-        False -> #([row, ..kept], set.insert(seen, pair))
+        False -> #([row, ..kept], set.insert(seen, key))
       }
     })
   list.reverse(kept)
@@ -309,6 +332,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Path mission progress",
       missing: "a start for missions 645 and 835, whose kills count with none because they name no beacon creature, and any progress for mission 3256, which names no target",
+    ),
+    gap.Entry(
+      area: "Path mission progress",
+      missing: "17 of the Soldier's activate missions (types 5 and 6) have a beacon creature that no spawn of this server's world is, 3 of them with their targets standing: the client offers a target only once a beacon use has set the mission's state word to 1 (0x140570990), so none of the 17 is offered or advanced",
     ),
     gap.Entry(
       area: "Path log at entry",

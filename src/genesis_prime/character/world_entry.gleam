@@ -1751,6 +1751,7 @@ pub fn joined(
               path_book: path_mission.Book(
                 rows: path_missions,
                 held: paths.held,
+                current: path_log.current_episode(paths:),
                 owed: [],
               ),
               titles_owed: titles_owed_at(

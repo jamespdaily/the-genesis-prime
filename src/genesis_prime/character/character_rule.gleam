@@ -4483,52 +4483,44 @@ fn path_episode_entered(
       held: state.path_book.held,
       stored: state.path_book.rows,
     )
-  let book = path_mission.Book(..state.path_book, held: entered.held)
-  let #(state, written) =
-    writing(
-      state: State(..state, path_book: book),
-      frames: path_log.zone_frames(paths: entered),
+  // The client is told which episode is current only when that changes. The entry's warnings
+  // are the ones its world entry has logged, so a zone report logs none.
+  let named = path_log.current_episode(paths: entered)
+  let told = case named == state.path_book.current {
+    True -> path_log.PathLog(..entered, current: None)
+    False -> entered
+  }
+  let book =
+    path_mission.Book(
+      ..state.path_book,
+      held: entered.held,
+      current: option.or(named, state.path_book.current),
     )
-  #(
-    state,
-    list.append(
-      list.map(entered.warnings, fn(text) { Log(level: LogWarning, text:) }),
-      written,
-    ),
+  writing(
+    state: State(..state, path_book: book),
+    frames: path_log.zone_frames(paths: told),
   )
 }
 
-/// The kills and uses queued for the path missions, counted at the end of the input
-/// (`path_missions_started`). Kills and uses that together move no mission are not queued, so
-/// they fire no completion.
+/// The kills and uses counted toward the path missions, their changed rows queued for the end
+/// of the input (`path_missions_started`). Kills and uses that move no mission queue nothing,
+/// so they fire no completion.
 fn path_subjects_owed(
   state state: State,
   rules rules: Rules,
   subjects subjects: List(path_mission.Subject),
 ) -> State {
   use <- bool.guard(when: subjects == [], return: state)
-  let book = state.path_book
-  let owed = list.append(book.owed, subjects)
-  case path_advanced(state:, rules:, subjects: owed).changes {
-    [] -> state
-    _ -> State(..state, path_book: path_mission.Book(..book, owed:))
-  }
-}
-
-/// What the kills and uses change of the character's path mission rows.
-fn path_advanced(
-  state state: State,
-  rules rules: Rules,
-  subjects subjects: List(path_mission.Subject),
-) -> path_mission.Advanced {
-  path_mission.advance(
-    tables: rules.tables,
-    path: state.loaded.path,
-    faction: state.loaded.faction_id,
-    book: state.path_book,
-    beaconed: rules.beaconed_missions,
-    subjects:,
-  )
+  let book =
+    path_mission.owing(
+      tables: rules.tables,
+      path: state.loaded.path,
+      faction: state.loaded.faction_id,
+      book: state.path_book,
+      beaconed: rules.beaconed_missions,
+      subjects:,
+    )
+  State(..state, path_book: book)
 }
 
 /// The communicator calls the server starts for a player in the zone the client last reported:
@@ -4703,21 +4695,18 @@ fn path_missions_started(
   now now: Now,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
-  use <- bool.lazy_guard(when: state.path_book.owed == [], return: fn() {
-    loot_started(state:, rules:, now:, facts:)
-  })
-  let advanced = path_advanced(state:, rules:, subjects: state.path_book.owed)
+  let missions = state.path_book.owed
   let state =
     State(..state, path_book: path_mission.Book(..state.path_book, owed: []))
-  case advanced.changes {
+  case missions {
     [] -> loot_started(state:, rules:, now:, facts:)
-    missions -> {
+    _ -> {
       let #(path_experience, total) = case
         path_gain.add(
           tables: rules.tables,
           path: state.loaded.path,
           held: state.path_experience,
-          amount: advanced.completed
+          amount: path_mission.completions(changes: missions)
             * path_mission.experience(tables: rules.tables),
         )
       {
@@ -7353,7 +7342,11 @@ fn change_answered(
         state: State(
           ..state,
           loaded: store.Character(..state.loaded, path: change.path_after),
-          path_book: path_mission.Book(..state.path_book, held: paths.held),
+          path_book: path_mission.Book(
+            ..state.path_book,
+            held: paths.held,
+            current: path_log.current_episode(paths:),
+          ),
           path_changed_at: Some(change.changed_at_after),
           account_currencies:,
         ),

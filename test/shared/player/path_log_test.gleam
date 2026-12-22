@@ -439,4 +439,8 @@ pub fn the_path_log_gaps_are_listed_after_progress_is_stored_test() -> Nil {
     && string.contains(text, "3256")
   })
     as "the missions with no beacon creature or no target are listed"
+  assert list.any(missing, fn(text) {
+    string.contains(text, "types 5 and 6") && string.contains(text, "beacon")
+  })
+    as "the activate missions whose beacon has no spawn are listed"
 }

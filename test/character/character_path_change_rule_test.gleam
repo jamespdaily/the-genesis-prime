@@ -773,6 +773,7 @@ pub fn a_path_change_sends_the_new_paths_stored_progress_test() -> Nil {
           ),
         ],
         held: set.new(),
+        current: None,
         owed: [],
       ),
     )

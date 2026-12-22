@@ -1,5 +1,5 @@
 //// A character's path mission progress: a pure rule over its stored rows, the episodes its
-//// client holds, its kills and uses and the client's mission rows (`path_target`).
+//// client holds, its kills and uses and the client's mission rows (`path_mission_target`, `path_target`).
 ////
 //// ```
 //// kill, use ─▶ missions of the held episodes, of the character's path, not completed
@@ -25,6 +25,7 @@ import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_mission.{type PathMission}
+import genesis_prime/data/world/path_mission_target
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{type HeldPathMission, HeldPathMission}
 import genesis_prime/shared/player/path_log
@@ -34,6 +35,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
+import gleam/option.{type Option}
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -44,10 +46,15 @@ const experience_formula = 378
 /// The client reads a checklist as the 32 bits of the objective word.
 const highest_checklist_index = 31
 
-/// The character's path mission rows, the episodes its client holds and the kills and uses not
-/// yet counted.
+/// The character's path mission rows, the episodes its client holds, the one of them it was
+/// last told is current, and the rows its kills and uses have changed that are not yet saved.
 pub type Book {
-  Book(rows: List(HeldPathMission), held: Set(Int), owed: List(Subject))
+  Book(
+    rows: List(HeldPathMission),
+    held: Set(Int),
+    current: Option(Int),
+    owed: List(HeldPathMission),
+  )
 }
 
 /// A kill or a use that may count.
@@ -72,12 +79,8 @@ pub fn advance(
   subjects subjects: List(Subject),
 ) -> Advanced {
   let missions =
-    set.to_list(book.held)
-    |> list.flat_map(fn(path_episode_id) {
-      path_log.listed(tables:, path_episode_id:, faction:)
-    })
+    path_log.listed_in(tables:, path_episode_ids: book.held, faction:)
     |> list.filter(fn(mission) { mission.path_type_enum == path })
-    |> list.sort(fn(a, b) { int.compare(a.id, b.id) })
   let before = by_mission(book.rows)
   let after =
     list.fold(subjects, before, fn(rows, subject) {
@@ -91,7 +94,29 @@ pub fn advance(
         False -> Ok(row)
       }
     })
-  Advanced(changes:, completed: list.count(changes, fn(row) { row.completed }))
+  Advanced(changes:, completed: completions(changes:))
+}
+
+/// How many of the changed rows are completed. A completed row never changes again, so each
+/// was completed by the change.
+pub fn completions(changes changes: List(HeldPathMission)) -> Int {
+  list.count(changes, fn(row) { row.completed })
+}
+
+/// The book with what the subjects change added to the rows it owes, counted over the rows as
+/// they will be once those already owed are saved. So each subject is counted once.
+pub fn owing(
+  tables tables: table_store.Tables,
+  path path: Int,
+  faction faction: Int,
+  book book: Book,
+  beaconed beaconed: Set(Int),
+  subjects subjects: List(Subject),
+) -> Book {
+  let pending = Book(..book, rows: applied(rows: book.rows, changes: book.owed))
+  let advanced =
+    advance(tables:, path:, faction:, book: pending, beaconed:, subjects:)
+  Book(..book, owed: applied(rows: book.owed, changes: advanced.changes))
 }
 
 /// The rows with each change in the place of its mission's row.
@@ -153,7 +178,7 @@ fn counted(
         dict.insert(rows, mission.id, HeldPathMission(..row, state_word: 1))
       False, False, True -> rows
       False, False, False ->
-        path_target.of_mission(tables:, mission:)
+        path_mission_target.of_mission(tables:, mission:)
         |> result.try(added(tables:, target: _, row:, subject:))
         |> result.map(dict.insert(rows, mission.id, _))
         |> result.unwrap(rows)
@@ -166,20 +191,22 @@ fn counted(
 /// in a checklist.
 fn added(
   tables tables: table_store.Tables,
-  target target: path_target.Target,
+  target target: path_mission_target.Target,
   row row: HeldPathMission,
   subject subject: Subject,
 ) -> Result(HeldPathMission, Nil) {
   use <- bool.guard(
-    when: !path_target.names(tables:, target:, unit: subject.unit),
+    when: !path_mission_target.names(tables:, target:, unit: subject.unit),
     return: Error(Nil),
   )
   use #(word, done) <- result.map(case target.counting, subject {
-    path_target.Kills, Killed(..) | path_target.Uses, Used(..) -> {
+    path_mission_target.Kills, Killed(..)
+    | path_mission_target.Uses, Used(..)
+    -> {
       let word = int.min(row.objective_word + 1, target.count)
       Ok(#(word, word))
     }
-    path_target.Checklist, Used(checklist_index:, ..)
+    path_mission_target.Checklist, Used(checklist_index:, ..)
       if checklist_index >= 0 && checklist_index <= highest_checklist_index
     -> {
       let word =
@@ -189,10 +216,10 @@ fn added(
         )
       Ok(#(word, quest_row.set_bits(of: word)))
     }
-    path_target.Checklist, Used(..)
-    | path_target.Checklist, Killed(..)
-    | path_target.Kills, Used(..)
-    | path_target.Uses, Killed(..)
+    path_mission_target.Checklist, Used(..)
+    | path_mission_target.Checklist, Killed(..)
+    | path_mission_target.Kills, Used(..)
+    | path_mission_target.Uses, Killed(..)
     -> Error(Nil)
   })
   HeldPathMission(..row, objective_word: word, completed: done >= target.count)
