@@ -9,6 +9,7 @@
 -- $26 (Explorer), bigint so that a value from -2^63 to 2^63 - 1 outside the column's check
 -- is refused by the check, not wrapped by the driver as an integer would be (migration
 -- 0076). The
+-- action set the character plays is $27. The
 -- time is added to the epoch as a text interval, so it is whole-number arithmetic
 -- with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since
@@ -93,6 +94,7 @@ with saved as (
     settler_experience = $24::bigint,
     scientist_experience = $25::bigint,
     explorer_experience = $26::bigint,
+    active_action_set = $27::int,
     last_saved_at = 'epoch'::timestamptz + ($22::bigint::text || ' milliseconds')::interval
   where character_id = $1 and account_id = $2 and session_epoch = $3
     and save_sequence < $12

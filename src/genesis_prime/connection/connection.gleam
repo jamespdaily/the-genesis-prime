@@ -659,7 +659,9 @@ fn character_intent(
   case intent {
     intent_character.Chat(asked:) ->
       connection_dev_command.chat_message(session:, now:, asked:)
-    intent_character.ActionSetSaved(..) | intent_character.AmpReset(..) ->
+    intent_character.ActionSetSaved(..)
+    | intent_character.ActionSetSwitched(..)
+    | intent_character.AmpReset(..) ->
       connection_link_host.taken(
         session:,
         now:,

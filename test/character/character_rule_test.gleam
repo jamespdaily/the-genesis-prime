@@ -7,6 +7,7 @@
 
 import character/ability/limited_action_set_support as limited
 import character/character_loot_support as loot
+import character/character_take_support
 import character/quest/dorian_support
 import character/quest/quest_turn_in_support
 import character/world_entry_support
@@ -33,6 +34,9 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/action_set_switch_request.{
+  ActionSetSwitchRequest,
+}
 import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_joined
@@ -6089,4 +6093,64 @@ pub fn a_store_answer_that_saved_no_reset_sends_nothing_and_keeps_the_state_test
       && after.currencies == entered.character.currencies
       as "the lists and the credits stay"
   })
+}
+
+// ---- the switch of the active set, 0x0174 ----
+
+/// The client's 0x0174 for set `index`, taken as intent 1.
+fn switch_asked(
+  state state: character.State,
+  rules rules: Rules,
+  index index: Int,
+) -> #(character.State, List(Out)) {
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.now(),
+    message: character_take_support.forwarded(
+      intent: intent_character.ActionSetSwitched(
+        request: ActionSetSwitchRequest(action_set_index: index),
+      ),
+      facts: facts_support.none(),
+    ),
+  )
+}
+
+pub fn a_switch_sends_the_unit_the_new_bar_and_a_refused_one_sends_no_copy_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(entered, rules) = a_spellslinger_at(level: 10)
+  let rows =
+    store.ActionSets(
+      ..limited.with_rows(
+        slots: limited.rows_of(set: 1, ids: limited.ids_b),
+        tiers: [],
+        amps: [],
+      ),
+      opened_sets: [1],
+    )
+  let start =
+    State(
+      ..entered.character,
+      action_sets: limited.judged_with_rows(
+        tables: character_tables.shared(),
+        class_id: limited.spellslinger,
+        level: 10,
+        rows:,
+      ).saved,
+    )
+  let #(_, outs) = switch_asked(state: start, rules:, index: 1)
+  let assert [
+    ToUnit(unit_message.Copy(change: BarsChanged(bars:), before:, ..)),
+  ] = outs
+    as "the switch changes the bar: one copy of the bars"
+  assert limited.slot_ids(slots: bars.bar) == limited.ids_b
+    as "the unit gets set 1's bar"
+  assert cast_support.ids(frames: before)
+    == [0x0175, 0x019D, 0x01A0, 0x0169, 0x01A3]
+  // Set 2 is not open: a refusal is a line and its answer, and no copy.
+  let #(after, outs) = switch_asked(state: start, rules:, index: 2)
+  let assert [Log(..), ToLink(link_message.Settled(seq: 1, frames:))] = outs
+    as "no copy: the refusal settles the intent at once"
+  assert cast_support.ids(frames: frames) == [0x0175]
+  assert after.action_sets == start.action_sets
 }

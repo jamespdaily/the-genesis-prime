@@ -1361,6 +1361,7 @@ pub fn action_set_rows_1_test() -> Nil {
       tiered_rules,
       limited.tiering([#(27_638, 2)]),
       store.ActionSets(
+        active: 0,
         opened_sets: [],
         slots: limited.rows_of(set: 0, ids: limited.ids_a),
         tiers: [
