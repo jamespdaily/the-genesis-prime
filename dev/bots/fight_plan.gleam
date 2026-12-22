@@ -36,10 +36,12 @@
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/combat/area
+import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{type Spell}
+import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
@@ -82,6 +84,9 @@ pub type Press {
     /// with no primary target strikes with it: a creature that is immune answers it with the
     /// 'Immune' log (0x247 type 18).
     strikes_damage: Bool,
+    /// The most units one go of the press strikes (its area's target count,
+    /// Spell4AoeTargetConstraints), 0 for a press with none.
+    strikes_most: Int,
   )
 }
 
@@ -97,14 +102,23 @@ pub type Approach {
   StandAt(place: #(Float, Float, Float))
 }
 
-/// Whether the press is made from `from` at the unit where it is.
+/// What the walker does before a press at a unit at `unit`, standing at `from`: it waits for
+/// one that walks home, stands again at the press's distance from one the press does not
+/// reach, and else strikes. The distances allow the hundredth of a metre a float32 place
+/// rounds by.
 pub fn approach(
-  press _press: Press,
-  from _from: #(Float, Float, Float),
-  unit _unit: #(Float, Float, Float),
-  walking_home _walking_home: Bool,
+  press press: Press,
+  from from: #(Float, Float, Float),
+  unit unit: #(Float, Float, Float),
+  walking_home walking_home: Bool,
 ) -> Approach {
-  Strike
+  use <- bool.guard(when: walking_home, return: Wait)
+  let metres = creature_route.distance(from, unit)
+  let #(nearest, farthest) = press.reach_metres
+  case metres >=. nearest -. 0.01 && metres <=. farthest +. 0.01 {
+    True -> Strike
+    False -> StandAt(place: #(unit.0 +. press.stand_metres, unit.1, unit.2))
+  }
 }
 
 /// Whether the walker rests before its next fight.
@@ -421,7 +435,7 @@ fn press_of(
   let linger_ms = ends_ms - lands_ms
   let wait_ms =
     int.max(global_ms, int.max(ends_ms, lands_ms + spell.cooldown_ms))
-  use reach <- result.try(reach_of(spell:, rows:))
+  use #(reach, strikes_most) <- result.try(reach_of(spell:, rows:))
   use stand_metres <- result.map(stand_of(
     reach:,
     aggro_range_metres: rows.aggro_range_metres,
@@ -437,15 +451,17 @@ fn press_of(
     stand_metres:,
     reach_metres: #(reach.0, reach.1),
     strikes_damage:,
+    strikes_most:,
   )
 }
 
 /// The distances on the grid at which a creature facing the caster is struck, with a step of
-/// slack either side: the nearest and the farthest, and the distances between.
+/// slack either side: the nearest and the farthest, and the distances between; and the most
+/// units the area strikes.
 fn reach_of(
   spell spell: Spell,
   rows rows: Rows,
-) -> Result(#(Float, Float, List(Float)), Nil) {
+) -> Result(#(#(Float, Float, List(Float)), Int), Nil) {
   use found <- result.try(spell_area.of_spell(
     areas: rows.areas,
     spell4_id: spell.spell4_id,
@@ -461,7 +477,11 @@ fn reach_of(
       && striking(metres +. step_metres)
     })
   case list.first(held), list.last(held) {
-    Ok(nearest), Ok(farthest) -> Ok(#(nearest, farthest, held))
+    Ok(nearest), Ok(farthest) -> {
+      let strikes_most =
+        option.map(found.row, fn(row) { row.target_count }) |> option.unwrap(0)
+      Ok(#(#(nearest, farthest, held), strikes_most))
+    }
     _, _ -> Error(Nil)
   }
 }

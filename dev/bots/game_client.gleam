@@ -36,6 +36,7 @@ import genesis_prime/data/message/client_set_target.{ClientSetTarget}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
+import genesis_prime/data/message/half_float
 import genesis_prime/data/message/held_item.{type HeldItem}
 import genesis_prime/data/message/innate_index_set
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
@@ -46,7 +47,9 @@ import genesis_prime/data/message/loot_remove
 import genesis_prime/data/message/loot_taken.{type LootTaken}
 import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/movement_command.{type MovementCommand}
+import genesis_prime/data/message/movement_float_vector
 import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
+import genesis_prime/data/message/movement_path
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/movement_state_flags.{MovementStateFlags}
 import genesis_prime/data/message/play_character.{PlayCharacter}
@@ -111,6 +114,7 @@ import genesis_prime/data/message/world_message.{WorldMessage}
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place
 import genesis_prime/link/link as game_link
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/encrypted_frame.{ClientWrapper}
@@ -1691,9 +1695,11 @@ fn pong_among(
 pub type Others =
   Dict(Int, #(Float, Float, Float))
 
-/// How a unit the client was told of moves: along a path the server's own rule places a
-/// creature on (`creature_path.place_at`), or walking a spline route from one kind 5 command.
+/// How a unit the client was told of moves: standing at a point, along a path the server's own
+/// rule places a creature on (`creature_path.place_at`), or walking a spline route from one
+/// kind 5 command.
 pub type Motion {
+  Still(at: #(Float, Float, Float))
   Along(path: creature_path.Path)
   SplineWalking(route: creature_route.Route, offset_ms: Int, started_ms: Int)
 }
@@ -1702,30 +1708,207 @@ pub type Motions =
   Dict(Int, Motion)
 
 /// The motions after a message of the server, with `route_of` building the route a kind 5
-/// command names.
+/// command names: a 0x262 stands its unit where it creates it, a 0x638 for a unit held
+/// moves it by each command it carries, and a 0x355 removes it (`observe`).
 pub fn motions(
   motions motions: Motions,
-  frame _frame: Frame,
-  route_of _route_of: fn(MovementKind5) -> Result(creature_route.Route, Nil),
+  frame frame: Frame,
+  route_of route_of: fn(MovementKind5) -> Result(creature_route.Route, Nil),
 ) -> Motions {
-  motions
+  case frame.message_id {
+    0x0262 ->
+      created(others: dict.new(), body: frame.body)
+      |> dict.map_values(fn(_, at) { Still(at) })
+      |> dict.merge(motions, _)
+    0x0638 -> {
+      let moved = movement_in(frame.body)
+      case dict.get(motions, moved.unit_id) {
+        Error(Nil) -> motions
+        Ok(held) ->
+          dict.insert(
+            motions,
+            moved.unit_id,
+            commanded(
+              held:,
+              server_time_ms: moved.server_time,
+              commands: moved.commands,
+              route_of:,
+            ),
+          )
+      }
+    }
+    0x0355 -> dict.delete(motions, destroyed_in(frame.body).unit_id)
+    _ -> motions
+  }
+}
+
+/// The motions after the frames that create, move or remove the unit `unit_id`, the others
+/// left unread: only the unit's own routes are built.
+pub fn motions_of(
+  motions motions_held: Motions,
+  frames frames: List(Frame),
+  unit_id unit_id: Int,
+  route_of route_of: fn(MovementKind5) -> Result(creature_route.Route, Nil),
+) -> Motions {
+  use held, frame <- list.fold(frames, motions_held)
+  case names(frame:, unit_id:) {
+    True -> motions(motions: held, frame:, route_of:)
+    False -> held
+  }
+}
+
+/// Whether the message creates, moves or removes the unit.
+fn names(frame frame: Frame, unit_id unit_id: Int) -> Bool {
+  case frame.message_id {
+    0x0262 ->
+      dict.has_key(created(others: dict.new(), body: frame.body), unit_id)
+    0x0638 -> movement_in(frame.body).unit_id == unit_id
+    0x0355 -> destroyed_in(frame.body).unit_id == unit_id
+    _ -> False
+  }
+}
+
+/// The motion after a 0x638's commands, in order: a kind 0 gives the map time the path after
+/// it starts at, which is the message's own time before one.
+fn commanded(
+  held held: Motion,
+  server_time_ms server_time_ms: Int,
+  commands commands: List(relayed_movement.RelayedMovement),
+  route_of route_of: fn(MovementKind5) -> Result(creature_route.Route, Nil),
+) -> Motion {
+  let assert Ok(#(motion, _)) =
+    list.try_fold(commands, #(held, server_time_ms), fn(so_far, command) {
+      after_command(so_far:, command:, route_of:)
+    })
+    as "a path the server sends can be followed"
+  motion
+}
+
+/// The motion and path start time after one command. `Error(Nil)` for a path with no point,
+/// a speed that is not a number or a spline no route is made of.
+fn after_command(
+  so_far so_far: #(Motion, Int),
+  command command: relayed_movement.RelayedMovement,
+  route_of route_of: fn(MovementKind5) -> Result(creature_route.Route, Nil),
+) -> Result(#(Motion, Int), Nil) {
+  let #(_, time) = so_far
+  case command {
+    relayed_movement.Time(started) -> Ok(#(so_far.0, started.time))
+    relayed_movement.Position(placed) -> Ok(#(Still(standing(placed)), time))
+    relayed_movement.Path(path) ->
+      run(path:, started_ms: time) |> result.map(fn(motion) { #(motion, time) })
+    relayed_movement.TimedPath(path) -> {
+      use points <- result.try(list.try_map(path.points, point_place))
+      case list.zip(path.times, points) {
+        [first, ..rest] ->
+          Ok(#(Along(creature_path.Timed(first:, rest:, turned_to: None)), time))
+        [] -> Error(Nil)
+      }
+    }
+    relayed_movement.SplineWalk(walk) ->
+      route_of(walk)
+      |> result.map(fn(route) {
+        #(
+          SplineWalking(route:, offset_ms: walk.time_offset, started_ms: time),
+          time,
+        )
+      })
+    relayed_movement.Platform(_)
+    | relayed_movement.Velocity(_)
+    | relayed_movement.VelocityDefault(_)
+    | relayed_movement.MoveAsked(_)
+    | relayed_movement.MoveDefault(_)
+    | relayed_movement.Rotation(_)
+    | relayed_movement.RotationDefault(_)
+    | relayed_movement.FaceUnit(_)
+    | relayed_movement.FacePoint(_)
+    | relayed_movement.StateFlags(_)
+    | relayed_movement.StateDefault(_)
+    | relayed_movement.Mode(_) -> Ok(so_far)
+  }
+}
+
+/// The run a kind 4 path makes from the map time `started_ms`.
+fn run(
+  path path: movement_path.MovementPath,
+  started_ms started_ms: Int,
+) -> Result(Motion, Nil) {
+  use speed <- result.try(
+    half_float.client_value(bits: path.speed) |> result.replace_error(Nil),
+  )
+  use points <- result.try(list.try_map(path.points, point_place))
+  case points {
+    [] -> Error(Nil)
+    [from, ..rest] ->
+      case list.reverse(rest) {
+        [] -> Ok(Still(point_of(from)))
+        [to, ..via] ->
+          Ok(
+            Along(creature_path.Running(
+              from:,
+              via: list.reverse(via),
+              to:,
+              started_ms:,
+              speed:,
+            )),
+          )
+      }
+  }
+}
+
+/// The point as the server's path rule takes it: a motion is read for its x, y and z only, so
+/// its world, zone and facing are not the unit's.
+fn point_place(
+  point point: movement_float_vector.MovementFloatVector,
+) -> Result(start_place.Place, Nil) {
+  start_place.place(
+    world_id: 1,
+    world_zone_id: 0,
+    x: finite(point.x),
+    y: finite(point.y),
+    z: finite(point.z),
+    facing: start_place.unturned,
+  )
+}
+
+fn point_of(place: start_place.Place) -> #(Float, Float, Float) {
+  #(start_place.x(place), start_place.y(place), start_place.z(place))
 }
 
 /// Where the unit of this motion is at the map time `now_ms`.
 pub fn place_of(
-  motion _motion: Motion,
-  now_ms _now_ms: Int,
+  motion motion: Motion,
+  now_ms now_ms: Int,
 ) -> #(Float, Float, Float) {
-  #(0.0, 0.0, 0.0)
+  case motion {
+    Still(at:) -> at
+    Along(path:) -> point_of(creature_path.place_at(path:, now_ms:))
+    SplineWalking(route:, offset_ms:, started_ms:) ->
+      creature_route.drawn_at(
+        route:,
+        elapsed_ms: offset_ms + int.max(0, now_ms - started_ms),
+      )
+  }
 }
 
-/// Whether the unit is walking back to its place at `now_ms`, where it refuses every strike.
+/// Whether the unit runs a path out of a fight and has not arrived by `now_ms`: a creature
+/// walking back to its place refuses every strike until it stands.
 pub fn walking_home(
-  motion _motion: Motion,
-  in_combat _in_combat: Bool,
-  now_ms _now_ms: Int,
+  motion motion: Motion,
+  in_combat in_combat: Bool,
+  now_ms now_ms: Int,
 ) -> Bool {
-  False
+  case motion {
+    Along(creature_path.Running(speed:, ..) as path) ->
+      !in_combat
+      && creature_path.runs(speed:)
+      && now_ms < creature_path.arrives_ms(path:, now_ms:)
+    Still(..)
+    | Along(creature_path.Standing(..))
+    | Along(creature_path.Timed(..))
+    | Along(creature_path.Routed(..))
+    | SplineWalking(..) -> False
+  }
 }
 
 /// What the client's view of other units holds after a message of the server:
@@ -1895,7 +2078,7 @@ pub fn placed_at(unit unit: UnitCreatePlayer) -> #(Float, Float, Float) {
 }
 
 fn moved(others others: Others, body body: BitArray) -> Others {
-  let assert Ok(moved) = unit_movement.decode(body) as "0x0638 decodes"
+  let moved = movement_in(body)
   case dict.get(others, moved.unit_id) {
     Error(Nil) -> others
     Ok(held) ->
@@ -1935,8 +2118,17 @@ fn last_position(
 }
 
 fn removed(others others: Others, body body: BitArray) -> Others {
+  dict.delete(others, destroyed_in(body).unit_id)
+}
+
+fn movement_in(body: BitArray) -> unit_movement.UnitMovement {
+  let assert Ok(moved) = unit_movement.decode(body) as "0x0638 decodes"
+  moved
+}
+
+fn destroyed_in(body: BitArray) -> unit_destroyed.UnitDestroyed {
   let assert Ok(gone) = unit_destroyed.decode(body) as "0x0355 decodes"
-  dict.delete(others, gone.unit_id)
+  gone
 }
 
 /// Where a kind 2 command puts its unit.
@@ -2727,8 +2919,7 @@ pub fn fight_in(frames frames: List(Frame)) -> List(FightEvent) {
         Ok(HealthIs(unit_id: health.unit_id, health: health.health))
       }
       0x0638 -> {
-        let assert Ok(moved) = unit_movement.decode(frame.body)
-          as "0x638 decodes"
+        let moved = movement_in(frame.body)
         let ends_at =
           list.find_map(moved.commands, ends_at_of) |> option.from_result
         Ok(Moves(

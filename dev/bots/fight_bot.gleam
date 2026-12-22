@@ -29,9 +29,10 @@ pub const paralytic_surge_spell4_base_id = 26_543
 
 /// The ability a fight presses: its slot in the ability bag (the bag index of a press),
 /// the Spell4's `castTime` that the clock runs before its go, and how long a hit of it
-/// lasts after its go.
+/// lasts after its go, and the most units one go of it strikes (0 where the bot holds no
+/// limit, so every press must name its target).
 pub type Ability {
-  Ability(bag_index: Int, cast_ms: Int, lingers_ms: Int)
+  Ability(bag_index: Int, cast_ms: Int, lingers_ms: Int, strikes_most: Int)
 }
 
 /// Paralytic Surge as the Medic of the marker ring holds it, in bag slot 2.
@@ -40,6 +41,7 @@ pub const paralytic_surge =
     bag_index: 2,
     cast_ms: paralytic_surge_cast_ms,
     lingers_ms: paralytic_surge_lingers_ms,
+    strikes_most: 0,
   )
 
 /// How long the bot lets the clock run after a press that did not kill, before it presses
@@ -85,7 +87,8 @@ pub fn refusals_in(
 /// Presses the ability at the unit, facing it, until its death is read, and
 /// gives every frame read and the bytes beyond, or the press the server refused. A
 /// press that neither struck the unit nor was shown missing it (0x7fb) ends the test,
-/// unless the death of its `caster` was read in it; a deflected press is pressed
+/// unless its go struck as many units as its area may or the death of its `caster` was
+/// read in it; a deflected press is pressed
 /// again, since a creature of the client's rows deflects some strikes (the placed
 /// Creature2 73492's defence holds a deflect chance of 0.02, so about one run in
 /// six sees one in the nine presses its 117 health takes), each on the rolls of the
@@ -189,13 +192,20 @@ pub fn struck_or_missed(seen seen: List(Frame), target target: Int) -> Bool {
 }
 
 /// Whether the frames answer a press at the target whose area strikes at most
-/// `strikes_most` units (0 for no limit).
+/// `strikes_most` units (0 for no limit): the target is struck or missed, or a go struck as
+/// many units as the area may, which leaves a unit in reach out of it.
 pub fn answers_the_press(
-  seen _seen: List(Frame),
-  target _target: Int,
-  strikes_most _strikes_most: Int,
+  seen seen: List(Frame),
+  target target: Int,
+  strikes_most strikes_most: Int,
 ) -> Bool {
-  False
+  struck_or_missed(seen:, target:)
+  || {
+    strikes_most > 0
+    && list.any(game_client.go_targets_in(frames: seen), fn(go) {
+      list.length(list.unique(go.1)) >= strikes_most
+    })
+  }
 }
 
 /// Whether the frames mark the unit dead (0x88c).
@@ -323,8 +333,8 @@ fn state_told(frames frames: List(Frame), unit unit: Int) -> Bool {
 /// The same, at most `presses` presses: the frames read and the bytes beyond, the
 /// target's death among them or not, or the press the server refused.
 ///
-/// A press is answered by a go or a miss on the target, or a refusal of its client cast id,
-/// among the frames read after its 0x9a was sent: its own read and, under an open silence, the
+/// A press is answered by a go or a miss on the target, a go that struck as many units as
+/// its area may (`answers_the_press`), or a refusal of its client cast id, among the frames read after its 0x9a was sent: its own read and, under an open silence, the
 /// reads it waits for. The go (0x7f4) and the miss (0x7fb) carry the server's cast id and never
 /// the client id the press sent, and a RapidTap press's damage go is a Proxy child's with an
 /// id of its own, so the frames are told apart by when they were read and not by cast id. A go
@@ -369,7 +379,11 @@ pub fn presses_at_most(
   // read: the read that holds none of them is pending until the silence's wait ends.
   let answered = fn(frames) {
     refusals_in(frames:, cast_id:) != []
-    || struck_or_missed(seen: frames, target:)
+    || answers_the_press(
+      seen: frames,
+      target:,
+      strikes_most: ability.strikes_most,
+    )
     || died_in(frames:, unit: caster)
   }
   let #(pressed, have) = case answered(pressed) {

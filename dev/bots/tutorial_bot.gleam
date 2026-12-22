@@ -41,10 +41,14 @@ import bots/silence.{type Silence}
 import bots/socket_failure
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/gap
+import genesis_prime/data/kind/spline_kind
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/half_float
 import genesis_prime/data/message/interaction_result.{type InteractionResult}
+import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
 }
@@ -53,10 +57,16 @@ import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
+import genesis_prime/data/table/id.{Spline2Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/spline2
+import genesis_prime/data/table/spline2_node
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_route
+import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/spell/spell_plan.{type Limits}
 import genesis_prime/shared/unit/sight
 import gleam/bool
@@ -541,6 +551,9 @@ pub opaque type Bot {
     at: Point,
     zone: Int,
     clock: Int,
+    /// How far the map's time is ahead of `Env.now`, by the player's creation: the paths of
+    /// the units are timed on the map's.
+    map_ahead_ms: Int,
     cast_id: Int,
     own: Int,
     /// What the fights press, chosen from the entry's loadout by `preflight` or
@@ -1375,6 +1388,7 @@ fn at_the_entry(
       at: game_client.placed_at(unit: own),
       zone: start_zone,
       clock: 100,
+      map_ahead_ms: own.tail.server_time_estimate_start - env.now(),
       cast_id: 1,
       own: own.unit_id,
       plan: Error("no step has planned the fights"),
@@ -1466,6 +1480,7 @@ fn ability_of(press press: fight_plan.Press) -> fight_bot.Ability {
     bag_index: press.bag_index,
     cast_ms: press.lands_ms,
     lingers_ms: press.wait_ms - press.lands_ms,
+    strikes_most: press.strikes_most,
   )
 }
 
@@ -1532,6 +1547,7 @@ fn entered_the_landing(
       own: own.unit_id,
       at: game_client.placed_at(unit: own),
       zone:,
+      map_ahead_ms: own.tail.server_time_estimate_start - bot.env.now(),
       units: hear(
         units: Units(
           creatures: dict.new(),
@@ -2456,19 +2472,26 @@ fn slay_since(
   use #(bot, unit_id, at) <- result.try(find(bot, creatures, PlacedByObjective))
   use plan <- result.try(plan_of(bot))
   let killer = plan.killer
-  let stands = #(at.0 +. killer.stand_metres, at.1, at.2)
-  let bot = move(bot, to: stands)
-  face(bot:, from: stands, target: at)
-  let bot = Bot(..bot, clock: bot.clock + 100)
-  // The server's answer to the move and the facing is read before the clock moves: a frame
-  // still in flight at the advance makes what the read holds depend on timing.
-  let bot = settle(bot)
+  let unit = case motion_of(bot:, unit_id:) {
+    Ok(motion) -> game_client.place_of(motion:, now_ms: map_now(bot:))
+    Error(Nil) -> at
+  }
+  let stands = #(unit.0 +. killer.stand_metres, unit.1, unit.2)
+  let bot = stand(bot:, from: stands, facing: unit)
   // A press within the last press's cooldown is held, and answers nothing until it ends: the
   // wait of the plan's killer holds the cooldown of its own spell, and an activation press
   // before it holds the next press by its own spell's.
   bot.env.advance(int.max(killer.wait_ms, bot.held_ms))
   let bot = Bot(..bot, held_ms: 0)
-  let bot = settle(bot)
+  let #(bot, stands) =
+    ready_to_strike(
+      bot: settle(bot),
+      unit_id:,
+      press: killer,
+      from: stands,
+      unit:,
+      tries: approach_tries,
+    )
   let aim = facing_the_unit(bot:, unit_id:, from: stands)
   aim([])
   use #(seen, have) <- result.try(
@@ -2523,21 +2546,139 @@ fn rested(bot bot: Bot) -> Bot {
   settle(bot)
 }
 
-/// Turns the bot toward where the unit stands after the frames read so far: a creature that
-/// has seen the player comes to it, so a press that strikes in front of the caster must face
-/// the creature's place at that press.
+/// Moves to `from`, turns to `facing` and reads the answers: the server's answer to the move
+/// and the facing is read before the clock moves, for a frame still in flight at an advance
+/// makes what the read holds depend on timing.
+fn stand(bot bot: Bot, from from: Point, facing facing: Point) -> Bot {
+  let bot = move(bot, to: from)
+  face(bot:, from:, target: facing)
+  settle(Bot(..bot, clock: bot.clock + 100))
+}
+
+/// How many times the walker waits or stands again before one press, and how long one wait
+/// is: bounds of this bot's own, guesses. With none left it presses, and the press's check
+/// says what came of it.
+const approach_tries = 200
+
+const approach_wait_ms = 500
+
+/// Waits and stands again until `fight_plan.approach` says to strike the unit from where the
+/// bot stands, and gives that place. `unit` is where the unit was last known to be.
+fn ready_to_strike(
+  bot bot: Bot,
+  unit_id unit_id: Int,
+  press press: fight_plan.Press,
+  from from: Point,
+  unit unit: Point,
+  tries tries: Int,
+) -> #(Bot, Point) {
+  let now_ms = map_now(bot:)
+  let #(unit, walking_home) = case motion_of(bot:, unit_id:) {
+    Ok(motion) -> #(
+      game_client.place_of(motion:, now_ms:),
+      game_client.walking_home(
+        motion:,
+        in_combat: set.contains(bot.units.fighting, unit_id),
+        now_ms:,
+      ),
+    )
+    Error(Nil) -> #(unit, False)
+  }
+  use <- bool.guard(when: tries <= 0, return: #(bot, from))
+  case fight_plan.approach(press:, from:, unit:, walking_home:) {
+    fight_plan.Strike -> #(bot, from)
+    fight_plan.Wait -> {
+      bot.env.advance(approach_wait_ms)
+      ready_to_strike(
+        bot: settle(bot),
+        unit_id:,
+        press:,
+        from:,
+        unit:,
+        tries: tries - 1,
+      )
+    }
+    fight_plan.StandAt(place:) ->
+      ready_to_strike(
+        bot: stand(bot:, from: place, facing: unit),
+        unit_id:,
+        press:,
+        from: place,
+        unit:,
+        tries: tries - 1,
+      )
+  }
+}
+
+/// The map's time now.
+fn map_now(bot bot: Bot) -> Int {
+  bot.env.now() + bot.map_ahead_ms
+}
+
+/// How the unit moves, by every frame the bot read, or none for a unit it does not hold.
+fn motion_of(
+  bot bot: Bot,
+  unit_id unit_id: Int,
+) -> Result(game_client.Motion, Nil) {
+  game_client.motions_of(
+    motions: dict.new(),
+    frames: frames_of(bot),
+    unit_id:,
+    route_of: route_of(bot.env.sources.tables, _),
+  )
+  |> dict.get(unit_id)
+}
+
+/// The route a kind 5 command names, from the client's spline rows, walked in the mode, at
+/// the speed and with the offset the command carries.
+fn route_of(
+  tables: table_store.Tables,
+  walk: MovementKind5,
+) -> Result(creature_route.Route, Nil) {
+  use spline <- result.try(spline2.get(tables:, id: Spline2Id(walk.spline_id)))
+  use speed <- result.try(float32.bits(walk.speed) |> result.try(float32.value))
+  use x <- result.try(half_float.client_value(bits: walk.offset_x))
+  use y <- result.try(half_float.client_value(bits: walk.offset_y))
+  use z <- result.try(half_float.client_value(bits: walk.offset_z))
+  creature_route.build(
+    curve: spline_kind.kind_of(spline.spline_type),
+    nodes: spline2_node.all(tables)
+      |> list.filter(fn(node) { node.spline_id == walk.spline_id })
+      |> creature_route_book.ordered_nodes,
+    mode_number: walk.mode,
+    speed:,
+    offset: #(x, y, z),
+  )
+  |> result.replace_error(Nil)
+}
+
+/// Turns the bot toward where the unit is at each press, after the frames read so far: a
+/// creature that has seen the player comes to it, so a press that strikes in front of the
+/// caster must face the creature's place at that press.
 fn facing_the_unit(
   bot bot: Bot,
   unit_id unit_id: Int,
   from from: Point,
 ) -> fn(List(Frame)) -> Nil {
+  let held =
+    motion_of(bot:, unit_id:)
+    |> result.map(fn(motion) { dict.from_list([#(unit_id, motion)]) })
+    |> result.unwrap(or: dict.new())
   fn(seen) {
-    let others =
-      list.fold(seen, bot.units.others, fn(others, frame) {
-        game_client.observe(others:, frame:)
-      })
-    case dict.get(others, unit_id) {
-      Ok(at) -> face(bot:, from:, target: at)
+    let motions =
+      game_client.motions_of(
+        motions: held,
+        frames: seen,
+        unit_id:,
+        route_of: route_of(bot.env.sources.tables, _),
+      )
+    case dict.get(motions, unit_id) {
+      Ok(motion) ->
+        face(
+          bot:,
+          from:,
+          target: game_client.place_of(motion:, now_ms: map_now(bot:)),
+        )
       Error(Nil) -> Nil
     }
   }
