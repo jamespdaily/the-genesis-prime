@@ -6,7 +6,6 @@
 //// a line of it to the client: it holds the server to what it answered then, so a change of
 //// answer is seen, and does not say that an answer is right.
 
-import bots/spell_sweep/answer
 import bots/sweep_gate.{type BadLine, type Verdict, BadLine, Verdict}
 import gleam/int
 import gleam/list
@@ -74,8 +73,8 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
 /// a fall (a failure).
 pub const unplanned_word = "unplanned"
 
-/// How far a result word goes: a spell the plans leave out is -1, a refusal, no answer or a
-/// spell not pressed is 0, a press that found no target 1, a cast or an effect 2.
+/// How far a result word goes: a spell the plans leave out is -1, a refusal or no answer is
+/// 0, a press that found no target 1, a cast or an effect 2.
 pub fn rank(result result: String) -> Int {
   case result {
     word if word == unplanned_word -> -1
@@ -89,8 +88,7 @@ pub fn rank(result result: String) -> Int {
 /// in rank fails, naming its class, its Spell4 id and both results: a lower rank is worse, and
 /// another word of the same rank (a refusal that became another refusal or silence) is a change
 /// a player would meet. A strict rise is a note that says to re-baseline. A spell the baseline
-/// or the run lacks fails, and so does a run that seated fewer than the six classes. A spell
-/// not pressed is compared by equality.
+/// or the run lacks fails, and so does a run that seated fewer than the six classes.
 pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
   let seated = list.filter(classes, list.contains(run.seated, _))
   let not_seated = case list.length(seated) == list.length(classes) {
@@ -133,20 +131,11 @@ fn judge(was was: Line, now now: Line) -> Verdict {
   case was.result == now.result {
     True -> Verdict([], [])
     False ->
-      case
-        was.result == answer.not_pressable_word
-        || now.result == answer.not_pressable_word
-      {
-        True -> Verdict([named("a spell's pressability changed")], [])
-        False ->
-          case int.compare(rank(now.result), rank(was.result)) {
-            order.Lt -> Verdict([named("it does worse")], [])
-            order.Eq -> Verdict([named("it answers differently")], [])
-            order.Gt ->
-              Verdict([], [
-                named("it does better, re-baseline to " <> now.result),
-              ])
-          }
+      case int.compare(rank(now.result), rank(was.result)) {
+        order.Lt -> Verdict([named("it does worse")], [])
+        order.Eq -> Verdict([named("it answers differently")], [])
+        order.Gt ->
+          Verdict([], [named("it does better, re-baseline to " <> now.result)])
       }
   }
 }

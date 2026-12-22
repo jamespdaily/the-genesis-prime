@@ -32,7 +32,7 @@ pub type CastAbilityAtPoint {
 pub fn encode(message: CastAbilityAtPoint) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("client_cast_id", message.client_cast_id, 32)
-  |> bit_stream.write_unsigned("bag_index", message.bag_index, 24)
+  |> bit_stream.write_unsigned("bag_index", message.bag_index, 16)
   |> bit_stream.write_float32_bits("x", message.x)
   |> bit_stream.write_float32_bits("y", message.y)
   |> bit_stream.write_float32_bits("z", message.z)
@@ -46,7 +46,7 @@ pub fn decode(body: BitArray) -> Result(CastAbilityAtPoint, DecodeError) {
     reader,
     32,
   ))
-  use #(bag_index, reader) <- result.try(bit_stream.read_unsigned(reader, 24))
+  use #(bag_index, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
   use #(x, reader) <- result.try(bit_stream.read_float32_bits(reader))
   use #(y, reader) <- result.try(bit_stream.read_float32_bits(reader))
   use #(z, reader) <- result.try(bit_stream.read_float32_bits(reader))

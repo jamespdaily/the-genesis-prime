@@ -5003,6 +5003,7 @@ fn item_cast_holding_a_proc_on_an_ally() -> #(State, Caster) {
             handed_down: Some(cast_state.Item(item_level: 5, passed_in: 6.5)),
             named_creature: None,
             fired: False,
+            placed: None,
           ),
         ),
       ]),

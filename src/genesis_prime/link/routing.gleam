@@ -43,6 +43,7 @@ import genesis_prime/data/message/camp_request
 import genesis_prime/data/message/cancel_buff
 import genesis_prime/data/message/cancel_cast
 import genesis_prime/data/message/cast_ability
+import genesis_prime/data/message/cast_ability_at_point
 import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
@@ -525,6 +526,16 @@ const table = [
     [AtWorld],
   ),
   Row(cast_ability.message_id, InsideWorldMessage, Cast, Unit, [], [AtWorld]),
+  Row(
+    cast_ability_at_point.message_id,
+    InsideWorldMessage,
+    Cast,
+    Unit,
+    [],
+    [
+      AtWorld,
+    ],
+  ),
   Row(
     cast_activate.message_id,
     InsideWorldMessage,

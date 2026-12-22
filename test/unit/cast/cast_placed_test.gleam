@@ -278,16 +278,18 @@ fn surge_form_casts_at_its_point() -> Nil {
       asked: asked(cast_id: 2, bag: 1, point: spot),
       at: 3000,
     )
-  assert told_started(effects) == [#(47_600, at(spot))]
-    as "the Surge form is the spell cast, at the point"
+  assert told_started(effects) == [#(47_600, at(spot)), #(39_265, at(spot))]
+    as "the Surge form is the spell cast, and its child starts at the same point"
   assert confirmed_at(effects) == [at(spot)] as "and the 0x7fd gives it"
 }
 
 // ---- refusals ----
 
-/// The planted ground ability at bag 11, and at bag 8 an ability cast at the caster.
+/// The planted ground ability at bag 11, at bag 8 an ability cast at the caster, and at bag
+/// 20 an ability of base 4, which these plans leave out.
 fn refusal_plans() -> Plans {
   support.plans_of([planted(), support.child(spell4_id: 90_101, base: 1)])
+  |> dict.delete(4)
 }
 
 /// A refused press writes its refusal alone, and the next placed press casts.
@@ -500,7 +502,12 @@ fn released_by_the_current_cast_ending() -> Nil {
   let plans =
     support.plans_of([
       planted(),
-      Spell(..support.child(spell4_id: 90_101, base: 1), cast_time_ms: 1000),
+      // A cast bar, so that the next press waits for this cast.
+      Spell(
+        ..support.child(spell4_id: 90_101, base: 1),
+        cast_time_ms: 1000,
+        cast_bar: spell_plan.ShowsCastBar,
+      ),
     ])
   let #(state, casting) =
     support.press_as(
@@ -821,7 +828,8 @@ fn field_area() -> spell_area.SpellArea {
       order: area.Nearest,
     )),
     anchor: area.FixedAtCaster,
-    damage: [effect],
+    // The punch's row aims at the primary target, which a placed cast has as the caster.
+    damage: [spell_area.DamageEffect(..effect, aim: spell_plan.AimsAtArea)],
   )
 }
 

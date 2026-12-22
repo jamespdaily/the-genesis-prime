@@ -6,7 +6,7 @@
 //// and shared by the tests below (`spell_sweep_support.run_of`).
 
 import bots/spell_sweep
-import bots/spell_sweep/answer.{Cast, Confirmed, NoAnswer, NotPressable, Refused}
+import bots/spell_sweep/answer.{Cast, Confirmed, NoAnswer, Refused}
 import bots/spell_sweep/expect.{type Expected}
 import bots/spell_sweep/gate
 import genesis_prime/data/message/cast_result
@@ -136,7 +136,7 @@ fn explained(row row: spell_sweep.Row) -> Bool {
 fn answered(answer: answer.Answer) -> Bool {
   case answer {
     Cast(..) | Confirmed(..) | answer.NoTargetInReach -> True
-    Refused(..) | NoAnswer | NotPressable -> False
+    Refused(..) | NoAnswer -> False
   }
 }
 
@@ -199,8 +199,7 @@ pub fn sweep_cast_time_within_table_wait_test() -> Nil {
 
 // Whole server: the refusal kind of a second press inside a cooldown is the server's answer on a real connection
 /// A second press inside the cooldown of an ability whose table gives one is refused with the
-/// kind the table gives: group, then own, then global. A row the sweep lists as not pressable
-/// (a planned Ground ability) has had no first press, so it has no second.
+/// kind the table gives: group, then own, then global.
 pub fn sweep_second_press_refused_with_table_cooldown_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -210,7 +209,6 @@ pub fn sweep_second_press_refused_with_table_cooldown_test() -> Nil {
       rows_of(runs: spell_sweep_support.run_of(faction_id: dominion)),
       fn(row) {
         planned(row)
-        && row.answer != NotPressable
         && row.expected.kind != target_mechanic.Targeted
         && option.is_some(row.expected.second_press)
         && !explained(row:)
@@ -261,8 +259,8 @@ const found_no_unit_before = [
 /// each, but where the ring's creature decides it: Creature2 73492 is hostile to the Exile
 /// only, so a press that strikes a hostile unit answers "cast" or "effect" for the Exile where
 /// the Dominion's press found no one. A line may differ only so, the Dominion's word "no target"
-/// or "effect" and the Exile's "cast" or "effect"; the unknown (refused 4) and not pressable
-/// lines and every other word, with its refusal number, are the same for both. The abilities
+/// or "effect" and the Exile's "cast" or "effect"; the unknown (refused 4) lines and every
+/// other word, with its refusal number, are the same for both. The abilities
 /// that found no unit at the baseline's first form are among the lines it decides: the Dominion's
 /// press of each still finds no one, the Exile's strikes the creature.
 pub fn the_factions_test_compares_full_answers_test() -> Nil {

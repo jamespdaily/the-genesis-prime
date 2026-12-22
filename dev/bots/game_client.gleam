@@ -24,6 +24,7 @@ import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cancel_cast
 import genesis_prime/data/message/cast_ability
+import genesis_prime/data/message/cast_ability_at_point
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_line
@@ -65,6 +66,7 @@ import genesis_prime/data/message/spell_effect_tick
 import genesis_prime/data/message/spell_finished
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_missed
+import genesis_prime/data/message/spell_position.{type SpellPosition}
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/data/message/spell_threshold_closed
@@ -488,25 +490,94 @@ pub fn press_ability(
   bag_index bag_index: Int,
   target target: Int,
 ) -> Nil {
-  send_world(
-    game:,
-    message_id: cast_ability.message_id,
-    body: press_body(client_cast_id:, bag_index:, target:, press: 1),
-  )
+  let #(message_id, body) = unplaced_press(client_cast_id:, bag_index:, target:)
+  send_world(game:, message_id:, body:)
 }
 
-/// The message a press of an ability of this targeting kind sends, and its body.
-pub fn press_message(
-  kind _kind: Kind,
+fn unplaced_press(
   client_cast_id client_cast_id: Int,
   bag_index bag_index: Int,
   target target: Int,
-  point _point: #(Float, Float, Float),
 ) -> #(Int, BitArray) {
   #(
     cast_ability.message_id,
     press_body(client_cast_id:, bag_index:, target:, press: 1),
   )
+}
+
+/// The message a press of an ability of this targeting kind sends, and its body: a Ground
+/// ability's is 0x009B with the point and no target, any other's 0x009A with no point.
+pub fn press_message(
+  kind kind: Kind,
+  client_cast_id client_cast_id: Int,
+  bag_index bag_index: Int,
+  target target: Int,
+  point point: #(Float, Float, Float),
+) -> #(Int, BitArray) {
+  case kind {
+    target_mechanic.Ground -> {
+      let assert Ok(body) =
+        cast_ability_at_point.encode(cast_ability_at_point.CastAbilityAtPoint(
+          client_cast_id:,
+          bag_index:,
+          x: float32.to_bits(point.0),
+          y: float32.to_bits(point.1),
+          z: float32.to_bits(point.2),
+        ))
+        as "a placed press encodes"
+      #(cast_ability_at_point.message_id, body)
+    }
+    target_mechanic.Caster
+    | target_mechanic.Targeted
+    | target_mechanic.Unread(..) ->
+      unplaced_press(client_cast_id:, bag_index:, target:)
+  }
+}
+
+/// Where each cast that the caster's press started stands, in order: the position of the 0x7fd
+/// that confirms the client cast id, and of each 0x7ff of a cast under the pressed Spell4.
+pub fn cast_starts_in(
+  frames frames: List(Frame),
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  caster_unit_id caster_unit_id: Int,
+) -> List(#(Float, Float, Float)) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id {
+      0x07FD -> {
+        let assert Ok(confirmed) = spell_cast_confirmed.decode(frame.body)
+          as "0x7fd decodes"
+        case confirmed.client_cast_id == client_cast_id {
+          True -> Ok(spell_point(confirmed.position))
+          False -> Error(Nil)
+        }
+      }
+      0x07FF -> {
+        let assert Ok(started) = spell_started.decode(frame.body)
+          as "0x7ff decodes"
+        case
+          started.root_spell4_id == spell4_id
+          && started.caster_unit_id == caster_unit_id
+        {
+          True -> Ok(spell_point(started.position))
+          False -> Error(Nil)
+        }
+      }
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn spell_point(position: SpellPosition) -> #(Float, Float, Float) {
+  #(finite(position.x), finite(position.y), finite(position.z))
+}
+
+/// A float32 the server wrote into a position.
+fn finite(bits: Int) -> Float {
+  let assert Ok(bits) = float32.bits(bits) as "the codec reads 32 bits"
+  let assert Ok(value) = float32.value(bits)
+    as "the server places a unit at a finite position"
+  value
 }
 
 /// The twelve slots of action set 0's bar as the frames' last 0x019D give them: the Spell4Base id
@@ -1835,13 +1906,7 @@ fn removed(others others: Others, body body: BitArray) -> Others {
 pub fn standing(
   placed: unit_position_command.UnitPositionCommand,
 ) -> #(Float, Float, Float) {
-  let value = fn(bits) {
-    let assert Ok(bits) = float32.bits(bits) as "the codec reads 32 bits"
-    let assert Ok(value) = float32.value(bits)
-      as "the server places a unit at a finite position"
-    value
-  }
-  #(value(placed.x), value(placed.y), value(placed.z))
+  #(finite(placed.x), finite(placed.y), finite(placed.z))
 }
 
 /// The ids of the messages that put a player in the world from character select,

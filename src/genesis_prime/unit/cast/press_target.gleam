@@ -314,9 +314,8 @@ fn second_faction_refusal(
   }
 }
 
-/// 104, 105 and 183: the range edge to edge, from the place and hit radius of each player,
-/// with the server's allowance beyond a non-zero maximum, as the client's own margin is
-/// added only to one (`0x1403b2240`); then 101 for a target outside the spell's facing arc.
+/// 104, 105 and 183 from the other player's place and hit radius (`limits_refusal`), then
+/// 101 for a target outside the spell's facing arc.
 /// 91 for a target whose place the picture does not hold is the server's choice: the
 /// client's 91 is its test for a cast with no target unit at all, and a unit the picture
 /// shows without a place has none to measure.
@@ -328,31 +327,58 @@ fn range_refusal(
   case target.place {
     None -> refused_as(result: cast_result.NoTarget)
     Some(place) ->
-      case
-        activate.range_of(
-          limits: spell_plan.Limits(
-            ..aim.limits,
-            max: allowed_maximum(maximum: aim.limits.max),
-          ),
-          caster: activate.Body(place: caster.place, radius: caster.hit_radius),
-          target: activate.Body(place:, radius: target.hit_radius),
-        )
-      {
-        activate.Within -> facing_refusal(aim:, caster:, place:)
-        activate.TooClose -> refused_as(result: cast_result.TargetRangeMin)
-        activate.TooFar -> refused_as(result: cast_result.TargetRangeMax)
-        activate.TooHigh -> refused_as(result: cast_result.TargetRangeVertical)
-      }
+      limits_refusal(
+        limits: aim.limits,
+        caster:,
+        target: activate.Body(place:, radius: target.hit_radius),
+      )
+      |> option.lazy_or(fn() { facing_refusal(aim:, caster:, place:) })
   }
 }
 
-/// The refusal of a press at a placed point by the spell's range, or none.
+/// 104, 105 and 183 of a press at a placed point, from the spell's own limits, the point
+/// a body with no radius. Every point is judged, the origin too, a guess of this project:
+/// the client tests no range of a point at (0, 0, 0).
 pub fn point_refusal(
-  spell _spell: Spell,
-  caster _caster: Caster,
-  point _point: PlacedPoint,
+  spell spell: Spell,
+  caster caster: Caster,
+  point point: PlacedPoint,
 ) -> Option(Verdict) {
-  None
+  limits_refusal(
+    limits: spell.target_aim.limits,
+    caster:,
+    target: activate.Body(place: placed_at(caster:, point:), radius: 0.0),
+  )
+}
+
+/// The place of a placed point: the point, in the caster's world, facing the caster's way.
+pub fn placed_at(caster caster: Caster, point point: PlacedPoint) -> Place {
+  start_place.moved(place: caster.place, x: point.x, y: point.y, z: point.z)
+}
+
+/// 104, 105 and 183: the range edge to edge from the caster's place and hit radius to the
+/// target's, with the server's allowance beyond a non-zero maximum, a guess, as the
+/// client's own margin is added only to one (`0x1403b2240`).
+fn limits_refusal(
+  limits limits: spell_plan.Limits,
+  caster caster: Caster,
+  target target: activate.Body,
+) -> Option(Verdict) {
+  case
+    activate.range_of(
+      limits: spell_plan.Limits(
+        ..limits,
+        max: allowed_maximum(maximum: limits.max),
+      ),
+      caster: activate.Body(place: caster.place, radius: caster.hit_radius),
+      target:,
+    )
+  {
+    activate.Within -> None
+    activate.TooClose -> refused_as(result: cast_result.TargetRangeMin)
+    activate.TooFar -> refused_as(result: cast_result.TargetRangeMax)
+    activate.TooHigh -> refused_as(result: cast_result.TargetRangeVertical)
+  }
 }
 
 /// The maximum range a press is held to: the spell's with the server's allowance, or 0 for

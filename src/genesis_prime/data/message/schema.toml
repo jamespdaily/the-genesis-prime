@@ -2232,7 +2232,7 @@ evidence = "opcode.0x9b"
 summary = "the client casts the spell of an ability bag slot at a point the player placed on the ground, for a spell of targeting kind 4 alone: its own id for the cast (the counter of 0x9a), the bag index, then the point's position; it carries no target unit and no press bit"
 fields = [
   { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
-  { name = "bag_index", kind = "unsigned", bits = 24, evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "bag_index", kind = "unsigned", bits = 16, evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
   { name = "x", kind = "float32", evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
   { name = "y", kind = "float32", evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
   { name = "z", kind = "float32", evidence = "opcode.0x9b", named_by = "opcode.0x9b" },

@@ -1251,9 +1251,9 @@ pub fn a_pressed_spell_whose_hit_row_needs_a_target_or_a_spot_the_press_does_not
   use <- owned_test.run(60_000)
   // Kick's target mechanic row 6 changed (synthetic: no client ability changes verdict by this
   // rule). `target_mechanic.kind_of` names each `targetType` (`Spell4TargetMechanics.targetType`,
-  // `0x14055bdc0`); the press names the caster as the primary target (`cast` `press_of`) and
-  // the 0x9b ground cast is not routed, so a row placed on the cast's target of a spell that
-  // is not cast at the caster would strike around the caster.
+  // `0x14055bdc0`); the press names the caster as the primary target (`cast` `press_of`), a
+  // 0x9b ground cast's too, so a row placed on the cast's target of a spell that is not cast
+  // at the caster would strike around the caster.
   let built = fn(target_type, telegraph_target_type_flags) {
     area_tables.built(
       kick: area_tables.Kick(
