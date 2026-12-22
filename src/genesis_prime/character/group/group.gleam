@@ -395,6 +395,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Groups",
+      missing: "A member who enters the world with a changed level or other card value is shown so to itself: the other members are not sent the change (0x0466 and the like), so they keep what they were last sent.",
+    ),
+    gap.Entry(
+      area: "Groups",
       missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no PvP flag exists on the server, and the server has no cross-faction rule.",
     ),
   ]

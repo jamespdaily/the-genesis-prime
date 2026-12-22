@@ -355,8 +355,8 @@ fn command_name(command command: Command) -> String {
 
 // ---- who is in the world ----
 
-/// Watches the character's connection and shows it its group. A second `Present` from the
-/// connection it is on changes nothing.
+/// Watches the character's connection and shows it its group, which keeps the card it came
+/// with. A second `Present` from the connection it is on changes nothing.
 fn present(
   state state: State,
   card card: Card,
@@ -379,7 +379,7 @@ fn present(
         Watch(watch:, target: Connection(connection)),
         ..replaced
       ])
-      |> then(rejoin(_, identity))
+      |> then(rejoin(_, card))
     }
   }
 }
@@ -418,18 +418,21 @@ fn watch_ended(
   }
 }
 
-/// The character's group, if it has one, is shown to it, and its disconnected flag is
-/// cleared for the others.
-fn rejoin(state: State, identity: Identity) -> Done {
+/// The character's group, if it has one, takes its card as it is now and is shown to it, and
+/// its disconnected flag is cleared for the others.
+fn rejoin(state: State, card: Card) -> Done {
+  let identity = card.identity
   case group_of(state:, identity:) {
     Error(Nil) -> #(state, [])
     Ok(roster) -> {
       let was_offline = has(flags_of(roster, identity), disconnected)
       let roster =
-        with_flags(roster, identity, int.bitwise_and(
-          _,
-          int.bitwise_not(disconnected),
-        ))
+        with_member(roster, identity, fn(member) {
+          Member(
+            card:,
+            flags: int.bitwise_and(member.flags, int.bitwise_not(disconnected)),
+          )
+        })
       let state = put_group(state:, roster:)
       let others =
         list.filter(roster.members, fn(member) {
@@ -1192,10 +1195,20 @@ fn with_flags(
   identity: Identity,
   change: fn(Flags) -> Flags,
 ) -> Roster {
+  with_member(roster, identity, fn(member) {
+    Member(..member, flags: change(member.flags))
+  })
+}
+
+fn with_member(
+  roster: Roster,
+  identity: Identity,
+  change: fn(Member) -> Member,
+) -> Roster {
   let members =
     list.map(roster.members, fn(member) {
       case member.card.identity == identity {
-        True -> Member(..member, flags: change(member.flags))
+        True -> change(member)
         False -> member
       }
     })
