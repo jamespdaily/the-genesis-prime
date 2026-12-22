@@ -25,6 +25,7 @@
 ////   argument exits 2; the tables not loading exits 3.
 
 import argv
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/wearer
 import genesis_prime/data/table/class
@@ -90,7 +91,7 @@ pub fn wearer_of(
     )),
   )
   wearer.of(
-    open_sets: [],
+    open_sets: limited_action_set.open_sets_of(opened: []),
     tables:,
     faction_id: profile.faction_id,
     level: profile.level,
