@@ -22,7 +22,8 @@ import genesis_prime/shared/spell/spell_plan.{
   DespawnEffect, ForcedMoveEffect, GainEffect, HealEffect, Held, LastingEffect,
   LeftOut, ModifierEffect, ProcEffect, ProxyEffect, QuestAdvanceEffect,
   ReadByActivation, ReadByArea, ReadEffects, ReadProc, ReadProxy, RemoveEffect,
-  RemoveStealthEffect, StealthEffect, StruckMoveEffect, UnitStateEffect,
+  RemoveStealthEffect, ReturnProxyEffect, StealthEffect, StruckMoveEffect,
+  UnitStateEffect,
 }
 import genesis_prime/shared/spell/ticking
 import gleam/bool
@@ -127,6 +128,7 @@ fn kind_name(
 ) -> String {
   case planned.kind {
     ProxyEffect(..) -> "ProxyEffect"
+    ReturnProxyEffect(..) -> "ReturnProxyEffect"
     GainEffect(..) -> "GainEffect"
     LastingEffect(..) -> "LastingEffect"
     RemoveEffect(..) -> "RemoveEffect"

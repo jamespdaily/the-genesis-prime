@@ -108,6 +108,7 @@ pub fn selection_of(
     gates: spell.struck_gates,
     players: [],
     acts_on_each_unit: False,
+    leaves_out_primary: False,
     heals: [],
     stacks: [],
   )

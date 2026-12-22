@@ -182,6 +182,10 @@ pub type PhaseStrike {
     /// Whether the phase arms a periodic Proxy aimed at the area, which finds the units
     /// inside the area at each of its ticks and strikes nobody at the go.
     ticks_on_area: Bool,
+    /// Whether the area search leaves the cast's primary target out: the phase holds a
+    /// Proxy of a pair that bounces between two spells (`spell_plan.OnEachOtherStruck`),
+    /// so the area picks the next foe.
+    leaves_out_primary: Bool,
     /// The rows of the phase that give a unit past the caster a node, for a spell in a stack
     /// group: a lasting row or a crowd-control state with a life. A phase with one selects
     /// the units its aim names, whatever else it strikes, so a buff with no blow still
@@ -374,6 +378,8 @@ pub fn describe(error error: AreaError) -> String {
           "on the player the press named"
         spell_plan.Proxied(target: spell_plan.OnEachStruck) ->
           "on each struck unit"
+        spell_plan.Proxied(target: spell_plan.OnEachOtherStruck) ->
+          "on each struck unit but the primary target"
         spell_plan.Proxied(target: spell_plan.OnEachAlly) ->
           "on each ally the area selects"
         spell_plan.FromProc(aim: spell_plan.AtHolder) ->
@@ -702,6 +708,7 @@ pub fn start_placed(
     | spell_plan.Proxied(target: spell_plan.OnPrimaryTarget)
     | spell_plan.FromProc(aim: spell_plan.AtHolder) -> True
     spell_plan.Proxied(target: spell_plan.OnEachStruck)
+    | spell_plan.Proxied(target: spell_plan.OnEachOtherStruck)
     | spell_plan.Proxied(target: spell_plan.OnEachAlly)
     | spell_plan.FromProc(aim: spell_plan.AtOtherUnit) ->
       case anchor {
@@ -1678,7 +1685,7 @@ fn phase_of(
       spell: spell.spell,
       phase:,
       spent:,
-      as_kind: spell_plan.as_proxy,
+      as_kind: spell_plan.as_aimed_proxy,
     )
   // A cast of a spell in no stack group is never counted by a creature, so its rows are no
   // stack node (`stack_nodes` finds none of them in the client's tables).
@@ -1769,14 +1776,19 @@ fn phase_of(
     ticks_on_area: list.any(proxies, fn(proxy) {
       starts_on_each_unit(proxy:) && option.is_some(proxy.period)
     }),
+    leaves_out_primary: list.any(proxies, fn(proxy) {
+      proxy.target == spell_plan.OnEachOtherStruck
+    }),
     nodes:,
   )
 }
 
 /// Whether a Proxy starts its child on the units of the area, each struck unit or each ally.
-fn starts_on_each_unit(proxy proxy: spell_plan.Proxy) -> Bool {
+fn starts_on_each_unit(proxy proxy: spell_plan.ProxyOf(child)) -> Bool {
   case proxy.target {
-    spell_plan.OnEachStruck | spell_plan.OnEachAlly -> True
+    spell_plan.OnEachStruck
+    | spell_plan.OnEachOtherStruck
+    | spell_plan.OnEachAlly -> True
     spell_plan.OnCaster | spell_plan.OnPrimaryTarget -> False
   }
 }
