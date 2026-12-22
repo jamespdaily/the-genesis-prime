@@ -121,8 +121,8 @@ pub type Unevaluated {
   /// The special's Spell4 has no row in the client's table.
   NoSpellRow(spell4_id: Int)
   /// The special is a ChanneledField cast (Spell4Base.castMethod 3) with a cast time of 0: the
-  /// client keeps a channel record for it that the plan does not read, so the number of gos the
-  /// client expects of it is not settled.
+  /// client keeps a channel record for it that a creature's plan leaves out, so the number of gos
+  /// the client expects of it is not settled.
   ChanneledFieldNotRead(spell4_id: Int)
   /// The special is a channel whose last pulse falls before its channelMaxTime, where the
   /// client's cast ends; the creature's round writes its 0x7fe after the last go and has no
@@ -380,7 +380,7 @@ pub fn special_checked(
     },
   )
   use spell <- result.try(
-    spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
+    creature_spell(tables:, sources:, spell4_id:)
     |> result.map_error(fn(error) { NotPlanned(spell4_id:, error:) }),
   )
   let times_ms = spell_plan.go_times_ms(spell:)
@@ -415,6 +415,22 @@ pub type NotAimed {
   TargetingKindNotRead
   /// A Spell4Telegraph row draws something the load does not place for a cast with no area row.
   TelegraphDrawn(spell4_telegraph_id: Int)
+}
+
+/// The plan of a spell a creature casts, planned alone: a ChanneledField has no
+/// channel in it, since how a creature casts a field is not settled.
+pub fn creature_spell(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+  spell4_id spell4_id: Int,
+) -> Result(spell_plan.Spell, spell_plan.PlanError) {
+  use spell <- result.map(
+    spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: []),
+  )
+  case spell.method == spell_plan.ChanneledField {
+    True -> spell_plan.Spell(..spell, channel: None)
+    False -> spell
+  }
 }
 
 /// A channel the creature's round can carry, given the spell's go times (`times_ms`, which
@@ -1159,7 +1175,7 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
     ChanneledFieldNotRead(spell4_id:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
-      <> " is a ChanneledField cast (castMethod 3) with a cast time of 0, whose channel record the plan does not read, so its go count is not settled"
+      <> " is a ChanneledField cast (castMethod 3) with a cast time of 0, whose channel record a creature's plan leaves out, so its go count is not settled"
     ChannelEndsAfterItsLastPulse(spell4_id:, max_time_ms:, last_pulse_ms:) ->
       "Spell4 "
       <> int.to_string(spell4_id)

@@ -2942,6 +2942,15 @@ Spell4	57627	Stemdragon Stun, a special with no area row, a stun aimed at the ca
 Spell4	57057	Snoglug Drag, a special with no area row: damage, forced move and state rows aimed at the cast target, cast 2250 ms	creature_special_test
 Spell4	79582	Gribbon Auto-Attack listed as a special, a cast time of 0 with no area row	creature_special_test, creature_fight_test
 Spell4	42588	Malgrave Small Dust Storm, no area row but one hit-twin telegraph row	creature_special_test
+Spell4	34426	Energy Auger, which places the field 34458 by a Proxy	cast_field_test, game_wire_field_test
+Spell4	34458	Energy Auger's field, a ChanneledField of 6 goes	spell_plan_test, cast_field_test
+Spell4	32815	Restraint, which places the field 38836 by a Proxy	cast_field_test
+Spell4	38836	Restraint's field, a ChanneledField of 5 goes	spell_plan_test, cast_field_test
+Spell4	39261	Voidspring's field, a ChanneledField of 13 goes whose Proxy acts on each ally	spell_plan_test
+Spell4	76745	a ChanneledField whose spellChannelFlags has bit 1	spell_plan_test
+Spell4	47518	a creature's ChanneledField of a cast time of 200 ms	creature_special_test
+SpellLevel	994	Energy Auger at level 22, a Medic ability after level 1	cast_field_test, game_wire_field_test
+SpellLevel	770	Restraint at level 14, an Esper ability after level 1	cast_field_test
 Item2	41263	Action Set 2 unlock item, ItemSpecial 7953, Spell4 67740 (effect type 20, set 1)	shortcut_spell_test, cast_item_use_test, action_set_unlock_wire_test
 Item2	41264	Action Set 3 unlock item, ItemSpecial 7954, Spell4 67741 (effect type 20, set 2)	shortcut_spell_test
 Item2	41265	Action Set 4 unlock item, ItemSpecial 7955, Spell4 67742 (effect type 20, set 3)	shortcut_spell_test

@@ -33,6 +33,7 @@ import qcheck
 import shared/quest/prerequisite_support
 import support/client_tables
 import support/fixture_tables
+import support/number_support
 import support/planted_table.{Integer}
 import support/spell_tables
 import tools/owned_test
@@ -1429,11 +1430,11 @@ pub fn a_channel_without_spellchannelflags_bit_1_reads_a_phaseflags_1_row_with_n
       1,
     ),
     #(
-      "a castMethod 3 spell is not a plan channel and keeps the row",
+      "a castMethod 3 spell is a channel too, as the client keeps one record for both",
       "Spell4Base",
       38_201,
       [#("castMethod", Integer(3))],
-      1,
+      -1,
     ),
   ]
   list.each(cases, fn(found) {
@@ -1493,7 +1494,7 @@ pub fn effects_by_spell_holds_the_client_rows_but_for_the_phase_flags_the_rule_n
         })
       let in_class = case channel {
         Ok(#(spell, base)) ->
-          base.cast_method == 1
+          { base.cast_method == 1 || base.cast_method == 3 }
           && int.bitwise_and(spell.spell_channel_flags, 1) == 0
           && row.phase_flags == 1
           && row.tick_time == 0
@@ -1504,7 +1505,7 @@ pub fn effects_by_spell_holds_the_client_rows_but_for_the_phase_flags_the_rule_n
           True -> -1
           False -> row.phase_flags
         }
-        as "phase_flags is -1 exactly where phaseFlags 1, tickTime 0, castMethod 1 and bit 1 of spellChannelFlags is clear"
+        as "phase_flags is -1 exactly where phaseFlags 1, tickTime 0, castMethod 1 or 3 and bit 1 of spellChannelFlags is clear"
       case in_class, channel {
         True, Ok(#(spell, _)) ->
           Ok(
@@ -1520,6 +1521,74 @@ pub fn effects_by_spell_holds_the_client_rows_but_for_the_phase_flags_the_rule_n
     })
   let in_one_pulse = list.count(go_counts_of_class, fn(gos) { gos == 1 })
   assert #(list.length(go_counts_of_class) - in_one_pulse, in_one_pulse)
-    == #(3418, 87)
-    as "the class holds 3,418 rows in channels of several pulses and 87 in channels of one pulse (3,505), as the client's tables hold them"
+    == #(4002, 529)
+    as "the class holds 4,002 rows in channels of several pulses and 529 in channels of one pulse (4,531), as the client's tables hold them"
+}
+
+/// `count` times `pulse` ms apart from `first`.
+fn pulses(first first: Int, pulse pulse: Int, count count: Int) -> List(Int) {
+  number_support.counting(from: 0, count:)
+  |> list.map(fn(index) { first + index * pulse })
+}
+
+pub fn channeled_field_goes_at_every_pulse_the_client_counts_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A ChanneledField (castMethod 3) has a channel record as a Channeled spell has
+  // (`0x14055e180`), and the client counts (channelMaxTime - channelInitialDelay +
+  // channelPulseTime) / channelPulseTime gos of it, the first at channelInitialDelay
+  // (`0x14053d1f0`). Each case holds the row's three times.
+  list.each(
+    [
+      #("Energy Auger's field 34458, 500/3000/500", 34_458, pulses(500, 500, 6)),
+      #("Restraint's field 38836, 0/4000/1000", 38_836, pulses(0, 1000, 5)),
+      #("Voidspring's field 39261, 0/12000/1000", 39_261, pulses(0, 1000, 13)),
+    ],
+    fn(found) {
+      let #(reason, spell4_id, expected) = found
+      assert spell_plan.go_times_ms(spell: spell_tables.client_spell(spell4_id:))
+        == expected
+        as reason
+    },
+  )
+}
+
+pub fn a_field_row_of_phase_one_acts_at_every_pulse_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Energy Auger's tooltip (text 263097) and Restraint's (text 243885) have these fields
+  // act at each pulse, and the rows are phaseFlags 1. No client function read settles the
+  // phase of a field's row, so reading it as every pulse is a marked guess, the reading a
+  // Channeled spell's rows take.
+  let tables = fixture_tables.shared()
+  list.each(
+    [
+      #("Energy Auger's field 34458, its Proxy 73302", 34_458, 73_302),
+      #("Restraint's field 38836, its damage row 84027", 38_836, 84_027),
+      #("Restraint's field 38836, its root row 84023", 38_836, 84_023),
+    ],
+    fn(found) {
+      let #(reason, spell4_id, row_id) = found
+      assert phase_flags_read(tables:, spell4_id:, row_id:) == -1 as reason
+    },
+  )
+}
+
+pub fn a_field_with_channel_flag_bit_one_keeps_its_phases_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Spell4 76745 is a ChanneledField whose spellChannelFlags is 1: with that bit the client
+  // takes each row's phaseFlags as they are (`opcode.0x7f4.phase`), so row 199309's 1 names
+  // the first pulse alone. Neither field with the bit (76745, 76772) plans, so the row is
+  // read as the plan reads it, without the plan.
+  assert phase_flags_read(
+      tables: fixture_tables.shared(),
+      spell4_id: 76_745,
+      row_id: 199_309,
+    )
+    == 1
+    as "row 199309 keeps its phaseFlags under the bit"
+  use tables <- fixture_tables.changes_deriving(
+    edits: [#("Spell4", 76_745, [#("spellChannelFlags", Integer(0))])],
+    derivations: [],
+  )
+  assert phase_flags_read(tables:, spell4_id: 76_745, row_id: 199_309) == -1
+    as "the same row of the same field without the bit names every pulse"
 }
