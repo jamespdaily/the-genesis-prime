@@ -13521,6 +13521,214 @@ pub fn a_random_self_move_goes_the_way_its_cast_and_go_draw_test() -> Nil {
   })
 }
 
+// A forced move over a slope: the ground is 0 at x = 20 and falls 0.4 a metre along x.
+
+fn sloped() -> Ground {
+  terrain_support.ground_along_x(
+    height: fn(x) { -0.4 *. { x -. 20.0 } },
+    areas: 1,
+  )
+}
+
+/// The creature of `special` at x = 20, z = 20 and this height over the ground, in view of
+/// player 2.
+fn mover_over(
+  ground ground: Option(Ground),
+  y y: Float,
+  special special: creature_combat.Special,
+) -> State {
+  let spawn = spawn_support.battle_beast(number: 1, x: 0.0)
+  started_beast(
+    spawn: Spawn(
+      ..spawn,
+      place: start_place.moved(place: spawn.place, x: 20.0, y:, z: 20.0),
+      combat: creature_combat.Combat(..spawn.combat, specials: [special]),
+    ),
+    ground:,
+  ).0
+}
+
+/// The step of the go at 2500 ms of a cast whose first go moves the creature, with its target
+/// 4 metres off at x = 16, z = 20 and this height.
+fn moved_over(
+  ground ground: Option(Ground),
+  y y: Float,
+  target_y target_y: Float,
+  move move: forced_move.Move,
+) -> QuietServiceStep(creature.Outgoing) {
+  let state =
+    mover_over(
+      ground:,
+      y:,
+      special: self_mover(gos: [
+        move_go(at_ms: 1000, move:),
+        quiet_go(at_ms: 9000),
+      ]),
+    )
+  let near = map_spawn_support.standing(x: 16.0, y: target_y)
+  let #(state, aggro) =
+    tell(
+      state:,
+      at_ms: 0,
+      message: creature.Approached(member: step.RingMember(
+        by: map_support.address(number: 2),
+        unit_id: unit_of(2),
+        place: start_place.moved(place: near, x: 16.0, y: target_y, z: 20.0),
+        seq: 1,
+        hit_radius: place_support.player_hit_radius,
+      )),
+    )
+  let #(state, opened) =
+    fire(state:, at_ms: 1500, timer: timer_for(aggro, 1500))
+  fire(state:, at_ms: 2500, timer: timer_for(opened, 1000)).1
+}
+
+/// How far the place is over the ground of `sloped`.
+fn over_the_slope(place place: start_place.Place) -> Float {
+  let assert Ok(under) =
+    terrain.height_at(ground: sloped(), x: x_of(place), z: start_place.z(place))
+    as "the ground is there"
+  start_place.y(place) -. under
+}
+
+pub fn a_forced_move_of_a_creature_on_the_ground_lands_on_the_ground_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let move = fn(way, mover, flight_ms) {
+    self_move(way:, mover:, distance: 10.0, flight_ms:, flags: 2)
+  }
+  let away = move(forced_move.Away, forced_move.Flight, 500)
+  let rows = [
+    #("a flight away, down the slope", away, 1.6),
+    #("a flight away from a target in the air over it", away, 4.0),
+    #("a move away at once", move(forced_move.Away, forced_move.AtOnce, 0), 1.6),
+    #(
+      "a move at once that turns the creature",
+      forced_move.Move(
+        ..move(forced_move.Away, forced_move.AtOnce, 0),
+        flags: 10,
+      ),
+      1.6,
+    ),
+    #("a random flight", move(forced_move.Random, forced_move.Flight, 500), 1.6),
+    #(
+      "a flight toward a target in the air",
+      move(forced_move.Toward, forced_move.Flight, 500),
+      4.0,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(reason, move, target_y) = row
+    let landing =
+      landing_of(moved_over(ground: Some(sloped()), y: 0.0, target_y:, move:))
+    assert x_of(landing) != 20.0 as { reason <> ": it moves" }
+    assert place_support.near(left: over_the_slope(place: landing), right: 0.0)
+      as reason
+  })
+  // A player's throw is the same rule: 10 m along x from the reference unit 5 behind.
+  let #(_, thrown) =
+    tell(
+      state: mover_over(
+        ground: Some(sloped()),
+        y: 0.0,
+        special: self_mover(gos: [quiet_go(at_ms: 1000)]),
+      ),
+      at_ms: 0,
+      message: knockback_from(unit_at: start_place.moved(
+        place: map_spawn_support.at(15.0),
+        x: 15.0,
+        y: 0.0,
+        z: 20.0,
+      )),
+    )
+  let landing = landing_of(thrown)
+  assert is_at(place: landing, x: 30.0, z: 20.0)
+    && place_support.near(left: over_the_slope(place: landing), right: 0.0)
+    as "a thrown creature lands on the ground 10 m down the slope"
+}
+
+pub fn an_arc_over_a_slope_keeps_its_height_over_the_line_to_its_landing_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Flag 0x10 arcs the flight: 3 metres over the line at its middle, the fifth of nine points.
+  let arc =
+    forced_move.Move(
+      ..leap_away(distance: 10.0, flight_ms: 800),
+      flags: 18,
+      height: 3.0,
+    )
+  let assert [Timed(first:, rest:, ..)] =
+    paths_to(
+      moved_over(ground: Some(sloped()), y: 0.0, target_y: 0.0, move: arc),
+      2,
+    )
+    as "one flight"
+  let assert Ok(middle) = list.first(list.drop(rest, 3)) as "nine points"
+  let assert Ok(last) = list.last(rest) as "nine points"
+  assert start_place.y(first.1) == 0.0 as "it leaves from where it stands"
+  assert place_support.near(left: over_the_slope(place: last.1), right: 0.0)
+    as "it lands on the ground"
+  assert place_support.near(
+    left: start_place.y(middle.1),
+    right: 3.0 +. start_place.y(last.1) /. 2.0,
+  )
+    as "3 over the line's middle"
+}
+
+pub fn a_throw_in_mid_arc_of_a_creature_that_lands_on_the_ground_lands_on_it_too_test() -> Nil {
+  use <- owned_test.run(5000)
+  let reference =
+    forced_move.Reference(
+      place: start_place.moved(
+        place: map_spawn_support.at(10.0),
+        x: 10.0,
+        y: 0.0,
+        z: 20.0,
+      ),
+      radius: 0.0,
+    )
+  let throw =
+    creature.Thrown(throw: forced_move.Throw(
+      move: forced_move.Move(
+        ..leap_away(distance: 10.0, flight_ms: 800),
+        flags: 16,
+        height: 8.0,
+      ),
+      draws: forced_move.Draws(distance: 0.0, angle: 0.0),
+      reference:,
+    ))
+  let state =
+    mover_over(
+      ground: Some(sloped()),
+      y: 0.0,
+      special: self_mover(gos: [quiet_go(at_ms: 1000)]),
+    )
+  let #(state, _) = tell(state:, at_ms: 0, message: throw)
+  let #(_, second) = tell(state:, at_ms: 400, message: throw)
+  let assert [Timed(first:, ..)] = paths_to(second, 2) as "one flight"
+  assert over_the_slope(place: first.1) >. 2.0
+    as "the second throw takes it high in the air"
+  assert place_support.near(
+    left: over_the_slope(place: landing_of(second)),
+    right: 0.0,
+  )
+    as "and it lands on the ground"
+}
+
+pub fn a_forced_move_of_a_creature_off_the_ground_or_with_none_keeps_its_line_test() -> Nil {
+  use <- owned_test.run(5000)
+  let away = leap_away(distance: 10.0, flight_ms: 500)
+  [
+    #("a creature that flies 10 over the ground", Some(sloped()), 10.0),
+    #("a creature in a world with no ground", None, 0.0),
+  ]
+  |> list.each(fn(row) {
+    let #(reason, ground, y) = row
+    let landing = landing_of(moved_over(ground:, y:, target_y: y, move: away))
+    assert is_at(place: landing, x: 30.0, z: 20.0)
+      && place_support.near(left: start_place.y(landing), right: y)
+      as reason
+  })
+}
+
 pub fn the_moving_gos_strikes_are_picked_from_where_the_creature_stood_test() -> Nil {
   use <- owned_test.run(5000)
   // Player 2 stands 4 ahead, inside the cone of 5.5 from the creature's spawn and 34 from

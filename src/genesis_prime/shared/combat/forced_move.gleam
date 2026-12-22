@@ -48,12 +48,14 @@
 ////   (`0x14039fff0`). It has 9 points, 8 segments spread evenly in time, the server's choice, since
 ////   the client draws straight lines between the points of a path and checks none of them.
 //// - **The distance** is `min + fraction * (max - min)`: the client draws it with
-////   RandomFloatInRange, and the caster's connection draws the fraction from its seed, so the
-////   creature keeps no random state.
+////   RandomFloatInRange. For a player's throw the caster's connection draws the fraction from
+////   its seed; for a creature's own move it comes from the cast id and the go index
+////   (`seeded_draws`). So the creature keeps no random state.
 //// - **The only clip** is the leash circle `creature_path.toward` clips a chase at.
 ////
-//// - **No ground or walls.** The server holds no terrain, so a thrown creature can end inside a
-////   wall or in the air past a ledge.
+//// - **No walls.** The server reads the terrain's height alone, so a thrown creature can end
+////   inside a wall. The path here is the straight line or its arc; the fight puts the landing of
+////   a creature that stands on the ground on the ground (genesis_prime/unit/creature/creature_fight).
 //// - **No turn rate and no PositionSwitch.** dataBits08 feeds the client's kind 20 timed turn,
 ////   which is not decoded, so the creature does not spin; PositionSwitch has no data in the
 ////   client and moves a player.
@@ -130,15 +132,17 @@ pub type Move {
   )
 }
 
-/// The two fractions in [0, 1) the caster's connection draws from its seed
-/// (genesis_prime/platform/random `fraction`): the first picks the distance between the row's
-/// minimum and maximum, the second the angle of a random way, a turn of that fraction.
+/// The two fractions in [0, 1) of a move (genesis_prime/platform/random `fraction`), which the
+/// caster's connection draws from its seed for a player's throw and `seeded_draws` gives for a
+/// creature's own move: the first picks the distance between the row's minimum and maximum, the
+/// second the angle of a random way, a turn of that fraction.
 pub type Draws {
   Draws(distance: Float, angle: Float)
 }
 
-/// The unit the move is measured from: where the casting player stands when the go
-/// reaches the creature, and its race's hit radius.
+/// The unit the move is measured from and its hit radius: for a player's throw the casting
+/// player, where it stands when the go reaches the creature; for a creature's own move the
+/// cast's own target, at its newest sighting.
 pub type Reference {
   Reference(place: Place, radius: Float)
 }
@@ -477,7 +481,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Forced moves",
-      missing: "the ground and walls a thrown creature meets: the server holds no terrain, so a creature can end inside a wall or in the air past a ledge",
+      missing: "the walls and objects a thrown creature meets: the server reads the terrain's height alone, so a creature can end inside a wall, and one thrown off a bridge or an object ends on the line of its throw",
     ),
     gap.Entry(
       area: "Forced moves",

@@ -1349,8 +1349,8 @@ fn can_be_moved(fighter fighter: Fighter) -> Bool {
 }
 
 /// The path of a forced move from where the creature is at `now_ms` (`forced_move.path`,
-/// clipped at the leash circle), and whether it displaces the creature: moves it, or stops a
-/// run.
+/// clipped at the leash circle, its landing put on the ground by `landing_on_the_ground`), and
+/// whether it displaces the creature: moves it, or stops a run.
 fn move_path(
   state state: State,
   fighter fighter: Fighter,
@@ -1372,6 +1372,7 @@ fn move_path(
       circle: circle_of(state:, fighter:, here:),
       now_ms:,
     )
+    |> landing_on_the_ground(state:, fighter:, here:)
   let displaced = case path {
     Timed(..) -> True
     Standing(at:) -> at != here || was_run
@@ -3549,6 +3550,62 @@ fn ending_on_the_ground(
       }
     Running(..), _ | Standing(..), _ | Timed(..), _ | Routed(..), _ -> path
   }
+}
+
+/// A forced move's path whose landing is put on the ground under it, for a creature that stands
+/// on the ground at `here` or, in a flight, will land on it (the server's choice: the client
+/// draws the points it is sent). The points of a flight rise or fall with it by their share of
+/// the flight's time, so an arc keeps its height over the line to the landing. A move that goes
+/// nowhere, a creature off the ground (a flyer), and a landing with no ground under it are as
+/// they were.
+fn landing_on_the_ground(
+  path path: Path,
+  state state: State,
+  fighter fighter: Fighter,
+  here here: Place,
+) -> Path {
+  let stands_at = case state.flight {
+    Some(_) -> creature_path.end(path: state.path)
+    None -> here
+  }
+  let landing = creature_path.end(path:)
+  case fighter.ground {
+    Some(height) if landing != here ->
+      case creature_ground_path.on_the_ground(height:, place: stands_at) {
+        True -> {
+          let ground = creature_ground_path.put_on_the_ground(height:, place: _)
+          let rise = start_place.y(ground(landing)) -. start_place.y(landing)
+          case path {
+            Standing(at:) -> Standing(at: ground(at))
+            Timed(first: #(at_ms, at), rest: [], turned_to:) ->
+              Timed(first: #(at_ms, ground(at)), rest: [], turned_to:)
+            Timed(first:, rest:, turned_to:) -> {
+              let span =
+                creature_path.arrives_ms(path:, now_ms: first.0) - first.0
+              let rest =
+                list.map(rest, fn(point) {
+                  let share =
+                    int.to_float(point.0 - first.0) /. int.to_float(span)
+                  #(point.0, raised(place: point.1, by: rise *. share))
+                })
+              Timed(first:, rest:, turned_to:)
+            }
+            Running(..) | Routed(..) -> path
+          }
+        }
+        False -> path
+      }
+    Some(_) | None -> path
+  }
+}
+
+fn raised(place place: Place, by by: Float) -> Place {
+  start_place.moved(
+    place:,
+    x: start_place.x(place),
+    y: start_place.y(place) +. by,
+    z: start_place.z(place),
+  )
 }
 
 /// A straight run that follows the ground instead: the same run through the via points of

@@ -149,8 +149,8 @@ pub type Unevaluated {
   /// No damage row, state row or move of the creature itself names a go, so the cast does
   /// nothing.
   NoStrikePhase(spell4_id: Int)
-  /// Every go the special's damage rows name has no hit row drawn at its time, so the cast
-  /// strikes nobody whatever creature casts it.
+  /// Every go the special's damage rows and state rows name has no hit row drawn at its time, so
+  /// the cast strikes nobody whatever creature casts it.
   NoGoCanStrike(spell4_id: Int)
   /// An effect row of the special is of a type other than damage (8), crowd-control state (4),
   /// forced move (3) and NpcExecutionDelay (35).
@@ -469,18 +469,15 @@ fn gos_named(
   |> list.filter(fn(go) { spell_effect.names_phase(phase_flags:, phase: go) })
 }
 
-/// The indexes of the gos the damage rows, state rows and moves of the creature itself
-/// name, in go order: a go a state row alone names still strikes, and a go a move alone
-/// names is one of the cast's.
+/// The indexes of the gos the damage rows and state rows name, in go order: a go a state row
+/// alone names still strikes, and a go a move of the creature itself alone names does not.
 fn strike_gos_of(
   effects effects: List(Spell4Effects),
   go_count go_count: Int,
 ) -> List(Int) {
   list.filter(effects, fn(effect) {
     let kind = effect_kind.kind_of(effect.effect_type)
-    kind == effect_kind.Damage
-    || kind == effect_kind.CrowdControl
-    || moves_itself(effect:)
+    kind == effect_kind.Damage || kind == effect_kind.CrowdControl
   })
   |> list.flat_map(fn(effect) {
     gos_named(phase_flags: effect.phase_flags, go_count:)
@@ -496,9 +493,13 @@ fn strike_gos_named(
   effects effects: List(Spell4Effects),
   go_count go_count: Int,
 ) -> Result(Nil, Unevaluated) {
-  case strike_gos_of(effects:, go_count:) {
-    [] -> Error(NoStrikePhase(spell4_id:))
-    [_, ..] -> Ok(Nil)
+  let moves = fn(effect: Spell4Effects) {
+    moves_itself(effect:)
+    && gos_named(phase_flags: effect.phase_flags, go_count:) != []
+  }
+  case strike_gos_of(effects:, go_count:), list.any(effects, moves) {
+    [], False -> Error(NoStrikePhase(spell4_id:))
+    [], True | [_, ..], _ -> Ok(Nil)
   }
 }
 

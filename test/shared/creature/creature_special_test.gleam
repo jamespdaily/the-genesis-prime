@@ -554,6 +554,24 @@ pub fn a_special_none_of_whose_strike_gos_has_a_hit_row_drawn_is_refused_by_name
     as "the refusal names the spell and says no strike go can strike"
 }
 
+pub fn a_special_whose_only_shaped_go_moves_the_creature_strikes_nobody_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Spell4 35556's damage rows name gos 2, 3 and 4 and its move row 71867 names go 1
+  // (`table_rows -- Spell4Effects spellId=35556`). Its three hit rows drawn at go 1 alone leave no
+  // damage a shape, and a go that only moves the creature strikes nobody.
+  let rule = {
+    use tables <- fixture_tables.changes(
+      edits: list.map([624, 625, 626], fn(id) {
+        #("TelegraphDamage", id, [#("phaseFlags", Integer(2))])
+      }),
+    )
+    rule_on(tables:, row: special(spell4_id: 35_556))
+  }
+  assert string.contains(rule, "35556")
+    && string.contains(rule, "strikes nobody")
+    as "the refusal names the spell and says no strike go can strike"
+}
+
 pub fn a_special_with_some_strike_gos_that_can_never_strike_loads_and_strikes_at_its_drawn_gos_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 80315: gos at 0 and 750 ms (SpellPhase rows 21538 and 21539); its one damage row,
