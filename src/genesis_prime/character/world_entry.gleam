@@ -97,7 +97,8 @@
 ////   location 4, bag index from 0: the abilities, then the innate's Spell4Base
 ////   at index 3; abilities are not saved, so their guid is `loadout.item_guid`,
 ////   `opcode.0x111.ability_guid`), then the tier 1 of each of them in action
-////   sets 0 to 3 (0x1A0) and action set 0 with the abilities in bar slots 0 to 2
+////   sets 0 to 3 (0x1A0) and each open action set with its bar, the class's abilities in
+////   slots 0 to 2 where none is saved
 ////   (0x19D; the innate is in no action set), then, with an innate, 0x19F {0}, which
 ////   points the innate button at slot 0 (`opcode.0x111.ability_bag`, `opcode.0x1a0`,
 ////   `opcode.0x19d`, `opcode.0x19f`, `lua.ActionBarFrame.ActionBarInnate`). Without
@@ -1288,6 +1289,7 @@ fn joining_a_play(
           standings:,
           materials:,
           bind_point: bind_point.held,
+          active_action_set: action_sets.active,
         )
       case
         contract_track.entries(

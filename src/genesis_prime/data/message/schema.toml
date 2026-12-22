@@ -2636,6 +2636,27 @@ fields = [
 ]
 
 [[message]]
+id = 0x0174
+name = "action_set_switch_request"
+direction = "client_to_server"
+evidence = "opcode.0x174"
+summary = "the request to switch the active action set: the set asked for, 0 to 3, which the client sends only for a set that is open and not active, out of combat and outside a PvP-restricted place; it changes nothing until the 0x0175 answers; no recording and no retail capture holds this message, so the layout is the writer's and is checked by round trip only"
+fields = [
+  { name = "action_set_index", kind = "unsigned", bits = 3, evidence = "opcode.0x174", named_by = "opcode.0x174" },
+]
+
+[[message]]
+id = 0x0175
+name = "action_set_switch_result"
+direction = "server_to_client"
+evidence = "opcode.0x175"
+summary = "the answer to an action set switch: the set asked for and an AbilityBook.CodeEnumSpecError (0 Ok, 1 InvalidIndex, 2 NoChange, 3 InCombat, 4 InvalidPlayer, 5 IndexLocked, 6 PvPRestricted, 7 InVoid); with Ok the client makes that set the active one and rebuilds its bar from what it holds for that set, and with an error it keeps its set and shows the error's text; no recording and no retail capture holds this message, so the layout is the reader's and is checked by round trip only"
+fields = [
+  { name = "action_set_index", kind = "unsigned", bits = 3, evidence = "opcode.0x175", named_by = "opcode.0x175" },
+  { name = "error", kind = "unsigned", bits = 32, evidence = "opcode.0x175", named_by = "opcode.0x175" },
+]
+
+[[message]]
 id = 0x0169
 name = "ability_points"
 direction = "server_to_client"

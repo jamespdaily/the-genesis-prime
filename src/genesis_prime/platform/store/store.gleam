@@ -367,12 +367,15 @@ pub type AmpRow {
 /// `opened_sets` are the action sets the character opened with an unlock item, in number order.
 /// A place save ignores it: a set opens only with the item's spend (`SpendItem.open_sets`,
 /// `DeleteItem.open_sets`).
+///
+/// `active` is the set the character plays, 0 to 3. A place save writes it.
 pub type ActionSets {
   ActionSets(
     slots: List(ActionSlotRow),
     tiers: List(AbilityTierRow),
     amps: List(AmpRow),
     opened_sets: List(Int),
+    active: Int,
   )
 }
 

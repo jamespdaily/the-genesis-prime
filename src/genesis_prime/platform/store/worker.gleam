@@ -243,6 +243,7 @@ const action_set_checks = [
   "character_ability_tier_is_above_the_first_and_fits_the_message",
   "character_action_amp_set_is_one_of_four",
   "character_action_amp_id_fits_the_message",
+  "character_active_action_set_is_one_of_four",
 ]
 
 /// The check of the character_action_set_unlock table (migration 0097) that an opened set is one
@@ -4201,6 +4202,7 @@ fn save_place(
     path_experience.settler,
     path_experience.scientist,
     path_experience.explorer,
+    action_sets.active,
   ))
   // The day the sitting counted goes with the place save, inside its transaction and
   // only when the character's row matched, so a fenced save writes nothing.
@@ -4522,6 +4524,7 @@ fn load_character(
           )
         }),
         action_sets: action_sets_of(
+          active: row.active_action_set,
           slots: action_slot_rows,
           tiers: ability_tier_rows,
           amps: action_amp_rows,
@@ -4646,12 +4649,14 @@ type LoadRow {
 /// The action sets a load's rows hold, in the order the queries gave them (set, then slot;
 /// set, then Spell4Base; set, then EldanAugmentation).
 fn action_sets_of(
+  active active: Int,
   slots slots: List(sql.LoadCharacterActionSlotsRow),
   tiers tiers: List(sql.LoadCharacterAbilityTiersRow),
   amps amps: List(sql.LoadCharacterActionAmpsRow),
   opened opened: List(sql.LoadCharacterActionSetUnlocksRow),
 ) -> store.ActionSets {
   store.ActionSets(
+    active:,
     opened_sets: list.map(opened, fn(row) { row.action_set }),
     slots: list.map(slots, fn(row) {
       ActionSlotRow(
