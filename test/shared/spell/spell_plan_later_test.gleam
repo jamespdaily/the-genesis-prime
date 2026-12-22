@@ -1115,9 +1115,7 @@ pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_e
   assert reading_of(228_254)
     == Ok(spell_plan.LeftOut(why: spell_plan.TypeNotRead))
     as "Barrier's row 228254 (type 148) is a type no rule reads"
-  // Voidspring (its area 653 is ordered by the
-  // lowest health, which no friendly area builds, so its Proxy starts on a creature) and
-  // Field Probes keep their own sentences, and Projected Spirit's Proxy 77150 fires at each of
+  // Field Probes keeps its own sentence, and Projected Spirit's Proxy 77150 fires at each of
   // the five gos of spell 36696 (phaseFlags -1) while its texts (292646, 488045: "restoring ...
   // health to yourself and N allies") say the health is restored once.
   list.each(
@@ -1125,10 +1123,6 @@ pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_e
       #(
         36_233,
         "Proxy effect 77150 that starts a child on each ally in its area at 5 gos",
-      ),
-      #(
-        39_134,
-        "Proxy effect 85651 that starts a child on each struck unit, which holds the Heal or HealShields effect 85652",
       ),
       #(41_398, "every tickTime on the allies in its area"),
     ],

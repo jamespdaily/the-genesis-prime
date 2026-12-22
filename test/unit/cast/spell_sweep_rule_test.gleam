@@ -214,11 +214,12 @@ fn cast_frames_checked(
 /// Each planned ability of each class: the target the client sends for its kind is not
 /// refused; a spell with a cast time tells its 0x7ff to the map and starts a timer of the table's cast
 /// time, an instant spell writes its 0x7f4; and the plan's cast time and cooldown are the
-/// raw row's. The 158 abilities are the ones the plans hold at level 50: the 155 before
+/// raw row's. The 159 abilities are the ones the plans hold at level 50: the 155 before
 /// a gate on type 56 was decided, class 3 Spell4 32815 Restraint, whose proxy spell 38836 holds
 /// effect 84023 behind prerequisite 29553, a type 56 gate on the struck unit, class 5
 /// Spell4 39565 Stim Drone, whose stat-modifier rows hold factor parameters the plan reads,
-/// and class 5 Spell4 39246 False Retreat, whose Return Proxy opens no threshold.
+/// class 5 Spell4 39246 False Retreat, whose Return Proxy opens no threshold, and class 7
+/// Spell4 39134 Voidspring, whose field's area is ordered by the lowest health.
 pub fn every_planned_ability_casts_with_table_times_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
@@ -232,8 +233,8 @@ pub fn every_planned_ability_casts_with_table_times_test() -> Nil {
       list.each(rows, cast_checked(plans:, caster:, bag:, row: _))
       list.length(rows)
     })
-  assert int.sum(counted) == 158
-    as "158 of the 168 abilities of the six classes are planned at level 50"
+  assert int.sum(counted) == 159
+    as "159 of the 168 abilities of the six classes are planned at level 50"
   Nil
 }
 
@@ -330,7 +331,7 @@ pub fn targeted_ability_without_target_refused_test() -> Nil {
   Nil
 }
 
-/// The abilities the plans leave out are exactly 10 of the 168 at level 50, and a press of
+/// The abilities the plans leave out are exactly 9 of the 168 at level 50, and a press of
 /// each is refused SpellUnknown (4).
 pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -368,8 +369,8 @@ pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
     })
   assert !list.contains(left_out_ids, 39_246)
     as "Spell4 39246 False Retreat is planned: Spell4Thresholds 300 opens nothing under 39254, and its two hit rows, TelegraphDamage 10975 on the caster and 9465 on the target, centre alike on a press at the caster"
-  assert int.sum(counted) == 10
-    as "10 of the 168 abilities are left out of the plans"
+  assert int.sum(counted) == 9
+    as "9 of the 168 abilities are left out of the plans"
   Nil
 }
 
