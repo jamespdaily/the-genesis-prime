@@ -73,7 +73,8 @@ import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type ClassId, type RaceId, Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id,
+  type ClassId, type RaceId, Creature2Id, Quest2Id, QuestObjectiveId,
+  Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
@@ -1974,7 +1975,7 @@ fn departure(
         == Ok(sources.veteran_landing)
       }),
     )
-    use window_base <- result.map(window_base(tables:, terminal:))
+    use window_base <- result.map(window_base(tables:, creature: terminal))
     Depart(quest_id:, slot:, terminal:, window_base:)
   }
   result.unwrap(found, or: Stop(NoTerminal(quest_id:)))
@@ -1984,16 +1985,16 @@ fn departure(
 /// `spell4BaseIdBaseSpell` of its activate spell).
 fn window_base(
   tables tables: table_store.Tables,
-  terminal terminal: Int,
+  creature creature: Int,
 ) -> Result(Int, Nil) {
-  use #(_, spell4_id) <- result.try(activation_of(tables:, creature: terminal))
+  use #(_, spell4_id) <- result.try(activation_of(tables:, creature:))
   spell4.get(tables:, id: Spell4Id(spell4_id))
   |> result.map(fn(spell) { spell.spell4_base_id_base_spell })
 }
 
 /// The base of the spell the press of a unit of the creature casts, where the client opens
-/// an interaction for that cast and answers it with 0x805 (`opcode.0x7fd.csi`): the spell
-/// of `first_column_of`, of a base of castMethod 5 whose clientSideInteractionId is not 0.
+/// an interaction for that cast and answers it with 0x805 (`opcode.0x7fd.csi`): the base
+/// `window_base` gives, when its castMethod is 5 and its clientSideInteractionId is not 0.
 /// None for every other press, which the client leaves unanswered. The client also starts
 /// none for an id with no ClientSideInteraction row; no castMethod 5 base of its tables
 /// names a missing one, and the server does not load that table.
@@ -2001,12 +2002,8 @@ pub fn interaction_base(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Result(Int, Nil) {
-  use #(_, column) <- result.try(first_column_of(tables:, creature:))
-  use spell <- result.try(spell4.get(tables:, id: Spell4Id(column.spell4_id)))
-  use base <- result.try(spell4_base.get(
-    tables:,
-    id: spell4.spell4_base_id_base_spell(spell),
-  ))
+  use base_id <- result.try(window_base(tables:, creature:))
+  use base <- result.try(spell4_base.get(tables:, id: Spell4BaseId(base_id)))
   case
     base.cast_method == client_side_interaction_cast_method
     && base.client_side_interaction_id != 0
