@@ -1366,7 +1366,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Ability builder",
-      missing: "Only action set 0 is judged, its bar, tiers and AMP list: a save for another set is refused, since the other sets are bought unlocks the server does not give. The rows stored for sets 1 to 3 are judged at entry as the rows of set 0 are, and kept or dropped the same way.",
+      missing: "Sets 1 to 3 open with their unlock items, but only action set 0 is judged, its bar, tiers and AMP list: a save for another set is refused, and a switch to one is not built. Set 0 is open to every character without its item, which is a guess. The rows stored for sets 1 to 3 are judged at entry as the rows of set 0 are, and kept or dropped the same way.",
     ),
     gap.Entry(
       area: "Ability builder",

@@ -35,9 +35,9 @@
 //// - **An unlock item** opens the action sets its own spell's UnlockActionBar rows name
 ////   (`opening`, `PlayedOnUser.open_sets`), carried by the press and left out of the refusal
 ////   as a recipe item's rows are. A set number above 3 opens nothing, and its row stays unread.
-////   Its spell is castMethod 9 (Transactional), which the client sends as it sends a Normal
-////   spell (`0x14039a040`: only 2, 6 and 7 take the threshold step), so the server casts it as
-////   a Normal one. Every other castMethod 9 spell stays unbuilt and is refused.
+////   Its spell is castMethod 9 (Transactional). The client starts an item's cast by
+////   `0x140398cc0` and `0x1403988d0`, whose records name no castMethod branch, so the server
+////   casts it as a Normal one. Every other castMethod 9 spell stays unbuilt and is refused.
 
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{

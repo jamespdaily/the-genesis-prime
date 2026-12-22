@@ -3778,25 +3778,32 @@ fn use_stored(
   case returned.rows {
     [] -> Ok(returned)
     [_, ..] -> {
-      use _ <- result.try(case learn {
-        [] -> Ok(Nil)
-        _ ->
-          sql.learn_character_schematics(connection, character_id, learn)
-          |> result.replace(Nil)
+      use _ <- result.try(
+        stored_unless_empty(learn, fn(recipes) {
+          sql.learn_character_schematics(connection, character_id, recipes)
+        }),
+      )
+      use _ <- result.try(
+        stored_unless_empty(open_sets, fn(sets) {
+          sql.open_character_action_sets(connection, character_id, sets)
+        }),
+      )
+      stored_unless_empty(unlock, fn(entries) {
+        sql.unlock_account_generic_entries(connection, account_id, entries)
       })
-      use _ <- result.try(case open_sets {
-        [] -> Ok(Nil)
-        _ ->
-          sql.open_character_action_sets(connection, character_id, open_sets)
-          |> result.replace(Nil)
-      })
-      case unlock {
-        [] -> Ok(returned)
-        _ ->
-          sql.unlock_account_generic_entries(connection, account_id, unlock)
-          |> result.replace(returned)
-      }
+      |> result.replace(returned)
     }
+  }
+}
+
+/// Runs `statement` for `ids`, and nothing when there are none.
+fn stored_unless_empty(
+  ids: List(Int),
+  statement: fn(List(Int)) -> Result(pog.Returned(row), pog.QueryError),
+) -> Result(Nil, pog.QueryError) {
+  case ids {
+    [] -> Ok(Nil)
+    _ -> statement(ids) |> result.replace(Nil)
   }
 }
 

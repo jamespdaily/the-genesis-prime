@@ -2722,7 +2722,7 @@ pub fn saved_sets_round_trip_through_their_rows_test() -> Nil {
         )
       let held =
         store.ActionSets(
-          opened_sets: [],
+          opened_sets: [1, 3],
           slots: rows,
           tiers: tier_rows,
           amps: amp_rows,
