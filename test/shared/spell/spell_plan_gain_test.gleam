@@ -644,7 +644,9 @@ pub fn a_gain_of_vital_5_is_a_slot_0_gift_test() -> Nil {
   assert list.key_find(gifts_of(recharge), 228_362)
     == Ok(SlotPoints(slot: 0, points: -4))
     as "vital 5 of -4 is slot 0's"
-  list.each([7, 9], fn(vital) {
+  // 9 is slot 4 (Spell Power) and reads; 10 (Resource5) names a slot the server gives no
+  // class, so it stays refused, as 7 does.
+  list.each([7, 10], fn(vital) {
     use other <- fixture_tables.changed(
       table: "Spell4Effects",
       id: 228_362,
@@ -733,6 +735,36 @@ pub fn a_gain_of_vital_9_is_slot_4_and_of_vital_16_is_slot_7_test() -> Nil {
       assert list.key_find(gifts_of(spell), effect_id) == Ok(expected) as why
     },
   )
+  // Row 115275 holds dataBits02 0 and dataBits05 100.0: a share, which only Focus reads,
+  // so it is refused and not read as 0 points.
+  assert spell_tables.planned_alone(
+      tables: fixture_tables.shared(),
+      spell4_id: 48_855,
+    )
+    == Error(spell_plan.GainShareNotRead(
+      spell4_id: 48_855,
+      effect_id: 115_275,
+      vital: 16,
+      data_bits05: 1_120_403_456,
+    ))
+    as "a share of the dash energy is refused by name"
+  // No client row of this test's spells holds a share of vital 9, so row 177687 is edited.
+  use edited <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 177_687,
+    with: [
+      #("dataBits02", cell(0)),
+      #("dataBits05", cell(1_028_443_341)),
+    ],
+  )
+  assert spell_tables.planned_alone(tables: edited, spell4_id: 70_180)
+    == Error(spell_plan.GainShareNotRead(
+      spell4_id: 70_180,
+      effect_id: 177_687,
+      vital: 9,
+      data_bits05: 1_028_443_341,
+    ))
+    as "a share of the Spell Power is refused by name"
 }
 
 pub fn runic_healing_whiplash_and_bio_shell_plan_test() -> Nil {

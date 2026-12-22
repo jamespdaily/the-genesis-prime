@@ -95,6 +95,7 @@ pub fn every_costed_channeled_row_plans_its_costs_test() -> Nil {
   // 7.3: each row that plans holds its costs as the kind its type is read as. A row whose
   // tree does not plan (a Proxy cycle, a vital or a cast condition the server does not read)
   // is a spell no class presses: 7.4 holds the four bases a player presses to the plan.
+  // Spell4 35689 is not here: its row 72297 gives vital 9, which is slot 4, and is read.
   let sources = spell_plan.sources_of(tables:)
   let #(planned, unplanned) =
     list.map(rows, fn(row) {
@@ -110,14 +111,6 @@ pub fn every_costed_channeled_row_plans_its_costs_test() -> Nil {
       #(
         31_404,
         spell_plan.UnreadRequirement(spell4_id: 31_404, requirement_type: 3),
-      ),
-      #(
-        35_689,
-        spell_plan.GainVitalNotRead(
-          spell4_id: 35_689,
-          effect_id: 72_297,
-          vital: 9,
-        ),
       ),
       #(
         38_863,
@@ -241,8 +234,9 @@ pub fn every_costed_channeled_row_plans_its_costs_test() -> Nil {
       ),
     ]
     as "7.3: the 18 rows that do not plan, each by its error: a vital requirement of type 3, a vital modifier of vital 9, Proxies that start a child on each ally at several gos and a Proxy cycle; any other row that stops planning is a coverage loss"
-  assert list.length(planned) == 121
-    as "7.3: the other 121 rows plan, and each holds its costs as the next check reads them"
+  // 122 with Spell4 35689, whose gain of vital 9 is read.
+  assert list.length(planned) == 122
+    as "7.3: the other 122 rows plan, and each holds its costs as the next check reads them"
   list.each(planned, fn(entry) {
     assert list.map({ entry.1 }.costs, kind_of)
       == list.map(costs(entry.0), expected_kind)
