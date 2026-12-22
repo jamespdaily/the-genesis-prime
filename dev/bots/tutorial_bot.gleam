@@ -44,7 +44,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
-import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/interaction_result.{type InteractionResult}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
 }
@@ -2077,7 +2077,7 @@ fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
 /// Presses the activate spell of the nearest unit not yet pressed of any of the ways' creatures,
 /// lets the cast time of that unit's creature pass and reads what its go counts.
 fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
-  use #(bot, _, creature) <- result.try(pressed(
+  use #(bot, server_cast_id, creature) <- result.try(pressed(
     bot,
     creatures: list.map(ways, fn(way) { way.creature }),
   ))
@@ -2090,8 +2090,48 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
         <> ", which no way names",
     )),
   )
-  bot.env.advance(way.cast_ms)
-  went(bot:)
+  case quest_plan.interaction_base(tables: bot.env.sources.tables, creature:) {
+    Ok(spell4_base_id) ->
+      interacted(
+        bot:,
+        cast_id: server_cast_id,
+        spell4_base_id:,
+        cast_ms: way.cast_ms,
+      )
+    Error(Nil) -> {
+      bot.env.advance(way.cast_ms)
+      went(bot:)
+    }
+  }
+}
+
+/// The press whose cast the client opens an interaction for, answered as the client answers
+/// it: the window began (result 3), the cast time passes, the player succeeded (result 1),
+/// at which the server sends the go. Progress the answer's read already holds is the go's.
+fn interacted(
+  bot bot: Bot,
+  cast_id cast_id: Int,
+  spell4_base_id spell4_base_id: Int,
+  cast_ms cast_ms: Int,
+) -> Result(Bot, Halt) {
+  let answer = fn(bot: Bot, result: InteractionResult) {
+    let #(answered, have) =
+      quest_bot.answer_window(
+        game: bot.game,
+        have: bot.have,
+        read: bot.env.reading,
+        cast_id:,
+        spell4_base_id:,
+        result:,
+      )
+    #(took(bot:, frames: answered.frames, have:), answered.progress)
+  }
+  let #(bot, _) = answer(bot, interaction_result.Started)
+  bot.env.advance(cast_ms)
+  case answer(bot, interaction_result.Succeeded) {
+    #(bot, []) -> went(bot:)
+    #(bot, [_, ..]) -> Ok(bot)
+  }
 }
 
 /// The bot after the go of the cast it let the cast time of pass, read for the objective's new

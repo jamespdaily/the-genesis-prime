@@ -80,6 +80,7 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -1649,8 +1650,6 @@ fn class_without_way(
 /// the column is a step (`is_a_step`), with the cast time of that press; none for a creature
 /// with no such column, a column whose prerequisite the check cannot judge (`NotRead`), a
 /// column that is no step or no Spell4 row to give its cast time.
-/// The press of a unit of the creature as a way through a step, or none for a creature whose
-/// activate spell is no step.
 pub fn way_of(
   tables tables: table_store.Tables,
   creature creature: Int,
@@ -1991,6 +1990,34 @@ fn window_base(
   spell4.get(tables:, id: Spell4Id(spell4_id))
   |> result.map(fn(spell) { spell.spell4_base_id_base_spell })
 }
+
+/// The base of the spell the press of a unit of the creature casts, where the client opens
+/// an interaction for that cast and answers it with 0x805 (`opcode.0x7fd.csi`): the spell
+/// of `first_column_of`, of a base of castMethod 5 whose clientSideInteractionId is not 0.
+/// None for every other press, which the client leaves unanswered. The client also starts
+/// none for an id with no ClientSideInteraction row; no castMethod 5 base of its tables
+/// names a missing one, and the server does not load that table.
+pub fn interaction_base(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Result(Int, Nil) {
+  use #(_, column) <- result.try(first_column_of(tables:, creature:))
+  use spell <- result.try(spell4.get(tables:, id: Spell4Id(column.spell4_id)))
+  use base <- result.try(spell4_base.get(
+    tables:,
+    id: spell4.spell4_base_id_base_spell(spell),
+  ))
+  case
+    base.cast_method == client_side_interaction_cast_method
+    && base.client_side_interaction_id != 0
+  {
+    True -> Ok(base.id)
+    False -> Error(Nil)
+  }
+}
+
+/// `Spell.CodeEnumCastMethod.ClientSideInteraction`, as Spell4Base.castMethod holds it.
+const client_side_interaction_cast_method = 5
 
 /// Whether the action brought the change it was for, from the log before it and after
 /// the read that followed: the slot it worked on gained progress or its quest changed
