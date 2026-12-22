@@ -31,6 +31,7 @@ import genesis_prime/data/message/action_set_switch_request.{
 }
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
+import genesis_prime/data/message/bag_item_to_bank.{BagItemToBank}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/bug_report.{BugReport}
 import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
@@ -381,6 +382,18 @@ fn rows() -> List(Row) {
       ),
       Refused,
       "0x0182, move an item",
+    ),
+    Row(
+      0x00B6,
+      bit_stream.must(
+        BagItemToBank(item_guid: 99, into_bank: 1),
+        bag_item_to_bank.encode,
+      ),
+      character.Inventory(
+        inventory.BankMoveRequested(BagItemToBank(item_guid: 99, into_bank: 1)),
+      ),
+      Refused,
+      "0x00B6, move a held item into the open bank",
     ),
     Row(
       0x017D,

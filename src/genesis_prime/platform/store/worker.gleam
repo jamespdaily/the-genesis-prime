@@ -3445,21 +3445,27 @@ fn split_item(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.split_character_item(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      source.item_guid,
-      source.location,
-      source.bag_index,
-      source.stack_count,
-      count,
-      to.location,
-      to.bag_index,
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [source.location, to.location],
+    statement: fn(connection) {
+      sql.split_character_item(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        source.item_guid,
+        source.location,
+        source.bag_index,
+        source.stack_count,
+        count,
+        to.location,
+        to.bag_index,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [row] -> ItemMade(item_guid: row.item_guid)
@@ -3481,23 +3487,29 @@ fn merge_items(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.merge_character_items(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      source.item_guid,
-      source.location,
-      source.bag_index,
-      source.stack_count,
-      target.item_guid,
-      target.location,
-      target.bag_index,
-      target.stack_count,
-      count,
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [source.location, target.location],
+    statement: fn(connection) {
+      sql.merge_character_items(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        source.item_guid,
+        source.location,
+        source.bag_index,
+        source.stack_count,
+        target.item_guid,
+        target.location,
+        target.bag_index,
+        target.stack_count,
+        count,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [_, _] -> ItemsSaved
@@ -3754,27 +3766,33 @@ fn delete_item(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.delete_character_item(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      item.item_guid,
-      item.location,
-      item.bag_index,
-      item.stack_count,
-      item.words.charges,
-    )
-    |> use_stored(
-      connection:,
-      account_id:,
-      character_id:,
-      learn:,
-      open_sets:,
-      unlock:,
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [item.location],
+    statement: fn(connection) {
+      sql.delete_character_item(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        item.item_guid,
+        item.location,
+        item.bag_index,
+        item.stack_count,
+        item.words.charges,
+      )
+      |> use_stored(
+        connection:,
+        account_id:,
+        character_id:,
+        learn:,
+        open_sets:,
+        unlock:,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [_] -> ItemsSaved
@@ -3800,29 +3818,35 @@ fn spend_item(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.spend_character_item(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      item.item_guid,
-      item.location,
-      item.bag_index,
-      item.stack_count,
-      stack_count,
-      charges,
-      item.words.charges,
-    )
-    |> use_stored(
-      connection:,
-      account_id:,
-      character_id:,
-      learn:,
-      open_sets:,
-      unlock:,
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [item.location],
+    statement: fn(connection) {
+      sql.spend_character_item(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        item.item_guid,
+        item.location,
+        item.bag_index,
+        item.stack_count,
+        stack_count,
+        charges,
+        item.words.charges,
+      )
+      |> use_stored(
+        connection:,
+        account_id:,
+        character_id:,
+        learn:,
+        open_sets:,
+        unlock:,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [_] -> ItemsSaved
@@ -3890,20 +3914,28 @@ fn move_items(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.move_character_items(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      list.map(moves, fn(move) { move.item_guid }),
-      list.map(moves, fn(move) { move.from.location }),
-      list.map(moves, fn(move) { move.from.bag_index }),
-      list.map(moves, fn(move) { move.to.location }),
-      list.map(moves, fn(move) { move.to.bag_index }),
-      list.map(moves, fn(move) { move.flags_set }),
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: list.flat_map(moves, fn(move) {
+      [move.from.location, move.to.location]
+    }),
+    statement: fn(connection) {
+      sql.move_character_items(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        list.map(moves, fn(move) { move.item_guid }),
+        list.map(moves, fn(move) { move.from.location }),
+        list.map(moves, fn(move) { move.from.bag_index }),
+        list.map(moves, fn(move) { move.to.location }),
+        list.map(moves, fn(move) { move.to.bag_index }),
+        list.map(moves, fn(move) { move.flags_set }),
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case list.length(rows) == list.length(moves) {
       True -> ItemsSaved
@@ -3957,6 +3989,52 @@ fn locked(
     Result(pog.Returned(row), pog.QueryError),
 ) -> Result(List(row), Failure) {
   locked_all(pool:, owners: [#(account_id, character_id)], statement:)
+}
+
+/// `locked` for an item statement whose request names the places of the locations `named`.
+/// Only a request that names the realm bank locks the account and has its rows
+/// (`with_realm_bank`): the statement matches each item by the place named and puts it only in a
+/// place named, so any other request reads and writes no realm bank row.
+fn locked_banks(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  named named: List(Int),
+  statement statement: fn(pog.Connection) ->
+    Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    case list.contains(named, store.realm_bank_location) {
+      True ->
+        with_realm_bank(connection:, account_id:, character_id:, run: fn() {
+          statement(connection)
+        })
+      False -> statement(connection)
+    }
+  })
+}
+
+/// Runs `run` on the transaction's connection with the account's realm bank among the
+/// character's items, at location 10 (borrow_realm_bank_items.sql), and moves it back after
+/// (return_realm_bank_items.sql), so one statement reads and writes the items of both. The
+/// account's row is locked first (lock_account_for_realm_bank.sql), so no other character of
+/// the account reads the realm bank while it is moved. A character that is not the account's
+/// is given none of it.
+fn with_realm_bank(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  run run: fn() -> Result(value, pog.QueryError),
+) -> Result(value, pog.QueryError) {
+  use _ <- result.try(sql.lock_account_for_realm_bank(connection, account_id))
+  use _ <- result.try(sql.borrow_realm_bank_items(
+    connection,
+    character_id,
+    account_id,
+  ))
+  use value <- result.try(run())
+  use _ <- result.map(sql.return_realm_bank_items(connection, character_id))
+  value
 }
 
 /// Runs one statement in a transaction that first takes the row lock of each of the characters
@@ -4282,7 +4360,8 @@ fn of_the_loaded(
 /// character without the items it had. `NotTheAccounts` when the account has no
 /// such character, and `Error(Nil)` when the database is away. Between the raise and the read
 /// of the items it deletes the items that ran out at `now_unix_ms` or earlier
-/// (delete_expired_character_items.sql).
+/// (delete_expired_character_items.sql). The items are the character's and the account's realm
+/// bank's (`with_realm_bank`).
 fn load_character(
   pool pool: Pool,
   account_id account_id: AccountId,
@@ -4300,12 +4379,14 @@ fn load_character(
       ))
       use item_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
-          use _ <- result.try(sql.delete_expired_character_items(
-            connection,
-            character_id,
-            now_unix_ms,
-          ))
-          sql.load_character_items(connection, character_id)
+          with_realm_bank(connection:, account_id:, character_id:, run: fn() {
+            use _ <- result.try(sql.delete_expired_character_items(
+              connection,
+              character_id,
+              now_unix_ms,
+            ))
+            sql.load_character_items(connection, character_id)
+          })
         }),
       )
       use quest_rows <- result.try(

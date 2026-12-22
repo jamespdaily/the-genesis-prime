@@ -28,6 +28,7 @@ const table_schemas = [
   #("account_daily_login_held", "account"),
   #("account_generic_unlock", "account"),
   #("account_key_binding", "account"),
+  #("realm_bank_item", "account"),
   #("character", "character"),
   #("character_ability_tier", "character"),
   #("character_achievement", "character"),
