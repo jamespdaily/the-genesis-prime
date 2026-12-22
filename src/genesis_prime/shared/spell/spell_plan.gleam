@@ -263,7 +263,7 @@ pub type Gain {
 }
 
 /// What a VitalModifier gives the caster, by the vital its dataBits00 names
-/// (`Spell4Effects.effectType.1`): points of the resource slot 1 or 3 (vitals 6 and 8),
+/// (`Spell4Effects.effectType.1`): points of a resource slot (vitals 5, 6, 8, 9 and 16),
 /// points of the slot of the player's class that names the vital
 /// (`Class.vitalEnumResource00` to `07`: vitals 4, 12, 13, 14, 18 and 19), or Focus
 /// (vital 15) as points or as a share of its maximum, which only the caster's property 5
@@ -7850,7 +7850,8 @@ fn gift_of(
       data_bits05: effect.data_bits05,
     )
   case vital, points, effect.data_bits05 {
-    9, 0, bits | 16, 0, bits if bits != 0 -> Error(share_not_read)
+    _, 0, bits if bits != 0 && { vital == 9 || vital == 16 || class_vital } ->
+      Error(share_not_read)
     5, _, _ | 6, _, _ | 8, _, _ | 9, _, _ ->
       Ok(SlotPoints(slot: vital - 5, points:))
     16, _, _ -> Ok(SlotPoints(slot: class_resource.dash_slot, points:))
@@ -7860,7 +7861,6 @@ fn gift_of(
         Ok(_) | Error(Nil) -> Error(share_not_read)
       }
     15, _, _ -> Ok(FocusPoints(points:))
-    _, 0, bits if class_vital && bits != 0 -> Error(share_not_read)
     _, _, _ if class_vital -> Ok(ClassVitalPoints(vital:, points:))
     _, _, _ -> Error(GainVitalNotRead(spell4_id:, effect_id: effect.id, vital:))
   }

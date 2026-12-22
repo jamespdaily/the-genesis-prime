@@ -95,7 +95,6 @@ pub fn every_costed_channeled_row_plans_its_costs_test() -> Nil {
   // 7.3: each row that plans holds its costs as the kind its type is read as. A row whose
   // tree does not plan (a Proxy cycle, a vital or a cast condition the server does not read)
   // is a spell no class presses: 7.4 holds the four bases a player presses to the plan.
-  // Spell4 35689 is not here: its row 72297 gives vital 9, which is slot 4, and is read.
   let sources = spell_plan.sources_of(tables:)
   let #(planned, unplanned) =
     list.map(rows, fn(row) {

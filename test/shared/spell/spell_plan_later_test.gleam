@@ -1846,7 +1846,6 @@ fn surge_alternate_differences() -> List(NamedDifference) {
 
 fn named_differences() -> List(NamedDifference) {
   [
-    // Whiplash's tier 5 (Spell4 59937) is not named: it plans, its gain of vital 16 read.
     NamedDifference(
       base: 38_210,
       tier: 9,
