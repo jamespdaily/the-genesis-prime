@@ -14,6 +14,7 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/start_place
 import genesis_prime/link/dropped
 import genesis_prime/shared/combat/hit_radius
@@ -77,6 +78,7 @@ import gleam/list
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),
+    dungeon.requirements(),
     crowd_control.requirements(),
     [start_place.requirement()],
     level.requirements(),

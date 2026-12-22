@@ -19,24 +19,26 @@
 ////   host delivers it to the character at its place among the unit's writes.
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/objective_event
+import genesis_prime/unit/movement/departures as unit_departures
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
-import gleam/option.{type Option, Some}
+import gleam/option.{type Option, None, Some}
 
 /// The unit and what it does after the player's yes finished a cast that used the unit
-/// `target`: the use, `event` of `objective_event.Used`, is told to the character, and when the unit is
-/// a departures terminal whose landing the player's log still opens (`departures.landing`, asked
-/// before the count, which can finish the quest), the landing is kept in `State.departing` and the
-/// 0 ms timer that starts the move is asked for (`connection/departures.due`). A use `by_item`
-/// counts for no objective that waits for the creature's own activate cast
-/// (`objective_event.Used`).
+/// `target`: the use, `event` of `objective_event.Used`, is told to the character. A use
+/// `by_item` counts for no objective that waits for the creature's own activate cast
+/// (`objective_event.Used`). A use can also move the player
+/// (genesis_prime/unit/movement/departures `begin`): a departures terminal whose landing the
+/// player's log still opens (`departures.landing`, asked before the count, which can finish
+/// the quest), and a dungeon's exit, unless the player is already leaving.
 pub fn used(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -50,18 +52,19 @@ pub fn used(
       quests: entered.copies.quests.view,
       creature_id: target.creature_id,
     )
+  let exit = dungeon.by_exit(creature_id: target.creature_id)
   let #(entered, told) = counted(entered:, unit_settings:, now:, event:)
-  case landing {
-    Ok(place) -> #(
-      unit_state.State(..entered, departing: Some(place)),
-      list.append(told, [
-        out.StartTimer(timer: departures.timer, after_ms: 0),
-      ]),
-    )
-    Error(departures.NotATerminal) | Error(departures.TravelClosed) -> #(
-      entered,
-      told,
-    )
+  let to = case landing, exit, entered.departing {
+    Ok(place), _, _ -> Some(place)
+    Error(_), Ok(exit), None -> Some(dungeon.return_place(dungeon: exit))
+    Error(_), Ok(_), Some(_) | Error(_), Error(Nil), _ -> None
+  }
+  case to {
+    Some(place) -> {
+      let #(entered, leaving) = unit_departures.begin(entered:, to: place)
+      #(entered, list.append(told, leaving))
+    }
+    None -> #(entered, told)
   }
 }
 

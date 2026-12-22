@@ -39,6 +39,7 @@ import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/in_world_move
 import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/portal
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/readiness
 import genesis_prime/unit/sight/frames
@@ -355,6 +356,13 @@ fn body_moving(
                 }),
               ])
           },
+          // The dialog of a dungeon entrance the move walked into or out of.
+          portal.walked(
+            entered:,
+            tables: unit_settings.tables,
+            from: movement.place(state: entered.movement),
+            to: place,
+          ),
           // A move that changed the position can reach a marker (the client sends nothing
           // for a place), so the objectives are settled against it.
           case

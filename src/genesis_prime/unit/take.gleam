@@ -52,6 +52,7 @@ import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/dash_step
 import genesis_prime/unit/movement/departures as connection_departures
 import genesis_prime/unit/movement/movement_step
+import genesis_prime/unit/movement/portal
 import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/camp
@@ -572,10 +573,9 @@ fn intended(
         input: sprint_rule.KeyChanged(start: sprint.start == 1),
       )
     intent_unit.ToggledWeapons(toggle:) -> weapons.took(entered: state, toggle:)
-    intent_unit.PortalChosen(..) | intent_unit.PortalDialogClosed -> #(
-      state,
-      [],
-    )
+    intent_unit.PortalChosen(choice:) ->
+      portal.answered(entered: state, tables: unit_settings.tables, choice:)
+    intent_unit.PortalDialogClosed -> #(state, [])
   }
 }
 
