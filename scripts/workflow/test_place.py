@@ -72,7 +72,8 @@ def main() -> int:
     )
     command = subprocess.Popen(sys.argv[1:], pass_fds=(place,), start_new_session=True)
     for stop in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(stop, lambda number, _: os.killpg(command.pid, number))
+        # The command may have inherited an ignored interrupt or hang-up, so it always gets SIGTERM.
+        signal.signal(stop, lambda *_: os.killpg(command.pid, signal.SIGTERM))
     status = command.wait()
     if status < 0:
         # Stopped by a signal: what is left of the group keeps the lock until it has ended too.
