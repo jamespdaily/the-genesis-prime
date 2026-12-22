@@ -433,5 +433,9 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Creature crowd control",
       missing: "the client's signal that a Stun, Knockdown or Knockback stops every cast (CCStates flag 0x10, not decoded): the server follows a retail record instead",
     ),
+    gap.Entry(
+      area: "Creature crowd control",
+      missing: "the floater of a player's strike on a creature with Interrupt Armor: the client shows the player a chat line only",
+    ),
   ]
 }
