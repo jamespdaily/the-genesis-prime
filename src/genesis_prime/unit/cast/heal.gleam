@@ -126,6 +126,7 @@ pub fn ticking_heals(
         ))
       spell_plan.HealEffect(..), _
       | spell_plan.ProxyEffect(..), _
+      | spell_plan.ReturnProxyEffect(..), _
       | spell_plan.GainEffect(..), _
       | spell_plan.LastingEffect(..), _
       | spell_plan.RemoveEffect(..), _
