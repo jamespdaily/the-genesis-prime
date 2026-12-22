@@ -10,8 +10,7 @@
 //// The answer is the client's (`opcode.0x152`): a 0x0152 naming the set, which empties the set's
 //// AMP list on the client, then the 0x01A3 of the AMPs that remain.
 ////
-//// Marked guesses, the server's own: a set other than 0 is refused (the server keeps one list)
-//// and a dead player and one in combat are refused (the client's own checks of both are not read
+//// Marked guesses, the server's own: a set other than the active one is refused and a dead player and one in combat are refused (the client's own checks of both are not read
 //// closely enough to hold the line). No recording holds a reset, so two more are the server's
 //// choice: the credits and the lists are saved as one store change, and a reset that is refused,
 //// by this rule or by the store, is answered with nothing.
@@ -78,10 +77,11 @@ pub type Player {
   )
 }
 
-/// A reset the rule accepts: the credits it costs, the AMPs it removes and the AMPs that
-/// remain, each in the order the list was held.
+/// A reset the rule accepts: the set it is for, the credits it costs, the AMPs it removes and
+/// the AMPs that remain, each in the order the list was held.
 pub type Reset {
   Reset(
+    set: Int,
     cost: Int,
     removed: List(EldanAugmentationId),
     remaining: List(EldanAugmentationId),
@@ -100,7 +100,7 @@ pub type Refusal {
   NoAmpRow(id: EldanAugmentationId)
   /// A Single reset of an AMP the player does not hold.
   NotHeld(id: EldanAugmentationId)
-  /// A set other than 0.
+  /// A set other than the active one.
   OtherSet(set: Int)
   Dead
   InCombat
@@ -125,8 +125,7 @@ pub fn describe(refusal refusal: Refusal) -> String {
     NoAmpRow(id:) ->
       "AMP " <> int.to_string(id.value) <> " has no EldanAugmentation row"
     NotHeld(id:) -> "AMP " <> int.to_string(id.value) <> " is not held"
-    OtherSet(set:) ->
-      "set " <> int.to_string(set) <> " is not the set the server keeps"
+    OtherSet(set:) -> "set " <> int.to_string(set) <> " is not the active set"
     Dead -> "the player is dead"
     InCombat -> "the player is in combat"
     NotEnoughCredits(cost:, credits:) ->
@@ -252,7 +251,8 @@ fn priced(
   }
 }
 
-/// The reset a request asks of the AMPs the player holds in set 0, or why it is refused. The
+/// The reset a request asks of the AMPs the player holds in the active set, or why it is
+/// refused. The
 /// checks come in this order: the type, the set, the player's life and fight, the request's rows
 /// and what it removes, the list a Single reset leaves, the price and the credits.
 pub fn take(
@@ -261,11 +261,11 @@ pub fn take(
   request request: AmpResetRequest,
   held held: List(EldanAugmentationId),
 ) -> Result(Reset, Refusal) {
-  let Player(level:, class_id:, credits:, dead:, in_combat:, active_set: _) =
+  let Player(level:, class_id:, credits:, dead:, in_combat:, active_set:) =
     player
   use kind <- result.try(kind_of(request:))
   use <- bool.guard(
-    when: request.action_set_index != 0,
+    when: request.action_set_index != active_set,
     return: Error(OtherSet(set: request.action_set_index)),
   )
   use <- bool.guard(when: dead, return: Error(Dead))
@@ -283,15 +283,15 @@ pub fn take(
     when: cost > credits,
     return: Error(NotEnoughCredits(cost:, credits:)),
   )
-  Ok(Reset(cost:, removed:, remaining:))
+  Ok(Reset(set: active_set, cost:, removed:, remaining:))
 }
 
-/// The frames that answer an accepted reset: the 0x0152 naming set 0, which empties its list on
-/// the client, then the 0x01A3 of the AMPs that remain.
+/// The frames that answer an accepted reset: the 0x0152 naming its set, which empties that
+/// set's list on the client, then the 0x01A3 of the AMPs that remain.
 pub fn answer(reset reset: Reset) -> List(Frame) {
   [
-    ability_book_frame.amp_reset_result(set: 0),
-    ability_book_frame.amp_list(set: 0, ids: reset.remaining),
+    ability_book_frame.amp_reset_result(set: reset.set),
+    ability_book_frame.amp_list(set: reset.set, ids: reset.remaining),
   ]
 }
 
@@ -300,7 +300,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Ability builder",
-      missing: "An AMP reset (0x0151) is judged for action set 0 alone, and the client's own check for a running Update Action Set cast before a reset is not made.",
+      missing: "An AMP reset (0x0151) is judged for the active action set alone, and the client's own check for a running Update Action Set cast before a reset is not made.",
     ),
   ]
 }
