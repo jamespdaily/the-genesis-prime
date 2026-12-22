@@ -44,6 +44,7 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/static_object.{type Created, StaticObject}
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{type Request}
+import gleam/int
 import gleam/list
 import gleam/option
 import shared/creature/spawn_support
@@ -218,15 +219,44 @@ fn the_terminals_quest() -> QuestRow {
   )
 }
 
-/// The player in the world sees the terminal, right-clicks it, and the client answers the
-/// interaction 1: the step of the right-click and the step of the answer.
 fn terminal_clicked_and_answered(
   entered entered: game_connection.State,
+) -> #(ConnectionStep(Request), ConnectionStep(Request)) {
+  clicked_and_answered(
+    entered:,
+    object: terminal(),
+    spell4_base_id_plus_one: 20_652,
+  )
+}
+
+/// Creature2 50989 as unit `nearby`, 1.0 east of the player: a quest object of quests 8025
+/// and 8848 whose activate spell 51348 (castMethod 5) holds a Fluff row (Spell4Effects
+/// 121560, 6,500 ms) on the used unit beside its Activate row 120899.
+fn fluff_object() -> #(SpawnId, Created) {
+  spawn_support.seen(
+    object: StaticObject(
+      ..spawn_support.holoring(
+        number: nearby,
+        place: departures_support.east_of_the_player(east: 1.0),
+      ),
+      creature_id: Creature2Id(50_989),
+      display_info_id: mollusk_display,
+    ),
+    unit_id: nearby,
+  )
+}
+
+/// The player in the world sees the object, right-clicks it, and the client answers the
+/// interaction 1: the step of the right-click and the step of the answer.
+fn clicked_and_answered(
+  entered entered: game_connection.State,
+  object object: #(SpawnId, Created),
+  spell4_base_id_plus_one spell4_base_id_plus_one: Int,
 ) -> #(ConnectionStep(Request), ConnectionStep(Request)) {
   let #(seeing, _) =
     connection_support.feed(
       entered,
-      connection_support.sent_by_the_map(ObjectsSeen(units: [terminal()])),
+      connection_support.sent_by_the_map(ObjectsSeen(units: [object])),
     )
   let #(clicked, started) =
     connection_support.read(
@@ -234,7 +264,7 @@ fn terminal_clicked_and_answered(
       bytes: right_click_bytes(client_cast_id: clients_cast_id, unit_id: nearby),
     )
   assert connection_support.written_ids(started) == confirmed_start
-    as "opcode.0x7fd.csi: the right-click of the terminal writes the start, and no go: the cast waits for the client's answer"
+    as "opcode.0x7fd.csi: the right-click of the object writes the start, and no go: the cast waits for the client's answer"
   let assert [confirmed] =
     list.filter(
       connection_support.heard(
@@ -248,7 +278,7 @@ fn terminal_clicked_and_answered(
     client_side_interaction_result.encode(ClientSideInteractionResult(
       cast_id: confirmed.server_cast_id,
       result: interaction_result.Succeeded,
-      spell4_base_id_plus_one: 20_652,
+      spell4_base_id_plus_one:,
     ))
     as "the answer fits the message"
   let #(_, answered) =
@@ -280,6 +310,36 @@ pub fn an_interaction_answer_reaches_the_cast_rule_test() -> Nil {
   assert connection_support.written_ids(answered)
     == [0x07F4, 0x07FE, 0x0361, 0x0361, 0x035C]
     as "opcode.0x805, opcode.0x7f4: the answer 1 sends the go and the finish to the player, and the terminal's travel and choice objectives count (QuestObjective.type.23): two progress frames and the quest's state"
+
+  let #(_, answered) =
+    clicked_and_answered(
+      entered: connection_support.in_world_as_exile_holding(quests: [
+        quest_support.accepted(quest_id: 8025, progress: [0, 0, 0]),
+      ]),
+      object: fluff_object(),
+      spell4_base_id_plus_one: 34_039,
+    )
+  let written = connection_support.written_ids(answered)
+  assert list.take(written, 1) == [0x07F4] && !list.contains(written, 0x07FE)
+    as "opcode.0x805: the go of an object with a Fluff row comes with the answer, and the cast stays unfinished while the row's 6,500 ms run"
+  let assert [go] =
+    connection_support.decoded(
+      connection_support.heard(
+        taken: answered,
+        cipher: connection_support.keyed(),
+      ),
+      spell_go.message_id,
+      spell_go.decode,
+    )
+  assert list.map(go.targets, fn(target) {
+      #(
+        target.unit_id,
+        list.map(target.effects, fn(info) { info.spell4_effects_id })
+          |> list.sort(by: int.compare),
+      )
+    })
+    == [#(nearby, [120_899, 121_560])]
+    as "opcode.0x7f4: the go lists the used unit with its Activate row and its Fluff row (Spell4Effects.effectType.17)"
 }
 
 pub fn a_rapid_tap_success_before_the_cast_time_goes_at_once_test() -> Nil {

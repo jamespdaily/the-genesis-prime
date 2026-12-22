@@ -108,7 +108,7 @@ fn limits() -> List(Limit) {
     Limit(
       activate.gaps(),
       "Casting",
-      ["strikes no unit", "refused"],
+      ["strikes no unit", "Fluff or Scale", "refused"],
       "an activate cast strikes no unit, so a spell with a strike effect is refused",
     ),
     Limit(

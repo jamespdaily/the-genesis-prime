@@ -2211,3 +2211,192 @@ pub fn the_hoverboard_activate_shows_the_restriction_test() -> Nil {
     ]
     as "the client is shown Ability Restriction (dataBits00 27) on the caster with the go's instance id"
 }
+
+/// The quest object of quest 5891: Creature2 26259, activateSpellCastTime 2000, activate
+/// spell 31873, whose Spell4Effects 59759 is a Fluff row (effectType 17) on the used unit
+/// (targetFlags 2) of 5,000 ms beside its Activate row 66200.
+const a_fluff_object = 26_259
+
+/// Creature2 35918: activateSpellCastTime 2000, activate spell 39892, whose Fluff row 88004 on
+/// the used unit has no time.
+const an_object_of_a_fluff_with_no_time = 35_918
+
+/// Creature2 29765: activateSpellCastTime 2000, activate spell 65473, which removes the used
+/// unit 8,000 ms after its go (row 163680) and holds the Fluff row 163679 of 10,000 ms on it.
+const an_object_that_despawns = 29_765
+
+const a_second_unit = 5001
+
+/// The object of this creature, one unit east of the caster.
+fn quest_object(creature_id creature_id: Int) -> Target {
+  object_of(
+    creature_id:,
+    creature: support.creature_of(creature_id:),
+    checklist_index: 0,
+    link: activate.NoLink,
+    east: 1.0,
+    up: 0.0,
+  )
+}
+
+/// The right-click of the object of this creature, taken by the rule.
+fn object_clicked(
+  creature_id creature_id: Int,
+  at ms: Int,
+) -> #(State, List(Effect)) {
+  let assert Ok(taken) =
+    right_click(
+      state: cast_state.new(),
+      activations: the_activations(),
+      unit_id: its_unit,
+      target: quest_object(creature_id:),
+      at: ms,
+    )
+    as "a 0x97 that fits the message is taken"
+  taken
+}
+
+/// Each timed step as its time and the ids of the frames it writes.
+fn written_at(
+  steps steps: List(#(Int, List(Effect))),
+) -> List(#(Int, List(Int))) {
+  list.map(steps, fn(step) {
+    #(step.0, support.ids(frames: support.writes(effects: step.1)))
+  })
+}
+
+/// Each unit the effects' 0x7f4 frames name, with the effect rows listed on it in id order.
+fn listed_rows(effects effects: List(Effect)) -> List(#(Int, List(Int))) {
+  list.map(go_targets(effects:), fn(target) {
+    #(
+      target.0,
+      list.map(target.1, fn(info) { info.spell4_effects_id })
+        |> list.sort(by: int.compare),
+    )
+  })
+}
+
+/// The go of the press's timer: the one timer the press starts, fired `after` it.
+fn go_fired(
+  state state: State,
+  pressed pressed: List(Effect),
+  at ms: Int,
+) -> #(State, List(Effect)) {
+  let assert [#(timer, after_ms)] = support.started_timers(effects: pressed)
+    as "the press starts the go's timer"
+  support.fired(state:, timer:, at: ms + after_ms)
+}
+
+pub fn the_activate_go_lists_the_fluff_row_on_the_used_unit_and_raises_activated_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, pressed) = object_clicked(creature_id: a_fluff_object, at: 1000)
+  let #(_, effects) = go_fired(state:, pressed:, at: 1000)
+  assert listed_rows(effects:) == [#(its_unit, [59_759, 66_200])]
+    as "opcode.0x7f4: the go names the used unit with its Activate row 66200 and its Fluff row 59759 (Spell4Effects.effectType.17)"
+  assert support.activations(effects:)
+    == [
+      #(
+        its_unit,
+        a_fluff_object,
+        True,
+        False,
+        Some(support.pressed_id(effects: pressed)),
+      ),
+    ]
+    as "the go raises Activated once, as for a spell with no look on the unit"
+}
+
+pub fn an_activate_cast_ends_when_its_row_on_the_used_unit_ends_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, pressed) = object_clicked(creature_id: a_fluff_object, at: 1000)
+  let #(_, steps) = support.run_timers(state:, effects: pressed, from_ms: 1000)
+  assert written_at(steps:) == [#(3000, [0x07F4]), #(8000, [0x07FE])]
+    as "cast.target_node_end: the cast lingers for the 5,000 ms of row 59759, and its 0x7fe, which ends the node on the used unit, comes then and not before"
+  let #(state, pressed) =
+    object_clicked(creature_id: an_object_of_a_fluff_with_no_time, at: 1000)
+  let #(_, steps) = support.run_timers(state:, effects: pressed, from_ms: 1000)
+  assert written_at(steps:) == [#(3000, [0x07F4, 0x07FE])]
+    as "row 88004 has no time, so the cast ends at its last go"
+}
+
+pub fn an_activate_cast_cancelled_before_its_go_lists_and_credits_nothing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, pressed) = object_clicked(creature_id: a_fluff_object, at: 1000)
+  let assert Ok(#(_, effects)) =
+    support.cancelled(
+      state:,
+      cast_id: support.pressed_id(effects: pressed),
+      reason: cast_result.SpellCancelled,
+      bit: 1,
+      at: 1500,
+    )
+    as "opcode.0x801 ends the started cast"
+  assert support.ids(frames: support.writes(effects:)) == [0x07FE]
+    as "the finish, no go and no list of the used unit"
+  assert support.activations(effects:) == []
+    as "a cast cancelled before its go credits nothing"
+}
+
+pub fn a_player_activates_a_second_unit_while_the_first_cast_lingers_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quest 6666 asks for the use of four units in turn.
+  let #(state, first) = object_clicked(creature_id: a_fluff_object, at: 1000)
+  let #(state, first_go) = go_fired(state:, pressed: first, at: 1000)
+  let assert Ok(#(state, second)) =
+    support.right_click_by(
+      caster: standing(),
+      state:,
+      activations: the_activations(),
+      unit_id: a_second_unit,
+      seen: fn(_) { quest_object(creature_id: a_fluff_object) },
+      caster_radius:,
+      at: 4000,
+    )
+    as "the second unit's right-click is taken while the first cast lingers"
+  assert support.refusal_results(effects: second) == []
+    as "a lingering activate cast refuses no press"
+  let #(state, second_go) = go_fired(state:, pressed: second, at: 4000)
+  assert listed_rows(effects: second_go) == [#(a_second_unit, [59_759, 66_200])]
+    as "the second unit is listed with the same rows"
+  let #(_, steps) =
+    support.run_timers(
+      state:,
+      effects: list.append(first_go, second_go),
+      from_ms: 6000,
+    )
+  let ends = list.append(second, flattened(steps:))
+  let writes = support.writes(effects: list.append(ends, second_go))
+  assert support.removed_targets(writes) == []
+    as "the second cast takes nothing off the first unit"
+  assert support.finished_ids(writes)
+    == [
+      support.pressed_id(effects: first),
+      support.pressed_id(effects: second),
+    ]
+    as "each cast ends once, when its own row ends"
+}
+
+pub fn a_used_unit_that_despawns_first_ends_the_activate_cast_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, pressed) =
+    object_clicked(creature_id: an_object_that_despawns, at: 1000)
+  let #(_, steps) = support.run_timers(state:, effects: pressed, from_ms: 1000)
+  let effects = flattened(steps:)
+  assert support.used_unit_despawns(effects:)
+    == [
+      cast_state.UsedUnitDespawns(
+        unit_id: its_unit,
+        went_at_ms: 3000,
+        delay_ms: 8000,
+      ),
+    ]
+    as "the go tells the map the used unit leaves 8,000 ms after it, before row 163679's 10,000 ms"
+  let writes = support.writes(effects:)
+  assert support.finished_ids(writes) == [support.pressed_id(effects: pressed)]
+    as "the cast ends with one 0x7fe"
+  let assert Ok(#(ended_at, last)) = list.last(steps)
+  assert ended_at == 13_000
+    && written_at(steps: [#(ended_at, last)]) == [#(13_000, [0x07FE])]
+    as "at the row's end the 0x7fe alone is written: no 0x811 or other frame names the removed unit"
+  assert support.removed_targets(writes) == [] as "no 0x811 at any time"
+}
