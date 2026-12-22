@@ -19,8 +19,12 @@
 import genesis_prime/character/path_mission.{
   type Book, type Subject, Advanced, Book, Killed, Used,
 }
+import genesis_prime/data/world/checklist_index
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/store/store.{type HeldPathMission, HeldPathMission}
 import genesis_prime/shared/player/path_target
+import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/set
 import support/fixture_tables
@@ -390,4 +394,35 @@ pub fn a_beacon_use_starts_its_mission_and_a_kill_before_it_counts_nothing_test(
       row(mission: 835, completed: False, word: 1, state: 0),
     ]
     as "a mission that names no beacon counts without one"
+}
+
+// Mission 665 (type 5) is PathSoldierActivate 9: four uses of Creature2 19161, mode 1, so
+// its second word keeps one bit for each unit, at the unit's checklist index.
+pub fn the_targets_of_a_path_checklist_get_distinct_indexes_and_complete_it_test() -> Nil {
+  let spawns = [SpawnId(1), SpawnId(2), SpawnId(3), SpawnId(4)]
+  let indexes =
+    checklist_index.assign(
+      tables: fixture_tables.shared(),
+      candidates: list.map(spawns, fn(spawn) {
+        checklist_index.Candidate(
+          spawn:,
+          unit: quest_support.unit_of(creature: 19_161),
+        )
+      }),
+    )
+  let held =
+    list.map(spawns, fn(spawn) {
+      let assert Ok(index) = dict.get(indexes, spawn)
+      index
+    })
+  assert list.sort(held, int.compare) == [0, 1, 2, 3]
+  let Advanced(completed:, ..) =
+    advance(
+      path: soldier,
+      faction: exile,
+      book: book(rows: [], held: [51]),
+      beaconed: [],
+      subjects: list.map(held, use_of(creature: 19_161, index: _)),
+    )
+  assert completed == 1
 }
