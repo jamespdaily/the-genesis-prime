@@ -229,11 +229,6 @@ const the_property = 35
 /// WorldLocation2 17419, HousingPropertyInfo 35's place in World 1229.
 const skyplot_entry = #(1573.510009765625, -707.93359375, 1322.6600341796875)
 
-/// How many of the frames are of the message.
-fn count_of(frames frames: List(Frame), message_id message_id: Int) -> Int {
-  list.count(frames, fn(frame) { frame.message_id == message_id })
-}
-
 // Whole server: the client's 0x0831 press of the House recall by a residence's owner lands the player in the owner's instance of the Skyplot at the end of the cast, over the connection, the store, the unit and the map
 pub fn a_house_recall_from_the_stuck_window_lands_in_the_owners_instance_of_the_skyplot_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -306,8 +301,8 @@ pub fn a_house_recall_from_the_stuck_window_lands_in_the_owners_instance_of_the_
   let #(early, have) = read_settled(time:, game:, have:)
   assert players_placed(frames: early) == []
     as "Spell4 49882's castTime is 10000: nothing moves before it has run"
-  assert count_of(frames: early, message_id: 0x04DF) == 0
-    && count_of(frames: early, message_id: 0x04E1) == 0
+  assert game_wire_support.count_of(frames: early, message_id: 0x04DF) == 0
+    && game_wire_support.count_of(frames: early, message_id: 0x04E1) == 0
     as "and the residence is not sent before the owner is in the Skyplot"
   // At the end of the cast the owner leaves the map and joins in the map of their residence, at
   // the entry place, with the entry's housing messages after it.
@@ -318,15 +313,17 @@ pub fn a_house_recall_from_the_stuck_window_lands_in_the_owners_instance_of_the_
       game:,
       have:,
       what: "the entry at the Skyplot's entry place",
-      found: fn(frames) { count_of(frames:, message_id: 0x04E1) > 0 },
+      found: fn(frames) {
+        game_wire_support.count_of(frames:, message_id: 0x04E1) > 0
+      },
     )
   let assert [placed] = players_placed(frames: moved)
     as "the join writes the player's own 0x0262 once"
   assert is_near(placed, skyplot_entry)
     as "the owner is placed at WorldLocation2 17419, HousingPropertyInfo 35's place"
-  assert count_of(frames: moved, message_id: 0x010E) == 1
-    && count_of(frames: moved, message_id: 0x04DF) == 1
-    && count_of(frames: moved, message_id: 0x04E1) == 1
+  assert game_wire_support.count_of(frames: moved, message_id: 0x010E) == 1
+    && game_wire_support.count_of(frames: moved, message_id: 0x04DF) == 1
+    && game_wire_support.count_of(frames: moved, message_id: 0x04E1) == 1
     as "the entry burst sends the housing basics, the residence and its plots once each"
   let assert [message] =
     world_entry_support.housing_residences_of(frames: moved)
@@ -387,7 +384,7 @@ pub fn a_house_press_on_the_recall_bar_lands_in_the_owners_instance_of_the_skypl
     as "an owner's entry bag holds the House item, so the bar's House button has an item to press"
   assert bag_index == recall_index + 1
     as "the House item is the bag's next item after the Recall Ability item"
-  assert count_of(frames: entered, message_id: 0x010E) == 1
+  assert game_wire_support.count_of(frames: entered, message_id: 0x010E) == 1
     as "the burst that sent the item sent the housing basics"
   // The client's press of the bar's button, as a 0x04DB of the bag index under its default
   // hold-to-continue setting.
@@ -413,8 +410,8 @@ pub fn a_house_press_on_the_recall_bar_lands_in_the_owners_instance_of_the_skypl
   let #(early, have) = read_settled(time:, game:, have:)
   assert players_placed(frames: early) == []
     as "Spell4 38408's castTime is 10000: nothing moves before it has run"
-  assert count_of(frames: early, message_id: 0x04DF) == 0
-    && count_of(frames: early, message_id: 0x04E1) == 0
+  assert game_wire_support.count_of(frames: early, message_id: 0x04DF) == 0
+    && game_wire_support.count_of(frames: early, message_id: 0x04E1) == 0
     as "and the residence is not sent before the owner is in the Skyplot"
   // At the end of the cast the owner leaves the map and joins in the map of their residence, at
   // the entry place, with the entry's housing messages after it.
@@ -425,15 +422,17 @@ pub fn a_house_press_on_the_recall_bar_lands_in_the_owners_instance_of_the_skypl
       game:,
       have:,
       what: "the entry at the Skyplot's entry place",
-      found: fn(frames) { count_of(frames:, message_id: 0x04E1) > 0 },
+      found: fn(frames) {
+        game_wire_support.count_of(frames:, message_id: 0x04E1) > 0
+      },
     )
   let assert [placed] = players_placed(frames: moved)
     as "the join writes the player's own 0x0262 once"
   assert is_near(placed, skyplot_entry)
     as "the owner is placed at WorldLocation2 17419, HousingPropertyInfo 35's place"
-  assert count_of(frames: moved, message_id: 0x010E) == 1
-    && count_of(frames: moved, message_id: 0x04DF) == 1
-    && count_of(frames: moved, message_id: 0x04E1) == 1
+  assert game_wire_support.count_of(frames: moved, message_id: 0x010E) == 1
+    && game_wire_support.count_of(frames: moved, message_id: 0x04DF) == 1
+    && game_wire_support.count_of(frames: moved, message_id: 0x04E1) == 1
     as "the entry burst sends the housing basics, the residence and its plots once each"
   let assert [message] =
     world_entry_support.housing_residences_of(frames: moved)

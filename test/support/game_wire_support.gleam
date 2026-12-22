@@ -1945,3 +1945,8 @@ pub fn on_rows_with_turrets_that_never_deflect(
     as "Spell4 42352 holds the column spellCoolDown, and Creature2Difficulty 1, the Sim-Turret's difficulty, unitPropertyMultiplier101"
   fixture_tables.on_rows(rows:, reaching: [], body:)
 }
+
+/// How many of the frames are of the message.
+pub fn count_of(frames frames: List(Frame), message_id message_id: Int) -> Int {
+  list.count(frames, fn(frame) { frame.message_id == message_id })
+}

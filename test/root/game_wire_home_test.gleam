@@ -61,11 +61,6 @@ const use_ms = 1000
 /// the next use is not refused for it.
 const between_uses_ms = 2000
 
-/// How many of the frames are of the message.
-fn count_of(frames frames: List(Frame), message_id message_id: Int) -> Int {
-  list.count(frames, fn(frame) { frame.message_id == message_id })
-}
-
 /// The unit id of the one static object of the Creature2 id that the frames create: the
 /// hologram and the displays are spawns of entity type 10.
 fn unit_of(frames frames: List(Frame), creature_id creature_id: Int) -> Int {
@@ -158,7 +153,7 @@ pub fn a_real_client_earns_a_home_visits_it_and_hands_the_quest_in_test() -> Nil
       what: "the world entry",
       found: game_client.entry_ended,
     )
-  assert count_of(frames: entered, message_id: 0x010E) == 0
+  assert game_wire_support.count_of(frames: entered, message_id: 0x010E) == 0
     as "a new character holds no home"
   let read = fn(game, have) { read_settled(time:, game:, have:) }
 
@@ -166,7 +161,8 @@ pub fn a_real_client_earns_a_home_visits_it_and_hands_the_quest_in_test() -> Nil
   let #(_, have) = quest_bot.mention(game:, have:, read:, quest_id: exile_quest)
   let #(accepted, have) =
     quest_bot.accept(game:, have:, read:, quest_id: exile_quest)
-  assert count_of(frames: accepted.frames, message_id: 0x010E) == 1
+  assert game_wire_support.count_of(frames: accepted.frames, message_id: 0x010E)
+    == 1
     as "opcode.0x10e: the accept grants the home and the client is told once"
 
   // The four displays, each from within its 3.0 range.
@@ -254,7 +250,7 @@ pub fn a_real_client_earns_a_home_visits_it_and_hands_the_quest_in_test() -> Nil
         )
       },
     )
-  assert count_of(frames: handed_in, message_id: 0x0111) >= 1
+  assert game_wire_support.count_of(frames: handed_in, message_id: 0x0111) >= 1
     as "Quest2Reward 5950: the player holds the chosen item"
 
   // The relog: the character is still on their plot, with their home.
@@ -264,7 +260,7 @@ pub fn a_real_client_earns_a_home_visits_it_and_hands_the_quest_in_test() -> Nil
     as "the entry places the player once"
   assert game_wire_support.is_near(left: placed, right: skyplot_entry)
     as "the player logs back in on the plot"
-  assert count_of(frames: again, message_id: 0x010E) == 1
+  assert game_wire_support.count_of(frames: again, message_id: 0x010E) == 1
     as "opcode.0x10e: the home is held after the relog"
   game_client.close(game:)
   login_support.stop(started)
