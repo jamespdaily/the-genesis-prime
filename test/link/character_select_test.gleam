@@ -1012,3 +1012,17 @@ pub fn a_client_of_the_vip_system_offers_one_slot_more_than_a_create_is_allowed_
   assert vip_slots == server_slots + 1
     as "the gap: the server sends the same entitlements to every client and never reads the gmode the client sends in 0x0592, so a VIP client offers one slot more than the server's refusal of a create allows (CreateFailed_AccountFull)"
 }
+
+pub fn the_account_is_sent_the_shared_bank_unlock_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(asking, _) = character_select.started(AccountId(7))
+  let assert Ok(#(_, effects)) =
+    listed_with_slots(state: asking, characters: [], character_slots: 6)
+  assert list.contains(
+    entitlements_of(effects),
+    held_entitlement.HeldEntitlement(entitlement_id: 74, count: 1),
+  )
+    as "C player.realm_bank_capacity: without entitlement 74 the client's realm bank holds 0 slots"
+  assert !list.any(sent(effects), fn(frame) { frame.message_id == 0x0111 })
+    as "it is held before the world entry that adds the first item, at each of which the client works the size out again"
+}

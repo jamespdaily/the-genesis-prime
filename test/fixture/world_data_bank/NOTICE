@@ -1,0 +1,9 @@
+test/fixture/world_data_bank/spawn.tsv holds the header and two rows of spawn.tsv of the
+wildstar-knowledge world-data (https://github.com/jamespdaily/wildstar-knowledge, path
+world-data/spawn.tsv), under that repository's licence, the GNU Affero General Public License,
+version 3 (the same as this project's). Row 4201 is copied as it is: a banker (Creature2 18838,
+faction 171, entity type 0) in World 51, area 303. Row 10319 is the Account Depositron (Creature2
+75889, entity type 32) with its area and position changed to stand 4 units from that banker, so one
+character reaches both; the world data has the two far apart.
+
+test/fixture/world_data_bank/spawn_spline.tsv holds the header of spawn_spline.tsv of the same wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and no row: neither walks a route. The importer reads it beside spawn.tsv, so the folder is a whole importer input.

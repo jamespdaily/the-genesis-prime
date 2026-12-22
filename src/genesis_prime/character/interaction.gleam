@@ -100,6 +100,7 @@
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
 
+import genesis_prime/character/item/bank
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendor, type Vendors}
@@ -172,6 +173,10 @@ pub type OpenWindow {
   Trainer(opened: tradeskill_trainer.Opened)
   /// The crafting station's window is open on this unit.
   Station(unit_id: Int)
+  /// The bank window is open on this unit.
+  Banker(unit_id: Int)
+  /// The realm bank window is open on this unit.
+  RealmBanker(unit_id: Int)
 }
 
 /// What a message does to the window the player has open.
@@ -188,7 +193,11 @@ pub type Window {
 pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
   case window {
     Some(Vendor(opened:)) -> Some(opened)
-    Some(Trainer(..)) | Some(Station(..)) | None -> None
+    Some(Trainer(..))
+    | Some(Station(..))
+    | Some(Banker(..))
+    | Some(RealmBanker(..))
+    | None -> None
   }
 }
 
@@ -198,7 +207,11 @@ pub fn trainer_of(
 ) -> Option(tradeskill_trainer.Opened) {
   case window {
     Some(Trainer(opened:)) -> Some(opened)
-    Some(Vendor(..)) | Some(Station(..)) | None -> None
+    Some(Vendor(..))
+    | Some(Station(..))
+    | Some(Banker(..))
+    | Some(RealmBanker(..))
+    | None -> None
   }
 }
 
@@ -832,9 +845,23 @@ pub fn station_held(
       )
       |> result.map(fn(_) { Nil })
       |> result.map_error(StationChanged(unit_id:, refused: _))
-    Some(Station(..)) | Some(Vendor(..)) | Some(Trainer(..)) | None ->
-      Error(NoStationWindow(unit_id:))
+    Some(Station(..))
+    | Some(Vendor(..))
+    | Some(Trainer(..))
+    | Some(Banker(..))
+    | Some(RealmBanker(..))
+    | None -> Error(NoStationWindow(unit_id:))
   }
+}
+
+/// The bank the player may move items into and out of now.
+pub fn bank_held(
+  window _window: Option(OpenWindow),
+  player _player: interaction_player.Player,
+  facts _facts: Facts,
+  tables _tables: table_store.Tables,
+) -> Option(bank.Kind) {
+  None
 }
 
 /// Why a station window no longer stands at a craft's last go.

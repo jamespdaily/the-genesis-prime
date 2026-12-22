@@ -390,6 +390,7 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.GuildRegister(..)
     | client_message.GuildInviteResponse(..)
     | client_message.GuildOperationRequest(..)
-    | client_message.WhoRequest(..) -> Outside
+    | client_message.WhoRequest(..)
+    | client_message.BagItemToBank(..) -> Outside
   }
 }

@@ -796,7 +796,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.GuildRegister(..)
     | client_message.GuildInviteResponse(..)
     | client_message.GuildOperationRequest(..)
-    | client_message.WhoRequest(..) -> Plain
+    | client_message.WhoRequest(..)
+    | client_message.BagItemToBank(..) -> Plain
   }
 }
 

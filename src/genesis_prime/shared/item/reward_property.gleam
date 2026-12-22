@@ -166,6 +166,34 @@ pub fn tradeskill_material_stack_limit(
   )
 }
 
+/// What the tier's reward properties allow the player to do with held items.
+pub type ItemAllowances {
+  ItemAllowances(
+    /// How many of the worn bag slots (equipped 17 to 20) may hold a bag.
+    bag_slots: Int,
+    /// How many of the bank bag slots (equipped 21 to 30) may hold a bag.
+    bank_bag_slots: Int,
+    /// Whether an item may go to another holder, as into the realm bank.
+    trading: Bool,
+    /// Whether a crafting material may go to another holder.
+    material_trading: Bool,
+  )
+}
+
+/// The item allowances of the premium system at the tier.
+pub fn item_allowances(
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
+) -> ItemAllowances {
+  ItemAllowances(
+    bag_slots: bag_slots(tables:, system:, tier:),
+    bank_bag_slots: 0,
+    trading: True,
+    material_trading: False,
+  )
+}
+
 /// The most contracts of one type a character holds at the tier: reward property 37, the
 /// value the 0x92C carries, which the client's `ContractCanAccept` (`0x14048a2b0`) reads as
 /// the limit. The server is fairly sure of it, but no live run has confirmed it.

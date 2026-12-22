@@ -339,6 +339,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x00B6
+name = "bag_item_to_bank"
+direction = "client_to_server"
+evidence = "opcode.0xb6"
+summary = "the client's right-click on a held item while a bank or realm bank window is open: the item's guid and whether it goes into the open bank or comes back to the bag; the client runs no move check and sets no wait for it"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0xb6", named_by = "opcode.0xb6" },
+  { name = "into_bank", kind = "unsigned", bits = 1, evidence = "opcode.0xb6", named_by = "opcode.0xb6" },
+]
+
+[[message]]
 id = 0x00DC
 name = "create_character_result"
 direction = "server_to_client"

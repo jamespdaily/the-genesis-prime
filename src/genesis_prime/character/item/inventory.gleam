@@ -39,8 +39,10 @@
 ////   slots below it, each told with a 0x569 before the move's answer (a server choice).
 //// - Gear properties, max health, worn visuals and the cast's weapon read the fixed loadout.
 
+import genesis_prime/character/item/bank
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/item_flags
+import genesis_prime/data/message/bag_item_to_bank
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/item_action_failed.{ItemActionFailed}
 import genesis_prime/data/message/item_delete
@@ -64,6 +66,7 @@ import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
+import genesis_prime/shared/item/reward_property.{type ItemAllowances}
 import genesis_prime/shared/unit/unit_facts.{type OwnLife}
 import gleam/bool
 import gleam/int
@@ -80,6 +83,8 @@ pub type Asked {
   SplitRequested(request: item_split.ItemSplit)
   /// 0x0149.
   DeleteRequested(request: item_delete.ItemDelete)
+  /// 0x00B6.
+  BankMoveRequested(request: bag_item_to_bank.BagItemToBank)
 }
 
 /// What the rule asks the connection to do.
@@ -239,19 +244,20 @@ const unset_bag_index = 0xffffffff
 const first_location_never_deleted = 300
 
 /// What the client's message is answered with: a refusal with the code of the
-/// first check it breaks, or the store's ask. `bag_slots` is the BagSlots value the client was
-/// sent in 0x92C (`reward_property.bag_slots`): how many of the worn bag slots,
-/// equipped 17 to 20, a bag may be moved into. `now_unix_ms` is the time a refund window is
-/// judged at.
+/// first check it breaks, or the store's ask. `allowed` is what the values the client was
+/// sent in 0x92C allow (`reward_property.item_allowances`), `bank` the bank whose window is
+/// open with its banker in reach, and `now_unix_ms` the time a refund window is judged at.
 pub fn take(
   items items: List(HeldItem),
   life life: OwnLife,
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
-  bag_slots bag_slots: Int,
+  allowed allowed: ItemAllowances,
+  bank _bank: Option(bank.Kind),
   now_unix_ms now_unix_ms: Int,
   asked asked: Asked,
 ) -> Result(Taken, Refusal) {
+  let bag_slots = allowed.bag_slots
   case asked {
     MoveRequested(request:) ->
       take_move(
@@ -265,6 +271,7 @@ pub fn take(
       )
     SplitRequested(request:) -> take_split(items:, tables:, split: request)
     DeleteRequested(request:) -> take_delete(items:, tables:, delete: request)
+    BankMoveRequested(..) -> Ok(Refused(effects: []))
   }
 }
 

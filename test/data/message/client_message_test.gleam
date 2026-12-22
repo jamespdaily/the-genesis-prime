@@ -10,6 +10,7 @@ import genesis_prime/data/message/ability_hold.{AbilityHold}
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
+import genesis_prime/data/message/bag_item_to_bank.{BagItemToBank}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/bug_report.{BugReport}
 import genesis_prime/data/message/camp_finished.{CampFinished}
@@ -908,6 +909,13 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.ItemMove(message: ItemMove(
         from: ItemPlace(location: 1, bag_index: 3),
         to: ItemPlace(location: 0, bag_index: 7),
+      )),
+    ),
+    #(
+      0x00B6,
+      client_message.BagItemToBank(message: BagItemToBank(
+        item_guid: 0x1_0000_0002,
+        into_bank: 1,
       )),
     ),
     #(
