@@ -9858,45 +9858,31 @@ fn craft_answered(
   facts facts: unit_facts.Facts,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let placed = crafted.placed
-  case answer, placed.make {
-    store.ItemMade(item_guid:), [stack] ->
-      craft_saved(state:, rules:, now:, crafted:, facts:, made: [
-        store.HeldItem(
-          item_guid:,
-          item2_id: placed.item2_id,
-          location: stack.location,
-          bag_index: stack.bag_index,
-          stack_count: stack.stack_count,
-          words: stack.words,
-        ),
-      ])
-    store.ItemsSaved, [] ->
-      craft_saved(state:, rules:, now:, crafted:, facts:, made: [])
-    store.ItemsNotSaved, _ ->
+  case answer {
+    store.StacksMade(made:) ->
+      craft_saved(state:, rules:, now:, crafted:, facts:, made:)
+    store.ItemsNotSaved ->
       craft_refused(
         state:,
         schematic: crafted.schematic_id,
         why: "a later login holds the character, or the bags, the satchel or the experience are not as held",
       )
-    store.SaveRefused(constraint:), _ ->
+    store.SaveRefused(constraint:) ->
       craft_refused(
         state:,
         schematic: crafted.schematic_id,
         why: "the store refused it by the constraint " <> constraint,
       )
-    store.ItemMade(..), _
-    | store.StacksMade(..), _
-    | store.ItemsSaved, _
-    | store.Bought(..), _
-    | store.Sold(..), _
-    | store.TurnedIn(..), _
-    | store.DailyLoginClaimed(..), _
-    | store.RewardTrackClaimed(..), _
-    | store.RewardTrackAlreadyClaimed(..), _
-    | store.DailyLoginAlreadyClaimed(..), _
-    | store.CurrencySet(..), _
-    ->
+    store.ItemMade(..)
+    | store.ItemsSaved
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..)
+    | store.CurrencySet(..) ->
       items_answer_ends(
         state:,
         named: "the craft of the schematic "
