@@ -972,26 +972,32 @@ pub fn a_list_is_sent_after_the_premium_tier_and_the_entitlements_in_that_order_
     as "lua.AccountItemLib.GetPremiumTier.users: tier 1 is Signature, which the client shows today (255 counts as Signature); tier 0 would show Basic and its upsells"
 }
 
+/// The entitlements sent: BaseCharacterSlots (12) with `extra_slots`, and the realm bank's
+/// unlock (74) that every account is given.
+fn the_entitlements(extra_slots extra_slots: Int) -> List(HeldEntitlement) {
+  [
+    held_entitlement.HeldEntitlement(entitlement_id: 12, count: extra_slots),
+    held_entitlement.HeldEntitlement(entitlement_id: 74, count: 1),
+  ]
+}
+
 pub fn with_6_slots_the_entitlements_hold_base_character_slots_4_and_with_2_they_hold_0_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(asking, _) = character_select.started(AccountId(7))
   let assert Ok(#(_, six)) =
     listed_with_slots(state: asking, characters: [], character_slots: 6)
-  assert entitlements_of(six)
-    == [held_entitlement.HeldEntitlement(entitlement_id: 12, count: 4)]
+  assert entitlements_of(six) == the_entitlements(extra_slots: 4)
     as "lua.CharacterSelection.OnLoadFromCharacter: Hybrid gives 2 slots from the reward property, and the account's BaseCharacterSlots (Entitlement 12) count is added, so 6 slots is a count of 4"
   assert client_slots(base: 2, entitlements: entitlements_of(six), listed: 0)
     == 6
     as "the client's own sum for a Hybrid client"
   let assert Ok(#(_, two)) =
     listed_with_slots(state: asking, characters: [], character_slots: 2)
-  assert entitlements_of(two)
-    == [held_entitlement.HeldEntitlement(entitlement_id: 12, count: 0)]
+  assert entitlements_of(two) == the_entitlements(extra_slots: 0)
     as "2 slots is the client's own count for an account with no entitlement, and a count of 0 counts as absent (0x1404e4960); the entry is sent so a count the client holds from an earlier list is overwritten, since 0x968 sets only the entries it lists (SetAccountEntitlement 0x1400062c0)"
   let assert Ok(#(_, fourteen)) =
     listed_with_slots(state: asking, characters: [], character_slots: 14)
-  assert entitlements_of(fourteen)
-    == [held_entitlement.HeldEntitlement(entitlement_id: 12, count: 12)]
+  assert entitlements_of(fourteen) == the_entitlements(extra_slots: 12)
     as "Entitlement 12's maxCount is 12, so 14 slots, the client's most, is the largest count it has"
 }
 
@@ -1011,4 +1017,18 @@ pub fn a_client_of_the_vip_system_offers_one_slot_more_than_a_create_is_allowed_
     as "RewardPropertyPremiumModifier row 119: a client started with gmode 1 (VIP) gets 3 slots from the reward property, and the entitlement's 4 is added to it"
   assert vip_slots == server_slots + 1
     as "the gap: the server sends the same entitlements to every client and never reads the gmode the client sends in 0x0592, so a VIP client offers one slot more than the server's refusal of a create allows (CreateFailed_AccountFull)"
+}
+
+pub fn the_account_is_sent_the_shared_bank_unlock_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(asking, _) = character_select.started(AccountId(7))
+  let assert Ok(#(_, effects)) =
+    listed_with_slots(state: asking, characters: [], character_slots: 6)
+  assert list.contains(
+    entitlements_of(effects),
+    held_entitlement.HeldEntitlement(entitlement_id: 74, count: 1),
+  )
+    as "C player.realm_bank_capacity: without entitlement 74 the client's realm bank holds 0 slots"
+  assert !list.any(sent(effects), fn(frame) { frame.message_id == 0x0111 })
+    as "it is held before the world entry that adds the first item, at each of which the client works the size out again"
 }

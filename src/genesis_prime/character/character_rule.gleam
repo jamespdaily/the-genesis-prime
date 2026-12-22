@@ -5888,8 +5888,8 @@ fn inventory_effects(
   )
 }
 
-/// The client's 0x0182, 0x017D or 0x0149: a refusal is answered at once, an accepted change asks
-/// the store, and the intent stays unsettled until the answer.
+/// The client's 0x0182, 0x017D, 0x0149 or 0x00B6: a refusal is answered at once, an accepted
+/// change asks the store, and the intent stays unsettled until the answer.
 fn moved(
   state state: State,
   rules rules: Rules,
@@ -5905,11 +5905,17 @@ fn moved(
       life: facts.life,
       tables:,
       wearer: wearer_of(state:, rules:, place: facts.place),
-      // The value world entry sent in 0x92C.
-      bag_slots: reward_property.bag_slots(
+      // The values world entry sent in 0x92C.
+      allowed: reward_property.item_allowances(
         tables:,
         system: reward_property.hybrid_system,
         tier: reward_property.signature_tier,
+      ),
+      bank: interaction.bank_held(
+        window: state.window,
+        player: standing_of(state:, place: facts.place),
+        facts:,
+        tables:,
       ),
       now_unix_ms: step.unix_milliseconds(now:),
       asked:,

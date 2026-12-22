@@ -2987,3 +2987,22 @@ Spell4	55446	Reap tier 6, two health gates on the struck unit	spell_plan_apply_g
 Spell4	55447	Reap tier 7, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55448	Reap tier 8, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55449	Reap tier 9, two health gates on the struck unit	spell_plan_apply_gate_test
+Creature2	18838	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	26373	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	32536	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	34606	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	34607	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	35693	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	40530	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	42328	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	45021	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	45057	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59243	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59244	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59311	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59446	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59454	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59471	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	71324	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	71447	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	75889	realm bank flag 0x10000000 (Account Depositron 90-Q)	interaction_bank_test

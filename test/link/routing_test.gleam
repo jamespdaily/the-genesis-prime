@@ -733,10 +733,28 @@ const owners = [
   // The take and the vacuum of held loot, which read the life and the place.
   #(InsideWorldMessage, 0x014F, CharacterAfterUnit, [LifeFact, PlaceFact]),
   #(InsideWorldMessage, 0x01AD, CharacterAfterUnit, [LifeFact, PlaceFact]),
-  // The held items, the two moves of material between the bags and the supply satchel and the ability builder's save, which read the life only.
-  #(InsideWorldMessage, 0x0182, CharacterAfterUnit, [LifeFact]),
-  #(InsideWorldMessage, 0x017D, CharacterAfterUnit, [LifeFact]),
-  #(InsideWorldMessage, 0x0149, CharacterAfterUnit, [LifeFact]),
+  // The held items, which also read the picture and the place to find a banker near the player.
+  #(InsideWorldMessage, 0x0182, CharacterAfterUnit, [
+    PictureFact,
+    LifeFact,
+    PlaceFact,
+  ]),
+  #(InsideWorldMessage, 0x017D, CharacterAfterUnit, [
+    PictureFact,
+    LifeFact,
+    PlaceFact,
+  ]),
+  #(InsideWorldMessage, 0x0149, CharacterAfterUnit, [
+    PictureFact,
+    LifeFact,
+    PlaceFact,
+  ]),
+  #(InsideWorldMessage, 0x00B6, CharacterAfterUnit, [
+    PictureFact,
+    LifeFact,
+    PlaceFact,
+  ]),
+  // The two moves of material between the bags and the supply satchel and the ability builder's save, which read the life only.
   #(InsideWorldMessage, 0x012A, CharacterAfterUnit, [LifeFact]),
   #(InsideWorldMessage, 0x0184, CharacterAfterUnit, [LifeFact]),
   #(InsideWorldMessage, 0x00B1, CharacterAfterUnit, [LifeFact]),

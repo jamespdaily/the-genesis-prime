@@ -279,7 +279,7 @@ pub fn the_committed_session_stays_green_when_a_recorded_frame_is_left_out_of_a_
   // The frame the recording lacks is one the server writes, and it decodes as a
   // server message: it is listed, not failed.
   assert replayed_with_the_last(
-      "server_tutorial",
+      "daily_login_update",
       fn(_line, _frame) { [] },
       fn(folder) { support.replay_tree(folder:) },
     )
@@ -298,7 +298,7 @@ pub fn the_committed_session_goes_red_when_a_copy_has_a_frame_the_server_does_no
   // wait on top of the replay), so no wait before the last comes near the bound.
   let result =
     replayed_with_the_last(
-      "server_tutorial",
+      "daily_login_update",
       fn(line, _frame) {
         case line {
           Wrote(sequence:, bytes:) -> [
@@ -313,7 +313,7 @@ pub fn the_committed_session_goes_red_when_a_copy_has_a_frame_the_server_does_no
   let assert Error(wire_replay.Silent(expected:, ..)) = result
     as "a recorded frame the server never writes is red"
   let assert wire_replay.Typed(kind:, ..) = expected
-  assert kind == "server_tutorial"
+  assert kind == "daily_login_update"
     as "it names the kind of the frame it waited for"
 }
 
