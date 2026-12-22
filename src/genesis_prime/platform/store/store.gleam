@@ -1569,15 +1569,15 @@ pub type ItemsRequest {
     placed: Placed,
   )
   /// A craft, all or none, in one statement: only while the login is the character's current
-  /// one and every stack of `taken`, every satchel row of `satchel`, every stack of
-  /// `placed.grow` and the experience of the tradeskill `tradeskill_id` are as they are held
+  /// one and every stack of `taken`, every satchel row of `satchel`, every stack to raise of
+  /// `placed` and the experience of the tradeskill `tradeskill_id` are as they are held
   /// (`held_count`, `held`, `experience`), each stack of `taken` is lowered by its `sold_count`
   /// and deleted when that empties it, each satchel row is set to its `after` (a row that
-  /// reaches 0 holds 0, as the move out of the satchel leaves it), each stack of `placed.grow` is raised and each of `placed.make`
-  /// inserted as `BuyFromVendor` does it, and the tradeskill's experience is set to
-  /// `experience_after`. Answered by `ItemMade` with the guid of the stack made when
-  /// `placed.make` holds one, `ItemsSaved` when it holds none, and `ItemsNotSaved` when the
-  /// login is no longer current or a row was not as held.
+  /// reaches 0 holds 0, as the move out of the satchel leaves it), each stack of `placed` is
+  /// raised and made as `BuyFromVendor` does it, and the tradeskill's experience is set to
+  /// `experience_after`. `satchel` names a material once. Answered by `StacksMade` with the
+  /// stacks made (none when `placed` makes none), and `ItemsNotSaved` when the login is no
+  /// longer current or a row was not as held.
   CraftItem(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1587,7 +1587,7 @@ pub type ItemsRequest {
     experience_after: Int,
     taken: List(SoldStack),
     satchel: List(MaterialChange),
-    placed: Placed,
+    placed: List(Placed),
   )
   /// A costed AMP reset, both writes or neither, in one transaction that holds the character's
   /// row lock: the whole place save `place_save`, whose action sets already lack the AMPs the
@@ -1598,7 +1598,7 @@ pub type ItemsRequest {
   ResetAmps(place_save: MoveRequest, credits_held: Int, credits_after: Int)
 }
 
-/// The stacks that grow and the stacks that are made to hold one Item2 a turn-in gives.
+/// The stacks that grow and the stacks that are made to hold one Item2 a request gives.
 pub type Placed {
   Placed(item2_id: Item2Id, grow: List(StackGrowth), make: List(NewStack))
 }
@@ -2046,6 +2046,8 @@ pub type ItemsAnswer {
   /// A split's rows are saved, the new stack's row having this guid, the
   /// database's identity for it; so is an opened loot bag's, the new stack being the yield's.
   ItemMade(item_guid: Int)
+  /// A craft's rows are saved: `made` the new stacks, each with the guid the database gave it.
+  StacksMade(made: List(HeldItem))
   /// A purchase's rows are saved: `amount` is what the character holds of the
   /// purchase's currency after the cost was taken, and `made` the new stacks, each with
   /// the guid the database gave it.

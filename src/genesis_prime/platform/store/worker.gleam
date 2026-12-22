@@ -2119,29 +2119,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         bag_after:,
         placed:,
       )
-    store.CraftItem(
-      account_id:,
-      character_id:,
-      session_epoch:,
-      tradeskill_id:,
-      experience:,
-      experience_after:,
-      taken:,
-      satchel:,
-      placed:,
-    ) ->
-      craft_item(
-        pool:,
-        account_id:,
-        character_id:,
-        session_epoch:,
-        tradeskill_id:,
-        experience:,
-        experience_after:,
-        taken:,
-        satchel:,
-        placed:,
-      )
+    store.CraftItem(..) -> Ok(ItemsNotSaved)
     MoveItems(account_id:, character_id:, session_epoch:, moves:) ->
       move_items(pool:, account_id:, character_id:, session_epoch:, moves:)
     SplitItem(account_id:, character_id:, session_epoch:, source:, count:, to:) ->

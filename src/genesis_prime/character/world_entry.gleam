@@ -1025,6 +1025,7 @@ pub fn loaded(
             <> constraint,
           )
         store.ItemMade(..)
+        | store.StacksMade(..)
         | store.Bought(..)
         | store.Sold(..)
         | store.TurnedIn(..)

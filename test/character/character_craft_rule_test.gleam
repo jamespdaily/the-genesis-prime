@@ -339,8 +339,27 @@ fn the_satchel_changes(
 }
 
 fn the_placing(request request: store.ItemsRequest) -> store.Placed {
-  let assert store.CraftItem(placed:, ..) = request as "the ask is a craft's"
+  let assert store.CraftItem(placed: [placed], ..) = request
+    as "the ask is a craft's, of one item"
   placed
+}
+
+/// The store's answer to a craft that saved: each stack the ask makes, with the guid the
+/// store gave it.
+fn stacks_made(request request: store.ItemsRequest) -> store.ItemsAnswer {
+  let placed = the_placing(request:)
+  store.StacksMade(
+    made: list.map(placed.make, fn(stack) {
+      store.HeldItem(
+        item_guid: made_guid,
+        item2_id: placed.item2_id,
+        location: stack.location,
+        bag_index: stack.bag_index,
+        stack_count: stack.stack_count,
+        words: stack.words,
+      )
+    }),
+  )
 }
 
 /// What the satchel holds of a material.
@@ -436,7 +455,7 @@ pub fn a_plain_craft_takes_satchel_first_then_bags_gives_the_output_and_tells_0x
       experience_after: 10,
       taken: the_stacks_taken(request:),
       satchel: the_satchel_changes(request:),
-      placed: the_placing(request:),
+      placed: [the_placing(request:)],
     )
     as "the ask names the account, the epoch and the tradeskill's experience before and after"
   assert asking.items == bench.state.items
@@ -449,7 +468,7 @@ pub fn a_plain_craft_takes_satchel_first_then_bags_gives_the_output_and_tells_0x
     answered(
       state: asking,
       rules: bench.rules,
-      answer: store.ItemMade(item_guid: made_guid),
+      answer: stacks_made(request: the_ask(outs: outs)),
     )
   assert told(outs: saved)
     == [
@@ -529,12 +548,12 @@ pub fn a_craft_counts_the_type_33_objective_and_the_item_gained_tick_test() -> N
       ]),
       tables:,
     )
-  let #(asking, _) = crafted(bench:, schematic: weapon, count: 1)
+  let #(asking, asked) = crafted(bench:, schematic: weapon, count: 1)
   let #(after, saved) =
     answered(
       state: asking,
       rules: bench.rules,
-      answer: store.ItemMade(item_guid: made_guid),
+      answer: stacks_made(request: the_ask(outs: asked)),
     )
   assert list.contains(loot.ids(outs: saved), 0x0361)
     as "the output's held count tells the objective's progress"
@@ -938,7 +957,7 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
       answered(
         state: asking,
         rules: bench.rules,
-        answer: store.ItemMade(item_guid: made_guid),
+        answer: stacks_made(request: the_ask(outs: outs)),
       )
     assert list.contains(
       told(outs: saved_outs),
@@ -965,12 +984,12 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
     )
   assert !set.contains(crossing.state.schematics, learned_at_tier_two)
     as "the recipe of tier 2 is not known at tier 1"
-  let #(asking, _) = crafted(bench: crossing, schematic: weapon, count: 1)
+  let #(asking, asked) = crafted(bench: crossing, schematic: weapon, count: 1)
   let #(saved, saved_outs) =
     answered(
       state: asking,
       rules: crossing.rules,
-      answer: store.ItemMade(item_guid: made_guid),
+      answer: stacks_made(request: the_ask(outs: asked)),
     )
   assert tradeskill_book.tiers(
       book: saved.tradeskills,
@@ -1000,12 +1019,13 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
         ),
       ),
     )
-  let #(inside_asking, _) = crafted(bench: inside, schematic: weapon, count: 1)
+  let #(inside_asking, inside_asked) =
+    crafted(bench: inside, schematic: weapon, count: 1)
   let #(inside_saved, _) =
     answered(
       state: inside_asking,
       rules: inside.rules,
-      answer: store.ItemMade(item_guid: made_guid),
+      answer: stacks_made(request: the_ask(outs: inside_asked)),
     )
   assert inside_saved.schematics == inside.state.schematics
     as "no recipe is added inside a tier"
@@ -1029,7 +1049,7 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
       answered(
         state: asking,
         rules: bench.rules,
-        answer: store.ItemMade(item_guid: made_guid),
+        answer: stacks_made(request: the_ask(outs: outs)),
       )
     #(experience_after, saved.tradeskills, told(outs: saved_outs))
   }
@@ -1063,13 +1083,13 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
         bags: [#(cooking_bag_item, 1)],
       ),
     )
-  let #(cooking_asking, _) =
+  let #(cooking_asking, cooking_asked) =
     crafted(bench: cooking_bench, schematic: cooking, count: 1)
   let #(_, cooking_saved) =
     answered(
       state: cooking_asking,
       rules: cooking_bench.rules,
-      answer: store.ItemMade(item_guid: made_guid),
+      answer: stacks_made(request: the_ask(outs: cooking_asked)),
     )
   assert !list.any(told(outs: cooking_saved), fn(frame) {
     case frame {

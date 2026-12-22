@@ -2838,6 +2838,7 @@ fn amp_reset_answered(
     | store.SaveRefused(..)
     | store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -4878,6 +4879,7 @@ fn cash_taken_answered(
     | store.SaveRefused(..) as answer
     | store.ItemsSaved as answer
     | store.ItemMade(..) as answer
+    | store.StacksMade(..) as answer
     | store.Bought(..) as answer
     | store.Sold(..) as answer
     | store.TurnedIn(..) as answer
@@ -4915,6 +4917,7 @@ fn currency_set_missed(
     store.CurrencySet(..)
     | store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -5318,6 +5321,7 @@ fn fare_paid_answered(
     | store.SaveRefused(..) as answer
     | store.ItemsSaved as answer
     | store.ItemMade(..) as answer
+    | store.StacksMade(..) as answer
     | store.Bought(..) as answer
     | store.Sold(..) as answer
     | store.TurnedIn(..) as answer
@@ -6503,6 +6507,7 @@ fn unlock_answered(
     | store.SaveRefused(..)
     | store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -6551,6 +6556,7 @@ fn items_answer_ends(
       store.CurrencySet(..)
       | store.ItemsSaved
       | store.ItemMade(..)
+      | store.StacksMade(..)
       | store.Bought(..)
       | store.Sold(..)
       | store.TurnedIn(..)
@@ -6785,6 +6791,7 @@ fn daily_login_answered(
     | store.SaveRefused(..)
     | store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -6989,6 +6996,7 @@ fn reward_track_claim_answered(
     | store.SaveRefused(..)
     | store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -7158,6 +7166,7 @@ fn change_answered(
     | store.ItemsNotSaved
     | store.SaveRefused(..)
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -8170,6 +8179,7 @@ fn spend_answered(
         [],
       )
     store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -8358,6 +8368,7 @@ fn move_answered(
         store.ItemsNotSaved
         | store.SaveRefused(..)
         | store.ItemMade(..)
+        | store.StacksMade(..)
         | store.Bought(..)
         | store.Sold(..)
         | store.TurnedIn(..)
@@ -8599,6 +8610,7 @@ fn grant_answered(
       )
     store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -9645,6 +9657,7 @@ fn loot_bag_answered(
         why: "the store refused it by the constraint " <> constraint,
       )
     store.ItemMade(..), _
+    | store.StacksMade(..), _
     | store.ItemsSaved, _
     | store.Bought(..), _
     | store.Sold(..), _
@@ -9794,17 +9807,19 @@ fn craft_taken(
     Ok(crafted) ->
       asks_store(
         state: State(..state, logged: crafted.logged),
-        request: store.Items(store.CraftItem(
-          account_id: rules.account_id,
-          character_id: state.character_id,
-          session_epoch: state.saves.session_epoch,
-          tradeskill_id: crafted.tradeskill_id,
-          experience: crafted.entry.experience,
-          experience_after: crafted.experience_after,
-          taken: crafted.taken,
-          satchel: crafted.satchel,
-          placed: crafted.placed,
-        )),
+        request: store.Items(
+          store.CraftItem(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            tradeskill_id: crafted.tradeskill_id,
+            experience: crafted.entry.experience,
+            experience_after: crafted.experience_after,
+            taken: crafted.taken,
+            satchel: crafted.satchel,
+            placed: [crafted.placed],
+          ),
+        ),
         kind: character_ask.Crafting(crafted:, facts:),
       )
   }
@@ -9871,6 +9886,7 @@ fn craft_answered(
         why: "the store refused it by the constraint " <> constraint,
       )
     store.ItemMade(..), _
+    | store.StacksMade(..), _
     | store.ItemsSaved, _
     | store.Bought(..), _
     | store.Sold(..), _
@@ -10246,6 +10262,7 @@ fn generic_unlock_answered(
     store.ItemsNotSaved
     | store.SaveRefused(..)
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
