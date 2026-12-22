@@ -23,7 +23,7 @@
 //// - The client names each check's result (`lua.ActionSetLib.CodeEnumLimitedActionSetResult`).
 //// - The order 25, 27, 30 is the client's (`0x1407580e0`); 2, 13, 18, 40 are the server's mapping.
 //// - Tiers after the bar: 18, 13, 41, 42; order and mapping are the server's (`0x140748390`).
-//// - AMPs after the tiers: 13, 43 (the paid reset the stock client cannot send, `opcode.0x151`).
+//// - AMPs after the tiers: 13, 43 (a dropped held AMP; the paid reset removes one, `opcode.0x151`).
 //// - Tiers and AMPs save with the bar, whole; every entry rejudges them (`rows`, `entering`).
 //// - A stored tier stays only while the book, the Spell4 rows and the level allow.
 //// - Stored tiers over the level's points reset to 1 with a refund (the server's choice).
@@ -1140,9 +1140,9 @@ fn tiers_after(
 }
 
 /// The AMPs the active set holds after the save, in id order, or the first check the list
-/// fails: an id twice 13, a held AMP the list leaves out 43 (removing an AMP is the paid reset,
-/// which the stock client cannot send, `opcode.0x151`), then the client's own check of the held
-/// AMPs and the ones the list adds (`amp_spec.check`). Both server checks are the server's
+/// fails: an id twice 13, a held AMP the list leaves out 43 (the stock client never sends such
+/// a save: it removes an AMP by the paid reset, `opcode.0x151`), then the client's own check of
+/// the held AMPs and the ones the list adds (`amp_spec.check`). Both server checks are the server's
 /// mapping: the client never refuses a repeat and makes no check of the list it sends.
 fn amps_after(
   amps amps: amp_spec.Specs,
