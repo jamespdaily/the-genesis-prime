@@ -2178,9 +2178,11 @@ pub type RowReading {
   /// A damage row: the area load reads it (genesis_prime/shared/spell/spell_area `damage_row_of`),
   /// and the plan holds it in no list.
   ReadByArea
-  /// An Activate row, or the Teleport row of a recall spell: the activate plan lists the first
-  /// (genesis_prime/shared/spell/activate) and the recall cast plays the second
-  /// (genesis_prime/unit/cast/cast `recall`), and the ability's plan holds neither in a list.
+  /// An Activate row, the Teleport row of a recall spell, the RapidTransport row of a
+  /// transport spell or an UnlockActionBar row: the activate plan lists the first
+  /// (genesis_prime/shared/spell/activate), the recall and rapid transport casts play the next
+  /// two (genesis_prime/unit/cast/cast `recall`) and an item's press opens the set of the last
+  /// (genesis_prime/unit/spell/shortcut_spell). The ability's plan holds none in a list.
   ReadByActivation
 }
 
@@ -5025,6 +5027,7 @@ pub fn modifier_of(
       | effect_kind.ChargeChange
       | effect_kind.Teleport
       | effect_kind.RapidTransport
+      | effect_kind.UnlockActionBar
       | effect_kind.Unread(..) ->
         change_of(tables:, spell4_id:, effect:)
         |> result.map(PropertyChange)
@@ -6381,6 +6384,11 @@ fn kind_reading(
       }
     effect_kind.RapidTransport ->
       case rapid_transport.plays(tables:, spell4_id:) {
+        True -> Ok(ReadByActivation)
+        False -> Ok(LeftOut(why: TypeNotRead))
+      }
+    effect_kind.UnlockActionBar ->
+      case effect_kind.names_action_set(data_bits00: effect.data_bits00) {
         True -> Ok(ReadByActivation)
         False -> Ok(LeftOut(why: TypeNotRead))
       }

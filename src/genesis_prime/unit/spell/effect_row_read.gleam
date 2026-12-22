@@ -143,18 +143,19 @@ pub fn first_unplayed(
     sources:,
     place_of:,
     spell:,
-    taught: set.new(),
+    pressed: set.new(),
   )
 }
 
-/// `first_unplayed` that leaves out the rows whose ids are `taught`: the type 38 rows of an item's
-/// own spell, whose recipes the item's press teaches (`shortcut_spell`), not a go.
+/// `first_unplayed` that leaves out the rows whose ids are `pressed`: the rows of an item's own
+/// spell that the item's press carries out (`shortcut_spell`: the recipes it teaches and the
+/// action sets it opens), not a go.
 pub fn first_unplayed_leaving_out(
   tables tables: store.Tables,
   sources sources: spell_plan.Sources,
   place_of place_of: fn(Int) -> spell_plan.RowPlace,
   spell spell: spell_plan.Spell,
-  taught taught: Set(Int),
+  pressed pressed: Set(Int),
 ) -> Option(String) {
   let rows =
     spell_plan.tree(spell:, started: fn(_) { True })
@@ -164,7 +165,7 @@ pub fn first_unplayed_leaving_out(
   let place_of =
     places_in_tree(tables:, place_of:, root: spell.spell4_id.value, rows:)
   rows
-  |> list.filter(fn(effect) { !set.contains(taught, effect.id) })
+  |> list.filter(fn(effect) { !set.contains(pressed, effect.id) })
   |> list.find_map(fn(effect) {
     case unplayed_why(tables:, sources:, place_of:, effect:) {
       Some(why) -> Ok(why)
@@ -196,9 +197,10 @@ fn unplayed_why(
     _, True -> Some("a Teleport")
     _, _ -> None
   }
-  case kind == effect_kind.GiveSchematic {
-    True -> Some(row <> " " <> recipe_why(tables:, effect:))
-    False ->
+  case kind == effect_kind.GiveSchematic, kind == effect_kind.UnlockActionBar {
+    True, _ -> Some(row <> " " <> recipe_why(tables:, effect:))
+    _, True -> Some(row <> " " <> unlock_why(effect:))
+    False, False ->
       unplayed_row(
         tables:,
         sources:,
@@ -233,6 +235,20 @@ fn recipe_why(
       "teaches the TradeskillSchematic2 recipe "
       <> schematic
       <> ", which only the press of an item that casts its spell teaches"
+  }
+}
+
+/// Why an UnlockActionBar row is not played where it is met: it names no action set, or the
+/// spell is not an item's own and nothing but the item's press opens one.
+fn unlock_why(effect effect: Spell4Effects) -> String {
+  let named = int.to_string(effect.data_bits00)
+  case effect_kind.names_action_set(data_bits00: effect.data_bits00) {
+    False ->
+      "names the action set " <> named <> ", which is not one of the four"
+    True ->
+      "opens the action set "
+      <> named
+      <> ", which only the press of an item that casts its spell opens"
   }
 }
 

@@ -363,11 +363,16 @@ pub type AmpRow {
 /// one slot or for one ability of one set, or a set, slot or tier beyond 16 bits (an AMP's set
 /// included), fail the statement with an error no check names, which crashes the worker; two
 /// rows for one AMP of one set are written once. `limited_action_set.rows` never builds any.
+///
+/// `opened_sets` are the action sets the character opened with an unlock item, in number order.
+/// A place save ignores it: a set opens only with the item's spend (`SpendItem.open_sets`,
+/// `DeleteItem.open_sets`).
 pub type ActionSets {
   ActionSets(
     slots: List(ActionSlotRow),
     tiers: List(AbilityTierRow),
     amps: List(AmpRow),
+    opened_sets: List(Int),
   )
 }
 
@@ -1329,13 +1334,15 @@ pub type ItemsRequest {
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
   /// this request too, with the TradeskillSchematic2 ids `learn` the use teaches (empty for
   /// a delete of any other kind): the transaction stores them only when the row was deleted.
-  /// `unlock` are the GenericUnlockEntry ids the use gives the account, stored the same way.
+  /// `open_sets` are the action sets (0 to 3) the use opens and `unlock` the
+  /// GenericUnlockEntry ids it gives the account, both stored the same way.
   DeleteItem(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     item: HeldItem,
     learn: List(Int),
+    open_sets: List(Int),
     unlock: List(Int),
   )
   /// Lowers the stack `item` to `stack_count` and its charges to `charges`, the spend of
@@ -1344,7 +1351,8 @@ pub type ItemsRequest {
   /// last charge or the last of a stack is `DeleteItem`. `learn` are the TradeskillSchematic2
   /// ids the use teaches: the transaction stores them only when the row was lowered, so the
   /// spend and the recipes are saved together or not at all; an id already stored is kept.
-  /// `unlock` are the GenericUnlockEntry ids the use gives the account, stored the same way.
+  /// `open_sets` are the action sets (0 to 3) the use opens and `unlock` the
+  /// GenericUnlockEntry ids it gives the account, both stored the same way.
   SpendItem(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1353,6 +1361,7 @@ pub type ItemsRequest {
     stack_count: Int,
     charges: Int,
     learn: List(Int),
+    open_sets: List(Int),
     unlock: List(Int),
   )
   /// A purchase from a vendor, all or none, only while the character holds exactly

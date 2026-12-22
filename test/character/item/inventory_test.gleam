@@ -1106,6 +1106,7 @@ pub fn a_delete_is_saved_then_answered_with_the_destroy_reason_test() -> Nil {
     )
     == store.Items(
       store.DeleteItem(
+        open_sets: [],
         account_id: AccountId(7),
         character_id: store.character_id(42),
         session_epoch: character_support.epoch(1),
