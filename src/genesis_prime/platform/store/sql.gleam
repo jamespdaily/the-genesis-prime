@@ -3999,6 +3999,57 @@ order by character_key_binding.action_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_path_missions` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_path_missions.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterPathMissionsRow {
+  LoadCharacterPathMissionsRow(
+    path_mission_id: Int,
+    completed: Bool,
+    objective_word: Int,
+    state_word: Int,
+  )
+}
+
+/// The path mission progress a character holds, in mission id order, as the load hands it to
+/// world entry.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_path_missions(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterPathMissionsRow), pog.QueryError) {
+  let decoder = {
+    use path_mission_id <- decode.field(0, decode.int)
+    use completed <- decode.field(1, decode.bool)
+    use objective_word <- decode.field(2, decode.int)
+    use state_word <- decode.field(3, decode.int)
+    decode.success(LoadCharacterPathMissionsRow(
+      path_mission_id:,
+      completed:,
+      objective_word:,
+      state_word:,
+    ))
+  }
+
+  "-- The path mission progress a character holds, in mission id order, as the load hands it to
+-- world entry.
+select path_mission_id, completed, objective_word, state_word
+from character_path_mission
+where character_id = $1
+order by path_mission_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character_reputations` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character_reputations.sql`.
 ///
@@ -6656,6 +6707,132 @@ from allowed;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `save_character_path_missions` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_character_path_missions.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveCharacterPathMissionsRow {
+  SaveCharacterPathMissionsRow(held: Int, stored: Int)
+}
+
+/// The path mission progress of one character stored together with its path experience, in one
+/// statement: the character `$1` of the account `$2` gets the rows whose mission ids are `$4`,
+/// completed flags `$5`, first words `$6` and second words `$7` (four lists of one length, entry i
+/// being the i-th of each), and the experience totals `$8` (Soldier), `$9` (Settler), `$10`
+/// (Scientist) and `$11` (Explorer). It changes only while the character is still held by the
+/// login that asks, that is while its `session_epoch` ($3) is still the one that login was told
+/// (load_character.sql). A row replaces the row of its mission whole, and a row or a total that
+/// already holds its values is left as it is, so a retry stores nothing the second time. A
+/// refusing check of a table (character_path_mission_id_in_range,
+/// character_path_mission_objective_word_in_range, character_path_mission_state_word_in_range,
+/// or a path experience check of character) raises, which rolls the whole transaction back: the
+/// rows and the totals are stored together or not at all.
+/// The row it returns says how many characters the statement found (`held`, 0 or 1) and how
+/// many rows it stored (`stored`, the mission rows and the character's row): held 0 is a
+/// character another login holds, held 1 and stored 0 values the database already holds.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_character_path_missions(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: List(Int),
+  arg_5: List(Bool),
+  arg_6: List(Int),
+  arg_7: List(Int),
+  arg_8: Int,
+  arg_9: Int,
+  arg_10: Int,
+  arg_11: Int,
+) -> Result(pog.Returned(SaveCharacterPathMissionsRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use stored <- decode.field(1, decode.int)
+    decode.success(SaveCharacterPathMissionsRow(held:, stored:))
+  }
+
+  "-- The path mission progress of one character stored together with its path experience, in one
+-- statement: the character `$1` of the account `$2` gets the rows whose mission ids are `$4`,
+-- completed flags `$5`, first words `$6` and second words `$7` (four lists of one length, entry i
+-- being the i-th of each), and the experience totals `$8` (Soldier), `$9` (Settler), `$10`
+-- (Scientist) and `$11` (Explorer). It changes only while the character is still held by the
+-- login that asks, that is while its `session_epoch` ($3) is still the one that login was told
+-- (load_character.sql). A row replaces the row of its mission whole, and a row or a total that
+-- already holds its values is left as it is, so a retry stores nothing the second time. A
+-- refusing check of a table (character_path_mission_id_in_range,
+-- character_path_mission_objective_word_in_range, character_path_mission_state_word_in_range,
+-- or a path experience check of character) raises, which rolls the whole transaction back: the
+-- rows and the totals are stored together or not at all.
+-- The row it returns says how many characters the statement found (`held`, 0 or 1) and how
+-- many rows it stored (`stored`, the mission rows and the character's row): held 0 is a
+-- character another login holds, held 1 and stored 0 values the database already holds.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+written as (
+  insert into character_path_mission as held
+    (character_id, path_mission_id, completed, objective_word, state_word)
+  select allowed.character_id, mission.path_mission_id, mission.completed,
+    mission.objective_word, mission.state_word
+  from allowed,
+    unnest($4::int[], $5::boolean[], $6::bigint[], $7::bigint[])
+      as mission (path_mission_id, completed, objective_word, state_word)
+  on conflict (character_id, path_mission_id) do update
+    set completed = excluded.completed,
+        objective_word = excluded.objective_word,
+        state_word = excluded.state_word
+    where (held.completed, held.objective_word, held.state_word)
+      is distinct from (excluded.completed, excluded.objective_word, excluded.state_word)
+  returning 1
+),
+totalled as (
+  update character
+  set soldier_experience = $8::bigint,
+      settler_experience = $9::bigint,
+      scientist_experience = $10::bigint,
+      explorer_experience = $11::bigint
+  from allowed
+  where character.character_id = allowed.character_id
+    and (character.soldier_experience, character.settler_experience,
+         character.scientist_experience, character.explorer_experience)
+      is distinct from ($8::bigint, $9::bigint, $10::bigint, $11::bigint)
+  returning 1
+)
+select
+  (select count(*) from allowed)::int as held,
+  ((select count(*) from written) + (select count(*) from totalled))::int as stored;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.bool(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
+  |> pog.parameter(pog.int(arg_8))
+  |> pog.parameter(pog.int(arg_9))
+  |> pog.parameter(pog.int(arg_10))
+  |> pog.parameter(pog.int(arg_11))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `save_character_taxi_node` query
 /// defined in `./src/genesis_prime/platform/store/sql/save_character_taxi_node.sql`.
 ///
@@ -7060,8 +7237,10 @@ pub type SavePlaceRow {
 /// experience on the four paths is $23 (Soldier), $24 (Settler), $25 (Scientist) and
 /// $26 (Explorer), bigint so that a value from -2^63 to 2^63 - 1 outside the column's check
 /// is refused by the check, not wrapped by the driver as an integer would be (migration
-/// 0076). The
-/// action set the character plays is $27. The
+/// 0076). A path's total is never lowered: the larger of the stored one and the
+/// save's is kept, because the path mission save writes the totals too and a place
+/// save made before it may arrive after it; a value below 0 is still written, so that
+/// the check refuses it. The action set the character plays is $27. The
 /// time is added to the epoch as a text interval, so it is whole-number arithmetic
 /// with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 /// next entry is alive at full health) when it is false, since
@@ -7175,8 +7354,10 @@ pub fn save_place(
 -- experience on the four paths is $23 (Soldier), $24 (Settler), $25 (Scientist) and
 -- $26 (Explorer), bigint so that a value from -2^63 to 2^63 - 1 outside the column's check
 -- is refused by the check, not wrapped by the driver as an integer would be (migration
--- 0076). The
--- action set the character plays is $27. The
+-- 0076). A path's total is never lowered: the larger of the stored one and the
+-- save's is kept, because the path mission save writes the totals too and a place
+-- save made before it may arrive after it; a value below 0 is still written, so that
+-- the check refuses it. The action set the character plays is $27. The
 -- time is added to the epoch as a text interval, so it is whole-number arithmetic
 -- with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since
@@ -7257,10 +7438,14 @@ with saved as (
     experience = $15::int,
     level = $16::int,
     rest_experience = $21::int,
-    soldier_experience = $23::bigint,
-    settler_experience = $24::bigint,
-    scientist_experience = $25::bigint,
-    explorer_experience = $26::bigint,
+    soldier_experience = case when $23::bigint < 0 then $23::bigint
+      else greatest(soldier_experience, $23::bigint) end,
+    settler_experience = case when $24::bigint < 0 then $24::bigint
+      else greatest(settler_experience, $24::bigint) end,
+    scientist_experience = case when $25::bigint < 0 then $25::bigint
+      else greatest(scientist_experience, $25::bigint) end,
+    explorer_experience = case when $26::bigint < 0 then $26::bigint
+      else greatest(explorer_experience, $26::bigint) end,
     active_action_set = $27::int,
     last_saved_at = 'epoch'::timestamptz + ($22::bigint::text || ' milliseconds')::interval
   where character_id = $1 and account_id = $2 and session_epoch = $3

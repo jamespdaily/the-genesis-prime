@@ -28,6 +28,7 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Corpse, type Holder}
 import genesis_prime/character/message as character_message
+import genesis_prime/character/path_mission
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
@@ -240,6 +241,8 @@ pub type State {
     /// when no ask is out and no draw is being answered (`Completing`), after the quests and
     /// before the loot, so a kill taken while an ask is out is not lost.
     achievements_owed: List(achievement_earn.Subject),
+    /// The path mission progress of the character.
+    path_book: path_mission.Book,
     /// The titles the character's completed achievements name that it did not own when it was
     /// loaded at a play, in ascending achievement id: the end of the first input takes them, one
     /// ask at a time, and none is owed again in that login (`character_rule` `titles_reconciled`).
@@ -341,17 +344,19 @@ pub type Waiting {
 
 /// Whether the end of an input has something to complete for the character: a quest the server
 /// owes, a home a housing quest owes, a title the load found missing, the creatures a kill owes
-/// achievement credit for, or an item a kill owes. The connection fires the completion only when
-/// this holds, so the facts are built only then.
+/// achievement credit for, the kills and uses not yet counted for the path missions, or an item
+/// a kill owes. The connection fires the completion only when this holds, so the facts are built
+/// only then.
 pub fn owes_completion(state state: State) -> Bool {
   case
     state.completing,
     state.titles_owed,
     state.achievements_owed,
+    state.path_book.owed,
     state.loot_owed
   {
-    [], [], [], [] -> owes_home(state:)
-    _, _, _, _ -> True
+    [], [], [], [], [] -> owes_home(state:)
+    _, _, _, _, _ -> True
   }
 }
 

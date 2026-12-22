@@ -776,8 +776,8 @@ summary = "one mission of the 0x06B5 list, as the entry form of reader 0x14008d7
 fields = [
   { name = "path_mission_id", kind = "unsigned", bits = 15, evidence = "0x14008d770", named_by = "opcode.0x6b5" },
   { name = "completed", kind = "unsigned", bits = 1, evidence = "0x14008d770", named_by = "opcode.0x6b5" },
-  { name = "field_3", kind = "unsigned", bits = 32, evidence = "0x14008d770", open = "What does the first 32-bit progress value hold for each mission type? The client keeps both values in the mission object and reads them through two slots that are not read, and its count of a mission's completion may count the set bits of a value for types 5, 6 and 17 (opcode.0x6b5)." },
-  { name = "field_4", kind = "unsigned", bits = 32, evidence = "0x14008d770", open = "What does the second 32-bit progress value hold for each mission type? The client keeps both values in the mission object and reads them through two slots that are not read, and its count of a mission's completion may count the set bits of a value for types 5, 6 and 17 (opcode.0x6b5)." },
+  { name = "objective_word", kind = "unsigned", bits = 32, evidence = "0x14008d770", named_by = "0x14056d0d0" },
+  { name = "state_word", kind = "unsigned", bits = 32, evidence = "0x14008d770", named_by = "0x14056b410" },
 ]
 
 [[message]]
@@ -797,6 +797,16 @@ summary = "gives the client one path episode and the progress of its missions; t
 fields = [
   { name = "path_episode_id", kind = "unsigned", bits = 14, evidence = "0x14008d770", named_by = "opcode.0x6b5" },
   { name = "missions", kind = "array", count_bits = 16, element = "path_mission_progress", evidence = "opcode.0x6b5", named_by = "opcode.0x6b5" },
+]
+
+[[message]]
+id = 0x06BB
+name = "path_mission_update"
+direction = "server_to_client"
+evidence = "opcode.0x6bb"
+summary = "gives the client the new progress of one path mission it holds, in the form of one mission of message 0x06B5; the client ignores a mission it does not hold and a mission whose progress did not change (0x14056ded0)"
+fields = [
+  { name = "mission", kind = "record", record = "path_mission_progress", evidence = "opcode.0x6bb", named_by = "opcode.0x6bb" },
 ]
 
 [[message]]

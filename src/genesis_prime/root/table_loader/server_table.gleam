@@ -72,9 +72,12 @@ import genesis_prime/data/table/level_differential_attribute
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loot_pinata_info
 import genesis_prime/data/table/path_episode
+import genesis_prime/data/table/path_explorer_activate
 import genesis_prime/data/table/path_level
 import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/path_soldier_activate
+import genesis_prime/data/table/path_soldier_assassinate
+import genesis_prime/data/table/path_soldier_swat
 import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/periodic_quest_set
 import genesis_prime/data/table/periodic_quest_set_category
@@ -232,9 +235,14 @@ import genesis_prime/root/table_loader/requirement
 ///   (genesis_prime/shared/quest/periodic_offers).
 /// - PathEpisode, with PathMission and WorldZone: the path episode of a zone and the missions
 ///   the path log lists (genesis_prime/shared/player/path_log).
+/// - PathExplorerActivate, PathSoldierAssassinate and PathSoldierSWAT, with PathSoldierActivate:
+///   what a path mission's kills and uses count
+///   (genesis_prime/data/world/path_mission_target).
 /// - PathLevel: the path level a total experience reaches (genesis_prime/character/path_gain).
 /// - PathSoldierActivate: whether a type 28 objective is a checklist, which a
-///   prerequisite's progress condition reads (genesis_prime/shared/quest/prerequisite).
+///   prerequisite's progress condition reads (genesis_prime/shared/quest/prerequisite), and
+///   what a mission of types 5 and 6 counts
+///   (genesis_prime/data/world/path_mission_target).
 /// - Race: a player's hit radius (genesis_prime/shared/combat/hit_radius).
 /// - RewardPropertyPremiumModifier and RewardProperty: the allowances a premium
 ///   tier gives and which of them are integers (genesis_prime/shared/item/reward_property).
@@ -335,9 +343,12 @@ pub fn entries() -> List(store.Entry) {
     level_differential_attribute.entry(),
     loot_pinata_info.entry(),
     path_episode.entry(),
+    path_explorer_activate.entry(),
     path_level.entry(),
     path_mission.entry(),
     path_soldier_activate.entry(),
+    path_soldier_assassinate.entry(),
+    path_soldier_swat.entry(),
     periodic_quest_group.entry(),
     periodic_quest_set.entry(),
     periodic_quest_set_category.entry(),

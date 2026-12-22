@@ -748,7 +748,7 @@ fn read(
       }
       content_spawn.put_loaded_spawns(
         key:,
-        loaded: spawn.loaded_spawns(rows: spawn_rows),
+        loaded: spawn.loaded_spawns(tables:, rows: spawn_rows),
       )
       content_spawn.put_bind_places(
         key:,

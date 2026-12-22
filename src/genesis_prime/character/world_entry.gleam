@@ -189,6 +189,7 @@ import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Holder}
+import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -301,6 +302,7 @@ pub opaque type State {
     rest_experience: Int,
     path_experience: store.PathExperience,
     unlocked_paths: Int,
+    path_missions: List(store.HeldPathMission),
     path_changed_at: Option(Int),
     items: List(store.HeldItem),
     currencies: Currencies,
@@ -377,6 +379,7 @@ pub opaque type State {
     rest_experience: Int,
     path_experience: store.PathExperience,
     unlocked_paths: Int,
+    path_missions: List(store.HeldPathMission),
     path_changed_at: Option(Int),
     items: List(store.HeldItem),
     currencies: Currencies,
@@ -807,6 +810,7 @@ pub fn loaded(
         account_currencies: held_account_currencies,
         tradeskills:,
         achievements:,
+        path_missions:,
         titles:,
         materials:,
         friendships:,
@@ -863,6 +867,7 @@ pub fn loaded(
                     rest_experience:,
                     path_experience:,
                     unlocked_paths:,
+                    path_missions:,
                     path_changed_at:,
                     items:,
                     currencies: currency.from_held(held: currencies),
@@ -902,6 +907,7 @@ pub fn loaded(
                     rest_experience:,
                     path_experience:,
                     unlocked_paths:,
+                    path_missions:,
                     path_changed_at:,
                     items:,
                     unset:,
@@ -940,6 +946,7 @@ pub fn loaded(
       rest_experience:,
       path_experience:,
       unlocked_paths:,
+      path_missions:,
       path_changed_at:,
       items:,
       currencies:,
@@ -975,6 +982,7 @@ pub fn loaded(
             rest_experience:,
             path_experience:,
             unlocked_paths:,
+            path_missions:,
             path_changed_at:,
             items:,
             currencies:,
@@ -1072,6 +1080,7 @@ fn charges_asked(
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
+  path_missions path_missions: List(store.HeldPathMission),
   path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   unset unset: List(store.UnsetItem),
@@ -1120,6 +1129,7 @@ fn charges_asked(
           rest_experience:,
           path_experience:,
           unlocked_paths:,
+          path_missions:,
           path_changed_at:,
           items: list.append(items, filled) |> in_sending_order,
           currencies:,
@@ -1205,6 +1215,7 @@ fn joining_a_play(
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
+  path_missions path_missions: List(store.HeldPathMission),
   path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
@@ -1306,6 +1317,7 @@ fn joining_a_play(
               rest_experience:,
               path_experience:,
               unlocked_paths:,
+              path_missions:,
               path_changed_at:,
               items:,
               currencies:,
@@ -1422,6 +1434,7 @@ pub fn joined(
       rest_experience:,
       path_experience:,
       unlocked_paths:,
+      path_missions:,
       path_changed_at:,
       items:,
       currencies:,
@@ -1548,6 +1561,7 @@ pub fn joined(
               world_zone_id: start_place.world_zone_id(place),
               faction: character.faction_id,
               held: set.new(),
+              stored: path_missions,
             )
           // The Challenge log of the zone the character enters.
           let challenged =
@@ -1715,6 +1729,12 @@ pub fn joined(
               loot_owed: [],
               loot_holder:,
               achievements_owed: [],
+              path_book: path_mission.Book(
+                rows: path_missions,
+                held: paths.held,
+                current: path_log.current_episode(paths:),
+                owed: [],
+              ),
               titles_owed: titles_owed_at(
                 entry:,
                 tables:,
@@ -2304,6 +2324,7 @@ pub fn rejoining(
     rest_experience: character.rest_experience,
     path_experience: character.path_experience,
     unlocked_paths: character.unlocked_paths,
+    path_missions: character.path_book.rows,
     path_changed_at: character.path_changed_at,
     items: character.items,
     currencies: character.currencies,
@@ -2354,6 +2375,7 @@ fn joining(
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
+  path_missions path_missions: List(store.HeldPathMission),
   path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
@@ -2407,6 +2429,7 @@ fn joining(
       rest_experience:,
       path_experience:,
       unlocked_paths:,
+      path_missions:,
       path_changed_at:,
       items:,
       currencies:,
