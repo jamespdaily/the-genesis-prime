@@ -2142,6 +2142,23 @@ pub fn a_cast_with_no_area_row_keeps_its_gos_hold_and_cast_time_test() -> Nil {
   assert go_blows(attack_gos) == [#(0, Some([209_642]))]
     as "no SpellPhase row: one go at 0, named by damage row 209642 (phaseFlags 1) and state 209644 (-1)"
   assert attack_hold == 0 as "Spell4 79582 has no NpcExecutionDelay row"
+  // A kind built without `creature_attack.special_checked` (this one lists the special
+  // directly) still gets the aim checked by the load: 42588 has no area row and draws a telegraph.
+  let unchecked =
+    spawn.select(
+      kills: set.new(),
+      rows: [spawn_support.beast_row(number: 1)],
+      tables: character_tables.content_tables(),
+      formulas: rating_support.formulas(),
+      kinds: spawn_support.kinds_with_beast_specials(spell4_ids: [42_588]),
+      vendor_creatures: set.new(),
+      factions: creature_faction.none(),
+    )
+  assert list.map(unchecked.refusals, fn(refusal) { refusal.rule })
+    == [
+      "Creature2 73464's attack: Spell4 42588 has no area row (spell4AoeTargetConstraintsId 0), so its telegraph selects nobody, and it is not aimed at its cast's own target alone: Spell4Telegraph 6458 draws a telegraph the load does not place",
+    ]
+    as "a special with no area row that is not aimed at its target alone fails the load, checked or not"
 }
 
 pub fn a_special_with_a_cast_time_of_0_is_charged_with_the_gos_of_its_plan_test() -> Nil {

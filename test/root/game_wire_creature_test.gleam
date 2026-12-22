@@ -207,11 +207,16 @@ pub fn a_creature_special_with_no_area_row_stuns_a_player_by_its_own_target_test
   use <- owned_test.run(60_000)
   // Spell4 57627 (Stemdragon Stun) as the fixture's own rows hold it: no area row, its damage
   // row 137743 and Stun row 138106 at targetFlags 2, castTime 1000, a go at 400 ms that strikes.
-  a_dagun_stuns_a_player(
-    tables: fixture_tables.shared(),
-    spell4_id: 57_627,
-    listed: [[137_743, 138_106]],
-  )
+  // The player's base deflect chance is CreatureLevel row 101's 0.05 (BaseAvoidChance, column
+  // unitPropertyValue01), taken to 0.0: a deflected strike is left out of its go, so the special's
+  // go would list nobody, and the next special comes after its 10,000 ms cooldown, past the
+  // 20,000 ms `advance_to_the_stun` waits (it failed under seed 129689818 this way).
+  use tables <- fixture_tables.changed(table: "CreatureLevel", id: 101, with: [
+    #("unitPropertyValue01", planted_table.Float(0.0)),
+  ])
+  a_dagun_stuns_a_player(tables:, spell4_id: 57_627, listed: [
+    [137_743, 138_106],
+  ])
 }
 
 /// The Dagun (hostile to the tests' Dominion characters, `spawn_support.dagun`) casts the special
@@ -289,8 +294,8 @@ fn a_dagun_stuns_a_player(
       steps_left: 80,
     )
   // A cast of several gos tells each of them; the one that strikes lists the unit it struck. The
-  // Dagun's own attack may strike before the special does, and its go lists other rows, so the
-  // go taken is the one that lists the special's rows.
+  // Dagun's own attack is told too, and its go lists other rows, so the go taken is the one that
+  // lists the special's rows.
   let assert [go] =
     game_connection_support.decoded(told, 0x07F4, spell_go.decode)
     |> list.filter(fn(go) {

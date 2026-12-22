@@ -39,7 +39,7 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/id.{PrerequisiteId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite
-import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4.{type Spell4}
 import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/data/table/spell4_telegraph
 import genesis_prime/shared/combat/damage
@@ -377,7 +377,12 @@ pub fn special_checked(
       states_named(tables:, spell4_id:, go:) |> result.replace(Nil)
     }),
   )
-  use Nil <- result.try(area_read(tables:, spell4_id:, times_ms:, effects:))
+  use Nil <- result.try(area_read(
+    tables:,
+    spell: row,
+    times_ms:,
+    effects:,
+  ))
   delays_checked(sources:, tables:, spell4_id:, effects:, go_count:)
 }
 
@@ -655,15 +660,14 @@ fn prerequisite_of(effect effect: Spell4Effects) -> Option(Int) {
 /// `NoGoCanStrike`, whatever creature casts it.
 fn area_read(
   tables tables: table_store.Tables,
-  spell4_id spell4_id: Int,
+  spell spell: Spell4,
   times_ms times_ms: List(Int),
   effects effects: List(Spell4Effects),
 ) -> Result(Nil, Unevaluated) {
+  let spell4_id = spell.id
   case spell_area.area_of_spell(tables:, spell4_id: Spell4Id(spell4_id)) {
     Error(error) -> Error(AreaNotRead(spell4_id:, error:))
-    Ok(None) ->
-      aimed_alone(tables:, spell4_id:, effects:)
-      |> result.map_error(fn(not_aimed) { NoAreaRow(spell4_id:, not_aimed:) })
+    Ok(None) -> aimed_alone(tables:, spell:, effects:)
     Ok(Some(_)) -> {
       use shapes <- result.try(
         spell_area.hit_shapes_by_go(
@@ -692,11 +696,22 @@ fn area_read(
 /// and no Spell4Telegraph row of it draws anything (a hit twin included). The rows' hit shapes
 /// are then the row's (`spell_area.hit_shapes_by_go` gives `InsideRow` for a spell with no hit
 /// row), and `strike_gos_named` has found a go its damage or state rows name.
-fn aimed_alone(
+pub fn aimed_alone(
   tables tables: table_store.Tables,
-  spell4_id spell4_id: Int,
+  spell spell: Spell4,
+  effects effects: List(Spell4Effects),
+) -> Result(Nil, Unevaluated) {
+  let spell4_id = spell.id
+  aimed_alone_why(tables:, spell:, effects:)
+  |> result.map_error(fn(not_aimed) { NoAreaRow(spell4_id:, not_aimed:) })
+}
+
+fn aimed_alone_why(
+  tables tables: table_store.Tables,
+  spell spell: Spell4,
   effects effects: List(Spell4Effects),
 ) -> Result(Nil, NotAimed) {
+  let spell4_id = spell.id
   use Nil <- result.try(
     list.try_each(effects, fn(effect) {
       let aimed_at_target =
@@ -718,16 +733,12 @@ fn aimed_alone(
   )
   use Nil <- result.try(
     case
-      spell4.get(tables:, id: Spell4Id(spell4_id))
-      |> result.try(fn(row) {
-        target_mechanic.rows_of_base(
-          tables:,
-          base_id: spell4.spell4_base_id_base_spell(row),
-        )
-        |> result.replace_error(Nil)
-      })
+      target_mechanic.rows_of_base(
+        tables:,
+        base_id: spell4.spell4_base_id_base_spell(spell),
+      )
     {
-      Error(Nil) -> Error(TargetingKindNotRead)
+      Error(_) -> Error(TargetingKindNotRead)
       Ok(#(_, mechanics)) if mechanics.target_type == 1 -> Ok(Nil)
       Ok(#(_, mechanics)) ->
         Error(TargetingKindNotTarget(target_type: mechanics.target_type))

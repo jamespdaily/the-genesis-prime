@@ -22,6 +22,7 @@ import genesis_prime/data/content/refusal.{Refusal, RowId}
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/id.{Spell4CCConditionsId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_cc_conditions
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/root/content/creature_kind as content_creature_kind
@@ -38,6 +39,7 @@ import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/unit_properties
 import gleam/dict
 import gleam/int
@@ -1810,13 +1812,12 @@ pub fn every_special_of_the_plain_class_loads_or_is_refused_naming_its_row_test(
   // The no-area rule: a spell with no area row (spell4AoeTargetConstraintsId 0) is refused for it
   // exactly when it is not aimed at its cast's own target alone, and the sentence then names the
   // row, the kind or the telegraph that says so; one that is aimed so is never refused for its
-  // missing area row.
+  // missing area row, but for a telegraph it draws.
   let no_area =
     list.filter(outcomes, fn(outcome) {
       spell_area.area_of_spell(tables:, spell4_id: Spell4Id(outcome.0))
       == Ok(option.None)
     })
-  assert no_area != [] as "the plain class holds spells with no area row"
   let refused_for_no_area =
     list.filter_map(no_area, fn(outcome) {
       case outcome.1 {
@@ -1828,6 +1829,40 @@ pub fn every_special_of_the_plain_class_loads_or_is_refused_naming_its_row_test(
         Error(Nil) -> Error(Nil)
       }
     })
+  // The class of the client's tables that is aimed at its target alone as the rows read: the
+  // targeting kind is 1 and every damage, state and move row has targetFlags 2 (the marked
+  // guess), counted from the rows with no use of the rule.
+  let aimed =
+    list.filter(no_area, fn(outcome) {
+      let kind_is_1 =
+        case spell4.get(tables:, id: Spell4Id(outcome.0)) {
+          Ok(row) ->
+            target_mechanic.rows_of_base(
+              tables:,
+              base_id: spell4.spell4_base_id_base_spell(row),
+            )
+          Error(Nil) -> panic as "the plain class holds spells with a row"
+        }
+        |> result.map(fn(rows) { { rows.1 }.target_type == 1 })
+      kind_is_1 == Ok(True)
+      && list.all(
+        spell_plan.effects_of(sources:, spell4_id: outcome.0),
+        fn(effect) { effect.effect_type == 35 || effect.target_flags == 2 },
+      )
+    })
+  assert list.length(no_area) == 1962
+    as "the plain class of the client's tables holds 1,962 spells with no area row"
+  assert list.length(aimed) == 1857
+    as "1,857 of them are of targeting kind 1 with every row at targetFlags 2"
+  assert list.length(refused_for_no_area) == 61
+    as "61 of the 1,962 are refused for their missing area row"
+  let refused_ids = list.map(refused_for_no_area, fn(refused) { refused.0 })
+  assert list.filter(aimed, fn(outcome) {
+      list.contains(refused_ids, outcome.0)
+    })
+    |> list.map(fn(outcome) { outcome.0 })
+    == [42_588, 45_263, 81_581, 88_384]
+    as "of the aimed ones the four that draw a telegraph are refused for it, and the rest are not refused for the missing area row"
   list.each(refused_for_no_area, fn(refused) {
     let #(spell4_id, rule) = refused
     assert list.any(
@@ -1846,11 +1881,29 @@ pub fn every_special_of_the_plain_class_loads_or_is_refused_naming_its_row_test(
         <> rule
       }
   })
-  assert list.length(refused_for_no_area) < list.length(no_area)
-    as "some of the plain class with no area row loads, aimed at its target alone"
-  // Of the 316 retail-listed specials of the class (the Jabbithole Abilities tabs; Spell4 ids), 71
-  // have no area row: 44 load aimed at their target alone, 27 are refused for another row first,
-  // and Spell4 42588 is the one refused for its missing area row.
+  // Rows whose targetFlags is not 2 alone stay refused, each naming its flag: 4 and 6 aim at
+  // foes around, and 1 beside 2 aims at the caster too.
+  list.each(
+    [
+      #(37_273, "has targetFlags 4, not 2"),
+      #(48_160, "has targetFlags 4, not 2"),
+      #(55_542, "has targetFlags 4, not 2"),
+      #(63_436, "has targetFlags 4, not 2"),
+      #(6225, "has targetFlags 1, not 2"),
+      #(77_083, "has targetFlags 1, not 2"),
+    ],
+    fn(case_) {
+      assert list.any(refused_for_no_area, fn(refused) {
+        refused.0 == case_.0 && string.contains(refused.1, case_.1)
+      })
+        as {
+          "Spell4 "
+          <> int.to_string(case_.0)
+          <> " is refused for its missing area row: "
+          <> case_.1
+        }
+    },
+  )
   assert list.any(refused_for_no_area, fn(refused) {
     refused.0 == 42_588 && string.contains(refused.1, "Spell4Telegraph 6458")
   })
