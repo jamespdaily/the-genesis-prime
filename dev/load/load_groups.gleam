@@ -174,8 +174,9 @@ fn play(
     [inviter, invitee] -> #(inviter, invitee)
     _ -> panic as "the accounts go in twos"
   }
-  let #(game, auth) = enter(account: inviter, ports:)
-  let #(other, other_auth) = enter(account: invitee, ports:)
+  let #(game, auth, _have) = load_player.enter_settled(account: inviter, ports:)
+  let #(other, other_auth, _have) =
+    load_player.enter_settled(account: invitee, ports:)
   let go = process.new_subject()
   process.send(ready, go)
   let begin_ms =
@@ -200,15 +201,6 @@ fn play(
   let _closed = mug.shutdown(auth)
   let _other_closed = mug.shutdown(other_auth)
   Nil
-}
-
-/// A player in the world. The frames the server still writes after the entry's last message
-/// are taken here, so no round reads them.
-fn enter(account account: Account, ports ports: Ports) -> #(Game, mug.Socket) {
-  let #(game, auth, _character_id, kept) = load_player.enter(account:, ports:)
-  process.sleep(1000)
-  let #(_late, _have) = game_client.drain(game:, have: kept)
-  #(game, auth)
 }
 
 fn go_round(

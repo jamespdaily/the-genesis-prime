@@ -493,6 +493,20 @@ pub fn enter(
   #(game, auth, character_id, have)
 }
 
+/// `enter`, then a wait that takes the frames the server still writes after the entry's last
+/// message (0x01BC), so what the caller reads next is its own. No message ends those writes, so
+/// this waits for the time, not an event. Gives the game connection, the auth connection and the
+/// bytes kept beyond what was read.
+pub fn enter_settled(
+  account account: Account,
+  ports ports: Ports,
+) -> #(game_client.Game, mug.Socket, BitArray) {
+  let #(game, auth, _character_id, kept) = enter(account:, ports:)
+  process.sleep(1000)
+  let #(_late, have) = game_client.drain(game:, have: kept)
+  #(game, auth, have)
+}
+
 /// Where a walking player is: when it sent its last 0x0637, and when it sent each,
 /// the last first.
 type Walk {
