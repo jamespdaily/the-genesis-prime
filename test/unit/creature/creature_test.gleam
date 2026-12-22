@@ -88,10 +88,12 @@ import shared/quest/prerequisite_support
 import shared/spell/crowd_control_support
 import support/connection_rule_support as support
 import support/creature_news_support
+import support/fixture_tables
 import support/inbound_support
 import support/map_spawn_support
 import support/place_support
 import support/route_walk_support as route_support
+import support/spell_tables
 import support/world_watch_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -2120,6 +2122,70 @@ fn answer_to(
     })
   let assert [outcome] = answers as "the strike is answered once, to its caster"
   outcome
+}
+
+/// A strike of Assassinate's two damage rows, dealing 5 for Spell4Effects 107760 and 3 for
+/// 107762: the amounts are the test's own, so the health left names the row that landed.
+fn assassinate_strike(cast_id cast_id: Int) -> creature.Message {
+  let assert creature.Strike(tell:) = strike_of(damage: 0, cast_id:)
+  let blows =
+    list.map([#(107_760, 5), #(107_762, 3)], fn(row) {
+      Blow(
+        spell4_effects_id: row.0,
+        damage_type: 3,
+        damage: Worked(row.1),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      )
+    })
+  creature.Strike(
+    tell: Strike(..tell, offence: Offence(..tell.offence, blows:)),
+  )
+}
+
+/// Assassinate's damage spell (Spell4 39325, `table_rows -- Spell4Effects 107760 107762`): two
+/// damage rows past the caster, 107760 behind Prerequisite 13985 (health at most 30 percent) and
+/// 107762 behind 13986 (above 30 percent). The plan gives the struck creature both gates. The
+/// Beast has 52 health.
+pub fn assassinate_deals_its_low_health_damage_only_below_the_line_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(spell) =
+    spell_tables.planned_alone(
+      tables: fixture_tables.shared(),
+      spell4_id: 39_325,
+    )
+    as "Assassinate's damage spell plans"
+  let gates =
+    list.map(spell.struck_gates, fn(one) {
+      strike_tell.Gate(
+        effect_id: one.effect_id.value,
+        prerequisite: one.prerequisite,
+      )
+    })
+  list.each(
+    [
+      #(42, [107_760], 5, "at 10 of 52 health the row for at most 30 lands"),
+      #(10, [107_762], 39, "at 42 of 52 health the row for above 30 lands"),
+    ],
+    fn(row) {
+      let #(first_damage, landed, left, reason) = row
+      let #(wounded, _) =
+        told(
+          state: watched_by_two(),
+          at_ms: 6000,
+          message: strike_of(damage: first_damage, cast_id: 1),
+        )
+      let #(_, taken) =
+        told(
+          state: wounded,
+          at_ms: 6500,
+          message: gated(strike: assassinate_strike(cast_id: 2), gates:),
+        )
+      assert passed(answer_of(taken)) == landed as reason
+      assert list.map(health_news(taken), fn(news) { news.1 }) == [left, left]
+        as reason
+    },
+  )
 }
 
 /// The effect ids a landed, immune or deflected answer names as passed.
