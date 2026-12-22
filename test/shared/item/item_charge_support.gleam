@@ -28,10 +28,12 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/static_object.{StaticObject}
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{type Answer, type Request}
+import gleam/dynamic/decode
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import platform/store/account_store_support.{type Stored}
+import pog
 import shared/creature/spawn_support
 import support/character_support
 import support/connection_rule_support as rule_support
@@ -339,6 +341,57 @@ pub fn use_body(
     ))
     as "the message fits"
   body
+}
+
+/// The 0x943 body of the item in the satchel's bag slot `bag_index`, aimed at no unit, with
+/// this client cast id.
+pub fn bag_use_body(
+  client_cast_id client_cast_id: Int,
+  bag_index bag_index: Int,
+) -> BitArray {
+  use_body(
+    client_cast_id:,
+    place: ItemPlace(location: 1, bag_index:),
+    target_unit_id: 0,
+  )
+}
+
+/// Stores one copy of `item2_id`, with one charge, in each of the satchel's bag slots 0 and 1
+/// of the stored character.
+pub fn store_two_copies(
+  pool pool: pog.Connection,
+  character character: Int,
+  item2_id item2_id: Int,
+) -> Nil {
+  use bag_index <- list.each([0, 1])
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, $3, 1, 1)",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.parameter(pog.int(item2_id))
+    |> pog.parameter(pog.int(bag_index))
+    |> pog.execute(pool)
+    as "a copy of the item was stored"
+  Nil
+}
+
+/// The satchel bag slots of the stored character that hold `item2_id`, in order.
+pub fn bag_slots_of(
+  pool pool: pog.Connection,
+  character character: Int,
+  item2_id item2_id: Int,
+) -> List(Int) {
+  let assert Ok(returned) =
+    pog.query(
+      "select bag_index from character_item where character_id = $1 and item2_id = $2 and location = 1 order by 1",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.parameter(pog.int(item2_id))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(pool)
+    as "the item rows were read"
+  returned.rows
 }
 
 /// The client's 0x943 of the item at `place`, at the shack, with this client cast id,

@@ -32,6 +32,12 @@
 ////   unread with their reason. The recipe's learner is the caster: every item spell here takes the
 ////   caster (`takes_caster`), and the client has no reader of a GiveSchematic row's targetFlags
 ////   (the server's guess).
+//// - **An unlock item** opens the action sets its own spell's UnlockActionBar rows name
+////   (`opening`, `PlayedOnUser.open_sets`), carried by the press and left out of the refusal
+////   as a recipe item's rows are. A set number above 3 opens nothing, and its row stays unread.
+////   Its spell is castMethod 9 (Transactional). The client starts an item's cast by
+////   `0x140398cc0` and `0x1403988d0`, whose records name no castMethod branch, so the server
+////   casts it as a Normal one. Every other castMethod 9 spell stays unbuilt and is refused.
 
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{
@@ -84,14 +90,17 @@ pub type Shortcuts {
     /// rows, in orderIndex order: the recipes the item's use teaches. Built from the
     /// items' spells alone, so an objective's cast of the same spell teaches nothing.
     teaching: Dict(Int, List(Int)),
+    /// For an item's spell, the action sets the UnlockActionBar rows of its own rows name,
+    /// in orderIndex order: the sets the item's use opens. Built as `teaching` is.
+    opening: Dict(Int, List(Int)),
   )
 }
 
 /// What an item's use of its spell comes to.
 pub type ItemSpell {
   /// The spell is cast on the user and every row of it is played; `teaches` are the
-  /// recipes its use teaches.
-  PlayedOnUser(spell: Spell, teaches: List(Int))
+  /// recipes its use teaches and `open_sets` the action sets it opens.
+  PlayedOnUser(spell: Spell, teaches: List(Int), open_sets: List(Int))
   /// The spell is cast on the user and the server does not play it: the reason in words.
   NotBuilt(why: String)
   /// The spell is cast at a unit or a place: the creature's activate cast has it.
@@ -137,16 +146,29 @@ pub fn item_spell_of(
     planned_of(shortcuts:, spell4_id:)
   {
     Ok(why), _ -> NotBuilt(why:)
-    Error(Nil), Ok(Planned(spell:)) ->
+    Error(Nil), Ok(Planned(spell:)) -> {
+      let open_sets =
+        dict.get(shortcuts.opening, spell4_id) |> result.unwrap([])
       PlayedOnUser(
-        spell:,
+        spell: cast_as(spell:, open_sets:),
         teaches: dict.get(shortcuts.teaching, spell4_id) |> result.unwrap([]),
+        open_sets:,
       )
+    }
     Error(Nil), Ok(Aimed(..))
     | Error(Nil), Ok(NoSpell4Row)
     | Error(Nil), Ok(CannotBePlanned(..))
     | Error(Nil), Error(Nil)
     -> OnAUnit
+  }
+}
+
+/// The method an item's use casts its spell by: an unlock spell's Transactional is cast as
+/// Normal (see the header); every other spell as planned.
+fn cast_as(spell spell: Spell, open_sets open_sets: List(Int)) -> Spell {
+  case spell.method == spell_plan.Transactional && !list.is_empty(open_sets) {
+    True -> spell_plan.Spell(..spell, method: spell_plan.Normal)
+    False -> spell
   }
 }
 
@@ -233,11 +255,8 @@ fn build(
   let place_of =
     effect_row_read.places(tables:, effects: spell4_effects.all(tables))
   let recipe_rows =
-    dict.from_list(
-      list.map(item_ids, fn(spell4_id) {
-        #(spell4_id, own_recipe_rows(tables:, sources:, spell4_id:))
-      }),
-    )
+    own_rows(sources:, item_ids:, keep: teaches_a_recipe(tables, _))
+  let set_rows = own_rows(sources:, item_ids:, keep: opens_a_set)
   Shortcuts(
     spells:,
     item_refusals: list.filter_map(item_ids, fn(spell4_id) {
@@ -248,53 +267,77 @@ fn build(
             sources:,
             place_of:,
             planned:,
-            taught: taught_rows(recipe_rows:, spell4_id:),
+            pressed: pressed_rows([recipe_rows, set_rows], spell4_id:),
           )
           |> result.map(fn(why) { #(spell4_id, why) })
         Error(Nil) -> Error(Nil)
       }
     })
       |> dict.from_list,
-    teaching: dict.filter(
-      dict.map_values(recipe_rows, fn(_, rows) {
-        list.map(rows, fn(row) { row.data_bits00 })
-      }),
-      fn(_, recipes) { recipes != [] },
-    ),
+    teaching: named_by(recipe_rows),
+    opening: named_by(set_rows),
   )
 }
 
-/// The GiveSchematic rows of an item's own spell (`effect_kind.GiveSchematic`) whose
-/// schematic has a TradeskillSchematic2 row, in orderIndex order, then row id: the recipes its
-/// press teaches. A schematic with no row is not here: the client ignores its message, so the
-/// row stays one no rule plays. A row of a child spell is not the item's own.
-fn own_recipe_rows(
-  tables tables: table_store.Tables,
+/// For each item spell, the rows of its own that `keep` holds for, in orderIndex order, then
+/// row id: the rows its press carries out. A row of a child spell is not the item's own.
+fn own_rows(
   sources sources: spell_plan.Sources,
-  spell4_id spell4_id: Int,
-) -> List(spell4_effects.Spell4Effects) {
-  spell_plan.effects_of(sources:, spell4_id:)
-  |> list.filter(fn(row) {
-    effect_kind.kind_of(effect_type: row.effect_type)
-    == effect_kind.GiveSchematic
-    && result.is_ok(tradeskill_schematic2.get(
-      tables:,
-      id: TradeskillSchematic2Id(row.data_bits00),
-    ))
+  item_ids item_ids: List(Int),
+  keep keep: fn(spell4_effects.Spell4Effects) -> Bool,
+) -> Dict(Int, List(spell4_effects.Spell4Effects)) {
+  list.map(item_ids, fn(spell4_id) {
+    let rows =
+      spell_plan.effects_of(sources:, spell4_id:)
+      |> list.filter(keep)
+      |> list.sort(fn(first, second) {
+        int.compare(first.order_index, second.order_index)
+        |> order.break_tie(int.compare(first.id, second.id))
+      })
+    #(spell4_id, rows)
   })
-  |> list.sort(fn(first, second) {
-    int.compare(first.order_index, second.order_index)
-    |> order.break_tie(int.compare(first.id, second.id))
-  })
+  |> dict.from_list
 }
 
-/// The ids of the recipe rows of the item spell `spell4_id`, which its refusal leaves out.
-fn taught_rows(
-  recipe_rows recipe_rows: Dict(Int, List(spell4_effects.Spell4Effects)),
+/// Whether the row teaches a recipe: a GiveSchematic row whose schematic has a
+/// TradeskillSchematic2 row. A schematic with no row is left out: the client ignores its
+/// message, so the row stays one no rule plays.
+fn teaches_a_recipe(
+  tables: table_store.Tables,
+  row: spell4_effects.Spell4Effects,
+) -> Bool {
+  effect_kind.kind_of(effect_type: row.effect_type) == effect_kind.GiveSchematic
+  && result.is_ok(tradeskill_schematic2.get(
+    tables:,
+    id: TradeskillSchematic2Id(row.data_bits00),
+  ))
+}
+
+/// Whether the row opens an action set: an UnlockActionBar row naming one of the four.
+fn opens_a_set(row: spell4_effects.Spell4Effects) -> Bool {
+  effect_kind.kind_of(effect_type: row.effect_type)
+  == effect_kind.UnlockActionBar
+  && effect_kind.names_action_set(data_bits00: row.data_bits00)
+}
+
+/// What the rows of each item spell name in dataBits00, for the spells that have any.
+fn named_by(
+  rows: Dict(Int, List(spell4_effects.Spell4Effects)),
+) -> Dict(Int, List(Int)) {
+  rows
+  |> dict.map_values(fn(_, rows) { list.map(rows, fn(row) { row.data_bits00 }) })
+  |> dict.filter(fn(_, named) { named != [] })
+}
+
+/// The ids of the rows the press of the item spell `spell4_id` carries out, which its
+/// refusal leaves out.
+fn pressed_rows(
+  kinds: List(Dict(Int, List(spell4_effects.Spell4Effects))),
   spell4_id spell4_id: Int,
 ) -> set.Set(Int) {
-  dict.get(recipe_rows, spell4_id)
-  |> result.unwrap([])
+  list.flat_map(kinds, fn(rows) {
+    dict.get(rows, spell4_id) |> result.unwrap([])
+  })
   |> list.map(fn(row) { row.id })
   |> set.from_list
 }
@@ -323,7 +366,7 @@ fn item_refusal(
   sources sources: spell_plan.Sources,
   place_of place_of: fn(Int) -> spell_plan.RowPlace,
   planned planned: Planned,
-  taught taught: set.Set(Int),
+  pressed pressed: set.Set(Int),
 ) -> Result(String, Nil) {
   case planned {
     CannotBePlanned(why:) -> Ok("cannot be planned: " <> why)
@@ -334,7 +377,7 @@ fn item_refusal(
           sources:,
           place_of:,
           spell:,
-          taught:,
+          pressed:,
         )
       {
         Some(why) -> Ok("holds a row the server does not play: " <> why)

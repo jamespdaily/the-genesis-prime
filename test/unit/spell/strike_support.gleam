@@ -8,7 +8,9 @@ import genesis_prime/platform/step/step.{type LogLevel, type TimerId}
 import genesis_prime/shared/combat/area.{type Pose, Point, Pose}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/strike_tell
-import genesis_prime/shared/creature/creature_combat.{type Attackable, Hostile}
+import genesis_prime/shared/creature/creature_combat.{
+  type Attackable, Attackable, Hostile,
+}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_area.{DamageEffect}
@@ -166,6 +168,16 @@ pub fn creature_at(
   attackable attackable: Attackable,
 ) -> shown.Shown {
   creature_facing(x:, z:, alive:, attackable:, faced_yaw: option.None)
+}
+
+/// A standing, living creature at `x`, `z` that both factions may attack.
+pub fn foe_at(x x: Float, z z: Float) -> shown.Shown {
+  creature_at(
+    x:,
+    z:,
+    alive: True,
+    attackable: Attackable(exile: True, dominion: True),
+  )
 }
 
 /// The same creature held to the yaw `faced_yaw` by its owner's news, or facing as its place

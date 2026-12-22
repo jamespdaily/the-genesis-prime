@@ -1340,6 +1340,7 @@ pub type ItemPress {
     spell4_id: Int,
     place: ItemPlace,
     teaches: List(Int),
+    open_sets: List(Int),
   )
 }
 
