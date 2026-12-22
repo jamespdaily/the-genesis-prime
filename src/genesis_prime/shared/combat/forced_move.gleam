@@ -19,12 +19,18 @@
 ////   ─▶ Tell(Creature) ─▶ creature `Thrown(move, draws, reference)`
 //// creature_fight `Thrown`: path(move, draws, place now, velocity now, radius, reference,
 ////   Circle(home, leash), now) ─▶ Timed ─▶ 0x638 [kind 0, kind 3 (+ kind 14)] to each viewer
+////
+//// plan: a special's ForcedMove row aimed at the caster alone (targetFlags 1) is the move of the
+////   go its phaseFlags name (shared/creature/creature_attack `move_named`)
+//// creature_fight at that go: path(move, draws of the cast id and the go index, place now, ..,
+////   Reference of the cast's own target) ─▶ the same Timed ─▶ 0x638
 //// ```
 ////
 //// - **The row** is dataBits00, the kind 0 to 15, which is a way and a mover; 01 and 02 the
 ////   distance's minimum and maximum in metres; 03 the flight time in ms; 04 the gravity;
-////   05 the flags (1 the reference unit is the effect's caster, 2 no stopping short by the
-////   radii, 4 face the reference unit, 8 face along the move, 0x10 the arc); 06 the apex
+////   05 the flags (1 the reference unit is the effect's caster, else the cast's primary target,
+////   2 no stopping short by the radii, 4 face the reference unit, 8 face along the move,
+////   0x10 the arc); 06 the apex
 ////   height; 07 the turn angle, which the client uses only when the reference unit is the
 ////   moved unit; 08 the turn rate; 09, which the client does not read
 ////   (`Spell4Effects.effectType.3`). A kind above 15 fails the load (`UnknownKind`).
@@ -42,12 +48,14 @@
 ////   (`0x14039fff0`). It has 9 points, 8 segments spread evenly in time, the server's choice, since
 ////   the client draws straight lines between the points of a path and checks none of them.
 //// - **The distance** is `min + fraction * (max - min)`: the client draws it with
-////   RandomFloatInRange, and the caster's connection draws the fraction from its seed, so the
-////   creature keeps no random state.
+////   RandomFloatInRange. For a player's throw the caster's connection draws the fraction from
+////   its seed; for a creature's own move it comes from the cast id and the go index
+////   (`seeded_draws`). So the creature keeps no random state.
 //// - **The only clip** is the leash circle `creature_path.toward` clips a chase at.
 ////
-//// - **No ground or walls.** The server holds no terrain, so a thrown creature can end inside a
-////   wall or in the air past a ledge.
+//// - **No walls.** The server reads the terrain's height alone, so a thrown creature can end
+////   inside a wall. The path here is the straight line or its arc; the fight puts the landing of
+////   a creature that stands on the ground on the ground (genesis_prime/unit/creature/creature_fight).
 //// - **No turn rate and no PositionSwitch.** dataBits08 feeds the client's kind 20 timed turn,
 ////   which is not decoded, so the creature does not spin; PositionSwitch has no data in the
 ////   client and moves a player.
@@ -124,15 +132,17 @@ pub type Move {
   )
 }
 
-/// The two fractions in [0, 1) the caster's connection draws from its seed
-/// (genesis_prime/platform/random `fraction`): the first picks the distance between the row's
-/// minimum and maximum, the second the angle of a random way, a turn of that fraction.
+/// The two fractions in [0, 1) of a move (genesis_prime/platform/random `fraction`), which the
+/// caster's connection draws from its seed for a player's throw and `seeded_draws` gives for a
+/// creature's own move: the first picks the distance between the row's minimum and maximum, the
+/// second the angle of a random way, a turn of that fraction.
 pub type Draws {
   Draws(distance: Float, angle: Float)
 }
 
-/// The unit the move is measured from: where the casting player stands when the go
-/// reaches the creature, and its race's hit radius.
+/// The unit the move is measured from and its hit radius: for a player's throw the casting
+/// player, where it stands when the go reaches the creature; for a creature's own move the
+/// cast's own target, at its newest sighting.
 pub type Reference {
   Reference(place: Place, radius: Float)
 }
@@ -150,6 +160,17 @@ pub type RowError {
   UnknownKind(effect_id: Int, kind: Int)
   /// A float column (dataBits01, 02, 04, 06) holds infinity or no number.
   NotAFloat(effect_id: Int, column: String)
+}
+
+/// What is wrong with a row that is no move, as the end of a sentence about the row.
+pub fn describe_error(error error: RowError) -> String {
+  case error {
+    UnknownKind(kind:, ..) ->
+      "its dataBits00 is "
+      <> int.to_string(kind)
+      <> ", which is no kind from 0 to 15"
+    NotAFloat(column:, ..) -> "it holds no finite number in " <> column
+  }
 }
 
 /// The bytes a throw draws from the caster's connection seed: two 32-bit words, one for
@@ -175,6 +196,13 @@ pub fn draws_of(bytes bytes: BitArray) -> Draws {
   let assert <<distance:size(32), angle:size(32), _:bits>> = bytes
     as "the connection draws draw_bytes bytes"
   Draws(distance: random.fraction(distance), angle: random.fraction(angle))
+}
+
+/// The fractions of the `draw_bytes` bytes a seed gives, the same for the same seed: for a
+/// move whose caller holds no stream of random values.
+pub fn seeded_draws(seed seed: BitArray) -> Draws {
+  let #(_, bytes) = random.bytes(random.new(seed:), count: draw_bytes)
+  draws_of(bytes:)
 }
 
 /// The move a type 3 row asks for.
@@ -453,7 +481,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Forced moves",
-      missing: "the ground and walls a thrown creature meets: the server holds no terrain, so a creature can end inside a wall or in the air past a ledge",
+      missing: "the walls and objects a thrown creature meets: the server reads the terrain's height alone, so a creature can end inside a wall, and one thrown off a bridge or an object ends on the line of its throw",
     ),
     gap.Entry(
       area: "Forced moves",
@@ -465,7 +493,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Forced moves",
-      missing: "a forced move of the caster or of another player: only creatures are thrown",
+      missing: "a forced move of a casting player or of another player: only creatures are moved",
+    ),
+    gap.Entry(
+      area: "Forced moves",
+      missing: "a creature's own move of no distance, for which the client would hold it for the row's time: the server sends no path",
     ),
   ]
 }

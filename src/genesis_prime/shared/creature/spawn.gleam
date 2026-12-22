@@ -127,6 +127,7 @@ import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/platform/address/spawn_source.{type Summoned, Summoned}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/combat/rating.{type Formulas}
@@ -1574,17 +1575,17 @@ fn catalog(
   )
 }
 
-/// A special's plan with the states each of its gos puts on a struck unit
-/// (genesis_prime/shared/creature/creature_attack `states_named`), one list per go in order,
-/// read once for the spell. `states` is the first state row the load does not carry when
-/// there is one. `effects` are the spell's rows, from which a spell with no area row is checked to
-/// aim at its target alone.
+/// A special's plan with what each of its gos carries: the states it puts on a struck unit
+/// (genesis_prime/shared/creature/creature_attack `states_named`) and its move of the creature
+/// itself (`move_named`), one pair per go in order, read once for the spell. `carried` is the
+/// first state or move row the load does not carry when there is one. `effects` are the spell's
+/// rows, from which a spell with no area row is checked to aim at its target alone.
 type SpecialPlan {
   SpecialPlan(
     spell: Spell,
     effects: List(spell4_effects.Spell4Effects),
-    states: Result(
-      List(List(creature_combat.GoState)),
+    carried: Result(
+      List(#(List(creature_combat.GoState), Option(forced_move.Move))),
       creature_attack.Unevaluated,
     ),
   )
@@ -1614,11 +1615,21 @@ fn special_plans(
               SpecialPlan(
                 spell:,
                 effects: spell_plan.effects_of(sources:, spell4_id:),
-                states: spell_plan.go_numbers(
+                carried: spell_plan.go_numbers(
                   go_count: list.length(spell_plan.go_times_ms(spell:)),
                 )
                   |> list.try_map(fn(go) {
-                    creature_attack.states_named(tables:, spell4_id:, go:)
+                    use states <- result.try(creature_attack.states_named(
+                      tables:,
+                      spell4_id:,
+                      go:,
+                    ))
+                    use move <- result.map(creature_attack.move_named(
+                      tables:,
+                      spell4_id:,
+                      go:,
+                    ))
+                    #(states, move)
                   }),
               )
             }),
@@ -2150,16 +2161,17 @@ fn timeline_of(
                 states: [],
               ),
             ),
+            move: None,
           ),
         ],
         0,
       ))
     Ok(Error(error)) ->
       Error(SpecialNotPlanned(creature_id:, spell4_id: spell4_id.value, error:))
-    Ok(Ok(SpecialPlan(spell:, states:, ..))) -> {
+    Ok(Ok(SpecialPlan(spell:, carried:, ..))) -> {
       let times_ms = spell_plan.go_times_ms(spell:)
-      use states <- result.try(
-        result.map_error(states, fn(unevaluated) {
+      use carried <- result.try(
+        result.map_error(carried, fn(unevaluated) {
           AttackNotEvaluated(creature_id:, unevaluated:)
         }),
       )
@@ -2185,12 +2197,13 @@ fn timeline_of(
           held + delay.delay_ms + delay.duration_ms
         })
       let gos =
-        list.zip(list.zip(times_ms, shapes), states)
+        list.zip(list.zip(times_ms, shapes), carried)
         |> list.index_map(fn(go, index) {
-          let #(#(at_ms, inside), states) = go
+          let #(#(at_ms, inside), #(states, move)) = go
           creature_combat.Go(
             at_ms:,
             strike: strike_of_go(applied:, states:, go: index, inside:),
+            move:,
           )
         })
       #(gos, hold_ms)

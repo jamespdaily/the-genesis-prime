@@ -443,6 +443,12 @@
 //// | `ChaseArrival` fires while the creature fights along a running path | the viewers are sent `CreaturePlaced` at the path's end, which ends the walk animation the path's frame started (kind 11 and kind 24); the state does not change | `the_arrival_timer_sends_the_creature_placed_where_the_chase_ends_test` |
 //// | `ChaseArrival` fires after a stand, a flight, a walk home or a death replaced the path | nothing | `the_arrival_timer_of_a_path_that_is_no_longer_run_sends_nothing_test` |
 //// | `HomeArrival` fires of the walk's generation | `CreaturePlaced` at the spawn when the walk is a running path, then the spawn's facing and the aggro | `the_walk_home_arrival_sends_the_creature_placed_at_home_before_the_turn_test` |
+//// | a special's go has a move of the creature itself | the go's strikes are picked from where the creature stands, its 0x7f4 goes out, then the move's path: measured from the cast's own target by its newest sighting at the go, drawn from the cast id and the go index, clipped at the leash circle; the cast stays open and the next go strikes from where the creature is then | `a_self_move_flies_the_creature_as_its_row_says_test`, `a_random_self_move_goes_the_way_its_cast_and_go_draw_test`, `the_moving_gos_strikes_are_picked_from_where_the_creature_stood_test`, `a_self_move_leaves_its_charge_open_and_the_next_go_strikes_from_where_it_carried_the_creature_test`, `a_go_with_a_move_and_no_strike_still_moves_the_creature_test`, `an_open_self_moving_cast_is_interrupted_as_the_table_says_test` |
+//// | the cast's target walked, is no longer the 0x908 target, died or left the world before a moving go | the move is measured from where that unit stands now, the body too; once it is no viewer the creature does not move and the gos go on | `a_self_move_aims_at_the_casts_own_target_where_it_stands_at_the_go_test` |
+//// | a moving go's 0x7f4 is written later, on an answer or a deadline | it names the place the creature had at the go | `a_moving_gos_message_carries_the_place_at_the_go_test` |
+//// | a moving go is due while the creature is in the flight of an earlier one | the new path starts from where it has got to, and the earlier `FlightEnds` is cancelled | `a_second_self_move_in_flight_replaces_the_first_and_its_landing_timer_is_stale_test` |
+//// | the cast's end and the flight's end are due at one moment | either order ends the same | `a_cast_end_and_a_landing_at_one_moment_end_the_same_in_either_order_test` |
+//// | the cast closes while the creature is in its own flight | no chase or attack until the landing | `a_creature_does_not_chase_or_attack_in_its_own_flight_and_chases_from_the_landing_test` |
 //// | a chase starts | the turn goes out before the path | `a_chase_sends_the_turn_before_the_path_test` |
 //// | a viewer arrives in flight | it is sent the rest of the path from where the creature is now | `an_arriving_viewer_mid_flight_is_sent_the_rest_of_the_path_test` |
 
@@ -584,13 +590,15 @@ pub type Round {
   )
 }
 
-/// One go of a round that was reached and not yet written (0x7f4), in go order: what it still
-/// awaits (`Awaiting`) and what the answers struck so far. An entry is complete when it awaits
+/// One go of a round that was reached and not yet written (0x7f4), in go order: where the
+/// creature stood at the go, which its 0x7f4 names however late it is written (a guess), what it
+/// still awaits (`Awaiting`) and what the answers struck so far. An entry is complete when it awaits
 /// nothing (no strike, a strike that struck nobody, every answer in, or its deadline passed);
 /// it is written when it is complete and every entry before it is written.
 pub type GoRound {
   GoRound(
     phase: Int,
+    place: Place,
     awaiting: Awaiting,
     struck: List(cast_state.Struck),
     states: List(StatesTold),
@@ -1253,11 +1261,10 @@ fn stepped(
   }
 }
 
-/// A throw reaches the creature: dropped when it is dead, walking home or does not run
-/// (`creature_path.runs` of `Fighter.attack.run_speed`); else its path is built from where it is
-/// (`forced_move.path`, clipped at the leash circle), kept as `Timed` with a `Flight`
-/// and its `FlightEnds` timer, an open charge is broken as `held` does, and the viewers
-/// are sent the path.
+/// A throw reaches the creature: dropped when it is dead, walking home or cannot be moved
+/// (`can_be_moved`); else its path is built from where it is (`move_path`), an open charge is
+/// broken as `held` does when the throw displaces the creature, and the creature takes the
+/// path (`path_taken`).
 fn thrown(
   state state: State,
   fighter fighter: Fighter,
@@ -1270,35 +1277,120 @@ fn thrown(
     Resting | Fighting(..) -> False
   }
   use <- bool.guard(
-    when: !alive
-      || walking_home
-      || cannot_move(fighter:)
-      || !creature_path.runs(speed: fighter.attack.run_speed),
+    when: !alive || walking_home || !can_be_moved(fighter:),
     return: #(state, []),
   )
   let state = facing_kept_off_route(state:, now_ms:)
+  let #(path, displaced) =
+    move_path(
+      state:,
+      fighter:,
+      move: throw.move,
+      draws: throw.draws,
+      reference: throw.reference,
+      now_ms:,
+    )
+  let #(state, broken) = case displaced {
+    True -> charge_broken(state:, fighter:)
+    False -> #(state, [])
+  }
+  let #(state, taken) = path_taken(state:, path:, displaced:, now_ms:)
+  #(state, list.append(broken, taken))
+}
+
+/// The go's forced move of the creature itself (`creature_combat.Go.move`): measured from the
+/// cast's own target, at its newest sighting. Its draws are those of a seed of the cast id and
+/// the go index (`forced_move.seeded_draws`), so one go of one cast always goes the same way and
+/// the fight keeps no random state; a guess, as no client code draws a creature's own move. The
+/// cast stays open and the creature takes the path (`path_taken`). Nothing moves when the go has
+/// no move, the target is no longer a viewer (it left the world), the creature cannot be moved
+/// (`can_be_moved`) or the path would not displace it.
+fn self_moved(
+  state state: State,
+  fighter fighter: Fighter,
+  round round: Round,
+  move move: Option(forced_move.Move),
+  go go: Int,
+  viewers viewers: Set(UnitAddress),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case move, cast_target_in_world(round:, viewers:), can_be_moved(fighter:) {
+    Some(move), Some(cast_target), True -> {
+      let sighting = seen_target(state:, cast_target:)
+      let kept = facing_kept_off_route(state:, now_ms:)
+      let #(path, displaced) =
+        move_path(
+          state: kept,
+          fighter:,
+          move:,
+          draws: forced_move.seeded_draws(seed: <<
+            round.cast_id:size(32),
+            go:size(32),
+          >>),
+          reference: forced_move.Reference(
+            place: sighting.place,
+            radius: sighting.hit_radius,
+          ),
+          now_ms:,
+        )
+      case displaced {
+        True -> path_taken(state: kept, path:, displaced:, now_ms:)
+        False -> #(state, [])
+      }
+    }
+    _, _, _ -> #(state, [])
+  }
+}
+
+/// Whether a forced move moves the creature: one that cannot move (`cannot_move`) or does not
+/// run (`creature_path.runs` of `Fighter.attack.run_speed`) stays where it is.
+fn can_be_moved(fighter fighter: Fighter) -> Bool {
+  !cannot_move(fighter:) && creature_path.runs(speed: fighter.attack.run_speed)
+}
+
+/// The path of a forced move from where the creature is at `now_ms` (`forced_move.path`,
+/// clipped at the leash circle, its landing put on the ground by `landing_on_the_ground`), and
+/// whether it displaces the creature: moves it, or stops a run.
+fn move_path(
+  state state: State,
+  fighter fighter: Fighter,
+  move move: forced_move.Move,
+  draws draws: forced_move.Draws,
+  reference reference: forced_move.Reference,
+  now_ms now_ms: Int,
+) -> #(Path, Bool) {
   let here = creature_path.place_at(path: state.path, now_ms:)
   let was_run = creature_path.arrives_ms(path: state.path, now_ms:) > now_ms
   let path =
     forced_move.path(
-      move: throw.move,
-      draws: throw.draws,
+      move:,
+      draws:,
       from: here,
       velocity: creature_path.velocity(path: state.path, now_ms:),
       radius: fighter.hit_radius,
-      reference: throw.reference,
+      reference:,
       circle: circle_of(state:, fighter:, here:),
       now_ms:,
     )
+    |> landing_on_the_ground(state:, fighter:, here:)
   let displaced = case path {
     Timed(..) -> True
     Standing(at:) -> at != here || was_run
-    Running(..) | Routed(..) -> panic as "a throw's path is Standing or Timed"
+    Running(..) | Routed(..) ->
+      panic as "a forced move's path is Standing or Timed"
   }
-  let #(state, broken) = case displaced {
-    True -> charge_broken(state:, fighter:, now_ms:)
-    False -> #(state, [])
-  }
+  #(path, displaced)
+}
+
+/// The creature takes a forced move's `path`: any flight it was in ends, the path is kept (as
+/// `Timed` with a `Flight` and its `FlightEnds` timer when it lasts) and the viewers are sent
+/// it, or, for a move made at once, the creature's new place.
+fn path_taken(
+  state state: State,
+  path path: Path,
+  displaced displaced: Bool,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
   let #(state, left) = flight_cleared(state:)
   let turn = case path {
     Timed(turned_to: Some(facing), ..) -> Fixed(facing:)
@@ -1329,9 +1421,10 @@ fn thrown(
         ])
         False -> #(state, [])
       }
-    Running(..) | Routed(..) -> panic as "a throw's path is Standing or Timed"
+    Running(..) | Routed(..) ->
+      panic as "a forced move's path is Standing or Timed"
   }
-  #(state, list.flatten([broken, left, moved]))
+  #(state, list.append(left, moved))
 }
 
 /// The flight the creature is in ends without its `FlightEnds`: the flight is cleared and
@@ -2312,6 +2405,7 @@ fn strikes(
   let entry =
     GoRound(
       phase: 0,
+      place: here,
       awaiting: pending(deadline:, keys: dict.from_list([#(key, target)])),
       struck: [],
       states: [],
@@ -2533,10 +2627,9 @@ fn settled(
   round round: Round,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect), List(Effect)) {
-  let here = creature_path.place_at(path: state.path, now_ms:)
   let #(ready, waiting) =
     list.split_while(round.go_rounds, fn(entry) { entry.awaiting == Complete })
-  let written = list.flat_map(ready, written_entry(round:, entry: _, here:))
+  let written = list.flat_map(ready, written_entry(round:, entry: _))
   case round.stage, waiting {
     Striking, [] -> {
       let assert Fighting(..) as fighting = state.status
@@ -2561,11 +2654,7 @@ fn settled(
 
 /// The go of `entry` written to the viewers: its 0x7f4 naming the units struck, and the
 /// 0x7fb when one was deflected.
-fn written_entry(
-  round round: Round,
-  entry entry: GoRound,
-  here here: Place,
-) -> List(Effect) {
+fn written_entry(round round: Round, entry entry: GoRound) -> List(Effect) {
   let cast_id = round.cast_id
   let missed = case cast_frame.creature_missed(cast_id:, struck: entry.struck) {
     Some(missed) -> [ToViewers(unit_news.CastMissed(missed:))]
@@ -2576,7 +2665,7 @@ fn written_entry(
       unit_news.CastWent(go: cast_frame.creature_went(
         cast_id:,
         phase: entry.phase,
-        place: here,
+        place: entry.place,
         struck: entry.struck,
       )),
     ),
@@ -2717,6 +2806,7 @@ fn go_reached(
     as "a go is reached only by a charging round"
   let assert Ok(this) = list.first(list.drop(gos, go))
     as "the round's go is one of the attack's gos"
+  let here = creature_path.place_at(path: state.path, now_ms:)
   let #(state, entry, struck) = case this.strike {
     Some(strike) ->
       go_strikes(
@@ -2727,9 +2817,9 @@ fn go_reached(
         strike:,
         go:,
         viewers:,
-        now_ms:,
+        here:,
       )
-    None -> #(state, no_strike(go:), [])
+    None -> #(state, no_strike(go:, place: here), [])
   }
   let #(state, stage, armed) = case list.first(list.drop(gos, go + 1)) {
     Ok(next) -> {
@@ -2745,8 +2835,20 @@ fn go_reached(
   }
   let round =
     Round(..round, stage:, go_rounds: list.append(round.go_rounds, [entry]))
+  // The move is made before the round is settled, so a cast that closes here starts no chase
+  // in the flight; its news goes after the go's 0x7f4 (a guess).
+  let #(state, moved) =
+    self_moved(
+      state:,
+      fighter:,
+      round:,
+      move: this.move,
+      go:,
+      viewers:,
+      now_ms:,
+    )
   let #(state, written, ticking) = settled(state:, fighter:, round:, now_ms:)
-  #(state, list.flatten([struck, armed, written, ticking]))
+  #(state, list.flatten([struck, armed, written, moved, ticking]))
 }
 
 /// The go that strikes: the fighters inside the shapes of its strike are told to take the
@@ -2760,11 +2862,10 @@ fn go_strikes(
   strike strike: creature_combat.GoStrike,
   go go: Int,
   viewers viewers: Set(UnitAddress),
-  now_ms now_ms: Int,
+  here here: Place,
 ) -> #(State, GoRound, List(Effect)) {
   let assert Fighting(threat:, target:, ..) = state.status
     as "a go is reached only while Fighting"
-  let here = creature_path.place_at(path: state.path, now_ms:)
   let struck = case attack.cast {
     Charged(area: row, anchor:, aims_at_target:, ..) ->
       case
@@ -2795,9 +2896,18 @@ fn go_strikes(
     Instant -> panic as "a go is a go of a charged attack"
   }
   case struck {
-    [] -> #(state, no_strike(go:), [])
+    [] -> #(state, no_strike(go:, place: here), [])
     [_, ..] ->
-      strikes_sent(state:, fighter:, round:, attack:, strike:, go:, struck:)
+      strikes_sent(
+        state:,
+        fighter:,
+        round:,
+        attack:,
+        strike:,
+        go:,
+        place: here,
+        struck:,
+      )
   }
 }
 
@@ -2844,6 +2954,7 @@ fn strikes_sent(
   attack attack: Attack,
   strike strike: creature_combat.GoStrike,
   go go: Int,
+  place place: Place,
   struck struck: List(#(UnitAddress, Threat, Sighting)),
 ) -> #(State, GoRound, List(Effect)) {
   let #(state, deadline) = generation(state)
@@ -2869,6 +2980,7 @@ fn strikes_sent(
   let entry =
     GoRound(
       phase: go,
+      place:,
       awaiting: pending(
         deadline:,
         keys: dict.from_list(list.map(keyed, fn(found) { #(found.2, found.0) })),
@@ -2950,8 +3062,8 @@ fn controls_of(
 }
 
 /// A go that struck nobody: nothing is awaited and no state was told.
-fn no_strike(go go: Int) -> GoRound {
-  GoRound(phase: go, awaiting: Complete, struck: [], states: [])
+fn no_strike(go go: Int, place place: Place) -> GoRound {
+  GoRound(phase: go, place:, awaiting: Complete, struck: [], states: [])
 }
 
 /// How a round ends, for what it tells of the states it put on other units: with the go of the
@@ -3061,11 +3173,19 @@ fn centre_of(
       })
     area.FollowsTarget, _ ->
       option.map(cast_target_in_world(round:, viewers:), fn(cast_target) {
-        let assert Ok(sighting) = dict.get(state.sightings, cast_target.unit)
-          as "a cast target was sighted, and a sighting is never dropped"
-        area.pose_of(place: sighting.place)
+        area.pose_of(place: seen_target(state:, cast_target:).place)
       })
   }
+}
+
+/// The newest sighting of the unit a charge is cast on.
+fn seen_target(
+  state state: State,
+  cast_target cast_target: CastTarget,
+) -> Sighting {
+  let assert Ok(sighting) = dict.get(state.sightings, cast_target.unit)
+    as "a cast target was sighted, and a sighting is never dropped"
+  sighting
 }
 
 /// The unit the round's charge is cast on while it is in the viewers' world, which is while
@@ -3253,17 +3373,15 @@ fn turned_to_face(
 fn round_ended(
   state state: State,
   round round: Round,
-  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let assert Fighting(..) as fighting = state.status
     as "a round ends only while Fighting"
-  let here = creature_path.place_at(path: state.path, now_ms:)
   #(
     State(..state, status: Fighting(..fighting, round: None)),
     list.flatten([
       cancels_of(round:),
       unlisted_of(entries: round.go_rounds, closing: GoWritten),
-      written_all(round:, here:),
+      written_all(round:),
       [ToViewers(unit_news.CastFinished(cast_id: round.cast_id))],
     ]),
   )
@@ -3271,8 +3389,8 @@ fn round_ended(
 
 /// Every entry the round reached and has not written, written in go order with what was
 /// struck so far.
-fn written_all(round round: Round, here here: Place) -> List(Effect) {
-  list.flat_map(round.go_rounds, written_entry(round:, entry: _, here:))
+fn written_all(round round: Round) -> List(Effect) {
+  list.flat_map(round.go_rounds, written_entry(round:, entry: _))
 }
 
 /// The timers the round waits on, to cancel when it ends first: the pending `CastEnds`, then the
@@ -3434,6 +3552,62 @@ fn ending_on_the_ground(
   }
 }
 
+/// A forced move's path whose landing is put on the ground under it, for a creature that stands
+/// on the ground at `here` or, in a flight, will land on it (the server's choice: the client
+/// draws the points it is sent). The points of a flight rise or fall with it by their share of
+/// the flight's time, so an arc keeps its height over the line to the landing. A move that goes
+/// nowhere, a creature off the ground (a flyer), and a landing with no ground under it are as
+/// they were.
+fn landing_on_the_ground(
+  path path: Path,
+  state state: State,
+  fighter fighter: Fighter,
+  here here: Place,
+) -> Path {
+  let stands_at = case state.flight {
+    Some(_) -> creature_path.end(path: state.path)
+    None -> here
+  }
+  let landing = creature_path.end(path:)
+  case fighter.ground {
+    Some(height) if landing != here ->
+      case creature_ground_path.on_the_ground(height:, place: stands_at) {
+        True -> {
+          let ground = creature_ground_path.put_on_the_ground(height:, place: _)
+          let rise = start_place.y(ground(landing)) -. start_place.y(landing)
+          case path {
+            Standing(at:) -> Standing(at: ground(at))
+            Timed(first: #(at_ms, at), rest: [], turned_to:) ->
+              Timed(first: #(at_ms, ground(at)), rest: [], turned_to:)
+            Timed(first:, rest:, turned_to:) -> {
+              let span =
+                creature_path.arrives_ms(path:, now_ms: first.0) - first.0
+              let rest =
+                list.map(rest, fn(point) {
+                  let share =
+                    int.to_float(point.0 - first.0) /. int.to_float(span)
+                  #(point.0, raised(place: point.1, by: rise *. share))
+                })
+              Timed(first:, rest:, turned_to:)
+            }
+            Running(..) | Routed(..) -> path
+          }
+        }
+        False -> path
+      }
+    Some(_) | None -> path
+  }
+}
+
+fn raised(place place: Place, by by: Float) -> Place {
+  start_place.moved(
+    place:,
+    x: start_place.x(place),
+    y: start_place.y(place) +. by,
+    z: start_place.z(place),
+  )
+}
+
 /// A straight run that follows the ground instead: the same run through the via points of
 /// `creature_ground_path`, at the same speed from the same start. A path that is not a straight run, a creature
 /// with no ground, and a run that stays straight (an end off the ground, or too many points) are as they were.
@@ -3515,7 +3689,7 @@ fn leash(
     Resting | Returning(..) -> #([], None)
   }
   let #(state, closed) = case round {
-    Some(round) -> round_ended(state:, round:, now_ms:)
+    Some(round) -> round_ended(state:, round:)
     None -> #(state, [])
   }
   let #(state, walked) = case cannot_move(fighter:) {
@@ -3724,7 +3898,7 @@ fn held(
     Returning(..), True -> State(..state, aim: None)
     Returning(..), False | Resting, _ | Fighting(..), _ -> state
   }
-  let #(state, broken) = charge_broken(state:, fighter:, now_ms:)
+  let #(state, broken) = charge_broken(state:, fighter:)
   #(state, list.flatten([placed, stopped, broken]))
 }
 
@@ -3736,14 +3910,12 @@ fn held(
 fn charge_broken(
   state state: State,
   fighter fighter: Fighter,
-  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   case state.status {
     Fighting(
       round: Some(Round(cast_id:, spell4_id:, stage: Charging(..), ..) as round),
       ..,
     ) as fighting -> {
-      let here = creature_path.place_at(path: state.path, now_ms:)
       let #(state, ticked) =
         next_tick(
           state: State(..state, status: Fighting(..fighting, round: None)),
@@ -3755,7 +3927,7 @@ fn charge_broken(
         list.flatten([
           cancels_of(round:),
           unlisted_of(entries: round.go_rounds, closing: GoWritten),
-          written_all(round:, here:),
+          written_all(round:),
           [ToViewers(unit_news.CastInterrupted(cast_id:))],
           ticked,
           [ChargeInterrupted(cast_id:, spell4_id:)],

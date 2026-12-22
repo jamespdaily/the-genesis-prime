@@ -2735,14 +2735,7 @@ pub fn describe(error error: PlanError) -> String {
     StruckMoveNotRead(spell4_id:, effect_id:, error:) ->
       effect_said(spell4_id:, kind: "ForcedMove", effect_id:)
       <> " aimed at the units a strike hits that is no move: "
-      <> case error {
-        forced_move.UnknownKind(kind:, ..) ->
-          "its dataBits00 is "
-          <> int.to_string(kind)
-          <> ", which is no kind from 0 to 15"
-        forced_move.NotAFloat(column:, ..) ->
-          "it holds no finite number in " <> column
-      }
+      <> forced_move.describe_error(error:)
     SpendComparisonNotRead(spell4_id:, effect_id:, comparison:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
