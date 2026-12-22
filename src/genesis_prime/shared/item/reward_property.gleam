@@ -188,11 +188,32 @@ pub fn item_allowances(
 ) -> ItemAllowances {
   ItemAllowances(
     bag_slots: bag_slots(tables:, system:, tier:),
-    bank_bag_slots: 0,
-    trading: True,
-    material_trading: False,
+    bank_bag_slots: value_of(
+      tables:,
+      system:,
+      tier:,
+      property_id: bank_bag_slots_property,
+    ),
+    trading: value_of(tables:, system:, tier:, property_id: trading_property)
+      > 0,
+    material_trading: value_of(
+      tables:,
+      system:,
+      tier:,
+      property_id: material_trading_property,
+    )
+      > 0,
   )
 }
+
+/// The reward property BankSlots (`0x1403b11b0`).
+const bank_bag_slots_property = 13
+
+/// The reward property Trading (`0x14056a2b0`).
+const trading_property = 14
+
+/// The reward property TradeskillMatTrading (`0x14056a2b0`).
+const material_trading_property = 12
 
 /// The most contracts of one type a character holds at the tier: reward property 37, the
 /// value the 0x92C carries, which the client's `ContractCanAccept` (`0x14048a2b0`) reads as

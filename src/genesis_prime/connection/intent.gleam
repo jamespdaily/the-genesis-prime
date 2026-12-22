@@ -274,6 +274,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Inventory(inventory.SplitRequested(request:)))
     client_message.ItemDelete(message: request) ->
       ByCharacter(character.Inventory(inventory.DeleteRequested(request:)))
+    client_message.BagItemToBank(message: request) ->
+      ByCharacter(character.Inventory(inventory.BankMoveRequested(request:)))
     client_message.SupplySatchelMoveIn(message: request) ->
       ByCharacter(character.SatchelMove(satchel_move.MoveInAsked(request:)))
     client_message.SupplySatchelMoveOut(message: request) ->
@@ -390,7 +392,6 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.GuildRegister(..)
     | client_message.GuildInviteResponse(..)
     | client_message.GuildOperationRequest(..)
-    | client_message.WhoRequest(..)
-    | client_message.BagItemToBank(..) -> Outside
+    | client_message.WhoRequest(..) -> Outside
   }
 }

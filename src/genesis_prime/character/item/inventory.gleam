@@ -35,8 +35,16 @@
 //// - An item a move puts in a worn slot that binds on equip gets the soulbound bit in the
 ////   move's statement, then a 0x567 (`item_flags.set_by_move`, `0x1403c17d0.equip_confirm`,
 ////   `opcode.0x567`).
-//// - A bag taken off shrinks the inventory: items past the new end move to the lowest free
-////   slots below it, each told with a 0x569 before the move's answer (a server choice).
+//// - A bag taken off shrinks the inventory, and a bank bag the bank: items past the new end
+////   move to the lowest free slots below it, each told with a 0x569 before the move's answer
+////   (a server choice).
+//// - The bank (location 2), its bag slots (equipped 21 to 30) and the realm bank (location
+////   10) are open only while that bank's window is, with its banker in reach
+////   (`0x1403ad100`); 0x17D, 0x149 and 0xb6 keep to the same rule.
+//// - 0x00B6 {guid, into} is a move the server picks the slot of: a stack of the same Item2
+////   with room, else the first free slot (a server choice).
+//// - The realm bank takes what the client's `CanGiveItemTo` lets the same account have
+////   (`bank.realm_takes`). An item put there loses its refund: its row keeps none.
 //// - Gear properties, max health, worn visuals and the cast's weapon read the fixed loadout.
 
 import genesis_prime/character/item/bank
@@ -72,6 +80,7 @@ import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order
 import gleam/result
 import gleam/set
 
@@ -170,12 +179,6 @@ const in_bags = 1
 /// 8 and 9 (0x1403ad100).
 const equip_like_locations = [0, 8, 9]
 
-/// The location of the bank.
-const bank = 2
-
-/// The location the server never opens (`opcode.0x182`).
-const never_opened = 10
-
 /// The inventory size with no bags worn: slots 0 to 15 (`opcode.0x182`).
 const usable_inventory_size = 16
 
@@ -183,6 +186,14 @@ const usable_inventory_size = 16
 const first_bag_slot = 17
 
 const last_bag_slot = 20
+
+/// The equipped slots of the bags that widen the bank (`0x1403b11b0`).
+const first_bank_bag_slot = 21
+
+const last_bank_bag_slot = 30
+
+/// The bank's size with no bank bags worn (`opcode.0x182`).
+const usable_bank_size = 32
 
 /// The size of the inventory's slot array: 0x1403ad100 refuses an inventory
 /// destination index at or past it with Params.
@@ -253,11 +264,10 @@ pub fn take(
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
   allowed allowed: ItemAllowances,
-  bank _bank: Option(bank.Kind),
+  bank open: Option(bank.Kind),
   now_unix_ms now_unix_ms: Int,
   asked asked: Asked,
 ) -> Result(Taken, Refusal) {
-  let bag_slots = allowed.bag_slots
   case asked {
     MoveRequested(request:) ->
       take_move(
@@ -265,13 +275,130 @@ pub fn take(
         life:,
         tables:,
         wearer:,
-        bag_slots:,
+        allowed:,
+        open:,
         now_unix_ms:,
         move: request,
       )
-    SplitRequested(request:) -> take_split(items:, tables:, split: request)
-    DeleteRequested(request:) -> take_delete(items:, tables:, delete: request)
-    BankMoveRequested(..) -> Ok(Refused(effects: []))
+    SplitRequested(request:) ->
+      take_split(items:, tables:, allowed:, open:, split: request)
+    DeleteRequested(request:) ->
+      take_delete(items:, tables:, open:, delete: request)
+    BankMoveRequested(request:) ->
+      take_bank_move(
+        items:,
+        life:,
+        tables:,
+        wearer:,
+        allowed:,
+        open:,
+        now_unix_ms:,
+        request:,
+      )
+  }
+}
+
+/// What a 0x00B6 is answered with: the 0x0182 it stands for, from the item's place to a slot
+/// of the other side the server picks, so the move's checks are the drag's own.
+fn take_bank_move(
+  items items: List(HeldItem),
+  life life: OwnLife,
+  tables tables: table_store.Tables,
+  wearer wearer: Wearer,
+  allowed allowed: ItemAllowances,
+  open open: Option(bank.Kind),
+  now_unix_ms now_unix_ms: Int,
+  request request: bag_item_to_bank.BagItemToBank,
+) -> Result(Taken, Refusal) {
+  let source =
+    item_lookup.held_with_guid(items:, guid: request.item_guid)
+    |> option.to_result(Nil)
+  case source {
+    Error(Nil) -> refused_with(item: source, code: params)
+    Ok(item) -> {
+      let from = ItemPlace(location: item.location, bag_index: item.bag_index)
+      let side = case request.into_bank == 1, item.location {
+        True, location if location == in_bags ->
+          case open {
+            Some(bank.CharacterBank) -> Ok(bank.bank_location)
+            Some(bank.RealmBank) -> Ok(bank.realm_bank_location)
+            None -> Error(player_busy)
+          }
+        False, location
+          if location == bank.bank_location
+          || location == bank.realm_bank_location
+        ->
+          case closed(from, open:) {
+            True -> Error(player_busy)
+            False -> Ok(in_bags)
+          }
+        _, _ -> Error(params)
+      }
+      case side {
+        Error(code) -> refused_with(item: source, code:)
+        Ok(location) ->
+          case free_place(items:, tables:, now_unix_ms:, item:, location:) {
+            Error(stop) -> stopped(stop:, source:)
+            Ok(to) ->
+              take_move(
+                items:,
+                life:,
+                tables:,
+                wearer:,
+                allowed:,
+                open:,
+                now_unix_ms:,
+                move: item_move.ItemMove(from:, to:),
+              )
+          }
+      }
+    }
+  }
+}
+
+/// The slot of the location the server puts the item in: the first stack of its Item2 with
+/// room, else the first free slot; 27 when there is neither.
+fn free_place(
+  items items: List(HeldItem),
+  tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
+  item item: HeldItem,
+  location location: Int,
+) -> Result(ItemPlace, Stop) {
+  use limit <- result.try(
+    item_property.stack_limit(tables:, item2_id: item.item2_id.value)
+    |> result.replace_error(Broken(NoItemRow(item2_id: item.item2_id))),
+  )
+  use usable <- result.try(case location {
+    location if location == bank.realm_bank_location ->
+      Ok(bank.realm_bank_usable_slots)
+    location if location == bank.bank_location ->
+      bank_size(items:, tables:) |> result.map_error(Broken)
+    _ -> size(items:, tables:) |> result.map_error(Broken)
+  })
+  let found =
+    placed_in(
+      items:,
+      location:,
+      item2_id: item.item2_id,
+      size: usable,
+      limit: option.unwrap(limit, 1),
+      wanted: 1,
+      words: item.words,
+      now_unix_ms:,
+      joins: True,
+    )
+  let index = case found {
+    Ok(#([growth, ..], _)) ->
+      item_lookup.held_with_guid(items:, guid: growth.item_guid)
+      |> option.map(fn(held) { held.bag_index })
+      |> option.to_result(Nil)
+    Ok(#([], [stack, ..])) -> Ok(stack.bag_index)
+    Ok(#([], [])) | Error(Nil) -> Error(Nil)
+  }
+  case index {
+    Ok(bag_index) -> Ok(ItemPlace(location:, bag_index:))
+    Error(Nil) -> Error(Code(inventory_full))
   }
 }
 
@@ -283,8 +410,35 @@ pub fn size(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
 ) -> Result(Int, Refusal) {
-  list.filter(items, worn_in_a_bag_slot)
-  |> list.try_fold(usable_inventory_size, fn(total, item) {
+  widened(
+    items: list.filter(items, worn_in_a_bag_slot),
+    tables:,
+    from: usable_inventory_size,
+  )
+}
+
+/// The bank's usable slots: 32 and the size of each bag worn at equipped 21 to 30
+/// (`0x1403aecd0`).
+fn bank_size(
+  items items: List(HeldItem),
+  tables tables: table_store.Tables,
+) -> Result(Int, Refusal) {
+  widened(
+    items: list.filter(items, fn(item) {
+      item.location == equipped && in_bank_bag_slots(item.bag_index)
+    }),
+    tables:,
+    from: usable_bank_size,
+  )
+}
+
+/// The slots with the bags' own added.
+fn widened(
+  items items: List(HeldItem),
+  tables tables: table_store.Tables,
+  from base: Int,
+) -> Result(Int, Refusal) {
+  list.try_fold(items, base, fn(total, item) {
     use bag_size <- result.map(bag_size(tables:, item:))
     total + bag_size
   })
@@ -309,6 +463,11 @@ fn worn_in_a_bag_slot(item: HeldItem) -> Bool {
 /// Whether the equipped index is one of the four bag slots.
 fn in_bag_slots(bag_index: Int) -> Bool {
   bag_index >= first_bag_slot && bag_index <= last_bag_slot
+}
+
+/// Whether the equipped index is one of the bank bags' slots.
+fn in_bank_bag_slots(bag_index: Int) -> Bool {
+  bag_index >= first_bank_bag_slot && bag_index <= last_bank_bag_slot
 }
 
 /// A 0x56A that refuses with the code, naming the item the player named.
@@ -338,6 +497,8 @@ fn refusal_effects(
 fn take_split(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
+  allowed allowed: ItemAllowances,
+  open open: Option(bank.Kind),
   split split: item_split.ItemSplit,
 ) -> Result(Taken, Refusal) {
   let to = split.to
@@ -350,7 +511,7 @@ fn take_split(
       case split.count < 1 || split.count >= item.stack_count {
         True -> refused_with(item: source, code: params)
         False ->
-          case split_code(items:, tables:, to:) {
+          case split_code(items:, tables:, allowed:, open:, item:, to:) {
             Error(stop) -> stopped(stop:, source:)
             Ok(Nil) -> {
               let place =
@@ -372,27 +533,82 @@ fn take_split(
   }
 }
 
-/// The first of a split's checks on the destination that it breaks.
+/// The first of a split's checks that it breaks.
 /// The order is the split's own (closed before the location test), so it does
 /// not call `checked`'s place checks.
 fn split_code(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
+  allowed allowed: ItemAllowances,
+  open open: Option(bank.Kind),
+  item item: HeldItem,
   to to: ItemPlace,
 ) -> Result(Nil, Stop) {
-  use <- bool.guard(when: closed(to), return: Error(Code(player_busy)))
+  let from = ItemPlace(location: item.location, bag_index: item.bag_index)
   use <- bool.guard(
-    when: to.location != in_bags || to.bag_index >= inventory_slots,
+    when: closed(from, open:) || closed(to, open:),
+    return: Error(Code(player_busy)),
+  )
+  use <- bool.guard(
+    when: to.location != in_bags
+      && to.location != bank.bank_location
+      && to.location != bank.realm_bank_location
+      || to.location == in_bags
+      && to.bag_index >= inventory_slots,
     return: Error(Code(params)),
   )
-  use current <- result.try(size(items:, tables:) |> result.map_error(Broken))
-  use <- bool.guard(
-    when: to.bag_index >= current,
-    return: Error(Code(bag_too_small)),
-  )
+  use Nil <- result.try(within_size(items:, tables:, to:))
+  use Nil <- result.try(realm_given(tables:, allowed:, item:, to:))
   case item_lookup.held_at(items:, place: to) {
     Ok(_) -> Error(Code(params))
     Error(Nil) -> Ok(Nil)
+  }
+}
+
+/// A destination past its location's usable size: 37, the client's code (`0x1403aecd0`). The
+/// client lets an index equal to the size through, which the server refuses: 37 in the bags
+/// and the bank, 32 in the realm bank.
+fn within_size(
+  items items: List(HeldItem),
+  tables tables: table_store.Tables,
+  to to: ItemPlace,
+) -> Result(Nil, Stop) {
+  use #(usable, at_size) <- result.try(case to.location {
+    location if location == in_bags ->
+      size(items:, tables:)
+      |> result.map(fn(usable) { #(usable, bag_too_small) })
+      |> result.map_error(Broken)
+    location if location == bank.bank_location ->
+      bank_size(items:, tables:)
+      |> result.map(fn(usable) { #(usable, bag_too_small) })
+      |> result.map_error(Broken)
+    location if location == bank.realm_bank_location ->
+      Ok(#(bank.realm_bank_usable_slots, item_locked))
+    _ -> Ok(#(to.bag_index + 1, bag_too_small))
+  })
+  case int.compare(to.bag_index, usable) {
+    order.Lt -> Ok(Nil)
+    order.Eq -> Error(Code(at_size))
+    order.Gt -> Error(Code(bag_too_small))
+  }
+}
+
+/// An item the realm bank does not take, put there: 32 (`bank.realm_takes`).
+fn realm_given(
+  tables tables: table_store.Tables,
+  allowed allowed: ItemAllowances,
+  item item: HeldItem,
+  to to: ItemPlace,
+) -> Result(Nil, Stop) {
+  use <- bool.guard(
+    when: to.location != bank.realm_bank_location,
+    return: Ok(Nil),
+  )
+  let worn_bag = worn_in_a_bag_slot(item)
+  case bank.realm_takes(tables:, allowed:, item:, worn_bag:) {
+    Error(Nil) -> Error(Broken(NoItemRow(item2_id: item.item2_id)))
+    Ok(True) -> Ok(Nil)
+    Ok(False) -> Error(Code(item_locked))
   }
 }
 
@@ -401,6 +617,7 @@ fn split_code(
 fn take_delete(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
+  open open: Option(bank.Kind),
   delete delete: item_delete.ItemDelete,
 ) -> Result(Taken, Refusal) {
   let place = delete.place
@@ -410,10 +627,13 @@ fn take_delete(
       || out_of_equipped_range(place),
     return: fn() { refused_with(item: Error(Nil), code: params) },
   )
+  use <- bool.lazy_guard(when: closed(place, open:), return: fn() {
+    refused_with(item: item_lookup.held_at(items:, place:), code: player_busy)
+  })
   case item_lookup.held_at(items:, place:) {
     Error(Nil) -> refused_with(item: Error(Nil), code: params)
     Ok(item) ->
-      case worn_in_a_bag_slot(item) {
+      case worn_in_a_bag_slot(item) || worn_in_a_bank_bag_place(place) {
         True -> refused_with(item: Error(Nil), code: params)
         False ->
           case item_property.deletable(tables:, item2_id: item.item2_id.value) {
@@ -468,7 +688,8 @@ fn take_move(
   life life: OwnLife,
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
-  bag_slots bag_slots: Int,
+  allowed allowed: ItemAllowances,
+  open open: Option(bank.Kind),
   now_unix_ms now_unix_ms: Int,
   move move: item_move.ItemMove,
 ) -> Result(Taken, Refusal) {
@@ -480,7 +701,8 @@ fn take_move(
       items:,
       tables:,
       wearer:,
-      bag_slots:,
+      allowed:,
+      open:,
       move:,
       source:,
       destination:,
@@ -614,7 +836,8 @@ fn checked(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
-  bag_slots bag_slots: Int,
+  allowed allowed: ItemAllowances,
+  open open: Option(bank.Kind),
   move move: item_move.ItemMove,
   source source: Result(HeldItem, Nil),
   destination destination: Result(HeldItem, Nil),
@@ -640,7 +863,7 @@ fn checked(
     return: Error(Code(cannot_while_in_combat)),
   )
   use <- bool.guard(
-    when: closed(from) || closed(to),
+    when: closed(from, open:) || closed(to, open:),
     return: Error(Code(player_busy)),
   )
   use <- bool.guard(
@@ -655,21 +878,17 @@ fn checked(
     to:,
     other: destination,
   ))
-  use current <- result.try(size(items:, tables:) |> result.map_error(Broken))
   use Nil <- result.try(bag_fits(
     items:,
     tables:,
-    current:,
     item:,
     from:,
     to:,
     other: destination,
   ))
-  use <- bool.guard(
-    when: to.location == in_bags && to.bag_index >= current,
-    return: Error(Code(bag_too_small)),
-  )
-  use Nil <- result.try(wearable_at(tables:, wearer:, bag_slots:, item:, to:))
+  use Nil <- result.try(within_size(items:, tables:, to:))
+  use Nil <- result.try(wearable_at(tables:, wearer:, allowed:, item:, to:))
+  use Nil <- result.try(realm_given(tables:, allowed:, item:, to:))
   use Nil <- result.try(case destination {
     Ok(other) -> {
       use Nil <- result.try(unique_at(
@@ -683,13 +902,19 @@ fn checked(
       use Nil <- result.try(bag_fits(
         items:,
         tables:,
-        current:,
         item: other,
         from: to,
         to: from,
         other: Ok(item),
       ))
-      wearable_at(tables:, wearer:, bag_slots:, item: other, to: from)
+      use Nil <- result.try(wearable_at(
+        tables:,
+        wearer:,
+        allowed:,
+        item: other,
+        to: from,
+      ))
+      realm_given(tables:, allowed:, item: other, to: from)
     }
     Error(Nil) -> Ok(Nil)
   })
@@ -702,7 +927,9 @@ fn checked(
     destination:,
   ))
   use <- bool.guard(
-    when: to.location >= 3 && to.location <= 99,
+    when: to.location >= 3
+      && to.location <= 99
+      && to.location != bank.realm_bank_location,
     return: Error(Code(params)),
   )
   Ok(item)
@@ -714,13 +941,15 @@ fn out_of_equipped_range(place: ItemPlace) -> Bool {
   place.location == equipped && place.bag_index > 30
 }
 
-/// A place the server never opens: the bank, a bank bag's slot (equipped 21 to
-/// 30) and location 10.
-fn closed(place: ItemPlace) -> Bool {
-  place.location == bank
-  || place.location == never_opened
-  || {
-    place.location == equipped && place.bag_index >= 21 && place.bag_index <= 30
+/// Whether the place is one whose bank's window is not open: the bank and a bank bag's slot
+/// without the bank's, the realm bank without its own (`0x1403ad100`).
+fn closed(place: ItemPlace, open open: Option(bank.Kind)) -> Bool {
+  case place.location {
+    location if location == bank.realm_bank_location ->
+      open != Some(bank.RealmBank)
+    location if location == bank.bank_location ->
+      open != Some(bank.CharacterBank)
+    _ -> worn_in_a_bank_bag_place(place) && open != Some(bank.CharacterBank)
   }
 }
 
@@ -767,7 +996,7 @@ fn unique_at(
 pub fn wearable_at(
   tables tables: table_store.Tables,
   wearer wearer: Wearer,
-  bag_slots bag_slots: Int,
+  allowed allowed: ItemAllowances,
   item item: HeldItem,
   to to: ItemPlace,
 ) -> Result(Nil, Stop) {
@@ -781,7 +1010,12 @@ pub fn wearable_at(
   use <- bool.guard(
     when: !slotted
       || {
-      in_bag_slots(to.bag_index) && to.bag_index - first_bag_slot >= bag_slots
+      in_bag_slots(to.bag_index)
+      && to.bag_index - first_bag_slot >= allowed.bag_slots
+    }
+      || {
+      in_bank_bag_slots(to.bag_index)
+      && to.bag_index - first_bank_bag_slot >= allowed.bank_bag_slots
     },
     return: Error(Code(not_valid_for_slot)),
   )
@@ -890,13 +1124,22 @@ fn moving(
   let moved =
     after(items:, item:, from:, to:, destination:)
     |> flagged(moves:)
-  use current <- result.try(size(items:, tables:) |> result.map_error(Broken))
-  use remaining <- result.try(
-    size(items: moved, tables:) |> result.map_error(Broken),
-  )
   use displaced <- result.try(
-    displaced(items: moved, current:, remaining:)
-    |> result.replace_error(Code(bag_must_be_empty)),
+    list.try_map(
+      [#(in_bags, size), #(bank.bank_location, bank_size)],
+      fn(space) {
+        let #(location, usable) = space
+        use current <- result.try(
+          usable(items, tables) |> result.map_error(Broken),
+        )
+        use remaining <- result.try(
+          usable(moved, tables) |> result.map_error(Broken),
+        )
+        displaced(items: moved, location:, current:, remaining:)
+        |> result.replace_error(Code(bag_must_be_empty))
+      },
+    )
+    |> result.map(list.flatten),
   )
   Ok(Moving(
     guid: item.item_guid,
@@ -907,8 +1150,11 @@ fn moving(
           let #(held, index) = displacement
           store.ItemMove(
             item_guid: held.item_guid,
-            from: store.ItemPlace(location: in_bags, bag_index: held.bag_index),
-            to: store.ItemPlace(location: in_bags, bag_index: index),
+            from: store.ItemPlace(
+              location: held.location,
+              bag_index: held.bag_index,
+            ),
+            to: store.ItemPlace(location: held.location, bag_index: index),
             flags_set: 0,
           )
         }),
@@ -918,7 +1164,7 @@ fn moving(
           let #(held, index) = displacement
           frame_of_move(
             guid: held.item_guid,
-            place: ItemPlace(location: in_bags, bag_index: index),
+            place: ItemPlace(location: held.location, bag_index: index),
           )
         }),
         [answer, ..flag_frames(moves:, items: moved)],
@@ -929,7 +1175,7 @@ fn moving(
       relocated(
         items: held_items,
         guid: held.item_guid,
-        to: store.ItemPlace(location: in_bags, bag_index: index),
+        to: store.ItemPlace(location: held.location, bag_index: index),
       )
     }),
   ))
@@ -988,24 +1234,25 @@ fn flag_frames(
   })
 }
 
-/// The items a smaller inventory leaves past its end, in index order, each with
+/// The items a smaller inventory or bank leaves past its end, in index order, each with
 /// the lowest free slot below the end that it goes to; `Error` when the free
-/// slots are fewer. `items` are the items once the move is made. An inventory
+/// slots are fewer. `items` are the items once the move is made. A location
 /// that does not shrink displaces none.
 fn displaced(
   items items: List(HeldItem),
+  location location: Int,
   current current: Int,
   remaining remaining: Int,
 ) -> Result(List(#(HeldItem, Int)), Nil) {
   use <- bool.guard(when: remaining >= current, return: Ok([]))
-  let in_inventory = list.filter(items, fn(item) { item.location == in_bags })
+  let held = list.filter(items, fn(item) { item.location == location })
   let past =
-    list.filter(in_inventory, fn(item) { item.bag_index >= remaining })
+    list.filter(held, fn(item) { item.bag_index >= remaining })
     |> list.sort(fn(a, b) { int.compare(a.bag_index, b.bag_index) })
   let free =
     int.range(from: remaining - 1, to: -1, with: [], run: list.prepend)
     |> list.filter(fn(index) {
-      !list.any(in_inventory, fn(item) { item.bag_index == index })
+      !list.any(held, fn(item) { item.bag_index == index })
     })
   case list.length(free) < list.length(past) {
     True -> Error(Nil)
@@ -1013,26 +1260,25 @@ fn displaced(
   }
 }
 
-/// A worn bag that leaves the bag slots (to an inventory slot, or the bank, or
-/// in a swap the place of the item that takes its slot) while the items in the
+/// A worn bag that leaves the bag slots, or a bank bag its slot, while the items in the
 /// slots it opens would have nowhere to go: 35 Item_BagMustBeEmpty, by the
 /// client's count (0x1403aecd0). `other` is the item at the place the item goes
 /// to, whose own bag size (0 for none or no bag) the slots it opens make up for.
 /// The empty slots are counted among the usable ones before the move, the item's
-/// own included.
+/// own included. A bank bag that goes into the bank itself, to an empty slot, needs one
+/// slot more.
 fn bag_fits(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
-  current current: Int,
   item item: HeldItem,
   from from: ItemPlace,
   to to: ItemPlace,
   other other: Result(HeldItem, Nil),
 ) -> Result(Nil, Stop) {
-  use <- bool.guard(
-    when: !{ worn_in_a_bag_place(from) && !worn_in_a_bag_place(to) },
-    return: Ok(Nil),
-  )
+  let leaves_bags = worn_in_a_bag_place(from) && !worn_in_a_bag_place(to)
+  let leaves_bank =
+    worn_in_a_bank_bag_place(from) && !worn_in_a_bank_bag_place(to)
+  use <- bool.guard(when: !leaves_bags && !leaves_bank, return: Ok(Nil))
   use leaving <- result.try(
     bag_size(tables:, item:) |> result.map_error(Broken),
   )
@@ -1044,18 +1290,34 @@ fn bag_fits(
     |> result.map_error(Broken),
   )
   let shrinking = leaving - replacing
-  let held_slots =
-    list.count(items, fn(held) {
-      held.location == in_bags && held.bag_index < current
+  let #(location, usable) = case leaves_bags {
+    True -> #(in_bags, size(items:, tables:))
+    False -> #(bank.bank_location, bank_size(items:, tables:))
+  }
+  use current <- result.try(usable |> result.map_error(Broken))
+  let empty =
+    current
+    - list.count(items, fn(held) {
+      held.location == location && held.bag_index < current
     })
-  case shrinking > 0 && current - held_slots <= shrinking {
+  let short = case leaves_bags {
+    True -> shrinking > 0 && empty <= shrinking
+    False -> {
+      let needed = case other == Error(Nil) && to.location == location {
+        True -> shrinking + 1
+        False -> shrinking
+      }
+      needed > 0 && empty < needed
+    }
+  }
+  case short {
     True -> Error(Code(bag_must_be_empty))
     False -> Ok(Nil)
   }
 }
 
-/// A worn bag that leaves the bag slots for an inventory index the smaller
-/// inventory no longer has: 38 CantPutBagInItself, a server choice, as the
+/// A worn bag that leaves its slot for an index the smaller inventory or bank it
+/// opened no longer has: 38 CantPutBagInItself, a server choice, as the
 /// client allows it and would leave the bag at a slot that is gone.
 fn bag_lands_inside(
   items items: List(HeldItem),
@@ -1065,28 +1327,37 @@ fn bag_lands_inside(
   to to: ItemPlace,
   destination destination: Result(HeldItem, Nil),
 ) -> Result(Nil, Stop) {
-  let landing = case worn_in_a_bag_place(from), worn_in_a_bag_place(to) {
-    True, False -> Ok(to)
-    False, True ->
-      case destination {
-        Ok(_) -> Ok(from)
-        Error(Nil) -> Error(Nil)
+  list.try_each(
+    [
+      #(worn_in_a_bag_place, in_bags, size),
+      #(worn_in_a_bank_bag_place, bank.bank_location, bank_size),
+    ],
+    fn(space) {
+      let #(worn, location, usable) = space
+      let landing = case worn(from), worn(to) {
+        True, False -> Ok(to)
+        False, True ->
+          case destination {
+            Ok(_) -> Ok(from)
+            Error(Nil) -> Error(Nil)
+          }
+        _, _ -> Error(Nil)
       }
-    _, _ -> Error(Nil)
-  }
-  case landing {
-    Error(Nil) -> Ok(Nil)
-    Ok(place) -> {
-      use remaining <- result.try(
-        size(items: after(items:, item:, from:, to:, destination:), tables:)
-        |> result.map_error(Broken),
-      )
-      case place.location == in_bags && place.bag_index >= remaining {
-        True -> Error(Code(cant_put_bag_in_itself))
-        False -> Ok(Nil)
+      case landing {
+        Error(Nil) -> Ok(Nil)
+        Ok(place) -> {
+          use remaining <- result.try(
+            usable(after(items:, item:, from:, to:, destination:), tables)
+            |> result.map_error(Broken),
+          )
+          case place.location == location && place.bag_index >= remaining {
+            True -> Error(Code(cant_put_bag_in_itself))
+            False -> Ok(Nil)
+          }
+        }
       }
-    }
-  }
+    },
+  )
 }
 
 /// Whether the place is one of the four bag slots.
@@ -1094,15 +1365,36 @@ fn worn_in_a_bag_place(place: ItemPlace) -> Bool {
   place.location == equipped && in_bag_slots(place.bag_index)
 }
 
-/// The items with the item of the guid held at the place.
+/// Whether the place is a bank bag's slot.
+fn worn_in_a_bank_bag_place(place: ItemPlace) -> Bool {
+  place.location == equipped && in_bank_bag_slots(place.bag_index)
+}
+
+/// The items with the item of the guid held at the place; in the realm bank it has no refund.
 fn relocated(
   items items: List(HeldItem),
   guid guid: Int,
   to place: store.ItemPlace,
 ) -> List(HeldItem) {
   changed(items:, guid:, with: fn(item) {
-    store.HeldItem(..item, location: place.location, bag_index: place.bag_index)
+    store.HeldItem(
+      ..item,
+      location: place.location,
+      bag_index: place.bag_index,
+      words: words_at(words: item.words, location: place.location),
+    )
   })
+}
+
+/// The words a stack has at the location: the realm bank keeps no refund.
+fn words_at(
+  words words: store.ItemWords,
+  location location: Int,
+) -> store.ItemWords {
+  case location == bank.realm_bank_location {
+    True -> store.ItemWords(..words, refund: None)
+    False -> words
+  }
 }
 
 /// A place as the client's messages write it: the bag index in bits 0 to 7 and
@@ -1243,7 +1535,7 @@ pub fn answered(
               location: to.location,
               bag_index: to.bag_index,
               stack_count: count,
-              words: source.words,
+              words: words_at(words: source.words, location: to.location),
             )
           #(list.append(moving.items, [made]), [
             Send(item_frame.count_changed_frame(
@@ -1441,9 +1733,34 @@ pub fn placed(
   now_unix_ms now_unix_ms: Int,
   joins joins: Bool,
 ) -> Result(#(List(store.StackGrowth), List(store.NewStack)), Nil) {
+  placed_in(
+    items:,
+    location: in_bags,
+    item2_id:,
+    size:,
+    limit:,
+    wanted:,
+    words:,
+    now_unix_ms:,
+    joins:,
+  )
+}
+
+/// `placed` in any location of `size` slots.
+fn placed_in(
+  items items: List(HeldItem),
+  location location: Int,
+  item2_id item2_id: Item2Id,
+  size size: Int,
+  limit limit: Int,
+  wanted wanted: Int,
+  words words: store.ItemWords,
+  now_unix_ms now_unix_ms: Int,
+  joins joins: Bool,
+) -> Result(#(List(store.StackGrowth), List(store.NewStack)), Nil) {
   let usable =
     list.filter(items, fn(item) {
-      item.location == in_bags && item.bag_index < size
+      item.location == location && item.bag_index < size
     })
   let growable =
     list.filter(usable, fn(item) {
@@ -1460,7 +1777,7 @@ pub fn placed(
     |> list.reverse
     |> list.filter(fn(index) { !set.contains(taken_places, index) })
   let #(wanted, grow) = fill(growable:, limit:, wanted:)
-  let #(wanted, make) = open(empty:, limit:, wanted:, words:)
+  let #(wanted, make) = open(empty:, location:, limit:, wanted:, words:)
   case wanted {
     0 -> Ok(#(grow, make))
     _ -> Error(Nil)
@@ -1495,6 +1812,7 @@ fn fill(
 /// items left.
 fn open(
   empty empty: List(Int),
+  location location: Int,
   limit limit: Int,
   wanted wanted: Int,
   words words: store.ItemWords,
@@ -1504,14 +1822,9 @@ fn open(
     [index, ..rest], _ -> {
       let added = int.min(wanted, limit)
       let #(left, made) =
-        open(empty: rest, limit:, wanted: wanted - added, words:)
+        open(empty: rest, location:, limit:, wanted: wanted - added, words:)
       #(left, [
-        store.NewStack(
-          location: in_bags,
-          bag_index: index,
-          stack_count: added,
-          words:,
-        ),
+        store.NewStack(location:, bag_index: index, stack_count: added, words:),
         ..made
       ])
     }

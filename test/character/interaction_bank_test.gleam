@@ -11,7 +11,7 @@
 import genesis_prime/character/interaction.{Banker, Opens, RealmBanker}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/creature_path
-import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
+import genesis_prime/shared/unit/player_faction.{Exile}
 import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/list
@@ -32,51 +32,46 @@ const bankers = [
 
 const realm_banker = 75_889
 
-/// The banker or realm banker as unit 40, a yard from the player's edge: the Depositron as
-/// the static object it is spawned as.
+/// Neither player faction: these tests are about the row's flag, and a unit's faction is its
+/// spawn's. Creature2 32536's own faction (691) is Hostile to both, and the client sends no
+/// click on a Hostile unit.
+const friendly = Hostile(exile: False, dominion: False)
+
+/// The banker or realm banker as unit 40, friendly and a yard from the player's edge: the
+/// Depositron as the static object it is spawned as.
 fn picture(creature_id creature_id: Int) -> shown.Picture {
   let creatures = trainers.picture(creature_id:, gap: 1.0, alive: True)
-  case creature_id == realm_banker, dict.get(creatures, trainers.unit) {
-    True,
-      Ok(shown.ShownCreature(
+  let assert Ok(
+    shown.ShownCreature(
+      spawn_id:,
+      creature_id: shown_id,
+      faction_id:,
+      checklist_index:,
+      path: creature_path.Standing(at: place),
+      hit_radius:,
+      ..,
+    ) as creature,
+  ) = dict.get(creatures, trainers.unit)
+    as "the picture holds the banker"
+  dict.insert(creatures, trainers.unit, case creature_id == realm_banker {
+    True ->
+      shown.ShownObject(
         spawn_id:,
-        creature_id:,
+        creature_id: shown_id,
         faction_id:,
         checklist_index:,
-        path: creature_path.Standing(at: place),
+        place:,
         hit_radius:,
-        hostile_to:,
-        ..,
-      ))
-    ->
-      dict.insert(
-        creatures,
-        trainers.unit,
-        shown.ShownObject(
-          spawn_id:,
-          creature_id:,
-          faction_id:,
-          checklist_index:,
-          place:,
-          hit_radius:,
-          hostile_to:,
-        ),
+        hostile_to: friendly,
       )
-    _, _ -> creatures
-  }
+    False -> shown.ShownCreature(..creature, hostile_to: friendly)
+  })
 }
 
-/// What the rule says of a request of `kind` on the creature, a yard from the edge of a
-/// player of a faction the creature is not hostile to.
+/// What the rule says of a request of `kind` on the creature.
 fn click(creature_id creature_id: Int, kind kind: Int) -> interaction.Taken {
-  let Hostile(exile: hostile_to_exiles, ..) =
-    trainers.hostile_to(faction_id: trainers.faction_of(creature_id:))
-  let faction = case hostile_to_exiles {
-    True -> Dominion
-    False -> Exile
-  }
   trainers.taken(
-    player: trainers.player(faction:, level: 10),
+    player: trainers.player(faction: Exile, level: 10),
     picture: picture(creature_id:),
     unit_id: trainers.unit,
     kind:,

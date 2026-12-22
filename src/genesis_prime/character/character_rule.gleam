@@ -5699,7 +5699,7 @@ fn inventory_effects(
   )
 }
 
-/// The client's 0x0182, 0x017D or 0x0149: a refusal is answered at once, an accepted change asks
+/// The client's 0x0182, 0x017D, 0x0149 or 0x00B6: a refusal is answered at once, an accepted change asks
 /// the store, and the intent stays unsettled until the answer.
 fn moved(
   state state: State,
@@ -5722,7 +5722,12 @@ fn moved(
         system: reward_property.hybrid_system,
         tier: reward_property.signature_tier,
       ),
-      bank: None,
+      bank: interaction.bank_held(
+        window: state.window,
+        player: standing_of(state:, place: facts.place),
+        facts:,
+        tables:,
+      ),
       now_unix_ms: step.unix_milliseconds(now:),
       asked:,
     )
