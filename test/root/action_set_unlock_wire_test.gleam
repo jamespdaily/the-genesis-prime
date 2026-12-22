@@ -13,12 +13,10 @@ import bots/bot_frames
 import bots/game_client
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
-import gleam/dynamic/decode
 import gleam/int
 import gleam/list
 import pog
@@ -30,35 +28,6 @@ import support/path_unlock_support
 import tools/owned_test
 
 const unlock_item = 41_263
-
-/// The bag slots that hold the unlock item, in order.
-fn copies(pool pool: pog.Connection, character character: Int) -> List(Int) {
-  let assert Ok(returned) =
-    pog.query(
-      "select bag_index from character_item where character_id = $1 and item2_id = $2 and location = 1 order by 1",
-    )
-    |> pog.parameter(pog.int(character))
-    |> pog.parameter(pog.int(unlock_item))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(pool)
-    as "the item rows were read"
-  returned.rows
-}
-
-fn press(
-  client_cast_id client_cast_id: Int,
-  bag_index bag_index: Int,
-) -> BitArray {
-  item_charge_support.use_body(
-    client_cast_id:,
-    place: ItemPlace(location: 1, bag_index:),
-    target_unit_id: 0,
-  )
-}
-
-fn ids(frames frames: List(Frame)) -> List(Int) {
-  list.map(frames, fn(frame) { frame.message_id })
-}
 
 /// The set and bit 0 of each 0x019D.
 fn sets(frames frames: List(Frame)) -> List(#(Int, Int)) {
@@ -102,7 +71,7 @@ pub fn a_used_unlock_item_opens_the_set_now_and_after_relog_test() -> Nil {
   game_client.send_world(
     game:,
     message_id: item_use.message_id,
-    body: press(client_cast_id: 1, bag_index: 0),
+    body: item_charge_support.bag_use_body(client_cast_id: 1, bag_index: 0),
   )
   let #(first, have) =
     game_wire_support.await_settled(
@@ -110,18 +79,23 @@ pub fn a_used_unlock_item_opens_the_set_now_and_after_relog_test() -> Nil {
       game:,
       have:,
       what: "the opened set's 0x019D",
-      found: fn(frames) { list.contains(ids(frames:), action_set.message_id) },
+      found: fn(frames) { sets(frames:) != [] },
     )
   assert sets(frames: first) == [#(1, 1)] as "one 0x019D, set 1 unlocked"
-  assert list.contains(ids(frames: first), 0x0148)
+  assert list.any(first, fn(frame) { frame.message_id == 0x0148 })
     as "the inventory frame tells the item removed"
-  assert copies(pool:, character:) == [1]
+  assert item_charge_support.bag_slots_of(
+      pool:,
+      character:,
+      item2_id: unlock_item,
+    )
+    == [1]
     as "the first copy is gone from the store"
   // The second copy.
   game_client.send_world(
     game:,
     message_id: item_use.message_id,
-    body: press(client_cast_id: 2, bag_index: 1),
+    body: item_charge_support.bag_use_body(client_cast_id: 2, bag_index: 1),
   )
   let #(second, _) = game_wire_support.read_settled(time:, game:, have:)
   let assert [refused] =
@@ -130,7 +104,13 @@ pub fn a_used_unlock_item_opens_the_set_now_and_after_relog_test() -> Nil {
   assert cast_result.to_value(refused.result) == 151
     as "by the spell's caster prerequisite"
   assert sets(frames: second) == [] as "no second 0x019D"
-  assert copies(pool:, character:) == [1] as "the second copy is kept"
+  assert item_charge_support.bag_slots_of(
+      pool:,
+      character:,
+      item2_id: unlock_item,
+    )
+    == [1]
+    as "the second copy is kept"
   // The client leaves, and the next login is told both sets.
   game_client.close(game:)
   login_support.await_no_game_connection(started)
