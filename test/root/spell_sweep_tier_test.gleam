@@ -67,13 +67,13 @@ pub fn each_tier_of_voidspring_is_cast_at_its_point_test() -> Nil {
     as "Voidspring was pressed at each tier"
   list.each(rows, fn(row) {
     // Its own go strikes nobody, which the sweep words as no target in reach: what strikes
-    // is the field it places.
+    // is the field it places, so the cast and its field both start.
     assert row.answer == answer.NoTargetInReach
       as { "tier " <> int.to_string(row.tier) <> " is cast" }
     let assert Some(spell_sweep.Placed(point:, caster:, starts:)) = row.placed
       as { "tier " <> int.to_string(row.tier) <> " was pressed at a point" }
     assert point != caster
-      && starts != []
+      && list.length(starts) >= 2
       && list.all(starts, fn(start) { start == point })
       as { "tier " <> int.to_string(row.tier) <> " is cast at the point" }
   })

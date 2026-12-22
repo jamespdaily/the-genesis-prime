@@ -27,7 +27,8 @@
 ////   the client gives a 0x9a (the server's choice).
 //// - **The range** has an allowance of 2 m beyond the spell's maximum, the server's guess: the
 ////   picture of a moving player is its last position command's place, up to about two movement
-////   send intervals old (`range_allowance_metres`).
+////   send intervals old (`range_allowance_metres`). A placed point has the same allowance,
+////   because the margin the client adds to the maximum is not decoded.
 //// - **Not judged** (listed in `cast_press.gaps`): a spell with a cast group, a target vital
 ////   requirement, a required zone, an unread target condition bit or a target angle that a
 ////   movement flag of the caster can waive is refused as not built; line of sight and
@@ -58,6 +59,7 @@ import gleam/option.{type Option, None, Some}
 /// The server's guess: the caster's picture of a moving player lags by up to about two
 /// movement send intervals, and the default press (0x4db) has no client check of its own, so
 /// strict judging would refuse at the edge a press the player's own screen shows in range.
+/// A placed point has it too, because the margin the client adds to the maximum is not decoded.
 const range_allowance_metres = 2.0
 
 /// The Spell4TargetMechanics.flags values the checks test (the fact file's
@@ -338,7 +340,7 @@ fn range_refusal(
 
 /// 104, 105 and 183 of a press at a placed point, from the spell's own limits, the point
 /// a body with no radius. Every point is judged, the origin too, a guess of this project:
-/// the client tests no range of a point at (0, 0, 0).
+/// the client tests no range of a point at (0, 0, 0) (CheckCastTarget `0x1403b0880`).
 pub fn point_refusal(
   spell spell: Spell,
   caster caster: Caster,

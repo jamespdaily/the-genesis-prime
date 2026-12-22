@@ -521,7 +521,9 @@ fn placed_of(
         )
       #(bot, Some(Placed(point: press.point, caster:, starts:)))
     }
-    _ -> #(bot, None)
+    target_mechanic.Caster
+    | target_mechanic.Targeted
+    | target_mechanic.Unread(..) -> #(bot, None)
   }
 }
 
@@ -643,7 +645,9 @@ fn press(
   let client_cast_id = bot.next_cast_id
   let point = case row.kind {
     target_mechanic.Ground -> scene_of(bot:).creature
-    _ -> #(0.0, 0.0, 0.0)
+    target_mechanic.Caster
+    | target_mechanic.Targeted
+    | target_mechanic.Unread(..) -> #(0.0, 0.0, 0.0)
   }
   let #(message_id, body) =
     game_client.press_message(

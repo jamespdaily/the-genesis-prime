@@ -3228,6 +3228,11 @@ fn bag_resolution(
   }
 }
 
+/// Where a cast is: the point it was placed at, else the caster's place now.
+fn place_of(placed placed: Option(Place), caster caster: Caster) -> Place {
+  option.unwrap(placed, caster.place)
+}
+
 /// The caster's 0x9b, a press that placed its spell on the ground (`opcode.0x9b`). Only a
 /// spell of the Ground kind is placed, and only at a point of three finite numbers; any
 /// other is refused unknown (4). The cast is on the caster, a guess of this project: the
@@ -5614,8 +5619,7 @@ fn start(
   placed placed: Option(Place),
 ) -> #(State, List(Effect)) {
   let id = cast_state.next_cast_id(cast:, caster:)
-  // Where the cast is: the caster's place, or the point it was placed at.
-  let place = option.unwrap(placed, caster.place)
+  let place = place_of(placed:, caster:)
   let go_times = spell_plan.go_times_ms(spell:)
   let gos =
     list.index_map(go_times, fn(wait_ms, phase) {
@@ -6395,7 +6399,7 @@ fn go(
         cast_frame.go_message(
           cast_id:,
           phase:,
-          place: option.unwrap(live.placed, caster.place),
+          place: place_of(placed: live.placed, caster:),
           struck: struck_listed(struck:, listed: aimed.units, node_left_out:),
           listed: aimed.units,
         )

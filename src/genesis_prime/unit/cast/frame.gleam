@@ -402,6 +402,8 @@ pub fn started_message(
 /// target flags 0 (`opcode.0x7f4.target_info`), each with the damage that landed, no
 /// position and no missile (`opcode.0x7f4`, `spell.empty_lists`). A deflected unit has
 /// no info: the 0x7fb shows it.
+/// The destination is the cast's place, a placed cast's point: a guess of this project. The
+/// client's ApplySpellGo (`0x14053e5a0`) keeps it with the cast; what reads it is not traced.
 pub fn go_message(
   cast_id cast_id: Int,
   phase phase: Int,
