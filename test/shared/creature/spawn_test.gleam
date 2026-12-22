@@ -2380,7 +2380,7 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
     as "Ice Breath is a charge"
   assert gos
     == [
-      creature_combat.Go(at_ms: 2600, strike: None),
+      creature_combat.Go(at_ms: 2600, strike: None, move: None),
       creature_combat.Go(
         at_ms: 3000,
         strike: Some(
@@ -2390,6 +2390,7 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
             states: [],
           ),
         ),
+        move: None,
       ),
       creature_combat.Go(
         at_ms: 3500,
@@ -2400,8 +2401,9 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
             states: [],
           ),
         ),
+        move: None,
       ),
-      creature_combat.Go(at_ms: 3800, strike: None),
+      creature_combat.Go(at_ms: 3800, strike: None, move: None),
     ]
     as "the blow of row 132757 at gos 1 and 2, each with its own cone, and no strike at gos 0 and 3"
   assert hold_ms == 500 as "Spell4Effects 132758 holds 500 ms"
@@ -2416,7 +2418,7 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
     as "Spell4 45951 is a charge"
   assert other_gos
     == [
-      creature_combat.Go(at_ms: 200, strike: None),
+      creature_combat.Go(at_ms: 200, strike: None, move: None),
       creature_combat.Go(
         at_ms: 1000,
         strike: Some(
@@ -2433,8 +2435,9 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
             states: [],
           ),
         ),
+        move: None,
       ),
-      creature_combat.Go(at_ms: 1200, strike: None),
+      creature_combat.Go(at_ms: 1200, strike: None, move: None),
       creature_combat.Go(
         at_ms: 1800,
         strike: Some(
@@ -2451,6 +2454,7 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
             states: [],
           ),
         ),
+        move: None,
       ),
     ]
     as "Spell4Effects 107436 (phaseFlags 2) strikes go 1 inside row 4664's box and 107454 (phaseFlags 8) go 3 inside row 4665's circle"
@@ -2480,6 +2484,7 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
             states: [],
           ),
         ),
+        move: None,
       ),
     ]
     as "one go at the cast time, with the attack's blow and the charge's own shape"
@@ -3058,6 +3063,7 @@ pub fn the_eldan_security_construct_loads_laser_bolt_with_its_circle_on_the_targ
             states: [],
             inside: circle_of_4,
           )),
+          move: None,
         ),
       ]
       as "SpellPhase 11613 at 3000 and the damage row 133289 (phaseFlags 1, go 0)"

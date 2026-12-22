@@ -36,6 +36,7 @@ pub fn of(
     zone: start_place.world_zone_id(movement.place(state: entered.movement)),
     level: formula_level(entered:),
     true_level: unit_state.level_of(entered:),
+    open_sets: entered.copies.bars.open_sets,
   )
 }
 

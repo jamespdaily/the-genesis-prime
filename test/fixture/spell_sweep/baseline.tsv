@@ -529,7 +529,7 @@
 3	54806	cast	-
 3	52358	cast	-
 3	55269	effect	-
-3	55449	unplanned	-
+3	55449	refused 151	-
 3	55127	cast	-
 3	52088	no target	-
 3	54360	refused 51	-
@@ -546,7 +546,7 @@
 3	52355	cast	-
 3	55804	unplanned	-
 3	55381	no target	-
-3	55446	unplanned	-
+3	55446	refused 151	-
 3	55895	no target	-
 3	55166	unplanned	-
 3	55124	cast	-
@@ -567,7 +567,7 @@
 3	52053	effect	-
 3	52344	cast	-
 3	52357	cast	-
-3	55448	unplanned	-
+3	55448	refused 151	-
 3	61066	refused 151	-
 3	55126	cast	-
 3	54359	refused 51	-
@@ -601,7 +601,7 @@
 3	52140	no target	-
 3	52343	cast	-
 3	52356	cast	-
-3	55447	unplanned	-
+3	55447	refused 151	-
 3	52050	effect	-
 3	55125	cast	-
 3	54358	refused 51	-
@@ -648,7 +648,7 @@
 3	55267	effect	-
 3	52086	no target	-
 3	54897	no target	-
-3	55445	unplanned	-
+3	55445	refused 151	-
 3	55123	cast	-
 3	54356	refused 51	-
 3	54320	effect	-

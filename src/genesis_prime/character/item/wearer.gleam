@@ -51,6 +51,7 @@ pub fn of(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   loadout loadout: Loadout,
+  open_sets open_sets: List(Int),
 ) -> Wearer {
   Wearer(
     faction_id:,
@@ -65,6 +66,7 @@ pub fn of(
       zone:,
       level:,
       true_level: level,
+      open_sets:,
     ),
     item_proficiencies: character_state.item_proficiencies(tables:, class_id:),
     checker: checker_of(

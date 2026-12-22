@@ -58,6 +58,36 @@ pub fn gate_stun(instance_id instance_id: Int) -> strike_tell.ControlTell {
   )
 }
 
+/// The Stun of the creature attack Spell4 54595, Spell4Effects 129426
+/// (`table_rows -- Spell4Effects 129426`): delayTime 0, durationTime 2500, state 0;
+/// dataBits03 is 1, here `removes`.
+pub fn beast_stun(
+  instance_id instance_id: Int,
+  removes removes: Int,
+) -> strike_tell.ControlTell {
+  ControlTell(
+    keeps_full_length: False,
+    effect_id: 129_426,
+    instance_id:,
+    row: Row(
+      state: Stun,
+      delay_ms: 0,
+      lasts: lasts.For(duration_ms: 2500),
+      armor_removed: removes,
+    ),
+    throw: None,
+  )
+}
+
+/// That Stun as a player's rule proposed it, the instance id 4097.
+pub fn beast_stun_landed(removes removes: Int) -> strike_tell.ControlLanded {
+  ControlLanded(
+    tell: beast_stun(instance_id: 4097, removes:),
+    ends_at_ms: lasts.EndsAtMs(ms: 2500),
+    interrupted: None,
+  )
+}
+
 /// A Kick Knockdown with the instance id 28673 (unit 7's first) that a creature holds
 /// until `ends_at_ms`.
 pub fn kick_landed(ends_at_ms ends_at_ms: Int) -> strike_tell.ControlLanded {

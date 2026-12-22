@@ -1471,13 +1471,16 @@ pub fn no_planned_proxy_starts_its_child_on_each_ally_at_more_than_one_go_test()
   use <- unitest.guard(client_tables.present())
   // The texts of a Proxy at the allies of an area ("yourself and N allies") say the child acts
   // once on each ally, so a Proxy whose phaseFlags name two or more gos of its spell, which
-  // would act on an ally at each, is refused (`ProxyOnEachAllyAtSeveralGos`).
+  // would act on an ally at each, is refused (`ProxyOnEachAllyAtSeveralGos`). A
+  // ChanneledField is not: its text says it acts on the allies at every pulse (text 317805,
+  // Voidspring's heal every 1 s for 12 s).
   let tables = client_tables.shared()
   let several =
     dict.values(spell_plan.plans_with_later(tables:))
     |> list.flat_map(fn(plan) {
       spell_plan.tree(spell: plan, started: fn(_) { True })
     })
+    |> list.filter(fn(spell) { spell.method != spell_plan.ChanneledField })
     |> list.flat_map(fn(spell) {
       spell_plan.payloads(spell:, as_kind: spell_plan.as_proxy)
       |> list.filter(fn(proxy) { proxy.target == spell_plan.OnEachAlly })
@@ -1493,7 +1496,7 @@ pub fn no_planned_proxy_starts_its_child_on_each_ally_at_more_than_one_go_test()
       |> list.map(fn(proxy) { #(spell.spell4_id.value, proxy.effect_id.value) })
     })
   assert several == []
-    as "no planned Proxy at the allies of an area fires at two gos or more of its spell"
+    as "no planned Proxy at the allies of an area outside a field fires at two gos or more"
 }
 
 pub fn every_row_of_nullifiers_tree_is_read_and_its_ability_is_planned_test() -> Nil {

@@ -2189,6 +2189,8 @@ fn creature_facts(
       // A creature holds no zone flags: a gate on the mount ground is left to the caster's check
       // (`prerequisite.checked_by_creature`).
       zone_flags: [],
+      // A creature holds no action sets.
+      open_sets: [],
     ),
     factions: prerequisite.Factions(
       current: spawn.faction_id,

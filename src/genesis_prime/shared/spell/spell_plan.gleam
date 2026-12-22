@@ -400,8 +400,8 @@ pub type ProxyTarget {
   OnEachAlly
 }
 
-/// The times of a Channeled spell, in milliseconds (Spell4.channelInitialDelay,
-/// channelMaxTime and channelPulseTime).
+/// The times of a Channeled or ChanneledField spell, in milliseconds
+/// (Spell4.channelInitialDelay, channelMaxTime and channelPulseTime).
 pub type Channel {
   Channel(initial_delay_ms: Int, max_time_ms: Int, pulse_time_ms: Int)
 }
@@ -543,7 +543,8 @@ pub type Spell {
     threshold_ms: Int,
     /// The spells a tap or charge level casts, in order.
     stages: List(Stage),
-    /// The pulse times of a Channeled spell.
+    /// The pulse times of a Channeled or ChanneledField spell; none for a field a creature
+    /// casts (`creature_attack.creature_spell`).
     channel: Option(Channel),
     /// The spell's effect rows, each an envelope (`genesis_prime/shared/spell/spell_effect`) round
     /// its kind, sorted by the rank of the kind and, within a kind, in row order (`rank`).
@@ -1104,9 +1105,10 @@ pub type PropertyModifier {
 /// What a ModifyInterruptArmor row (`Spell4Effects.effectType.52`) adds to the change of
 /// property 44 it makes, which the player's armor follows. `points` is dataBits00,
 /// `takes_back` is dataBits01 (1 takes the points back when the row ends, 0 keeps the
-/// armor: it matters only once armor is worn, and nothing wears a player's armor down)
-/// and `aim` is the unit the row's targetFlags name: the caster, or the primary target,
-/// which a spell cast on the caster makes the caster.
+/// armor) and `aim` is the unit the row's targetFlags name: the caster, or the primary
+/// target, which a spell cast on the caster makes the caster. Not handled: `takes_back` is
+/// not used at the row's end, where a player's armor is cut to the maximum left
+/// (genesis_prime/unit/life/player_life `armor_followed`).
 pub type InterruptArmor {
   InterruptArmor(points: Int, takes_back: Bool, aim: Aim)
 }
@@ -2177,9 +2179,11 @@ pub type RowReading {
   /// A damage row: the area load reads it (genesis_prime/shared/spell/spell_area `damage_row_of`),
   /// and the plan holds it in no list.
   ReadByArea
-  /// An Activate row, or the Teleport row of a recall spell: the activate plan lists the first
-  /// (genesis_prime/shared/spell/activate) and the recall cast plays the second
-  /// (genesis_prime/unit/cast/cast `recall`), and the ability's plan holds neither in a list.
+  /// An Activate row, the Teleport row of a recall spell, the RapidTransport row of a
+  /// transport spell or an UnlockActionBar row: the activate plan lists the first
+  /// (genesis_prime/shared/spell/activate), the recall and rapid transport casts play the next
+  /// two (genesis_prime/unit/cast/cast `recall`) and an item's press opens the set of the last
+  /// (genesis_prime/unit/spell/shortcut_spell). The ability's plan holds none in a list.
   ReadByActivation
 }
 
@@ -2735,14 +2739,7 @@ pub fn describe(error error: PlanError) -> String {
     StruckMoveNotRead(spell4_id:, effect_id:, error:) ->
       effect_said(spell4_id:, kind: "ForcedMove", effect_id:)
       <> " aimed at the units a strike hits that is no move: "
-      <> case error {
-        forced_move.UnknownKind(kind:, ..) ->
-          "its dataBits00 is "
-          <> int.to_string(kind)
-          <> ", which is no kind from 0 to 15"
-        forced_move.NotAFloat(column:, ..) ->
-          "it holds no finite number in " <> column
-      }
+      <> forced_move.describe_error(error:)
     SpendComparisonNotRead(spell4_id:, effect_id:, comparison:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
@@ -3834,12 +3831,14 @@ pub fn effects_by_spell(
   })
 }
 
-/// The rows of the spell with the phase_flags its pulses read: in a Channeled spell whose
-/// spellChannelFlags lacks bit 1 (`fires_every_pulse`), a row of phaseFlags 1 and no tickTime
-/// names every pulse (-1), where the client's column says 1. The client reads no effect row's
-/// phase (`opcode.0x7f4.phase`), and the texts of the rows say every pulse
-/// (`Spell4Effects.phaseFlags.channel`). Any other row, and every row of a spell with no
-/// Spell4 or Spell4Base row, is left as the table holds it.
+/// The rows of the spell with the phase_flags its pulses read: in a Channeled or ChanneledField
+/// spell whose spellChannelFlags lacks bit 1 (`fires_every_pulse`), a row of phaseFlags 1 and no
+/// tickTime names every pulse (-1), where the client's column says 1. The client reads no effect
+/// row's phase (`opcode.0x7f4.phase`), and the texts of a Channeled spell's rows say every pulse
+/// (`Spell4Effects.phaseFlags.channel`); the texts of Energy Auger (263097)
+/// and Restraint (243885) say the same of their fields' rows. That every other field's rows do so
+/// is a guess, as their texts were not read. Any other row, and every row of a spell with no Spell4 or Spell4Base
+/// row, is left as the table holds it.
 fn pulse_phased(
   rows rows: List(spell4_effects.Spell4Effects),
   tables tables: table_store.Tables,
@@ -4489,8 +4488,11 @@ fn spell_of(
 /// A Proxy that starts its child on each ally of the area (`OnEachAlly`) fires at one go of
 /// its spell only: the texts say the child acts once on "yourself and N allies", and a Proxy
 /// whose phaseFlags name several gos would act on an ally at each go it stands in the area at.
-/// A Proxy that names several gos is refused (`ProxyOnEachAllyAtSeveralGos`).
+/// A Proxy that names several gos is refused (`ProxyOnEachAllyAtSeveralGos`), except in a
+/// ChanneledField, whose text says it acts on the allies at every pulse (Voidspring's field
+/// 39261 heals every 1 s for 12 s, text 317805).
 fn each_ally_proxies_fire_once(spell spell: Spell) -> Result(Nil, PlanError) {
+  use <- bool.guard(when: spell.method == ChanneledField, return: Ok(Nil))
   let gos = go_numbers(go_count: go_count(spell:))
   list.try_each(payloads(spell:, as_kind: as_proxy), fn(proxy) {
     let named =
@@ -5026,6 +5028,7 @@ pub fn modifier_of(
       | effect_kind.ChargeChange
       | effect_kind.Teleport
       | effect_kind.RapidTransport
+      | effect_kind.UnlockActionBar
       | effect_kind.Unread(..) ->
         change_of(tables:, spell4_id:, effect:)
         |> result.map(PropertyChange)
@@ -6382,6 +6385,11 @@ fn kind_reading(
       }
     effect_kind.RapidTransport ->
       case rapid_transport.plays(tables:, spell4_id:) {
+        True -> Ok(ReadByActivation)
+        False -> Ok(LeftOut(why: TypeNotRead))
+      }
+    effect_kind.UnlockActionBar ->
+      case effect_kind.names_action_set(data_bits00: effect.data_bits00) {
         True -> Ok(ReadByActivation)
         False -> Ok(LeftOut(why: TypeNotRead))
       }
@@ -7743,33 +7751,39 @@ fn phase_delays(
   }
 }
 
-/// The channel of a Channeled spell: its pulse time must give a count of pulses.
-fn channel_of(
-  row row: spell4.Spell4,
-  method method: CastMethod,
-) -> Result(Option(Channel), PlanError) {
+/// Whether the client keeps a channel record for a spell of the method, the same one for a
+/// Channeled spell and a ChanneledField (`0x14055e180`).
+fn keeps_channel(method: CastMethod) -> Bool {
   case method {
-    Channeled ->
-      case row.channel_pulse_time > 0 {
-        True ->
-          Ok(
-            Some(Channel(
-              initial_delay_ms: row.channel_initial_delay,
-              max_time_ms: row.channel_max_time,
-              pulse_time_ms: row.channel_pulse_time,
-            )),
-          )
-        False -> Error(ChannelWithoutPulse(spell4_id: row.id))
-      }
+    Channeled | ChanneledField -> True
     Normal
     | PressHold
-    | ChanneledField
     | ClientSideInteraction
     | RapidTap
     | ChargeRelease
     | Multiphase
     | Transactional
-    | OtherMethod(..) -> Ok(None)
+    | OtherMethod(..) -> False
+  }
+}
+
+/// The channel of a spell that keeps one (`keeps_channel`): its pulse time must give a count
+/// of pulses.
+fn channel_of(
+  row row: spell4.Spell4,
+  method method: CastMethod,
+) -> Result(Option(Channel), PlanError) {
+  case keeps_channel(method), row.channel_pulse_time > 0 {
+    True, True ->
+      Ok(
+        Some(Channel(
+          initial_delay_ms: row.channel_initial_delay,
+          max_time_ms: row.channel_max_time,
+          pulse_time_ms: row.channel_pulse_time,
+        )),
+      )
+    True, False -> Error(ChannelWithoutPulse(spell4_id: row.id))
+    False, _ -> Ok(None)
   }
 }
 
@@ -7780,17 +7794,11 @@ pub fn compares_telegraph_phase(
   row row: spell4.Spell4,
   base base: spell4_base.Spell4Base,
 ) -> Bool {
-  case method_of(base.cast_method) {
-    Multiphase -> True
-    Channeled | ChanneledField ->
-      spell_effect.has_flag(flags: row.spell_channel_flags, bit: 1)
-    Normal
-    | PressHold
-    | ClientSideInteraction
-    | RapidTap
-    | ChargeRelease
-    | Transactional
-    | OtherMethod(..) -> False
+  let method = method_of(base.cast_method)
+  method == Multiphase
+  || {
+    keeps_channel(method)
+    && spell_effect.has_flag(flags: row.spell_channel_flags, bit: 1)
   }
 }
 
@@ -7847,15 +7855,15 @@ pub fn aura_ends_ms(
   option.map(spell.aura_ms, fn(aura_ms) { started_ms + aura_ms })
 }
 
-/// Whether a row of phaseFlags 1 in the spell names every pulse of its channel: a Channeled
-/// spell whose spellChannelFlags lacks bit 1, the complement of `compares_telegraph_phase` for
-/// a Channeled spell (`Spell4Effects.phaseFlags.channel`).
+/// Whether a row of phaseFlags 1 in the spell names every pulse of its channel: a spell that
+/// keeps a channel (`keeps_channel`) and whose spellChannelFlags lacks bit 1, the complement of
+/// `compares_telegraph_phase` for such a spell (`Spell4Effects.phaseFlags.channel`).
 fn fires_every_pulse(
   row row: spell4.Spell4,
   base base: spell4_base.Spell4Base,
 ) -> Bool {
-  method_of(base.cast_method) == Channeled
-  && !spell_effect.has_flag(flags: row.spell_channel_flags, bit: 1)
+  keeps_channel(method_of(base.cast_method))
+  && !compares_telegraph_phase(row:, base:)
 }
 
 fn method_of(cast_method: Int) -> CastMethod {
@@ -8946,7 +8954,7 @@ pub fn channel_go_times_ms(channel channel: Channel) -> List(Int) {
 /// The time of a channel's finish timer when that is after its last pulse. The cast
 /// ends at the later of that time and the close of its last go's strike round, so
 /// the client has all the gos before the 0x7fe (`cast.channel_sequence`). A channel
-/// whose last pulse is at channelMaxTime, and every spell that is not Channeled,
+/// whose last pulse is at channelMaxTime, and every spell with no channel,
 /// ends with its last go.
 pub fn finish_after_ms(spell spell: Spell) -> Option(Int) {
   case spell.channel {
@@ -9219,12 +9227,12 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "a gain of Focus is read from dataBits02 alone, though dataBits01 differs from it on eleven rows (a Warrior's Harvest tiers, which a class with no Focus never gives, and one gift to another unit); the client's code reads neither column",
     ),
     gap.Entry(
-      area: "Channelled fields",
-      missing: "the channel of a field (castMethod 3, ChanneledField) is not run: the plan gives it no channel, so it goes once, and a Proxy row with no tickTime acts once, at that go. Voidspring's field 39261 (channelMaxTime 12000, channelPulseTime 1000, text 317805: its heal every 1 s for 12 s) so heals the allies once",
+      area: "Spell areas",
+      missing: "the allies of the caster in the area of a spell that hits no foes are found for an instant Heal or HealShields row, for a Proxy with no tickTime, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by health (Closest, Furthest, Random, LowestHealth, MissingMostHealth): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection with an end of its own, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in an aura that ends after the go, which ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach nobody, since the spell takes party members only), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that is no aura (the Warrior's Power Link rows 210445 to 210447 of Spell4 79787) or in an aura that ends at or before the go, and a field gives its change once, at the go, to the allies its area selects then, so an ally who walks in later gets nothing and one who walks out keeps the change until the field's end; such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`: one row has one, row 85275 of Spell4 38916, a factor of type 12 at 0.15 on property 35 aimed at the area behind target apply prerequisite 3); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area (it has no life in the rows of Emergency Reserves' 117293 and Soothe's 192394, and it keeps its state until removed in the row of the Warrior's Power Link, 210628 of Spell4 79790, which gives the state to nobody), a row of Barrier's child of a type no rule reads (228254), and a heal with a delay or a tickTime aimed at the area (Barrier's 94870, which reaches the caster alone); a Proxy with a tickTime at allies is refused (Field Probes); a delayed or periodic heal in the area reaches the caster alone, and Triage's shield row 174070 (flags 4, delay 10) reaches nobody; an instant heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused",
     ),
     gap.Entry(
       area: "Spell areas",
-      missing: "the allies of the caster in the area of a spell that hits no foes are found for an instant Heal or HealShields row, for a Proxy with no tickTime, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by health (Closest, Furthest, Random, LowestHealth, MissingMostHealth): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection with an end of its own, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in an aura that ends after the go, which ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach nobody, since the spell takes party members only), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that is no aura (the Warrior's Power Link rows 210445 to 210447 of Spell4 79787) or in an aura that ends at or before the go, and a field gives its change once, at the go, to the allies its area selects then, so an ally who walks in later gets nothing and one who walks out keeps the change until the field's end; such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`: one row has one, row 85275 of Spell4 38916, a factor of type 12 at 0.15 on property 35 aimed at the area behind target apply prerequisite 3); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area (it has no life in the rows of Emergency Reserves' 117293 and Soothe's 192394, and it keeps its state until removed in the row of the Warrior's Power Link, 210628 of Spell4 79790, which gives the state to nobody), a row of Barrier's child of a type no rule reads (228254), and a heal with a delay or a tickTime aimed at the area (Barrier's 94870, which reaches the caster alone); a Proxy with a tickTime at allies is refused (Field Probes); a delayed or periodic heal in the area reaches the caster alone, and Triage's shield row 174070 (flags 4, delay 10) reaches nobody; an instant heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused",
+      missing: "a Proxy behind a target gate on a creature's health (type 40) never starts its child: the caster checks a Proxy's target gate (`proxy_condition_of`), and its picture of a creature holds no health, so the gate is not read. Three creature spells load with such a row and so never cast its child: Spell4Effects 107062 of Spell4 45837, 159962 of 63566 and 160060 of 63633, each behind Prerequisite 19254",
     ),
     gap.Entry(
       area: "Spell areas",

@@ -5,6 +5,7 @@
 //// player's rules in between. The server's own units are what `load_moves` and `load_wait`
 //// measure, through the real protocol.
 
+import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id.{ClassId, RaceId}
 import genesis_prime/data/table/loader/store as table_store
@@ -50,7 +51,12 @@ pub fn start(
     hidden: set.new(),
     bind_held: False,
     house_item: False,
-    bars: Bars(held_tiers: [], held_amps: [], bar: []),
+    bars: Bars(
+      held_tiers: [],
+      held_amps: [],
+      bar: [],
+      open_sets: limited_action_set.open_sets_of(opened: []),
+    ),
     quests: Quests(view: quest_view, held_buttons: set.new()),
     items: [],
     schematics: set.new(),

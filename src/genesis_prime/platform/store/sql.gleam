@@ -3615,6 +3615,44 @@ order by action_set, eldan_augmentation_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_action_set_unlocks` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_action_set_unlocks.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterActionSetUnlocksRow {
+  LoadCharacterActionSetUnlocksRow(action_set: Int)
+}
+
+/// The action sets a character has opened with unlock items, in number order, as the load hands
+/// them to world entry (genesis_prime/character/ability/limited_action_set).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_action_set_unlocks(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterActionSetUnlocksRow), pog.QueryError) {
+  let decoder = {
+    use action_set <- decode.field(0, decode.int)
+    decode.success(LoadCharacterActionSetUnlocksRow(action_set:))
+  }
+
+  "-- The action sets a character has opened with unlock items, in number order, as the load hands
+-- them to world entry (genesis_prime/character/ability/limited_action_set).
+select action_set::int as action_set
+from character_action_set_unlock
+where character_id = $1
+order by action_set;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character_action_slots` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character_action_slots.sql`.
 ///
@@ -5585,6 +5623,63 @@ order by made.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_17))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_19))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `open_character_action_sets` query
+/// defined in `./src/genesis_prime/platform/store/sql/open_character_action_sets.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type OpenCharacterActionSetsRow {
+  OpenCharacterActionSetsRow(action_set: Int)
+}
+
+/// Stores the action sets `$2` (0 to 3) as open for the character `$1`, in the same transaction
+/// as the spend of the item that opened them, after the spend statement (spend_character_item.sql
+/// or delete_character_item.sql) matched: the caller runs it only then, so the item's change and
+/// the open set are saved together or not at all. A set the character holds already is kept (on
+/// conflict do nothing), so a retry or a second item is safe. A number the table's check refuses
+/// (character_action_set_unlock_set_is_one_of_four) raises, which rolls the whole transaction
+/// back, the spend with it. The rows it returns are the sets it stored.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
+/// login that is raising the epoch; the spend statement before it has already checked the epoch.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn open_character_action_sets(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: List(Int),
+) -> Result(pog.Returned(OpenCharacterActionSetsRow), pog.QueryError) {
+  let decoder = {
+    use action_set <- decode.field(0, decode.int)
+    decode.success(OpenCharacterActionSetsRow(action_set:))
+  }
+
+  "-- Stores the action sets `$2` (0 to 3) as open for the character `$1`, in the same transaction
+-- as the spend of the item that opened them, after the spend statement (spend_character_item.sql
+-- or delete_character_item.sql) matched: the caller runs it only then, so the item's change and
+-- the open set are saved together or not at all. A set the character holds already is kept (on
+-- conflict do nothing), so a retry or a second item is safe. A number the table's check refuses
+-- (character_action_set_unlock_set_is_one_of_four) raises, which rolls the whole transaction
+-- back, the spend with it. The rows it returns are the sets it stored.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for a
+-- login that is raising the epoch; the spend statement before it has already checked the epoch.
+insert into character_action_set_unlock (character_id, action_set)
+select $1, opened
+from unnest($2::int[]) as opened
+on conflict do nothing
+returning action_set;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
