@@ -12,16 +12,19 @@
 #   KEY.hold    the call prints KEY.out and KEY.err as usual, then writes its process id to
 #               KEY.pid and waits, so it ends only when its caller ends it (a server that
 #               said it is ready and goes on running)
+#   KEY.livelock  the call also makes $GENESIS_HOME/live.lock: a live session that takes the
+#               lock while the call runs
 #
 # The key is worked out from the call: info, exists.NAME, status.NAME (inspect of
 # the status), labels.NAME (inspect of the labels), running.NAME (inspect of
 # State.Running), started.NAME (inspect of State.StartedAt), identity.NAME (inspect of the
 # id), logs.NAME (logs, whatever its --since), stop.NAME (stop), start.NAME (start), ready
 # (exec of pg_isready), machine.start, network.exists, image.exists and image.prune,
-# build, images, rmi, postgres.make (run -d --name, no --replace), server (run
+# build, images, rmi, tag, postgres.make (run -d --name, no --replace), server (run
 # --replace), migrate (run --rm with an --entrypoint other than /bin/sh), scan
 # (run --rm --entrypoint /bin/sh), connections (lsof), token (gh auth ...: what `gh auth token --user
-# LOGIN` prints) and checks (every other gh call). Each gh call also adds a line to $FAKE_DIR/gh.tokens,
+# LOGIN` prints), curl (the alert's post; the token on its standard input is read and
+# dropped) and checks (every other gh call). Each gh call also adds a line to $FAKE_DIR/gh.tokens,
 # `TOKEN ARGUMENTS`, where TOKEN is the GH_TOKEN the call was given (`unset` when none).
 # A psql call that reads its statements from standard input (`-f -`) also appends them to
 # $FAKE_DIR/psql.statements.
@@ -61,6 +64,9 @@ elif [ "$tool" = gh ]; then
   if [ "$1" = auth ]; then key=token; else key=checks; fi
 elif [ "$tool" = erl ]; then
   key=server
+elif [ "$tool" = curl ]; then
+  cat >/dev/null
+  key=curl
 elif [ "$tool" = createdb ] || [ "$tool" = dropdb ] || [ "$tool" = launchctl ] || [ "$tool" = migrate ] || [ "$tool" = psql ]; then
   key=$tool
 elif [ "$tool" = git ]; then
@@ -97,6 +103,7 @@ else
     build) key=build ;;
     images) key=images ;;
     rmi) key=rmi ;;
+    tag) key=tag ;;
     run)
       case "$*" in
         *'--entrypoint /bin/sh'*) key=scan ;;
@@ -131,6 +138,8 @@ if [ ! -e "$answers/$key.exit" ] && [ ! -e "$answers/$key.out" ] && [ ! -e "$ans
   echo "fake $tool: no answer planted for $key" >&2
   exit 99
 fi
+
+if [ -e "$answers/$key.livelock" ]; then mkdir -p "$GENESIS_HOME/live.lock"; fi
 
 if [ -e "$answers/$key.block" ]; then
   echo $$ >>"$answers/$key.pid"

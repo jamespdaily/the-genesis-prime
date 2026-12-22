@@ -344,7 +344,7 @@ pub fn named_data_checks() -> List(NamedCheck) {
     ),
     NamedCheck(
       path: "test/shared/spell/spell_area_test.gleam",
-      test_name: "the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_ally_proxies_by_missing_health_select_and_no_other_spell_ordered_by_health_does_test",
+      test_name: "the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_ally_proxies_by_health_select_and_no_other_spell_ordered_by_health_does_test",
       reason: "takes the area of its named spell from `spell_area.areas`, which plans every ability's tree from the whole tables, so the rows it needs are not a few",
     ),
     NamedCheck(

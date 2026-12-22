@@ -20,7 +20,7 @@
 # then: stop any server of another kind first. Needs podman, gh (holding a token for
 # jamespdaily, the only login update.sh uses), git, psql and pg_dump.
 #
-# Two optional names in env.sh turn on the failed-deploy alert, and install.sh makes
+# Two optional names in env.sh turn on the alerts, and install.sh makes
 # neither: GENESIS_PLAY_ALERT_CHANNEL (the Discord channel id) and
 # GENESIS_PLAY_ALERT_TOKEN_FILE (the Discord plugin's .env, whose DISCORD_BOT_TOKEN= line
 # is read only when an alert is posted). Without them an alert is logged as not sent.
@@ -97,6 +97,9 @@ fi
 
 plist=$HOME/Library/LaunchAgents/com.genesis-prime.play-service.plist
 mkdir -p "$(dirname "$plist")"
+# AbandonProcessGroup: launchd ends what is left in a job's process group when the job ends, and
+# `podman machine start` leaves the Podman machine's processes in the group of the run that
+# started it, so without the key the machine stops at the end of that run.
 cat >"$plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -107,6 +110,7 @@ cat >"$plist" <<EOF
   <array><string>/bin/bash</string><string>$state/bin/update.sh</string></array>
   <key>RunAtLoad</key><true/>
   <key>StartInterval</key><integer>120</integer>
+  <key>AbandonProcessGroup</key><true/>
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
   <key>StandardOutPath</key><string>$home/play-service.launchd.log</string>

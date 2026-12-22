@@ -415,6 +415,7 @@ pub fn fissure_starts_its_child_and_each_go_of_the_child_strikes_the_beasts_its_
       unit_id:,
       at: area.Point(x:, z: -8.0),
       hit_radius: 3.0,
+      health: 0,
       missing_health: 0,
     )
   }
@@ -461,6 +462,7 @@ pub fn flash_bangs_child_starts_on_the_closest_of_three_beasts_and_strikes_the_b
       unit_id:,
       at: area.Point(x:, z:),
       hit_radius: 3.0,
+      health: 0,
       missing_health: 0,
     )
   }
@@ -3358,7 +3360,7 @@ fn fixture_area_of(
 /// by missing health (targetSelection 5) and its phase selects from it, by an instant heal aimed
 /// at the area or by a Proxy with no tickTime aimed at the area (Nullifier's field 58868 with
 /// its Proxy 141450 made once: the shape of Sentinel 54395, whose child starts on each ally);
-/// order 4, lowest health, is no area. An area that finds no allies, and a Proxy with a
+/// order 4, lowest health, builds the same way. An area that finds no allies, and a Proxy with a
 /// tickTime, which ticks on the units in the area, stay refused by name.
 pub fn an_area_that_finds_allies_builds_the_order_by_health_for_a_phase_that_selects_through_a_proxy_and_a_foes_area_stays_refused_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -3367,8 +3369,9 @@ pub fn an_area_that_finds_allies_builds_the_order_by_health_for_a_phase_that_sel
   assert friendly_kick_ordered(selection: 5)
     == #(Some(Row(..kick_row, order: area.MissingMostHealth)), True)
     as "a friendly area at order 5 builds a row of MissingMostHealth and its phase selects from it"
-  assert friendly_kick_ordered(selection: 4) == #(None, False)
-    as "order 4 is no area, as before, and nothing selects from it"
+  assert friendly_kick_ordered(selection: 4)
+    == #(Some(Row(..kick_row, order: area.LowestHealth)), True)
+    as "a friendly area at order 4 builds a row of LowestHealth and its phase selects from it"
   assert friendly_kick_ordered(selection: 1) == #(Some(kick_row), True)
     as "the control: the same friendly area at order 1 builds Kick's row"
   // A phase whose only row is a property change of the units the area selects (Barrier's child
@@ -3511,13 +3514,23 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
     list.filter(beneficial_and_targeted, selects_at_any_go)
     |> list.map(fn(found) { found.spell4_id.value })
     |> list.sort(int.compare)
-  assert selecting == [36_660, 36_822, 41_369]
-    as "of the beneficial spells that name their target, only Warden's child, Pyrokinetic Flame's heal proxy 36822 (planned once its damage row 100978 had an end) and Barrier's select units from their area"
-  assert started_as(36_822)
-    == [spell_plan.Proxied(target: spell_plan.OnPrimaryTarget)]
-    as "Pyrokinetic Flame's heal proxy 36822 is started by a Proxy on the primary target (its torch), and by no press"
+  // Pyrokinetic Flame's heal proxy and Voidspring's two fields.
+  let on_primary_target = [36_822, 39_261, 39_265]
+  assert selecting == [36_660, 36_822, 39_261, 39_265, 41_369]
+    as "of the beneficial spells that name their target, only Warden's child, Pyrokinetic Flame's heal proxy 36822 (planned once its damage row 100978 had an end), Voidspring's field 39261 and its Surge alternate's 39265 (area row 653, the allies of the lowest health) and Barrier's select units from their area"
+  list.each(on_primary_target, fn(spell4_id) {
+    assert started_as(spell4_id)
+      == [spell_plan.Proxied(target: spell_plan.OnPrimaryTarget)]
+      as {
+        "Spell4 "
+        <> int.to_string(spell4_id)
+        <> " (the torch of Pyrokinetic Flame's heal proxy, the ground field of Voidspring) is started by a Proxy on the primary target, and by no press"
+      }
+  })
   list.each(
-    list.filter(selecting, fn(spell4_id) { spell4_id != 36_822 }),
+    list.filter(selecting, fn(spell4_id) {
+      !list.contains(on_primary_target, spell4_id)
+    }),
     fn(spell4_id) {
       assert started_as(spell4_id)
         == [spell_plan.Proxied(target: spell_plan.OnEachAlly)]
@@ -3552,7 +3565,7 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
     as "the spells a Proxy starts on each ally whose area, centred on that ally, selects units are the same two"
 }
 
-pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_ally_proxies_by_missing_health_select_and_no_other_spell_ordered_by_health_does_test() -> Nil {
+pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_ally_proxies_by_health_select_and_no_other_spell_ordered_by_health_does_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
@@ -3577,9 +3590,10 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
   assert selects_at_any_go(collapse)
     as "Collapse's go selects units from its area"
   // The spells whose area row orders by health (targetSelection 4 or 5, which the spell_area
-  // module documents), whichever spells the client's rows give.
+  // module documents), whichever spells the client's rows give, with the order each builds:
+  // 4 the lowest health and 5 the most health missing.
   let ordered_by_health =
-    list.filter(areas_of_tier_1_trees(tables:), fn(found) {
+    list.filter_map(areas_of_tier_1_trees(tables:), fn(found) {
       let assert Ok(row) = spell4.get(tables:, id: found.spell4_id)
         as "the spell of an area has its Spell4 row"
       case
@@ -3588,12 +3602,19 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
           id: Spell4AoeTargetConstraintsId(row.spell4_aoe_target_constraints_id),
         )
       {
-        Ok(constraints) -> list.contains([4, 5], constraints.target_selection)
-        Error(Nil) -> False
+        Ok(constraints) ->
+          case constraints.target_selection {
+            4 -> Ok(#(found, area.LowestHealth))
+            5 -> Ok(#(found, area.MissingMostHealth))
+            _ -> Error(Nil)
+          }
+        Error(Nil) -> Error(Nil)
       }
     })
   assert ordered_by_health != []
     as "the abilities the orders free include spells whose area row orders by health"
+  assert list.any(ordered_by_health, fn(one) { one.1 == area.LowestHealth })
+    as "and spells whose area row orders by the lowest health (Voidspring's 653)"
   // The instant heal rows of the abilities whose friendly area is ordered by missing
   // health (Crisis Wave 93037; Soothe 78168, 78280, 78282; Vitality Burst 85507, 85508, 85509,
   // 85526, 85527, 85529; Triage 141503; Dual Fire 84876 and its Surge alternate's 126516;
@@ -3620,9 +3641,13 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
     |> list.unique
   list.each(healing_spells, fn(spell4_id) {
     let found = area_of(spell4_id)
-    assert option.map(found.row, fn(row) { row.order })
-      == Some(area.MissingMostHealth)
-      as "a friendly area's heal spell builds the order by missing health"
+    let assert Ok(#(_, order)) =
+      list.find(ordered_by_health, fn(one) {
+        { one.0 }.spell4_id.value == spell4_id
+      })
+      as "a friendly area's heal spell orders by health"
+    assert option.map(found.row, fn(row) { row.order }) == Some(order)
+      as "a friendly area's heal spell builds the order its row names"
     assert found.finds_allies as "its area finds the caster's allies"
     assert selects_at_any_go(found)
       as "a go of it selects the allies from its area"
@@ -3666,7 +3691,8 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
       as "each Proxy row the texts name is among the table's Proxies with no tickTime at the area"
   })
   // Every other spell of the areas that orders by health selects nothing from it.
-  list.each(ordered_by_health, fn(found) {
+  list.each(ordered_by_health, fn(one) {
+    let #(found, order) = one
     case
       list.contains(healing_spells, found.spell4_id.value),
       list.contains(proxying_spells, found.spell4_id.value)
@@ -3678,16 +3704,15 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
           as "and no go of it selects units from the area"
       }
       True, _ | _, True -> {
-        assert option.map(found.row, fn(row) { row.order })
-          == Some(area.MissingMostHealth)
-          as "a friendly area's heal or Proxy spell builds the order by missing health"
+        assert option.map(found.row, fn(row) { row.order }) == Some(order)
+          as "a friendly area's heal or Proxy spell builds the order its row names"
         assert selects_at_any_go(found)
           as "and a go of it selects the allies from its area"
       }
     }
   })
-  assert list.any(ordered_by_health, fn(found) {
-    list.contains(proxying_spells, found.spell4_id.value)
+  assert list.any(ordered_by_health, fn(one) {
+    list.contains(proxying_spells, { one.0 }.spell4_id.value)
   })
     as "the Proxies of Sentinel and Mending Banner sit in areas ordered by health"
   let damage_child = area_of(39_379)
