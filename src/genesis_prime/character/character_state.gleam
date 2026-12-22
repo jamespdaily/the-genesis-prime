@@ -6,7 +6,8 @@
 //// ```
 //// the character's experience (saved, or the least of its level: genesis_prime/character/experience)
 //// Character.class  ─▶ Class row ─▶ item_proficiencies (startingItemProficiencies)
-//// the client's start values ─▶ costume index -1, action set 0
+//// the client's start value ─▶ costume index -1
+//// the character's saved active action set ─▶ the set the client plays
 //// Character.input_key_set ─▶ the key set the player chose, 3 until one is chosen
 //// every other field          ─▶ 0 or empty
 //// ```
@@ -21,10 +22,12 @@
 ////   client's proficiency test fails every ItemProficiency row with a mask when
 ////   the mask is 0 (`0x1403ca2b0`). The load requires a Class row for each
 ////   playable class (`requirements`).
-//// - **The start values** are the client's own for a new game object: costume
-////   index -1 (the value 0 would make the first costume slot the active one),
-////   action set 0 (a value of 4 or more empties the action bar)
+//// - **The costume index** is the client's own start value for a new game object,
+////   -1 (the value 0 would make the first costume slot the active one)
 ////   (`0x1403e1400`, `opcode.0x25e.safe_body`).
+//// - **The active action set** is the one the character saved, 0 to 3, which the
+////   client plays from then on (a value of 4 or more empties the action bar)
+////   (`opcode.0x25e.safe_body`).
 //// - **The input key set** is the kind the character chose (3 the account's, 4 its own) and 3
 ////   until it chooses (`opcode.0x571`, `opcode.0x25e`).
 //// - **The 15 currencies** are what the character holds, credits first
@@ -88,8 +91,8 @@ pub fn item_proficiencies(
 
 /// 0x025E for the character at its class with its `experience`, the `rest_experience` pool
 /// (the word the client's GetRestXp reads, `opcode.0x25e`), `currencies`, `standings` and the
-/// supply satchel's `materials`, the class's item proficiencies, the client's start values, and
-/// every other field 0 or empty.
+/// supply satchel's `materials`, the class's item proficiencies, the client's start values, the
+/// set the character plays, and every other field 0 or empty.
 pub fn frame(
   tables tables: table_store.Tables,
   character character: Character,
@@ -99,6 +102,7 @@ pub fn frame(
   standings standings: Standings,
   materials materials: List(HeldMaterial),
   bind_point bind_point: Int,
+  active_action_set active_action_set: Int,
 ) -> Frame {
   let body =
     bit_stream.must(
@@ -114,7 +118,7 @@ pub fn frame(
         ),
         elder_points: 0,
         periodic_elder_points: 0,
-        active_action_set: 0,
+        active_action_set:,
         bonus_amp_power: 0,
         bonus_ability_tier_points: 0,
         reputations: reputation_standing.list_of(standings:),

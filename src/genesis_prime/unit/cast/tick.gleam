@@ -693,7 +693,9 @@ fn proxy_row_landed(
       [],
       Some(proxy),
     )
-    spell_plan.OnEachStruck | spell_plan.OnEachAlly ->
+    spell_plan.OnEachStruck
+    | spell_plan.OnEachOtherStruck
+    | spell_plan.OnEachAlly ->
       case proxy_tick_refusal(cast:, caster:, holder:, proxy:) {
         Some(logs) -> #(cast_state.with_tick(row:, tick:), caster, logs, None)
         None -> #(
@@ -1014,7 +1016,9 @@ pub fn proxies_ticking(
                 player: named_player,
                 creature: named_creature,
               )
-            spell_plan.OnEachStruck | spell_plan.OnEachAlly -> primary_target
+            spell_plan.OnEachStruck
+            | spell_plan.OnEachOtherStruck
+            | spell_plan.OnEachAlly -> primary_target
           },
           life: 0,
           effect_id: proxy.effect_id,
@@ -1610,6 +1614,7 @@ fn node_row_of(entry entry: Reached) -> Result(lasting.NodeEffect, Nil) {
     | spell_plan.HealEffect(..), cast_state.Described(..)
     | spell_plan.HealEffect(..), cast_state.CooldownKept(..)
     | spell_plan.ProxyEffect(..), _
+    | spell_plan.ReturnProxyEffect(..), _
     | spell_plan.GainEffect(..), _
     | spell_plan.RemoveEffect(..), _
     | spell_plan.ForcedMoveEffect(..), _
@@ -2045,6 +2050,7 @@ pub fn target_gate(
         spell_plan.OnCaster, _ | spell_plan.OnPrimaryTarget, True -> subject
         spell_plan.OnPrimaryTarget, False
         | spell_plan.OnEachStruck, _
+        | spell_plan.OnEachOtherStruck, _
         | spell_plan.OnEachAlly, _
         ->
           struck_subject(

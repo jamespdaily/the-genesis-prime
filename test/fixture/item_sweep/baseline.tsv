@@ -375,7 +375,7 @@
 11533	53311	refused 151	kept	-	-
 11534	53312	refused 151	kept	-	-
 11535	53313	refused 151	kept	-	-
-11536	53314	refused 285	kept	-	-
+11536	53314	refused 151	kept	-	-
 11537	53315	refused 151	kept	-	-
 11538	53260	refused 151	kept	-	-
 11539	53264	refused 151	kept	-	-
@@ -386,7 +386,7 @@
 11544	53273	refused 151	kept	-	-
 11545	53276	refused 151	kept	-	-
 11546	53277	refused 151	kept	-	-
-11547	53279	refused 285	kept	-	-
+11547	53279	refused 151	kept	-	-
 11548	53280	refused 151	kept	-	-
 12051	25887	refused 285	kept	-	-
 12052	25306	refused 285	kept	-	-
@@ -1157,7 +1157,7 @@
 33235	52167	effect	kept	-	-
 34025	53790	refused 285	kept	-	-
 35235	57805	effect	removed	-	-
-35236	57808	refused 285	kept	-	-
+35236	57808	refused 151	kept	-	-
 35237	57809	no target	removed	-	-
 36218	58370	no target	removed	-	schematic:2939
 36219	58371	no target	removed	-	schematic:2940

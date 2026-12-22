@@ -789,6 +789,7 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.RewardTrackClaimRequest(..)
     | client_message.RandomRollRequest(..)
     | client_message.AmpResetRequest(..)
+    | client_message.ActionSetSwitchRequest(..)
     | client_message.ChairSitRequest(..)
     | client_message.EmoteRequest(..)
     | client_message.FlightPurchaseRequest(..)

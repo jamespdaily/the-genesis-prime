@@ -83,9 +83,10 @@ import gleam/result
 /// Whose area a spell's rows are read for: the shapes each can take differ, since a player's
 /// abilities (the level-1 trees) hold only the shapes `PlayerReading` builds.
 pub type Reading {
-  /// A player's ability: the circle, box, cone and rectangle shapes.
+  /// A player's ability: the circle, ring, box, cone and rectangle shapes, and a long cone
+  /// with no box.
   PlayerReading
-  /// A creature's special: also the ring, cross, pie and unhalved-box shapes
+  /// A creature's special: also the cross, pie and unhalved-box shapes
   /// (`0x14054d170.shapes_1_3_5_6`).
   CreatureReading
 }
@@ -181,6 +182,10 @@ pub type PhaseStrike {
     /// Whether the phase arms a periodic Proxy aimed at the area, which finds the units
     /// inside the area at each of its ticks and strikes nobody at the go.
     ticks_on_area: Bool,
+    /// Whether the area search leaves the cast's primary target out: the phase holds a
+    /// Proxy of a pair that bounces between two spells (`spell_plan.OnEachOtherStruck`),
+    /// so the area picks the next foe.
+    leaves_out_primary: Bool,
     /// The rows of the phase that give a unit past the caster a node, for a spell in a stack
     /// group: a lasting row or a crowd-control state with a life. A phase with one selects
     /// the units its aim names, whatever else it strikes, so a buff with no blow still
@@ -373,6 +378,8 @@ pub fn describe(error error: AreaError) -> String {
           "on the player the press named"
         spell_plan.Proxied(target: spell_plan.OnEachStruck) ->
           "on each struck unit"
+        spell_plan.Proxied(target: spell_plan.OnEachOtherStruck) ->
+          "on each struck unit but the primary target"
         spell_plan.Proxied(target: spell_plan.OnEachAlly) ->
           "on each ally the area selects"
         spell_plan.FromProc(aim: spell_plan.AtHolder) ->
@@ -380,7 +387,7 @@ pub fn describe(error error: AreaError) -> String {
         spell_plan.FromProc(aim: spell_plan.AtOtherUnit) ->
           "by a proc aimed at another unit"
       }
-      <> ", on a unit whose facing the strike does not know, and the row's shape is not a circle at that unit's place"
+      <> ", on a unit whose facing the strike does not know, and the row's shape is not round at that unit's place"
     TelegraphOnStruckUnits(spell4_id:, telegraph_id:, target_type_flags:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
@@ -684,11 +691,11 @@ fn start_checked(
 /// too. A spell started on a struck unit, on an ally or by a proc aimed at another unit has
 /// another unit as its primary target, whose place the strike knows and whose yaw it does not
 /// (`shown.strike_centre_of`: yaw 0.0): a row on the caster is centred on the caster, and a row
-/// on the target only when every hit shape is a circle with no offset, which reads no yaw
-/// (`area.in_shape`; a turned circle is the same circle), and, for a go that draws no hit
-/// shape and so selects by the area row alone (`selected_by_row`), only when the row is all
-/// round (360 degrees), since a narrower row reads the facing. Any other shape of a row on the
-/// target is turned or moved by the unit's facing on the client (`0x14054b1b0.follows_caster`).
+/// on the target only when every hit shape reads no facing (`area.reads_no_facing`: a circle
+/// or a full ring, with no offset), and, for a go that draws no hit shape and so selects by the
+/// area row alone (`selected_by_row`), only when the row is all round (`area.is_all_round`),
+/// since a narrower row reads the facing. Any other shape of a row on the target is turned or
+/// moved by the unit's facing on the client (`0x14054b1b0.follows_caster`).
 pub fn start_placed(
   anchor anchor: Anchor,
   start start: Start,
@@ -701,33 +708,19 @@ pub fn start_placed(
     | spell_plan.Proxied(target: spell_plan.OnPrimaryTarget)
     | spell_plan.FromProc(aim: spell_plan.AtHolder) -> True
     spell_plan.Proxied(target: spell_plan.OnEachStruck)
+    | spell_plan.Proxied(target: spell_plan.OnEachOtherStruck)
     | spell_plan.Proxied(target: spell_plan.OnEachAlly)
     | spell_plan.FromProc(aim: spell_plan.AtOtherUnit) ->
       case anchor {
         FollowsCaster | FixedAtCaster -> True
         FollowsTarget | FixedAtTarget ->
-          list.all(shapes, is_plain_circle)
+          list.all(shapes, area.reads_no_facing)
           && case selected_by_row {
-            Some(row) -> row.degrees >=. 360.0
+            Some(row) -> area.is_all_round(degrees: row.degrees)
             None -> True
           }
       }
   }
-}
-
-/// Whether the placement is a circle on its unit's own place. An offset of -0.0 moves nothing,
-/// which the pattern `0.0` does not match.
-fn is_plain_circle(placement placement: Placement) -> Bool {
-  case placement {
-    Placement(shape: Circle(..), ahead:, aside:, ..) ->
-      is_zero(ahead) && is_zero(aside)
-    Placement(..) -> False
-  }
-}
-
-/// Whether the number is 0.0 or -0.0, which are equal as numbers but not as Erlang terms.
-fn is_zero(number: Float) -> Bool {
-  number >=. 0.0 && number <=. 0.0
 }
 
 /// The refusal of a pressed spell whose hit row is placed on the cast's target but whose target
@@ -1283,10 +1276,10 @@ fn on_the_caster_and_the_target(
 }
 
 /// The placements of a hit row: its shape from the client's drawing (`0x14054d170`, case
-/// by case), each on the row's offset and turn. A player's reading builds the circle (0), box
-/// (2), cone (4), rectangle (7) and a long cone (8) with no box; a creature's also the ring
-/// (1), the cross (3, two boxes), the pie (5) and the unhalved box (6). A shape 8 with a box
-/// is refused for both: its box's geometry is not read.
+/// by case), each on the row's offset and turn. A player's reading builds the circle (0), ring
+/// (1), box (2), cone (4), rectangle (7) and a long cone (8) with no box; a creature's also the
+/// cross (3, two boxes), the pie (5) and the unhalved box (6). A shape 8 with a box is refused
+/// for both: its box's geometry is not read.
 fn placements_of(
   id id: Int,
   row row: telegraph_damage.TelegraphDamage,
@@ -1314,6 +1307,7 @@ fn placements_of(
   case row.damage_shape_enum, reading {
     0, PlayerReading | 0, CreatureReading ->
       Ok([placed(Circle(radius: row.param00), turn)])
+    1, PlayerReading | 1, CreatureReading -> Ok([placed(cone(360.0), turn)])
     2, PlayerReading | 2, CreatureReading ->
       Ok([placed(Box(width: row.param00, length: row.param02), turn)])
     4, PlayerReading | 4, CreatureReading ->
@@ -1325,7 +1319,6 @@ fn placements_of(
         True -> Ok([placed(cone(row.param02), turn)])
         False -> not_built
       }
-    1, CreatureReading -> Ok([placed(cone(360.0), turn)])
     3, CreatureReading ->
       Ok([
         placed(Box(width: row.param00, length: row.param02), turn),
@@ -1692,7 +1685,7 @@ fn phase_of(
       spell: spell.spell,
       phase:,
       spent:,
-      as_kind: spell_plan.as_proxy,
+      as_kind: spell_plan.as_aimed_proxy,
     )
   // A cast of a spell in no stack group is never counted by a creature, so its rows are no
   // stack node (`stack_nodes` finds none of them in the client's tables).
@@ -1783,14 +1776,19 @@ fn phase_of(
     ticks_on_area: list.any(proxies, fn(proxy) {
       starts_on_each_unit(proxy:) && option.is_some(proxy.period)
     }),
+    leaves_out_primary: list.any(proxies, fn(proxy) {
+      proxy.target == spell_plan.OnEachOtherStruck
+    }),
     nodes:,
   )
 }
 
 /// Whether a Proxy starts its child on the units of the area, each struck unit or each ally.
-fn starts_on_each_unit(proxy proxy: spell_plan.Proxy) -> Bool {
+fn starts_on_each_unit(proxy proxy: spell_plan.ProxyOf(child)) -> Bool {
   case proxy.target {
-    spell_plan.OnEachStruck | spell_plan.OnEachAlly -> True
+    spell_plan.OnEachStruck
+    | spell_plan.OnEachOtherStruck
+    | spell_plan.OnEachAlly -> True
     spell_plan.OnCaster | spell_plan.OnPrimaryTarget -> False
   }
 }
@@ -1997,7 +1995,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Proc spells with a hit row on the target",
-      missing: "a hit row on the target of a spell a proc casts at another unit (ProcAim AtOtherUnit) is built only as a circle with no offset, since the strike does not know that unit's yaw, and the load does not tell whether the event has another unit, which the spell is then cast at the holder for; a spell aimed at its holder is built as a press's is",
+      missing: "a hit row on the target of a spell a proc casts at another unit (ProcAim AtOtherUnit) is built only as a circle or a full ring with no offset, since the strike does not know that unit's yaw, and the load does not tell whether the event has another unit, which the spell is then cast at the holder for; a spell aimed at its holder is built as a press's is",
     ),
     gap.Entry(
       area: "Periodic area Proxies",

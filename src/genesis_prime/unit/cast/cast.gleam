@@ -6314,6 +6314,7 @@ fn go(
           cast_gate.proxies_with_targets(
             spell:,
             phase:,
+            primary_target: live.primary_target,
             struck:,
             spent: live.spent,
           ),
@@ -6529,7 +6530,13 @@ fn go(
               cast:,
               caster:,
               now_ms:,
-              proxy:,
+              proxy: spell_plan.Proxy(
+                ..proxy,
+                spell: spell_plan.closed_over(
+                  spell: proxy.spell,
+                  holder: live.spell,
+                ),
+              ),
               targets: aim.units,
               players: aim.players,
               creatures: aim.creatures,
@@ -6791,6 +6798,7 @@ fn reached_by(
     fn(walk, planned) {
       case planned.kind {
         spell_plan.ProxyEffect(..)
+        | spell_plan.ReturnProxyEffect(..)
         | spell_plan.GainEffect(..)
         | spell_plan.RemoveStealthEffect(..)
         | spell_plan.DelayEffect(..)
@@ -7261,6 +7269,7 @@ fn products_made(
           ),
         )
         spell_plan.ProxyEffect(..)
+        | spell_plan.ReturnProxyEffect(..)
         | spell_plan.GainEffect(..)
         | spell_plan.LastingEffect(..)
         | spell_plan.RemoveEffect(..)
@@ -7498,6 +7507,7 @@ fn reached_listed(reached reached: List(Reached)) -> List(#(Int, Listed)) {
       spell_plan.HealEffect(..), Plain
       | spell_plan.HealEffect(..), CooldownKept(..)
       | spell_plan.ProxyEffect(..), _
+      | spell_plan.ReturnProxyEffect(..), _
       | spell_plan.GainEffect(..), _
       | spell_plan.RemoveStealthEffect(..), _
       | spell_plan.DespawnEffect(..), _
@@ -7921,6 +7931,7 @@ fn cooldowns_started_at_node_end(
         #(cast, list.append(effects, started))
       }
       spell_plan.ProxyEffect(..)
+      | spell_plan.ReturnProxyEffect(..)
       | spell_plan.GainEffect(..)
       | spell_plan.LastingEffect(..)
       | spell_plan.RemoveEffect(..)
@@ -7985,9 +7996,10 @@ type ProxyAim {
 
 /// The units a go starts the children of a Proxy on: the caster for a Proxy aimed at the
 /// caster, the player the press named for one aimed at the primary target (else the creature it
-/// named, else the caster) and each unit the round Hit for one aimed at the area, with the units
-/// among them that are players the caster must see (the player the press named, each ally the
-/// round hit) and the creature the press named.
+/// named, else the caster) and each unit the round Hit for one aimed at the area
+/// (`cast_gate.other_hit_units` for `spell_plan.OnEachOtherStruck`), with the units among them that are
+/// players the caster must see (the player the press named, each ally the round hit) and the
+/// creature the press named.
 fn proxy_aim(
   proxy proxy: Proxy,
   caster caster: Caster,
@@ -8018,6 +8030,18 @@ fn proxy_aim(
         players: cast_gate.hit_players(struck:),
         creatures: [],
       )
+    spell_plan.OnEachOtherStruck -> {
+      let units =
+        cast_gate.other_hit_units(struck:, primary_target: live.primary_target)
+      ProxyAim(
+        units:,
+        players: list.filter(cast_gate.hit_players(struck:), list.contains(
+          units,
+          _,
+        )),
+        creatures: [],
+      )
+    }
     spell_plan.OnEachAlly ->
       ProxyAim(
         units: cast_gate.hit_players(struck:),
@@ -8315,6 +8339,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Casting",
       missing: "A property modifier aimed at the primary target (targetFlags 2) changes the creatures the go hit and the player the press named, so in a spell a Proxy starts on the caster (a primary target that is the caster, a creature or a proc's unit) it changes no unit: such a child has no press target. Mental Boon's Nimble (property 39, Dash Regeneration) is not given.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "A Proxy with no tickTime aimed at each struck unit or ally starts its child only where its go struck one, so a go that strikes nobody starts none: Mortar Strike (Spell4 41543, child 41457) does not burst at its maximum range with nobody struck.",
     ),
     gap.Entry(
       area: "Casting",

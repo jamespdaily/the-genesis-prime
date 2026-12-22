@@ -9,6 +9,7 @@
 - The server runs as one node. Auth and game are each a subtree under the top supervisor; a fault that survives every restart stops the node, and the host restarts it (issue #30).
 - A map is keyed by its world and its instance. A rule picks the instance: open worlds share one, an instanced world has one per group.
 - A process's messages are defined by its module, with the functions that send them.
+- A message is defined once, in the module that decides it; a layer between the sender and the decider passes it on unchanged. A layer that builds a new type for the same data says in its doc comment which field differs or which import cycle blocks sharing.
 - State is a record with one status field, not several flags. Settings and process names are start arguments, made once.
 - A request carries a reply subject and a chosen deadline when the asker must not block. A late reply is expected and handled.
 - When sending more than one message to a named process, look it up once and send to the subject or pid.

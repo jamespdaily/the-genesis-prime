@@ -43,6 +43,7 @@ import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_basics.{HousingBasics}
 import genesis_prime/data/message/item_added
+import genesis_prime/data/message/player_character_state
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/data/table/character_creation
@@ -1204,4 +1205,50 @@ pub fn entry_sends_0x19d_for_each_open_set_and_none_for_a_locked_one_test() -> N
     })
     == list.repeat([27_638, 20_684, 20_325], 3)
     as "a set with no saved bar shows the class's three starting abilities"
+}
+
+pub fn entry_names_the_active_set_in_0x25e_and_gives_the_unit_its_bar_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rows =
+    list.append(
+      limited_action_set_support.rows_of(
+        set: 0,
+        ids: limited_action_set_support.ids_a,
+      ),
+      limited_action_set_support.rows_of(
+        set: 1,
+        ids: limited_action_set_support.ids_b,
+      ),
+    )
+  let world_entry_support.Played(effects:, unit:, ..) =
+    world_entry_support.played_in(
+      world_entry_support.joined_with_action_sets(
+        class_id: 7,
+        level: 10,
+        action_sets: store.ActionSets(
+          ..limited_action_set_support.with_rows(
+            slots: rows,
+            tiers: [],
+            amps: [],
+          ),
+          opened_sets: [1],
+          active: 1,
+        ),
+        unset: [],
+      ),
+    )
+  let assert Ok(state) =
+    player_character_state.decode(
+      {
+        world_entry_support.only_frame(
+          frames: world_entry_support.frames_of(effects:),
+          message_id: player_character_state.message_id,
+        )
+      }.body,
+    )
+    as "0x25e decodes"
+  assert state.active_action_set == 1
+  assert limited_action_set_support.slot_ids(slots: unit.copies.bars.bar)
+    == limited_action_set_support.ids_b
+    as "the unit holds set 1's bar"
 }
