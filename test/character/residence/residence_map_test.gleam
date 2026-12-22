@@ -14,7 +14,6 @@
 
 import character/world_entry_support as support
 import genesis_prime/character/residence/residence_map.{Leaves, Refused, Stays}
-import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/store/store.{HeldResidence}
@@ -28,7 +27,6 @@ type Row {
   Row(
     current: MapId,
     place: Place,
-    dungeon: Bool,
     holding: Option(store.HeldResidence),
     outcome: residence_map.GoOutcome,
     why: String,
@@ -44,7 +42,6 @@ pub fn a_go_outcome_refuses_the_skyplot_without_a_residence_and_stays_only_in_th
       Row(
         current: MapId(world_id: 1229, instance: 0),
         place: skyplot,
-        dungeon: False,
         holding: held,
         outcome: Leaves,
         why: "the same world, but the map of residence 5 is another map than instance 0: the player leaves",
@@ -52,7 +49,6 @@ pub fn a_go_outcome_refuses_the_skyplot_without_a_residence_and_stays_only_in_th
       Row(
         current: MapId(world_id: 1229, instance: 5),
         place: skyplot,
-        dungeon: False,
         holding: held,
         outcome: Stays,
         why: "the map the player would join is the map it is in",
@@ -60,7 +56,6 @@ pub fn a_go_outcome_refuses_the_skyplot_without_a_residence_and_stays_only_in_th
       Row(
         current: MapId(world_id: 1229, instance: 5),
         place: support.landing_place(),
-        dungeon: False,
         holding: held,
         outcome: Leaves,
         why: "a place in another world is another map",
@@ -68,7 +63,6 @@ pub fn a_go_outcome_refuses_the_skyplot_without_a_residence_and_stays_only_in_th
       Row(
         current: MapId(world_id: 426, instance: 0),
         place: support.landing_place(),
-        dungeon: False,
         holding: None,
         outcome: Stays,
         why: "outside the Skyplot, with no residence, instance 0 is the map the player is in",
@@ -76,7 +70,6 @@ pub fn a_go_outcome_refuses_the_skyplot_without_a_residence_and_stays_only_in_th
       Row(
         current: MapId(world_id: 1229, instance: 0),
         place: skyplot,
-        dungeon: False,
         holding: None,
         outcome: Refused,
         why: "the Skyplot with no residence has no map to join: refused, even from the Skyplot",
@@ -84,7 +77,6 @@ pub fn a_go_outcome_refuses_the_skyplot_without_a_residence_and_stays_only_in_th
       Row(
         current: MapId(world_id: 426, instance: 0),
         place: skyplot,
-        dungeon: False,
         holding: None,
         outcome: Refused,
         why: "the Skyplot with no residence has no map to join: refused from another world",
@@ -92,7 +84,6 @@ pub fn a_go_outcome_refuses_the_skyplot_without_a_residence_and_stays_only_in_th
       Row(
         current: MapId(world_id: 1336, instance: 7),
         place: kel_voreth_place(),
-        dungeon: True,
         holding: None,
         outcome: Stays,
         why: "a place in the character's own copy of the dungeon is in the map it is in",
@@ -100,11 +91,11 @@ pub fn a_go_outcome_refuses_the_skyplot_without_a_residence_and_stays_only_in_th
     ],
     fn(row) {
       assert residence_map.go_outcome(
+          tables: fixture_tables.shared(),
           current: row.current,
           place: row.place,
           residence: row.holding,
-          character_id: 7,
-          dungeon: row.dungeon,
+          character_id: store.character_id(7),
         )
         == row.outcome
         as row.why
@@ -140,13 +131,10 @@ pub fn a_dungeon_gives_each_character_its_own_copy_and_other_worlds_give_the_sha
   let held = Some(HeldResidence(residence_id: 5, housing_property_info_id: 35))
   let map = fn(place: Place, character_id: Int) {
     residence_map.map_of(
+      tables:,
       place:,
       residence: held,
-      character_id:,
-      dungeon: dungeon.is_dungeon(
-        tables:,
-        world_id: start_place.world_id(place),
-      ),
+      character_id: store.character_id(character_id),
     )
   }
   assert map(kel_voreth_place(), 7) == MapId(world_id: 1336, instance: 7)
@@ -159,14 +147,11 @@ pub fn a_dungeon_gives_each_character_its_own_copy_and_other_worlds_give_the_sha
     as "the Skyplot is still the residence's map"
   let go = fn(current: MapId, place: Place) {
     residence_map.go_outcome(
+      tables:,
       current:,
       place:,
       residence: None,
-      character_id: 7,
-      dungeon: dungeon.is_dungeon(
-        tables:,
-        world_id: start_place.world_id(place),
-      ),
+      character_id: store.character_id(7),
     )
   }
   assert go(MapId(world_id: 1336, instance: 7), kel_voreth_place()) == Stays

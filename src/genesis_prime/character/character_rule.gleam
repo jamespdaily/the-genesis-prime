@@ -232,7 +232,6 @@ import genesis_prime/data/table/id.{
   type Item2Id, type TradeskillId, CurrencyTypeId, Item2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -992,14 +991,11 @@ fn recall_taken(
       case
         alive,
         residence_map.go_outcome(
+          tables: rules.tables,
           current: map,
           place: entry,
           residence: state.residence,
-          character_id: store.character_id_number(state.character_id),
-          dungeon: dungeon.is_dungeon(
-            tables: rules.tables,
-            world_id: start_place.world_id(entry),
-          ),
+          character_id: state.character_id,
         )
       {
         False, _ -> refused("a house recall was refused: the player is dead")

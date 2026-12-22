@@ -15,11 +15,13 @@
 ////   character id as the instance, so no other character shares it. A copy is not saved, and
 ////   an empty one stays until the server restarts.
 //// - Instance 0, for a place outside the Skyplot and the dungeons, or a character with no
-////   residence, is the open world's one map. It is this project's marked guess: no table or recording names an
-////   instance.
+////   residence, is the open world's one map. It is this project's marked guess: no table or
+////   recording names an instance.
 //// - The Skyplot's world id is the one `skyplot_property` finds in the tables; a test holds the
 ////   two equal.
 
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/store/store
@@ -37,30 +39,34 @@ pub const own_residence_type = 1
 /// The map a place gives a character: the residence's own map in the Skyplot, none there with
 /// no residence, the character's own copy of a dungeon, else the open world's map.
 fn map_in(
+  tables tables: table_store.Tables,
   world_id world_id: Int,
   residence residence: Option(store.HeldResidence),
-  character_id character_id: Int,
-  dungeon dungeon: Bool,
+  character_id character_id: store.CharacterId,
 ) -> Option(MapId) {
   case world_id == skyplot_world_id, residence {
     True, Some(held) -> Some(MapId(world_id:, instance: held.residence_id))
     True, None -> None
-    False, _ if dungeon -> Some(MapId(world_id:, instance: character_id))
-    False, _ -> Some(MapId(world_id:, instance: 0))
+    False, _ -> {
+      let instance = case dungeon.is_dungeon(tables:, world_id:) {
+        True -> store.character_id_number(character_id)
+        False -> 0
+      }
+      Some(MapId(world_id:, instance:))
+    }
   }
 }
 
-/// The map a character joins at `place`, `dungeon` for a place in a dungeon. A place in the
-/// Skyplot with no residence joins instance 0 (a marked guess): a `!go` refuses that case, so
-/// only a stored place can reach it.
+/// The map a character joins at `place`. A place in the Skyplot with no residence joins
+/// instance 0 (a marked guess): a `!go` refuses that case, so only a stored place can reach it.
 pub fn map_of(
+  tables tables: table_store.Tables,
   place place: Place,
   residence residence: Option(store.HeldResidence),
-  character_id character_id: Int,
-  dungeon dungeon: Bool,
+  character_id character_id: store.CharacterId,
 ) -> MapId {
   let world_id = start_place.world_id(place)
-  case map_in(world_id:, residence:, character_id:, dungeon:) {
+  case map_in(tables:, world_id:, residence:, character_id:) {
     Some(map) -> map
     None -> MapId(world_id:, instance: 0)
   }
@@ -80,14 +86,14 @@ pub type GoOutcome {
 /// is refused when the place is in the Skyplot and there is no residence, stays when the map the
 /// character would join is the map it is in, and otherwise leaves it.
 pub fn go_outcome(
+  tables tables: table_store.Tables,
   current current: MapId,
   place place: Place,
   residence residence: Option(store.HeldResidence),
-  character_id character_id: Int,
-  dungeon dungeon: Bool,
+  character_id character_id: store.CharacterId,
 ) -> GoOutcome {
   let world_id = start_place.world_id(place)
-  case map_in(world_id:, residence:, character_id:, dungeon:) {
+  case map_in(tables:, world_id:, residence:, character_id:) {
     None -> Refused
     Some(map) if map == current -> Stays
     Some(_) -> Leaves

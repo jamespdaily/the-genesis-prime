@@ -118,7 +118,6 @@ import genesis_prime/connection/state.{
 import genesis_prime/connection/unit_handle
 import genesis_prime/connection/world as connection_world
 import genesis_prime/data/table/id.{type Item2Id, CurrencyTypeId}
-import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/socket/exchange.{Asking, Continue, Done} as _
@@ -381,16 +380,11 @@ pub fn went(
             Ok(place) ->
               case
                 residence_map.go_outcome(
+                  tables: session.settings.tables,
                   current: entered.map,
                   place:,
                   residence:,
-                  character_id: store.character_id_number(
-                    character.character_id,
-                  ),
-                  dungeon: dungeon.is_dungeon(
-                    tables: session.settings.tables,
-                    world_id: start_place.world_id(place),
-                  ),
+                  character_id: character.character_id,
                 )
               {
                 residence_map.Refused ->

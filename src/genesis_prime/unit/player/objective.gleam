@@ -57,12 +57,11 @@ pub fn used(
     dungeon.by_exit(creature_id: target.creature_id)
     |> result.try(dungeon.return_place)
   let #(entered, told) = counted(entered:, unit_settings:, now:, event:)
-  let to = case landing, exit, entered.departing {
-    Ok(place), _, _ -> Some(place)
-    Error(departures.NotATerminal), Ok(place), None -> Some(place)
-    Error(departures.NotATerminal), Ok(_), Some(_)
-    | Error(departures.NotATerminal), Error(Nil), _
-    | Error(departures.TravelClosed), _, _
+  let to = case landing, entered.departing {
+    Ok(place), _ -> Some(place)
+    Error(departures.NotATerminal), None -> option.from_result(exit)
+    Error(departures.NotATerminal), Some(_)
+    | Error(departures.TravelClosed), _
     -> None
   }
   case to {

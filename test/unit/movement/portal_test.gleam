@@ -248,6 +248,16 @@ fn dungeon_start() -> Place {
   place
 }
 
+/// Whether `outs` holds nothing but log lines.
+fn only_logs(outs: List(Out)) -> Bool {
+  list.all(outs, fn(out) {
+    case out {
+      out.Log(..) -> True
+      _ -> False
+    }
+  })
+}
+
 pub fn a_portal_answer_the_client_could_not_give_is_refused_test() -> Nil {
   use <- owned_test.run(30_000)
   let start = player(level: 22)
@@ -305,22 +315,11 @@ pub fn a_portal_answer_the_client_could_not_give_is_refused_test() -> Nil {
     let #(after, outs) = answered(unit:, choice:)
     assert after.departing == None as why
     assert out.frames(outs:) == [] as why
-    assert list.all(outs, fn(out) {
-      case out {
-        out.Log(..) -> True
-        _ -> False
-      }
-    })
-      as why
+    assert only_logs(outs) as why
   })
   let #(twice, outs) = answered(unit: leaving, choice: normal())
   assert twice.departing == leaving.departing
-  assert list.all(outs, fn(out) {
-    case out {
-      out.Log(..) -> True
-      _ -> False
-    }
-  })
+  assert only_logs(outs)
     as "a second answer finds the unit leaving and does nothing"
 }
 

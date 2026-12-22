@@ -356,23 +356,24 @@ fn body_moving(
                 }),
               ])
           },
-          // The dialog of a dungeon entrance the move walked into or out of.
-          portal.walked(
-            entered:,
-            tables: unit_settings.tables,
-            from: movement.place(state: entered.movement),
-            to: place,
-          ),
-          // A move that changed the position can reach a marker (the client sends nothing
-          // for a place), so the objectives are settled against it.
-          case
-            changed_position(
-              from: movement.place(state: entered.movement),
-              to: place,
-            )
+          // A move that changed the position can walk into or out of a dungeon entrance,
+          // and can reach a marker (the client sends nothing for a place), so the dialog
+          // and the objectives are settled against it.
           {
-            True -> [moved_event(entered: moved, unit_settings:, now:)]
-            False -> []
+            let from = movement.place(state: entered.movement)
+            case changed_position(from:, to: place) {
+              True ->
+                list.append(
+                  portal.walked(
+                    entered:,
+                    tables: unit_settings.tables,
+                    from:,
+                    to: place,
+                  ),
+                  [moved_event(entered: moved, unit_settings:, now:)],
+                )
+              False -> []
+            }
           },
         ]),
       )

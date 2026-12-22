@@ -113,19 +113,17 @@ pub fn walked(
   from from: Place,
   to to: Place,
 ) -> List(Out) {
-  dict.to_list(entered.shown)
-  |> list.filter_map(fn(shown) { entrance(unit_id: shown.0, shown: shown.1) })
-  |> list.filter_map(fn(entrance) {
-    case inside(entrance:, place: from), inside(entrance:, place: to) {
-      False, True ->
-        case high_enough(entered:, tables:, entrance:) {
-          True -> Ok(show(unit_id: entrance.unit_id))
-          False -> Error(Nil)
-        }
-      True, False -> Ok(hide())
-      True, True | False, False -> Error(Nil)
-    }
-  })
+  use #(unit_id, picture) <- list.filter_map(dict.to_list(entered.shown))
+  use entrance <- result.try(entrance(unit_id:, shown: picture))
+  case inside(entrance:, place: from), inside(entrance:, place: to) {
+    False, True ->
+      case high_enough(entered:, tables:, entrance:) {
+        True -> Ok(show(unit_id: entrance.unit_id))
+        False -> Error(Nil)
+      }
+    True, False -> Ok(hide())
+    True, True | False, False -> Error(Nil)
+  }
 }
 
 fn show(unit_id unit_id: Int) -> Out {
