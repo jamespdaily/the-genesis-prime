@@ -208,7 +208,7 @@ pub fn the_checker_of_a_unit_reads_the_amps_the_unit_holds_test() -> Nil {
       ..entered,
       copies: copies.Copies(
         ..entered.copies,
-        bars: copy.Bars(held_tiers: [], held_amps:, bar: []),
+        bars: copy.Bars(open_sets: [], held_tiers: [], held_amps:, bar: []),
       ),
     )
   }

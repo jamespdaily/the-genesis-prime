@@ -807,6 +807,7 @@ pub fn comparisons(
 /// 870 and in zone 1411 under 1305 under 1304.
 pub fn player() -> Player {
   Player(
+    open_sets: [],
     race_id: 3,
     class_id: 5,
     level: 20,
@@ -826,6 +827,7 @@ pub fn player() -> Player {
 pub fn creature_facts() -> CreatureFacts {
   CreatureFacts(
     player: Player(
+      open_sets: [],
       race_id: 0,
       class_id: 23,
       level: 9,

@@ -1366,6 +1366,7 @@ pub fn action_set_rows_1_test() -> Nil {
       tiered_rules,
       limited.tiering([#(27_638, 2)]),
       store.ActionSets(
+        opened_sets: [],
         slots: limited.rows_of(set: 0, ids: limited.ids_a),
         tiers: [
           store.AbilityTierRow(action_set: 0, spell4_base_id: 27_638, tier: 2),
