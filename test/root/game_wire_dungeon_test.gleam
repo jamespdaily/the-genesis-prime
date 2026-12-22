@@ -37,16 +37,6 @@ const folder = "test/fixture/world_data_dungeon"
 /// The entrance's place, the world database's spawn 56704: World 22, area 1551.
 const entrance = #(-756.6497, -794.9814, -435.6624)
 
-fn walk(game game: game_client.Game, x x: Float, clock clock: Int) -> Nil {
-  game_client.send_world(
-    game:,
-    message_id: 0x0637,
-    body: game_client.moves_body(client_clock: clock, commands: [
-      game_client.position_command(x:, y: entrance.1, z: entrance.2),
-    ]),
-  )
-}
-
 fn of_id(frames frames: List(Frame), id id: Int) -> List(Frame) {
   list.filter(frames, fn(frame) { frame.message_id == id })
 }
@@ -87,7 +77,13 @@ pub fn walking_in_and_choosing_normal_puts_the_player_in_its_own_copy_test() -> 
   assert of_id(entry, instance_settings_show.message_id) == []
     as "6 m from the entrance nothing is asked"
 
-  walk(game:, x: entrance.0 +. 0.5, clock: 2000)
+  game_client.move_to(
+    game:,
+    clock: 2000,
+    x: entrance.0 +. 0.5,
+    y: entrance.1,
+    z: entrance.2,
+  )
   let #(asked, have) = read_settled(time:, game:, have:)
   let assert [shown] = of_id(asked, instance_settings_show.message_id)
     as "opcode.0x164: one dialog for the walk into the entrance"

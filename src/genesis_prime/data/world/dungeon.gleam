@@ -1,9 +1,9 @@
 //// The dungeons: which worlds are one, and each built dungeon's entrance, exit,
 //// start and the place its exit returns a player to.
 ////
-//// - **A dungeon** is a World row of type 11, and each character has its own copy of it
-////   (genesis_prime/character/residence/residence_map). Reading type 11 as a dungeon is this
-////   project's marked guess.
+//// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/kind/world_kind),
+////   and each character has its own copy of it
+////   (genesis_prime/character/residence/residence_map).
 //// - **Built:** the Ruins of Kel Voreth, World 1336, and no other. Its entrance is
 ////   Creature2 33528, a portal in world 22 (genesis_prime/unit/movement/portal). Its exit is
 ////   Creature2 40771, whose activate spell 1817 casts for 2,000 ms and holds no teleport
@@ -13,13 +13,12 @@
 ////   project's marked guess. The terrain files lie about 30 m below the entrance, so
 ////   no file says a floor is there.
 
-import genesis_prime/data/table/id.{type Creature2Id, WorldId, WorldLocation2Id}
+import genesis_prime/data/kind/world_kind
+import genesis_prime/data/table/id.{type Creature2Id, WorldId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import gleam/list
-import gleam/result
 
 /// One built dungeon.
 pub type Dungeon {
@@ -58,16 +57,13 @@ const dungeons: List(Dungeon) = [
   ),
 ]
 
-/// The World type of a dungeon.
-const dungeon_world_type = 11
-
 /// Whether the world is a dungeon.
 pub fn is_dungeon(
   tables tables: table_store.Tables,
   world_id world_id: Int,
 ) -> Bool {
   case world.get(tables:, id: WorldId(world_id)) {
-    Ok(row) -> row.type_ == dungeon_world_type
+    Ok(row) -> world_kind.kind_of(row.type_) == world_kind.Dungeon
     Error(Nil) -> False
   }
 }
@@ -94,26 +90,19 @@ pub fn start(
   tables tables: table_store.Tables,
   dungeon dungeon: Dungeon,
 ) -> Result(Place, Nil) {
-  use row <- result.try(world_location2.get(
-    tables:,
-    id: WorldLocation2Id(dungeon.start_location_id),
-  ))
-  start_place.of_row(row:)
+  start_place.place_of_row(tables:, location_id: dungeon.start_location_id)
 }
 
-/// The place the dungeon's exit returns a player to.
-pub fn return_place(dungeon dungeon: Dungeon) -> Place {
-  let assert Ok(place) =
-    start_place.place(
-      world_id: dungeon.return_world_id,
-      world_zone_id: dungeon.return_zone_id,
-      x: dungeon.return_x,
-      y: dungeon.return_y,
-      z: dungeon.return_z,
-      facing: Facing(yaw: dungeon.return_yaw, pitch: 0.0, roll: 0.0),
-    )
-    as "a dungeon's return place is in a world"
-  place
+/// The place the dungeon's exit returns a player to. `Error(Nil)` for a return world of 0.
+pub fn return_place(dungeon dungeon: Dungeon) -> Result(Place, Nil) {
+  start_place.place(
+    world_id: dungeon.return_world_id,
+    world_zone_id: dungeon.return_zone_id,
+    x: dungeon.return_x,
+    y: dungeon.return_y,
+    z: dungeon.return_z,
+    facing: Facing(yaw: dungeon.return_yaw, pitch: 0.0, roll: 0.0),
+  )
 }
 
 /// Each dungeon's start row must be in the tables.

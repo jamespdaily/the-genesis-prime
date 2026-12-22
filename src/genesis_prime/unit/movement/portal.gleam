@@ -170,15 +170,39 @@ pub fn answered(
 ) -> #(unit_state.State, List(Out)) {
   case destination(entered:, tables:, choice:) {
     Ok(place) -> departures.begin(entered:, to: place)
-    Error(why) -> #(entered, [
+    Error(refusal) -> #(entered, [
       out.Log(
         level: LogWarning,
         text: "0x0163 for unit "
           <> int.to_string(choice.unit_id)
           <> " is refused: "
-          <> why,
+          <> describe(refusal:),
       ),
     ])
+  }
+}
+
+/// Why an answer moves nobody.
+type Refusal {
+  PlayerDead
+  AlreadyLeaving
+  NoShownEntrance
+  OutsideTheEntrance
+  BelowTheLevel
+  NotOffered
+  NoStart
+}
+
+fn describe(refusal refusal: Refusal) -> String {
+  case refusal {
+    PlayerDead -> "the player is dead"
+    AlreadyLeaving -> "the player is already leaving"
+    NoShownEntrance -> "it is no shown dungeon entrance"
+    OutsideTheEntrance -> "the player is outside the entrance"
+    BelowTheLevel -> "the player is below the portal's level"
+    NotOffered ->
+      "the dialog offers Normal alone, with no prime level and no flag"
+    NoStart -> "the dungeon's start is not in the tables"
   }
 }
 
@@ -187,32 +211,29 @@ fn destination(
   entered entered: unit_state.State,
   tables tables: table_store.Tables,
   choice choice: InstanceSettingsChosen,
-) -> Result(Place, String) {
+) -> Result(Place, Refusal) {
   use <- bool.guard(
     player_life.state(life: entered.life) == player_life.Dead,
-    Error("the player is dead"),
+    Error(PlayerDead),
   )
-  use <- bool.guard(
-    entered.departing != None,
-    Error("the player is already leaving"),
-  )
+  use <- bool.guard(entered.departing != None, Error(AlreadyLeaving))
   use entrance <- result.try(
     dict.get(entered.shown, choice.unit_id)
     |> result.try(entrance(unit_id: choice.unit_id, shown: _))
-    |> result.replace_error("it is no shown dungeon entrance"),
+    |> result.replace_error(NoShownEntrance),
   )
   use <- bool.guard(
     !inside(entrance:, place: movement.place(state: entered.movement)),
-    Error("the player is outside the entrance"),
+    Error(OutsideTheEntrance),
   )
   use <- bool.guard(
     !high_enough(entered:, tables:, entrance:),
-    Error("the player is below the portal's level"),
+    Error(BelowTheLevel),
   )
   use <- bool.guard(
     choice.difficulty != normal || choice.prime_level != 0 || choice.flags != 0,
-    Error("the dialog offers Normal alone, with no prime level and no flag"),
+    Error(NotOffered),
   )
   dungeon.start(tables:, dungeon: entrance.dungeon)
-  |> result.replace_error("the dungeon's start is not in the tables")
+  |> result.replace_error(NoStart)
 }

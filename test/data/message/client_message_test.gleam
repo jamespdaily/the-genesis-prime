@@ -97,6 +97,12 @@ import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
+import genesis_prime/data/message/instance_settings_chosen.{
+  InstanceSettingsChosen,
+}
+import genesis_prime/data/message/instance_settings_closed.{
+  InstanceSettingsClosed,
+}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_delete.{ItemDelete}
@@ -680,6 +686,21 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.WorldZoneChanged(message: WorldZoneChanged(
         old_world_zone_id: 1,
         new_world_zone_id: 2,
+      )),
+    ),
+    #(
+      0x00D2,
+      client_message.InstanceSettingsClosed(message: InstanceSettingsClosed(
+        unit_id: 0,
+      )),
+    ),
+    #(
+      0x0163,
+      client_message.InstanceSettingsChosen(message: InstanceSettingsChosen(
+        unit_id: 9,
+        difficulty: 0,
+        prime_level: 0,
+        flags: 0,
       )),
     ),
     #(

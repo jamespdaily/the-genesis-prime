@@ -573,6 +573,7 @@ pub const unit_fact_features = [
     0x00FC,
     0x0635,
   ]),
+  #("unit/movement/portal", [0x0163, 0x00D2]),
   #("unit/player/camp", [0x00BF, 0x00C0]),
   #("unit/cast/cast", [
     0x009A,

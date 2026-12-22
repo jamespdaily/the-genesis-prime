@@ -31,6 +31,7 @@ import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// The unit and what it does after the player's yes finished a cast that used the unit
 /// `target`: the use, `event` of `objective_event.Used`, is told to the character. A use
@@ -52,12 +53,17 @@ pub fn used(
       quests: entered.copies.quests.view,
       creature_id: target.creature_id,
     )
-  let exit = dungeon.by_exit(creature_id: target.creature_id)
+  let exit =
+    dungeon.by_exit(creature_id: target.creature_id)
+    |> result.try(dungeon.return_place)
   let #(entered, told) = counted(entered:, unit_settings:, now:, event:)
   let to = case landing, exit, entered.departing {
     Ok(place), _, _ -> Some(place)
-    Error(_), Ok(exit), None -> Some(dungeon.return_place(dungeon: exit))
-    Error(_), Ok(_), Some(_) | Error(_), Error(Nil), _ -> None
+    Error(departures.NotATerminal), Ok(place), None -> Some(place)
+    Error(departures.NotATerminal), Ok(_), Some(_)
+    | Error(departures.NotATerminal), Error(Nil), _
+    | Error(departures.TravelClosed), _, _
+    -> None
   }
   case to {
     Some(place) -> {
