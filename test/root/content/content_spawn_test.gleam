@@ -7,8 +7,10 @@
 ////   Creature2DisplayGroupEntry 27216, no stats), in world 3460, and, from migration
 ////   0072 (`priv/migrations/0072_coldburrow_xenobreeder.sql`), one Coldburrow Xenobreeder
 ////   (Creature2 36884, faction 463 = Creature2.factionId, display 24656 = the one entry of
-////   Creature2DisplayGroupEntry group 27243, no stats), in world 426. The query reads in
-////   world and id order, so world 426 comes before world 3460.
+////   Creature2DisplayGroupEntry group 27243, no stats), in world 426.
+//// - Migration 0099 (`priv/migrations/0099_kel_voreth_spawns.sql`): the 96 rows of
+////   the Ruins of Kel Voreth, world 1336. The query reads in world and id order, so
+////   world 426 comes before world 1336, and world 1336 before world 3460.
 //// - The design of the world spawns (its section 1):
 ////   a selection's spawns are put once, one term for each world, and read by the
 ////   world's id; a world with none has no term and no spawns.
@@ -40,10 +42,13 @@ fn rows_of_a_migrated_database() -> List(spawn.Row) {
 pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
-  assert list.length(rows) == 28
-    as "migration 0008 inserts the 27 Daguns and migration 0072 the Coldburrow Xenobreeder, and nothing else"
+  assert list.length(rows) == 124
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder and migration 0099 the 96 rows of the Ruins of Kel Voreth, and nothing else"
+  let #(kel_voreth, others) =
+    list.partition(rows, fn(row) { row.world_id == 1336 })
+  assert list.length(kel_voreth) == 96 as "96 of them are in world 1336"
   let #(xenobreeders, daguns) =
-    list.partition(rows, fn(row) { row.creature_id == 36_884 })
+    list.partition(others, fn(row) { row.creature_id == 36_884 })
   assert list.length(xenobreeders) == 1 && list.length(daguns) == 27
     as "one of them is a Coldburrow Xenobreeder and 27 are not"
   assert list.all(xenobreeders, fn(row) {
@@ -69,17 +74,15 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
     && row.level == None
   })
     as "each of the others is a NonPlayer Virtual Defense Dagun of world 3460 with its client faction and display, and no stats"
+  let ids = fn(from, to) {
+    int.range(from:, to: to + 1, with: [], run: fn(ids, number) {
+      [SpawnId(number), ..ids]
+    })
+    |> list.reverse
+  }
   assert list.map(rows, fn(row) { row.id })
-    == [
-      SpawnId(28),
-      ..{
-        int.range(from: 1, to: 28, with: [], run: fn(ids, number) {
-          [SpawnId(number), ..ids]
-        })
-        |> list.reverse
-      }
-    ]
-    as "in world and id order: the Xenobreeder of world 426, which the identity column gave 28, then the Daguns of world 3460 from 1"
+    == list.flatten([[SpawnId(28)], ids(29, 124), ids(1, 27)])
+    as "in world and id order: the Xenobreeder of world 426, which the identity column gave 28, the rows of world 1336 from 29, then the Daguns of world 3460 from 1"
 }
 
 pub fn each_world_is_put_before_the_next_is_judged_and_a_world_with_no_spawn_gets_its_empty_term_test() -> Nil {
