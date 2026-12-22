@@ -136,6 +136,11 @@ pub type Kind {
   /// (`Spell4Effects.effectType.38`, `opcode.0x85f`). No go applies it, so it is not read
   /// (`is_read`): an item's press teaches it (genesis_prime/unit/spell/shortcut_spell).
   GiveSchematic
+  /// An UnlockActionBar effect (20): opens the action set `dataBits00` names, 0 to 3
+  /// (`opened_action_set`, `SpellEffectType.UnlockActionBar`, `opcode.0x19d`). No go applies it,
+  /// so no row is read by its aim (`is_row_read`): an item's press opens it
+  /// (genesis_prime/unit/spell/shortcut_spell).
+  UnlockActionBar
   /// A Teleport effect (65): the client gives it no behaviour, so every move is the server's
   /// (`Spell4Effects.effectType.65`). Only the bind recall's and the Recall Ability item's
   /// (`recall_spells.plays_teleport`) are played, by the recall cast, to the bind point the
@@ -196,6 +201,7 @@ pub fn kind_of(effect_type effect_type: Int) -> Kind {
     42 -> QuestAdvance
     90 -> ChargeChange
     38 -> GiveSchematic
+    20 -> UnlockActionBar
     65 -> Teleport
     139 -> RapidTransport
     other -> Unread(effect_type: other)
@@ -237,18 +243,31 @@ pub fn is_read(effect_type effect_type: Int) -> Bool {
     | QuestAdvance
     | ChargeChange
     | Teleport
-    | RapidTransport -> True
+    | RapidTransport
+    | UnlockActionBar -> True
     Immunity | SummonPet | GiveSchematic | Unread(..) -> False
   }
 }
 
 /// Whether the activate cast and an item's press play rows of the type: `is_read` but for a
 /// Teleport, which only the Stuck window's recall plays (a creature's activate spell or an
-/// item's spell with a Teleport row moves nobody).
+/// item's spell with a Teleport row moves nobody), a RapidTransport and an UnlockActionBar,
+/// which no go applies (an item's press opens its set with the item's spend).
 pub fn is_played_by_press(effect_type effect_type: Int) -> Bool {
   is_read(effect_type:)
   && kind_of(effect_type:) != Teleport
   && kind_of(effect_type:) != RapidTransport
+  && kind_of(effect_type:) != UnlockActionBar
+}
+
+/// The action set an UnlockActionBar row with this `dataBits00` opens: one of the four the
+/// client holds, 0 to 3 (`AbilityBook.CodeEnumSpecConstant`, MaxNumSpecs). A number above 3
+/// opens none.
+pub fn opened_action_set(data_bits00 data_bits00: Int) -> Result(Int, Nil) {
+  case data_bits00 {
+    0 | 1 | 2 | 3 -> Ok(data_bits00)
+    _ -> Error(Nil)
+  }
 }
 
 /// Whether a row of the effect type with these `targetFlags` is read: every row of a
@@ -302,6 +321,7 @@ pub fn is_row_read(
     | GiveSchematic
     | Teleport
     | RapidTransport
+    | UnlockActionBar
     | Unread(..) -> False
   }
 }

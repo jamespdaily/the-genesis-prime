@@ -243,6 +243,11 @@ const action_set_checks = [
   "character_action_amp_id_fits_the_message",
 ]
 
+/// The check of the character_action_set_unlock table (migration 0097) that an opened set is one
+/// of the four, which a spend refused answers `SaveRefused` with.
+const character_action_set_unlock_set_is_one_of_four =
+  "character_action_set_unlock_set_is_one_of_four"
+
 /// The check of the character_schematic table (migration 0055) that a recipe's id is above 0,
 /// which a learn refused answers `SchematicRefused` with.
 const character_schematic_id_is_positive = "character_schematic_id_is_positive"
@@ -362,6 +367,7 @@ pub fn mapped_constraints() -> List(String) {
     character_scientist_experience_is_in_range,
     character_explorer_experience_is_in_range,
     character_schematic_id_is_positive,
+    character_action_set_unlock_set_is_one_of_four,
     character_taxi_node_id_fits_14_bits,
     character_tradeskill_id_is_positive,
     character_tradeskill_experience_in_range,
@@ -2036,8 +2042,9 @@ fn info(
 /// holds it (move_character_items.sql, split_character_item.sql,
 /// merge_character_items.sql, delete_character_item.sql, buy_from_vendor.sql,
 /// craft_item.sql, set_currency.sql); an AMP reset runs save_place.sql and then set_currency.sql,
-/// both or neither; a spend or a delete of a use that taught recipes runs
-/// learn_character_schematics.sql after its statement matched, in the same transaction. A
+/// both or neither; a spend or a delete of a use that taught recipes or opened action sets runs
+/// learn_character_schematics.sql or open_character_action_sets.sql after its statement matched,
+/// in the same transaction. A
 /// move answers `ItemsSaved` when it moved as many items as the request has moves,
 /// a split and a craft that makes a stack `ItemMade` with the new stack's guid (a craft that makes none
 /// `ItemsSaved`), a merge and a delete `ItemsSaved`,
@@ -2169,7 +2176,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       session_epoch:,
       item:,
       learn:,
-      open_sets: _,
+      open_sets:,
       unlock:,
     ) ->
       delete_item(
@@ -2179,6 +2186,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         session_epoch:,
         item:,
         learn:,
+        open_sets:,
         unlock:,
       )
     SpendItem(
@@ -2189,7 +2197,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       stack_count:,
       charges:,
       learn:,
-      open_sets: _,
+      open_sets:,
       unlock:,
     ) ->
       spend_item(
@@ -2201,6 +2209,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         stack_count:,
         charges:,
         learn:,
+        open_sets:,
         unlock:,
       )
     MoveToSatchel(
@@ -3659,8 +3668,8 @@ fn move_from_satchel(
 }
 
 /// A delete: delete_character_item.sql, answered with `ItemsSaved` when it
-/// deleted the stack, and then, in the same transaction, learn_character_schematics.sql for
-/// the recipes `learn` the use taught and the entries `unlock` it gave (`use_stored`).
+/// deleted the stack, and then, in the same transaction, the recipes `learn` the use taught, the
+/// action sets `open_sets` it opened and the entries `unlock` it gave (`use_stored`).
 fn delete_item(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -3668,6 +3677,7 @@ fn delete_item(
   session_epoch session_epoch: store.SessionEpoch,
   item item: store.HeldItem,
   learn learn: List(Int),
+  open_sets open_sets: List(Int),
   unlock unlock: List(Int),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
@@ -3684,7 +3694,14 @@ fn delete_item(
       item.stack_count,
       item.words.charges,
     )
-    |> use_stored(connection:, account_id:, character_id:, learn:, unlock:)
+    |> use_stored(
+      connection:,
+      account_id:,
+      character_id:,
+      learn:,
+      open_sets:,
+      unlock:,
+    )
   })
   |> items_answer(saved: fn(rows) {
     case rows {
@@ -3695,8 +3712,8 @@ fn delete_item(
 }
 
 /// A spend: spend_character_item.sql, answered with `ItemsSaved` when it lowered the
-/// row, and then, in the same transaction, learn_character_schematics.sql for the recipes
-/// `learn` the use taught and the entries `unlock` it gave (`use_stored`).
+/// row, and then, in the same transaction, the recipes `learn` the use taught, the action sets
+/// `open_sets` it opened and the entries `unlock` it gave (`use_stored`).
 fn spend_item(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -3706,6 +3723,7 @@ fn spend_item(
   stack_count stack_count: Int,
   charges charges: Int,
   learn learn: List(Int),
+  open_sets open_sets: List(Int),
   unlock unlock: List(Int),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
@@ -3724,7 +3742,14 @@ fn spend_item(
       charges,
       item.words.charges,
     )
-    |> use_stored(connection:, account_id:, character_id:, learn:, unlock:)
+    |> use_stored(
+      connection:,
+      account_id:,
+      character_id:,
+      learn:,
+      open_sets:,
+      unlock:,
+    )
   })
   |> items_answer(saved: fn(rows) {
     case rows {
@@ -3735,16 +3760,18 @@ fn spend_item(
 }
 
 /// What a spend statement gave, and, when it matched a row, what the use gave on the same
-/// connection: the recipes it taught (learn_character_schematics.sql) and the unlock entries it
-/// gave the account (unlock_account_generic_entries.sql), so the item's change, the recipes and
-/// the entries are one transaction's. A spend that matched nothing stores none; a recipe or an
-/// entry the database refuses gives its error, which rolls the spend back.
+/// connection: the recipes it taught (learn_character_schematics.sql), the action sets it opened
+/// (open_character_action_sets.sql) and the unlock entries it gave the account
+/// (unlock_account_generic_entries.sql), so the item's change and all three are one
+/// transaction's. A spend that matched nothing stores none; a recipe, a set or an entry the
+/// database refuses gives its error, which rolls the spend back.
 fn use_stored(
   spent spent: Result(pog.Returned(row), pog.QueryError),
   connection connection: pog.Connection,
   account_id account_id: Int,
   character_id character_id: Int,
   learn learn: List(Int),
+  open_sets open_sets: List(Int),
   unlock unlock: List(Int),
 ) -> Result(pog.Returned(row), pog.QueryError) {
   use returned <- result.try(spent)
@@ -3755,6 +3782,12 @@ fn use_stored(
         [] -> Ok(Nil)
         _ ->
           sql.learn_character_schematics(connection, character_id, learn)
+          |> result.replace(Nil)
+      })
+      use _ <- result.try(case open_sets {
+        [] -> Ok(Nil)
+        _ ->
+          sql.open_character_action_sets(connection, character_id, open_sets)
           |> result.replace(Nil)
       })
       case unlock {
@@ -4225,6 +4258,11 @@ fn load_character(
           sql.load_character_action_amps(connection, character_id)
         }),
       )
+      use opened_set_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_action_set_unlocks(connection, character_id)
+        }),
+      )
       use schematic_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_schematics(connection, character_id)
@@ -4297,6 +4335,7 @@ fn load_character(
             action_slots: action_slot_rows.rows,
             ability_tiers: ability_tier_rows.rows,
             action_amps: action_amp_rows.rows,
+            opened_sets: opened_set_rows.rows,
             schematics: schematic_rows.rows,
             taxi_nodes: taxi_node_rows.rows,
             reward_tracks: reward_track_rows.rows,
@@ -4326,6 +4365,7 @@ fn load_character(
         action_slots: action_slot_rows,
         ability_tiers: ability_tier_rows,
         action_amps: action_amp_rows,
+        opened_sets: opened_set_rows,
         schematics: schematic_rows,
         taxi_nodes: taxi_node_rows,
         reward_tracks: reward_track_rows,
@@ -4400,6 +4440,7 @@ fn load_character(
           slots: action_slot_rows,
           tiers: ability_tier_rows,
           amps: action_amp_rows,
+          opened: opened_set_rows,
         ),
         reputations: list.map(reputation_rows, fn(row) {
           store.HeldReputation(faction2_id: row.faction2_id, value: row.value)
@@ -4492,6 +4533,7 @@ type LoadRow {
     action_slots: List(sql.LoadCharacterActionSlotsRow),
     ability_tiers: List(sql.LoadCharacterAbilityTiersRow),
     action_amps: List(sql.LoadCharacterActionAmpsRow),
+    opened_sets: List(sql.LoadCharacterActionSetUnlocksRow),
     schematics: List(sql.LoadCharacterSchematicsRow),
     taxi_nodes: List(sql.LoadCharacterTaxiNodesRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
@@ -4513,9 +4555,10 @@ fn action_sets_of(
   slots slots: List(sql.LoadCharacterActionSlotsRow),
   tiers tiers: List(sql.LoadCharacterAbilityTiersRow),
   amps amps: List(sql.LoadCharacterActionAmpsRow),
+  opened opened: List(sql.LoadCharacterActionSetUnlocksRow),
 ) -> store.ActionSets {
   store.ActionSets(
-    open_sets: [],
+    open_sets: list.map(opened, fn(row) { row.action_set }),
     slots: list.map(slots, fn(row) {
       ActionSlotRow(
         action_set: row.action_set,

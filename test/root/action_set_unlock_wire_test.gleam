@@ -24,11 +24,9 @@ import gleam/list
 import pog
 import shared/item/item_charge_support
 import support/driven_time
-import support/game_wire_support.{
-  await_settled, in_select, new_player_at_level, read_settled, send_play,
-}
+import support/game_wire_support
 import support/login_support
-import support/path_unlock_support.{account_of}
+import support/path_unlock_support
 import tools/owned_test
 
 const unlock_item = 41_263
@@ -79,7 +77,7 @@ pub fn a_used_unlock_item_opens_the_set_now_and_after_relog_test() -> Nil {
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let port = login_support.ports(started).game_port
   let #(game, character) =
-    new_player_at_level(
+    game_wire_support.new_player_at_level(
       started:,
       number: 1,
       character_name: "Zed Qu",
@@ -97,7 +95,7 @@ pub fn a_used_unlock_item_opens_the_set_now_and_after_relog_test() -> Nil {
       |> pog.execute(pool)
       as "a copy of the unlock item was stored"
   })
-  send_play(game:, character_id: character)
+  game_wire_support.send_play(game:, character_id: character)
   let #(burst, have) = game_client.read_entry_kept(game:, have: <<>>)
   assert sets(frames: burst) == [#(0, 1)] as "only set 0 is open at first"
   // The first copy.
@@ -107,7 +105,7 @@ pub fn a_used_unlock_item_opens_the_set_now_and_after_relog_test() -> Nil {
     body: press(client_cast_id: 1, bag_index: 0),
   )
   let #(first, have) =
-    await_settled(
+    game_wire_support.await_settled(
       time:,
       game:,
       have:,
@@ -125,7 +123,7 @@ pub fn a_used_unlock_item_opens_the_set_now_and_after_relog_test() -> Nil {
     message_id: item_use.message_id,
     body: press(client_cast_id: 2, bag_index: 1),
   )
-  let #(second, _) = read_settled(time:, game:, have:)
+  let #(second, _) = game_wire_support.read_settled(time:, game:, have:)
   let assert [refused] =
     bot_frames.decoded(second, 0x07FC, spell_cast_refused.decode)
     as "the press is refused"
@@ -137,12 +135,12 @@ pub fn a_used_unlock_item_opens_the_set_now_and_after_relog_test() -> Nil {
   game_client.close(game:)
   login_support.await_no_game_connection(started)
   let again =
-    in_select(
+    game_wire_support.in_select(
       started:,
       port:,
-      account: AccountId(account_of(pool:, character:)),
+      account: AccountId(path_unlock_support.account_of(pool:, character:)),
     )
-  send_play(game: again, character_id: character)
+  game_wire_support.send_play(game: again, character_id: character)
   let #(reentry, _) = game_client.read_entry_kept(game: again, have: <<>>)
   assert sets(frames: reentry) == [#(0, 1), #(1, 1)]
   login_support.stop(started)

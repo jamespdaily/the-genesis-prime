@@ -8065,7 +8065,7 @@ fn spend_answered(
   spend spend: item_charge.Spend,
   facts facts: unit_facts.Facts,
   teaches teaches: List(Int),
-  open_sets _open_sets: List(Int),
+  open_sets open_sets: List(Int),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let what =
@@ -8092,14 +8092,18 @@ fn spend_answered(
     store.ItemsSaved -> {
       let #(taught, logs, frames) =
         recipes_taught(state:, rules:, teaches:, because: what)
-      answered(
-        achievements_owed_by(state: taught, rules:, subjects: [
-          achievement_earn.ItemUsed(item.item2_id.value),
-        ]),
-        item_charge.spent(items: state.items, item:, spend:).0,
-        logs,
-        frames,
-      )
+      let #(spent, outs) =
+        answered(
+          achievements_owed_by(state: taught, rules:, subjects: [
+            achievement_earn.ItemUsed(item.item2_id.value),
+          ]),
+          item_charge.spent(items: state.items, item:, spend:).0,
+          logs,
+          frames,
+        )
+      let #(opened, told) =
+        action_sets_opened(state: spent, rules:, sets: open_sets)
+      #(opened, list.append(outs, told))
     }
     store.ItemsNotSaved ->
       answered(
@@ -8142,6 +8146,36 @@ fn spend_answered(
         text: what <> ": the answer is none a spend asked for",
       ),
     ])
+  }
+}
+
+/// The action sets a stored spend opened: the character holds them, and each that was not open
+/// goes to the unit with its 0x019D, in the copy of the bars its prerequisites read. None
+/// that is new: nothing.
+fn action_sets_opened(
+  state state: State,
+  rules rules: Rules,
+  sets sets: List(Int),
+) -> #(State, List(Out)) {
+  let class_bar = rules.loadout.abilities
+  case limited_action_set.with_opened(saved: state.action_sets, sets:) {
+    #(_, []) -> #(state, [])
+    #(saved, new) -> {
+      let #(state, out, _) =
+        copy_sent(
+          state: State(..state, action_sets: saved),
+          change: BarsChanged(bars: limited_action_set.held_bars(
+            saved:,
+            class_bar:,
+          )),
+          before: limited_action_set.opened_frames(
+            saved:,
+            sets: new,
+            class_bar:,
+          ),
+        )
+      #(state, [out])
+    }
   }
 }
 

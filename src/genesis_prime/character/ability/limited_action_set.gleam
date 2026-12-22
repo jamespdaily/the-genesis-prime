@@ -35,6 +35,10 @@
 ////   places it or raises its tier without the AMP in the same list is 18 (`AbilityLocked`).
 //// - Slots 8 and 9 (gadget, path) hold none: an id there is 18, the client's 24 (`0x1404aacb0`).
 //// - The answer is the active set (0) and the held bar of twelve, an empty slot as type 0.
+//// - A set opens with an unlock item (`SpellEffectType.UnlockActionBar`) and set 0 is open
+////   to every character without one (the server's choice, a guess). Entry sends one 0x019D for
+////   each open set and none for a locked one (`set_frames`); the rows of the opened sets are
+////   written with the item's spend, never by the place save.
 //// - 0x00B2's bit (1 accepted, 0 refused) is a guess: the client only adds a combat log line.
 //// - A stored bar stays only in slots still open and for abilities the book holds.
 //// - A stored row outside the table's checks or repeated for one key is a `RowError`.
@@ -125,19 +129,64 @@ pub fn set_number(set set: SetIndex) -> Int {
 }
 
 /// The bars the player has saved, by set, the tiers above tier 1 the player holds, by set
-/// and ability, and the AMPs the player holds, by set, in id order. A set with no entry has
-/// the class's bar, an ability with no entry is at tier 1 and a set with no entry holds no AMP.
+/// and ability, the AMPs the player holds, by set, in id order, and the sets the player
+/// `opened` with unlock items, in number order. A set with no entry has the class's bar, an
+/// ability with no entry is at tier 1 and a set with no entry holds no AMP.
 pub opaque type Saved {
   Saved(
     bars: Dict(Int, Bar),
     tiers: Dict(Int, Dict(Spell4BaseId, Int)),
     amps: Dict(Int, List(EldanAugmentationId)),
+    opened: List(Int),
   )
 }
 
-/// A player who has saved no bar and holds no tier above 1 and no AMP.
+/// A player who has saved no bar, holds no tier above 1 and no AMP and has opened no set.
 pub fn none() -> Saved {
-  Saved(bars: dict.new(), tiers: dict.new(), amps: dict.new())
+  Saved(bars: dict.new(), tiers: dict.new(), amps: dict.new(), opened: [])
+}
+
+/// The sets open to a character that opened the sets `opened` with unlock items, in number
+/// order: those and set 0, which every character has without an item (the server's choice,
+/// a guess).
+pub fn open_sets_of(opened opened: List(Int)) -> List(Int) {
+  [first_set().number, ..opened]
+  |> list.unique
+  |> list.sort(int.compare)
+}
+
+/// The sets open to the player, in number order (`open_sets_of`).
+pub fn open_sets(saved saved: Saved) -> List(Int) {
+  open_sets_of(opened: saved.opened)
+}
+
+/// The saved sets once an unlock item opened `sets`, and those of them that were not open
+/// before, in the order given.
+pub fn with_opened(
+  saved saved: Saved,
+  sets sets: List(Int),
+) -> #(Saved, List(Int)) {
+  let open = open_sets(saved:)
+  let new = list.filter(sets, fn(set) { !list.contains(open, set) })
+  let opened = list.sort(list.append(saved.opened, new), int.compare)
+  #(Saved(..saved, opened:), new)
+}
+
+/// The 0x019D that tells the client each of `sets` is open, in the order given, each with the
+/// filled slots of the bar the player has in it. `class_bar` is the class's level-1 abilities.
+pub fn opened_frames(
+  saved saved: Saved,
+  sets sets: List(Int),
+  class_bar class_bar: List(Spell4BaseId),
+) -> List(Frame) {
+  use number <- list.filter_map(sets)
+  use set <- result.map(set_index(number:))
+  ability_book_frame.action_set(
+    set: set.number,
+    result: ability_book_frame.action_set_ok,
+    slots: bar_of(saved:, set:, class_bar:).slots,
+    shortcuts: ability_book_frame.FilledSlots,
+  )
 }
 
 /// The AMPs a set holds, in id order.
@@ -168,12 +217,8 @@ pub fn held_bars(
     held_tiers: held_tiers(saved:, set:),
     held_amps: held_amps(saved:, set:),
     bar: slots(bar: bar_of(saved:, set: first_set(), class_bar:)),
-    open_sets: [],
+    open_sets: open_sets(saved:),
   )
-}
-
-pub fn open_sets(saved _saved: Saved) -> List(Int) {
-  []
 }
 
 /// The tier an ability is at in a set: 1 unless the player raised it.
@@ -304,10 +349,11 @@ pub type RowError {
 /// ability held above tier 1 in each set, in set then Spell4Base order; and an AMP row for each
 /// AMP held in each set, in set then EldanAugmentation order. None when nothing is saved.
 /// Every save of the place carries the whole of it: the store deletes the tier and AMP rows a
-/// save leaves out.
+/// save leaves out. The opened sets come with them for the next map's entry; the place save
+/// writes none of them.
 pub fn rows(saved saved: Saved) -> ActionSets {
   ActionSets(
-    open_sets: [],
+    open_sets: saved.opened,
     slots: in_set_order(sets: saved.bars, rows_of: fn(action_set, bar) {
       list.index_map(bar.slots, fn(slot_held, slot) {
         ActionSlotRow(
@@ -445,6 +491,7 @@ pub fn entering(
       })
         |> dict.filter(fn(_, held) { !dict.is_empty(held) }),
       amps:,
+      opened: rows.open_sets,
     )
   Judged(saved:, dropped_amps:)
 }

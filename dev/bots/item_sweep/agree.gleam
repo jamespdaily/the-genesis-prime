@@ -63,7 +63,7 @@ pub type Hidden {
 pub const gap_counts: List(#(Gap, Int)) = [
   #(NotBuilt, 1201),
   #(NotBuiltBehind(first: 17), 72),
-  #(NotBuiltBehind(first: 151), 268),
+  #(NotBuiltBehind(first: 151), 264),
   #(NotBuiltBehind(first: 281), 18),
   #(NotBuiltBehind(first: 28), 50),
   #(OutOfRange, 11),
@@ -81,7 +81,7 @@ pub const hidden_counts: List(#(Hidden, Int)) = [
   #(LostBuff, 338),
   #(LostSchematic, 245),
   #(NoEffectRows, 119),
-  #(OtherEffects, 4),
+  #(OtherEffects, 7),
 ]
 
 /// The count of a class of gap in the run (0 for a class not counted).
@@ -91,7 +91,7 @@ pub fn gap_count(gap gap: Gap) -> Int {
 
 /// Of the "no target" answers, the items the use removed (the sweep's `Removed` item) and the items
 /// it left in the bag (`Kept`: Item2.maxCharges 0).
-pub const hidden_consumed = 676
+pub const hidden_consumed = 679
 
 pub const hidden_kept = 30
 

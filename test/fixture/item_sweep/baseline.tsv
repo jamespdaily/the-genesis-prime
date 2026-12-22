@@ -1289,10 +1289,10 @@
 41024	66666	refused 285	kept	-	-
 41261	67476	refused 285	kept	-	-
 41262	67478	refused 285	kept	-	-
-41263	67740	refused 285	kept	-	-
-41264	67741	refused 285	kept	-	-
-41265	67742	refused 285	kept	-	-
-41266	67532	refused 285	kept	-	-
+41263	67740	no target	removed	-	-
+41264	67741	no target	removed	-	-
+41265	67742	no target	removed	-	-
+41266	67532	refused 151	kept	-	-
 41429	69359	effect	removed	-	-
 41430	69348	refused 285	kept	-	-
 41431	69357	effect	removed	-	-

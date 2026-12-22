@@ -2398,7 +2398,7 @@ fn joining(
       place:,
       quests: quest_log.view(log: quests),
       health: entering_health(tables:, character:, items:, saved_health:),
-      open_sets: action_sets.open_sets,
+      open_sets: limited_action_set.open_sets_of(opened: action_sets.open_sets),
     )
   let state =
     Joining(
@@ -2620,8 +2620,8 @@ fn amp_lists_sent(
 /// The loadout's messages, in order: each ability and the innate, the tiers of the
 /// ability book (the bag and the alternates a surged press casts, `ability_book.book`, each
 /// alternate at the tier of the ability that names it, `limited_action_set.shown_tier_of`, 0 for a gated ability whose AMP the set lacks),
-/// action set 0 with the bar the player has (the class's, or the one saved in the builder)
-/// and the innate's index.
+/// each open action set with the bar the player has in it (the class's, or the one saved in
+/// the builder) and the innate's index.
 fn loadout_sent(
   character_number character_number: Int,
   loadout loadout: Loadout,
@@ -2672,17 +2672,15 @@ fn loadout_sent(
           },
         ),
       ),
-      Send(ability_book_frame.action_set(
-        set: limited_action_set.set_number(set: limited_action_set.first_set()),
-        result: ability_book_frame.action_set_ok,
-        slots: limited_action_set.slots(bar: limited_action_set.bar_of(
-          saved: action_sets,
-          set: limited_action_set.first_set(),
-          class_bar: loadout.abilities,
-        )),
-        shortcuts: ability_book_frame.FilledSlots,
-      )),
     ],
+    list.map(
+      limited_action_set.opened_frames(
+        saved: action_sets,
+        sets: limited_action_set.open_sets(saved: action_sets),
+        class_bar: loadout.abilities,
+      ),
+      Send,
+    ),
     innate,
   ])
 }

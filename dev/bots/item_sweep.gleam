@@ -508,7 +508,7 @@ pub fn gaps() -> List(gap.Entry) {
         <> int.to_string(agree.hidden_count(hidden: agree.NoEffectRows))
         <> " have no Spell4Effects row and "
         <> int.to_string(agree.hidden_count(hidden: agree.OtherEffects))
-        <> " other effects, which give nothing; whether retail sends a Proxy's child as a cast of its own, or folds it into the parent's go, is open until a retail capture of one shows it",
+        <> " other effects, which give no child cast and no recipe; whether retail sends a Proxy's child as a cast of its own, or folds it into the parent's go, is open until a retail capture of one shows it",
     ),
     gap.Entry(
       area: "Item sweep",

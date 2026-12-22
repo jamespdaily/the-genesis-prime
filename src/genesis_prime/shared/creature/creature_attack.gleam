@@ -377,12 +377,7 @@ pub fn special_checked(
       states_named(tables:, spell4_id:, go:) |> result.replace(Nil)
     }),
   )
-  use Nil <- result.try(area_read(
-    tables:,
-    spell: row,
-    times_ms:,
-    effects:,
-  ))
+  use Nil <- result.try(area_read(tables:, spell: row, times_ms:, effects:))
   delays_checked(sources:, tables:, spell4_id:, effects:, go_count:)
 }
 
@@ -523,6 +518,7 @@ fn only_strike_and_delay(
       | effect_kind.ChargeChange
       | effect_kind.Teleport
       | effect_kind.RapidTransport
+      | effect_kind.UnlockActionBar
       | effect_kind.Unread(..) ->
         Error(OtherEffectType(
           spell4_effects_id: effect.id,
