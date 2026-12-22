@@ -8,10 +8,10 @@
 
 import bots/bot_frames
 import bots/game_client
+import character/ability/limited_action_set_support as action_sets
 import genesis_prime/data/message/action_set_switch_request.{
   ActionSetSwitchRequest,
 }
-import genesis_prime/data/message/action_set_switch_result
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/item_use
 import genesis_prime/data/message/player_character_state
@@ -27,16 +27,6 @@ import support/path_unlock_support
 import tools/owned_test
 
 const unlock_item = 41_263
-
-/// The set and error of each 0x0175.
-fn switches(frames frames: List(Frame)) -> List(#(Int, Int)) {
-  bot_frames.decoded(
-    frames,
-    action_set_switch_result.message_id,
-    action_set_switch_result.decode,
-  )
-  |> list.map(fn(result) { #(result.action_set_index, result.error) })
-}
 
 /// The active set each 0x025E names.
 fn active_sets(frames frames: List(Frame)) -> List(Int) {
@@ -97,9 +87,9 @@ pub fn the_client_switches_sets_gets_0x175_and_finds_the_set_active_after_relog_
       game:,
       have:,
       what: "the switch's 0x0175",
-      found: fn(frames) { switches(frames:) != [] },
+      found: fn(frames) { action_sets.switch_answers(frames:) != [] },
     )
-  assert switches(frames: answered) == [#(1, 0)] as "set 1, Ok"
+  assert action_sets.switch_answers(answered) == [#(1, 0)] as "set 1, Ok"
   game_client.close(game:)
   login_support.await_no_game_connection(started)
   let again =

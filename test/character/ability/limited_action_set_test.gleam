@@ -18,7 +18,6 @@
 //// - The sitting's saves (`limited_action_set_support.save_a` and the others): a Spellslinger of
 ////   level 4 placing its level 4 ability in slot 3.
 
-import bots/bot_frames
 import character/ability/ability_points_support
 import character/ability/limited_action_set_support as support
 import character/world_entry_support
@@ -30,7 +29,6 @@ import genesis_prime/character/ability/limited_action_set.{
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/ability_tier
 import genesis_prime/data/message/action_set
-import genesis_prime/data/message/action_set_switch_result
 import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/table/action_slot_prereq
 import genesis_prime/data/table/eldan_augmentation
@@ -43,7 +41,6 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/loadout
@@ -2903,17 +2900,6 @@ fn opened_one() -> limited_action_set.Saved {
   saved
 }
 
-/// Each 0x0175 among the frames, as the set it names and its
-/// `AbilityBook.CodeEnumSpecError`.
-fn switch_answers(frames: List(Frame)) -> List(#(Int, Int)) {
-  bot_frames.decoded(
-    frames,
-    action_set_switch_result.message_id,
-    action_set_switch_result.decode,
-  )
-  |> list.map(fn(message) { #(message.action_set_index, message.error) })
-}
-
 pub fn each_switch_refusal_answers_its_spec_error_and_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let saved = opened_one()
@@ -2941,7 +2927,7 @@ pub fn each_switch_refusal_answers_its_spec_error_and_changes_nothing_test() -> 
       let #(after, effects) = support.switched(saved:, player:, index:)
       assert after == saved as shows
       let frames = support.frames_of(effects:)
-      assert switch_answers(frames) == [#(index, error)] as shows
+      assert support.switch_answers(frames) == [#(index, error)] as shows
       assert list.length(frames) == 1 as shows
       let assert [#(LogWarning, _)] = support.logs_of(effects:) as shows
     },
@@ -2973,7 +2959,7 @@ pub fn an_ok_switch_sends_0x175_then_the_new_sets_bar_tiers_points_and_amps_test
   let frames = support.frames_of(effects:)
   assert cast_support.ids(frames:) == [0x0175, 0x019D, 0x01A0, 0x0169, 0x01A3]
   assert support.logs_of(effects:) == []
-  assert switch_answers(frames) == [#(1, 0)]
+  assert support.switch_answers(frames) == [#(1, 0)]
   let bar = support.the_action_set(frames:)
   assert bar.action_set_index == 1 && bar.result == 1
   assert list.map(bar.shortcuts, fn(shortcut) {

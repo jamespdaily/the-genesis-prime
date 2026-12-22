@@ -4,6 +4,7 @@
 //// frames hold. The expected values are written in the tests, each from the client's rows
 //// or the recording.
 
+import bots/bot_frames
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set.{
   type Effect, Log, Send,
@@ -11,6 +12,7 @@ import genesis_prime/character/ability/limited_action_set.{
 import genesis_prime/data/message/action_set.{type ActionSet}
 import genesis_prime/data/message/action_set_amps
 import genesis_prime/data/message/action_set_saved
+import genesis_prime/data/message/action_set_switch_result
 import genesis_prime/data/table/id.{type Spell4BaseId, ClassId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -354,6 +356,17 @@ pub fn held_amp_ids(
   set set: Int,
 ) -> List(Int) {
   list.map(limited_action_set.held_amps(saved:, set:), fn(id) { id.value })
+}
+
+/// Each 0x0175 among the frames, as the set it names and its
+/// `AbilityBook.CodeEnumSpecError`.
+pub fn switch_answers(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  bot_frames.decoded(
+    frames,
+    action_set_switch_result.message_id,
+    action_set_switch_result.decode,
+  )
+  |> list.map(fn(message) { #(message.action_set_index, message.error) })
 }
 
 /// The 0x01A3 among frames, as a set and its ids: each is read by the client's layout.
