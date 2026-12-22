@@ -3832,8 +3832,9 @@ pub fn effects_by_spell(
 /// spell whose spellChannelFlags lacks bit 1 (`fires_every_pulse`), a row of phaseFlags 1 and no
 /// tickTime names every pulse (-1), where the client's column says 1. The client reads no effect
 /// row's phase (`opcode.0x7f4.phase`), and the texts of a Channeled spell's rows say every pulse
-/// (`Spell4Effects.phaseFlags.channel`); that a field's rows do the same is a guess, as no text
-/// was checked for them. Any other row, and every row of a spell with no Spell4 or Spell4Base
+/// (`Spell4Effects.phaseFlags.channel`); the texts of Energy Auger (263097)
+/// and Restraint (243885) say the same of their fields' rows. That every other field's rows do so
+/// is a guess, as their texts were not read. Any other row, and every row of a spell with no Spell4 or Spell4Base
 /// row, is left as the table holds it.
 fn pulse_phased(
   rows rows: List(spell4_effects.Spell4Effects),

@@ -121,8 +121,8 @@ pub type Unevaluated {
   /// The special's Spell4 has no row in the client's table.
   NoSpellRow(spell4_id: Int)
   /// The special is a ChanneledField cast (Spell4Base.castMethod 3) with a cast time of 0: the
-  /// client keeps a channel record for it that the plan does not read, so the number of gos the
-  /// client expects of it is not settled.
+  /// client keeps a channel record for it that a creature's plan leaves out, so the number of gos
+  /// the client expects of it is not settled.
   ChanneledFieldNotRead(spell4_id: Int)
   /// The special is a channel whose last pulse falls before its channelMaxTime, where the
   /// client's cast ends; the creature's round writes its 0x7fe after the last go and has no
@@ -1174,7 +1174,7 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
     ChanneledFieldNotRead(spell4_id:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
-      <> " is a ChanneledField cast (castMethod 3) with a cast time of 0, whose channel record the plan does not read, so its go count is not settled"
+      <> " is a ChanneledField cast (castMethod 3) with a cast time of 0, whose channel record a creature's plan leaves out, so its go count is not settled"
     ChannelEndsAfterItsLastPulse(spell4_id:, max_time_ms:, last_pulse_ms:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
