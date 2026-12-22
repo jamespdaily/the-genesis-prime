@@ -526,24 +526,21 @@ pub fn no_planned_spell_holds_a_refused_damage_or_control_row_test() -> Nil {
 }
 
 /// Assassinate (Spell4 38905) and Reap's tiers 5 to 9 (55445 to 55449) deal damage behind a
-/// gate on the struck unit's health (type 40). Each plans, and passes the load's area check for
-/// every spell of its tree. Each Reap tier leaves the gate of its row to the creature it strikes
+/// gate on the struck unit's health (type 40). The load plans each and takes every spell of its
+/// tree. Each Reap tier leaves the gate of its row to the creature it strikes
 /// (`table_rows -- Spell4Effects 199867 199868 199869 199870 199871`).
 pub fn assassinate_and_reaps_high_tiers_plan_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let checker = spell_area.checker(tables:)
-  let planned = fn(spell4_id) {
-    let assert Ok(spell) = spell_tables.planned_alone(tables:, spell4_id:)
-      as "the spell's rows are read"
-    spell_plan.tree_started(spell:, started: fn(_) { True })
-    |> list.each(fn(one) {
-      assert checker(one.0, one.1) == Ok(Nil)
-        as "the load's area check takes every spell of the tree"
-    })
-    spell
-  }
-  let _assassinate = planned(38_905)
+  let assert Ok(assassinate) =
+    spell_plan.in_plans(
+      plans: spell_plan.plans_with_later(tables:),
+      base: id.Spell4BaseId(23_274),
+    )
+    as "the plans a character can learn hold Assassinate"
+  assert assassinate.spell4_id == Spell4Id(38_905)
+    as "the plan is Assassinate's first tier"
+  let tier_plans = spell_plan.tier_plans(tables)
   list.each(
     [
       #(55_445, 199_867),
@@ -554,7 +551,10 @@ pub fn assassinate_and_reaps_high_tiers_plan_test() -> Nil {
     ],
     fn(row) {
       let #(spell4_id, effect_id) = row
-      assert list.any(planned(spell4_id).struck_gates, fn(gate) {
+      let assert Ok(tier) =
+        spell_plan.in_tier_plans(tier_plans:, spell4_id: Spell4Id(spell4_id))
+        as "the load plans the tier"
+      assert list.any(tier.struck_gates, fn(gate) {
         gate.effect_id == Spell4EffectsId(effect_id)
       })
         as "the struck creature is told the gate of the tier's row"

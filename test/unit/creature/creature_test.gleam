@@ -88,7 +88,6 @@ import shared/quest/prerequisite_support
 import shared/spell/crowd_control_support
 import support/connection_rule_support as support
 import support/creature_news_support
-import support/fixture_tables
 import support/inbound_support
 import support/map_spawn_support
 import support/place_support
@@ -2149,12 +2148,7 @@ fn assassinate_strike(cast_id cast_id: Int) -> creature.Message {
 /// Beast has 52 health.
 pub fn assassinate_deals_its_low_health_damage_only_below_the_line_test() -> Nil {
   use <- owned_test.run(60_000)
-  let assert Ok(spell) =
-    spell_tables.planned_alone(
-      tables: fixture_tables.shared(),
-      spell4_id: 39_325,
-    )
-    as "Assassinate's damage spell plans"
+  let spell = spell_tables.client_spell(spell4_id: 39_325)
   let gates =
     list.map(spell.struck_gates, fn(one) {
       strike_tell.Gate(

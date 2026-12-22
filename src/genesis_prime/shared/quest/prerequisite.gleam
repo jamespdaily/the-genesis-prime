@@ -2437,8 +2437,8 @@ pub fn unread_on_a_player(
 /// What a condition reads of the unit a gate is tested on: the state the unit holds itself,
 /// the casts held on it, who it is, a row it nests, or something else.
 type Reading {
-  /// The unit's level (1), class (3), factions (4 and 250), fight state (28), health
-  /// percentage (40), vitals (71 and 73) or difficulty (179).
+  /// The unit's level (1 and 177), class (3), factions (4 and 250), fight state (28), health
+  /// percentage (40), target group over a faction (44), vitals (71 and 73) or difficulty (179).
   OwnState(prerequisite_type: Int)
   /// Whether the unit is dead (12): the caster's picture of a player or a creature holds the
   /// flag, and a creature holds its own.
