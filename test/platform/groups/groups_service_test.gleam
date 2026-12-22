@@ -76,7 +76,7 @@ fn grouped(groups: Groups) -> GroupId {
   roster.group
 }
 
-pub fn groups_service_member_connection_death_sets_offline_test() {
+pub fn groups_service_member_connection_death_sets_offline_test() -> Nil {
   use <- owned_test.run(15_000)
   let groups = service.started()
   let _first = service.present(groups:, number: 1)
@@ -101,7 +101,7 @@ pub fn groups_service_member_connection_death_sets_offline_test() {
     )
 }
 
-pub fn groups_service_restart_removes_members_and_they_can_be_invited_again_test() {
+pub fn groups_service_restart_removes_members_and_they_can_be_invited_again_test() -> Nil {
   use <- owned_test.run(30_000)
   let groups = service.started()
   let desk =
@@ -109,11 +109,11 @@ pub fn groups_service_restart_removes_members_and_they_can_be_invited_again_test
     |> desk_support.enter(number: 1)
     |> desk_support.enter(number: 2)
     |> desk_support.invite(from: 1, to: 2)
-    |> desk_support.until("the invitee's invite", fn(desk) {
+    |> desk_support.until(what: "the invitee's invite", done: fn(desk) {
       desk_support.group_ids(desk:, number: 2) == [0x041F]
     })
     |> desk_support.accept(number: 2)
-    |> desk_support.until("both to be told of the group", fn(desk) {
+    |> desk_support.until(what: "both to be told of the group", done: fn(desk) {
       desk_support.group_ids(desk:, number: 1) == [0x041D, 0x0427, 0x041D]
       && desk_support.group_ids(desk:, number: 2) == [0x041F, 0x0427]
     })
@@ -122,10 +122,14 @@ pub fn groups_service_restart_removes_members_and_they_can_be_invited_again_test
   let old = dashboard_coverage_support.holder(groups.settings.groups)
   process.kill(old)
   let desk =
-    desk_support.until(desk, "both connections to see the service end", fn(desk) {
-      desk_support.group_ids(desk:, number: 1) == [0x042D]
-      && desk_support.group_ids(desk:, number: 2) == [0x042D]
-    })
+    desk_support.until(
+      desk:,
+      what: "both connections to see the service end",
+      done: fn(desk) {
+        desk_support.group_ids(desk:, number: 1) == [0x042D]
+        && desk_support.group_ids(desk:, number: 2) == [0x042D]
+      },
+    )
   let reasons = fn(number) {
     desk_support.frames(
       desk:,
@@ -145,7 +149,7 @@ pub fn groups_service_restart_removes_members_and_they_can_be_invited_again_test
     |> desk_support.retry(number: 1)
     |> desk_support.retry(number: 2)
     |> desk_support.invite(from: 1, to: 2)
-    |> desk_support.until("the invite after the restart", fn(desk) {
+    |> desk_support.until(what: "the invite after the restart", done: fn(desk) {
       desk_support.group_ids(desk:, number: 1) == [0x041D]
     })
   assert desk_support.frames(
@@ -158,12 +162,10 @@ pub fn groups_service_restart_removes_members_and_they_can_be_invited_again_test
     == [group_result.Sent]
 }
 
-pub fn groups_service_accept_races_expiry_test() {
+pub fn groups_service_accept_races_expiry_test() -> Nil {
   use <- owned_test.run(30_000)
   let groups = service.started()
-  list.each(rule.numbers(8), fn(number) {
-    service.present(groups:, number:)
-  })
+  list.each(rule.numbers(8), fn(number) { service.present(groups:, number:) })
 
   // The expiry comes first: both sides are told, and the accept after it does nothing, so the
   // next invite is taken as the first one.
@@ -201,14 +203,13 @@ pub fn groups_service_accept_races_expiry_test() {
   let assert [InviteResult(result: group_result.NoPermissions, ..)] =
     service.of(taken: after, connection: 4)
     as "the member was told of no expiry"
+  Nil
 }
 
-pub fn groups_service_two_offers_one_target_test() {
+pub fn groups_service_two_offers_one_target_test() -> Nil {
   use <- owned_test.run(15_000)
   let groups = service.started()
-  list.each(rule.numbers(3), fn(number) {
-    service.present(groups:, number:)
-  })
+  list.each(rule.numbers(3), fn(number) { service.present(groups:, number:) })
 
   service.offer(groups:, inviter: 1, target: 2)
   service.offer(groups:, inviter: 3, target: 2)
@@ -221,6 +222,7 @@ pub fn groups_service_two_offers_one_target_test() {
     == [Ok(group_result.IsInvited)]
   let assert [Invited(..)] = service.of(taken:, connection: 2)
     as "the target is shown one invite"
+  Nil
 }
 
 fn result_of(
@@ -232,12 +234,10 @@ fn result_of(
   }
 }
 
-pub fn groups_service_inviter_leaves_cancels_the_invite_test() {
+pub fn groups_service_inviter_leaves_cancels_the_invite_test() -> Nil {
   use <- owned_test.run(15_000)
   let groups = service.started()
-  list.each(rule.numbers(3), fn(number) {
-    service.present(groups:, number:)
-  })
+  list.each(rule.numbers(3), fn(number) { service.present(groups:, number:) })
   service.offer(groups:, inviter: 1, target: 2)
   let offered = service.take(groups:, count: 2, what: "the invite")
 
@@ -259,14 +259,13 @@ pub fn groups_service_inviter_leaves_cancels_the_invite_test() {
   let taken = service.take(groups:, count: 2, what: "the next invite")
   let assert [Invited(..)] = service.of(taken:, connection: 2)
     as "the invite is dropped, so the accept made no group"
+  Nil
 }
 
-pub fn groups_service_answer_without_invite_is_ignored_test() {
+pub fn groups_service_answer_without_invite_is_ignored_test() -> Nil {
   use <- owned_test.run(15_000)
   let groups = service.started()
-  list.each(rule.numbers(2), fn(number) {
-    service.present(groups:, number:)
-  })
+  list.each(rule.numbers(2), fn(number) { service.present(groups:, number:) })
 
   list.each([True, False], fn(accept) {
     service.tell(
@@ -284,7 +283,7 @@ pub fn groups_service_answer_without_invite_is_ignored_test() {
     == [Ok(group_result.Sent)]
 }
 
-pub fn groups_service_supervisor_gives_up_without_stopping_the_server_test() {
+pub fn groups_service_supervisor_gives_up_without_stopping_the_server_test() -> Nil {
   use <- owned_test.run(30_000)
   let groups = service.started()
   let name = groups.settings.groups
@@ -327,7 +326,7 @@ pub fn groups_service_supervisor_gives_up_without_stopping_the_server_test() {
     == [group_result.Busy]
 }
 
-pub fn groups_service_tell_from_before_a_restart_is_not_taken_test() {
+pub fn groups_service_tell_from_before_a_restart_is_not_taken_test() -> Nil {
   use <- owned_test.run(15_000)
   let groups = service.started()
   let name = groups.settings.groups
@@ -363,8 +362,7 @@ pub fn groups_service_tell_from_before_a_restart_is_not_taken_test() {
   assert list.map(service.of(taken:, connection: 3), result_of)
     == [Ok(group_result.Sent)]
     as "the player was not invited already"
-  let assert [Invited(members: [card], ..)] =
-    service.of(taken:, connection: 2)
+  let assert [Invited(members: [card], ..)] = service.of(taken:, connection: 2)
     as "one invite reached the player"
   assert card == rule.card(3)
 }

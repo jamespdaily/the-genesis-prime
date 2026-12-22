@@ -16,8 +16,7 @@ import genesis_prime/platform/groups/groups_rule.{
   RequestResult, Roster, Token,
 }
 import genesis_prime/platform/step/step.{
-  CancelServiceTimer, Connection, ConnectionId, LogWarning, OwnEffect,
-  Watch,
+  CancelServiceTimer, Connection, ConnectionId, LogWarning, OwnEffect, Watch,
 }
 import gleam/dict
 import gleam/list
@@ -36,7 +35,10 @@ fn request_result(number: Int, result: group_result.GroupResult) -> Delivery {
   RequestResult(name: groups.name(number), result:)
 }
 
-fn left(group: GroupId, reason: group_remove_reason.GroupRemoveReason) -> Delivery {
+fn left(
+  group: GroupId,
+  reason: group_remove_reason.GroupRemoveReason,
+) -> Delivery {
   groups_rule.Left(group:, reason:)
 }
 
@@ -69,7 +71,9 @@ fn warned(done: groups.Step) -> Bool {
 /// Each case: a name, the state it starts from, the player who is answered, the step it takes and
 /// what that player is sent. No one else is sent anything and no timer is started.
 fn refusals(
-  rows: List(#(String, State, Int, fn(State) -> #(State, groups.Step), Delivery)),
+  rows: List(
+    #(String, State, Int, fn(State) -> #(State, groups.Step), Delivery),
+  ),
 ) -> Nil {
   list.each(rows, fn(row) {
     let #(what, state, answered, step, expected) = row
@@ -198,20 +202,16 @@ pub fn groups_rule_cross_faction_offer_is_sent_test() -> Nil {
   assert groups.to(done: offered, number: 1)
     == [invite_result(2, group_result.Sent)]
   let invite = groups.invite_in(done: offered, number: 2)
-  let #(_, accepted) =
-    groups.answer(state:, number: 2, invite:, accept: True)
+  let #(_, accepted) = groups.answer(state:, number: 2, invite:, accept: True)
   let group = groups.group_in(done: accepted, number: 2)
   assert groups.to(done: accepted, number: 2)
     == [
-      Joined(roster: Roster(
-        group:,
-        leader: groups.id(1),
-        max_size: 5,
-        members: [
+      Joined(
+        roster: Roster(group:, leader: groups.id(1), max_size: 5, members: [
           groups_rule.Member(card: exile, flags: groups.leader_flags),
           groups_rule.Member(card: dominion, flags: 0),
-        ],
-      )),
+        ]),
+      ),
     ]
 }
 
@@ -252,12 +252,13 @@ pub fn groups_rule_accept_adds_a_member_to_a_group_test() -> Nil {
   let #(_, accepted) = groups.answer(state:, number: 3, invite:, accept: True)
   assert groups.to(done: accepted, number: 3)
     == [
-      Joined(roster: Roster(
-        group:,
-        leader: groups.id(1),
-        max_size: 5,
-        members: [groups.leader(1), groups.member(2), groups.member(3)],
-      )),
+      Joined(
+        roster: Roster(group:, leader: groups.id(1), max_size: 5, members: [
+          groups.leader(1),
+          groups.member(2),
+          groups.member(3),
+        ]),
+      ),
     ]
   assert groups.to(done: accepted, number: 2)
     == [Added(group:, member: groups.member(3), order: 2)]
@@ -312,7 +313,8 @@ pub fn groups_rule_decline_tells_the_inviter_test() -> Nil {
   let #(state, offered) = groups.offer(state:, inviter: 1, target: 2)
   let timer = groups.timer_in(offered)
   let invite = groups.invite_in(done: offered, number: 2)
-  let #(state, declined) = groups.answer(state:, number: 2, invite:, accept: False)
+  let #(state, declined) =
+    groups.answer(state:, number: 2, invite:, accept: False)
   assert groups.to(done: declined, number: 1)
     == [invite_result(2, group_result.Declined)]
   assert groups.sent_count(declined) == 1
@@ -328,8 +330,7 @@ pub fn groups_rule_invite_expiry_tells_both_sides_test() -> Nil {
   let state = groups.world([1, 2])
   let #(state, offered) = groups.offer(state:, inviter: 1, target: 2)
   let invite = groups.invite_in(done: offered, number: 2)
-  let #(state, expired) =
-    groups.fired(state:, timer: groups.timer_in(offered))
+  let #(state, expired) = groups.fired(state:, timer: groups.timer_in(offered))
   assert groups.to(done: expired, number: 1)
     == [invite_result(2, group_result.ExpiredInviter)]
   assert groups.to(done: expired, number: 2)
@@ -349,7 +350,7 @@ pub fn groups_rule_stale_timer_is_a_no_op_test() -> Nil {
       invite: groups.invite_in(done: offered, number: 2),
       accept: True,
     )
-  let _ = groups.group_in(done: accepted, number: 2)
+  let _joined = groups.group_in(done: accepted, number: 2)
   let #(_, stale) = groups.fired(state:, timer: groups.timer_in(offered))
   does_nothing(stale, "an answered invite's timer sends nothing")
 }
@@ -595,19 +596,19 @@ pub fn groups_rule_leader_answers_a_join_request_test() -> Nil {
   let #(accepted_state, accepted) = reply(state, token, True)
   assert groups.to(done: accepted, number: 4)
     == [
-      Joined(roster: Roster(
-        group:,
-        leader: groups.id(1),
-        max_size: 5,
-        members: [groups.leader(1), groups.member(2), groups.member(4)],
-      )),
+      Joined(
+        roster: Roster(group:, leader: groups.id(1), max_size: 5, members: [
+          groups.leader(1),
+          groups.member(2),
+          groups.member(4),
+        ]),
+      ),
       request_result(2, group_result.Accepted),
     ]
   let added = Added(group:, member: groups.member(4), order: 2)
   assert groups.to(done: accepted, number: 1) == [added]
   assert groups.to(done: accepted, number: 2) == [added]
-  assert support.service_timers(accepted)
-    == [#(groups.timer_in(asked), None)]
+  assert support.service_timers(accepted) == [#(groups.timer_in(asked), None)]
   let #(_, declined) = reply(state, token, False)
   assert groups.to(done: declined, number: 4)
     == [request_result(2, group_result.Declined)]
@@ -660,7 +661,11 @@ pub fn groups_rule_kick_removes_a_member_test() -> Nil {
   assert groups.to(done:, number: 3) == [removed]
 }
 
-fn kick(from: Int, group: GroupId, target: Int) {
+fn kick(
+  from: Int,
+  group: GroupId,
+  target: Int,
+) -> fn(State) -> #(State, groups.Step) {
   fn(state) {
     groups.told(
       state:,
@@ -717,7 +722,11 @@ pub fn groups_rule_kick_of_self_is_refused_test() -> Nil {
   assert warned(done) as "the client does not send it, so it is logged"
 }
 
-fn promote(from: Int, group: GroupId, target: Int) {
+fn promote(
+  from: Int,
+  group: GroupId,
+  target: Int,
+) -> fn(State) -> #(State, groups.Step) {
   fn(state) {
     groups.told(
       state:,
@@ -834,12 +843,13 @@ pub fn groups_rule_reconnect_clears_the_offline_bit_test() -> Nil {
     == [
       #(
         groups.id(2),
-        Joined(roster: Roster(
-          group:,
-          leader: groups.id(1),
-          max_size: 5,
-          members: [groups.leader(1), groups.member(2), groups.member(3)],
-        )),
+        Joined(
+          roster: Roster(group:, leader: groups.id(1), max_size: 5, members: [
+            groups.leader(1),
+            groups.member(2),
+            groups.member(3),
+          ]),
+        ),
       ),
     ]
   assert groups.to(done: back, number: 1) == [flags(group, 2, 1, 0, False)]
@@ -850,7 +860,11 @@ pub fn groups_rule_present_twice_sends_nothing_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) = groups.group(size: 2)
   let #(_, done) =
-    groups.told(state:, connection: 2, command: groups_rule.Present(groups.id(2)))
+    groups.told(
+      state:,
+      connection: 2,
+      command: groups_rule.Present(groups.id(2)),
+    )
   does_nothing(done, "the player is in the world already")
 }
 
@@ -913,7 +927,7 @@ pub fn groups_rule_a_gone_connection_cancels_its_invites_test() -> Nil {
   assert groups.sent_count(done) == 1
 }
 
-fn absent(state: State, number: Int) {
+fn absent(state: State, number: Int) -> #(State, groups.Step) {
   groups.told(
     state:,
     connection: number,
@@ -935,7 +949,7 @@ pub fn groups_rule_absent_member_is_offline_and_invites_cancelled_test() -> Nil 
       connection: 2,
       command: groups_rule.Present(groups.id(2)),
     )
-  let _ = groups.group_in(done: back, number: 2)
+  let _joined = groups.group_in(done: back, number: 2)
   assert groups.to(done: back, number: 1) == [flags(group, 2, 1, 0, False)]
   // The inviter goes with an invite out, and an invitee with one in.
   let #(state, _) =
@@ -1069,7 +1083,7 @@ type Clients {
   )
 }
 
-fn events() {
+fn events() -> qcheck.Generator(List(#(Int, Int, Int))) {
   qcheck.list_from(qcheck.tuple3(
     qcheck.bounded_int(from: 0, to: 11),
     qcheck.bounded_int(from: 1, to: 4),
@@ -1101,9 +1115,7 @@ fn started() -> Clients {
 fn taken(clients: Clients, event: Event) -> Clients {
   let #(kind, a, b) = event
   let state = clients.state
-  let told = fn(command) {
-    Some(groups.told(state:, connection: a, command:))
-  }
+  let told = fn(command) { Some(groups.told(state:, connection: a, command:)) }
   let group = dict.get(clients.groups, a)
   let outcome: Option(#(State, groups.Step)) = case kind, group {
     0, _ -> Some(groups.offer(state:, inviter: a, target: b))
@@ -1118,11 +1130,7 @@ fn taken(clients: Clients, event: Event) -> Clients {
     4, Ok(group) ->
       told(groups_rule.Kick(from: groups.id(a), group:, member: groups.id(b)))
     5, Ok(group) ->
-      told(groups_rule.Promote(
-        from: groups.id(a),
-        group:,
-        member: groups.id(b),
-      ))
+      told(groups_rule.Promote(from: groups.id(a), group:, member: groups.id(b)))
     6, _ ->
       case dict.get(clients.watches, a) {
         Ok(watch) -> Some(groups.ended(state:, watch:, end: step.Crashed))
@@ -1172,7 +1180,10 @@ fn heard(clients: Clients, done: groups.Step) -> Clients {
     let #(number, addressed) = send
     case addressed.delivery {
       Invited(invite:, ..) ->
-        Clients(..clients, invites: dict.insert(clients.invites, number, invite))
+        Clients(
+          ..clients,
+          invites: dict.insert(clients.invites, number, invite),
+        )
       Joined(roster:) ->
         Clients(
           ..clients,
@@ -1211,7 +1222,7 @@ pub fn groups_rule_one_group_per_character_test() -> Nil {
   let #(member_of, _) = groups_rule.membership(started().state)
   assert dict.size(member_of) == 2 as "every run starts with a group"
   qcheck.given(events(), fn(drawn) {
-    let _ =
+    let _last =
       list.fold(drawn, started(), fn(clients, event) {
         let clients = taken(clients, event)
         agree(clients.state)

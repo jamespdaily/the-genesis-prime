@@ -23,9 +23,6 @@ import support/login_support
 import support/supervisor_children
 import tools/open_wait
 
-/// How long a delivery that must come is waited for.
-const wait_ms = 5000
-
 /// The running tree: the settings it was started with, its driven clock, the tree's pid and
 /// where the stand-ins send what they receive, each with its connection's number.
 pub type Groups {
@@ -117,10 +114,7 @@ pub fn tell(
 
 /// The next delivery any stand-in passes on, with its connection's number.
 pub fn next(groups groups: Groups, what what: String) -> #(Int, Addressed) {
-  case process.receive(groups.deliveries, wait_ms) {
-    Ok(delivery) -> delivery
-    Error(Nil) -> panic as { "no delivery came: " <> what }
-  }
+  open_wait.received(from: groups.deliveries, what:)
 }
 
 /// The next `count` deliveries, in the order they reach the test.

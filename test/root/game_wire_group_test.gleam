@@ -69,65 +69,65 @@ pub fn whole_server_group_bots_invite_accept_leave_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
   let #(started, port, account) = start(time:)
-  let a = in_select(started:, port:, account:)
-  game_client.send_create(game: a, body: create_request("Ab Cd"))
-  let created = created_result(a)
+  let ab = in_select(started:, port:, account:)
+  game_client.send_create(game: ab, body: create_request("Ab Cd"))
+  let created = created_result(ab)
   assert created.result == create_result.CreateOk
     as "opcode.0xdc: a valid request is created"
-  let #(b, b_id) = new_player(started:, number: 2, character_name: "Zed Qu")
-  let #(c, c_id) = new_player(started:, number: 3, character_name: "Cy Lo")
-  let a_have = plays(game: a, character_id: created.character_id)
-  let b_have = plays(game: b, character_id: b_id)
-  let c_have = plays(game: c, character_id: c_id)
+  let #(zed, zed_id) = new_player(started:, number: 2, character_name: "Zed Qu")
+  let #(cy, cy_id) = new_player(started:, number: 3, character_name: "Cy Lo")
+  let ab_have = plays(game: ab, character_id: created.character_id)
+  let zed_have = plays(game: zed, character_id: zed_id)
+  let cy_have = plays(game: cy, character_id: cy_id)
 
-  group_bot.invite(game: a, name: "zed qu", realm_name: "")
-  let #(invite, b_have) = invited(game: b, have: b_have)
+  group_bot.invite(game: ab, name: "zed qu", realm_name: "")
+  let #(invite, zed_have) = invited(game: zed, have: zed_have)
   assert list.map(invite.members, fn(member) { member.name }) == ["Ab Cd"]
-  group_bot.accept(game: b, invite_id: invite.invite_id)
-  let #(a_group, a_have) = joined(game: a, have: a_have)
-  let #(b_group, b_have) = joined(game: b, have: b_have)
+  group_bot.accept(game: zed, invite_id: invite.invite_id)
+  let #(a_group, ab_have) = joined(game: ab, have: ab_have)
+  let #(b_group, zed_have) = joined(game: zed, have: zed_have)
   assert names(a_group) == ["Ab Cd", "Zed Qu"]
   assert b_group.members == a_group.members
     && b_group.group_id == a_group.group_id
     as "both see the two-member roster of one group"
 
-  group_bot.leave(game: a, group_id: a_group.group_id, disband: 0)
-  let #(a_left, a_have) = left(game: a, have: a_have)
-  let #(b_left, b_have) = left(game: b, have: b_have)
+  group_bot.leave(game: ab, group_id: a_group.group_id, disband: 0)
+  let #(a_left, ab_have) = left(game: ab, have: ab_have)
+  let #(b_left, zed_have) = left(game: zed, have: zed_have)
   assert a_left.reason == Left && b_left.reason == Disband
     as "the one who stays alone sees the group disband"
 
-  group_bot.invite(game: a, name: "zed qu", realm_name: "")
-  let #(invite, b_have) = invited(game: b, have: b_have)
-  group_bot.accept(game: b, invite_id: invite.invite_id)
-  let #(a_group, a_have) = joined(game: a, have: a_have)
-  let #(_, b_have) = joined(game: b, have: b_have)
-  group_bot.ask_to_join(game: c, name: "ab cd")
-  let #(request, a_have) =
+  group_bot.invite(game: ab, name: "zed qu", realm_name: "")
+  let #(invite, zed_have) = invited(game: zed, have: zed_have)
+  group_bot.accept(game: zed, invite_id: invite.invite_id)
+  let #(a_group, ab_have) = joined(game: ab, have: ab_have)
+  let #(_, zed_have) = joined(game: zed, have: zed_have)
+  group_bot.ask_to_join(game: cy, name: "ab cd")
+  let #(request, ab_have) =
     group_bot.await(
-      game: a,
-      have: a_have,
+      game: ab,
+      have: ab_have,
       message_id: group_join_request.message_id,
       decode: group_join_request.decode,
     )
   assert request.member.details.name == "Cy Lo"
   group_bot.accept_request(
-    game: a,
+    game: ab,
     token: request.request_token,
     name: request.member.details.name,
   )
-  let #(c_group, c_have) = joined(game: c, have: c_have)
+  let #(c_group, cy_have) = joined(game: cy, have: cy_have)
   assert c_group.group_id == a_group.group_id
     && names(c_group) == ["Ab Cd", "Zed Qu", "Cy Lo"]
 
-  group_bot.leave(game: a, group_id: a_group.group_id, disband: 1)
-  let #(a_left, _) = left(game: a, have: a_have)
-  let #(b_left, _) = left(game: b, have: b_have)
-  let #(c_left, _) = left(game: c, have: c_have)
+  group_bot.leave(game: ab, group_id: a_group.group_id, disband: 1)
+  let #(a_left, _) = left(game: ab, have: ab_have)
+  let #(b_left, _) = left(game: zed, have: zed_have)
+  let #(c_left, _) = left(game: cy, have: cy_have)
   assert [a_left.reason, b_left.reason, c_left.reason]
     == [Disband, Disband, Disband]
-  game_client.close(game: c)
-  game_client.close(game: b)
-  game_client.close(game: a)
+  game_client.close(game: cy)
+  game_client.close(game: zed)
+  game_client.close(game: ab)
   login_support.stop(started)
 }

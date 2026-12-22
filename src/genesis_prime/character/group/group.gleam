@@ -57,6 +57,7 @@ import genesis_prime/platform/step/step.{
   LogWarning, WatchId,
 }
 import genesis_prime/shared/group/group_tell
+import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -466,34 +467,45 @@ fn ask_by_name(
       case folded == own, service {
         True, _ -> refused(group_result.NoInvitingSelf)
         False, Down(..) | False, Unwatched -> refused(group_result.Busy)
-        False, Up(..) -> {
-          let #(watch, group) = numbered(group:)
-          let WatchId(number) = watch
-          let tell = case asking {
-            Inviting ->
-              group_tell.Invite(
-                from: player.connection,
-                watch: number,
-                invitee: folded,
-                inviter: player.card,
-              )
-            AskingToJoin ->
-              group_tell.JoinRequest(
-                from: player.connection,
-                watch: number,
-                member: folded,
-                requester: player.card,
-              )
-          }
-          let peer = PeerTell(watch:, name:, asking:)
-          #(State(..group, told: [peer, ..group.told]), [
-            Shell(Watch(watch:, target: step.CharacterNamed(folded))),
-            Shell(TellPeer(watch:, tell:)),
-          ])
-        }
+        False, Up(..) ->
+          told_character(group:, player:, asking:, name:, folded:)
       }
     }
   }
+}
+
+/// Watches the character of the folded name and tells them what the player asks; `name` is as
+/// the client typed it.
+fn told_character(
+  group group: State,
+  player player: Player,
+  asking asking: Asking,
+  name name: String,
+  folded folded: String,
+) -> #(State, List(Effect)) {
+  let #(watch, group) = numbered(group:)
+  let WatchId(number) = watch
+  let tell = case asking {
+    Inviting ->
+      group_tell.Invite(
+        from: player.connection,
+        watch: number,
+        invitee: folded,
+        inviter: player.card,
+      )
+    AskingToJoin ->
+      group_tell.JoinRequest(
+        from: player.connection,
+        watch: number,
+        member: folded,
+        requester: player.card,
+      )
+  }
+  let peer = PeerTell(watch:, name:, asking:)
+  #(State(..group, told: [peer, ..group.told]), [
+    Shell(Watch(watch:, target: step.CharacterNamed(folded))),
+    Shell(TellPeer(watch:, tell:)),
+  ])
 }
 
 /// 0x41a: the service is told, and the invite's window is closed.
@@ -502,25 +514,23 @@ fn answer_invite(
   player player: Player,
   response response: GroupInviteResponse,
 ) -> #(State, List(Effect)) {
-  case response.roles < roles_limit {
-    False -> #(group, [
+  use <- bool.lazy_guard(response.roles >= roles_limit, fn() {
+    #(group, [
       Log(
         LogWarning,
         "an invite answer with a role bit the client never writes",
       ),
     ])
-    True -> {
-      let invite = groups_rule.InviteId(response.invite_id)
-      let group = closing_invite(group:, invite:)
-      to_service(group:, player:, command: fn(_me) {
-        groups_rule.Answer(
-          invite:,
-          accept: response.accepted == 1,
-          card: player.card,
-        )
-      })
-    }
-  }
+  })
+  let invite = groups_rule.InviteId(response.invite_id)
+  let group = closing_invite(group:, invite:)
+  to_service(group:, player:, command: fn(_me) {
+    groups_rule.Answer(
+      invite:,
+      accept: response.accepted == 1,
+      card: player.card,
+    )
+  })
 }
 
 fn closing_invite(group group: State, invite invite: InviteId) -> State {
@@ -659,9 +669,9 @@ fn deliver(
       ])
     }
     groups_rule.InviteResult(name:, result:) -> {
-      let group = case result {
-        group_result.ExpiredInvitee -> State(..group, invite: None)
-        _ -> group
+      let group = case result == group_result.ExpiredInvitee {
+        True -> State(..group, invite: None)
+        False -> group
       }
       let #(group, unwatched) = heard(group:, asking: Inviting, name:)
       #(group, [invite_result(name:, result:), ..unwatched])

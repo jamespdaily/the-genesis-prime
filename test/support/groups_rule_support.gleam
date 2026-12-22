@@ -88,7 +88,10 @@ pub fn details(
 }
 
 pub fn card(number: Int) -> Card {
-  Card(identity: id(number), details: details(name: name(number), faction_id: 166))
+  Card(
+    identity: id(number),
+    details: details(name: name(number), faction_id: 166),
+  )
 }
 
 /// The member record of the player `number` as its group's leader.
@@ -118,10 +121,12 @@ pub fn told(
   groups_rule.step(
     state,
     support.input(
-      step.OwnEvent(step.Told(message: Message(
-        connection: ConnectionId(connection),
-        command:,
-      ))),
+      step.OwnEvent(
+        step.Told(message: Message(
+          connection: ConnectionId(connection),
+          command:,
+        )),
+      ),
     ),
   )
 }
@@ -155,9 +160,7 @@ pub fn present(state state: State, number number: Int) -> #(State, WatchId) {
 
 /// The players `numbers` in the world.
 pub fn world(numbers numbers: List(Int)) -> State {
-  list.fold(numbers, empty(), fn(state, number) {
-    present(state:, number:).0
-  })
+  list.fold(numbers, empty(), fn(state, number) { present(state:, number:).0 })
 }
 
 /// `inviter` invites `target`, as the target's connection tells it after its ignore check.
@@ -208,7 +211,11 @@ pub fn answer(
 }
 
 /// `inviter` invites `target` and `target` accepts.
-pub fn join(state state: State, inviter inviter: Int, target target: Int) {
+pub fn join(
+  state state: State,
+  inviter inviter: Int,
+  target target: Int,
+) -> #(State, Step) {
   let #(state, offered) = offer(state:, inviter:, target:)
   answer(
     state:,
@@ -313,6 +320,9 @@ pub fn request(
   told(
     state:,
     connection: member,
-    command: groups_rule.Request(requester: card(requester), member: card(member)),
+    command: groups_rule.Request(
+      requester: card(requester),
+      member: card(member),
+    ),
   )
 }

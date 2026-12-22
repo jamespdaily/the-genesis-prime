@@ -15,12 +15,14 @@ import genesis_prime/platform/groups/groups_rule.{type Addressed}
 import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
-  type ConnectionStep, type TimerId, ConnectionId, OwnEffect, OwnEvent,
-  TimerFired, Unwatch, Watch, WatchEnded, WatchId, Woken,
+  type ConnectionEvent, type ConnectionStep, type Event, type TimerId,
+  ConnectionId, OwnEffect, OwnEvent, TimerFired, Unwatch, Watch, WatchEnded,
+  WatchId, Woken,
 }
 import genesis_prime/platform/store/store
 import genesis_prime/root/server
-import genesis_prime/unit/exchange.{type Request}
+import genesis_prime/unit/exchange.{type Answer, type Message, type Request}
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/erlang/process
 import gleam/list
@@ -28,9 +30,7 @@ import support/connection_rule_support as rule_support
 import support/game_connection_support as support
 import support/groups_service_support.{type Groups} as service
 import support/message_support
-
-/// How long a message that must come is waited for.
-const wait_ms = 5000
+import tools/open_wait
 
 pub type Player {
   Player(
@@ -106,8 +106,7 @@ pub fn enter(desk desk: Desk, number number: Int) -> Desk {
   let character = character_of(number)
   let #(state, taken) =
     support.entered_from(in_character_select: selecting(number), character:)
-  let player =
-    Player(state:, name: character.name, written: [], retries: [])
+  let player = Player(state:, name: character.name, written: [], retries: [])
   Desk(..desk, players: dict.insert(desk.players, number, player))
   |> carry(number:, taken:)
 }
@@ -167,11 +166,18 @@ fn the_player(desk desk: Desk, number number: Int) -> Player {
   player
 }
 
-fn watch_service(desk desk: Desk, number number: Int, watch watch: Int) -> Desk {
+fn watch_service(
+  desk desk: Desk,
+  number number: Int,
+  watch watch: Int,
+) -> Desk {
   case server.locate(desk.groups.settings)(step.Groups) {
     Ok(pid) -> {
       let watched = Service(pid:, monitor: process.monitor(pid))
-      Desk(..desk, watches: dict.insert(desk.watches, #(number, watch), watched))
+      Desk(
+        ..desk,
+        watches: dict.insert(desk.watches, #(number, watch), watched),
+      )
     }
     Error(Nil) -> ended(desk:, number:, watch:)
   }
@@ -212,12 +218,20 @@ fn tell_peer(
 ) -> Desk {
   case request {
     AskGame(exchange.TellGroupPeer(tell:)) ->
-      feed(desk:, number:, event: OwnEvent(Woken(exchange.SentByGroupPeer(tell:))))
+      feed(
+        desk:,
+        number:,
+        event: OwnEvent(Woken(exchange.SentByGroupPeer(tell:))),
+      )
     _ -> desk
   }
 }
 
-fn feed(desk desk: Desk, number number: Int, event event) -> Desk {
+fn feed(
+  desk desk: Desk,
+  number number: Int,
+  event event: Event(ConnectionEvent(Message, Answer)),
+) -> Desk {
   let #(state, taken) =
     support.feed(state: the_player(desk:, number:).state, event:)
   desk
@@ -251,9 +265,7 @@ fn ended(desk desk: Desk, number number: Int, watch watch: Int) -> Desk {
 pub fn retry(desk desk: Desk, number number: Int) -> Desk {
   let timers = the_player(desk:, number:).retries
   let desk =
-    changed(desk:, number:, change: fn(player) {
-      Player(..player, retries: [])
-    })
+    changed(desk:, number:, change: fn(player) { Player(..player, retries: []) })
   list.fold(timers, desk, fn(desk, timer) {
     feed(desk:, number:, event: OwnEvent(TimerFired(timer)))
   })
@@ -361,16 +373,14 @@ pub fn forget(desk: Desk) -> Desk {
   )
 }
 
-/// Takes what arrives until `done` holds.
+/// Takes what arrives until `done` holds; `what` names what is waited for.
 pub fn until(
   desk desk: Desk,
   what what: String,
   done done: fn(Desk) -> Bool,
 ) -> Desk {
-  case done(desk) {
-    True -> desk
-    False -> until(desk: arrived(desk:, what:), what:, done:)
-  }
+  use <- bool.guard(done(desk), desk)
+  until(desk: arrived(desk:, what:), what:, done:)
 }
 
 fn arrived(desk desk: Desk, what what: String) -> Desk {
@@ -389,14 +399,13 @@ fn arrived(desk desk: Desk, what what: String) -> Desk {
         Peer(..) -> selector
       }
     })
-  case process.selector_receive(selector, wait_ms) {
-    Ok(Delivered(number:, addressed:)) ->
+  case open_wait.selected(selector:, what:) {
+    Delivered(number:, addressed:) ->
       feed(
         desk:,
         number:,
         event: OwnEvent(Woken(exchange.SentByGroups(addressed:))),
       )
-    Ok(Ended(number:, watch:)) -> ended(desk:, number:, watch:)
-    Error(Nil) -> panic as { "nothing more came: " <> what }
+    Ended(number:, watch:) -> ended(desk:, number:, watch:)
   }
 }

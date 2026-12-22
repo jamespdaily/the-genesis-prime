@@ -31,6 +31,7 @@ import genesis_prime/data/message/unit_stat_float.{UnitStatFloat}
 import genesis_prime/data/message/unit_stat_value
 import genesis_prime/map/message.{Join}
 import genesis_prime/platform/account_session.{Claimed}
+import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/hand_off.{Kept}
 import genesis_prime/platform/socket/exchange.{
   AskGame, AskStore, FromGame, FromHandOff, FromSessions, FromStore,
@@ -180,8 +181,12 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       OwnEffect(StartTimer(TimerId(2), 60_000)),
       OwnEffect(StartTimer(TimerId(10), 48_800_000)),
       OwnEffect(StartTimer(TimerId(18), 12_800_000)),
+      Watch(game_connection_support.groups_watch, step.Groups),
+      game_connection_support.groups_told(
+        groups_rule.Present(game_connection_support.groups_identity()),
+      ),
     ]
-    as "the connection watches the unit of its player before it tells the unit to begin, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry"
+    as "the connection watches the unit of its player before it tells the unit to begin, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry, and last it watches the groups service and tells it the character is here"
   assert support.asked(taken) == None
   assert !support.stops(taken)
 }

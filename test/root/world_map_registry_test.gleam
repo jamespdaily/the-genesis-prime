@@ -733,8 +733,8 @@ fn a_host_that_joined() -> #(game_connection.State, UnitLaunch, step.Address) {
   let assert Some(inbox) = unit_driver.inbox_answer(taken: hosted)
     as "the entry ends in the read of the inbox"
   let #(waiting, _) = game_connection.step(joined, Input(now:, event: inbox))
-  let assert [#(_, watched)] = support.watches(hosted)
-    as "the host's step opens one watch, on its unit"
+  let assert [#(_, watched), #(_, step.Groups)] = support.watches(hosted)
+    as "the host's step opens a watch on its unit, then one on the groups service"
   #(
     waiting,
     UnitLaunch(
