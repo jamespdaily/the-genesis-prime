@@ -33,6 +33,7 @@ import qcheck
 import shared/quest/prerequisite_support
 import support/client_tables
 import support/fixture_tables
+import support/number_support
 import support/planted_table.{Integer}
 import support/spell_tables
 import tools/owned_test
@@ -1531,7 +1532,8 @@ fn go_times_of(spell4_id spell4_id: Int) -> List(Int) {
 
 /// `count` times `pulse` ms apart from `first`.
 fn pulses(first first: Int, pulse pulse: Int, count count: Int) -> List(Int) {
-  list.index_map(list.repeat(Nil, count), fn(_, index) { first + index * pulse })
+  number_support.counting(from: 0, count:)
+  |> list.map(fn(index) { first + index * pulse })
 }
 
 pub fn channeled_field_goes_at_every_pulse_the_client_counts_test() -> Nil {
