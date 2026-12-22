@@ -142,6 +142,8 @@ class RunTestsTest(unittest.TestCase):
         self.assertEqual(self.run_script("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="10").returncode, 0)
 
     def test_a_stopped_run_stops_its_tests_and_frees_the_place(self):
+        # A shell starts a background command with the interrupt ignored, and every process below inherits that.
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.SIG_IGN))
         for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             with self.subTest(number=number):
                 run = self.start_held("test/a_test.gleam")
