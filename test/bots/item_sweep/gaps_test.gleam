@@ -27,7 +27,7 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
     as "a gap names the rows whose spell has no Spell4 row, for which the client sends no use"
   assert says(["285", "not build"])
     as "a gap names the 285 the server answers for a spell it does not build"
-  assert says(["285", "1202", "name no refusal"])
+  assert says(["285", "1201", "name no refusal"])
     as "a gap counts the 285 where the rows name no refusal"
   assert says(["285", "72", "268", "18", "prerequisite is not evaluated"])
     as "a gap counts the 285 behind each prerequisite the rows allow"
@@ -41,7 +41,7 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
     as "a gap counts the 89 the creature outside the spell's target group gives"
   assert says(["180", "earlier in the run", "schematic"])
     as "a gap names the 180 an earlier item's schematic gives"
-  assert says(["no target", "705", "337", "245", "119"])
+  assert says(["no target", "706", "338", "245", "119"])
     as "a gap counts the no target answers by what their spells hold"
   assert says(["ground", "position", "91", "1 item whose rows name a quest"])
     as "a gap names the position a ground spell's use carries"
@@ -53,9 +53,9 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
 /// child casts a Proxy row gives (325 give them; item 74063, the 6 items behind a type 115 gate and
 /// the 5 behind a type 71 gate give none), the recipes of the 245
 /// GiveSchematic rows, the 119 with no effect row and the 4 with other effects, and that the item
-/// is consumed in 676 and kept in 29. It no longer says the sweep reads no effect, and it leaves
+/// is consumed in 676 and kept in 30. It no longer says the sweep reads no effect, and it leaves
 /// open whether retail sends a Proxy's child as its own cast.
-pub fn the_gap_text_states_the_gave_counts_and_676_consumed_29_kept_test() -> Nil {
+pub fn the_gap_text_states_the_gave_counts_and_676_consumed_30_kept_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
   let assert [entry] =
@@ -67,8 +67,8 @@ pub fn the_gap_text_states_the_gave_counts_and_676_consumed_29_kept_test() -> Ni
   let text = entry.missing
   list.each(
     [
-      "705",
-      "325 gave a child cast",
+      "706",
+      "326 gave a child cast",
       "74063",
       "83602",
       "aims at the area",
@@ -78,7 +78,7 @@ pub fn the_gap_text_states_the_gave_counts_and_676_consumed_29_kept_test() -> Ni
       "prerequisite of type 71",
       "245",
       "119",
-      "676 consumed, 29 kept",
+      "676 consumed, 30 kept",
       "retail",
     ],
     fn(part) {
