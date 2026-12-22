@@ -159,7 +159,8 @@ pub type Centre {
 /// fixed one stays at the start pose when the caster is the primary target, else on the
 /// pose the target stood in when the cast went (`stood_at`) when there is one, else on the
 /// pose the picture shows the target at. The centre is the caster's for an anchor on the
-/// caster and for a primary target that is the caster.
+/// caster and for a primary target that is the caster, also when the start pose is the point
+/// a cast was placed at (`cast_press.gaps`).
 pub fn centre_of(
   anchor anchor: Anchor,
   caster caster: Pose,

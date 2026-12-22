@@ -351,6 +351,7 @@ pub fn a_camp_tells_the_creatures_the_ends_of_its_holdings_in_the_step_that_star
       handed_down: None,
       named_creature: None,
       fired: False,
+      placed: None,
     )
   let holding = fn(entered: unit_state.State) {
     unit_state.State(

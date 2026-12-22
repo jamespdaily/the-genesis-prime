@@ -41,7 +41,6 @@ pub fn of_answer(
       }
     True, _ -> None
     False, answer.Refused(result: 4) -> None
-    False, answer.NotPressable -> None
     False, answer.Cast(..) -> Some(CastUnplanned)
     False, _ ->
       case tier {

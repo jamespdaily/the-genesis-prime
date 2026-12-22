@@ -17,6 +17,7 @@ import genesis_prime/data/message/camp_request.{type CampRequest}
 import genesis_prime/data/message/cancel_buff.{type CancelBuff}
 import genesis_prime/data/message/cancel_cast.{type CancelCast}
 import genesis_prime/data/message/cast_ability.{type CastAbility}
+import genesis_prime/data/message/cast_ability_at_point.{type CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{type CastActivate}
 import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
@@ -238,6 +239,7 @@ pub type ClientMessage {
   SendWhisper(message: SendWhisper)
   WhoRequest(message: WhoRequest)
   CastAbility(message: CastAbility)
+  CastAbilityAtPoint(message: CastAbilityAtPoint)
   CastActivate(message: CastActivate)
   CastBindPoint(message: CastBindPoint)
   ItemUse(message: ItemUse)
@@ -411,6 +413,13 @@ pub fn decode(
     0x01D4 -> decoded(body, message_id, send_whisper.decode, SendWhisper)
     0x0959 -> decoded(body, message_id, who_request.decode, WhoRequest)
     0x009A -> decoded(body, message_id, cast_ability.decode, CastAbility)
+    0x009B ->
+      decoded(
+        body,
+        message_id,
+        cast_ability_at_point.decode,
+        CastAbilityAtPoint,
+      )
     0x0097 -> decoded(body, message_id, cast_activate.decode, CastActivate)
     0x0098 -> decoded(body, message_id, cast_bind_point.decode, CastBindPoint)
     0x0943 -> decoded(body, message_id, item_use.decode, ItemUse)
@@ -724,6 +733,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     SendWhisper(message:) -> send_whisper.encode(message)
     WhoRequest(message:) -> who_request.encode(message)
     CastAbility(message:) -> cast_ability.encode(message)
+    CastAbilityAtPoint(message:) -> cast_ability_at_point.encode(message)
     CastActivate(message:) -> cast_activate.encode(message)
     CastBindPoint(message:) -> cast_bind_point.encode(message)
     ItemUse(message:) -> item_use.encode(message)
@@ -868,6 +878,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     SendWhisper(..) -> send_whisper.message_id
     WhoRequest(..) -> who_request.message_id
     CastAbility(..) -> cast_ability.message_id
+    CastAbilityAtPoint(..) -> cast_ability_at_point.message_id
     CastActivate(..) -> cast_activate.message_id
     CastBindPoint(..) -> cast_bind_point.message_id
     ItemUse(..) -> item_use.message_id
@@ -1003,6 +1014,7 @@ pub fn name(message: ClientMessage) -> String {
     SendWhisper(..) -> "send_whisper"
     WhoRequest(..) -> "who_request"
     CastAbility(..) -> "cast_ability"
+    CastAbilityAtPoint(..) -> "cast_ability_at_point"
     CastActivate(..) -> "cast_activate"
     CastBindPoint(..) -> "cast_bind_point"
     ItemUse(..) -> "item_use"

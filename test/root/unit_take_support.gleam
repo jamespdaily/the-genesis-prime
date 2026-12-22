@@ -42,8 +42,15 @@ pub fn entering() -> unit_state.State {
 
 /// The same unit started the way `arrival` says: a play from character select or a join from inside the world.
 pub fn entering_by(arrival arrival: Arrival) -> unit_state.State {
-  let #(start, placement) =
-    world_entry_support.start_inputs(class_id: 4, level: 1)
+  started(class_id: 4, level: 1, arrival:)
+}
+
+fn started(
+  class_id class_id: Int,
+  level level: Int,
+  arrival arrival: Arrival,
+) -> unit_state.State {
+  let #(start, placement) = world_entry_support.start_inputs(class_id:, level:)
   let assert Ok(unit) =
     unit_entry.start(
       start: UnitStart(..start, arrival:),
@@ -66,10 +73,20 @@ pub fn the_character() -> CharacterAddress {
 
 /// The same unit begun, with no block.
 pub fn entered() -> unit_state.State {
+  entered_as(class_id: 4, level: 1)
+}
+
+/// A Dominion character of this class and level, its unit started by a play from character
+/// select and begun with no block.
+pub fn entered_as(
+  class_id class_id: Int,
+  level level: Int,
+) -> unit_state.State {
+  let #(start, _) = world_entry_support.start_inputs(class_id:, level:)
   let #(unit, _) =
     unit_entry.begin(
-      state: entering(),
-      from: the_character(),
+      state: started(class_id:, level:, arrival: ArrivesFromPlay),
+      from: start.character,
       block: [],
       unit_settings: the_unit_settings(),
       now: world_entry_support.now(),

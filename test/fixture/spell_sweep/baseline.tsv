@@ -990,7 +990,7 @@
 5	48033	no target	-
 5	39246	effect	sample
 5	39361	no target	-
-5	38860	not pressable	-
+5	38860	unplanned	-
 5	39268	no target	-
 5	38912	unplanned	-
 5	38825	no target	-
@@ -1012,6 +1012,7 @@
 5	59534	unplanned	-
 5	59359	no target	-
 5	59506	no target	-
+5	59920	unplanned	-
 5	60035	cast	-
 5	60126	refused 151	-
 5	59732	unplanned	-
@@ -1024,6 +1025,7 @@
 5	60357	no target	-
 5	59503	no target	-
 5	59832	no target	-
+5	59916	unplanned	-
 5	59789	effect	-
 5	60031	cast	-
 5	59967	no target	-
@@ -1050,6 +1052,7 @@
 5	59533	no target	-
 5	59232	no target	-
 5	59505	no target	-
+5	59918	unplanned	-
 5	60034	cast	-
 5	59731	unplanned	-
 5	59358	no target	-
@@ -1074,6 +1077,7 @@
 5	59646	no target	-
 5	60030	cast	-
 5	59625	effect	-
+5	59915	unplanned	-
 5	60146	effect	-
 5	59234	no target	-
 5	60354	no target	-
@@ -1082,6 +1086,7 @@
 5	60127	refused 151	-
 5	60191	no target	-
 5	59229	no target	-
+5	59917	unplanned	-
 5	59532	no target	-
 5	59504	no target	-
 5	60032	cast	-
@@ -1132,6 +1137,7 @@
 5	60283	effect	-
 5	59555	no target	-
 5	60353	no target	-
+5	59912	unplanned	-
 5	59827	no target	-
 5	59785	effect	-
 5	59963	no target	-
@@ -1150,6 +1156,7 @@
 5	60188	no target	-
 5	59529	no target	-
 5	59501	no target	-
+5	59914	unplanned	-
 5	60029	cast	-
 5	59727	unplanned	-
 5	59936	no target	-
@@ -1174,6 +1181,7 @@
 5	60187	no target	-
 5	59528	no target	-
 5	59500	no target	-
+5	59913	unplanned	-
 5	60028	cast	-
 5	59726	unplanned	-
 5	59935	no target	-
@@ -1228,7 +1236,7 @@
 7	46160	effect	-
 7	35356	cast	-
 7	58428	no target	-
-7	39134	not pressable	-
+7	39134	no target	-
 7	39330	effect	-
 7	38881	effect	-
 7	43326	confirmed	-
@@ -1263,6 +1271,7 @@
 7	49593	no target	-
 7	51395	cast	-
 7	49665	confirmed	-
+7	51807	no target	-
 7	49764	effect	-
 7	49734	cast	-
 7	51699	effect	-
@@ -1297,6 +1306,7 @@
 7	49565	cast	-
 7	49231	no target	-
 7	49163	no target	-
+7	51806	no target	-
 7	49592	no target	-
 7	49664	confirmed	-
 7	49763	effect	-
@@ -1332,6 +1342,7 @@
 7	49230	no target	-
 7	49591	no target	-
 7	49663	confirmed	-
+7	51805	no target	-
 7	48940	confirmed	-
 7	49762	effect	-
 7	51697	effect	-
@@ -1361,6 +1372,7 @@
 7	53087	refused 151	-
 7	48872	effect	-
 7	48893	cast	-
+7	51804	no target	-
 7	58441	no target	-
 7	49733	cast	-
 7	49081	effect	-
@@ -1371,6 +1383,7 @@
 7	49228	no target	-
 7	49589	no target	-
 7	49661	confirmed	-
+7	51803	no target	-
 7	51391	cast	-
 7	49760	effect	-
 7	51695	effect	-
@@ -1396,6 +1409,7 @@
 7	49227	no target	-
 7	49588	no target	-
 7	49660	confirmed	-
+7	51802	no target	-
 7	49759	effect	-
 7	51693	effect	-
 7	48871	effect	-
@@ -1420,6 +1434,7 @@
 7	49226	no target	-
 7	49587	no target	-
 7	49659	confirmed	-
+7	51801	no target	-
 7	49758	effect	-
 7	51692	effect	-
 7	51851	confirmed	-
@@ -1437,6 +1452,7 @@
 7	49225	no target	-
 7	49586	no target	-
 7	49658	confirmed	-
+7	51800	no target	-
 7	49757	effect	-
 7	51691	effect	-
 7	51850	confirmed	-

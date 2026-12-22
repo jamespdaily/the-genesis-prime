@@ -65,10 +65,10 @@ pub const gap_counts: List(#(Gap, Int)) = [
   #(NotBuiltBehind(first: 17), 72),
   #(NotBuiltBehind(first: 151), 268),
   #(NotBuiltBehind(first: 281), 18),
-  #(NotBuiltBehind(first: 28), 50),
+  #(NotBuiltBehind(first: 28), 49),
   #(OutOfRange, 11),
   #(NoGroundPicked, 1),
-  #(OtherTargetGroup, 18),
+  #(OtherTargetGroup, 19),
   #(SchematicTaught, 1),
   #(NotInBag, 1),
   #(NoChildCast, 1),
@@ -153,8 +153,6 @@ pub fn agreement(
       refused(row:, refusals:, result:)
     Used(cast: spell_answer.NoAnswer, ..) ->
       Differs(why: "no answer came to the use")
-    Used(cast: spell_answer.NotPressable, ..) ->
-      Differs(why: "the use was not sent")
     Used(..) ->
       case certain(refusals:) {
         [] -> Agrees
