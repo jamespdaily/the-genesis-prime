@@ -11,8 +11,13 @@
 //// - Type 11 nests another row, which is decided by its own conditions
 ////   (`Prerequisite.prerequisiteTypeId.11`, `0x1404a1ca0`).
 //// - Type 102 (the effects held on the unit) is not in the ledger: the entry lists no effect.
+//// - A creature holds its own health, which `Prerequisite.prerequisiteTypeId.40` reads as a
+////   percentage (`0x1404a4d90`). The client's Prerequisite 13985 (comparison 6, value 30: at
+////   most 30) and 13986 (comparison 3: above 30), the gates of Assassinate's two damage rows.
 
-import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/quest/prerequisite.{
+  CreatureFacts, Fails, Passes, Vital,
+}
 import gleam/list
 import shared/quest/prerequisite_support as support
 import tools/owned_test
@@ -91,4 +96,34 @@ pub fn a_gate_nested_through_type_11_is_decided_by_its_nested_row_test() -> Nil 
     prerequisite: nesting([#(15, 1, 0, 41_886), #(143, 1, 0, 1)]),
   )
     as "a nested row that holds a condition the creature cannot read leaves the whole gate to the caster"
+}
+
+pub fn a_struck_creatures_health_decides_a_type_40_gate_test() -> Nil {
+  use <- owned_test.run(5000)
+  let at_most_30 = support.fixture_row(row: 13_985)
+  let above_30 = support.fixture_row(row: 13_986)
+  assert prerequisite.checked_by_creature(prerequisite: at_most_30)
+    && prerequisite.checked_by_creature(prerequisite: above_30)
+    as "a struck creature checks both gates itself"
+  list.each(
+    [
+      #(29.0, Passes, Fails),
+      #(30.0, Passes, Fails),
+      #(31.0, Fails, Passes),
+    ],
+    fn(row) {
+      let #(health, low, high) = row
+      let subject =
+        prerequisite.of_creature(
+          facts: CreatureFacts(
+            ..support.creature_facts(),
+            health: Vital(current: health, maximum: 100.0),
+          ),
+        )
+      assert prerequisite.check(prerequisite: at_most_30, subject:) == low
+        as "at most 30 percent of health"
+      assert prerequisite.check(prerequisite: above_30, subject:) == high
+        as "above 30 percent of health"
+    },
+  )
 }

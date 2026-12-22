@@ -217,7 +217,7 @@ pub fn the_registry_holds_the_channel_pulse_and_the_unread_gain_column_gaps_test
         "castMethod 3",
         "CrowdControl",
       ],
-      "a channel without bit 1 fires a phaseFlags 1 row at every pulse, which leaves the masks, the tickTime rows, castMethod 3 and the unchecked crowd-control rows unread",
+      "a channel without bit 1 fires a phaseFlags 1 row at every pulse, which leaves the masks and the tickTime rows unread and the castMethod 3 and crowd-control rows unchecked",
     ),
     #(
       "Resource gains",

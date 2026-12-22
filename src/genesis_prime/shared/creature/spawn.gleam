@@ -1591,7 +1591,7 @@ type SpecialPlan {
   )
 }
 
-/// The plan of each spell a kind lists as a special (`spell_plan.spell_alone`), by Spell4
+/// The plan of each spell a kind lists as a special (`creature_attack.creature_spell`), by Spell4
 /// id: the gos and the hold of a special come from it, and the states of each go. The plan's
 /// rows are grouped once, and only when a kind lists a special.
 fn special_plans(
@@ -1610,7 +1610,7 @@ fn special_plans(
       list.map(spell4_ids, fn(spell4_id) {
         #(
           spell4_id,
-          spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
+          creature_attack.creature_spell(tables:, sources:, spell4_id:)
             |> result.map(fn(spell) {
               SpecialPlan(
                 spell:,

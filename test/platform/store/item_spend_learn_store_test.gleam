@@ -31,6 +31,8 @@ import tools/owned_test
 
 const id_check = "character_schematic_id_is_positive"
 
+const set_check = "character_action_set_unlock_set_is_one_of_four"
+
 const recipe = 374
 
 const other_recipe = 982
@@ -63,9 +65,11 @@ fn spend(
   stack_count stack_count: Int,
   charges charges: Int,
   learn learn: List(Int),
+  open_sets open_sets: List(Int),
 ) -> store.Request {
   store.Items(
     SpendItem(
+      open_sets:,
       account_id: stored.account,
       character_id: stored.character_id,
       session_epoch: epoch,
@@ -83,9 +87,11 @@ fn delete(
   epoch epoch: SessionEpoch,
   item item: HeldItem,
   learn learn: List(Int),
+  open_sets open_sets: List(Int),
 ) -> store.Request {
   store.Items(
     DeleteItem(
+      open_sets:,
       account_id: stored.account,
       character_id: stored.character_id,
       session_epoch: epoch,
@@ -148,11 +154,12 @@ fn request_of(
   epoch epoch: SessionEpoch,
   item item: HeldItem,
   learn learn: List(Int),
+  open_sets open_sets: List(Int),
 ) -> store.Request {
   case row.kind {
     Lowered(stack_count:, charges:) ->
-      spend(stored:, epoch:, item:, stack_count:, charges:, learn:)
-    Deleted -> delete(stored:, epoch:, item:, learn:)
+      spend(stored:, epoch:, item:, stack_count:, charges:, learn:, open_sets:)
+    Deleted -> delete(stored:, epoch:, item:, learn:, open_sets:)
   }
 }
 
@@ -205,8 +212,19 @@ fn rows() -> List(Row) {
   ]
 }
 
-/// Each kind of spend commits the item's change and the recipes together, and rolls both back
-/// when the recipe's insert fails (the id 0 the check refuses).
+/// The action sets the next load finds open by an item.
+fn opened(stored stored: Stored) -> List(Int) {
+  let assert ForWorld(CharacterLoaded(action_sets:, ..)) =
+    answer(
+      stored:,
+      request: World(LoadCharacter(stored.account, stored.character_id, 0)),
+    )
+    as "the account's character loads"
+  action_sets.opened_sets
+}
+
+/// Each kind of spend commits the item's change, the recipes and the opened set together, and
+/// rolls all back when an insert fails (the recipe id 0 and the set 4 the checks refuse).
 pub fn every_spend_kind_commits_item_and_recipe_together_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(rows(), fn(row) {
@@ -214,24 +232,35 @@ pub fn every_spend_kind_commits_item_and_recipe_together_test() -> Nil {
       account_store_support.stored_holding(worn: [], items: [row.item])
     let #(epoch, items) = login(stored:)
     let assert [item] = items as "the character holds the item"
-    // A refused insert: the spend rolls back with it.
-    assert answer(
-        stored:,
-        request: request_of(row:, stored:, epoch:, item:, learn: [recipe, 0]),
-      )
-      == ForItems(SaveRefused(constraint: id_check))
-      as { row.why <> ": the check refuses the id 0" }
-    assert row_of(stored:, item:) == [#(item.stack_count, item.words.charges)]
-      as { row.why <> ": the item row is as it was" }
-    assert recipes(stored:) == []
-      as { row.why <> ": no recipe row, though the first id was fine" }
+    // A login raises the epoch: the reads of what is stored come before the next login's epoch is
+    // used, so each request below is asked under the epoch of the read before it.
+    let refused = fn(epoch, learn, open_sets, constraint, what) {
+      assert answer(
+          stored:,
+          request: request_of(row:, stored:, epoch:, item:, learn:, open_sets:),
+        )
+        == ForItems(SaveRefused(constraint:))
+        as { row.why <> ": the check refuses " <> what }
+      assert row_of(stored:, item:) == [#(item.stack_count, item.words.charges)]
+        as { row.why <> ": the item row is as it was" }
+      assert recipes(stored:) == []
+        as { row.why <> ": no recipe row, though the first id was fine" }
+    }
+    refused(epoch, [recipe, 0], [1], id_check, "the id 0")
+    refused(epoch, [recipe], [4], set_check, "the set 4")
+    assert opened(stored:) == [] as { row.why <> ": no set is open" }
     // The commit.
+    let #(epoch, _) = login(stored:)
     assert answer(
         stored:,
-        request: request_of(row:, stored:, epoch:, item:, learn: [
-          recipe,
-          other_recipe,
-        ]),
+        request: request_of(
+          row:,
+          stored:,
+          epoch:,
+          item:,
+          learn: [recipe, other_recipe],
+          open_sets: [1],
+        ),
       )
       == ForItems(ItemsSaved)
       as { row.why <> ": saved" }
@@ -239,8 +268,42 @@ pub fn every_spend_kind_commits_item_and_recipe_together_test() -> Nil {
       as { row.why <> ": the item row changed" }
     assert recipes(stored:) == [recipe, other_recipe]
       as { row.why <> ": both recipes are stored in the same commit" }
+    assert opened(stored:) == [1] as { row.why <> ": and the set with them" }
     account_store_support.stop(stored.store)
   })
+  // A set stored already: the spend still saves, and one row stays.
+  let stored =
+    account_store_support.stored_holding(worn: [], items: [
+      item_charge_support.bag_item(
+        item2: single_row,
+        bag_index: 0,
+        count: 1,
+        charges: 3,
+      ),
+    ])
+  let #(epoch, items) = login(stored:)
+  let assert [item] = items as "the character holds the item"
+  let lowered = fn(charges) {
+    store.HeldItem(..item, words: store.ItemWords(..item.words, charges:))
+  }
+  list.each([#(item, 2), #(lowered(2), 1)], fn(spent) {
+    assert answer(
+        stored:,
+        request: spend(
+          stored:,
+          epoch:,
+          item: spent.0,
+          stack_count: 1,
+          charges: spent.1,
+          learn: [],
+          open_sets: [1],
+        ),
+      )
+      == ForItems(ItemsSaved)
+  })
+  assert row_of(stored:, item:) == [#(1, 1)] as "both spends took a charge"
+  assert opened(stored:) == [1] as "one row for the set"
+  account_store_support.stop(stored.store)
 }
 
 /// A recipe the character holds already is kept, so a spend that teaches it again saves.
@@ -259,9 +322,17 @@ pub fn a_spend_that_teaches_a_stored_recipe_saves_and_keeps_one_row_test() -> Ni
   let assert [item] = items as "the character holds the item"
   assert answer(
       stored:,
-      request: spend(stored:, epoch:, item:, stack_count: 1, charges: 2, learn: [
-        recipe,
-      ]),
+      request: spend(
+        stored:,
+        epoch:,
+        item:,
+        stack_count: 1,
+        charges: 2,
+        learn: [
+          recipe,
+        ],
+        open_sets: [],
+      ),
     )
     == ForItems(ItemsSaved)
   let assert [lowered] =
@@ -277,6 +348,7 @@ pub fn a_spend_that_teaches_a_stored_recipe_saves_and_keeps_one_row_test() -> Ni
         stack_count: 1,
         charges: 1,
         learn: [recipe],
+        open_sets: [],
       ),
     )
     == ForItems(ItemsSaved)
@@ -313,6 +385,7 @@ pub fn an_item_not_held_as_expected_learns_nothing_test() -> Nil {
         stack_count: 1,
         charges: 2,
         learn: [recipe],
+        open_sets: [],
       ),
     )
     == ForItems(ItemsNotSaved)
@@ -330,15 +403,22 @@ pub fn an_item_not_held_as_expected_learns_nothing_test() -> Nil {
         stack_count: 1,
         charges: 1,
         learn: [recipe],
+        open_sets: [],
       ),
     )
     == ForItems(ItemsNotSaved)
     as "an item whose charges are not the stored ones saves nothing"
   assert answer(
       stored:,
-      request: delete(stored:, epoch: current, item: as_held_elsewhere, learn: [
-        recipe,
-      ]),
+      request: delete(
+        stored:,
+        epoch: current,
+        item: as_held_elsewhere,
+        learn: [
+          recipe,
+        ],
+        open_sets: [],
+      ),
     )
     == ForItems(ItemsNotSaved)
     as "nor does a delete of an item not as held"
@@ -353,6 +433,7 @@ pub fn an_item_not_held_as_expected_learns_nothing_test() -> Nil {
         stack_count: 1,
         charges: 2,
         learn: [recipe],
+        open_sets: [],
       ),
     )
     == ForItems(ItemsSaved)
@@ -414,7 +495,15 @@ pub fn an_interrupt_while_waiting_for_the_character_lock_commits_neither_test() 
   let assert Ok(ToWorker(pid)) =
     worker.ask(
       stored.store.name,
-      spend(stored:, epoch:, item:, stack_count: 1, charges: 2, learn: [recipe]),
+      spend(
+        stored:,
+        epoch:,
+        item:,
+        stack_count: 1,
+        charges: 2,
+        learn: [recipe],
+        open_sets: [],
+      ),
       account_store_support.ask_deadline(),
       fn(answer) { process.send(replies, answer) },
     )
@@ -458,6 +547,7 @@ pub fn an_interrupt_while_waiting_for_the_character_lock_commits_neither_test() 
         stack_count: 1,
         charges: 2,
         learn: [recipe],
+        open_sets: [],
       ),
     )
     == ForItems(ItemsSaved)

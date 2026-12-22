@@ -346,5 +346,25 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Player crowd control",
       missing: "the length scaled by the resilience rating: the branch compares the raw rating with 25 as the decompile reads, so a higher rating can lengthen a state above level 1; question: whether the client compares the rating times a factor with 25",
     ),
+    gap.Entry(
+      area: "Player crowd control",
+      missing: "the line and floater other players see when a player's Interrupt Armor blocks a state: only the struck player is told, and the others see the armor's count",
+    ),
+    gap.Entry(
+      area: "Player crowd control",
+      missing: "the combat log line of a state that lands on a player: none is sent",
+    ),
+    gap.Entry(
+      area: "Player crowd control",
+      missing: "a forced move stopped by a player's Interrupt Armor: the armor's rule does not see the move, since its rows are not carried to players",
+    ),
+    gap.Entry(
+      area: "Player crowd control",
+      missing: "a player's cast interrupted by a state that lands on the player: the cast goes on",
+    ),
+    gap.Entry(
+      area: "Player crowd control",
+      missing: "dataBits01 of an Interrupt Armor row (type 52) on a player: it is read and not used",
+    ),
   ]
 }

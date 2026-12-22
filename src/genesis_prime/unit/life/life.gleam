@@ -152,7 +152,7 @@ pub fn foe_taken(
 /// A creature's strike as the player's life takes it (genesis_prime/unit/life/player_life),
 /// carried out in order. The strike's states are taken by `proposed` before the life
 /// answers, land with `StatesLanded` (see `carried`) and are listed in the answer only while
-/// the player is alive after the blows.
+/// the player is alive after the blows with no Interrupt Armor to keep them off.
 fn struck(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,

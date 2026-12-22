@@ -70,10 +70,9 @@
 ////   x * 1.0 + its points, built by `interrupt_armor_modifier`: the client clamps the armor
 ////   to this property, whose default for a player is 0.0, so the armor shows only while the
 ////   property is raised, and the player's armor follows it
-////   (`Spell4Effects.effectType.52`, `opcode.0x938.interrupt_armor`). A modifier applied
-////   to a maximum of -1 (infinite) gives a finite number: a player's base is the default
-////   0.0, and a row that sets -1 (Unstoppable Force) is not kept infinite under a later
-////   change.
+////   (`Spell4Effects.effectType.52`, `opcode.0x938.interrupt_armor`). A maximum a
+////   row sets to -1 (infinite, Unstoppable Force) stays -1 under a later grant of points
+////   (Barrier), so a grant never takes the immunity away: a guess (`changed_value`).
 ////
 //// What happens at each failure point:
 ////
@@ -549,6 +548,21 @@ pub fn changed_property(modifier modifier: Modifier) -> UnitProperty2Id {
   }
 }
 
+/// The value of `property` after one Change on `from`: x * multiplier + amount. An infinite
+/// Interrupt Armor maximum (below 0) keeps its value unless the multiplier is 0, which sets
+/// the maximum anew. That it does is a guess, listed in `gaps`.
+fn changed_value(
+  property property: UnitProperty2Id,
+  from x: Float,
+  multiplier multiplier: Float,
+  amount amount: Float,
+) -> Float {
+  case property == interrupt_armor_threshold && x <. 0.0 && multiplier != 0.0 {
+    True -> x
+    False -> x *. multiplier +. amount
+  }
+}
+
 /// The properties with `live` as the modifiers held and every value worked out again
 /// from the bases in two passes, with the entries whose value changed, in property
 /// order: first each Change in start order, then each Conversion in start order,
@@ -582,7 +596,13 @@ fn recomputed(
           case held.modifier {
             Change(property: on, multiplier:, flat:, per_level:, ..)
               if on == property
-            -> x *. multiplier +. flat +. per_level *. level
+            ->
+              changed_value(
+                property:,
+                from: x,
+                multiplier:,
+                amount: flat +. per_level *. level,
+              )
             Change(..) | Conversion(..) -> x
           }
         })
@@ -696,7 +716,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Property modifiers",
-      missing: "a maximum of -1 (infinite) that a row sets and a later modifier changes: the result is a finite number, so the maximum does not stay infinite",
+      missing: "question: whether an Interrupt Armor maximum of -1 (infinite) stays infinite when a later modifier adds points; the server keeps it infinite, which no client rule or retail record settles",
     ),
   ]
 }

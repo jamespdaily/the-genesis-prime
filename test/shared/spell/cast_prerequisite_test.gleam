@@ -960,6 +960,7 @@ fn female_in_zone_1411() -> Caster {
   cast_state.Caster(
     ..support.caster(),
     player: prerequisite.Player(
+      open_sets: [],
       race_id: 1,
       class_id: 1,
       level: 1,

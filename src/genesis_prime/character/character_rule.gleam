@@ -603,10 +603,26 @@ fn taken(
       title_revoked(state:, rules:, title_id:)
     character_message.TitleShowRequested(title_id:) ->
       title_show_requested(state:, rules:, now:, title_id:)
-    character_message.Spend(from:, ref:, item_guid:, facts:, teaches:) ->
+    character_message.Spend(
+      from:,
+      ref:,
+      item_guid:,
+      facts:,
+      teaches:,
+      open_sets:,
+    ) ->
       case from == state.unit {
         False -> dropped(state:, what: "a spend")
-        True -> spend_taken(state:, rules:, ref:, item_guid:, facts:, teaches:)
+        True ->
+          spend_taken(
+            state:,
+            rules:,
+            ref:,
+            item_guid:,
+            facts:,
+            teaches:,
+            open_sets:,
+          )
       }
     character_message.Learn(from:, tradeskill_schematic2_id:) ->
       case from == state.unit {
@@ -1219,7 +1235,15 @@ fn read_store(
       )
     character_ask.ReadPayingFare(fare:, for:, answer:) ->
       fare_paid_answered(state:, fare:, for:, answer:)
-    character_ask.ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:) ->
+    character_ask.ReadSpending(
+      ref:,
+      item:,
+      spend:,
+      facts:,
+      teaches:,
+      open_sets:,
+      answer:,
+    ) ->
       spend_answered(
         state:,
         rules:,
@@ -1229,6 +1253,7 @@ fn read_store(
         spend:,
         facts:,
         teaches:,
+        open_sets:,
         answer:,
       )
     character_ask.ReadSave(then:, answer:) ->
@@ -5646,6 +5671,7 @@ fn wearer_of(
     achievements: state.achievements,
     loadout: rules.loadout,
     materials: state.materials,
+    open_sets: limited_action_set.open_sets(saved: state.action_sets),
   )
 }
 
@@ -7913,6 +7939,7 @@ fn spend_taken(
   item_guid item_guid: Int,
   facts facts: unit_facts.Facts,
   teaches teaches: List(Int),
+  open_sets open_sets: List(Int),
 ) -> #(State, List(Out)) {
   let held = item_lookup.held_with_guid(items: state.items, guid: item_guid)
   case ref > state.spend_answered, held {
@@ -7933,7 +7960,7 @@ fn spend_taken(
           <> ": its use is not charged",
       )
     True, Some(item) ->
-      spend_asked(state:, rules:, ref:, item:, facts:, teaches:)
+      spend_asked(state:, rules:, ref:, item:, facts:, teaches:, open_sets:)
   }
 }
 
@@ -7945,6 +7972,7 @@ fn spend_asked(
   item item: HeldItem,
   facts facts: unit_facts.Facts,
   teaches teaches: List(Int),
+  open_sets open_sets: List(Int),
 ) -> #(State, List(Out)) {
   case spend_of_row(tables: rules.tables, item:) {
     Error(error) -> #(state, [
@@ -7964,6 +7992,7 @@ fn spend_asked(
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
           learn: teaches,
+          open_sets:,
           unlock: [],
         )
       {
@@ -7971,7 +8000,14 @@ fn spend_asked(
           asks_store(
             state:,
             request:,
-            kind: character_ask.Spending(ref:, item:, spend:, facts:, teaches:),
+            kind: character_ask.Spending(
+              ref:,
+              item:,
+              spend:,
+              facts:,
+              teaches:,
+              open_sets:,
+            ),
           )
         None ->
           spend_unwritten(
@@ -8029,6 +8065,7 @@ fn spend_answered(
   spend spend: item_charge.Spend,
   facts facts: unit_facts.Facts,
   teaches teaches: List(Int),
+  open_sets open_sets: List(Int),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let what =
@@ -8055,14 +8092,18 @@ fn spend_answered(
     store.ItemsSaved -> {
       let #(taught, logs, frames) =
         recipes_taught(state:, rules:, teaches:, because: what)
-      answered(
-        achievements_owed_by(state: taught, rules:, subjects: [
-          achievement_earn.ItemUsed(item.item2_id.value),
-        ]),
-        item_charge.spent(items: state.items, item:, spend:).0,
-        logs,
-        frames,
-      )
+      let #(spent, outs) =
+        answered(
+          achievements_owed_by(state: taught, rules:, subjects: [
+            achievement_earn.ItemUsed(item.item2_id.value),
+          ]),
+          item_charge.spent(items: state.items, item:, spend:).0,
+          logs,
+          frames,
+        )
+      let #(opened, told) =
+        action_sets_opened(state: spent, rules:, sets: open_sets)
+      #(opened, list.append(outs, told))
     }
     store.ItemsNotSaved ->
       answered(
@@ -8105,6 +8146,36 @@ fn spend_answered(
         text: what <> ": the answer is none a spend asked for",
       ),
     ])
+  }
+}
+
+/// The action sets a stored spend opened: the character holds them, and each that was not open
+/// goes to the unit with its 0x019D, in the copy of the bars its prerequisites read. None
+/// that is new: nothing.
+fn action_sets_opened(
+  state state: State,
+  rules rules: Rules,
+  sets sets: List(Int),
+) -> #(State, List(Out)) {
+  let class_bar = rules.loadout.abilities
+  case limited_action_set.with_opened(saved: state.action_sets, sets:) {
+    #(_, []) -> #(state, [])
+    #(saved, new) -> {
+      let #(state, out, _) =
+        copy_sent(
+          state: State(..state, action_sets: saved),
+          change: BarsChanged(bars: limited_action_set.held_bars(
+            saved:,
+            class_bar:,
+          )),
+          before: limited_action_set.opened_frames(
+            saved:,
+            sets: new,
+            class_bar:,
+          ),
+        )
+      #(state, [out])
+    }
   }
 }
 
@@ -10057,6 +10128,7 @@ fn generic_unlock_asked(
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
           learn: [],
+          open_sets: [],
           unlock: entries,
         )
       {
