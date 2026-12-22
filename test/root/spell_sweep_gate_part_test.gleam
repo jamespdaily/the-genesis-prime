@@ -80,9 +80,10 @@ pub fn gate_part_runs_on_fresh_database_and_skips_without_client_test() -> Nil {
 }
 
 // Whole server: the gate part runs the spell sweep of the six classes' bots on a fresh database and a real connection, which no layer below holds
-/// The first run posts its wall time before the part joins CI: the part prints
-/// `spell_sweep time` and `N ms` for the run of the six classes, tier passes included, and N is
-/// the measured time of the run the part's other tests read.
+/// The run's wall time is posted before the part joins CI. The test measures nothing: the time is
+/// taken where the run is made (`spell_sweep.timed`, in `spell_sweep_support.tiered_run_of`, on
+/// the real clock, the tier passes included). The test reads it, checks that the six classes ran
+/// and that the time is above 0, and prints `spell_sweep time` and `N ms` for the check's summary.
 pub fn gate_part_wall_time_is_measured_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("spell_sweep")
@@ -103,7 +104,8 @@ pub fn gate_part_wall_time_is_measured_test() -> Nil {
 // Whole server: the gate part runs the spell sweep of the six classes' bots on a fresh database and a real connection, which no layer below holds
 /// The part fails on a crash flag: a run whose first row has an error line in its window (planted
 /// here, as the crash watch would take it) fails with that row named, and the same run with no
-/// planted line fails on no crash.
+/// planted line fails on no crash. A line written while the bot played the character again and
+/// saved a tier pass fails with its class named and flags no row.
 pub fn the_gate_part_fails_on_a_planted_crash_flag_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("spell_sweep")
@@ -138,4 +140,26 @@ pub fn the_gate_part_fails_on_a_planted_crash_flag_test() -> Nil {
     )
     == list.length(planted)
     as "each class's planted crash fails the part, naming its row"
+  // Lines written while a bot played again and saved a tier pass belong to no row, and fail the
+  // part by class.
+  let outside =
+    list.map(runs, fn(run) {
+      spell_sweep_support.ClassRun(
+        ..run,
+        sweep: spell_sweep.Sweep(..run.sweep, outside: ["planted relog line"]),
+      )
+    })
+  let relog_lines = fn(failures: List(String)) {
+    list.filter(failures, string.contains(_, "planted relog line"))
+  }
+  assert relog_lines(spell_sweep_support.part_failures(baseline:, runs:)) == []
+    as "the run as it is has no line outside a press"
+  assert list.length(
+      relog_lines(spell_sweep_support.part_failures(baseline:, runs: outside)),
+    )
+    == list.length(outside)
+    as "each class's line written while it played again fails the part, naming the class"
+  assert crashes(spell_sweep_support.part_failures(baseline:, runs: outside))
+    == []
+    as "a line outside a press is not given to a row"
 }

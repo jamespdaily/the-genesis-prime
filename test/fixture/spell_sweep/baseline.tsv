@@ -251,7 +251,7 @@
 2	34658	refused 51	-
 2	41275	cast	-
 2	41426	no target	-
-2	34522	refused 151	-
+2	34522	cast	-
 2	41484	refused 51	-
 2	34836	refused 51	-
 2	41477	refused 151	-
@@ -504,7 +504,7 @@
 3	36009	no target	-
 3	33140	confirmed	-
 3	33081	effect	-
-3	32815	refused 4	-
+3	32815	cast	-
 3	32999	refused 51	-
 3	33257	refused 51	-
 3	32943	cast	-
@@ -566,7 +566,7 @@
 3	52141	no target	-
 3	52053	effect	-
 3	52344	cast	-
-3	52357	no target	-
+3	52357	cast	-
 3	55448	unplanned	-
 3	61066	refused 151	-
 3	55126	cast	-
@@ -671,7 +671,7 @@
 3	54899	no target	-
 3	52137	no target	-
 3	52340	no target	-
-3	52353	cast	-
+3	52353	no target	-
 3	55444	refused 151	-
 3	55122	cast	-
 3	54355	refused 51	-
@@ -988,7 +988,7 @@
 5	38838	no target	-
 5	38841	no target	-
 5	48033	no target	-
-5	39246	unplanned	sample
+5	39246	effect	sample
 5	39361	no target	-
 5	38860	not pressable	-
 5	39268	no target	-
@@ -1018,7 +1018,7 @@
 5	59941	unplanned	-
 5	60190	no target	-
 5	60247	cast	-
-5	60287	unplanned	-
+5	60287	effect	-
 5	59531	no target	-
 5	59559	no target	-
 5	60357	no target	-
@@ -1037,7 +1037,7 @@
 5	60244	no target	-
 5	59671	no target	-
 5	59647	no target	-
-5	60284	unplanned	-
+5	60284	effect	-
 5	59626	effect	-
 5	60147	cast	-
 5	59556	no target	-
@@ -1055,7 +1055,7 @@
 5	59358	no target	-
 5	59940	unplanned	-
 5	60246	no target	-
-5	60286	unplanned	-
+5	60286	effect	-
 5	59469	no target	-
 5	59558	no target	-
 5	60356	no target	-
@@ -1089,7 +1089,7 @@
 5	59354	no target	-
 5	59939	unplanned	-
 5	60245	no target	-
-5	60285	unplanned	-
+5	60285	effect	-
 5	59557	no target	-
 5	59466	no target	-
 5	60355	no target	-
@@ -1129,7 +1129,7 @@
 5	59728	unplanned	-
 5	59937	unplanned	-
 5	60243	no target	-
-5	60283	unplanned	-
+5	60283	effect	-
 5	59555	no target	-
 5	60353	no target	-
 5	59827	no target	-
@@ -1154,7 +1154,7 @@
 5	59727	unplanned	-
 5	59936	no target	-
 5	60242	no target	-
-5	60282	unplanned	-
+5	60282	effect	-
 5	59554	no target	-
 5	60352	no target	-
 5	59826	no target	-
@@ -1178,7 +1178,7 @@
 5	59726	unplanned	-
 5	59935	no target	-
 5	60241	no target	-
-5	60281	unplanned	-
+5	60281	effect	-
 5	59553	no target	-
 5	60351	no target	-
 5	59825	no target	-
@@ -1195,7 +1195,7 @@
 5	60141	no target	-
 5	59934	no target	-
 5	60240	no target	-
-5	60280	unplanned	-
+5	60280	effect	-
 5	59552	no target	-
 5	60350	no target	-
 5	59824	no target	-

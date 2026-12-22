@@ -74,10 +74,16 @@ pub type Seat {
   )
 }
 
-/// What a sweep did: a row for each ability, the Spell4 id of each press it sent in order, and
-/// the bytes read beyond the last frame.
+/// What a sweep did: a row for each ability, the Spell4 id of each press it sent in order, the
+/// bytes read beyond the last frame, and the error-level log lines written while the bot played
+/// the character again and saved the tiers of a pass, which belong to no ability's row.
 pub type Sweep {
-  Sweep(rows: List(Row), pressed: List(Int), have: BitArray)
+  Sweep(
+    rows: List(Row),
+    pressed: List(Int),
+    have: BitArray,
+    outside: List(String),
+  )
 }
 
 /// How many bag slots the seat's entry holds: the abilities and the innate.
@@ -162,13 +168,17 @@ pub fn sweep(
   let bot = Bot(..faced_the_creature(bot:), crash: [])
   let #(bot, first) =
     pressed_in_order(bot:, rows: list.map(abilities, fn(row) { #(row, 1) }))
-  let #(bot, tiers, _) =
-    list.fold(passes, #(bot, [], []), fn(state, pass) {
-      let #(bot, done, previous) = state
+  let #(bot, tiers, _, outside) =
+    list.fold(passes, #(bot, [], [], []), fn(state, pass) {
+      let #(bot, done, previous, outside) = state
       let items = list.map(pass, fn(entry) { entry.0 })
+      let set_up = bought(bot: relogged(bot:), previous:, items:)
+      // What the node logged while the bot played again and saved belongs to no ability: the
+      // lines are read by now, so none goes to the first press of the pass.
       let bot =
         Bot(
-          ..bought(bot: relogged(bot:), previous:, items:),
+          ..set_up,
+          crash: [],
           wait_ms: wait_ms(abilities: list.map(pass, fn(entry) { entry.1 })),
         )
       // The creature walks home and every cooldown ends before the first press of the pass.
@@ -178,12 +188,13 @@ pub fn sweep(
           bot:,
           rows: list.map(pass, fn(entry) { #(entry.1, { entry.0 }.tier) }),
         )
-      #(bot, list.append(done, rows), items)
+      #(bot, list.append(done, rows), items, list.append(outside, set_up.crash))
     })
   Sweep(
     rows: list.append(first, tiers),
     pressed: list.reverse(bot.pressed),
     have: bot.have,
+    outside:,
   )
 }
 

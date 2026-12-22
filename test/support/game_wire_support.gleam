@@ -879,7 +879,11 @@ pub fn with_world_data_over(
 // 0; Faction2 167 is the Exile, 166 the Dominion), so an Exile character (faction
 // 167) may attack it. Paralytic Surge reaches 15
 // (Spell4 42352 targetMaxRange), and a creature's aggro range is 10 (migration 0010),
-// so the character stands 12 beyond the slot, away from the ring's centre.
+// so the character stands 12 beyond the slot, away from the ring's centre. As the frames carry
+// the two places (float32), the character is 12.000007629 m from the slot-0 creature, centre to
+// centre: an area of maxRange 12.0 (Spell4AoeTargetConstraints row 210, the constraint of
+// Razor Storm's tiers 3, 5 and 9) misses it by 7.6 micrometres, and the sweep's no-target rows
+// of those spells hold by that margin alone. A change of the place moves them: retake the rows.
 
 /// The marker's centre and the ring's radius, half the marker's 38.
 pub const marker_51740 = #(-142.06599, -860.46375, 556.80902)

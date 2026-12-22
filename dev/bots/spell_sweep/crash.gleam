@@ -13,7 +13,10 @@ pub opaque type Watch {
   )
 }
 
-/// Starts to take the log lines of every process of the node.
+/// Starts to take the log lines of every process of the node, which is the only source that holds
+/// the server's own processes (a capture of one process takes that process alone). Another test
+/// running at the same time would write into it too: the part builds the tiered run in its
+/// warm-up with no other test running, and the tests that plant an error are `serial`.
 pub fn start() -> Watch {
   let lines = process.new_subject()
   Watch(capture: log_capture.start_all(into: lines), lines:)
