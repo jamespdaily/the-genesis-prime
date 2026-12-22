@@ -2035,21 +2035,25 @@ fn info(
 /// that names the account, the character, the epoch and each item as the request
 /// holds it (move_character_items.sql, split_character_item.sql,
 /// merge_character_items.sql, delete_character_item.sql, buy_from_vendor.sql,
-/// craft_item.sql, set_currency.sql); a spend or a delete of a use that taught recipes runs
+/// craft_item.sql, set_currency.sql); an AMP reset runs save_place.sql and then set_currency.sql,
+/// both or neither; a spend or a delete of a use that taught recipes runs
 /// learn_character_schematics.sql after its statement matched, in the same transaction. A
 /// move answers `ItemsSaved` when it moved as many items as the request has moves,
 /// a split and a craft that makes a stack `ItemMade` with the new stack's guid (a craft that makes none
 /// `ItemsSaved`), a merge and a delete `ItemsSaved`,
 /// a purchase `Bought` with the amount of its currency left and the stacks it made, a
 /// sale `Sold` with the amount of its currency held after it, a turn-in `TurnedIn` with the
-/// credits held after it and the stacks it made, a currency set `CurrencySet` with the
-/// amount held after it, a daily login claim `DailyLoginClaimed` with the stacks it made and the
-/// row it stored (or `DailyLoginAlreadyClaimed` with the stored row when another claim moved first);
+/// credits held after it and the stacks it made, a currency set and an AMP reset `CurrencySet`
+/// with the amount held after it, a daily login claim `DailyLoginClaimed` with the stacks it
+/// made and the row it stored (or `DailyLoginAlreadyClaimed` with the stored row when another
+/// claim moved first);
 /// each answers `ItemsNotSaved` when it changed nothing and `SaveRefused` when a
 /// check or the unique key of the character_item table refused a place;
 /// `Error(Nil)` when the database is away.
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
+    store.ResetAmps(place_save:, credits_held:, credits_after:) ->
+      reset_amps(pool:, save: place_save, credits_held:, credits_after:)
     store.ClaimDailyLogin(
       account_id:,
       character_id:,
@@ -2485,14 +2489,7 @@ fn turn_in_quest(
   }
   let transaction = fn() {
     in_unit(pool, fn(connection) {
-      use _ <- result.try(
-        sql.lock_character_for_save(connection, character_id, account_id)
-        |> result.map_error(Failed),
-      )
-      use saved <- result.try(
-        save_place(connection, save) |> result.map_error(Failed),
-      )
-      use <- bool.guard(saved.rows == [], Error(Unchanged))
+      use _ <- result.try(locked_place_save(connection:, save:))
       let made_words = word_lists(list.map(made, fn(one) { { one.1 }.words }))
       use rewarded <- result.try(
         sql.turn_in_rewards(
@@ -2594,15 +2591,7 @@ fn turn_in_quest(
       )
     })
   }
-  attempt(fn() {
-    case transaction() {
-      Ok(returned) -> Ok(returned)
-      Error(pog.TransactionQueryError(error))
-      | Error(pog.TransactionRolledBack(Failed(error))) -> Error(error)
-      Error(pog.TransactionRolledBack(Unchanged)) ->
-        Ok(pog.Returned(count: 0, rows: []))
-    }
-  })
+  attempt_transaction(transaction)
   |> items_answer(saved: fn(rows) {
     let assert [TurnedInRows(rewards: [first, ..] as rewards, account_totals:)] =
       rows
@@ -2632,6 +2621,81 @@ fn turn_in_quest(
   })
 }
 
+/// An AMP reset as one transaction: the character's row lock, the whole place save with the
+/// lists the reset leaves (save_place.sql), then the credits (set_currency.sql). `CurrencySet`
+/// with the credits held after it; a statement that changes nothing rolls both back
+/// (`ItemsNotSaved`), as a check that refuses the credits does (`SaveRefused`).
+fn reset_amps(
+  pool pool: Pool,
+  save save: MoveRequest,
+  credits_held credits_held: Int,
+  credits_after credits_after: Int,
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = save.account_id
+  let character_id = store.character_id_number(save.character_id)
+  let transaction = fn() {
+    in_unit(pool, fn(connection) {
+      use _ <- result.try(locked_place_save(connection:, save:))
+      use set <- result.try(
+        sql.set_currency(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(save.session_epoch),
+          currency_kind.credits_type,
+          credits_held,
+          credits_after,
+        )
+        |> result.map_error(Failed),
+      )
+      use <- bool.guard(set.rows == [], Error(Unchanged))
+      Ok(set)
+    })
+  }
+  attempt_transaction(transaction)
+  |> items_answer(saved: currency_set(_, amount: fn(row) { row.amount }))
+}
+
+/// The start of a transaction that writes the place with other writes: the character's row lock
+/// (lock_character_for_save.sql), then the place save (save_place.sql), `Unchanged` when the save
+/// matched no row.
+fn locked_place_save(
+  connection connection: pog.Connection,
+  save save: MoveRequest,
+) -> Result(Nil, RolledBack) {
+  let AccountId(account_id) = save.account_id
+  use _ <- result.try(
+    sql.lock_character_for_save(
+      connection,
+      store.character_id_number(save.character_id),
+      account_id,
+    )
+    |> result.map_error(Failed),
+  )
+  use saved <- result.try(
+    save_place(connection, save) |> result.map_error(Failed),
+  )
+  use <- bool.guard(saved.rows == [], Error(Unchanged))
+  Ok(Nil)
+}
+
+/// `attempt` of a transaction that a statement may roll back for changing nothing: it gives no
+/// row, as a statement of its own that matched none does.
+fn attempt_transaction(
+  transaction: fn() ->
+    Result(pog.Returned(row), pog.TransactionError(RolledBack)),
+) -> Result(List(row), Failure) {
+  attempt(fn() {
+    case transaction() {
+      Ok(returned) -> Ok(returned)
+      Error(pog.TransactionQueryError(error))
+      | Error(pog.TransactionRolledBack(Failed(error))) -> Error(error)
+      Error(pog.TransactionRolledBack(Unchanged)) ->
+        Ok(pog.Returned(count: 0, rows: []))
+    }
+  })
+}
+
 /// The tradeskill entries a turn-in saves, whole, in the turn-in's transaction: none when there
 /// are none; otherwise save_character_tradeskills.sql, which leaves a row that already holds the
 /// entry as it is. A character the statement does not find held fails the turn-in as the other
@@ -2642,7 +2706,7 @@ fn turn_in_tradeskills(
   character_id character_id: Int,
   session_epoch session_epoch: store.SessionEpoch,
   tradeskills tradeskills: List(store.HeldTradeskill),
-) -> Result(Nil, TurnInFailure) {
+) -> Result(Nil, RolledBack) {
   use <- bool.guard(when: tradeskills == [], return: Ok(Nil))
   case
     sql.save_character_tradeskills(
@@ -2672,7 +2736,7 @@ fn turn_in_achievements(
   character_id character_id: Int,
   session_epoch session_epoch: store.SessionEpoch,
   achievements achievements: List(store.HeldAchievement),
-) -> Result(Nil, TurnInFailure) {
+) -> Result(Nil, RolledBack) {
   use <- bool.guard(when: achievements == [], return: Ok(Nil))
   case
     sql.save_character_achievements(
@@ -2702,9 +2766,9 @@ type TurnedInRows {
   )
 }
 
-/// Why a turn-in's transaction rolled back: the database failed a statement, or a
+/// Why a transaction of more than one write rolled back: the database failed a statement, or a
 /// statement changed nothing.
-type TurnInFailure {
+type RolledBack {
   Failed(pog.QueryError)
   Unchanged
 }
