@@ -2878,17 +2878,16 @@ pub fn the_return_of_false_retreat_finds_no_friendly_player_for_its_area_names_t
 
 /// Voidspring's field (Spell4 39261, area row 653: targetSelection 4, 10 targets, 0 to 10 m,
 /// 360 degrees) as the client's tables build it, struck at its go on the caster (unit 7,
-/// where a Proxy of primary target puts the field when no unit is named) with the allies
-/// `allies` in the picture and `sight` in the caster's sight.
+/// where a Proxy of primary target puts the field when no unit is named) with the units
+/// `units` in the picture and `sight` in the caster's sight.
 fn voidspring_selected(
-  allies allies: List(#(Int, shown.Shown)),
+  units units: List(#(Int, shown.Shown)),
   sight sight: List(Int),
-  extra extra: List(#(Int, shown.Shown)),
 ) -> Selection {
   strike.select(
     asked: go(primary_target: 7, spell4_id: voidspring_field),
     attacker: healer(sight: list.map(sight, fn(unit_id) { ally(unit_id:) })),
-    picture: dict.from_list(list.append(allies, extra)),
+    picture: dict.from_list(units),
     areas: spell_area.areas(tables: client_tables.shared()),
     now_ms: 1000,
   )
@@ -2928,7 +2927,7 @@ pub fn voidspring_pulse_heals_the_most_injured_allies_in_range_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let allies = twelve_allies()
   let sight = list.map(allies, fn(entry) { entry.0 })
-  let selection = voidspring_selected(allies:, sight:, extra: [])
+  let selection = voidspring_selected(units: allies, sight:)
   assert unit_ids_of(selection:) == [40, 39, 38, 37, 36, 35, 34, 33, 32, 31]
     as "the 10 allies inside 10 m, the one missing 1000 first and the one missing 100 last, and none 11 m or 12 m away"
   assert selection.units == [] as "no creature is struck by a heal field"
@@ -2939,7 +2938,7 @@ pub fn voidspring_pulse_heals_the_most_injured_allies_in_range_test() -> Nil {
 pub fn voidspring_field_heals_no_foe_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  let allies = [#(31, hurt_at(x: 0.0, z: -2.0, missing: 800))]
+  let ally = #(31, hurt_at(x: 0.0, z: -2.0, missing: 800))
   let foe =
     strike_support.creature_at(
       x: 0.0,
@@ -2947,7 +2946,7 @@ pub fn voidspring_field_heals_no_foe_test() -> Nil {
       alive: True,
       attackable: Attackable(exile: True, dominion: True),
     )
-  let selection = voidspring_selected(allies:, sight: [31], extra: [#(20, foe)])
+  let selection = voidspring_selected(units: [ally, #(20, foe)], sight: [31])
   assert unit_ids_of(selection:) == [31] as "the ally is selected"
   assert selection.units == []
     as "the foe creature 20, 3 m away, is not selected"
@@ -2960,17 +2959,15 @@ pub fn voidspring_with_no_ally_in_range_heals_no_one_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let near = [#(31, hurt_at(x: 0.0, z: -5.0, missing: 900))]
-  assert unit_ids_of(
-      selection: voidspring_selected(allies: near, sight: [31], extra: []),
-    )
+  assert unit_ids_of(selection: voidspring_selected(units: near, sight: [31]))
     == [31]
     as "the control: an ally 5 m away is selected, so the empty answers below are the range's"
   let far = [#(31, hurt_at(x: 0.0, z: -14.0, missing: 900))]
-  let selection = voidspring_selected(allies: far, sight: [31], extra: [])
+  let selection = voidspring_selected(units: far, sight: [31])
   assert selection.players == []
     as "an ally 14 m away is outside the 10 m, so no ally is selected"
   assert selection.units == [] as "and no unit is struck"
-  let alone = voidspring_selected(allies: [], sight: [], extra: [])
+  let alone = voidspring_selected(units: [], sight: [])
   assert alone.players == [] as "with nobody in the picture it selects no one"
 }
 
@@ -2984,7 +2981,7 @@ pub fn voidspring_pulse_of_a_remote_ally_the_caster_cannot_see_is_skipped_test()
     #(31, hurt_at(x: 0.0, z: -2.0, missing: 900)),
     #(32, hurt_at(x: 0.0, z: -4.0, missing: 100)),
   ]
-  let selection = voidspring_selected(allies:, sight: [32], extra: [])
+  let selection = voidspring_selected(units: allies, sight: [32])
   assert unit_ids_of(selection:) == [32]
     as "only the ally in the caster's sight is selected"
 }

@@ -189,8 +189,7 @@ pub type Placement {
 
 /// A unit that may be struck, as the connection's picture gives it: the unit id,
 /// its place, its hit radius, its health and the health it is missing (its maximum health less
-/// its health, 0 for a unit at full health and for a creature, which no order by health reads;
-/// a creature's health is 0 too).
+/// its health). Both are 0 for a creature, which no order by health reads.
 /// The connection leaves out the dead, the units that are not foes and the caster before it
 /// gives candidates.
 pub type Candidate {

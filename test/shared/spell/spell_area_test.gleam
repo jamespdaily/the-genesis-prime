@@ -3514,9 +3514,11 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
     list.filter(beneficial_and_targeted, selects_at_any_go)
     |> list.map(fn(found) { found.spell4_id.value })
     |> list.sort(int.compare)
+  // Pyrokinetic Flame's heal proxy and Voidspring's two fields.
+  let on_primary_target = [36_822, 39_261, 39_265]
   assert selecting == [36_660, 36_822, 39_261, 39_265, 41_369]
     as "of the beneficial spells that name their target, only Warden's child, Pyrokinetic Flame's heal proxy 36822 (planned once its damage row 100978 had an end), Voidspring's field 39261 and its Surge alternate's 39265 (area row 653, the allies of the lowest health) and Barrier's select units from their area"
-  list.each([36_822, 39_261, 39_265], fn(spell4_id) {
+  list.each(on_primary_target, fn(spell4_id) {
     assert started_as(spell4_id)
       == [spell_plan.Proxied(target: spell_plan.OnPrimaryTarget)]
       as {
@@ -3527,7 +3529,7 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
   })
   list.each(
     list.filter(selecting, fn(spell4_id) {
-      !list.contains([36_822, 39_261, 39_265], spell4_id)
+      !list.contains(on_primary_target, spell4_id)
     }),
     fn(spell4_id) {
       assert started_as(spell4_id)
