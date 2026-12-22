@@ -42,8 +42,6 @@ import genesis_prime/link/routing.{InsideWorldMessage, OnItsOwn}
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/combat/strike_tell
-import genesis_prime/shared/spell/crowd_control
-import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/unit/unit_news.{PeerNews}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/frame as cast_frame
@@ -63,6 +61,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import root/unit_take_support
+import shared/creature/spawn_support
 import shared/spell/crowd_control_support
 import support/game_connection_support
 import support/message_support
@@ -562,10 +561,8 @@ fn own_life_logged(
   unit unit: unit_state.State,
   written written: List(player_life.Written),
 ) -> List(Out) {
-  life_effect.life_effects(
-    entered: unit,
-    unit_settings: unit_take_support.the_unit_settings(),
-    now: world_entry_support.now(),
+  life_logged(
+    unit:,
     effects: list.map(written, fn(written) { player_life.ToClient(written:) }),
   )
 }
@@ -840,7 +837,7 @@ pub fn a_state_a_players_armor_blocked_is_logged_to_the_player_with_the_points_t
           diminishing_returns_id: 0,
           caster_unit_id: 7,
           target_unit_id: unit.unit_id,
-          spell4_id: 54_595,
+          spell4_id: spawn_support.beast_attack().spell4_id.value,
           combat_result: combat_result.Hit,
         )),
       )
@@ -888,45 +885,11 @@ fn stunned(
       ),
     ).0
   let #(life, _) = player_life.properties_changed(life: unit.life, properties:)
-  player_life.struck(
+  player_life_support.struck_carrying(
     life:,
-    defence: player_life_support.defence(),
-    strike: strike_tell.Strike(
-      key: strike_tell.Key(
-        cast_id: 2,
-        occasion: strike_tell.AtGo(phase: 0),
-        unit_id: unit.unit_id,
-      ),
-      from: player_life_support.beast(),
-      striker: strike_tell.CreatureStriker(
-        unit_id: 7,
-        spell4_id: Spell4Id(54_595),
-      ),
-      offence: player_life_support.without_blows(),
-      controls: [],
-      gates: [],
-      stack: None,
-    ),
-    states: [
-      strike_tell.ControlLanded(
-        tell: strike_tell.ControlTell(
-          effect_id: 129_426,
-          instance_id: 4097,
-          row: crowd_control.Row(
-            state: crowd_control_state.Stun,
-            delay_ms: 0,
-            lasts: lasts.For(duration_ms: 2500),
-            armor_removed: removes,
-          ),
-          keeps_full_length: False,
-          throw: None,
-        ),
-        ends_at_ms: lasts.EndsAtMs(ms: 2500),
-        interrupted: None,
-      ),
-    ],
-    rolls: player_life_support.rolls,
-    place: player_life_support.place(),
+    offence: player_life_support.without_blows(),
+    states: [crowd_control_support.beast_stun_landed(removes:)],
+    cast_id: 2,
   )
 }
 

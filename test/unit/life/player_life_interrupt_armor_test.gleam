@@ -33,11 +33,9 @@ import genesis_prime/data/message/crowd_control_result.{
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/unit_property.{UnitProperty}
-import genesis_prime/data/table/id.{Spell4Id, UnitProperty2Id}
+import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell.{type ControlLanded}
-import genesis_prime/shared/spell/crowd_control
-import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties.{
   type Changed, type Properties, type Source, Change, Changed,
@@ -54,6 +52,7 @@ import gleam/list
 import gleam/option.{None}
 import root/unit_take_support
 import shared/creature/spawn_support
+import shared/spell/crowd_control_support
 import support/properties_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -359,74 +358,19 @@ pub fn an_infinite_maximum_does_not_clamp_the_armor_test() -> Nil {
 
 // ---- a state meets the armor ----
 
-/// The stun of the creature's attack Spell4 54595: Spell4Effects 129426
-/// (`table_rows -- Spell4Effects 129426`), Stun for 2500 ms, dataBits03 1.
+/// The creature's Stun, removing 1 armor.
 fn stun() -> ControlLanded {
-  stun_removing(1)
+  crowd_control_support.beast_stun_landed(removes: 1)
 }
 
-/// The same stun removing this much armor.
-fn stun_removing(armor_removed: Int) -> ControlLanded {
-  strike_tell.ControlLanded(
-    tell: strike_tell.ControlTell(
-      effect_id: 129_426,
-      instance_id: 4097,
-      row: crowd_control.Row(
-        state: crowd_control_state.Stun,
-        delay_ms: 0,
-        lasts: lasts.For(duration_ms: 2500),
-        armor_removed:,
-      ),
-      keeps_full_length: False,
-      throw: None,
-    ),
-    ends_at_ms: lasts.EndsAtMs(ms: 2500),
-    interrupted: None,
-  )
-}
-
-/// The creature's strike of cast `cast_id` with these states and this offence.
-fn met_by(
-  life life: Life,
-  defence defence: hit.Defence,
-  offence offence: hit.Offence,
-  states states: List(ControlLanded),
-  cast_id cast_id: Int,
-) -> #(Life, List(player_life.Effect)) {
-  player_life.struck(
-    life:,
-    defence:,
-    strike: strike_tell.Strike(
-      key: strike_tell.Key(
-        cast_id:,
-        occasion: strike_tell.AtGo(phase: 0),
-        unit_id: player_life_support.own_unit,
-      ),
-      from: player_life_support.beast(),
-      striker: strike_tell.CreatureStriker(
-        unit_id: 7,
-        spell4_id: Spell4Id(54_595),
-      ),
-      offence:,
-      controls: [],
-      gates: [],
-      stack: None,
-    ),
-    states:,
-    rolls: player_life_support.rolls,
-    place: player_life_support.place(),
-  )
-}
-
-/// A strike of these states and no blows.
+/// A strike of these states alone.
 fn states_only(
   life life: Life,
   states states: List(ControlLanded),
   cast_id cast_id: Int,
 ) -> #(Life, List(player_life.Effect)) {
-  met_by(
+  player_life_support.struck_carrying(
     life:,
-    defence: player_life_support.defence(),
     offence: player_life_support.without_blows(),
     states:,
     cast_id:,
@@ -439,9 +383,8 @@ fn with_blows(
   states states: List(ControlLanded),
   cast_id cast_id: Int,
 ) -> #(Life, List(player_life.Effect)) {
-  met_by(
+  player_life_support.struck_carrying(
     life:,
-    defence: player_life_support.defence(),
     offence: spawn_support.beast_attack().offence,
     states:,
     cast_id:,
@@ -509,7 +452,7 @@ fn answered_states(
 fn line(points: Int, result: CrowdControlResult) -> player_life.Effect {
   ToClient(OwnStateBlocked(
     caster_unit_id: 7,
-    spell4_id: Spell4Id(54_595),
+    spell4_id: spawn_support.beast_attack().spell4_id,
     state: crowd_control_state.Stun,
     points:,
     result:,
@@ -577,7 +520,7 @@ pub fn a_strike_whose_states_do_not_land_takes_no_armor_from_a_player_test() -> 
   // Deflected.
   let #(life, _) = armed(source: one_point(1), points: 1)
   let #(life, effects) =
-    met_by(
+    player_life_support.struck_with(
       life:,
       defence: hit.Defence(..player_life_support.defence(), deflect_chance: 1.0),
       offence: spawn_support.beast_attack().offence,
@@ -708,7 +651,7 @@ pub fn a_worn_armor_stays_when_other_properties_change_test() -> Nil {
     as "a gear change leaves the worn armor"
   // Death and coming back while the grant lives.
   let #(life, effects) =
-    met_by(
+    player_life_support.struck_with(
       life:,
       defence: player_life_support.defence(),
       offence: hit.Offence(

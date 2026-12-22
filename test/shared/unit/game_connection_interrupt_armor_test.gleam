@@ -24,7 +24,6 @@ import genesis_prime/data/message/combat_log.{CombatLog}
 import genesis_prime/data/message/combat_log_cc_state.{CombatLogCcState}
 import genesis_prime/data/message/combat_log_entry
 import genesis_prime/data/message/crowd_control_result.{type CrowdControlResult}
-import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/unit_cc_state_applied
 import genesis_prime/data/message/unit_properties_changed
@@ -38,8 +37,6 @@ import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/shared/combat/strike_tell
-import genesis_prime/shared/spell/crowd_control
-import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news.{
   type News, InterruptArmor, PropertiesChanged,
@@ -47,6 +44,7 @@ import genesis_prime/shared/unit/unit_news.{
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None}
+import shared/spell/crowd_control_support
 import support/client_tables
 import support/game_connection_support as support
 import tools/owned_test
@@ -239,17 +237,9 @@ fn stun_strikes(
       unit_id: support.own_unit_id,
       cast_id:,
       controls: [
-        strike_tell.ControlTell(
-          effect_id: 129_426,
+        crowd_control_support.beast_stun(
           instance_id: 4096 + cast_id,
-          row: crowd_control.Row(
-            state: crowd_control_state.Stun,
-            delay_ms: 0,
-            lasts: lasts.For(duration_ms: 2500),
-            armor_removed: 1,
-          ),
-          keeps_full_length: False,
-          throw: None,
+          removes: 1,
         ),
       ],
     ),
