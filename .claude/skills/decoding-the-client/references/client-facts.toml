@@ -12011,9 +12011,9 @@ gap = "Read from the saved C. Which 0x106 codes retail sent for each buy refusal
 
 ["opcode.0x166"]
 statement = "Message 0x166 (358), client to game server: sell to the vendor. Body: an 8-byte item location then a 32-bit quantity. The client checks before sending and shows its own generic error on a refusal: quantity 0 gives Vendor_NoQuantity (24); a quantity above the stack's count gives Vendor_NotEnoughToFillQuantity (19); quantity above 1 of an item that does not stack gives Vendor_StackSize (11); a bag worn at location 0 gives Vendor_BagIsNotEmpty (25); a dead vendor gives Vendor_IWontBuyThat (23); a dead player PlayerBusy (2); a control state on either Vendor_Buyer_NoActionCC (60) or Vendor_Vendor_NoActionCC (61); out of range (6) Vendor_TooFar (17). It sends nothing without a vendor interaction, an item at the location, or for a vendor whose Creature2 row marks it as a turn-in or special vendor. A quantity below the stack's count is allowed: the player can sell part of a stack."
-proof = "Writer 0x140088d90 (saved C): an 8-byte location (0x1400a8c80) then 32 bits. Sender 0x1403c2630 (saved C): returns when game+0x6644 != 0x31, no unit, FUN_1403ac780(game+0xa0, loc) finds no item, Creature2 row (unit+0x18) +0x74, +0x148 or +0x78 nonzero, or FUN_1403d3950 nonzero; row +0x70 goes to FUN_1404ab040. Then CheckVendorSell 0x1403d3a60: 0x3c, 2 (dead buyer), 0x17 (dead vendor), 0x3d, 0x18 (quantity 0), CheckItemSellable 0x1403d6a10 (0x13 when quantity > item+0x78 (at least 1); 0xb when item rec+0x154 & 4 is clear and quantity > 1; 0x19 when rec+0x154 & 0x100 and the item's location word item+0x20 is 0, a worn bag; see record 0x1403d6a10), 0x11 when UnitsWithinRange(player, vendor, 0, DAT_140b7a00c, 0) fails (Bytes at 0x140b7a00c are 0000c040, 6.0). A nonzero code goes to ShowGenericError 0x1403cc530 at 0x1403c2811 and nothing is sent."
+proof = "Writer 0x140088d90 (saved C): an 8-byte location (0x1400a8c80) then 32 bits. Sender 0x1403c2630 (saved C): returns when game+0x6644 != 0x31, no unit, FUN_1403ac780(game+0xa0, loc) finds no item, Creature2 row (unit+0x18) +0x74, +0x148 or +0x78 nonzero, or FUN_1403d3950 nonzero; row +0x70 goes to FUN_1404ab040. Then CheckVendorSell 0x1403d3a60: 0x3c, 2 (dead buyer), 0x17 (dead vendor), 0x3d, 0x18 (quantity 0), CheckItemSellable 0x1403d6a10 (0x13 when quantity > item+0x78 (at least 1); 0xb when item rec+0x154 & 4 is clear and quantity > 1; 0x19 when rec+0x154 & 0x100 and the item's location word item+0x20 is 0, a worn bag; see record 0x1403d6a10), 0x11 when UnitsWithinRange(player, vendor, 0, DAT_140b7a00c, 0) fails (Bytes at 0x140b7a00c are 0000c040, 6.0). A nonzero code goes to ShowGenericError 0x1403cc530 at 0x1403c2811 and nothing is sent. The creature record is not the Creature2 row: FillCreatureInfoBase 0x1404852b0 copies the row's resourceConversionGroupId (offset 380) to record +0x70: 0x14048535c mov eax, dword ptr [rdi + 0x17c]; 0x140485362 mov dword ptr [rbx + 0x70], eax. The next two words are taxiNodeId (offset 384) at +0x74 and pathScientistExperimentationId (offset 388) at +0x78."
 grade = "fairly sure"
-gap = "Read from the saved C. The further checks in 0x1403d6a10 after the bag check, 0x1403d3950, and the Creature2 columns at +0x70, +0x74, +0x78, +0x148 are not named."
+gap = "Read from the saved C. The further checks in 0x1403d6a10 after the bag check, 0x1403d3950, and the creature record's word at +0x148 are not named."
 
 ["opcode.0xbb"]
 statement = "Message 0xbb (187), client to game server: buy back a sold item. Body: the 32-bit buyback id. The client sends it under the same conditions as a buy (vendor interaction, alive, no no-action control state)."
@@ -22134,7 +22134,7 @@ gap = "The type 5 test and the prerequisite call in CanBeHarvestedBy are read fr
 statement = "Each gathering tool's item spell is a channel of damage on the node: Mining's Laser Pickaxes cast 42389 to 42393 (Novice to Expert, channel 10, 9, 8, 7.5 and 6.5 s, a pulse each second), the Laser Chainsaws 42394 and 42407 (Novice, Apprentice), the Relic Blasters 35736 and 42413, the Harvesting Multi-Tool 82517 ('MTX - Quantum Harvest', 6.5 s, no prerequisite). 42389 targets the caster's target (targetType 1) within 10 m; the other spells' bases were not read for target and range. Each tests the caster's tier (42389: prerequisite 8038, Mining tier 1, 'Not enough Mining skill') and the target's faction: Pickaxes TargetGroup 1879 (factions 876 Mining and 994 Farmer, 'You are not using the correct tool!'), Chainsaws 3296 (995 Survivalist, 994), Relic Blasters 3741 (996 Relic Hunter, 994). 42389 has two Damage effects: 15% of the target's maximum health per pulse on faction 876, and one on faction 994 whose amount was not read. The Fishing tool (item 15049) has no spell, and no tool's group holds faction 997, so no tool gathers a Fishing node."
 proof = "`gleam run -m tools/table_rows -- Spell4 42389 42390 42391 42392 42393 42394 42407 35736 42413 82517` (spell4BaseIdBaseSpell, channelMaxTime, channelPulseTime, prerequisiteIdCasterCast, prerequisiteIdTargetCast); `-- Spell4Base 26580` (spell4TargetMechanicId 3, targetMaxRange 10); `-- Spell4TargetMechanics 3` (targetType 1); `-- Prerequisite 8038 35898 35899 35900` (type 44, comparison 1, values 3741, 1879, 3296; texts 633445, 633449, 633448); `-- TargetGroup 1879 3296 3741` (type 3); `-- Spell4Effects` of 42389 (96298 and 177801, type 8). TargetGroup type 3 is the unit's faction (TargetGroupContainsUnit 0x1403b4a20); Prerequisite type 44 is TargetGroup membership (record 0x14049ee40). Item to spell: `-- Item2 12631` (ItemSpecial 4463), `-- ItemSpecial 4463` (spell4IdOnActivate 42389), likewise the other tools; `-- Item2 15049` and `-- ItemSpecial 4762` (spell 0)."
 grade = "fairly sure"
-gap = "The damage share of the tools other than 42389 is not read in the client (bezgelor's lead: 18, 20, 22 and 25% by tier). That a pulse's damage is not reduced by the node's armour is not read. The prerequisite rows of the higher-tier tools (12730 to 12733, 8766, 11732, 9180, 11776) are not read."
+gap = "That a pulse's damage is not reduced by the node's armour is not read. The prerequisite rows of the higher-tier tools (12730 to 12733, 8766, 11732, 9180, 11776) are not read."
 
 ["Item2Type.harvest_tools"]
 statement = "The gathering tools are items of Item2Type 201 'Tool - Mining' (12631, 19023 to 19026, 26828), 272 'Tool - Survivalist' (16051, 22158 to 22161), 273 'Tool - Relic Hunter' (17978, 22154 to 22157), 218 'Tool - Fishing' (15049) and 538 'Tool - Multi' (81893), all of ItemSlot 7 (WeaponTool, the equipped slot 6 the harvest click uses). The tool's harvest spell is its ItemSpecial spell4IdOnActivate (12631: 4463, spell 42389; 16051: 4862, 42394; 17978: 4927, 35736; 81893: 9324, 82517; 15049: 4762, none). ItemSpecial 4463 also has prerequisiteIdGeneric00 11693 (type 19, Mining tier object 8), which UseItem does not test."
@@ -23537,7 +23537,7 @@ name = "GetSchematicInfo"
 
 
 ["opcode.0x853"]
-statement = "Message 0x853 (2131), world server to client: the craft result. Body in order: pass (1 bit), the schematic crafted (15 bits), the item crafted (an Item2 id, 18 bits), a 32-bit value nothing reads, the discovery hot-or-cold value (32 bits; 3 means none), the discovery direction (4 bits), the experience earned (32 bits, shown only), then a 32-bit count and that many 32-bit Item2 ids of returned materials. The handler clears the craft the client keeps pending (the one CraftItem stored); a 0x854 with schematic 0 does the same (0x1405e6830), so a craft that ends without a result leaves the client holding it."
+statement = "Message 0x853 (2131), world server to client: the craft result. Body in order: pass (1 bit), the schematic crafted (15 bits), the item crafted (an Item2 id, 18 bits), a 32-bit value nothing reads, the discovery hot-or-cold value (32 bits; 3 means none), the discovery direction (4 bits), the experience earned (32 bits, shown only), then a 32-bit count and that many 32-bit Item2 ids of returned materials. The handler clears the craft the client keeps pending (the one CraftItem stored). A 0x854 with schematic 0 clears it too (0x1405e6830). A craft that ends with neither leaves the client holding it."
 proof = "Registration 0x14006c290.c line 1066: id 0x853, record 0x28, reader 0x1400a4560, no writer. Reader 0x1400a4560.c: ReadBits32 of 1, 0xf, 0x12, 0x20, 0x20, 4, 0x20 and 0x20 bits into words 0 to 7, then ReadBytesAsBits of the count times 4 bytes. Handler 0x1405e6690 (its own record). Lua: CraftingSummaryScreen.lua line 138 returns when idItemCrafted is 0."
 grade = "fairly sure"
 gap = "No recording holds a 0x853. The unused word and the discovery fields are sent as 0, 3 and 0; what the pending craft's clearing does to a window that is open is read from the handler's record, not run."
@@ -26607,8 +26607,9 @@ gap = "The creature's side (0x14045b550) and the level mix below the player's le
 
 ["LocalizedText.521620"]
 statement = "Text 521620: 'When you complete a Path Mission while in a group, your buddies earn some Path XP too. Find some friends and level up faster!' So path experience is shared with the group; the amount is not given."
-proof = "client_files.py text 521620."
-grade = "sure"
+proof = "client_files.py text 521620. `gleam run -m tools/table_rows -- LoadingScreenTip localizedTextId=521620` gives row 115, so it is a loading screen tip."
+grade = "fairly sure"
+gap = "Only the hint text says it. No code was read that gives the share, its amount or which members get it."
 
 # Guilds: text rules, invites, the guild list, the roster and changes (2026-12-22)
 
@@ -26785,8 +26786,8 @@ grade = "fairly sure"
 gap = "The layout is from the saved C of the reader; no vector has run it."
 
 ["lua.GuildRoster.permission_gates"]
-statement = "The client refuses guild actions only in its windows. The Lua methods and the senders behind them check only that the guild exists, so the server must check every permission. The window's rules: invite needs bInvite and GuildLib.CanInvite; kick needs bKick and a target rank below the player's own; promote and demote need bChangeMemberRank and a target rank below the player's own, with no demote at rank 10; promoting a member of rank 2 asks first and sends PromoteMaster; adding a rank needs bRankCreate and takes the first rank slot that is not valid; deleting a rank needs bRankCreate and a rank with no members; rank 1's permissions are locked; saving rank settings needs bChangeRankPermissions or bRankRename; the message of the day and the info text need bMessageOfTheDay; the tax button needs bChangeRankPermissions; a member's own note has no gate. The window does not stop the deletion of a default rank: the server answers that with result 115."
-proof = "GuildRoster.lua lines 211, 422 to 424, 442, 618 to 621, 648 to 736; GuildInfo.lua lines 127 to 130. Methods with no check: Invite 0x140696c00, Kick 0x140696b70, Promote 0x140696cd0, Demote 0x140696df0, PromoteMaster 0x140696d60, AddRank 0x140696e80, RemoveRank 0x140697200, ModifyRank 0x140696f30, SetMessageOfTheDay 0x14069b600, SetInfoMessage 0x14069b740."
+statement = "The client refuses guild actions only in its windows. The Lua methods and the senders behind them check only that the guild exists, so the server must check every permission. The window's rules: invite needs bInvite and GuildLib.CanInvite; kick needs bKick and a target rank below the player's own; promote and demote need bChangeMemberRank and a target rank below the player's own, with no demote at rank 10; promoting a member of rank 2 asks first and sends PromoteMaster; adding a rank needs bRankCreate and takes the first rank slot that is not valid; deleting a rank needs bRankCreate and a rank with no members; rank 1's permissions are locked; a rank's name can be edited only with bRankRename and its permissions only with bChangeRankPermissions, while the save button itself tests only for a valid name and a change; the message of the day and the info text need bMessageOfTheDay; the tax button needs bChangeRankPermissions; a member's own note has no gate. The window does not stop the deletion of a default rank: the server answers that with result 115."
+proof = "GuildRoster.lua lines 211, 422 to 424, 442, 618 to 621, 648 to 736; GuildInfo.lua lines 127 to 130. Methods with no check: Invite 0x140696c00, Kick 0x140696b70, Promote 0x140696cd0, Demote 0x140696df0, PromoteMaster 0x140696d60, AddRank 0x140696e80, RemoveRank 0x140697200, ModifyRank 0x140696f30, SetMessageOfTheDay 0x14069b600, SetInfoMessage 0x14069b740. Each looks the guild up by its id and leaves only when it is missing, as Invite does: 0x140696c30 call 0x1405845f0; 0x140696c38 test rax, rax; 0x140696c3b jz 0x140696c78; 0x140696c64 call 0x14057e7b0. The senders have no compare and no jump: Kick 0x140696bd4 call 0x14057ec50; Promote 0x140696d34 call 0x14057e950; Demote 0x140696e54 call 0x14057e9d0; PromoteMaster 0x140696dc4 call 0x14057f8a0; AddRank 0x140696f00 call 0x14057ea50; RemoveRank 0x140697255 call 0x14057ead0; ModifyRank 0x1406970f6 call 0x14057eb50; SetMessageOfTheDay 0x14069b664 call 0x14057fc80; SetInfoMessage sends by itself, 0x14069b7d4 mov edx, 0x4b1. Result 115: Bytes at 0x140c314f0 are f062ac4001000000 7300000000000000, the name pointer 0x140ac62f0 ('CannotDeleteDefaultRanks') and the value 115."
 grade = "sure"
 
 ["0x140696f30"]
@@ -26802,9 +26803,10 @@ proof = "0x1405242c7 mov eax, dword ptr [r15 + 0x18]; 0x1405242cf mov dword ptr 
 grade = "sure"
 
 ["lua.GuildRegistration.OnGuildResultInterceptResponse"]
-statement = "After a create request the guild registration window waits for a guild result, and its register button stays disabled until one comes. Success, YouCreated and YouJoined show success. AtMaxGuildCount, InvalidGuildName, GuildNameUnavailable, NotEnoughRenown, NotEnoughCredits, InsufficientInfluence, NotHighEnoughLevel and VendorOutOfRange show an error. So a create that the server refuses must be answered with a result."
-proof = "GuildRegistration.lua lines 387 to 456."
-grade = "sure"
+statement = "After a create request the guild registration window disables its register button and waits for a guild result. The button comes back when the message of an error result ends, or when the player edits the name or an option. Success, YouCreated and YouJoined show success and close the window. AtMaxGuildCount, AtMaxCircleCount, MaxArenaTeamCount, MaxWarPartyCount, InvalidGuildName, GuildNameUnavailable, NotEnoughRenown, NotEnoughCredits, InsufficientInfluence, NotHighEnoughLevel and VendorOutOfRange show an error. Any other result goes to the chat and does not reach the window. So a create that the server refuses must be answered with one of these results."
+proof = "GuildRegistration.lua lines 217 to 234 and 236 to 298 (an edit sets the button again), 387 to 403 (the 14 expected results, the request, the button disabled) and 427 to 463 (the answer and the two timers). GuildAlerts.lua lines 167 to 201 (a result outside the list goes to the chat)."
+grade = "fairly sure"
+gap = "Read from the Lua only. The window was not watched in a running client."
 
 # Account items: taking one and the item list (2026-12-22)
 
@@ -26965,7 +26967,7 @@ gap = "Which node models hold sequence 822 was not read from the model files, no
 
 ["0x140428260"]
 statement = "Raises the UI event ChannelUpdate_Crafting with the item (itemNew) and the amount (nCount). The chat log answers it with the 'you crafted' line, which shows the item and not the amount."
-proof = "Saved C 0x140428260.c (hash 2580df99bb1ce2aa): the strings itemNew, nCount and ChannelUpdate_Crafting, raised through RaiseUiEvent 0x1400ea3e0. Its only caller is RaiseItemGained 0x1403b8060 (call at 0x1403b81c8), case 0x11. UI ChatLog/ChatLog.lua:782-792 (text ChatLog_CraftItem with itemNew only)."
+proof = "Saved C 0x140428260.c (hash 2580df99bb1ce2aa): the strings itemNew, nCount and ChannelUpdate_Crafting, raised through RaiseUiEvent 0x1400ea3e0. Its only caller is RaiseItemGained 0x1403b8060 (call at 0x1403b81c8), case 0x11. UI ChatLog/ChatLog.lua:782-792 (text ChatLog_CraftItem with itemNew only). 0x140428309 lea rdx, [0x140b00ba8] ('itemNew'); 0x14042834b mov r10d, dword ptr [rsi + 0x4c8] (the amount); 0x140428364 lea r8, [0x140b00b98] ('nCount'); 0x140428396 lea rdx, [0x140afdbf8] ('ChannelUpdate_Crafting'); 0x1404283a4 call 0x1400ea3e0."
 grade = "sure"
 name = "RaiseChannelUpdateCrafting"
 
@@ -26989,7 +26991,7 @@ name = "BuildRuneSlotAddInfo"
 
 ["0x14059d130"]
 statement = "The Lua function CraftingLib.GetEngravingInfo(item): it always builds all three parts of its answer (0x1405a2a60, 0x1405a24f0 and BuildRuneSlotAddInfo 0x1405a20d0), whichever part the caller wants. The stock window calls it to add a slot, to reroll a slot and to remove a rune."
-proof = "Saved C 0x14059d130.c (8eb22adb6de47956): the three calls in that order. Runecrafting.lua lines 914, 1026 and 1095."
+proof = "Saved C 0x14059d130.c (8eb22adb6de47956): the three calls in that order. Runecrafting.lua lines 914, 1026 and 1095. 0x14059d1de call 0x1405a2a60; 0x14059d1ee call 0x1405a24f0; 0x14059d1fe call 0x1405a20d0, with no branch between them. Bytes at 0x140b6cf20 are the name pointer 0x140b20bb8 ('GetEngravingInfo') and then 0x14059d130."
 grade = "sure"
 name = "GetEngravingInfo"
 
@@ -27050,8 +27052,8 @@ gap = "Read from the decompile, not run. The names of the bonus kinds were not r
 name = "AddAdditive"
 
 ["TradeskillSchematic2.maxAdditives.counts"]
-statement = "The maximum number of additives is the schematic's maxAdditives, else the value of the character's tradeskill tier, else the tradeskill's maxAdditives, plus the talent bonus of kind 26. In the data only the last one is set: all 902 grid schematics and every tier row hold 0, and Cooking, Technologist and Architect hold 3. So the maximum is 3 plus the talent bonus."
-proof = "0x14059b7c0 (saved C 73a2c399c3faf4ef) for the order. table_rows dumps of TradeskillSchematic2 (2867 rows, 902 of tradeskills 2, 16 and 17), TradeskillTier and Tradeskill."
+statement = "The maximum number of additives is the schematic's maxAdditives, else the value of the schematic's own tier in its tradeskill, else the tradeskill's maxAdditives, plus the talent bonus of kind 26. In the data only the last one is set: all 902 grid schematics and every tier row hold 0, and Cooking, Technologist and Architect hold 3. So the maximum is 3 plus the talent bonus."
+proof = "0x14059b7c0 (saved C 73a2c399c3faf4ef) for the order. table_rows dumps of TradeskillSchematic2 (2867 rows, 902 of tradeskills 2, 16 and 17), TradeskillTier and Tradeskill. The order: 0x14059b8cc mov esi, dword ptr [rbx + 0x6c] (schematic, column offset 108); 0x14059b8d8 mov esi, dword ptr [rax + 0x1c] (tier); 0x14059b8df mov esi, dword ptr [r10 + 0x18] (tradeskill). The tier is the schematic's: 0x14059b89f mov edi, dword ptr [rbx + 0x1c] (column tier, offset 28); 0x14059b8a7 cmp edi, dword ptr [r10 + 0xc]. BuildTradeskillMap 0x1405bcf90 fills the tier's value from TradeskillTier.maxAdditives (offset 40): 0x1405bd3e5 mov eax, dword ptr [r8 + 0x28]; 0x1405bd3ec mov dword ptr [rsi + rcx*0x8 + 0x3c], eax. The bonus: 0x14059b8f1 mov edx, 0x1a; 0x14059b8fe call 0x1405e6300; 0x14059b903 add eax, esi."
 grade = "sure"
 
 ["opcode.0x84d"]
@@ -27062,7 +27064,7 @@ gap = "Which message retail answered with is not in the client. 0x854 with schem
 
 ["0x14051ba60"]
 statement = "The action of the CraftingAbandon confirm button: sends 0x84d when the current craft's schematic row exists, then raises CraftingBotched."
-proof = "Saved C 0x14051ba60.c (8eb22adb6de47956)."
+proof = "Saved C 0x14051ba60.c (8eb22adb6de47956). 0x14051ba70 mov ecx, dword ptr [rax + 0x1ad0]; 0x14051ba76 call 0x140245c00; 0x14051ba7b test rax, rax; 0x14051ba7e jz 0x14051bab6; 0x14051ba8e mov edx, 0x84d; 0x14051baa7 lea rdx, [0x140b12080] ('CraftingBotched'); 0x14051bab1 call 0x1400d4040. The button: CraftingAbandon is value 10 (0x14070bf92 lea r8, [0x140b44618]; 0x14070bf99 mov r9d, 0xa), case 10 of 0x140526610 takes the class table 0x140b6b140 (0x140526b0f), and Bytes at 0x140b6b148 are 0x14051ba60."
 grade = "sure"
 name = "SendAbandonCraft"
 
@@ -27074,7 +27076,7 @@ gap = "No recording holds a 0x854 and the reader was not run. The fourth float i
 
 ["0x1405e6830"]
 statement = "Handles 0x854: stores the current craft whole and raises CraftingUpdateCurrent. A random-stat word of 0 gives version 1; a rune word of 0 gives version 1 and no types. It checks nothing: an unknown schematic id is stored, and the number of catalyst ids is stored as sent, though a later loop is bounded only by it and has room for five."
-proof = "Saved C 0x1405e6830.c (2580df99bb1ce2aa): stores at tradeskill data 0x438 to 0x498. The loop over the catalyst ids is in 0x14059be70."
+proof = "Saved C 0x1405e6830.c (2580df99bb1ce2aa): stores at tradeskill data 0x438 to 0x498. The loop over the catalyst ids is in 0x14059be70. The id is stored with no test: 0x1405e683c mov dword ptr [rcx + 0x438], eax. The versions: 0x1405e684f test rax, rax; 0x1405e685b mov dword ptr [rcx + 0x44c], 0x1; 0x1405e68ba test r9d, r9d; 0x1405e68d6 mov dword ptr [rcx + 0x450], 0x1. The count as sent: 0x1405e6986 mov eax, dword ptr [r11 + 0x1c]; 0x1405e698a mov dword ptr [r8 + 0x484], eax. The event: 0x1405e6936 lea rdx, [0x140afaa50] ('CraftingUpdateCurrent'). The later loop: 0x14059c074 mov r8d, dword ptr [rcx + 0x1b1c]; 0x14059c0b4 cmp eax, r8d; 0x14059c0b7 jc 0x14059c098."
 grade = "sure"
 name = "HandleTradeskillCurrentCraft"
 
@@ -27086,7 +27088,7 @@ gap = "The search covers saved C only, not every function of the client."
 
 ["0x1405e65f0"]
 statement = "Called by CraftItem as it sends its request: clears the current craft, sets the multipliers to 1.0, then stores the schematic id, the number of crafts and the client's clock as the current craft. So the client is busy with a craft before the server answers, and a refused request must still be answered with a message that clears it."
-proof = "Saved C 0x1405e65f0.c (90c9bd90a6f6a3c3). Its only caller is CraftItem 0x1405a1970 (0x1405a1d92)."
+proof = "Saved C 0x1405e65f0.c (90c9bd90a6f6a3c3). Its only caller is CraftItem 0x1405a1970 (0x1405a1da5 call 0x1405e65f0), just after the send (0x1405a1d86). 0x1405e6626 call 0x1407e4830 (clears 100 bytes); 0x1405e662b mov dword ptr [rbx + 0x60], 0x3f800000 (1.0, then the two before it); 0x1405e6660 mov dword ptr [rbx], edi (the schematic); 0x1405e666c mov dword ptr [rsi + 0x43c], ebp (the crafts); 0x1405e6677 mov dword ptr [rsi + 0x440], eax (the clock). The busy test in CraftItem: 0x1405a1988 cmp dword ptr [rax + 0x1ad0], 0x0; 0x1405a198f jz 0x1405a199d."
 grade = "sure"
 name = "BeginPendingCraft"
 
@@ -27163,7 +27165,7 @@ gap = "Type 4's target as a character currency is read from the rows and the Pri
 
 ["ResourceConversion.flags"]
 statement = "Bit 0: the conversion can be asked for without a creature. Only the 12 type 4 rows (85 to 96) set it: red, blue, green and purple essence (CurrencyType 11 to 14), 200 for 200 among the first three, 200 for 10 to purple and 10 for 200 from purple, each turn with a surcharge of 5 Service Tokens (AccountCurrencyType 9)."
-proof = "0x1404ab3b0 (saved C 8eb22adb6de47956) tests the bit. table_rows dump of ResourceConversion."
+proof = "0x1404ab3b0 (saved C 8eb22adb6de47956) tests the bit. table_rows dump of ResourceConversion. 0x1404ab3cf mov eax, dword ptr [rcx + 0x20] (column flags, offset 32); 0x1404ab3d2 not eax; 0x1404ab3d4 test al, 0x1; 0x1404ab3d6 jnz 0x1404ab41a (refused when the bit is clear); 0x1404ab3df mov edx, 0xd7; 0x1404ab3fb mov qword ptr [rsp + 0x28], 0x0 (no creature)."
 grade = "sure"
 
 ["ResourceConversionGroup.flags"]
