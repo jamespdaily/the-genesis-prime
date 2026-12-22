@@ -18,6 +18,7 @@
 //// - The sitting's saves (`limited_action_set_support.save_a` and the others): a Spellslinger of
 ////   level 4 placing its level 4 ability in slot 3.
 
+import bots/bot_frames
 import character/ability/ability_points_support
 import character/ability/limited_action_set_support as support
 import character/world_entry_support
@@ -2905,15 +2906,12 @@ fn opened_one() -> limited_action_set.Saved {
 /// Each 0x0175 among the frames, as the set it names and its
 /// `AbilityBook.CodeEnumSpecError`.
 fn switch_answers(frames: List(Frame)) -> List(#(Int, Int)) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == action_set_switch_result.message_id {
-      True ->
-        action_set_switch_result.decode(frame.body)
-        |> result.map(fn(message) { #(message.action_set_index, message.error) })
-        |> result.replace_error(Nil)
-      False -> Error(Nil)
-    }
-  })
+  bot_frames.decoded(
+    frames,
+    action_set_switch_result.message_id,
+    action_set_switch_result.decode,
+  )
+  |> list.map(fn(message) { #(message.action_set_index, message.error) })
 }
 
 pub fn each_switch_refusal_answers_its_spec_error_and_changes_nothing_test() -> Nil {
