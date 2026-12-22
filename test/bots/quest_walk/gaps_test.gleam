@@ -10,7 +10,7 @@ import unitest
 
 pub fn the_gaps_name_the_prerequisite_quests_the_type_33_objective_the_fight_stops_and_the_reputation_quests_test() -> Nil {
   use <- owned_test.run(5000)
-  use <- unitest.tags(["registry", "coverage", "gaps", "quest_walk"])
+  use <- unitest.tags(["registry", "coverage", "gaps"])
   let entries =
     list.filter(gaps.registry(), fn(entry) { entry.area == "Quest walk" })
   let says = fn(words: List(String)) {
