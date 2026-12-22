@@ -292,10 +292,10 @@ pub fn a_despawn_row_in_a_spell_the_activate_cast_cannot_plan_is_counted_unread_
     list.partition(in_sets, fn(row) {
       activate.reads_despawn(activations:, effect: row)
     })
-  assert list.length(refused) == 18
-    as "table_rows -- Spell4Effects effectType=97: 18 of the 214 rows that despawn_reading accepts, in a spell the activate cast names and no Proxy or Proc names as its child, sit in a spell the plan refuses (17) or reads no removal from (1, Spell4Effects 89875)"
-  assert list.length(plannable) == 196 as "the 196 left can reach a go"
+  assert list.length(refused) == 11
+    as "table_rows -- Spell4Effects effectType=97: 11 of the 214 rows that despawn_reading accepts, in a spell the activate cast names and no Proxy or Proc names as its child, sit in a spell the plan refuses (10) or reads no removal from (1, Spell4Effects 89875). Seven rows of spells a Fluff or Scale row on the used unit no longer refuses are read: 97422, 106526, 112174, 146552, 163680, 180932 and 189847"
+  assert list.length(plannable) == 203 as "the 203 left can reach a go"
   assert effect_row.unread_by_type(tables:, effects: refused)
-    == dict.from_list([#(97, 18)])
-    as "none of the 18 is counted read"
+    == dict.from_list([#(97, 11)])
+    as "none of the 11 is counted read"
 }

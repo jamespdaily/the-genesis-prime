@@ -24,7 +24,6 @@ import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_tier
-import genesis_prime/shared/spell/target_mechanic
 import gleam/bool
 import gleam/dict
 import gleam/function
@@ -173,9 +172,8 @@ pub fn run_class(
   )
 }
 
-/// The tier rows of the class's abilities in the passes they are bought in: the Ground abilities
-/// are not pressed, so their tiers are not bought. A tier that costs more than all the points is a
-/// swept ability that cannot be bought, and stops the run.
+/// The tier rows of the class's abilities in the passes they are bought in. A tier that costs
+/// more than all the points is a swept ability that cannot be bought, and stops the run.
 fn tier_passes(
   tables tables: table_store.Tables,
   expected expected: List(Expected),
@@ -184,12 +182,7 @@ fn tier_passes(
   let bases =
     tier_pass.bought_bases(
       tiers:,
-      bases: list.filter_map(expected, fn(row) {
-        case row.kind {
-          target_mechanic.Ground -> Error(Nil)
-          _ -> Ok(Spell4BaseId(row.spell4_base_id))
-        }
-      }),
+      bases: list.map(expected, fn(row) { Spell4BaseId(row.spell4_base_id) }),
     )
   let items = tier_pass.items_of(tiers:, bases:, level:)
   let tier_pass.Passes(passes:, unreachable:) =
@@ -397,6 +390,7 @@ fn reaches_none(
       unit_id: 2,
       at: there,
       hit_radius: hit_radius.of_creature(display: info),
+      health: 0,
       missing_health: 0,
     )
   let pose =

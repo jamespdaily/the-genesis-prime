@@ -286,7 +286,7 @@
 6384	8199	effect	kept	-	-
 6392	12178	refused 28	kept	-	-
 6485	20034	effect	kept	-	-
-6487	19223	refused 285	kept	-	-
+6487	19223	refused 89	kept	-	-
 6489	20156	refused 89	kept	-	-
 6508	22090	refused 151	kept	sample	-
 6509	22091	refused 151	kept	-	-
@@ -1952,7 +1952,7 @@
 74063	79959	no target	kept	-	-
 74100	79968	cast	kept	-	-
 74101	79971	no target	kept	-	buff:79972
-74102	79973	refused 285	kept	-	-
+74102	79973	no target	kept	-	buff:79974
 74141	79979	refused 285	kept	-	-
 74185	64820	effect	kept	-	-
 74186	64871	effect	kept	-	-

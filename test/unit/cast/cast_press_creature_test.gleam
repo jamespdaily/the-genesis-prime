@@ -169,23 +169,17 @@ pub fn a_press_at_an_unseen_unit_is_refused_no_target_test() -> Nil {
   )
 }
 
-pub fn a_spell_cast_on_the_ground_or_at_the_caster_keeps_the_caster_as_primary_target_test() -> Nil {
+/// A spell of the Caster kind is on the caster whatever unit the message names. A spell placed
+/// on the ground is pressed with 0x9b, which names no unit, so a message that names a unit
+/// for it is refused unknown.
+pub fn a_caster_kind_keeps_the_caster_and_a_ground_kind_names_no_unit_test() -> Nil {
   use <- owned_test.run(5000)
-  list.each(
-    [
-      #("a Caster kind", target_mechanic.Caster),
-      #("a Ground kind", target_mechanic.Ground),
-    ],
-    fn(row) {
-      let #(why, kind) = row
-      assert judged(
-          spell: punch_of(kind:),
-          named: support.creature_in_sight_unit_id,
-        )
-        == Ok(OnCaster)
-        as why
-    },
-  )
+  let named = fn(kind) {
+    judged(spell: punch_of(kind:), named: support.creature_in_sight_unit_id)
+  }
+  assert named(target_mechanic.Caster) == Ok(OnCaster)
+  assert named(target_mechanic.Ground)
+    == Error(PressRefused(result: cast_result.SpellUnknown))
 }
 
 // ---- the cast the press starts ----

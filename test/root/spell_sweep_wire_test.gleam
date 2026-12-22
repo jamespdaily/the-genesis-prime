@@ -6,7 +6,7 @@
 //// and shared by the tests below (`spell_sweep_support.run_of`).
 
 import bots/spell_sweep
-import bots/spell_sweep/answer.{Cast, Confirmed, NoAnswer, NotPressable, Refused}
+import bots/spell_sweep/answer.{Cast, Confirmed, NoAnswer, Refused}
 import bots/spell_sweep/expect.{type Expected}
 import bots/spell_sweep/gate
 import genesis_prime/data/message/cast_result
@@ -82,10 +82,9 @@ pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
   })
 }
 
-// Whole server: the sweep's row for each of the 168 abilities is printed from the answers the server wrote over real connections, the 10 left out being refused as unknown or listed as not pressable
-/// The sweep prints a row for each of the 168 abilities (28 for each of the 6 classes): the 158
-/// the plans hold, and the 10 they leave out, which are refused as an unknown spell (8) or
-/// listed as not pressable (2, the Ground abilities).
+// Whole server: the sweep's row for each of the 168 abilities is printed from the answers the server wrote over real connections, the 9 left out being refused as unknown
+/// The sweep prints a row for each of the 168 abilities (28 for each of the 6 classes): the 159
+/// the plans hold, and the 9 they leave out, each refused as an unknown spell (4).
 pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -93,20 +92,13 @@ pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
   let rows = rows_of(runs: spell_sweep_support.run_of(faction_id: dominion))
   assert list.length(rows) == 168
     as "168 rows: one for each of the 28 abilities of the 6 classes"
-  assert list.length(list.filter(rows, planned)) == 158
-    as "158 of the 168 abilities are planned"
+  assert list.length(list.filter(rows, planned)) == 159
+    as "159 of the 168 abilities are planned"
   let left_out = list.filter(rows, fn(row) { !planned(row) })
-  assert list.length(left_out) == 10 as "10 abilities are left out of the plans"
-  assert list.length(
-      list.filter(left_out, fn(row) { row.answer == Refused(result: 4) }),
-    )
-    == 8
-    as "8 of them are refused SpellUnknown (4)"
-  assert list.length(
-      list.filter(left_out, fn(row) { row.answer == NotPressable }),
-    )
-    == 2
-    as "2 of them are Ground abilities, listed as not pressable"
+  assert list.length(left_out) == 9 as "9 abilities are left out of the plans"
+  assert list.filter(left_out, fn(row) { row.answer != Refused(result: 4) })
+    == []
+    as "each of them is refused SpellUnknown (4)"
 }
 
 // Whole server: each caster-kind ability's answer (a cast, a go or a go that struck no one) is the server's frame on a real connection after the bot waits out the cooldowns
@@ -144,7 +136,7 @@ fn explained(row row: spell_sweep.Row) -> Bool {
 fn answered(answer: answer.Answer) -> Bool {
   case answer {
     Cast(..) | Confirmed(..) | answer.NoTargetInReach -> True
-    Refused(..) | NoAnswer | NotPressable -> False
+    Refused(..) | NoAnswer -> False
   }
 }
 
@@ -267,8 +259,8 @@ const found_no_unit_before = [
 /// each, but where the ring's creature decides it: Creature2 73492 is hostile to the Exile
 /// only, so a press that strikes a hostile unit answers "cast" or "effect" for the Exile where
 /// the Dominion's press found no one. A line may differ only so, the Dominion's word "no target"
-/// or "effect" and the Exile's "cast" or "effect"; the unknown (refused 4) and not pressable
-/// lines and every other word, with its refusal number, are the same for both. The abilities
+/// or "effect" and the Exile's "cast" or "effect"; the unknown (refused 4) lines and every
+/// other word, with its refusal number, are the same for both. The abilities
 /// that found no unit at the baseline's first form are among the lines it decides: the Dominion's
 /// press of each still finds no one, the Exile's strikes the creature.
 pub fn the_factions_test_compares_full_answers_test() -> Nil {
@@ -492,29 +484,41 @@ pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil
     }
 }
 
-// Whole server: the bots' sends on real connections show that the sweep sends no 0x009A for a Ground ability
-/// A Ground ability is listed "not pressable, client sends 0x009B": the schema has no 0x9B,
-/// so the sweep sends no 0x9A for it.
-pub fn sweep_never_presses_ground_spell_test() -> Nil {
+// Whole server: a 0x9b press on a real connection and where the server's frames put the casts it starts, which no layer below holds together
+/// Two abilities are placed on the ground. Voidspring (Spell4Base 23481) is cast at the point
+/// the bot placed, away from the character: its own 0x7fd and its field's 0x7ff name it. Tether
+/// Mine (23236), which the plans leave out, is refused as an unknown spell (4).
+pub fn each_ground_ability_has_its_fixed_answer_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
-  let runs = spell_sweep_support.run_of(faction_id: dominion)
   let ground =
-    list.filter(rows_of(runs:), fn(row) {
-      row.expected.kind == target_mechanic.Ground
-    })
-  assert list.length(ground) == 2
-    as "two abilities are Ground: Spell4Base 23236 and 23481"
+    rows_of(runs: spell_sweep_support.run_of(faction_id: dominion))
+    |> list.filter(fn(row) { row.expected.kind == target_mechanic.Ground })
+  assert list.map(ground, fn(row) { row.expected.spell4_base_id })
+    |> list.sort(by: int.compare)
+    == [23_236, 23_481]
+    as "two abilities are placed on the ground"
   list.each(ground, fn(row) {
-    assert row.answer == NotPressable
-      as { name_of(row:) <> " is not pressable" }
-    assert answer.describe(answer: row.answer)
-      == "not pressable, client sends 0x009B"
-    list.each(runs, fn(run) {
-      assert !list.contains(run.sweep.pressed, row.expected.spell4_id)
-        as { name_of(row:) <> ": no 0x009A went out for it" }
-    })
+    case row.expected.spell4_base_id {
+      23_481 -> {
+        // Its own go strikes nobody, which the sweep words as no target in reach: what
+        // strikes is the field it places.
+        assert row.answer == answer.NoTargetInReach
+          as { name_of(row:) <> " is cast, and its own go strikes nobody" }
+        let assert Some(spell_sweep.Placed(point:, caster:, starts:)) =
+          row.placed
+          as { name_of(row:) <> " was pressed at a point" }
+        assert point != caster as "the point is away from the character"
+        assert list.length(starts) >= 2
+          && list.all(starts, fn(start) { start == point })
+          as "the cast and its field start at the point"
+      }
+      _ -> {
+        assert row.answer == Refused(result: 4)
+          as { name_of(row:) <> " is refused as unknown" }
+      }
+    }
   })
 }
 

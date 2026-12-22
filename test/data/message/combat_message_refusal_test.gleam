@@ -262,6 +262,11 @@ pub fn a_cut_press_cancel_or_resurrect_choice_is_malformed_test() -> Nil {
   list.each(
     [
       #(0x9A, "03 28 00 80 02 00 45 23 01 00 01", "opcode.0x9a"),
+      #(
+        0x9B,
+        "03 28 00 80 02 00 00 00 c0 3f 00 00 10 c0 00 00 40 40",
+        "opcode.0x9b",
+      ),
       #(0x4DB, "02 00 45 23 01 00 01", "opcode.0x4db"),
       #(0x801, "04 28 00 80 06 02", "opcode.0x801"),
       #(0x15A, "01 10 00 00 02 00 00 00 00", "opcode.0x15a"),
@@ -304,6 +309,17 @@ pub fn a_whole_byte_after_a_press_is_refused_test() -> Nil {
       error: bit_stream.TrailingBytes(count: 1),
     ))
     as "a body longer than the message is not the message"
+  assert client_message.decode(
+      message_id: 0x9B,
+      body: message_support.hex(
+        "03 28 00 80 02 00 00 00 c0 3f 00 00 10 c0 00 00 40 40 00",
+      ),
+    )
+    == Error(client_message.Malformed(
+      message_id: 0x9B,
+      error: bit_stream.TrailingBytes(count: 1),
+    ))
+    as "opcode.0x9b: a placed press is 144 bits, and a longer body is not one"
 }
 
 pub fn a_whole_byte_after_a_hold_is_refused_test() -> Nil {
@@ -358,9 +374,6 @@ pub fn the_three_client_messages_are_taken_by_their_numbers_test() -> Nil {
       )),
     )
     as "opcode.0x15a"
-  assert client_message.decode(message_id: 0x9B, body: <<>>)
-    == Error(client_message.UnknownMessage(message_id: 0x9B))
-    as "opcode.0x9a: 0x9b, the ground-placed cast, is a message the schema does not hold"
 }
 
 pub fn a_path_with_a_time_offset_or_blend_the_server_does_not_write_is_refused_test() -> Nil {

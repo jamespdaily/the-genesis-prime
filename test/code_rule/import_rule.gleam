@@ -576,6 +576,7 @@ pub const unit_fact_features = [
   #("unit/player/camp", [0x00BF, 0x00C0]),
   #("unit/cast/cast", [
     0x009A,
+    0x009B,
     0x04DB,
     0x00E3,
     0x0801,
