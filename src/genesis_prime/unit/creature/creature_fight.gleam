@@ -64,7 +64,9 @@
 //// P wakes in C's ring: LifeChanged(P, True) ─Approached(P, ..)─▶ C Resting: aggro, as a walk-in
 //// ```
 ////
-//// A charge, the attack of a creature whose spell has a cast time (`creature_combat.Charged`): the
+//// A charge, the attack of a creature whose spell has a cast time (`creature_combat.Charged`, or
+//// `TargetAlone` for a special with no area row aimed at its cast's own target, whose go strikes
+//// that unit alone when it is in reach: `cast_target_in_reach`): the
 //// attack of the kind or one of its specials (`creature_combat.Special`), whose gos (`Go`) are the
 //// spell's phases, each with the strike its damage rows name or none:
 ////
@@ -458,7 +460,7 @@ import genesis_prime/shared/combat/strike_tell.{
   Released, Threatened,
 }
 import genesis_prime/shared/creature/creature_combat.{
-  type Attack, type Special, Charged, Instant,
+  type Attack, type Special, Charged, Instant, TargetAlone,
 }
 import genesis_prime/shared/creature/creature_ground_path.{type Height}
 import genesis_prime/shared/creature/creature_path.{
@@ -1517,7 +1519,7 @@ fn round_fixes_the_turn(state state: State, fighter fighter: Fighter) -> Bool {
     Fighting(round: Some(Round(stage: Charging(..), ..)), ..) -> True
     Fighting(round: Some(Round(stage: Striking, spell4_id:, ..)), ..) ->
       case attack_named(fighter:, spell4_id:).cast {
-        Charged(..) -> True
+        Charged(..) | TargetAlone(..) -> True
         Instant -> False
       }
     Fighting(..) | Resting | Returning(..) -> False
@@ -1579,7 +1581,7 @@ pub fn arrival_news(
       ..,
     ) ->
       case attack_named(fighter:, spell4_id:).cast {
-        Charged(gos:, ..) -> {
+        Charged(gos:, ..) | TargetAlone(gos:, ..) -> {
           let assert Some(cast_target) = start.target
             as "a charge is cast on a target"
           let place = place_at(state:, now_ms:)
@@ -2147,10 +2149,11 @@ fn attacks(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   case attack.cast {
-    Charged(..) if fighter.holds_a_state ->
+    Charged(..) | TargetAlone(..) if fighter.holds_a_state ->
       next_tick(state:, fighter:, effects: [])
     Instant if fighter.attack_refused -> next_tick(state:, fighter:, effects: [])
-    Charged(..) -> charges(state:, fighter:, attack:, sighting:, here:, now_ms:)
+    Charged(..) | TargetAlone(..) ->
+      charges(state:, fighter:, attack:, sighting:, here:, now_ms:)
     Instant -> {
       let #(state, struck) =
         strikes(state:, fighter:, attack:, target:, sighting:, here:)
@@ -2595,8 +2598,11 @@ fn charges(
   here here: Place,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let assert Charged(gos: [first, ..], draws:, ..) = attack.cast
-    as "a charge has a go"
+  let #(first, draws) = case attack.cast {
+    Charged(gos: [first, ..], draws:, ..) -> #(first, draws)
+    TargetAlone(gos: [first, ..], ..) -> #(first, [])
+    Charged(..) | TargetAlone(..) | Instant -> panic as "a charge has a go"
+  }
   let #(state, turned) =
     turned_to_face(state:, fighter:, target: sighting, here:, now_ms:)
   let here = creature_path.place_at(path: state.path, now_ms:)
@@ -2703,8 +2709,10 @@ fn go_reached(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let attack = attack_named(fighter:, spell4_id: round.spell4_id)
-  let assert Charged(gos:, ..) = attack.cast
-    as "a charge is a round of a charged attack"
+  let gos = case attack.cast {
+    Charged(gos:, ..) | TargetAlone(gos:, ..) -> gos
+    Instant -> panic as "a charge is a round of a charged attack"
+  }
   let assert Charging(go:, started_ms:, ..) = round.stage
     as "a go is reached only by a charging round"
   let assert Ok(this) = list.first(list.drop(gos, go))
@@ -2756,36 +2764,73 @@ fn go_strikes(
 ) -> #(State, GoRound, List(Effect)) {
   let assert Fighting(threat:, target:, ..) = state.status
     as "a go is reached only while Fighting"
-  let assert Charged(area: row, anchor:, aims_at_target:, ..) = attack.cast
-    as "a charge is a round of a charged attack"
   let here = creature_path.place_at(path: state.path, now_ms:)
-  let centre =
-    centre_of(
-      state:,
-      fighter:,
-      round:,
-      anchor:,
-      aims_at_target:,
-      target:,
-      viewers:,
-      here:,
-    )
-  let struck = case centre {
-    Some(centre) ->
-      inside_rectangle(
-        state:,
-        row:,
-        inside: strike.inside,
-        centre:,
-        fighters: unit_address.sorted_entries(threat),
-        seed: round.cast_id,
-      )
-    None -> []
+  let struck = case attack.cast {
+    Charged(area: row, anchor:, aims_at_target:, ..) ->
+      case
+        centre_of(
+          state:,
+          fighter:,
+          round:,
+          anchor:,
+          aims_at_target:,
+          target:,
+          viewers:,
+          here:,
+        )
+      {
+        Some(centre) ->
+          inside_rectangle(
+            state:,
+            row:,
+            inside: strike.inside,
+            centre:,
+            fighters: unit_address.sorted_entries(threat),
+            seed: round.cast_id,
+          )
+        None -> []
+      }
+    TargetAlone(..) ->
+      cast_target_in_reach(state:, attack:, round:, threat:, viewers:, here:)
+    Instant -> panic as "a go is a go of a charged attack"
   }
   case struck {
     [] -> #(state, no_strike(go:), [])
     [_, ..] ->
       strikes_sent(state:, fighter:, round:, attack:, strike:, go:, struck:)
+  }
+}
+
+/// The one fighter a cast with no area strikes: the unit it is cast on, while it is a viewer
+/// (`cast_target_in_world`), on the threat list and in reach of the creature's place now
+/// (`reach_of`: the spell's `targetMaxRange`, the creature's radius and the target's), by its
+/// newest sighting. Nobody when it died, left the threat list, is out of the world or has moved
+/// out of reach by the go; the cast still holds.
+fn cast_target_in_reach(
+  state state: State,
+  attack attack: Attack,
+  round round: Round,
+  threat threat: Dict(UnitAddress, Threat),
+  viewers viewers: Set(UnitAddress),
+  here here: Place,
+) -> List(#(UnitAddress, Threat, Sighting)) {
+  case cast_target_in_world(round:, viewers:) {
+    None -> []
+    Some(cast_target) ->
+      case
+        dict.get(threat, cast_target.unit),
+        dict.get(state.sightings, cast_target.unit)
+      {
+        Ok(entry), Ok(sighting) ->
+          case
+            creature_path.distance(from: here, to: sighting.place)
+            <=. reach_of(attack:, target: sighting)
+          {
+            True -> [#(cast_target.unit, entry, sighting)]
+            False -> []
+          }
+        _, _ -> []
+      }
   }
 }
 
@@ -3087,14 +3132,18 @@ fn ticking_again(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   case state.status, attack_named(fighter:, spell4_id: round.spell4_id).cast {
-    Fighting(..), Charged(hold_ms:, ..) if hold_ms > 0 ->
+    Fighting(..), Charged(hold_ms:, ..)
+    | Fighting(..), TargetAlone(hold_ms:, ..)
+      if hold_ms > 0
+    ->
       tick_after(
         state:,
         effects: [],
         after_ms: hold_ms,
         hold_until_ms: Some(now_ms + hold_ms),
       )
-    Fighting(..), Charged(..) -> next_tick(state:, fighter:, effects: [])
+    Fighting(..), Charged(..) | Fighting(..), TargetAlone(..) ->
+      next_tick(state:, fighter:, effects: [])
     Fighting(..), Instant | Resting, _ | Returning(..), _ -> #(state, [])
   }
 }
@@ -3282,7 +3331,7 @@ fn casting_or_holding(state state: State, fighter fighter: Fighter) -> Bool {
     Fighting(round: Some(Round(stage: Charging(..), ..)), ..) -> True
     Fighting(round: Some(Round(stage: Striking, spell4_id:, ..)), ..) ->
       case attack_named(fighter:, spell4_id:).cast {
-        Charged(..) -> True
+        Charged(..) | TargetAlone(..) -> True
         Instant -> False
       }
     Fighting(tick:, hold: Some(Hold(ends:, ..)), ..) -> ends == tick
