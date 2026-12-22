@@ -1556,10 +1556,12 @@ fn creature_placements_digest(tables tables: table_store.Tables) -> String {
   |> bit_array.base16_encode
 }
 
+/// A sweep over every spell with a hit row, so it runs with the whole-data tests, not on a
+/// pull request. A change that means to move a creature's placements takes a new digest.
 pub fn mortar_strike_and_flash_bang_nine_plan_and_no_creature_placement_changes_test() -> Nil {
-  use <- owned_test.run(120_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   assert list.any(dict.values(spell_plan.plans_with_later(tables:)), fn(spell) {
     spell.spell4_id == Spell4Id(41_543)
@@ -3289,9 +3291,12 @@ pub fn the_creature_reading_builds_shapes_1_3_5_and_6_from_the_clients_rows_test
     assert roar_shapes_with(edits:, reading: spell_area.CreatureReading)
       == Ok(wanted)
       as "the creature reading builds the shape the client draws for the row"
-    assert roar_shapes_with(edits:, reading: spell_area.PlayerReading)
-      == Error(ShapeNotBuilt(spell4_id: 55_317, telegraph_id: 7880, shape:))
-      as "a player's ability still refuses the shape (a level-1 tree holds none)"
+    let player = case shape {
+      1 -> Ok(wanted)
+      _ -> Error(ShapeNotBuilt(spell4_id: 55_317, telegraph_id: 7880, shape:))
+    }
+    assert roar_shapes_with(edits:, reading: spell_area.PlayerReading) == player
+      as "a player's ability builds the ring as a creature's does and refuses the others"
   })
 }
 

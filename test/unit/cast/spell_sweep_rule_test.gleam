@@ -214,7 +214,8 @@ fn cast_frames_checked(
 /// Each planned ability of each class: the target the client sends for its kind is not
 /// refused; a spell with a cast time tells its 0x7ff to the map and starts a timer of the table's cast
 /// time, an instant spell writes its 0x7f4; and the plan's cast time and cooldown are the
-/// raw row's. The 159 abilities are the ones the plans hold at level 50: the 155 before
+/// raw row's. The 160 abilities are the ones the plans hold at level 50: class 2 Spell4 41543
+/// Mortar Strike, whose child's ring telegraph a player's reading builds, the 155 before
 /// a gate on type 56 was decided, class 3 Spell4 32815 Restraint, whose proxy spell 38836 holds
 /// effect 84023 behind prerequisite 29553, a type 56 gate on the struck unit, class 5
 /// Spell4 39565 Stim Drone, whose stat-modifier rows hold factor parameters the plan reads,
@@ -233,8 +234,8 @@ pub fn every_planned_ability_casts_with_table_times_test() -> Nil {
       list.each(rows, cast_checked(plans:, caster:, bag:, row: _))
       list.length(rows)
     })
-  assert int.sum(counted) == 159
-    as "159 of the 168 abilities of the six classes are planned at level 50"
+  assert int.sum(counted) == 160
+    as "160 of the 168 abilities of the six classes are planned at level 50"
   Nil
 }
 
@@ -369,8 +370,8 @@ pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
     })
   assert !list.contains(left_out_ids, 39_246)
     as "Spell4 39246 False Retreat is planned: Spell4Thresholds 300 opens nothing under 39254, and its two hit rows, TelegraphDamage 10975 on the caster and 9465 on the target, centre alike on a press at the caster"
-  assert int.sum(counted) == 9
-    as "9 of the 168 abilities are left out of the plans"
+  assert int.sum(counted) == 8
+    as "8 of the 168 abilities are left out of the plans"
   Nil
 }
 

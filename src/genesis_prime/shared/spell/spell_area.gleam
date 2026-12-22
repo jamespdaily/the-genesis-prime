@@ -380,7 +380,7 @@ pub fn describe(error error: AreaError) -> String {
         spell_plan.FromProc(aim: spell_plan.AtOtherUnit) ->
           "by a proc aimed at another unit"
       }
-      <> ", on a unit whose facing the strike does not know, and the row's shape is not a circle at that unit's place"
+      <> ", on a unit whose facing the strike does not know, and the row's shape is not round at that unit's place"
     TelegraphOnStruckUnits(spell4_id:, telegraph_id:, target_type_flags:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
@@ -684,7 +684,8 @@ fn start_checked(
 /// too. A spell started on a struck unit, on an ally or by a proc aimed at another unit has
 /// another unit as its primary target, whose place the strike knows and whose yaw it does not
 /// (`shown.strike_centre_of`: yaw 0.0): a row on the caster is centred on the caster, and a row
-/// on the target only when every hit shape is a circle with no offset, which reads no yaw
+/// on the target only when every hit shape is round on that place (a circle or a full ring,
+/// with no offset), which reads no yaw
 /// (`area.in_shape`; a turned circle is the same circle), and, for a go that draws no hit
 /// shape and so selects by the area row alone (`selected_by_row`), only when the row is all
 /// round (360 degrees), since a narrower row reads the facing. Any other shape of a row on the
@@ -706,7 +707,7 @@ pub fn start_placed(
       case anchor {
         FollowsCaster | FixedAtCaster -> True
         FollowsTarget | FixedAtTarget ->
-          list.all(shapes, is_plain_circle)
+          list.all(shapes, is_round_on_its_place)
           && case selected_by_row {
             Some(row) -> row.degrees >=. 360.0
             None -> True
@@ -715,14 +716,15 @@ pub fn start_placed(
   }
 }
 
-/// Whether the placement is a circle on its unit's own place. An offset of -0.0 moves nothing,
-/// which the pattern `0.0` does not match.
-fn is_plain_circle(placement placement: Placement) -> Bool {
-  case placement {
-    Placement(shape: Circle(..), ahead:, aside:, ..) ->
-      is_zero(ahead) && is_zero(aside)
-    Placement(..) -> False
+/// Whether the placement is a circle or a full ring (a cone of 360 degrees) on its unit's own
+/// place. An offset of -0.0 moves nothing, which the pattern `0.0` does not match.
+fn is_round_on_its_place(placement placement: Placement) -> Bool {
+  let round = case placement.shape {
+    Circle(..) -> True
+    Cone(degrees:, ..) -> degrees >=. 360.0
+    Box(..) | Rectangle(..) -> False
   }
+  round && is_zero(placement.ahead) && is_zero(placement.aside)
 }
 
 /// Whether the number is 0.0 or -0.0, which are equal as numbers but not as Erlang terms.
@@ -1283,10 +1285,10 @@ fn on_the_caster_and_the_target(
 }
 
 /// The placements of a hit row: its shape from the client's drawing (`0x14054d170`, case
-/// by case), each on the row's offset and turn. A player's reading builds the circle (0), box
-/// (2), cone (4), rectangle (7) and a long cone (8) with no box; a creature's also the ring
-/// (1), the cross (3, two boxes), the pie (5) and the unhalved box (6). A shape 8 with a box
-/// is refused for both: its box's geometry is not read.
+/// by case), each on the row's offset and turn. A player's reading builds the circle (0), ring
+/// (1), box (2), cone (4), rectangle (7) and a long cone (8) with no box; a creature's also the
+/// cross (3, two boxes), the pie (5) and the unhalved box (6). A shape 8 with a box is refused
+/// for both: its box's geometry is not read.
 fn placements_of(
   id id: Int,
   row row: telegraph_damage.TelegraphDamage,
@@ -1314,6 +1316,7 @@ fn placements_of(
   case row.damage_shape_enum, reading {
     0, PlayerReading | 0, CreatureReading ->
       Ok([placed(Circle(radius: row.param00), turn)])
+    1, PlayerReading | 1, CreatureReading -> Ok([placed(cone(360.0), turn)])
     2, PlayerReading | 2, CreatureReading ->
       Ok([placed(Box(width: row.param00, length: row.param02), turn)])
     4, PlayerReading | 4, CreatureReading ->
@@ -1325,7 +1328,6 @@ fn placements_of(
         True -> Ok([placed(cone(row.param02), turn)])
         False -> not_built
       }
-    1, CreatureReading -> Ok([placed(cone(360.0), turn)])
     3, CreatureReading ->
       Ok([
         placed(Box(width: row.param00, length: row.param02), turn),
@@ -1997,7 +1999,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Proc spells with a hit row on the target",
-      missing: "a hit row on the target of a spell a proc casts at another unit (ProcAim AtOtherUnit) is built only as a circle with no offset, since the strike does not know that unit's yaw, and the load does not tell whether the event has another unit, which the spell is then cast at the holder for; a spell aimed at its holder is built as a press's is",
+      missing: "a hit row on the target of a spell a proc casts at another unit (ProcAim AtOtherUnit) is built only as a circle or a full ring with no offset, since the strike does not know that unit's yaw, and the load does not tell whether the event has another unit, which the spell is then cast at the holder for; a spell aimed at its holder is built as a press's is",
     ),
     gap.Entry(
       area: "Periodic area Proxies",
@@ -2046,6 +2048,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Player area target group",
       missing: "a player's area keeps only the units in the TargetGroup its Spell4Base names in targetGroupIdAoeGroup (1730 of the 45046 Spell4Base rows name one, 9 planned spells: the Return of False Retreat 39252 and its tiers 60288 to 60293, 60295 and 60296, all of Spell4Base 23592 and TargetGroup 4324); the client copies the column and shows it to its scripts as idTarget and no code that applies it to the units found was read, so keeping only the group's units is a guess; TargetGroup 4324 holds only Creature2 35444, the decoy that 39246's SummonPet row 85571 makes, and SummonPet is not built, so the Return's area finds nobody and starts Proxy row 85598's child on nobody until the decoy is built; a creature's spell (`area_of_spell`) does not read the column",
+    ),
+    gap.Entry(
+      area: "Mortar Strike's burst",
+      missing: "the mortar bursts only when it strikes a foe; its burst at maximum range with nobody struck is not run",
     ),
     gap.Entry(
       area: "Creature area orders and shapes",
