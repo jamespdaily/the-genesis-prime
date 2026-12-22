@@ -1569,8 +1569,16 @@ fn timed_terminal() -> activate.Creature {
 }
 
 fn terminal_object(creature creature: activate.Creature) -> Target {
+  object_beside(creature_id: the_terminal, creature:)
+}
+
+/// An object of this creature with no quest link, one unit east of the caster.
+fn object_beside(
+  creature_id creature_id: Int,
+  creature creature: activate.Creature,
+) -> Target {
   object_of(
-    creature_id: the_terminal,
+    creature_id:,
     creature:,
     checklist_index: 0,
     link: activate.NoLink,
@@ -1585,12 +1593,21 @@ fn click_terminal(
   creature creature: activate.Creature,
   at ms: Int,
 ) -> #(State, List(Effect)) {
+  click_target(state:, target: terminal_object(creature:), at: ms)
+}
+
+/// The right-click of this unit, taken by the rule.
+fn click_target(
+  state state: State,
+  target target: Target,
+  at ms: Int,
+) -> #(State, List(Effect)) {
   let assert Ok(taken) =
     right_click(
       state:,
       activations: the_activations(),
       unit_id: its_unit,
-      target: terminal_object(creature:),
+      target:,
       at: ms,
     )
     as "a 0x97 that fits the message is taken"
@@ -2229,14 +2246,7 @@ const a_second_unit = 5001
 
 /// The object of this creature, one unit east of the caster.
 fn quest_object(creature_id creature_id: Int) -> Target {
-  object_of(
-    creature_id:,
-    creature: support.creature_of(creature_id:),
-    checklist_index: 0,
-    link: activate.NoLink,
-    east: 1.0,
-    up: 0.0,
-  )
+  object_beside(creature_id:, creature: support.creature_of(creature_id:))
 }
 
 /// The right-click of the object of this creature, taken by the rule.
@@ -2244,16 +2254,11 @@ fn object_clicked(
   creature_id creature_id: Int,
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  let assert Ok(taken) =
-    right_click(
-      state: cast_state.new(),
-      activations: the_activations(),
-      unit_id: its_unit,
-      target: quest_object(creature_id:),
-      at: ms,
-    )
-    as "a 0x97 that fits the message is taken"
-  taken
+  click_target(
+    state: cast_state.new(),
+    target: quest_object(creature_id:),
+    at: ms,
+  )
 }
 
 /// Each timed step as its time and the ids of the frames it writes.
@@ -2262,17 +2267,6 @@ fn written_at(
 ) -> List(#(Int, List(Int))) {
   list.map(steps, fn(step) {
     #(step.0, support.ids(frames: support.writes(effects: step.1)))
-  })
-}
-
-/// Each unit the effects' 0x7f4 frames name, with the effect rows listed on it in id order.
-fn listed_rows(effects effects: List(Effect)) -> List(#(Int, List(Int))) {
-  list.map(go_targets(effects:), fn(target) {
-    #(
-      target.0,
-      list.map(target.1, fn(info) { info.spell4_effects_id })
-        |> list.sort(by: int.compare),
-    )
   })
 }
 
@@ -2291,7 +2285,7 @@ pub fn the_activate_go_lists_the_fluff_row_on_the_used_unit_and_raises_activated
   use <- owned_test.run(10_000)
   let #(state, pressed) = object_clicked(creature_id: a_fluff_object, at: 1000)
   let #(_, effects) = go_fired(state:, pressed:, at: 1000)
-  assert listed_rows(effects:) == [#(its_unit, [59_759, 66_200])]
+  assert support.listed_by_unit(effects:) == [#(its_unit, [59_759, 66_200])]
     as "opcode.0x7f4: the go names the used unit with its Activate row 66200 and its Fluff row 59759 (Spell4Effects.effectType.17)"
   assert support.activations(effects:)
     == [
@@ -2356,7 +2350,8 @@ pub fn a_player_activates_a_second_unit_while_the_first_cast_lingers_test() -> N
   assert support.refusal_results(effects: second) == []
     as "a lingering activate cast refuses no press"
   let #(state, second_go) = go_fired(state:, pressed: second, at: 4000)
-  assert listed_rows(effects: second_go) == [#(a_second_unit, [59_759, 66_200])]
+  assert support.listed_by_unit(effects: second_go)
+    == [#(a_second_unit, [59_759, 66_200])]
     as "the second unit is listed with the same rows"
   let #(_, steps) =
     support.run_timers(

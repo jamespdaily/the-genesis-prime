@@ -191,13 +191,21 @@ pub fn activate_frame_reaches_the_cast_rule_test() -> Nil {
 
 /// The Departures Terminal (Creature2 73605) as unit `nearby`, 3.0 east of the player.
 fn terminal() -> #(SpawnId, Created) {
+  object_to_the_east(creature_id: 73_605, east: 3.0)
+}
+
+/// An object of this creature as unit `nearby`, this far east of the player.
+fn object_to_the_east(
+  creature_id creature_id: Int,
+  east east: Float,
+) -> #(SpawnId, Created) {
   spawn_support.seen(
     object: StaticObject(
       ..spawn_support.holoring(
         number: nearby,
-        place: departures_support.east_of_the_player(east: 3.0),
+        place: departures_support.east_of_the_player(east:),
       ),
-      creature_id: Creature2Id(73_605),
+      creature_id: Creature2Id(creature_id),
       display_info_id: mollusk_display,
     ),
     unit_id: nearby,
@@ -233,17 +241,7 @@ fn terminal_clicked_and_answered(
 /// and 8848 whose activate spell 51348 (castMethod 5) holds a Fluff row (Spell4Effects
 /// 121560, 6,500 ms) on the used unit beside its Activate row 120899.
 fn fluff_object() -> #(SpawnId, Created) {
-  spawn_support.seen(
-    object: StaticObject(
-      ..spawn_support.holoring(
-        number: nearby,
-        place: departures_support.east_of_the_player(east: 1.0),
-      ),
-      creature_id: Creature2Id(50_989),
-      display_info_id: mollusk_display,
-    ),
-    unit_id: nearby,
-  )
+  object_to_the_east(creature_id: 50_989, east: 1.0)
 }
 
 /// The player in the world sees the object, right-clicks it, and the client answers the
