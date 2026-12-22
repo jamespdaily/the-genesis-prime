@@ -324,3 +324,24 @@ pub fn an_expired_realm_bank_item_is_deleted_test() -> Nil {
     as "the row that ran out is deleted, not only left out"
   account_store_support.stop(store)
 }
+
+/// Location 10 is where a transaction holds the realm bank among a character's items; a row
+/// left there is never committed.
+pub fn no_statement_leaves_a_realm_bank_row_in_a_characters_items_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let account =
+    account_store_support.insert_account(store:, login_name: "login-1")
+  let character_id = character(store:, account:, name: "Ab Cd", indexes: [0])
+  let assert Ok(item) = at(held(store:, account:, character_id:), bags, 0)
+  let assert Error(pog.PostgresqlError(code:, ..)) =
+    pog.query(
+      "update character_item set location = 10 where item_guid = "
+      <> int.to_string(item.item_guid),
+    )
+    |> pog.execute(on: store.pool)
+    as "the database refuses to commit the row"
+  assert code == "23514" as "a check violation, raised at the commit"
+  assert held(store:, account:, character_id:) == [item]
+  account_store_support.stop(store)
+}

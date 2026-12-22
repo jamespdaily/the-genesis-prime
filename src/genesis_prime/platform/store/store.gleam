@@ -1254,7 +1254,8 @@ pub type MoveRequest {
 }
 
 /// A place in the character's held items: the client's location (0 equipped, 1
-/// inventory, 2 bank) and the slot in it, as `HeldItem` keeps them.
+/// inventory, 2 bank, 10 the account's realm bank) and the slot in it, as `HeldItem` keeps
+/// them.
 pub type ItemPlace {
   ItemPlace(location: Int, bag_index: Int)
 }
@@ -1276,7 +1277,9 @@ pub type ItemsRequest {
   /// Moves the character's items, all or none, only when each item is at the
   /// place its move leaves, and sets each move's `flags_set` bits in its item's flags byte in
   /// the same statement. The statement is one UPDATE under the character_item table's
-  /// deferrable unique key, so the moves of a swap pass it together.
+  /// deferrable unique key, so the moves of a swap pass it together. An item of the realm bank
+  /// is named as one of the character's, at location 10; so it is for a split, a merge and a
+  /// delete.
   MoveItems(
     account_id: AccountId,
     character_id: CharacterId,

@@ -106,6 +106,15 @@ pub fn bank_and_realm_bank_open_on_the_real_client_test() -> Nil {
       class_id: 4,
       level: 10,
     )
+  // The banker's spawn is of faction 171, an Exile one: the support's Dominion character is
+  // hostile to it, and the client sends no click on a hostile unit.
+  let assert Ok(_) =
+    pog.query(
+      "update character set faction_id = 167, race_id = 1 where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the character is an Exile"
   character_support.move_to(
     pool:,
     character_id: character,

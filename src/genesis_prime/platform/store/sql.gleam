@@ -500,6 +500,63 @@ returning points, claimed_mask;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `borrow_realm_bank_items` query
+/// defined in `./src/genesis_prime/platform/store/sql/borrow_realm_bank_items.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type BorrowRealmBankItemsRow {
+  BorrowRealmBankItemsRow(item_guid: Int)
+}
+
+/// Moves the realm bank of the account `$2` into the items of its character `$1`, each at
+/// location 10 and its realm bank slot, and returns the guid of each. It runs in a transaction
+/// after lock_account_for_realm_bank.sql and before the item statements, so that each of them
+/// reads and writes both banks' items in one table; return_realm_bank_items.sql ends every
+/// such transaction and moves them back.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn borrow_realm_bank_items(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+) -> Result(pog.Returned(BorrowRealmBankItemsRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(BorrowRealmBankItemsRow(item_guid:))
+  }
+
+  "-- Moves the realm bank of the account `$2` into the items of its character `$1`, each at
+-- location 10 and its realm bank slot, and returns the guid of each. It runs in a transaction
+-- after lock_account_for_realm_bank.sql and before the item statements, so that each of them
+-- reads and writes both banks' items in one table; return_realm_bank_items.sql ends every
+-- such transaction and moves them back.
+with borrowed as (
+  delete from realm_bank_item as realm
+  using character
+  where character.character_id = $1
+    and character.account_id = $2
+    and realm.account_id = $2
+  returning
+    realm.item_guid, realm.item2_id, realm.bag_index, realm.stack_count, realm.random_stats,
+    realm.charges, realm.item_flags, realm.expires_at_unix_ms
+)
+insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
+overriding system value
+select item_guid, $1, item2_id, 10, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms
+from borrowed
+returning item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `buy_from_vendor` query
 /// defined in `./src/genesis_prime/platform/store/sql/buy_from_vendor.sql`.
 ///
@@ -2162,7 +2219,8 @@ pub type DeleteExpiredCharacterItemsRow {
   DeleteExpiredCharacterItemsRow(item_guid: Int)
 }
 
-/// Deletes the items of the character `$1` that run out at the Unix millisecond `$2` or
+/// Deletes the items of the character `$1`, the realm bank's among them while
+/// borrow_realm_bank_items.sql has it there, that run out at the Unix millisecond `$2` or
 /// earlier, and returns the guid of each: an item the character held that ran out while it
 /// was logged out is gone before world entry reads the items. It runs on the transaction of
 /// load_character.sql, after the statement that raised the epoch took the character's row, so
@@ -2181,7 +2239,8 @@ pub fn delete_expired_character_items(
     decode.success(DeleteExpiredCharacterItemsRow(item_guid:))
   }
 
-  "-- Deletes the items of the character `$1` that run out at the Unix millisecond `$2` or
+  "-- Deletes the items of the character `$1`, the realm bank's among them while
+-- borrow_realm_bank_items.sql has it there, that run out at the Unix millisecond `$2` or
 -- earlier, and returns the guid of each: an item the character held that ran out while it
 -- was logged out is gone before world entry reads the items. It runs on the transaction of
 -- load_character.sql, after the statement that raised the epoch took the character's row, so
@@ -3817,7 +3876,8 @@ pub type LoadCharacterItemsRow {
   )
 }
 
-/// The items a character holds in its equipped slots, inventory and bank, in
+/// The items a character holds in its equipped slots, inventory and bank, and in its account's
+/// realm bank while borrow_realm_bank_items.sql has it among them (location 10), in
 /// the order world entry sends them: by location, then bag index. A row saved before the
 /// charges column has no charges (null), which world entry fills. `item_flags` is the
 /// item's flags byte as the client reads it and `expires_at_unix_ms` the moment it runs out
@@ -3860,7 +3920,8 @@ pub fn load_character_items(
     ))
   }
 
-  "-- The items a character holds in its equipped slots, inventory and bank, in
+  "-- The items a character holds in its equipped slots, inventory and bank, and in its account's
+-- realm bank while borrow_realm_bank_items.sql has it among them (location 10), in
 -- the order world entry sends them: by location, then bag index. A row saved before the
 -- charges column has no charges (null), which world entry fills. `item_flags` is the
 -- item's flags byte as the client reads it and `expires_at_unix_ms` the moment it runs out
@@ -4480,6 +4541,46 @@ select account_id
 from account
 where account_id = $1
 for update;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `lock_account_for_realm_bank` query
+/// defined in `./src/genesis_prime/platform/store/sql/lock_account_for_realm_bank.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LockAccountForRealmBankRow {
+  LockAccountForRealmBankRow(account_id: Int)
+}
+
+/// Takes the account `$1`'s row lock until the transaction ends, before
+/// borrow_realm_bank_items.sql: another character of the account then reads its realm bank only
+/// before or after the whole of this transaction, never while the rows are borrowed.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn lock_account_for_realm_bank(
+  db: pog.Connection,
+  account_id: Int,
+) -> Result(pog.Returned(LockAccountForRealmBankRow), pog.QueryError) {
+  let decoder = {
+    use account_id <- decode.field(0, decode.int)
+    decode.success(LockAccountForRealmBankRow(account_id:))
+  }
+
+  "-- Takes the account `$1`'s row lock until the transaction ends, before
+-- borrow_realm_bank_items.sql: another character of the account then reads its realm bank only
+-- before or after the whole of this transaction, never while the rows are borrowed.
+select account_id
+from account
+where account_id = $1
+for no key update;
 "
   |> pog.query
   |> pog.parameter(pog.int(account_id))
@@ -5959,6 +6060,54 @@ returning name;
   |> pog.parameter(pog.int(character_id))
   |> pog.parameter(pog.int(account_id))
   |> pog.parameter(pog.text(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `return_realm_bank_items` query
+/// defined in `./src/genesis_prime/platform/store/sql/return_realm_bank_items.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ReturnRealmBankItemsRow {
+  ReturnRealmBankItemsRow(item_guid: Int)
+}
+
+/// Moves every item of the character `$1` at location 10 into its account's realm bank, under
+/// its guid, and returns the guid of each. The realm bank keeps no refund.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn return_realm_bank_items(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(ReturnRealmBankItemsRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(ReturnRealmBankItemsRow(item_guid:))
+  }
+
+  "-- Moves every item of the character `$1` at location 10 into its account's realm bank, under
+-- its guid, and returns the guid of each. The realm bank keeps no refund.
+with returned as (
+  delete from character_item
+  where character_id = $1
+    and location = 10
+  returning item_guid, item2_id, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms
+)
+insert into realm_bank_item (item_guid, account_id, item2_id, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
+select
+  returned.item_guid, character.account_id, returned.item2_id, returned.bag_index,
+  returned.stack_count, returned.random_stats, returned.charges, returned.item_flags,
+  returned.expires_at_unix_ms
+from returned
+join character on character.character_id = $1
+returning item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

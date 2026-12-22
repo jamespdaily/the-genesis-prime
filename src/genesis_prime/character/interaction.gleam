@@ -1381,6 +1381,10 @@ fn describe(declined declined: Declined) -> String {
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
+      area: "Bank window",
+      missing: "the purchase of a bank bag slot or of more realm bank slots: the server answers neither, so the realm bank keeps the 20 slots of its unlock",
+    ),
+    gap.Entry(
       area: "Vendor window",
       missing: "the refusal of a vendor's request for a player in a control state (60, 61): the server opens the window for a stunned player",
     ),

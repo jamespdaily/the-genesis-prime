@@ -3373,7 +3373,7 @@ fn split_item(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+  locked_banks(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.split_character_item(
       connection,
       character_id,
@@ -3409,7 +3409,7 @@ fn merge_items(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+  locked_banks(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.merge_character_items(
       connection,
       character_id,
@@ -3682,7 +3682,7 @@ fn delete_item(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+  locked_banks(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.delete_character_item(
       connection,
       character_id,
@@ -3818,7 +3818,7 @@ fn move_items(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+  locked_banks(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.move_character_items(
       connection,
       character_id,
@@ -3885,6 +3885,45 @@ fn locked(
     Result(pog.Returned(row), pog.QueryError),
 ) -> Result(List(row), Failure) {
   locked_all(pool:, owners: [#(account_id, character_id)], statement:)
+}
+
+/// `locked` for an item statement that may name an item of the realm bank
+/// (`with_realm_bank`).
+fn locked_banks(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  statement statement: fn(pog.Connection) ->
+    Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    with_realm_bank(connection:, account_id:, character_id:, run: fn() {
+      statement(connection)
+    })
+  })
+}
+
+/// Runs `run` on the transaction's connection with the account's realm bank among the
+/// character's items, at location 10 (borrow_realm_bank_items.sql), and moves it back after
+/// (return_realm_bank_items.sql), so one statement reads and writes the items of both. The
+/// account's row is locked first (lock_account_for_realm_bank.sql), so no other character of
+/// the account reads the realm bank while it is moved. A character that is not the account's
+/// is given none of it.
+fn with_realm_bank(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  run run: fn() -> Result(value, pog.QueryError),
+) -> Result(value, pog.QueryError) {
+  use _ <- result.try(sql.lock_account_for_realm_bank(connection, account_id))
+  use _ <- result.try(sql.borrow_realm_bank_items(
+    connection,
+    character_id,
+    account_id,
+  ))
+  use value <- result.try(run())
+  use _ <- result.map(sql.return_realm_bank_items(connection, character_id))
+  value
 }
 
 /// Runs one statement in a transaction that first takes the row lock of each of the characters
@@ -4209,7 +4248,8 @@ fn of_the_loaded(
 /// character without the items it had. `NotTheAccounts` when the account has no
 /// such character, and `Error(Nil)` when the database is away. Between the raise and the read
 /// of the items it deletes the items that ran out at `now_unix_ms` or earlier
-/// (delete_expired_character_items.sql).
+/// (delete_expired_character_items.sql). The items are the character's and the account's realm
+/// bank's (`with_realm_bank`).
 fn load_character(
   pool pool: Pool,
   account_id account_id: AccountId,
@@ -4227,12 +4267,14 @@ fn load_character(
       ))
       use item_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
-          use _ <- result.try(sql.delete_expired_character_items(
-            connection,
-            character_id,
-            now_unix_ms,
-          ))
-          sql.load_character_items(connection, character_id)
+          with_realm_bank(connection:, account_id:, character_id:, run: fn() {
+            use _ <- result.try(sql.delete_expired_character_items(
+              connection,
+              character_id,
+              now_unix_ms,
+            ))
+            sql.load_character_items(connection, character_id)
+          })
         }),
       )
       use quest_rows <- result.try(
