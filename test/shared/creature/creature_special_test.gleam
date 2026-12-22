@@ -1913,3 +1913,33 @@ pub fn every_special_of_the_plain_class_loads_or_is_refused_naming_its_row_test(
   assert list.any(outcomes, fn(outcome) { result.is_ok(outcome.1) })
     as "the load refuses some of the plain class"
 }
+
+pub fn a_creature_field_special_is_cast_as_before_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A guess: how a creature casts a ChanneledField is not settled, so its plan has no
+  // channel and the refusal of a field of cast time 0 stands.
+  let rule = rule_of(row: special(spell4_id: 47_977))
+  assert string.contains(rule, "47977")
+    && string.contains(rule, "ChanneledField")
+    as "Forge Lava, a field of cast time 0, is refused by name"
+  // Spell4 47518 is a field of cast time 200 ms whose channel is 0/20000/250.
+  let tables = fixture_tables.shared()
+  let assert Ok(spell) =
+    spell_plan.creature_spell(
+      tables:,
+      sources: spell_plan.sources_of(tables:),
+      spell4_id: 47_518,
+    )
+    as "47518 is planned for a creature"
+  assert spell_plan.go_times_ms(spell:) == [200] as "one go, at the cast time"
+  let assert Ok(_) =
+    creature_kind.select(
+      no_strike: set.new(),
+      rows: [default_row],
+      special_rows: [special(spell4_id: 47_518)],
+      auto_attack_rows: [],
+      tables:,
+    )
+    as "47518 loads as a special"
+  Nil
+}

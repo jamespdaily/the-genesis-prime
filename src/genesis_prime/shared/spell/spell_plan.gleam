@@ -6052,6 +6052,16 @@ pub fn spell_alone(
   )
 }
 
+/// The plan of a spell a creature casts, planned alone: a ChanneledField has no
+/// channel in it, since how a creature casts a field is not settled.
+pub fn creature_spell(
+  tables _tables: table_store.Tables,
+  sources _sources: Sources,
+  spell4_id _spell4_id: Int,
+) -> Result(Spell, PlanError) {
+  todo as "a creature's plan of a spell"
+}
+
 /// A row's reading or the error that fails the load of its spell.
 type Reading =
   Result(RowReading, PlanError)
