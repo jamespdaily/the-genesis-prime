@@ -3713,14 +3713,15 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
   // holds, and its alternate's 204570; Warden's 76991, in its child 36660, centred on the ally
   // the child is cast on; the Spellslinger's Healing Torrent 85067, the gated ability 23463, and
   // its Surge alternate's 85095, aimed at the caster and the area with 4 units chosen by missing
-  // health in 35 m, Spell4AoeTargetConstraints 739): the spells that hold them build the order
-  // and select units from it.
+  // health in 35 m, Spell4AoeTargetConstraints 739; Runic Healing 89598 and its Surge
+  // alternate's 124748, Spell4AoeTargetConstraints 735, planned since the alternate's gain of
+  // vital 9 is read): the spells that hold them build the order and select units from it.
   let healing_spells =
     list.map(
       [
         93_037, 78_168, 78_280, 78_282, 85_507, 85_508, 85_509, 85_526, 85_527,
         85_529, 141_503, 84_876, 126_516, 204_551, 204_560, 204_570, 76_991,
-        85_067, 85_095,
+        85_067, 85_095, 89_598, 124_748,
       ],
       fn(row_id) {
         let assert Ok(row) =

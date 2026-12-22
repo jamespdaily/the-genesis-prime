@@ -263,7 +263,7 @@ pub type Gain {
 }
 
 /// What a VitalModifier gives the caster, by the vital its dataBits00 names
-/// (`Spell4Effects.effectType.1`): points of the resource slot 1 or 3 (vitals 6 and 8),
+/// (`Spell4Effects.effectType.1`): points of a resource slot (vitals 5, 6, 8, 9 and 16),
 /// points of the slot of the player's class that names the vital
 /// (`Class.vitalEnumResource00` to `07`: vitals 4, 12, 13, 14, 18 and 19), or Focus
 /// (vital 15) as points or as a share of its maximum, which only the caster's property 5
@@ -2486,12 +2486,12 @@ pub type PlanError {
   NoThresholdTime(spell4_id: Int)
   /// A VitalModifier of a tree is aimed other than at the caster, which is not read.
   GainAimNotRead(spell4_id: Int, effect_id: Int, target_flags: Int)
-  /// A VitalModifier of a tree changes a vital other than 5, 6, 8, 15 and a class's 4, 12, 13,
-  /// 14, 18 and 19 (`gift_of`), which is not read.
+  /// A VitalModifier of a tree changes a vital other than 5, 6, 8, 9, 15, 16 and a class's 4,
+  /// 12, 13, 14, 18 and 19 (`gift_of`), which is not read.
   GainVitalNotRead(spell4_id: Int, effect_id: Int, vital: Int)
   /// A VitalModifier of a tree holds a share of the maximum (dataBits05, with a dataBits02 of
   /// 0) that is not read: a share of Focus above 1.0 or not a positive number, or any share of
-  /// a class vital. `data_bits05` is the column's 32 bits.
+  /// vital 9, vital 16 or a class vital. `data_bits05` is the column's 32 bits.
   GainShareNotRead(spell4_id: Int, effect_id: Int, vital: Int, data_bits05: Int)
   /// An effect of a tree is behind a target apply prerequisite, or, for a lasting, remove,
   /// modifier or heal row, a caster apply prerequisite, with a condition of a type a check on
@@ -4870,7 +4870,7 @@ pub fn press_spell_ids(
 }
 
 /// One VitalModifier row as a gain, which must aim at the caster and change a vital `gift_of`
-/// reads (5, 6, 8, 15 or a class's); its condition is its caster apply and target apply
+/// reads (5, 6, 8, 9, 15, 16 or a class's); its condition is its caster apply and target apply
 /// prerequisites (`condition_of`), the target one checked against the caster, the only unit
 /// the row reaches. A row with a
 /// tickTime is a `TickingGain` with its schedule (`periodic_schedule_of`), or `GainNoTick` for
@@ -7827,12 +7827,14 @@ pub fn tag_of(effect effect: spell4_effects.Spell4Effects) -> spend.Tag {
 }
 
 /// What a gain gives, by the vital its dataBits00 names (`Spell4Effects.effectType.1`):
-/// 5 (Resource0, the sprint energy) is the points of slot 0, 6 (Resource1) of slot 1 and 8
-/// (Resource3) of slot 3, the innate cost types' numbering; 15 is Focus; 4, 12, 13, 14, 18 and 19 are the vitals the class
-/// mechanic takes for a cost (`0x1405e7980`), which land in the slot of the player's class
-/// that names them. The amount is the points of dataBits02, or, when that is 0 and
+/// 5 (Resource0, the sprint energy) is the points of slot 0, 6 (Resource1) of slot 1, 8
+/// (Resource3) of slot 3 and 9 (Resource4, the Spell Power) of slot 4, and 16 (Resource7,
+/// `0x1403b1780`) of slot 7, the dash energy, which every class names
+/// (`Class.vitalEnumResource00`); 15 is Focus; 4, 12, 13, 14, 18 and 19 are the vitals the
+/// class mechanic takes for a cost (`0x1405e7980`), which land in the slot of the player's
+/// class that names them. The amount is the points of dataBits02, or, when that is 0 and
 /// dataBits05 is not, a share of the maximum Focus (`Spell4Effects.dataBits05`); any other
-/// vital, a share above 1.0 of Focus and a share of a class vital are not read.
+/// vital, a share above 1.0 of Focus and a share of 9, 16 or a class vital are not read.
 fn gift_of(
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
@@ -7848,14 +7850,17 @@ fn gift_of(
       data_bits05: effect.data_bits05,
     )
   case vital, points, effect.data_bits05 {
-    5, _, _ | 6, _, _ | 8, _, _ -> Ok(SlotPoints(slot: vital - 5, points:))
+    _, 0, bits if bits != 0 && { vital == 9 || vital == 16 || class_vital } ->
+      Error(share_not_read)
+    5, _, _ | 6, _, _ | 8, _, _ | 9, _, _ ->
+      Ok(SlotPoints(slot: vital - 5, points:))
+    16, _, _ -> Ok(SlotPoints(slot: class_resource.dash_slot, points:))
     15, 0, bits if bits != 0 ->
       case float32.of_column(number: bits) {
         Ok(share) if share >. 0.0 && share <=. 1.0 -> Ok(FocusShare(share:))
         Ok(_) | Error(Nil) -> Error(share_not_read)
       }
     15, _, _ -> Ok(FocusPoints(points:))
-    _, 0, bits if class_vital && bits != 0 -> Error(share_not_read)
     _, _, _ if class_vital -> Ok(ClassVitalPoints(vital:, points:))
     _, _, _ -> Error(GainVitalNotRead(spell4_id:, effect_id: effect.id, vital:))
   }
