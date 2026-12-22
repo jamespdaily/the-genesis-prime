@@ -238,7 +238,7 @@ pub type Settings {
     /// How long Sessions has to stop.
     sessions_shutdown_ms: Int,
     /// The groups service.
-    groups: Name(Call(groups_rule.Message, groups_rule.Delivery)),
+    groups: Name(Call(groups_rule.Message, groups_rule.Addressed)),
     /// How long the groups service has to stop.
     groups_shutdown_ms: Int,
     /// Where the game connections are found, made once with
@@ -579,8 +579,8 @@ fn find_run(
 /// once, and the way to tell it (`TellMap` of a `Moved`) comes with the pid the watch
 /// monitors; the connection that holds a character's name is found in the
 /// registry, and told a chat tell (`TellChat`) through it; the groups service
-/// is told by its name (`TellGroups`). A zone channel is never watched, and any
-/// other address has no process that takes a tell.
+/// is told (`TellGroups`) through the process the watch found. A zone channel is never
+/// watched, and any other address has no process that takes a tell.
 fn connection_locate(
   settings: Settings,
 ) -> fn(step.Address) -> Result(watch.Found(fn(Request) -> Nil), Nil) {
@@ -604,6 +604,7 @@ fn connection_locate(
         pids(address)
         |> result.map(fn(pid) {
           watch.Tellable(pid:, sender: tell_groups(
+            holder: pid,
             name: settings.groups,
             request: _,
           ))
@@ -647,17 +648,18 @@ fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
   }
 }
 
-/// Tells the groups service what a connection's `TellGroups` says. A service that is not running
-/// drops it, and the rule takes the end of its watch. Any other request is no tell to the
-/// service: a rule that tells one has a bug, logged as an error, and nothing is sent.
-fn tell_groups(
-  name name: Name(Call(groups_rule.Message, groups_rule.Delivery)),
+/// Tells the groups service that a watch found what a connection's `TellGroups` says. One that
+/// has ended drops it, even when a new one holds the name, and the rule takes the end of its
+/// watch. Any other request is no tell to the service: a rule that tells one has a bug, logged
+/// as an error, and nothing is sent.
+pub fn tell_groups(
+  holder holder: process.Pid,
+  name name: Name(Call(groups_rule.Message, groups_rule.Addressed)),
   request request: Request,
 ) -> Nil {
   case tell_route.kind_of(request:) {
     tell_route.GroupsTellKind(message:) -> {
-      let _sent = service.send_by_name(name:, message: TellCall(message:))
-      Nil
+      service.send_to_holder(holder:, name:, message: TellCall(message:))
     }
     tell_route.ChatTellKind(..)
     | tell_route.FriendTellKind(..)
@@ -893,8 +895,8 @@ pub fn groups(
     name: settings.groups,
     settings: service_shell.Settings(
       rule: groups_rule.rule(),
-      reach: connection_reach(settings, fn(_to, delivery) {
-        Ok(SentByGroups(delivery:))
+      reach: connection_reach(settings, fn(_to, addressed) {
+        Ok(SentByGroups(addressed:))
       }),
       directory: service.no_asks,
       shutdown_ms: settings.groups_shutdown_ms,

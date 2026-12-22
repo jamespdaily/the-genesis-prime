@@ -144,7 +144,7 @@ pub type Message {
   /// to the invite this player sent (genesis_prime/shared/friendship/friend_tell).
   SentByFriend(tell: FriendTell)
   /// What the groups service tells this connection's player.
-  SentByGroups(delivery: groups_rule.Delivery)
+  SentByGroups(addressed: groups_rule.Addressed)
   /// What another connection tells this one about an invite or a join request.
   SentByGroupPeer(tell: GroupTell)
 }

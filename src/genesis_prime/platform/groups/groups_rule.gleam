@@ -3,6 +3,12 @@
 //// process takes tells only and asks no process; each connection's group feature watches it
 //// (`step.Groups`), tells it a `Message` and turns each `Delivery` into the client's frames.
 ////
+//// A tell goes to the process the connection's watch found, never to whatever holds the name,
+//// so none from before a restart reaches the new service, whose numbers start at 1 again. Each
+//// `Message` names its connection, and the service drops one whose connection is not the
+//// character's present one. Each delivery names its character (`Addressed`): a camp keeps the
+//// connection, which drops what is for a character it no longer plays.
+////
 //// ```
 //// invite:  inviter conn ── group_tell.Invite ──▶ invitee conn ── Offer ──▶ groups
 ////          groups ── Invited ──▶ invitee; InviteResult(Sent) ──▶ inviter
@@ -36,7 +42,7 @@ import genesis_prime/data/message/group_remove_reason.{type GroupRemoveReason}
 import genesis_prime/data/message/group_result.{type GroupResult}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type QuietServiceInput, type QuietServiceStep, type WatchId,
-  Effects, Rule, Stop, Stopping,
+  Effects, Log, LogLine, LogWarning, Rule, Stop, Stopping,
 }
 import gleam/dict.{type Dict}
 
@@ -99,11 +105,19 @@ pub type Settings {
   Settings(invite_ms: Int, max_size: Int)
 }
 
-/// What a connection tells the service. `from` is the teller's own character, which the
-/// connection fills in: a tell carries no sender.
+/// What a connection tells the service. A tell carries no sender, so the teller names its
+/// connection, and its command names its own character.
 pub type Message {
-  /// The character entered the world from character select, on this connection.
-  Present(identity: Identity, connection: ConnectionId)
+  Message(connection: ConnectionId, command: Command)
+}
+
+/// What the teller's character does. The teller fills in its own character: `identity`,
+/// `Offer.to`, `Request.member`, `Answer.card` or `from`.
+pub type Command {
+  /// The character entered the world from character select. A second one from the same
+  /// connection changes nothing; one from another connection replaces the first and takes a
+  /// new watch, and the old watch's end is told apart by its `WatchId`.
+  Present(identity: Identity)
   /// The character left the world for character select.
   Absent(identity: Identity)
   /// An invite that passed the invitee's ignore check; `to` is the invitee's own card.
@@ -124,7 +138,12 @@ pub type Message {
   Promote(from: Identity, group: GroupId, member: Identity)
 }
 
-/// What the service sends a connection, one for each frame its group feature writes.
+/// What the service sends a connection: a `Delivery` for the character `to`.
+pub type Addressed {
+  Addressed(to: Identity, delivery: Delivery)
+}
+
+/// What one of a connection's characters is sent, one for each frame its group feature writes.
 pub type Delivery {
   /// 0x41f: the invite and the members the invitee is shown.
   Invited(
@@ -139,8 +158,8 @@ pub type Delivery {
   JoinRequested(token: Token, requester: Card)
   /// 0x456 for a join request; `name` is the other player's.
   RequestResult(name: String, result: GroupResult)
-  /// 0x427: the group, and which of its members the receiver is.
-  Joined(own: Identity, roster: Roster)
+  /// 0x427: the group; the member the receiver is, is the envelope's `to`.
+  Joined(roster: Roster)
   /// 0x405.
   Added(group: GroupId, member: Member)
   /// 0x450: another member is out.
@@ -196,7 +215,7 @@ pub opaque type State {
 }
 
 /// The rule as its service shell runs it.
-pub fn rule() -> step.QuietServiceRule(Settings, State, Message, Delivery) {
+pub fn rule() -> step.QuietServiceRule(Settings, State, Message, Addressed) {
   Rule(
     name: rule_name,
     settings: Settings(invite_ms: 30_000, max_size: 5),
@@ -219,13 +238,59 @@ pub fn new(settings: Settings) -> State {
   )
 }
 
-/// One input in, the new state and what the shell must do out.
+/// One input in, the new state and what the shell must do out. An input the rule does not act
+/// on is logged.
 pub fn step(
   state state: State,
   input input: QuietServiceInput(Message),
-) -> #(State, QuietServiceStep(Delivery)) {
+) -> #(State, QuietServiceStep(Addressed)) {
   case input.event {
     Stopping(..) -> #(state, Effects([Stop]))
-    step.OwnEvent(..) | step.WatchEnded(..) -> #(state, Effects([]))
+    step.OwnEvent(step.Started) -> #(state, Effects([]))
+    step.OwnEvent(step.Told(message: Message(command:, ..))) ->
+      not_built(state:, input: command_name(command:))
+    step.OwnEvent(step.ServiceTimerFired(..)) ->
+      not_built(state:, input: "a timer")
+    step.WatchEnded(..) -> not_built(state:, input: "the end of a watch")
+    step.OwnEvent(step.Asked(..)) ->
+      panic as "the groups service takes tells only; nothing asks it"
+    step.OwnEvent(step.ServiceAnswered(..)) ->
+      panic as "the groups service makes no ask, so no outcome comes to it"
+    step.OwnEvent(step.CreatureNotStarted(..))
+    | step.OwnEvent(step.UnitNotStarted(..))
+    | step.OwnEvent(step.UnitStarted(..)) ->
+      panic as "the groups service starts no creature and no unit"
+  }
+}
+
+/// Logs that the rule does not act on the input, and leaves the state as it was.
+fn not_built(
+  state state: State,
+  input input: String,
+) -> #(State, QuietServiceStep(Addressed)) {
+  #(
+    state,
+    Effects([
+      Log(LogLine(
+        level: LogWarning,
+        text: "the groups service has not built " <> input,
+        about: step.no_one,
+      )),
+    ]),
+  )
+}
+
+fn command_name(command command: Command) -> String {
+  case command {
+    Present(..) -> "Present"
+    Absent(..) -> "Absent"
+    Offer(..) -> "Offer"
+    Request(..) -> "Request"
+    Answer(..) -> "Answer"
+    Reply(..) -> "Reply"
+    Leave(..) -> "Leave"
+    Disband(..) -> "Disband"
+    Kick(..) -> "Kick"
+    Promote(..) -> "Promote"
   }
 }
