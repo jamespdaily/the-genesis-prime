@@ -110,6 +110,7 @@ fn selection(
     gates: [],
     players: [],
     acts_on_each_unit: False,
+    leaves_out_primary: False,
     heals: [],
     stacks: [],
   )
@@ -333,6 +334,7 @@ pub fn a_strike_carries_the_casters_blows_by_the_clients_formula_with_its_gear_a
         gates: [],
         players: [],
         acts_on_each_unit: False,
+        leaves_out_primary: False,
         heals: [],
         stacks: [],
       ),
@@ -2422,6 +2424,7 @@ fn offence_of_player(
         gates: [],
         players: [],
         acts_on_each_unit: False,
+        leaves_out_primary: False,
         heals: [],
         stacks: [],
       ),

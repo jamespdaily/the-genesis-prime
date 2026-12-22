@@ -1298,6 +1298,7 @@ fn selection_of(
     gates: [],
     players: [ally(unit_id: 9)],
     acts_on_each_unit: False,
+    leaves_out_primary: False,
     heals:,
     stacks: [],
   )

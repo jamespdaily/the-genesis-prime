@@ -298,6 +298,10 @@ pub type Selection {
     /// (a Proxy aimed at the area) or a property change of each (a modifier aimed at the area),
     /// so each ally the area selected is a hit of the go whatever rows reach it.
     acts_on_each_unit: Bool,
+    /// Whether the area search of the go left its primary target out
+    /// (`spell_area.PhaseStrike.leaves_out_primary`), so a blow reaches only the units its
+    /// aim names: the others are selected for a Proxy that bounces to them.
+    leaves_out_primary: Bool,
   )
 }
 
@@ -455,6 +459,7 @@ pub fn select(
       heals: [],
       stacks: [],
       acts_on_each_unit: False,
+      leaves_out_primary: False,
     )
   case
     spell_area.of_spell(areas:, spell4_id: asked.spell4_id)
@@ -486,6 +491,10 @@ pub fn select(
             centre:,
             seed: asked.cast_id,
             caster_candidate: caster_candidate_of(attacker:, heals: phase.heals),
+            left_out: case phase.leaves_out_primary {
+              True -> Some(asked.primary_target)
+              False -> None
+            },
             now_ms:,
           )
         _, _, _ -> []
@@ -536,6 +545,7 @@ pub fn select(
           now_ms:,
         ),
         acts_on_each_unit: phase.acts_on_each_unit,
+        leaves_out_primary: phase.leaves_out_primary,
       )
     }
   }
@@ -741,6 +751,7 @@ pub fn select_proxy_tick(
             centre:,
             seed: proxy_tick_seed(asked:),
             caster_candidate: None,
+            left_out: None,
             now_ms:,
           )
         _, _ -> []
@@ -768,6 +779,7 @@ fn area_selection(
   centre centre: area.Centre,
   seed seed: Int,
   caster_candidate caster_candidate: Option(area.Candidate),
+  left_out left_out: Option(Int),
   now_ms now_ms: Int,
 ) -> List(Int) {
   let valid_targets = area.spell.targeting.valid_targets
@@ -803,7 +815,10 @@ fn area_selection(
       None -> True
     }
   }
-  let candidates = list.filter(candidates, in_group)
+  let candidates =
+    list.filter(candidates, fn(candidate) {
+      in_group(candidate) && Some(candidate.unit_id) != left_out
+    })
   let caster_candidate =
     option.then(caster_candidate, fn(caster) {
       case in_group(caster) {
@@ -903,6 +918,7 @@ pub fn entropy_needed(
     heals:,
     stacks: _,
     acts_on_each_unit: _,
+    leaves_out_primary: _,
   ) = selection
   case blows, ticking, controls, gates, heals {
     [], [], [], [], [] -> 0
@@ -1353,8 +1369,8 @@ type Reach {
 /// rows, the periodic rows, the states, then the heals) and for each row its caster side once, then
 /// each unit its aim names in selection order; each check takes the rolls of its type 37
 /// conditions in turn from the seed bytes after the units' own (`cast_gate.strike_rolls_needed`).
-/// A damage row names every selected unit, as its blow is told to each; a periodic row and
-/// a state name the units their aim names; a heal row names the player the go tells it to.
+/// A damage row names the units its blow is told to (`blow_units`); a periodic row and a
+/// state name the units their aim names; a heal row names the player the go tells it to.
 fn reach_of(
   selection selection: Selection,
   attacker attacker: Attacker,
@@ -1373,7 +1389,6 @@ fn reach_of(
     )
     |> result.map(fn(bytes) { prerequisite.rolls_of(bytes:) })
     |> result.unwrap([])
-  let everyone = list.map(selection.units, fn(aimed) { aimed.unit_id })
   let aimed_at = fn(aim) { selected_aimed_at(selection:, attacker:, aim:) }
   let #(blows, blow_logs, rolls) =
     gated(
@@ -1382,7 +1397,9 @@ fn reach_of(
       what: fn(row: spell_area.DamageEffect) {
         "damage effect " <> int.to_string(row.effect_id.value)
       },
-      units: fn(_) { everyone },
+      units: fn(row: spell_area.DamageEffect) {
+        blow_units(selection:, attacker:, aim: row.aim)
+      },
       gate:,
       rolls:,
     )
@@ -1592,6 +1609,19 @@ fn unstruck(unit_id unit_id: Int, life life: Int) -> Place {
   )
 }
 
+/// The selected units a damage row aimed by `aim` strikes at the go: every one, or, where
+/// the area search left the primary target out, those its aim names.
+fn blow_units(
+  selection selection: Selection,
+  attacker attacker: Attacker,
+  aim aim: spell_plan.Aim,
+) -> List(Int) {
+  case selection.leaves_out_primary {
+    True -> selected_aimed_at(selection:, attacker:, aim:)
+    False -> list.map(selection.units, fn(aimed) { aimed.unit_id })
+  }
+}
+
 /// The selected units an effect aimed by `aim` names, in selection order
 /// (`spell_plan.units_aimed_at`).
 fn selected_aimed_at(
@@ -1617,9 +1647,9 @@ fn selected_aimed_at(
 /// The gates each selected unit is told: for each unit, the gates of the selection that
 /// name it, as the prerequisite parsed and the row's effect id, in the selection's order; a
 /// unit no gate names has none. A gate names the units its row's aim names
-/// (`spell_plan.units_aimed_at`), but a gate of a damage row names every selected unit, as
-/// the row's blow is told to each (`reach_of`). A gate takes no roll: the creature's subject
-/// holds none. A selection with no gate tells none.
+/// (`spell_plan.units_aimed_at`), but a gate of a damage row names the units its blow is
+/// told to (`blow_units`). A gate takes no roll: the creature's subject holds none. A
+/// selection with no gate tells none.
 fn gates_told(
   selection selection: Selection,
   attacker attacker: Attacker,
@@ -1630,7 +1660,7 @@ fn gates_told(
         row.effect_id == gate.effect_id
       }
       let units = case list.any(selection.blows, blow) {
-        True -> list.map(selection.units, fn(aimed) { aimed.unit_id })
+        True -> blow_units(selection:, attacker:, aim: gate.aim)
         False -> selected_aimed_at(selection:, attacker:, aim: gate.aim)
       }
       #(gate, units)
