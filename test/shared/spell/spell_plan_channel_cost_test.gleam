@@ -205,10 +205,6 @@ pub fn every_costed_channeled_row_plans_its_costs_test() -> Nil {
         ),
       ),
       #(
-        55_653,
-        spell_plan.ProxyCycle(chain: [55_653, 80_426, 70_410, 80_424, 70_410]),
-      ),
-      #(
         60_119,
         spell_plan.ProxyOnEachAllyAtSeveralGos(
           spell4_id: 60_119,
@@ -233,10 +229,10 @@ pub fn every_costed_channeled_row_plans_its_costs_test() -> Nil {
         ),
       ),
     ]
-    as "7.3: the 18 rows that do not plan, each by its error: a vital requirement of type 3, a vital modifier of vital 9, Proxies that start a child on each ally at several gos and a Proxy cycle; any other row that stops planning is a coverage loss"
-  // 122 with Spell4 35689, whose gain of vital 9 is read.
-  assert list.length(planned) == 122
-    as "7.3: the other 122 rows plan, and each holds its costs as the next check reads them"
+    as "7.3: the 16 rows that do not plan, each by its error: a vital requirement of type 3 and Proxies that start a child on each ally at several gos; any other row that stops planning is a coverage loss"
+  // 123 with Spell4 35689, whose gain of vital 9 is read.
+  assert list.length(planned) == 123
+    as "7.3: the other 123 rows plan, and each holds its costs as the next check reads them"
   list.each(planned, fn(entry) {
     assert list.map({ entry.1 }.costs, kind_of)
       == list.map(costs(entry.0), expected_kind)

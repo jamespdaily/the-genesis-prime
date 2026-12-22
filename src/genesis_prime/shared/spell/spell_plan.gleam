@@ -37,7 +37,8 @@
 //// - **No target rule.** No level-1 ability or innate needs a target the client picks
 ////   (`Spell4TargetMechanics.targetType`); a press at another player reads `target_aim_of`.
 //// - **What fails the load.** A table row the tree names that the tables lack, a Prerequisite
-////   that nests itself, a cycle of Proxy effects, an effect row whose reading is an error.
+////   that nests itself, a cycle of Proxy effects other than a pair whose rows prove it ends
+////   (`ReturnProxyEffect`), an effect row whose reading is an error.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/crowd_control_state
@@ -394,6 +395,13 @@ pub type ProxyTarget {
   /// one child for each Hit unit of the go (genesis_prime/unit/cast/cast `went`), or, with a
   /// tickTime, for each unit the area holds at each tick (`Proxy.period`).
   OnEachStruck
+  /// Each unit the area struck but the go's primary target: both Proxies of a pair that
+  /// bounces between two spells (`ReturnProxyEffect`), so each bounce goes to the next
+  /// foe, and a foe that deflects the bolt ends the chain (`cast_gate.other_hit_units`). The
+  /// area search of a go that holds one leaves the primary target out. With one
+  /// foe near, the chain hits it once and ends: the client's text says the bolt bounces
+  /// "between foes" and no row names the rule (guess).
+  OnEachOtherStruck
   /// Each ally the area selects: a Proxy with no tickTime aimed at the area of a spell whose
   /// area finds the caster's allies (`proxy_at_allies`). An ally is a player, so the child is
   /// planned for a player and its primary target is that ally.
@@ -1313,8 +1321,9 @@ pub type Comparison {
 }
 
 /// One Proxy effect of a spell: the effect row that names the child, when the
-/// child starts, and the child's own tree.
-pub type Proxy {
+/// child starts, and the child: its own tree (`Proxy`), or the Spell4 id of the spell a
+/// return Proxy bounces back to (`ReturnProxyEffect`).
+pub type ProxyOf(child) {
   Proxy(
     effect_id: Spell4EffectsId,
     /// Spell4Effects.delayTime: after the go of the phase it fires in.
@@ -1327,7 +1336,7 @@ pub type Proxy {
     tag: spend.Tag,
     /// Which unit the child cast is made on, from the effect's `targetFlags`.
     target: ProxyTarget,
-    spell: Spell,
+    spell: child,
     /// The Spell4Base the row names when it names an ability (`proxy_names_a_base`): `spell`
     /// is then the ability planned at tier 1, and a press of the player's own ability swaps in
     /// the plan of the tier the player holds (genesis_prime/unit/cast/press `with_held_children`).
@@ -1344,6 +1353,10 @@ pub type Proxy {
   )
 }
 
+/// A Proxy with its child's planned tree.
+pub type Proxy =
+  ProxyOf(Spell)
+
 /// What a Proxy that casts its child at each tick holds beyond a Proxy that casts once: the
 /// schedule of its ticks, and the prerequisite its row's prerequisiteIdCasterPersistence
 /// names, which ends the whole cast when it fails (`cast_persist`); none when the row names
@@ -1359,6 +1372,10 @@ pub type Periodic {
 pub type Kind {
   /// A Proxy row: the child spell it starts and when.
   ProxyEffect(proxy: Proxy)
+  /// A Proxy row back to the spell whose Proxy started this one, admitted because the rows
+  /// prove the loop ends (`return_proxy_of`). The plan holds no cycle: the cast closes it
+  /// over that spell before this one starts (`closed_over`).
+  ReturnProxyEffect(proxy: ProxyOf(Spell4Id))
   /// A resource gain the caster is given at a go (`Gain`).
   GainEffect(gain: Gain)
   /// A Fluff, Scale, ItemVisualSwap, RavelSignal, area ShieldOverload or caster-aimed FullScreenEffect row, which gives the spell a life on a unit (`Lasting`).
@@ -1399,6 +1416,13 @@ pub type Kind {
 pub fn effect_of(kind kind: Kind) -> PlannedEffect(Kind) {
   case kind {
     ProxyEffect(proxy:) ->
+      PlannedEffect(
+        effect_id: proxy.effect_id,
+        phase_flags: proxy.phase_flags,
+        tag: proxy.tag,
+        kind:,
+      )
+    ReturnProxyEffect(proxy:) ->
       PlannedEffect(
         effect_id: proxy.effect_id,
         phase_flags: proxy.phase_flags,
@@ -1543,7 +1567,7 @@ pub fn ranked(
 /// rank, so the effects of one kind are the effects of one rank.
 pub fn kind_rank(kind kind: Kind) -> Int {
   case kind {
-    ProxyEffect(..) -> 10
+    ProxyEffect(..) | ReturnProxyEffect(..) -> 10
     GainEffect(..) -> 20
     LastingEffect(..) -> 30
     RemoveEffect(..) -> 40
@@ -1570,6 +1594,7 @@ fn rank(kind kind: Kind) -> Int {
   let armored = case kind {
     ModifierEffect(modifier:) -> option.is_some(modifier.armor)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1597,7 +1622,8 @@ fn rank(kind kind: Kind) -> Int {
 pub fn as_proxy(kind kind: Kind) -> Result(Proxy, Nil) {
   case kind {
     ProxyEffect(proxy:) -> Ok(proxy)
-    GainEffect(..)
+    ReturnProxyEffect(..)
+    | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
     | ModifierEffect(..)
@@ -1617,11 +1643,72 @@ pub fn as_proxy(kind kind: Kind) -> Result(Proxy, Nil) {
   }
 }
 
+/// The payload of an effect of kind `ReturnProxyEffect`, and nothing for one of another kind.
+pub fn as_return_proxy(kind kind: Kind) -> Result(ProxyOf(Spell4Id), Nil) {
+  case kind {
+    ReturnProxyEffect(proxy:) -> Ok(proxy)
+    ProxyEffect(..)
+    | GainEffect(..)
+    | LastingEffect(..)
+    | RemoveEffect(..)
+    | ModifierEffect(..)
+    | ForcedMoveEffect(..)
+    | StruckMoveEffect(..)
+    | CooldownEffect(..)
+    | StealthEffect(..)
+    | RemoveStealthEffect(..)
+    | ProcEffect(..)
+    | HealEffect(..)
+    | ControlEffect(..)
+    | DespawnEffect(..)
+    | UnitStateEffect(..)
+    | DelayEffect(..)
+    | QuestAdvanceEffect(..)
+    | ChargeGiveEffect(..) -> Error(Nil)
+  }
+}
+
+/// A Proxy of either kind with its child left out: whom a spell's Proxies start their
+/// children on, for a reader that needs no child.
+pub fn as_aimed_proxy(kind kind: Kind) -> Result(ProxyOf(Nil), Nil) {
+  case as_return_proxy(kind:) {
+    Ok(proxy) -> Ok(Proxy(..proxy, spell: Nil))
+    Error(Nil) ->
+      as_proxy(kind:)
+      |> result.map(fn(proxy) { Proxy(..proxy, spell: Nil) })
+  }
+}
+
+/// `spell` as the cast starts it for `holder`, the spell whose Proxy names it:
+/// each return Proxy back to `holder` is an ordinary Proxy with `holder` as its child, in
+/// its place in the list. A spell that holds none is `spell` itself.
+pub fn closed_over(spell spell: Spell, holder holder: Spell) -> Spell {
+  let returns = fn(back: ProxyOf(Spell4Id)) { back.spell == holder.spell4_id }
+  use <- bool.guard(
+    when: !list.any(payloads(spell:, as_kind: as_return_proxy), returns),
+    return: spell,
+  )
+  let effects =
+    list.map(spell.effects, fn(planned) {
+      case as_return_proxy(kind: planned.kind) {
+        Ok(back) ->
+          case returns(back) {
+            True ->
+              effect_of(kind: ProxyEffect(proxy: Proxy(..back, spell: holder)))
+            False -> planned
+          }
+        Error(Nil) -> planned
+      }
+    })
+  Spell(..spell, effects:)
+}
+
 /// The payload of an effect of kind `GainEffect`, and nothing for one of another kind.
 pub fn as_gain(kind kind: Kind) -> Result(Gain, Nil) {
   case kind {
     GainEffect(gain:) -> Ok(gain)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
     | ModifierEffect(..)
@@ -1646,6 +1733,7 @@ pub fn as_lasting(kind kind: Kind) -> Result(Lasting, Nil) {
   case kind {
     LastingEffect(lasting:) -> Ok(lasting)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | RemoveEffect(..)
     | ModifierEffect(..)
@@ -1670,6 +1758,7 @@ pub fn as_remove(kind kind: Kind) -> Result(ForceRemove, Nil) {
   case kind {
     RemoveEffect(remove:) -> Ok(remove)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | ModifierEffect(..)
@@ -1694,6 +1783,7 @@ pub fn as_modifier(kind kind: Kind) -> Result(PropertyModifier, Nil) {
   case kind {
     ModifierEffect(modifier:) -> Ok(modifier)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1718,6 +1808,7 @@ pub fn as_forced_move(kind kind: Kind) -> Result(ForcedMove, Nil) {
   case kind {
     ForcedMoveEffect(forced_move:) -> Ok(forced_move)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1742,6 +1833,7 @@ pub fn as_struck_move(kind kind: Kind) -> Result(StruckMove, Nil) {
   case kind {
     StruckMoveEffect(struck_move:) -> Ok(struck_move)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1766,6 +1858,7 @@ pub fn as_despawn(kind kind: Kind) -> Result(Despawn, Nil) {
   case kind {
     DespawnEffect(despawn:) -> Ok(despawn)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1790,6 +1883,7 @@ pub fn as_unit_state(kind kind: Kind) -> Result(UnitState, Nil) {
   case kind {
     UnitStateEffect(unit_state:) -> Ok(unit_state)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1814,6 +1908,7 @@ pub fn as_cooldown_modifier(kind kind: Kind) -> Result(CooldownModifier, Nil) {
   case kind {
     CooldownEffect(modifier:) -> Ok(modifier)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1838,6 +1933,7 @@ pub fn as_stealth(kind kind: Kind) -> Result(StealthRow, Nil) {
   case kind {
     StealthEffect(stealth:) -> Ok(stealth)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1862,6 +1958,7 @@ pub fn as_remove_stealth(kind kind: Kind) -> Result(RemoveStealthRow, Nil) {
   case kind {
     RemoveStealthEffect(remove:) -> Ok(remove)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1886,6 +1983,7 @@ pub fn as_proc(kind kind: Kind) -> Result(ProcRow, Nil) {
   case kind {
     ProcEffect(proc:) -> Ok(proc)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1910,6 +2008,7 @@ pub fn as_heal(kind kind: Kind) -> Result(Heal, Nil) {
   case kind {
     HealEffect(heal:) -> Ok(heal)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1934,6 +2033,7 @@ pub fn as_control(kind kind: Kind) -> Result(CrowdControl, Nil) {
   case kind {
     ControlEffect(control:) -> Ok(control)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1958,6 +2058,7 @@ pub fn as_delay(kind kind: Kind) -> Result(Delay, Nil) {
   case kind {
     DelayEffect(delay:) -> Ok(delay)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -1982,6 +2083,7 @@ pub fn as_quest_advance(kind kind: Kind) -> Result(QuestAdvance, Nil) {
   case kind {
     QuestAdvanceEffect(quest_advance:) -> Ok(quest_advance)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | DelayEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
@@ -2006,6 +2108,7 @@ pub fn as_charge_give(kind kind: Kind) -> Result(ChargeGive, Nil) {
   case kind {
     ChargeGiveEffect(charge_give:) -> Ok(charge_give)
     ProxyEffect(..)
+    | ReturnProxyEffect(..)
     | GainEffect(..)
     | LastingEffect(..)
     | RemoveEffect(..)
@@ -3674,6 +3777,7 @@ fn planned(
     chain: [],
     threshold_costs: [],
     struck_by: None,
+    returns_to: None,
     pressed: True,
   ))
   use Nil <- result.map(has_threshold_time(spell:))
@@ -4117,8 +4221,15 @@ fn proxy_of(
   target target: ProxyTarget,
   condition condition: Condition,
   period period: Option(Periodic),
+  holds_return holds_return: Bool,
 ) -> Result(Proxy, PlanError) {
   use named <- result.try(proxy_child_of(tables:, spell4_id:, effect:))
+  let returns_to = case
+    holds_return && target == OnEachStruck && option.is_none(period)
+  {
+    True -> Some(Return(spell4_id:, delay_ms: effect.delay_time))
+    False -> None
+  }
   use child <- result.map(spell_of(
     tables:,
     sources:,
@@ -4127,8 +4238,9 @@ fn proxy_of(
     threshold_costs: [],
     struck_by: case target {
       OnEachStruck -> Some(StruckBy(spell4_id:, proxy_effect_id: effect.id))
-      OnEachAlly | OnCaster | OnPrimaryTarget -> None
+      OnEachOtherStruck | OnEachAlly | OnCaster | OnPrimaryTarget -> None
     },
+    returns_to:,
     pressed: False,
   ))
   // Every gain under a Proxy aimed at each struck unit in the client's level-1 trees fires
@@ -4137,12 +4249,10 @@ fn proxy_of(
   // pulse (`pulse_phased`) and be lifted to the first; no planned tree holds one. A periodic
   // Proxy lifts none: each tick's child gives its own at its own go.
   let #(lifted, kept) = case target, period {
-    OnEachStruck, None | OnEachAlly, None ->
-      list.partition(child.effects, fn(planned) {
-        result.is_ok(as_gain(kind: planned.kind))
-        && spell_effect.has_flag(flags: planned.phase_flags, bit: 1)
-      })
+    OnEachStruck, None | OnEachOtherStruck, None | OnEachAlly, None ->
+      list.partition(child.effects, is_lifted_gain)
     OnEachStruck, Some(_)
+    | OnEachOtherStruck, Some(_)
     | OnEachAlly, Some(_)
     | OnCaster, _
     | OnPrimaryTarget, _
@@ -4157,7 +4267,10 @@ fn proxy_of(
     phase_flags: effect.phase_flags,
     condition:,
     tag: tag_of(effect:),
-    target:,
+    target: case payloads(spell: child, as_kind: as_return_proxy) {
+      [] -> target
+      [_, ..] -> OnEachOtherStruck
+    },
     spell: Spell(..child, effects: kept),
     ability: case proxy_names_a_base(effect:) {
       True -> Some(Spell4BaseId(effect.data_bits00))
@@ -4168,6 +4281,154 @@ fn proxy_of(
   )
 }
 
+/// Whether a Proxy on each unit struck or each ally lifts this effect off its child and
+/// gives it at its own go (`Proxy.gains`): a gain that fires in phase 0.
+fn is_lifted_gain(planned: PlannedEffect(Kind)) -> Bool {
+  result.is_ok(as_gain(kind: planned.kind))
+  && spell_effect.has_flag(flags: planned.phase_flags, bit: 1)
+}
+
+/// The spell a Proxy of the spell being planned may bounce back to: the one that holds the
+/// Proxy on each struck unit that started it, and that Proxy's delay.
+type Return {
+  Return(spell4_id: Int, delay_ms: Int)
+}
+
+/// The Proxy row `effect` of the spell `spell4_id` as a return Proxy, when it names the
+/// spell of `returns_to` on each struck unit after a delay, so no lap runs inside one
+/// rule call, and the rows prove the loop ends (`ends_by_its_rows`). None for any other
+/// row, whose child is planned on the chain and so fails as a cycle when it leads back.
+fn return_proxy_of(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  chain chain: List(Int),
+  effect effect: spell4_effects.Spell4Effects,
+  target target: ProxyTarget,
+  condition condition: Condition,
+  period period: Option(Periodic),
+  returns_to returns_to: Option(Return),
+) -> Result(Option(ProxyOf(Spell4Id)), PlanError) {
+  case returns_to {
+    Some(back)
+      if target == OnEachStruck
+      && effect.delay_time > 0
+      && effect.data_bits00 == back.spell4_id
+    -> {
+      use <- bool.guard(
+        when: option.is_some(period) || proxy_names_a_base(effect:),
+        return: Ok(None),
+      )
+      use ends <- result.map(ends_by_its_rows(
+        tables:,
+        sources:,
+        spell4_ids: [back.spell4_id, spell4_id],
+        chain:,
+        condition:,
+        lap_ms: back.delay_ms + effect.delay_time,
+      ))
+      case ends {
+        False -> None
+        True ->
+          Some(Proxy(
+            effect_id: Spell4EffectsId(effect.id),
+            delay_ms: effect.delay_time,
+            phase_flags: effect.phase_flags,
+            condition:,
+            tag: tag_of(effect:),
+            target: OnEachOtherStruck,
+            spell: Spell4Id(back.spell4_id),
+            ability: None,
+            gains: [],
+            period: None,
+          ))
+      }
+    }
+    Some(_) | None -> Ok(None)
+  }
+}
+
+/// Whether the rows end a loop of the two spells of `spell4_ids`, one lap of which takes
+/// `lap_ms`: a caster gate of the Proxy that closes it (`condition`) passes only while the
+/// caster holds fewer than v casts of a spell X; one of the two adds X at every go; X
+/// stacks in a group with a cap of at least v; and X lasts longer than v laps. The proof
+/// assumes a hop is not delayed by more than X's life.
+fn ends_by_its_rows(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_ids spell4_ids: List(Int),
+  chain chain: List(Int),
+  condition condition: Condition,
+  lap_ms lap_ms: Int,
+) -> Result(Bool, PlanError) {
+  let gates = case condition {
+    GatedOnCaster(gates:) -> gates
+    GatedOnCasterAndTarget(caster:, ..) -> caster
+    Always | GatedOnTarget(..) -> []
+  }
+  list.flat_map(gates, prerequisite.casts_held_below)
+  |> list.filter(fn(cap) {
+    adds_a_cast_at_every_go(tables:, sources:, spell4_ids:, added: cap.0)
+  })
+  |> list.try_map(fn(cap) {
+    let #(Spell4Id(added), below) = cap
+    use held <- result.map(spell_of(
+      tables:,
+      sources:,
+      spell4_id: added,
+      chain:,
+      threshold_costs: [],
+      struck_by: None,
+      returns_to: None,
+      pressed: False,
+    ))
+    held.stack.group_id != 0
+    && held.stack.cap >= below
+    && list.any(payloads(spell: held, as_kind: as_lasting), fn(node) {
+      reaches_caster(aim: node.aim)
+      && node.condition == Always
+      && spell_effect.names_phase(phase_flags: node.phase_flags, phase: 0)
+      && case
+        lasting.lifetime_of(
+          row: node.row,
+          longer_of_delay_and_duration: held.longer_of_delay_and_duration,
+        )
+      {
+        Some(life_ms) -> life_ms > below * lap_ms
+        None -> True
+      }
+    })
+  })
+  |> result.map(list.contains(_, True))
+}
+
+/// Whether one of the spells has a Proxy on the caster that casts `added` at its every go:
+/// no gate, delay or tickTime, in every phase. No tag is read: both spells of a loop and
+/// `added` are started by Proxies, so their casts have no n and every effect applies
+/// (`spend.applies`).
+fn adds_a_cast_at_every_go(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_ids spell4_ids: List(Int),
+  added added: Spell4Id,
+) -> Bool {
+  list.any(spell4_ids, fn(spell4_id) {
+    dict.get(sources.effects, spell4_id)
+    |> result.unwrap([])
+    |> list.any(fn(effect) {
+      effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
+      && effect.target_flags == 1
+      && proxy_child_of(tables:, spell4_id:, effect:) == Ok(added.value)
+      && effect.prerequisite_id_caster_apply == 0
+      && effect.prerequisite_id_target_apply == 0
+      && effect.data_bits06 == 0
+      && effect.delay_time == 0
+      && effect.tick_time == 0
+      && effect.phase_flags == -1
+    })
+  })
+}
+
 fn spell_of(
   tables tables: table_store.Tables,
   sources sources: Sources,
@@ -4175,6 +4436,7 @@ fn spell_of(
   chain chain: List(Int),
   threshold_costs threshold_costs: List(#(Int, Int)),
   struck_by struck_by: Option(StruckBy),
+  returns_to returns_to: Option(Return),
   pressed pressed: Bool,
 ) -> Result(Spell, PlanError) {
   use chain <- result.try(chain_extended(chain:, spell4_id:))
@@ -4355,6 +4617,9 @@ fn spell_of(
   let method = method_of(base.cast_method)
   let presses =
     pressed && lacks_threshold_time(method:, threshold_ms: row.threshold_time)
+  let holds_return =
+    option.is_some(struck_by)
+    && !list.any(planted_effects_of(readings:), is_lifted_gain)
   use proxies <- result.try(case presses {
     True -> Ok([])
     False ->
@@ -4366,7 +4631,7 @@ fn spell_of(
           Applied(ReadProxy(targets:, condition:, period:))
           | Held(ReadProxy(targets:, condition:, period:)) ->
             list.try_map(targets, fn(target) {
-              proxy_of(
+              use back <- result.try(return_proxy_of(
                 tables:,
                 sources:,
                 spell4_id:,
@@ -4375,7 +4640,24 @@ fn spell_of(
                 target:,
                 condition:,
                 period:,
-              )
+                returns_to:,
+              ))
+              case back {
+                Some(proxy) -> Ok(ReturnProxyEffect(proxy:))
+                None ->
+                  proxy_of(
+                    tables:,
+                    sources:,
+                    spell4_id:,
+                    chain:,
+                    effect:,
+                    target:,
+                    condition:,
+                    period:,
+                    holds_return:,
+                  )
+                  |> result.map(ProxyEffect)
+              }
             })
           Applied(ReadEffects(..))
           | Applied(ReadProc(..))
@@ -4401,6 +4683,7 @@ fn spell_of(
           #(threshold.vital_enum_cost_type01, threshold.vital_cost_value01),
         ],
         struck_by: None,
+        returns_to: None,
         pressed: False,
       ))
       Ok(Stage(duration_ms: threshold.threshold_duration, spell: stage))
@@ -4468,7 +4751,7 @@ fn spell_of(
       effects: ranked(
         effects: list.flatten([
           planted_effects_of(readings:),
-          list.map(proxies, fn(proxy) { effect_of(kind: ProxyEffect(proxy:)) }),
+          list.map(proxies, effect_of),
           list.map(procs, fn(proc) { effect_of(kind: ProcEffect(proc:)) }),
         ]),
       ),
@@ -4549,6 +4832,7 @@ fn press_proxies_of(
       target: OnCaster,
       condition: Always,
       period: None,
+      holds_return: False,
     ))
     PressProxy(effect_id: proxy.effect_id, gate:, spell: proxy.spell)
   })
@@ -5703,6 +5987,7 @@ fn procs_of(
           chain:,
           threshold_costs: [],
           struck_by: None,
+          returns_to: None,
           pressed: False,
         ))
         Ok([
@@ -6051,6 +6336,7 @@ pub fn spell_alone(
     chain:,
     threshold_costs: [],
     struck_by: None,
+    returns_to: None,
     pressed: False,
   )
 }
@@ -6189,7 +6475,8 @@ fn struck_aim_of_kind(kind kind: Kind) -> Result(Aim, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | ProxyEffect(..) -> Error(Nil)
+    | ProxyEffect(..)
+    | ReturnProxyEffect(..) -> Error(Nil)
   }
 }
 

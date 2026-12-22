@@ -2979,6 +2979,8 @@ Spell4	59940	Whiplash tier 8, a dash energy gain	spell_plan_gain_test
 Spell4	59941	Whiplash tier 9, a dash energy gain	spell_plan_gain_test
 Spell4	55339	Bio Shell tier 9, a dash energy gain	spell_plan_gain_test
 Spell4	48855	Restores Dodge Stamina, a share of the dash energy that is refused	spell_plan_gain_test
+Spell4	55653	Electrocute tier 9	spell_plan_return_proxy_test
+Spell4	43568	A Proxy cycle whose edge back has no gate	spell_plan_return_proxy_test
 Spell4	55445	Reap tier 5, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55446	Reap tier 6, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55447	Reap tier 7, two health gates on the struck unit	spell_plan_apply_gate_test
