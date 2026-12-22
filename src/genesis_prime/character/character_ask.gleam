@@ -8,6 +8,12 @@
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8, the pending work discarded,
 ////                                                nothing saved (the store may be committing)
+//// ResettingAmps an answer of the items ─▶ ReadResettingAmps   (the credits left, not saved,
+////             refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8, nothing saved (the request holds the
+////                                                place, and the store may be committing it with the
+////                                                lists and the credits)
 //// SavingPlace an answer of the save    ─▶ ReadSave   (saved: the lines)
 ////             unavailable, not running, ended, no answer in time, the server began stopping
 ////                                     ─▶ SaveUnanswered   the outcome for `save_retry.decide`, which
@@ -168,7 +174,7 @@
 ////   for it, so the rule that reads it never matches the kind again. Each kind expects the answers
 ////   of one group (`expects`), and an answer of another group is none it asked for.
 //// - **`end_saves`** says whether an end of the connection saves the place while a kind is out:
-////   not for a kind whose own request holds the place (a turn-in, a save), the kinds that leave
+////   not for a kind whose own request holds the place (a turn-in, an AMP reset, a save), the kinds that leave
 ////   the stay (`LeavingMap`) or hold no player yet (`Loading`, `Joining`). It replaces the
 ////   connection's status list `holds_a_player`.
 
@@ -452,6 +458,13 @@ pub type Reading {
     seq: Option(Int),
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to an AMP reset.
+  ReadResettingAmps(
+    saved: limited_action_set.Saved,
+    frames: List(Frame),
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to a move, merge, split or delete.
   ReadMovingItem(
     moving: inventory.Moving,
@@ -697,14 +710,17 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
 }
 
 /// Whether an end of the connection while `kind` is out saves the player's place: the kinds
-/// whose own request holds the place (a turn-in, a save), that leave the stay or that hold no
+/// whose own request holds the place (a turn-in, an AMP reset, a save), that leave the stay or that hold no
 /// player yet do not, since the last save stands; every other kind is a player in the world.
 pub fn end_saves(kind kind: Kind) -> Bool {
   case kind {
-    TurningIn(..) | SavingPlace(..) | LeavingMap(..) | Loading | Joining ->
-      False
-    ResettingAmps(..)
-    | MovingItem(..)
+    TurningIn(..)
+    | ResettingAmps(..)
+    | SavingPlace(..)
+    | LeavingMap(..)
+    | Loading
+    | Joining -> False
+    MovingItem(..)
     | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
@@ -754,8 +770,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     LeavingMap(..) -> next_of_the_map_or_entry(kind:, ask: Leave, outcome:)
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
-    ResettingAmps(..) -> Stopped
     TurningIn(..)
+    | ResettingAmps(..)
     | SavingPlace(..)
     | MovingItem(..)
     | MovingSatchel(..)
@@ -923,9 +939,12 @@ type Expects {
 /// The group of the store's answers `kind` expects: the one place a kind is told it.
 fn expects(kind kind: Kind) -> Expects {
   case kind {
-    ResettingAmps(..) -> ExpectsNone
     TurningIn(turn_in:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadTurnIn(turn_in:, facts:, seq:, answer:) })
+    ResettingAmps(saved:, frames:, seq:) ->
+      ExpectsItems(fn(answer) {
+        ReadResettingAmps(saved:, frames:, seq:, answer:)
+      })
     MovingItem(moving:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadMovingItem(moving:, facts:, seq:, answer:) })
     MovingSatchel(moving:, facts:, seq:) ->
@@ -1174,7 +1193,7 @@ pub fn unsaved_line(saved saved: Saved, reason reason: String) -> String {
 
 /// An ask that ended with no answer: a save is decided by `save_retry.decide` from `outcome`;
 /// any other is lost, with the player's place saved by the connection's end unless the ask's own
-/// request saved it (a turn-in's), for the store may be committing it.
+/// request saved it (a turn-in's, an AMP reset's), for the store may be committing it.
 fn without_answer(
   kind kind: Kind,
   why why: String,

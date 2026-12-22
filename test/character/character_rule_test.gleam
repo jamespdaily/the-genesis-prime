@@ -6032,7 +6032,7 @@ pub fn the_stores_answer_sends_the_new_bars_to_the_unit_with_the_reset_frames_be
       )
     let #(_, stale) = applied(saved, entered.unit.address, revision - 1)
     let #(_, other) = applied(saved, another, revision)
-    assert stale == [] && other == []
+    assert stale == [] && list.all(other, is_log)
       as "a stale Applied and another unit's release nothing"
     let #(_, outs) = applied(saved, entered.unit.address, revision)
     assert outs == [ToLink(link_message.Settled(seq: 1, frames: []))]

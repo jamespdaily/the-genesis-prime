@@ -45,6 +45,12 @@
 ////        answer: CurrencySet (a paid change) or ItemsSaved (a free one) ─▶ Copy(Path), then at
 ////        the unit's Applied Settled(0x06B3(0), 0x0967 when paid, 0x06BC, the path log of the
 ////        zone); the other answer, ItemsNotSaved and SaveRefused ─▶ Ends, the state kept
+////   Forwarded(seq, AmpReset, facts) ─▶ amp_reset.take: a refusal ─▶ a log line, Settled with no
+////        frame; allowed ─▶ Ask(ResettingAmps) (one store request: the whole place save with the
+////        remaining lists, and the credits); its answer: CurrencySet ─▶ Copy(Bars, before:
+////        0x0152, 0x01A3, the lock's 0x019D, 0x01A0 and 0x0169, 0x0919), then at the unit's
+////        Applied Settled; ItemsNotSaved and SaveRefused ─▶ a log line, Settled with no frame,
+////        the state kept
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Added or AlreadyStored ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
@@ -1175,6 +1181,8 @@ fn read_store(
   case reading {
     character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) ->
       turn_in_answered(state:, rules:, now:, turn_in:, facts:, seq:, answer:)
+    character_ask.ReadResettingAmps(saved:, frames:, seq:, answer:) ->
+      amp_reset_answered(state:, rules:, saved:, frames:, seq:, answer:)
     character_ask.ReadMovingItem(moving:, facts:, seq:, answer:) ->
       move_answered(state:, rules:, now:, moving:, facts:, seq:, answer:)
     character_ask.ReadMovingSatchel(moving:, facts:, seq:, answer:) ->
@@ -2649,7 +2657,7 @@ fn forwarded(
     intent_character.Emote(..) ->
       panic as "the emote message is the character's own and is not forwarded by the unit"
     intent_character.AmpReset(request:) ->
-      amp_reset_asked(state:, rules:, seq:, facts:, request:)
+      amp_reset_asked(state:, rules:, now:, seq:, facts:, request:)
     intent_character.ChairSit(request:) ->
       chair_sit_asked(state:, rules:, seq:, facts:, request:)
     intent_character.PathUnlock(request:) ->
@@ -2660,17 +2668,160 @@ fn forwarded(
 }
 
 /// The client's 0x0151, judged by `amp_reset.take` against the level, the credits, the life and
-/// the fight and the AMPs set 0 holds. A refusal is logged and answered with nothing; an
-/// accepted request is logged and settles with nothing sent and nothing saved, because the
-/// store's request, the credits spent and the answer's frames are not built.
+/// the fight and the AMPs set 0 holds. A refusal is logged and answered with nothing. An
+/// accepted reset asks the store to save the lists it leaves and the credits left as one change:
+/// the whole place save, numbered above every save before it so that an older one retried does
+/// not write the removed AMPs back. The lists wait in the ask and enter the state once saved.
 fn amp_reset_asked(
   state state: State,
-  rules _rules: Rules,
-  seq _seq: Int,
-  facts _facts: unit_facts.Facts,
-  request _request: AmpResetRequest,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  request request: AmpResetRequest,
 ) -> #(State, List(Out)) {
-  #(state, [])
+  let held_credits = currency.credits(currencies: state.currencies)
+  let player =
+    amp_reset.Player(
+      level: state.loaded.level,
+      class_id: state.loaded.class_id,
+      credits: held_credits,
+      dead: facts.life.dead,
+      in_combat: facts.life.in_combat,
+    )
+  case
+    amp_reset.take(
+      specs: amp_spec.specs(tables: rules.tables),
+      player:,
+      request:,
+      held: limited_action_set.held_amps(
+        saved: state.action_sets,
+        set: limited_action_set.set_number(set: limited_action_set.first_set()),
+      ),
+    )
+  {
+    Error(refusal) ->
+      intent_dropped(
+        state:,
+        seq:,
+        text: "an AMP reset is refused: " <> amp_reset.describe(refusal:),
+      )
+    Ok(reset) -> {
+      let #(saved, locks) =
+        limited_action_set.reset(
+          tiers: spell_tier.tiers(tables: rules.tables),
+          player: builder_player(state:, rules:, facts:),
+          saved: state.action_sets,
+          class_bar: rules.loadout.abilities,
+          remaining: reset.remaining,
+        )
+      let report =
+        written_report(
+          state:,
+          place: facts.place,
+          health: Some(facts.life.saved_health),
+        )
+      let #(saves, place_save) =
+        report_save(
+          state: State(..state, action_sets: saved),
+          rules:,
+          now:,
+          report:,
+        )
+      let kind =
+        character_ask.ResettingAmps(
+          saved:,
+          frames: list.append(amp_reset.answer(reset:), locks),
+          seq:,
+        )
+      let request =
+        store.Items(store.ResetAmps(
+          place_save:,
+          credits_held: held_credits,
+          credits_after: held_credits - reset.cost,
+        ))
+      #(
+        State(
+          ..state,
+          saves: character.forget_acknowledged(saves:),
+          asking: Some(kind),
+          report: Some(report),
+        ),
+        [Ask(request:, kind:)],
+      )
+    }
+  }
+}
+
+/// The store answered an AMP reset. Saved: the lists and the credits are the ones it wrote, and
+/// the unit gets the bars with the reset's frames to write first, 0x0919 last; the intent is
+/// settled when the unit applied them. Not saved: a line, nothing changes or is sent, and the
+/// intent is settled at once.
+fn amp_reset_answered(
+  state state: State,
+  rules rules: Rules,
+  saved saved: limited_action_set.Saved,
+  frames frames: List(Frame),
+  seq seq: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  case answer {
+    store.CurrencySet(amount:) -> {
+      let state =
+        State(
+          ..state,
+          action_sets: saved,
+          currencies: currency.with_amount(
+            currencies: state.currencies,
+            currency_type_id: currency.credits_type,
+            total: amount,
+          ),
+        )
+      let bars =
+        limited_action_set.held_bars(saved:, class_bar: rules.loadout.abilities)
+      let #(state, out, wait) =
+        copy_sent(
+          state:,
+          change: BarsChanged(bars:),
+          before: list.append(frames, [
+            currency.changed_frame(
+              currency_type_id: currency.credits_type,
+              total: amount,
+            ),
+          ]),
+        )
+      intent_settled(
+        state:,
+        seq:,
+        before: [out],
+        frames: [],
+        told: quiet,
+        copied: [wait],
+      )
+    }
+    store.ItemsNotSaved as answer
+    | store.SaveRefused(..) as answer
+    | store.ItemsSaved as answer
+    | store.ItemMade(..) as answer
+    | store.Bought(..) as answer
+    | store.Sold(..) as answer
+    | store.TurnedIn(..) as answer
+    | store.DailyLoginClaimed(..) as answer
+    | store.RewardTrackClaimed(..) as answer
+    | store.RewardTrackAlreadyClaimed(..) as answer
+    | store.DailyLoginAlreadyClaimed(..) as answer -> {
+      let #(state, lines) =
+        currency_set_missed(state:, what: "the AMP reset", answer:)
+      intent_settled(
+        state:,
+        seq:,
+        before: lines,
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
+    }
+  }
 }
 
 /// The client's 0x014E for the chair `request` names, judged by `seat.take_sit` against the
@@ -2797,22 +2948,7 @@ fn bars_saved(
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   let tables = rules.tables
-  let level = state.loaded.level
-  let player =
-    limited_action_set.Player(
-      level:,
-      class_id: state.loaded.class_id,
-      points_total: ability_points.total(tables:, level:),
-      book: ability_book.book(
-        tables:,
-        loadout: rules.loadout,
-        level:,
-        house_item: state.house_item,
-      ),
-      gates: ability_book.gates(loadout: rules.loadout, level:),
-      dead: facts.life.dead,
-      in_combat: facts.life.in_combat,
-    )
+  let player = builder_player(state:, rules:, facts:)
   let #(saved, effects) =
     limited_action_set.take(
       unlocks: limited_action_set.unlocks(tables:),
@@ -2862,6 +2998,31 @@ fn bars_saved(
       )
     }
   }
+}
+
+/// The player the action sets' rules read: the level with its points, book and gates, and the
+/// life and fight of the facts.
+fn builder_player(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+) -> limited_action_set.Player {
+  let tables = rules.tables
+  let level = state.loaded.level
+  limited_action_set.Player(
+    level:,
+    class_id: state.loaded.class_id,
+    points_total: ability_points.total(tables:, level:),
+    book: ability_book.book(
+      tables:,
+      loadout: rules.loadout,
+      level:,
+      house_item: state.house_item,
+    ),
+    gates: ability_book.gates(loadout: rules.loadout, level:),
+    dead: facts.life.dead,
+    in_combat: facts.life.in_combat,
+  )
 }
 
 /// A gain of experience, whatever its source: the experience is the character's and so is the

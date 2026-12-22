@@ -2063,8 +2063,9 @@ pub type ItemsAnswer {
   /// A reward track claim found the bit it adds already stored by the character's current login:
   /// nothing was changed, and `row` is the row stored.
   RewardTrackAlreadyClaimed(row: HeldRewardTrack)
-  /// A currency's total is set: `amount` is what the character (`SetCurrency`, `ResetAmps`) or the account
-  /// (`SetAccountCurrency`, `UnlockPath`, a paid `ChangePath`) holds of the request's currency after it.
+  /// A currency's total is set: `amount` is what the character (`SetCurrency`, `ResetAmps`) or
+  /// the account (`SetAccountCurrency`, `UnlockPath`, a paid `ChangePath`) holds of the request's
+  /// currency after it.
   CurrencySet(amount: Int)
   /// Nothing was saved, for one of three causes the statement cannot tell apart:
   /// a later login raised the character's `session_epoch` past the request's, a

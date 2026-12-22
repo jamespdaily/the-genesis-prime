@@ -2777,8 +2777,10 @@ pub fn a_reset_locks_only_the_abilities_whose_gating_amp_it_removes_test() -> Ni
       }
     })
   let raised = 27_638
-  let amps = [220, ..gating_chain]
-  // Sets 0 and 1 alike: the ability raised to tier 3, another to tier 2, the AMPs.
+  // Ascending, the order the entry holds them in.
+  let amps = list.append(gating_chain, [220])
+  // Sets 0 and 1 alike: the ability raised to tier 5, the one tier row it holds (Spell4 49054),
+  // another to tier 2, the AMPs.
   let entered = fn(bar) {
     support.judged_with_rows(
       tables:,
@@ -2790,9 +2792,9 @@ pub fn a_reset_locks_only_the_abilities_whose_gating_amp_it_removes_test() -> Ni
           support.rows_of(set: 1, ids: gated_bar),
         ),
         tiers: [
-          #(0, gated_ability, 3),
+          #(0, gated_ability, 5),
           #(0, raised, 2),
-          #(1, gated_ability, 3),
+          #(1, gated_ability, 5),
           #(1, raised, 2),
         ],
         amps: list.flat_map([0, 1], fn(set) {
@@ -2832,7 +2834,7 @@ pub fn a_reset_locks_only_the_abilities_whose_gating_amp_it_removes_test() -> Ni
     let before = entered(bar)
     assert support.held_ids(tables:, saved: before) == bar
       && support.held_amp_ids(before, 0) == amps
-      && list.key_find(tiers_held(before, 0), gated_ability) == Ok(3)
+      && list.key_find(tiers_held(before, 0), gated_ability) == Ok(5)
       as { name <> ": the entry keeps the rows" }
     let #(after, frames) = reset(before, remaining)
     let emptied =
