@@ -95,7 +95,7 @@ genesis_prime/shared/unit/unit_properties 5
 genesis_prime/unit/cast/cast 1
 genesis_prime/unit/cast/control 2
 genesis_prime/unit/cast/frame 1
-genesis_prime/unit/creature/creature_fight 22
+genesis_prime/unit/creature/creature_fight 19
 genesis_prime/unit/entry 1
 genesis_prime/unit/life/life 1
 genesis_prime/unit/life/player_life 1

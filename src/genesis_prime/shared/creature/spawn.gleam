@@ -546,8 +546,8 @@ pub type SpawnError {
   /// The creature's attack spell has a cast time and its area cannot be read from the
   /// tables (genesis_prime/shared/spell/spell_area `area_of_spell`).
   AttackAreaNotRead(creature_id: Creature2Id, error: spell_area.AreaError)
-  /// The creature's attack spell has a cast time and no area row, so a charge would have
-  /// nothing to strike.
+  /// The creature's auto-attack has a cast time and no area row, so a charge would have
+  /// nothing to strike (a special with none strikes its cast's own target, `TargetAlone`).
   ChargeHasNoArea(creature_id: Creature2Id, spell4_id: Int)
   /// A special of the creature's kind could not be planned for its gos and hold
   /// (genesis_prime/shared/spell/spell_plan `spell_alone`); the special's own check refuses such a
@@ -1577,10 +1577,12 @@ fn catalog(
 /// A special's plan with the states each of its gos puts on a struck unit
 /// (genesis_prime/shared/creature/creature_attack `states_named`), one list per go in order,
 /// read once for the spell. `states` is the first state row the load does not carry when
-/// there is one.
+/// there is one. `effects` are the spell's rows, from which a spell with no area row is checked to
+/// aim at its target alone.
 type SpecialPlan {
   SpecialPlan(
     spell: Spell,
+    effects: List(spell4_effects.Spell4Effects),
     states: Result(
       List(List(creature_combat.GoState)),
       creature_attack.Unevaluated,
@@ -1611,6 +1613,7 @@ fn special_plans(
             |> result.map(fn(spell) {
               SpecialPlan(
                 spell:,
+                effects: spell_plan.effects_of(sources:, spell4_id:),
                 states: spell_plan.go_numbers(
                   go_count: list.length(spell_plan.go_times_ms(spell:)),
                 )
@@ -1898,7 +1901,9 @@ type Role {
 /// carries that time and its area and anchor (`spell_area.area_of_spell`), the telegraph rows
 /// the client makes of it (`telegraph_entries.draws_of`), whether its aim follows the target
 /// (`Spell4.propertyFlags` bit 0x2), its gos and its hold
-/// (`timeline_of`), and an area it lacks or cannot read fails the load. A charge on its
+/// (`timeline_of`), and an area it lacks or cannot read fails the load, except a special that
+/// has no area row and is aimed at its cast's own target alone (`creature_attack.aimed_alone`
+/// checks it again here): it is a `TargetAlone` cast with its gos and hold. A charge on its
 /// caster reaches the smaller of the area row's `maxRange` and the farthest point of its hit
 /// shapes (`area.farthest_of`: 85469 and 86978 have a `targetMaxRange` of 0 and a 30 m
 /// rectangle, 55317 a cone to 5.5 under a `maxRange` of 10). A charge on its target is cast
@@ -1991,23 +1996,52 @@ fn attack_of(
   }
   use cast <- result.try(case instant {
     True -> Ok(creature_combat.Instant)
-    False ->
-      case
-        spell_area.area_of_spell(tables: catalog.tables, spell4_id: spell4_id)
-      {
-        Error(error) -> Error(AttackAreaNotRead(creature_id:, error:))
-        Ok(None) ->
-          Error(ChargeHasNoArea(creature_id:, spell4_id: spell4_id.value))
-        Ok(Some(spell_area.CreatureArea(row: area_row, inside:, anchor:))) -> {
-          use #(gos, hold_ms) <- result.map(timeline_of(
-            catalog:,
-            role:,
-            creature_id:,
-            spell4_id:,
-            cast_ms: spell.cast_time,
-            applied: list.map(effects, fn(applied) { applied.0 }),
-            inside:,
-          ))
+    False -> {
+      use area_read <- result.try(
+        case
+          spell_area.area_of_spell(tables: catalog.tables, spell4_id: spell4_id),
+          role
+        {
+          Error(error), _ -> Error(AttackAreaNotRead(creature_id:, error:))
+          Ok(None), AutoAttack ->
+            Error(ChargeHasNoArea(creature_id:, spell4_id: spell4_id.value))
+          // A special with no area row strikes its cast's own target alone, when the rows say so
+          // (`creature_attack.aimed_alone`, which `creature_attack.special_checked` also runs):
+          // its gos strike that target. A special whose plan the load could not make is refused
+          // by `timeline_of`.
+          Ok(None), Special ->
+            case dict.get(catalog.special_plans, spell4_id.value) {
+              Ok(Ok(SpecialPlan(effects:, ..))) ->
+                creature_attack.aimed_alone(
+                  tables: catalog.tables,
+                  spell:,
+                  effects:,
+                )
+                |> result.map_error(fn(unevaluated) {
+                  AttackNotEvaluated(creature_id:, unevaluated:)
+                })
+                |> result.replace(None)
+              Ok(Error(_)) | Error(Nil) -> Ok(None)
+            }
+          Ok(Some(area_read)), Special -> Ok(Some(area_read))
+          Ok(Some(area_read)), AutoAttack -> Ok(Some(area_read))
+        },
+      )
+      let inside = case area_read {
+        Some(spell_area.CreatureArea(inside:, ..)) -> inside
+        None -> area.InsideRow
+      }
+      use #(gos, hold_ms) <- result.map(timeline_of(
+        catalog:,
+        role:,
+        creature_id:,
+        spell4_id:,
+        cast_ms: spell.cast_time,
+        applied: list.map(effects, fn(applied) { applied.0 }),
+        inside:,
+      ))
+      case area_read {
+        Some(spell_area.CreatureArea(row: area_row, inside:, anchor:)) ->
           creature_combat.Charged(
             cast_ms: spell.cast_time,
             area: area_row,
@@ -2024,8 +2058,10 @@ fn attack_of(
             gos:,
             hold_ms:,
           )
-        }
+        None ->
+          creature_combat.TargetAlone(cast_ms: spell.cast_time, gos:, hold_ms:)
       }
+    }
   })
   let #(reach, adds_target_radius) = case cast {
     creature_combat.Charged(area: row, inside:, anchor:, ..) ->
@@ -2049,6 +2085,10 @@ fn attack_of(
     creature_combat.Instant -> #(
       spell.target_max_range +. hit_radius.of_creature(display:),
       False,
+    )
+    creature_combat.TargetAlone(..) -> #(
+      spell.target_max_range +. hit_radius.of_creature(display:),
+      True,
     )
   }
   let attack =
@@ -2082,7 +2122,8 @@ fn attack_of(
 /// every applied row inside `inside`, no state and no hold, whether or not another kind lists
 /// its spell as a special: states are a special's. A special the plan could not read, one with
 /// no go time, one whose shapes cannot be read or one with a state row the load does not carry
-/// (`creature_attack.special_checked` refuses it first) fails the load.
+/// (`creature_attack.special_checked` refuses it first) fails the load. A special with no area row
+/// passes `InsideRow`: its gos strike one unit, the cast's target, so no shape is read.
 fn timeline_of(
   catalog catalog: Catalog,
   role role: Role,
@@ -2115,7 +2156,7 @@ fn timeline_of(
       ))
     Ok(Error(error)) ->
       Error(SpecialNotPlanned(creature_id:, spell4_id: spell4_id.value, error:))
-    Ok(Ok(SpecialPlan(spell:, states:))) -> {
+    Ok(Ok(SpecialPlan(spell:, states:, ..))) -> {
       let times_ms = spell_plan.go_times_ms(spell:)
       use states <- result.try(
         result.map_error(states, fn(unevaluated) {

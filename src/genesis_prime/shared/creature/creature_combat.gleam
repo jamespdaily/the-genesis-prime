@@ -99,6 +99,13 @@ pub type Cast {
     gos: List(Go),
     hold_ms: Int,
   )
+  /// A special with no area row whose rows aim at the cast's own target (`targetFlags` 2) and
+  /// whose targeting kind is 1: each strike go strikes the cast's target alone, when it is in
+  /// reach (the spell's `targetMaxRange` and the target's radius). `gos` and `hold_ms` are
+  /// those of `Charged`, and a go's `GoStrike.inside` is `InsideRow` and not read. A marked
+  /// guess: the client's tables give no rule for a spell with no area row, and this project
+  /// reads targetFlags 2 with kind 1 as "the cast's own target".
+  TargetAlone(cast_ms: Int, gos: List(Go), hold_ms: Int)
 }
 
 /// One go of a cast (0x7f4), by the Spell4's phases (genesis_prime/shared/spell/spell_plan
