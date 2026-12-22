@@ -8041,6 +8041,18 @@ proof = "World database spawn and spawn_stat tables of the genesis_play database
 grade = "fairly sure"
 gap = "The recorded values are retail's; why they exceed the client's number (retail properties sent in its 0x262, a scaling not in the client's tables) is not known. The 12 spawns at or below the client's number are not examined. Overrides of property 7 are not read in this count."
 
+["world_data.harvest_node_health"]
+statement = "A Mining or Relic Hunter node's recorded health (stat 0) is a whole multiple, 2 to 5, of one step per creature and level (stat 10): one step explains 1323 of 1329 faction 876 spawns and 933 of 935 faction 996 spawns."
+proof = "World database spawn.tsv, entity_type 5, grouped by creature_id and stat 10; for each group the step dividing most stat 0 values by 2 to 5."
+grade = "fairly sure"
+gap = "The meaning of the multiple is not in the client. Reading it as the count of materials is bezgelor's, which fitted it to its own retail recordings."
+
+["TradeskillHarvestingInfo.break_by_attack"]
+statement = "A harvest node can be broken without a gathering tool, by attacking it: the client's text tells a Miner 'Unless you have a Laser Pickaxe, you're best off attackin' the nodes for ore', and the default attack at a node with no tool equipped sends the class's attack (0x140397850). The only gate on hitting a node is CanHarvestTarget (0x140466b90), which does not read the spell."
+proof = "en-US text id 222406, read with .claude/skills/decoding-the-client/scripts/client_files.py; records 0x140397850 and 0x140466b90."
+grade = "fairly sure"
+gap = "Where the client shows text 222406 is not traced. No recording shows a node broken by a weapon on retail."
+
 ["unit.count_limit"]
 statement = "The client sets no limit on how many units it holds: message 0x262 makes a unit for any id it does not already hold, with no count test, each unit taking a 14,256-byte record plus its actor and world unit. With step C's sight being the server's choice (unit.range), the number of units a client is sent is bounded only by the server."
 proof = "Saved C 0x1403d9760.c HandleMessage0262 (hash 737aa5af0120fae9): FindUnit, AllocMemory(0x37b0), ConstructUnit, InitUnitFromCreate 0x140456960; no comparison with a count before or after. Unit removal: RemoveUnit's record and unit.range (no distance removal)."
@@ -11947,8 +11959,8 @@ gap = "What AddHeldItem and FileHeldItem do to a different item already at the p
 name = "HandleItemAdd"
 
 ["opcode.0x111.guid"]
-statement = "A held item's guid is its identity for every later server message: 0x569, 0x568, 0x148 and 0x17f all find the item by guid, never by place. So the guid must stay with the item when it moves, and no two held items of a player may share one; a guid made from the item's first place collides once an item moves and a new item is made at the freed place."
-proof = "FindHeldItemByGuid 0x1403acbb0 is the only lookup in the handlers 0x1403b7300, 0x1403b74e0, 0x1403b7d40 and 0x1403c0b20 (saved C)."
+statement = "A held item's guid is its identity for every later server message: 0x569, 0x568, 0x148 and 0x17f all find the item by guid, never by place. So the guid must stay with the item when it moves, and no two held items of a player may share one; a guid made from the item's first place collides once an item moves and a new item is made at the freed place. A guid that 0x148 removed can be given again by a later 0x111: the lookup by guid searches only the items held now."
+proof = "FindHeldItemByGuid 0x1403acbb0 is the only lookup in the handlers 0x1403b7300, 0x1403b74e0, 0x1403b7d40 and 0x1403c0b20 (saved C). The 0x148 handler 0x1403b7d40 (e9b6b6af37d00314) finds the item with FindHeldItemByGuid (call at 0x1403b7d5c) and files 0 in its place; FindHeldItemByGuid 0x1403acbb0 (13906f95d07bb7f9) searches the held list and six place maps and keeps no record of removed guids."
 grade = "fairly sure"
 gap = "Read from the saved C; what the client does with two held items of one guid was not read."
 
@@ -11993,7 +12005,7 @@ gap = "Read from the saved C. The tab pair's meaning (id then text id) is from G
 statement = "Reads one vendor item of message 0x90b (a 0x50-byte record). Fields in order: 32-bit unique id (what the client buys by); 4-bit kind (0 item, 4 spell, 5 currency); 32-bit id (Item2, Spell4 or CurrencyType id); 32-bit currency type (kind 5); 32-bit stock count (0 unlimited); 17-bit prerequisite id; 32-bit amount (kind 5); 32-bit tab id; 32-bit flags (1 hide when the prerequisite fails, 2 special, 4 future stock); 64-bit value; 32-bit value; then two price slots, each a 3-bit slot kind and two 32-bit values (amount, then a currency or account currency id)."
 proof = "Saved C: ReadBits32 at +0 (0x20), +4 (4), +8, +0xc, +0x10 (0x20), +0x14 (0x11), +0x18, +0x1c, +0x20 (0x20), ReadUint64 +0x28, ReadBits32 +0x30 (0x20), then a loop of two slots at +0x34 stride 0xc: ReadBits32 3, 0x20, 0x20. AddVendorItem 0x14047aba0 copies the words into its 0x100-byte entry built at local_138: p[0] -> entry 0 (idUnique), p[1] -> 4 (eType), p[2] -> 8, p[4] -> 0x1c (nStockCount), p[5] -> local_4c = entry 0xec (idPrereq), p[7] -> local_48 = 0xf0 (idGroup), p[8] -> local_44 = 0xf4 (flags read by GetVendorItems: bit 0 hide, bit 1 bIsSpecial, bit 2 bFutureStock), u64 p[10] -> local_108 = 0x30, p[0xc] -> local_100 = 0x38."
 grade = "fairly sure"
-gap = "The 64-bit value (entry 0x30) and the 32-bit value at 0x30 (entry 0x38) are passed to itemData for kind 0 but their meaning is not read; send 0 for both."
+gap = "The 64-bit and 32-bit values after the flags are the item's random-stat and rune slot words (record 0x14065a560). What retail sent in them is not known."
 name = "ReadVendorItem"
 
 ["0x14047aba0"]
@@ -12125,8 +12137,8 @@ gap = "What the item's own price at +0xf0 is (a per-item sell value) is not read
 name = "LuaItemGetSellPrice"
 
 ["0x14065a560"]
-statement = "Lua Unit GetVendorItems: the vendor's items as tables with idUnique, eType, idItem, nStackSize, nStockCount, bMeetsPreq, idPrereq, idGroup, bIsSpecial, bFutureStock, tPriceInfo, itemData (items), splData (spells), strIcon and strName. An item whose prerequisite fails and whose hide flag is set is left out."
-proof = "Saved C and disassembly (dis-0x14065a560): keys from entry 0, 8, 4, 0x20, 0x1c, 0xec, 0xf0, 0xf4 bits 1 and 2, 0x88, 0x10, 0xe8; skips when the prerequisite fails and 0xf4 bit 0."
+statement = "Lua Unit GetVendorItems: the vendor's items as tables with idUnique, eType, idItem, nStackSize, nStockCount, bMeetsPreq, idPrereq, idGroup, bIsSpecial, bFutureStock, tPriceInfo, itemData (items), splData (spells), strIcon and strName. An item whose prerequisite fails and whose hide flag is set is left out. For a kind 0 item, a non-zero 64-bit value after the flags of message 0x90b's entry is the item's random-stat word (low 56 bits the choices, top byte the version) and the 32-bit value after it is its rune slot word, laid out as in message 0x111. itemData is built with both, and the rune data is cleared when the version is below 1. With a zero 64-bit value neither is set: itemData comes from the Item2 id alone, its engraving info has no clear, reroll or add entries, and its rune slots are those of the item's rows with no added slot and no rolled element."
+proof = "Saved C and disassembly (dis-0x14065a560): keys from entry 0, 8, 4, 0x20, 0x1c, 0xec, 0xf0, 0xf4 bits 1 and 2, 0x88, 0x10, 0xe8; skips when the prerequisite fails and 0xf4 bit 0. Saved C 0x14065a560.c (45db9ea8bc8ed260): the random-stat word is at entry +0x30, the rune slot word at +0x38. 0x14065abbe call 0x14040fae0, which zeroes +0x498 and +0x4a0 (0x14040fbf3, 0x14040fbfa); 0x14065abdd mov rdx, [r14+0x30] / 0x14065abe1 test rdx, rdx / 0x14065abe4 je 0x14065afbd past the instance and rune blocks. GetEngravingInfo 0x14059d130 (8eb22adb6de47956) reads instance data only behind +0x498: 0x1405a2aae (0x1405a2a60), 0x1405a26f9 (0x1405a24f0), 0x1405a22d4 (0x1405a20d0). GetRuneSlots 0x140673b80 (b94a1e3e5c2b3902): 0x140673bc3 cmp [r14+0x544], 0 / je 0x140673fca, the path from the rows."
 grade = "fairly sure"
 gap = "The tPriceInfo sub-keys' offsets are not mapped."
 name = "LuaUnitGetVendorItems"
@@ -12528,6 +12540,12 @@ statement = "QuestObjective type 3: talk to a creature. Data is a Creature2 id; 
 proof = "Saved C 0x140551d40.c; QuestObjective.tbl."
 grade = "fairly sure"
 gap = "Whether talking is the dialog open (0x357) or a dialog response is not settled."
+
+["QuestObjective.gathering_tool_grant"]
+statement = "Twelve type 3 (talk to) QuestObjective rows say in their own full text that the named person gives a gathering tool: 16237, 16310, 16313, 16316 (Laser Pickaxe, Item2 12631), 16234, 16330, 16333, 16384 (Chainsaw, 16051), 16247, 16375, 16378, 16381 (Relic Blaster, 17978). The item is named only in the text; no column of the row holds it."
+proof = "`gleam run -m tools/table_rows -- QuestObjective <ids>` (type 3, data = the creature, localizedTextIdFull); the texts 482687, 483877, 487699, 487731, 487760, 488537, 488600, 492402, 492419, 492437, 492507, 643504 read with client_files.py."
+grade = "fairly sure"
+gap = "Gathering quests whose text names no tool were not searched by another way."
 
 ["QuestObjective.type.4"]
 statement = "QuestObjective type 4: collect an item. Data is an Item2 id; text 'Collect' (localized 1220). 327 rows, 9 in the start zones."
@@ -26127,10 +26145,22 @@ grade = "fairly sure"
 gap = "Read from the decompile and the listing, not run. The end reason's names are not proved; the leave reasons of 0x113 fit."
 
 ["opcode.0x113"]
-statement = "Message 0x113, server to client: the player leaves a public event. Body: event id (14 bits), leave reason (32 bits: Logout 0, CompleteSuccess 1, CompleteFailure 2, LeftArea 3). The client raises PublicEventLeave with the reason, resets the event to not joined and ends its votes. It refuses the message when the event is not joined."
-proof = "Registered in 0x14006c290 line 68 (record 8 bytes, reader 0x14007a220). Case 0x1403ef4e5: 0x1403ef508 call qword ptr [rax + 0xe0] is 0x1405f2e90 (2580df99bb1ce2aa). Reason names: 0x140687d40."
+statement = "Message 0x113, server to client: the player leaves a public event. Body: event id (14 bits), leave reason (32 bits: Logout 0, CompleteSuccess 1, CompleteFailure 2, LeftArea 3). The client raises PublicEventLeave with the reason, resets the event to not joined and ends its votes. It refuses the message when the event is not joined. The refusal has no effect: the handler returns before any change and the dispatcher ignores its result."
+proof = "Registered in 0x14006c290 line 68 (record 8 bytes, reader 0x14007a220). Case 0x1403ef4e5: 0x1403ef508 call qword ptr [rax + 0xe0] is 0x1405f2e90 (2580df99bb1ce2aa). Reason names: 0x140687d40. 0x1405f2e90 (2580df99bb1ce2aa) tests joined (slot 0x68) first; case 0x1403ef4e5 in 0x1403ec6a0 returns 0 whatever the call gives."
 grade = "fairly sure"
 gap = "Read from the decompile, not run. The reason names are matched by the enum's own name (PublicEventParticipantRemoveReason)."
+
+["PublicEventObjective.objectId.type_0"]
+statement = "For a type 0 (KillTargetGroup) and a type 14 objective, objectId is a TargetGroup id: on an active objective of a joined event the client marks a unit as the objective's target when the group holds it, or when objectId is 0. The server sends nothing about which units these are."
+proof = "Saved C 0x1405f5860.c (made under 02ce70b035ab663d): a switch on the objective's type (slot 0x150); case 0 and case 0xe take the id from slot 0x160, look up its row and call TargetGroupContainsUnit; a unit the group holds, or an id of 0, sets the unit's byte 0x345c. The objective's method table 0x140b6ed20, read from the executable: slot 0x160 is 0x1405f6c00, which calls 0x1405f6f10 (8eb22adb6de47956); that returns the word at row offset 0x30 (objectId) for types other than 1, 5, 7, 8, 10, 15, 16 and 28."
+grade = "fairly sure"
+gap = "Read from the decompile and the method table, not run. Which HUD mark byte 0x345c draws was not read."
+
+["PublicEventObjective.failureTimeMs"]
+statement = "A public event objective's total time, as Lua GetTotalTime gives it, is its row's failureTimeMs. Its elapsed time is the client's clock less a start taken from the elapsed time the server sent. The tracker shows a TimedWin's countdown as total less elapsed."
+proof = "Lua GetTotalTime 0x14068e020 calls slot 0x180 of the objective, 0x1405f6c80: call slot 0x148 (the row), then mov eax, [rax + 0x34], failureTimeMs. Lua GetElapsedTime 0x14068df30 calls slot 0xa8, 0x1405f7790 (8eb22adb6de47956): now less the start. Client add-on UI/PubliceventTracker/PublicEventTracker.lua lines 671-672 takes the difference."
+grade = "fairly sure"
+gap = "Read from the decompile and the add-on, not run. That the server ends a TimedWin as success at this time is the server's rule, from the type's name."
 
 ["opcode.0x8bb"]
 statement = "Message 0x8bb, server to client: the public events and objectives one unit belongs to. Body: unit id (32 bits), a 32-bit count, then that many entries of id (32 bits) and kind (3 bits). Kind 0 adds the unit to that event, kind 2 to that objective; any other kind is skipped, so this message cannot remove. A unit the client does not know is ignored. The client raises PublicEventUnitUpdate; the marks feed GetTrackedUnits and the target tests of event objectives."
