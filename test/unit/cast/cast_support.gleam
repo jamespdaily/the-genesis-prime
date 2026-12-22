@@ -649,6 +649,7 @@ pub fn caster() -> Caster {
     schematics: set.new(),
     quests: quest_support.view_of(rows: []),
     player: prerequisite.Player(
+      open_sets: [],
       race_id: 1,
       class_id: 1,
       level: 1,

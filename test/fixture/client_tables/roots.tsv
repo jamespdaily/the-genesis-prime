@@ -2942,3 +2942,7 @@ Spell4	57627	Stemdragon Stun, a special with no area row, a stun aimed at the ca
 Spell4	57057	Snoglug Drag, a special with no area row: damage, forced move and state rows aimed at the cast target, cast 2250 ms	creature_special_test
 Spell4	79582	Gribbon Auto-Attack listed as a special, a cast time of 0 with no area row	creature_special_test, creature_fight_test
 Spell4	42588	Malgrave Small Dust Storm, no area row but one hit-twin telegraph row	creature_special_test
+Item2	41263	Action Set 2 unlock item, ItemSpecial 7953, Spell4 67740 (effect type 20, set 1)	shortcut_spell_test, cast_item_use_test, action_set_unlock_wire_test
+Item2	41264	Action Set 3 unlock item, ItemSpecial 7954, Spell4 67741 (effect type 20, set 2)	shortcut_spell_test
+Item2	41265	Action Set 4 unlock item, ItemSpecial 7955, Spell4 67742 (effect type 20, set 3)	shortcut_spell_test
+Item2	41266	Action Set unlock item of set 0, ItemSpecial 7956, Spell4 67532 (effect type 20, set 0)	shortcut_spell_test

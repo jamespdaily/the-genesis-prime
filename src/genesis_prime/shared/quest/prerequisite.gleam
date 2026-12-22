@@ -514,6 +514,7 @@ pub type Player {
     /// The `flags` of each WorldZone row in `zones`, in the same order; a zone with
     /// no row holds 0.
     zone_flags: List(Int),
+    open_sets: List(Int),
   )
 }
 
@@ -532,6 +533,7 @@ pub fn player_of(
   zone zone: Int,
   level level: Int,
   true_level true_level: Int,
+  open_sets open_sets: List(Int),
 ) -> Player {
   let zones = top_zone.chain_or_zone(tables:, world_zone_id: zone)
   Player(
@@ -552,6 +554,7 @@ pub fn player_of(
         Error(Nil) -> 0
       }
     }),
+    open_sets:,
   )
 }
 

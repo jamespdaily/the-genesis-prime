@@ -715,3 +715,41 @@ fn types_up_to_300() -> List(Int) {
     [type_id, ..types]
   })
 }
+
+/// `Prerequisite.prerequisiteTypeId.239`: the set is the condition's value (the objectId is not
+/// read); comparison 1 passes on an open set, 2 on one that is not open, any other fails. A set of
+/// 4 or above is not open, and a unit that is no player fails.
+pub fn type_239_reads_whether_the_action_set_is_open_test() -> Nil {
+  use <- owned_test.run(5000)
+  let holder =
+    prerequisite_support.of_player(
+      player: prerequisite.Player(..prerequisite_support.player(), open_sets: [
+        0,
+        2,
+      ]),
+    )
+  let of_set = fn(value, subject) {
+    prerequisite_support.comparisons(
+      type_id: 239,
+      object_id: 20,
+      value:,
+      subject:,
+    )
+  }
+  let open = [Passes, Fails, Fails, Fails, Fails, Fails]
+  let not_open = [Fails, Passes, Fails, Fails, Fails, Fails]
+  assert of_set(0, holder) == open
+  assert of_set(2, holder) == open
+  assert of_set(1, holder) == not_open
+  assert of_set(3, holder) == not_open
+  assert of_set(4, holder) == not_open
+  assert of_set(
+      2,
+      prerequisite_support.of_unit(
+        subject: holder,
+        unit: prerequisite.NonPlayer(1),
+      ),
+    )
+    == list.repeat(Fails, 6)
+    as "a creature holds no action sets"
+}

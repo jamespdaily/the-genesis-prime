@@ -91,6 +91,7 @@ pub fn request(
   character_id character_id: CharacterId,
   session_epoch session_epoch: SessionEpoch,
   learn learn: List(Int),
+  open_sets _open_sets: List(Int),
   unlock unlock: List(Int),
 ) -> Option(store.Request) {
   let lowered = fn(stack_count, charges) {
@@ -103,6 +104,7 @@ pub fn request(
         stack_count:,
         charges:,
         learn:,
+        open_sets: [],
         unlock:,
       )),
     )
@@ -119,6 +121,7 @@ pub fn request(
           session_epoch:,
           item:,
           learn:,
+          open_sets: [],
           unlock:,
         )),
       )

@@ -168,7 +168,12 @@ pub fn held_bars(
     held_tiers: held_tiers(saved:, set:),
     held_amps: held_amps(saved:, set:),
     bar: slots(bar: bar_of(saved:, set: first_set(), class_bar:)),
+    open_sets: [],
   )
+}
+
+pub fn open_sets(saved _saved: Saved) -> List(Int) {
+  []
 }
 
 /// The tier an ability is at in a set: 1 unless the player raised it.
@@ -302,6 +307,7 @@ pub type RowError {
 /// save leaves out.
 pub fn rows(saved saved: Saved) -> ActionSets {
   ActionSets(
+    open_sets: [],
     slots: in_set_order(sets: saved.bars, rows_of: fn(action_set, bar) {
       list.index_map(bar.slots, fn(slot_held, slot) {
         ActionSlotRow(

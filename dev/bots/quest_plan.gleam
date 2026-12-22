@@ -2049,6 +2049,7 @@ pub fn wearer_of(
   log log: Log,
 ) -> Wearer {
   wearer.of(
+    open_sets: [],
     tables:,
     faction_id: family.factions.current,
     level: log.level,

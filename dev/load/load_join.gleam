@@ -50,7 +50,7 @@ pub fn start(
     hidden: set.new(),
     bind_held: False,
     house_item: False,
-    bars: Bars(held_tiers: [], held_amps: [], bar: []),
+    bars: Bars(held_tiers: [], held_amps: [], bar: [], open_sets: []),
     quests: Quests(view: quest_view, held_buttons: set.new()),
     items: [],
     schematics: set.new(),

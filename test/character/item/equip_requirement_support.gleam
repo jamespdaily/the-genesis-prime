@@ -15,6 +15,7 @@ pub fn engineer() -> Wearer {
     faction_id: 166,
     level: 1,
     player: Player(
+      open_sets: [],
       race_id: 1,
       class_id: 2,
       level: 1,

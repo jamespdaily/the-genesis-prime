@@ -1271,6 +1271,10 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 40915	0	0	0	4	0	0	25	105	199	0	0	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	8	1	0	0	0	0	0	0	0	0	0	0x00000000	552079	552080		Icon_ItemMisc_UI_Item_Bag_001	0
 40916	0	0	0	5	0	0	25	105	199	0	0	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	8	1	0	0	0	0	0	0	0	0	0	0x00000000	552081	0		Icon_ItemMisc_UI_Item_Bag_001	0
 41240	0	0	0	7	0	0	24	82	169	0	0	0	0	0	50	0	0	0	0	1	0	0	9428	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x00000000	553057	562250		ClientSprites:Icon_ItemMisc_EldanInsignia	0
+41263	0	0	0	4	7953	0	16	54	143	0	0	0	0	0	20	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	555303	0		ClientSprites:Icon_ItemMisc_GenericVoucher	0
+41264	0	0	0	4	7954	0	16	54	143	0	0	0	0	0	50	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	9	1	3	0	450	0	1	0	0	0	0	0x00000000	555304	0		ClientSprites:Icon_ItemMisc_GenericVoucher	0
+41265	0	0	0	4	7955	0	16	54	143	0	0	0	0	0	50	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	9	1	3	0	525	0	1	0	0	0	0	0x00000000	555305	0		ClientSprites:Icon_ItemMisc_GenericVoucher	0
+41266	0	0	0	4	7956	0	16	54	143	0	0	0	0	0	1	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	555314	0		ClientSprites:Icon_ItemMisc_GenericVoucher	0
 41425	0	0	0	5	0	0	25	105	212	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	9	1	1	0	0	0	1	0	0	0	0	0x00000000	558368	558369		Icon_ItemMisc_UI_Item_Bag_001	0
 41458	0	0	0	4	0	0	25	105	212	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	559750	559751		IconSprites:Icon_ItemMisc_Bag_10Slot	0
 41459	0	0	0	4	0	0	25	105	212	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	559755	559756		IconSprites:Icon_ItemMisc_Bag_10Slot	0

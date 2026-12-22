@@ -1167,3 +1167,41 @@ pub fn starting_gear_holds_no_stand_in_test() -> Nil {
   assert deprecated == []
     as "no item a character starts with, named by CharacterCreation or worn by its loadout, is deprecated"
 }
+
+/// An entry tells each open set by its own 0x19D and says nothing of one that is not open
+/// (`lua.action_set_unlock`): the client keeps a set locked until a message says otherwise. Set 0
+/// is open with no stored row (the server's choice).
+pub fn entry_sends_0x19d_for_each_open_set_and_none_for_a_locked_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let action_sets =
+    store.ActionSets(
+      ..limited_action_set_support.with_rows(slots: [], tiers: [], amps: []),
+      open_sets: [1, 3],
+    )
+  let world_entry_support.Played(effects:, ..) =
+    world_entry_support.played_in(
+      world_entry_support.joined_with_action_sets(
+        class_id: 7,
+        level: 4,
+        action_sets:,
+        unset: [],
+      ),
+    )
+  let sent =
+    world_entry_support.frames_of(effects:)
+    |> list.filter(fn(frame) { frame.message_id == action_set.message_id })
+    |> list.map(fn(frame) {
+      let assert Ok(set) = action_set.decode(frame.body) as "0x19d decodes"
+      set
+    })
+  assert list.map(sent, fn(set) {
+      #(set.action_set_index, int.bitwise_and(set.unlocked, 1), set.result)
+    })
+    == [#(0, 1, 1), #(1, 1, 1), #(3, 1, 1)]
+    as "opcode.0x19d.set_value: sets 0, 1 and 3 unlocked, and no message for set 2"
+  assert list.map(sent, fn(set) {
+      list.map(set.shortcuts, fn(shortcut) { shortcut.object_id })
+    })
+    == list.repeat([27_638, 20_684, 20_325], 3)
+    as "a set with no saved bar shows the class's three starting abilities"
+}

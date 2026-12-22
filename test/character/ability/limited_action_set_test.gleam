@@ -1182,6 +1182,7 @@ pub fn the_answer_is_the_set_then_0xb2_and_a_refusal_carries_the_result_and_the_
           book: book_25,
           gates: [],
           rows: store.ActionSets(
+            open_sets: [],
             slots: [],
             tiers: list.map(stored, fn(held) {
               store.AbilityTierRow(
@@ -2719,7 +2720,13 @@ pub fn saved_sets_round_trip_through_their_rows_test() -> Nil {
           }),
           list.map(tiered, Spell4BaseId),
         )
-      let held = store.ActionSets(slots: rows, tiers: tier_rows, amps: amp_rows)
+      let held =
+        store.ActionSets(
+          open_sets: [],
+          slots: rows,
+          tiers: tier_rows,
+          amps: amp_rows,
+        )
       let assert Ok(limited_action_set.Judged(saved:, ..)) =
         limited_action_set.entering(
           unlocks:,

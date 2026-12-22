@@ -103,6 +103,7 @@ pub type Bars {
     /// The twelve slots of the active set, slot 0 first, an empty slot `None`: what a prerequisite
     /// of type 221 reads (genesis_prime/shared/quest/prerequisite `Checker.bar`).
     bar: List(Option(Spell4BaseId)),
+    open_sets: List(Int),
   )
 }
 

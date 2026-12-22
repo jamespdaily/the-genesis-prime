@@ -62,6 +62,7 @@ fn player(
   world_id world_id: Int,
 ) -> prerequisite.Player {
   prerequisite.Player(
+    open_sets: [],
     race_id: 1,
     class_id: 1,
     level:,

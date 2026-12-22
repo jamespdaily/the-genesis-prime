@@ -90,6 +90,7 @@ pub fn wearer_of(
     )),
   )
   wearer.of(
+    open_sets: [],
     tables:,
     faction_id: profile.faction_id,
     level: profile.level,

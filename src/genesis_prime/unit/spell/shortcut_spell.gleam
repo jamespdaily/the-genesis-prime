@@ -91,7 +91,7 @@ pub type Shortcuts {
 pub type ItemSpell {
   /// The spell is cast on the user and every row of it is played; `teaches` are the
   /// recipes its use teaches.
-  PlayedOnUser(spell: Spell, teaches: List(Int))
+  PlayedOnUser(spell: Spell, teaches: List(Int), open_sets: List(Int))
   /// The spell is cast on the user and the server does not play it: the reason in words.
   NotBuilt(why: String)
   /// The spell is cast at a unit or a place: the creature's activate cast has it.
@@ -141,6 +141,7 @@ pub fn item_spell_of(
       PlayedOnUser(
         spell:,
         teaches: dict.get(shortcuts.teaching, spell4_id) |> result.unwrap([]),
+        open_sets: [],
       )
     Error(Nil), Ok(Aimed(..))
     | Error(Nil), Ok(NoSpell4Row)

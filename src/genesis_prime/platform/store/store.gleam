@@ -368,6 +368,7 @@ pub type ActionSets {
     slots: List(ActionSlotRow),
     tiers: List(AbilityTierRow),
     amps: List(AmpRow),
+    open_sets: List(Int),
   )
 }
 
@@ -1336,6 +1337,7 @@ pub type ItemsRequest {
     session_epoch: SessionEpoch,
     item: HeldItem,
     learn: List(Int),
+    open_sets: List(Int),
     unlock: List(Int),
   )
   /// Lowers the stack `item` to `stack_count` and its charges to `charges`, the spend of
@@ -1353,6 +1355,7 @@ pub type ItemsRequest {
     stack_count: Int,
     charges: Int,
     learn: List(Int),
+    open_sets: List(Int),
     unlock: List(Int),
   )
   /// A purchase from a vendor, all or none, only while the character holds exactly

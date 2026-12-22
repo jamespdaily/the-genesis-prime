@@ -2169,6 +2169,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       session_epoch:,
       item:,
       learn:,
+      open_sets: _,
       unlock:,
     ) ->
       delete_item(
@@ -2188,6 +2189,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       stack_count:,
       charges:,
       learn:,
+      open_sets: _,
       unlock:,
     ) ->
       spend_item(
@@ -4513,6 +4515,7 @@ fn action_sets_of(
   amps amps: List(sql.LoadCharacterActionAmpsRow),
 ) -> store.ActionSets {
   store.ActionSets(
+    open_sets: [],
     slots: list.map(slots, fn(row) {
       ActionSlotRow(
         action_set: row.action_set,
