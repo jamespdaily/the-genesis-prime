@@ -7,8 +7,10 @@ import gleam/list
 import gleam/option
 import gleam/string
 import simplifile
+import tools/owned_test
 
 pub fn each_package_kept_in_this_project_is_copied_before_the_dependencies_are_fetched_test() -> Nil {
+  use <- owned_test.run(10_000)
   let assert Ok(manifest) = simplifile.read("manifest.toml")
   let folders =
     project_file.manifest_packages(manifest)
