@@ -2958,3 +2958,10 @@ Creature2	29765	activate spell 65473, which removes the used unit before its Flu
 Creature2	50989	activate spell 51348, a client-side interaction with a timed Fluff on the used unit	game_connection_activate_test
 Quest2	5891	its objective 8862 is advanced by the use of creature 26259	game_connection_activate_test
 Quest2	8025	a quest whose objective the use of creature 50989 advances	game_connection_activate_test
+Spell4	38507	Runic Healing tier 1, -25 Spell Power	spell_plan_gain_test
+Spell4	59937	Whiplash tier 5, a dash energy gain	spell_plan_gain_test
+Spell4	59938	Whiplash tier 6, a dash energy gain	spell_plan_gain_test
+Spell4	59939	Whiplash tier 7, a dash energy gain	spell_plan_gain_test
+Spell4	59940	Whiplash tier 8, a dash energy gain	spell_plan_gain_test
+Spell4	59941	Whiplash tier 9, a dash energy gain	spell_plan_gain_test
+Spell4	55339	Bio Shell tier 9, a dash energy gain	spell_plan_gain_test

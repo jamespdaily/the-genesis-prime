@@ -19,6 +19,11 @@
 ////   1.0, 86177 100.0 ("Full Heal") and 161906 holds no amount.
 //// - `Spell4Effects.effectType.26.dataBits06`: five level-1 Proxies name a
 ////   Prerequisite in dataBits06, which gates them against the caster.
+//// - `Class.vitalEnumResource00`: every class names vital 16 (Resource7) in slot 7, the
+////   dash energy; `0x1403b1780` takes vitals 5 to 11 as Resource0 to Resource6 and 16 as
+////   Resource7, so vital 9 (Resource4) is slot 4, the Spell Power. Spell4Effects 177687
+////   (-25 of vital 9, in 70180), 173832 (+33 of vital 16, in 59945) and 221377 (+100 of
+////   vital 16, in 55339).
 //// - The design: a gain of a child started at each struck unit is
 ////   given once per go of its parent, so the plan moves it onto the Proxy.
 
@@ -707,4 +712,40 @@ pub fn spell_1316_plans_with_its_drain_as_a_ticking_gain_of_delay_250_ms_and_tic
       spell_plan.ProcIsLeftOut(why: spell_plan.ProcAimNotRead(data_bits03: 33)),
     )
     as "the Proc 89378 is left out for its aim, dataBits03 33"
+}
+
+// ---- Spell Power and dash energy gains ----
+
+pub fn a_gain_of_vital_9_is_slot_4_and_of_vital_16_is_slot_7_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(
+    [
+      #(70_180, 177_687, SlotPoints(slot: 4, points: -25)),
+      #(59_945, 173_832, SlotPoints(slot: 7, points: 33)),
+      #(55_339, 221_377, SlotPoints(slot: 7, points: 100)),
+    ],
+    fn(row) {
+      let #(spell4_id, effect_id, expected) = row
+      let why = "Spell4Effects " <> int.to_string(effect_id)
+      let assert Ok(spell) =
+        spell_tables.planned_alone(tables: fixture_tables.shared(), spell4_id:)
+        as why
+      assert list.key_find(gifts_of(spell), effect_id) == Ok(expected) as why
+    },
+  )
+}
+
+pub fn runic_healing_whiplash_and_bio_shell_plan_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(
+    [38_507, 59_937, 59_938, 59_939, 59_940, 59_941, 55_339],
+    fn(spell4_id) {
+      let assert Ok(_) =
+        spell_tables.ability_planned_alone(
+          tables: fixture_tables.shared(),
+          spell4_id:,
+        )
+        as { "Spell4 " <> int.to_string(spell4_id) <> " plans" }
+    },
+  )
 }
