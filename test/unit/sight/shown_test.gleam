@@ -143,12 +143,14 @@ pub fn only_alive_hostile_or_neutral_creatures_other_than_the_caster_are_candida
         unit_id: 1,
         at: Point(x: 1.0, z: -3.0),
         hit_radius: 3.0,
+        health: 0,
         missing_health: 0,
       ),
       Candidate(
         unit_id: 5,
         at: Point(x: 5.0, z: -3.0),
         hit_radius: 3.0,
+        health: 0,
         missing_health: 0,
       ),
     ]
@@ -310,18 +312,21 @@ pub fn the_faction_level_read_is_the_casters_own_test() -> Nil {
         unit_id: 1,
         at: Point(x: 1.0, z: -3.0),
         hit_radius: 3.0,
+        health: 0,
         missing_health: 0,
       ),
       Candidate(
         unit_id: 4,
         at: Point(x: 4.0, z: -3.0),
         hit_radius: 3.0,
+        health: 0,
         missing_health: 0,
       ),
       Candidate(
         unit_id: 5,
         at: Point(x: 5.0, z: -3.0),
         hit_radius: 3.0,
+        health: 0,
         missing_health: 0,
       ),
     ]
@@ -342,6 +347,7 @@ pub fn a_creature_marked_dead_by_its_news_is_no_longer_a_candidate_test() -> Nil
         unit_id: 5,
         at: Point(x: 5.0, z: -3.0),
         hit_radius: 3.0,
+        health: 0,
         missing_health: 0,
       ),
     ]
@@ -1566,22 +1572,24 @@ pub fn only_alive_friendly_players_with_a_place_other_than_the_caster_are_ally_c
         ),
       ),
     ])
-  let candidate = fn(unit_id, x, missing_health) {
+  let candidate = fn(unit_id, x, health, missing_health) {
     Candidate(
       unit_id:,
       at: Point(x:, z: -1.0),
       hit_radius: place_support.player_hit_radius,
+      health:,
       missing_health:,
     )
   }
+  let full = player_state_support.full_health
   assert shown.ally_candidates(picture:, caster_unit_id: 5)
     == [
-      candidate(1, 1.0, 0),
-      candidate(9, 9.0, 0),
-      candidate(10, 10.0, 3500),
-      candidate(12, 12.0, 0),
+      candidate(1, 1.0, full, 0),
+      candidate(9, 9.0, full, 0),
+      candidate(10, 10.0, 1500, 3500),
+      candidate(12, 12.0, 6000, 0),
     ]
-    as "unit 2 is dead, 3 is Neutral and 4 Hostile to the caster, 5 is the caster, 6 has no place yet, 7 is a creature, 11 is dead and misses all its health; unit 1, in the picture twice, is one candidate; a unit at full health misses 0, one holding 1500 of 5000 misses 3500, and one holding more than its maximum (a maximum the picture holds one news behind) misses 0"
+    as "unit 2 is dead, 3 is Neutral and 4 Hostile to the caster, 5 is the caster, 6 has no place yet, 7 is a creature, 11 is dead and misses all its health; unit 1, in the picture twice, is one candidate; a unit at full health misses 0, one holding 1500 of 5000 misses 3500, and one holding more than its maximum (a maximum the picture holds one news behind) misses 0, its health the picture's"
 }
 
 /// The player with the health and the maximum its viewer's client holds.

@@ -82,10 +82,11 @@ pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
   })
 }
 
-// Whole server: the sweep's row for each of the 168 abilities is printed from the answers the server wrote over real connections, the 10 left out being refused as unknown or listed as not pressable
-/// The sweep prints a row for each of the 168 abilities (28 for each of the 6 classes): the 158
-/// the plans hold, and the 10 they leave out, which are refused as an unknown spell (8) or
-/// listed as not pressable (2, the Ground abilities).
+// Whole server: the sweep's row for each of the 168 abilities is printed from the answers the server wrote over real connections, the 9 left out being refused as unknown or listed as not pressable
+/// The sweep prints a row for each of the 168 abilities (28 for each of the 6 classes): the 159
+/// the plans hold, and the 9 they leave out, which are refused as an unknown spell (8) or
+/// listed as not pressable (1, the Ground ability 23236; the other, Voidspring 23481, is planned
+/// and still not pressable, as the schema has no 0x9B).
 pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -93,10 +94,10 @@ pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
   let rows = rows_of(runs: spell_sweep_support.run_of(faction_id: dominion))
   assert list.length(rows) == 168
     as "168 rows: one for each of the 28 abilities of the 6 classes"
-  assert list.length(list.filter(rows, planned)) == 158
-    as "158 of the 168 abilities are planned"
+  assert list.length(list.filter(rows, planned)) == 159
+    as "159 of the 168 abilities are planned"
   let left_out = list.filter(rows, fn(row) { !planned(row) })
-  assert list.length(left_out) == 10 as "10 abilities are left out of the plans"
+  assert list.length(left_out) == 9 as "9 abilities are left out of the plans"
   assert list.length(
       list.filter(left_out, fn(row) { row.answer == Refused(result: 4) }),
     )
@@ -105,8 +106,8 @@ pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
   assert list.length(
       list.filter(left_out, fn(row) { row.answer == NotPressable }),
     )
-    == 2
-    as "2 of them are Ground abilities, listed as not pressable"
+    == 1
+    as "1 of them is a Ground ability, listed as not pressable"
 }
 
 // Whole server: each caster-kind ability's answer (a cast, a go or a go that struck no one) is the server's frame on a real connection after the bot waits out the cooldowns
@@ -207,7 +208,8 @@ pub fn sweep_cast_time_within_table_wait_test() -> Nil {
 
 // Whole server: the refusal kind of a second press inside a cooldown is the server's answer on a real connection
 /// A second press inside the cooldown of an ability whose table gives one is refused with the
-/// kind the table gives: group, then own, then global.
+/// kind the table gives: group, then own, then global. A row the sweep lists as not pressable
+/// (a planned Ground ability) has had no first press, so it has no second.
 pub fn sweep_second_press_refused_with_table_cooldown_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -217,6 +219,7 @@ pub fn sweep_second_press_refused_with_table_cooldown_test() -> Nil {
       rows_of(runs: spell_sweep_support.run_of(faction_id: dominion)),
       fn(row) {
         planned(row)
+        && row.answer != NotPressable
         && row.expected.kind != target_mechanic.Targeted
         && option.is_some(row.expected.second_press)
         && !explained(row:)

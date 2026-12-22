@@ -23,7 +23,8 @@
 ////   objectives' spells, and an item's use plays it only when every row of its tree is
 ////   played (`effect_row_read.first_unplayed`) and its plan holds; else the use is refused,
 ////   with the reason in `item_refusals`. An item's spell of any other kind stays with the
-////   creature's activate cast (genesis_prime/shared/spell/activate).
+////   creature's activate cast (genesis_prime/shared/spell/activate). The load builds the areas
+////   of the trees of those that are played (`played_item_spells`), after the plans here.
 //// - **A recipe item** teaches the TradeskillSchematic2 recipes its own spell's GiveSchematic
 ////   rows name (`teaching`, `PlayedOnUser.teaches`): the press carries them, no go applies them,
 ////   so the plan leaves the row unread and the refusal leaves it out. Only the item entry has
@@ -147,6 +148,19 @@ pub fn item_spell_of(
     | Error(Nil), Error(Nil)
     -> OnAUnit
   }
+}
+
+/// The plans of the item spells an item's use plays (`PlayedOnUser`), whose trees the areas
+/// are built for (genesis_prime/shared/spell/spell_area `derivation`).
+pub fn played_item_spells(tables tables: table_store.Tables) -> List(Spell) {
+  let shortcuts = shortcuts(tables:)
+  item_property.spells_on_activate(tables:)
+  |> list.filter_map(fn(spell4_id) {
+    case item_spell_of(shortcuts:, spell4_id:) {
+      PlayedOnUser(spell:, ..) -> Ok(spell)
+      NotBuilt(..) | OnAUnit -> Error(Nil)
+    }
+  })
 }
 
 /// The reason an item's use of a Caster-kind spell is refused, or none when the spell is
