@@ -1427,6 +1427,7 @@ fn completed(
       out.ToCharacter(message: character_message.Recall(
         from: entered.address,
         action:,
+        source: character_message.Pressed,
         health: player_life.health(life: entered.life),
         alive: player_life.state(life: entered.life) == player_life.Alive,
         map: entered.map,

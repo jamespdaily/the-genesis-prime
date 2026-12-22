@@ -27,6 +27,7 @@
 import character/world_entry_support as support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{ToUnit}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry.{AskMap, AskStore, Warn}
 import genesis_prime/data/message/bit_stream
@@ -38,7 +39,7 @@ import genesis_prime/data/table/housing_build
 import genesis_prime/data/table/housing_plug_item
 import genesis_prime/data/table/housing_property_info
 import genesis_prime/data/table/id.{
-  HousingBuildId, HousingPlugItemId, HousingPropertyInfoId,
+  HousingBuildId, HousingPlugItemId, HousingPropertyInfoId, Spell4BaseId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
@@ -48,11 +49,15 @@ import genesis_prime/platform/store/store.{
   ForResidence, HeldResidence, ResidenceSettled,
 }
 import genesis_prime/shared/spell/recall_spells
+import genesis_prime/shared/unit/copy.{LevelChanged}
+import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import shared/spell/ability_book_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import tools/owned_test
@@ -741,4 +746,63 @@ pub fn a_residence_settled_in_play_gives_the_item_at_the_next_join_not_before_te
     as "a play with the residence held sets the flag"
   assert bag_bases(frames: support.frames_of(effects: next)) == bag
     as "and sends the bag a move after the settle sends"
+}
+
+/// What a rise from level 3 to 4 adds to the bag of this medic's play: a kill one point of
+/// experience short of the level (XpPerLevel 2860), as (bag index, Spell4Base).
+fn added_by_a_rise(
+  character character: character.State,
+  unit unit: unit_state.State,
+) -> List(#(Int, Int)) {
+  let #(_, rules) = driver.a_medic_at(level: 3)
+  let #(_, outs) =
+    driver.steps(
+      state: character.State(..character, experience: 2859),
+      rules:,
+      messages: [
+        driver.a_kill_of(
+          creature: ability_book_support.killed_creature,
+          from: unit.address,
+        ),
+      ],
+    )
+  let assert Ok(after_stat) =
+    list.find_map(outs, fn(out) {
+      case out {
+        ToUnit(unit_message.Copy(
+          change: LevelChanged(level: 4, after_stat:, ..),
+          ..,
+        )) -> Ok(after_stat)
+        _ -> Error(Nil)
+      }
+    })
+    as "the kill rises the medic to level 4"
+  list.map(ability_book_support.added_in(frames: after_stat), fn(added) {
+    #(added.bag_index, added.base)
+  })
+}
+
+pub fn every_character_holds_the_house_item_whether_or_not_it_owns_a_home_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let house = recall_spells.house_item_base
+  let tables = character_tables.shared()
+  let entry = fn(residence) {
+    let #(effects, played, unit) =
+      playing(place: support.join_place(), residence:, realm_id: 1)
+    let bag = bag_bases(frames: support.frames_of(effects:))
+    let cast_from = casting.caster_of(tables:, entered: unit).abilities
+    #(bag, cast_from, added_by_a_rise(character: played, unit:))
+  }
+  let #(owner_bag, owner_cast_from, owner_rise) = entry(held(residence_id: 7))
+  let #(bag, cast_from, rise) = entry(None)
+  assert list.last(bag) == Ok(house)
+    as "Spell4Base 22919: a character with no home is sent the House item too, as the last of its bag's items"
+  assert bag == owner_bag as "and in the same slot as an owner"
+  assert list.contains(cast_from, Spell4BaseId(house))
+    as "the unit's copy of the book holds it: a press of its slot is known"
+  assert cast_from == owner_cast_from
+    as "and the unit's copy is the same for both"
+  assert rise == [#(6, 26_038)]
+    as "a level rise appends after the House item: SpellLevel 614, slot 6 after the bag of 6 items"
+  assert rise == owner_rise as "for an owner too"
 }

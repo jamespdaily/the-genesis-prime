@@ -2987,3 +2987,12 @@ Spell4	55446	Reap tier 6, two health gates on the struck unit	spell_plan_apply_g
 Spell4	55447	Reap tier 7, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55448	Reap tier 8, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55449	Reap tier 9, two health gates on the struck unit	spell_plan_apply_gate_test
+Quest2	9160	Exile "Housing of the Future", taken and handed in by communicator	housing_quest_test, game_wire_home_test
+Quest2	9159	Dominion "Housing of the Future", taken and handed in by communicator	housing_quest_test
+Creature2	59724	giver and receiver of Quest2 9160	housing_quest_test, game_wire_home_test
+Creature2	57062	giver and receiver of Quest2 9159	housing_quest_test
+Creature2	26350	Housing Model, the hologram of activate spell 116	game_connection_home_test, game_wire_home_test
+Creature2	54400	a display of the checklist of Quest2 9160, TargetGroup 8966	game_wire_home_test
+Creature2	54401	a display of the checklist of Quest2 9160, TargetGroup 8966	game_wire_home_test
+Creature2	54403	a display of the checklist of Quest2 9160, TargetGroup 8966	game_wire_home_test
+Creature2	54404	a display of the checklist of Quest2 9160, TargetGroup 8966	game_wire_home_test

@@ -68,6 +68,14 @@ import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report.{type Report}
 import gleam/option.{type Option}
 
+/// What asked for a recall.
+pub type RecallSource {
+  /// The player's own press of the recall.
+  Pressed
+  /// The player's use of the Protostar housing hologram (Creature2 26350).
+  Hologram
+}
+
 /// A message the link sends the character.
 pub type Message {
   /// The link took the client's request to play: the character starts world
@@ -162,10 +170,12 @@ pub type Message {
   /// player is to move where `action` says, with the `health` it has now, `alive` or not, from
   /// the `map` it is in. The character judges the action against the bind point or the
   /// residence it holds and whether the player lives, then moves the player as a `MapChange`
-  /// does. A recall of a unit that is not the attached one is dropped.
+  /// does. A recall of a unit that is not the attached one is dropped. `source` says what
+  /// asked for it.
   Recall(
     from: UnitAddress,
     action: RecallAction,
+    source: RecallSource,
     health: Int,
     alive: Bool,
     map: MapId,
