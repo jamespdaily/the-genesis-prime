@@ -15,10 +15,12 @@ import bots/row_data
 import bots/silence
 import bots/spell_sweep
 import bots/tutorial_bot
+import data/world/terrain_support
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
 import genesis_prime/data/world/start_place
-import genesis_prime/platform/game_settings.{GameSettings}
+import genesis_prime/platform/game_settings.{type GameSettings, GameSettings}
+import genesis_prime/root/content/terrain as content_terrain
 import gleam/dict.{type Dict}
 import gleam/function
 import gleam/int
@@ -65,19 +67,54 @@ pub fn start(folder folder: String) -> World {
       time:,
       tutorial: True,
       numbers: function.identity,
-      game: fn(held) { GameSettings(..held, dev_commands: True) },
+      game: with_dev_commands,
     )
-  let spawned =
-    world.all(content)
-    |> list.map(fn(row) {
-      #(
-        row.id,
-        row_data.creatures_in(settings: started.settings, world_id: row.id),
-      )
-    })
-    |> list.filter(fn(held) { !set.is_empty(held.1) })
-    |> dict.from_list
-  World(started:, time:, tables:, spawned:)
+  World(started:, time:, tables:, spawned: spawned_in(started:, content:))
+}
+
+/// The server over a whole world database in `folder` (the spawn files of Jim's world
+/// database): the content load reads every table of the client and the real ground, as the
+/// whole-data tests' content does (`world_content_support`), and the rest is `start`'s.
+pub fn start_whole(folder folder: String) -> World {
+  let time = driven_time.new()
+  let tables = client_tables.shared()
+  let content = client_tables.every_table()
+  let started =
+    login_support.start_with(
+      time:,
+      change: game_wire_support.with_world_data_over(
+        folder:,
+        content:,
+        terrain: content_terrain.folder_reader(terrain_support.real_folder()),
+        adjusted: game_wire_support.game_adjusted(
+          tables:,
+          tutorial: True,
+          numbers: function.identity,
+          game: with_dev_commands,
+        ),
+      ),
+    )
+  World(started:, time:, tables:, spawned: spawned_in(started:, content:))
+}
+
+fn with_dev_commands(held: GameSettings) -> GameSettings {
+  GameSettings(..held, dev_commands: True)
+}
+
+/// The creatures each world of the content stands, for the worlds that stand any.
+fn spawned_in(
+  started started: login_support.Started,
+  content content: table_store.Tables,
+) -> Dict(Int, Set(Int)) {
+  world.all(content)
+  |> list.map(fn(row) {
+    #(
+      row.id,
+      row_data.creatures_in(settings: started.settings, world_id: row.id),
+    )
+  })
+  |> list.filter(fn(held) { !set.is_empty(held.1) })
+  |> dict.from_list
 }
 
 /// The server stopped.

@@ -303,7 +303,8 @@
 # one or the other, and that each cost is within three times its measured time). A row is
 # `NAME: N s, measured M s in run R, why`: N the seconds it costs, M the seconds the job took in
 # run R of the pull request run, the seconds of the whole job (checkout, restore and the part). Run
-# 49950808631 is the run of these rows. `./check ci-only BASE` runs those the changed files select.
+# 49950808631 is the run of every row but quest-walk's, which names its own run. `./check ci-only BASE`
+# runs those the changed files select.
 #   tested: 0 s, measured 0 s in run 49950808631, plumbing: on a push to main it finds whether a passed run tested the tree
 #   scope: 11 s, measured 11 s in run 49950808631, plumbing: it chooses the legs from ./check scope
 #   check: 12 s, measured 11 s in run 49950808631, plumbing: it passes only when every leg of the part job passed
@@ -317,7 +318,7 @@
 #   spell-sweep: 100 s, measured 98 s in run 49950808631, a bot casts every spell of each class on a fresh server and database
 #   vendor-sweep: 130 s, measured 129 s in run 49950808631, a bot buys and sells every stock row of seven vendors on a fresh server
 #   item-sweep: 150 s, measured 142 s in run 49950808631, a bot uses every item the client gives a spell on a fresh server
-#   quest-walk: 240 s, measured 190 s in run 49950808631, a bot walks every quest the client's tables let a player start on the fixture world (the walk alone takes 105 s on a laptop)
+#   quest-walk: 330 s, measured 329 s in run 50920246046, a bot walks every quest the client's tables let a player start on the fixture world (the walk alone took 167 s of that run's part wall time of 262 s, and takes 105 s on a laptop)
 #   real-tables: 150 s, measured 146 s in run 49950808631, the tests that read the client's whole tables, several minutes of test time
 #   squirrel: 100 s, measured 92 s in run 49950808631, the generated queries checked against a database the migrations made
 #   client-suite: 340 s, measured 337 s in run 49950808631, the client scripts' tests and the client rows test, which reads the client's tables

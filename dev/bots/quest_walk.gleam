@@ -7,14 +7,17 @@
 ////                        Unwalkable(reason) ───────────────────────────────▶ Line
 //// ```
 ////
-//// The walk runs on a server the caller starts (a seat is the way to one character of it), so
-//// the same walker serves the fixture world's committed baseline and a run on the whole world
-//// database. A line is one of: `completed`, `achieved` and `accepted` (how far the quest got),
+//// The walk runs on a server the caller starts (a seat is the way to one character of it). Two
+//// callers start one: the check part walks the fixture world's server and holds the lines to
+//// the committed baseline (`test/root/quest_walk_part_test`), and `tools/quest_walk_world`
+//// (in the test directory, where the in-process server and its driven clock are) walks a server
+//// over a whole world database and prints a line as each quest ends. A line is one of: `completed`, `achieved` and `accepted` (how far the quest got),
 //// `refused` (the server gave no quest state for an accept the client's checks pass, so the
 //// disagreement is the line), `stopped` (the walk could not go on, with the stop's words) and
 //// `unwalkable` (the tables give no player the walker can make, with the reason).
 ////
-//// The arguments of the whole-world run are `--all`, or `--quest ID` once for each quest.
+//// The arguments of the whole-world run are `--all`, or `--quest ID` once for each quest
+//// (`parse`, `chosen`); the quests the walker leaves out are listed by `gaps`.
 
 import bots/game_client.{type Game}
 import bots/quest_plan
@@ -22,6 +25,7 @@ import bots/quest_walk/expect.{type Expectation, type Plan, Unwalkable, Walkable
 import bots/quest_walk/gate.{type Line, Line}
 import bots/tutorial_bot
 import exception.{type Exception}
+import genesis_prime/data/gap
 import gleam/dynamic/decode
 import gleam/erlang/atom
 import gleam/int
@@ -292,4 +296,31 @@ pub fn walk_all(
   prepare prepare: Prepare,
 ) -> List(Line) {
   list.map(expectations, line_of(seat:, expectation: _, prepare:))
+}
+
+/// What the walker leaves out or stops at, for the coverage measure. The counts are the
+/// walker's lines of one whole-world run over the world database (5,194 Quest2 rows).
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Quest walk",
+      missing: "a quest whose row names a Prerequisite row is not walked, because the walker does not read the prerequisite tree: of the 5,194 Quest2 rows, 1,236 name one, and 1,233 of them (the other 3 stop at an earlier reason: a contract, a periodic group or a faction) are left out as unwalkable with the words \"names Prerequisite row N\"; the bot never accepts them",
+    ),
+    gap.Entry(
+      area: "Quest walk",
+      missing: "the quest rows the tables give no player a way to start are left out with their reason: no creature gives it 1,245, no giver spawn 851, a periodic group 180, a contract 55, no receiver spawn 49, no creature receives it 26, giver and receiver in different worlds 21, and a standing toward a faction 5 (quest 1866 toward faction 438, quest 3243 toward faction 648, quests 3721, 3724 and 3725 toward faction 609), because the bot holds no standing with a faction",
+    ),
+    gap.Entry(
+      area: "Quest walk",
+      missing: "an objective the bot has no action for stops its quest: 239 of the 365 quests that stop stop at an objective of type 17 (66 quests), 25 (63), 11 (33), 5 (24), 22 (13), 24 (8), 15 (7), 8 (5), 10 (5), 35 (4), 36 (3), 28 (2), 18 (2), 33 (2), 16 (1) or 9 (1), the type 33 objective being the one of quests 9097 and 9101, so the walk states nothing for them past the accept",
+    ),
+    gap.Entry(
+      area: "Quest walk",
+      missing: "the fight bot stops two quests at a press it believes should strike: quest 5864 aims at the Turret creature 25993, a creature of creation type 13 with no creature_kind row, which the server keeps as a static object that no press selects, so its fourth kill never lands; quest 10541 stops at a press on unit 51 of creature 73465 with no go of the cast in the fixture walk of every quest, but completes when walked alone, so what it depends on in the state the earlier walks leave is open",
+    ),
+    gap.Entry(
+      area: "Quest walk",
+      missing: "a walkable quest is set aside, with its reason, and not played to its turn-in when no unit of its creature stands within sight of the creature's spawn rows (41 quests), when the departure of the quest has no terminal that lands where its receiver is (27), when its objective is held open for an instance run or a match (14), when its turn-in brings no relevant change (2), or when a checklist, a collect or a virtual-item objective has no creature or item source the server gives (36)",
+    ),
+  ]
 }

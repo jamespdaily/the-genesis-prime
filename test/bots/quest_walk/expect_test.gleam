@@ -98,8 +98,9 @@ pub fn walk_plan_from_quest_row_test() -> Nil {
 
 /// Every Quest2 row has one expectation, and a row that is not walked has one reason that its
 /// own columns show: quest 1866 asks a standing toward faction 438, 6276 is periodic (group
-/// 18), 9880 is a contract (flags 786464), and the reasons' counts add up to the rows left
-/// out.
+/// 18), 9880 is a contract (flags 786464). Of the 1,236 rows that name a Prerequisite row, the
+/// 1,233 that no contract, periodic group or faction stops first are each left out as
+/// Prerequisite, counted from the raw columns.
 pub fn every_quest_walkable_or_named_unwalkable_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -163,6 +164,29 @@ pub fn every_quest_walkable_or_named_unwalkable_test() -> Nil {
   let walked = list.length(held) - list.length(left_out)
   assert walked > 0 as "some quests are walked"
   assert left_out != [] as "some quests are left out"
+  let naming = list.filter(rows, fn(raw) { raw.prerequisite_id != 0 })
+  assert list.length(naming) == 1236
+    as "1,236 Quest2 rows name a Prerequisite row (prerequisiteId above 0)"
+  let reached =
+    list.filter(naming, fn(raw) {
+      !quest_row.is_contract(quest: raw)
+      && raw.periodic_quest_group_id == 0
+      && raw.quest_player_faction_enum <= 2
+    })
+  assert list.length(reached) == 1233
+    as "1,233 of them are no contract, no periodic quest and ask no faction beyond the two playable ones"
+  let left_for_prerequisite =
+    list.filter_map(left_out, fn(expectation) {
+      case expectation {
+        Unwalkable(quest_id:, reason: expect.Prerequisite(..)) -> Ok(quest_id)
+        _ -> Error(Nil)
+      }
+    })
+    |> list.sort(int.compare)
+  assert left_for_prerequisite
+    == list.map(reached, fn(raw) { raw.id })
+    |> list.sort(int.compare)
+    as "each of those rows is left out as Prerequisite, and no other row is"
 }
 
 /// The expectation reads the quest rows and never the server's accept rule: the walker's
