@@ -358,7 +358,16 @@ pub fn marker_creature_settled(
   settings settings: server.Settings,
   unit_id unit_id: Int,
 ) -> Nil {
-  let map = MapId(world_id: 3460, instance: 0)
+  creature_settled(settings:, world_id: 3460, unit_id:)
+}
+
+/// As `marker_creature_settled`, for the creature of the map of the world `world_id`.
+pub fn creature_settled(
+  settings settings: server.Settings,
+  world_id world_id: Int,
+  unit_id unit_id: Int,
+) -> Nil {
+  let map = MapId(world_id:, instance: 0)
   let assert Ok(run) =
     open_wait.named("Maps to answer the find", fn() {
       world_map_registry.find_or_start(

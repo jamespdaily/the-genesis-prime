@@ -53,6 +53,7 @@ import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
+import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_kind
@@ -464,6 +465,12 @@ pub fn missing_spawn(
   }
 }
 
+/// The reason of a stop on an accept: the server answered the press with no quest state, as it
+/// does for an accept it refuses (a refusal is no frame the client reads).
+pub fn gave_no_quest_state(quest_id quest_id: Int) -> String {
+  "the accept of quest " <> int.to_string(quest_id) <> " gave no quest state"
+}
+
 /// Why a step cannot go on, with the bot as it stood, holding every frame the step read: it
 /// is stuck for a reason that names no evidence (a failure of the run before the landing),
 /// or it reached a stop the script's limits name. Past the landing, a halt that names its
@@ -565,6 +572,43 @@ pub fn play(
     route_start:,
   ))
   go(bot:, until:)
+}
+
+/// Plays one quest alone from the entry of a character already made fit for it: the bot
+/// answers the entry, lets `prepare` act on the connection (it sends what the quest asks of
+/// the player, and the bot reads the answers), then takes the quest as `quest_plan.taking`
+/// says (an accept at its givers, or the turn-in of a quest that completes untaken) and
+/// plays its slots and its turn-in until `until` holds of what the server told. The bot is
+/// past any landing, so a step that cannot go on ends the run with the stop that names it.
+/// It gives every frame the server wrote, or the step it stopped at.
+pub fn play_quest(
+  game game: Game,
+  have have: BitArray,
+  entry entry: List(Frame),
+  env env: Env,
+  start_zone start_zone: Int,
+  row row: quest2.Quest2,
+  prepare prepare: fn(Game) -> Nil,
+  until until: fn(quest_plan.Log) -> Bool,
+) -> Result(Played, Stuck) {
+  let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
+  use bot <- step(bot, "enter the simulation", entered)
+  use bot <- step(bot, "the ability of the entry", planned_if_any)
+  use bot <- step(bot, "the preparation of the player", fn(bot) {
+    prepare(bot.game)
+    let began = list.length(bot.chunks)
+    Ok(heard_since(bot: settle(bot), began:))
+  })
+  let bot = Bot(..bot, landed: True)
+  let action = quest_plan.taking(sources: bot.env.sources, log: bot.log, row:)
+  case action {
+    quest_plan.Stop(reason:) -> Ok(played_at(bot:, stop: Unplayable(reason:)))
+    _ ->
+      step(bot, name_of(action:), carry_out_or_set_aside(_, action:), go(
+        _,
+        until:,
+      ))
+  }
 }
 
 /// Plays only the search for a unit of one of the creatures, from the entry: the run
@@ -1353,6 +1397,17 @@ fn preflight(bot: Bot, route_start route_start: Int) -> Result(Bot, Halt) {
   }
 }
 
+/// The bot with the fighting plan its entry's loadout gives, or with none where the entry
+/// holds no ability or the rows plan none: a quest with no fight plays without one, and a
+/// fight that begins then is a step that cannot go on.
+fn planned_if_any(bot: Bot) -> Result(Bot, Halt) {
+  let abilities = game_client.loadout_in(frames: frames_of(bot)).abilities
+  fight_plan.plan(bag: abilities, rows: bot.env.rows)
+  |> result.map(fn(plan) { Bot(..bot, plan: Some(plan)) })
+  |> result.unwrap(or: bot)
+  |> Ok
+}
+
 /// What the fights press: the plan `preflight` made.
 fn plan_of(bot: Bot) -> Result(fight_plan.Plan, Halt) {
   option.to_result(
@@ -1859,12 +1914,7 @@ fn accept_from(
       {
         Ok(read) -> Ok(read)
         Error(bot) ->
-          Error(Blocked(
-            bot:,
-            reason: "the accept of quest "
-              <> int.to_string(quest_id)
-              <> " gave no quest state",
-          ))
+          Error(Blocked(bot:, reason: gave_no_quest_state(quest_id:)))
       }
     _ -> Ok(bot)
   }
