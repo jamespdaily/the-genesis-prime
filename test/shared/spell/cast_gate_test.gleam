@@ -1156,6 +1156,7 @@ pub fn a_periodic_proxy_aimed_at_the_area_is_armed_though_the_round_struck_nobod
         kinds: [spell_plan.ProxyEffect(proxy:)],
       ),
       phase: 0,
+      primary_target: 21,
       struck:,
       spent: None,
     )

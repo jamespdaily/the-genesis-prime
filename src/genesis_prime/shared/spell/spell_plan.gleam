@@ -397,7 +397,8 @@ pub type ProxyTarget {
   OnEachStruck
   /// Each unit the area struck but the go's primary target: both Proxies of a pair that
   /// bounces between two spells (`ReturnProxyEffect`), so each bounce goes to the next
-  /// foe. The area search of a go that holds one leaves the primary target out. With one
+  /// foe, and a foe that deflects the bolt ends the chain (`cast_gate.other_hit_units`). The
+  /// area search of a go that holds one leaves the primary target out. With one
   /// foe near, the chain hits it once and ends: the client's text says the bolt bounces
   /// "between foes" and no row names the rule (guess).
   OnEachOtherStruck
@@ -1690,9 +1691,13 @@ pub fn closed_over(spell spell: Spell, holder holder: Spell) -> Spell {
   let effects =
     list.map(spell.effects, fn(planned) {
       case as_return_proxy(kind: planned.kind) {
-        Ok(back) if back.spell == holder.spell4_id ->
-          effect_of(kind: ProxyEffect(proxy: Proxy(..back, spell: holder)))
-        Ok(_) | Error(Nil) -> planned
+        Ok(back) ->
+          case returns(back) {
+            True ->
+              effect_of(kind: ProxyEffect(proxy: Proxy(..back, spell: holder)))
+            False -> planned
+          }
+        Error(Nil) -> planned
       }
     })
   Spell(..spell, effects:)

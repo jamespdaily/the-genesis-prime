@@ -47,7 +47,13 @@ type Go {
 
 pub fn an_electrocute_chain_on_two_foes_hits_them_in_turn_for_six_goes_test() -> Nil {
   use <- owned_test.run(60_000)
-  assert bolts(goes: run(until_after_ms: 1400, foes_at: fn(_) { two_foes() }))
+  assert bolts(
+      goes: run(
+        until_after_ms: 1400,
+        foes_at: fn(_) { two_foes() },
+        deflecting: [],
+      ),
+    )
     == chain(from: 500)
     as "six goes 1 ms apart, the foes in turn, three damage blows on each"
 }
@@ -56,7 +62,13 @@ pub fn an_electrocute_chain_with_one_foe_hits_it_once_test() -> Nil {
   use <- owned_test.run(60_000)
   // A guess, from the tooltip's "between foes": no row says what a bounce with no other foe
   // does.
-  assert bolts(goes: run(until_after_ms: 1400, foes_at: fn(_) { one_foe() }))
+  assert bolts(
+      goes: run(
+        until_after_ms: 1400,
+        foes_at: fn(_) { one_foe() },
+        deflecting: [],
+      ),
+    )
     == [
       Go(after_ms: 500, spell4_id: first_bolt, primary: near, damaged: [near]),
     ]
@@ -67,12 +79,16 @@ pub fn a_bounce_whose_next_foe_is_gone_hits_nobody_and_ends_test() -> Nil {
   use <- owned_test.run(60_000)
   // The far foe is gone when the bounce to it, pending 1 ms, goes.
   let goes =
-    run(until_after_ms: 1400, foes_at: fn(after_ms) {
-      case after_ms > 500 {
-        True -> one_foe()
-        False -> two_foes()
-      }
-    })
+    run(
+      until_after_ms: 1400,
+      foes_at: fn(after_ms) {
+        case after_ms > 500 {
+          True -> one_foe()
+          False -> two_foes()
+        }
+      },
+      deflecting: [],
+    )
   assert bolts(goes:)
     == [
       Go(after_ms: 500, spell4_id: first_bolt, primary: near, damaged: [near]),
@@ -81,12 +97,27 @@ pub fn a_bounce_whose_next_foe_is_gone_hits_nobody_and_ends_test() -> Nil {
     as "the bounce's go hits nobody and starts no further one"
 }
 
+pub fn a_bounce_whose_next_foe_deflects_it_ends_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The near foe stands in the area of the bounce the far foe deflects, so a chain that
+  // reads only the other units would go on to it.
+  let goes =
+    run(until_after_ms: 1400, foes_at: fn(_) { two_foes() }, deflecting: [far])
+  assert bolts(goes:)
+    == [
+      Go(after_ms: 500, spell4_id: first_bolt, primary: near, damaged: [near]),
+      Go(after_ms: 501, spell4_id: second_bolt, primary: far, damaged: [far]),
+    ]
+    as "the foe that deflects the bolt passes it to nobody"
+}
+
 pub fn electrocute_tier_nine_starts_a_chain_every_second_of_its_channel_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4Effects 178592 starts 80426 at a pulse only while the caster is not under 80426
   // (Prerequisite 37948), which lasts 751 ms, so every other pulse of 500 ms starts one.
   // 80425 lasts 501 ms, so each chain starts its count at none.
-  let goes = run(until_after_ms: 5000, foes_at: fn(_) { two_foes() })
+  let goes =
+    run(until_after_ms: 5000, foes_at: fn(_) { two_foes() }, deflecting: [])
   assert list.filter_map(goes, fn(go) {
       case go.spell4_id == chain_start {
         True -> Ok(go.after_ms)
@@ -136,10 +167,12 @@ fn two_foes() -> List(#(Int, shown.Shown)) {
 
 /// An Engineer at the origin presses Electrocute and every timer due by `until_after_ms`
 /// fires, each go striking the units the strike rule selects among the foes standing at its
-/// time: every go asked, in order.
+/// time, each unit of `deflecting` deflecting the goes whose primary target it is: every go
+/// asked, in order.
 fn run(
   until_after_ms until_after_ms: Int,
   foes_at foes_at: fn(Int) -> List(#(Int, shown.Shown)),
+  deflecting deflecting: List(Int),
 ) -> List(Go) {
   let scene =
     channel_support.channel_scene(
@@ -180,7 +213,16 @@ fn run(
         damaged: damaged_by(selection:),
       ),
     )
-    support.hits(list.map(selection.units, fn(aimed) { aimed.unit_id }))
+    let #(deflected, hit) =
+      selection.units
+      |> list.map(fn(aimed) { aimed.unit_id })
+      |> list.partition(fn(unit_id) {
+        unit_id == asked.primary_target && list.contains(deflecting, unit_id)
+      })
+    list.append(
+      support.hits(hit),
+      list.map(deflected, fn(unit_id) { cast_state.Deflected(unit_id:) }),
+    )
   }
   let #(state, raw, _) = channel_support.pressed(scene:)
   let #(state, pressed) =

@@ -6314,6 +6314,7 @@ fn go(
           cast_gate.proxies_with_targets(
             spell:,
             phase:,
+            primary_target: live.primary_target,
             struck:,
             spent: live.spent,
           ),
@@ -7995,8 +7996,8 @@ type ProxyAim {
 
 /// The units a go starts the children of a Proxy on: the caster for a Proxy aimed at the
 /// caster, the player the press named for one aimed at the primary target (else the creature it
-/// named, else the caster) and each unit the round Hit for one aimed at the area (but the go's
-/// primary target for `spell_plan.OnEachOtherStruck`), with the units among them that are
+/// named, else the caster) and each unit the round Hit for one aimed at the area
+/// (`cast_gate.other_hit_units` for `spell_plan.OnEachOtherStruck`), with the units among them that are
 /// players the caster must see (the player the press named, each ally the round hit) and the
 /// creature the press named.
 fn proxy_aim(
@@ -8030,10 +8031,14 @@ fn proxy_aim(
         creatures: [],
       )
     spell_plan.OnEachOtherStruck -> {
-      let other = fn(unit_id) { unit_id != live.primary_target }
+      let units =
+        cast_gate.other_hit_units(struck:, primary_target: live.primary_target)
       ProxyAim(
-        units: list.filter(cast_gate.hit_units(struck:), other),
-        players: list.filter(cast_gate.hit_players(struck:), other),
+        units:,
+        players: list.filter(cast_gate.hit_players(struck:), list.contains(
+          units,
+          _,
+        )),
         creatures: [],
       )
     }
