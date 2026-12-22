@@ -670,6 +670,7 @@ pub type Due {
     counted_with: AdvanceWith,
     from: Option(PressedFrom),
     fired: Bool,
+    placed: Option(Place),
   )
   /// The earliest node of the lingering cast `cast_id` ends: its units' 0x811, or
   /// the finish when no node is left.
@@ -935,6 +936,9 @@ pub type Resolution {
     stage: Option(Int),
     proxied: Bool,
     primary_target: PressTarget,
+    /// The point a 0x9b placed, judged and placed where the caster stands when the press
+    /// is taken: at once, or at its release. None for every other press.
+    point: Option(PlacedPoint),
     logs: List(Effect),
   )
 }
@@ -942,8 +946,8 @@ pub type Resolution {
 /// The primary target of the cast a bag press starts, as its spell's targeting kind
 /// judged the unit the press named (genesis_prime/unit/cast/press `at_a_unit`): the
 /// caster, another player in the caster's sight (`Caster.players_in_sight`), or a creature
-/// the picture shows. A cast on the ground or of a kind the server does not read is on the
-/// caster.
+/// the picture shows. A cast placed on the ground (0x9b) is on the caster, a guess of this
+/// project: the message names no unit.
 pub type PressTarget {
   OnCaster
   OnPlayer(unit_id: Int)
@@ -951,6 +955,11 @@ pub type PressTarget {
   /// client's `0x1403b2240` read of it. A press held, queued or released later is judged by
   /// this sight of it, not a new one.
   OnNamedCreature(unit_id: Int, seen: CreatureSeen)
+}
+
+/// The point a 0x9b press placed on the ground, as the client sent it.
+pub type PlacedPoint {
+  PlacedPoint(x: Float, y: Float, z: Float)
 }
 
 /// What the caster's picture showed of a creature when a press named it: whether it lives,
@@ -1159,9 +1168,14 @@ pub type Live {
     /// creature. None unless a Targeted press named a creature the picture shows, and for a
     /// child started on the caster, on a player or on a struck unit.
     named_creature: Option(Int),
-    /// The caster's pose when the cast started, which its 0x7fd or 0x7ff carries and the
-    /// client stores once (`0x14053a210.held_position`).
+    /// The caster's pose when the cast started, or its placed point with the caster's yaw,
+    /// which its 0x7fd or 0x7ff carries and the client stores once
+    /// (`0x14053a210.held_position`).
     started_at: area.Pose,
+    /// Where a cast placed on the ground is: the placed point, with the caster's world and
+    /// yaw as they were when it started. A child of its Proxy takes it; a proc's cast does
+    /// not. None for a cast that starts where its caster stands.
+    placed: Option(Place),
     /// How many of its gos have been sent.
     gone: Int,
     /// How many of its gos have been asked: the pulse a channel's cost is paid at is
@@ -1235,6 +1249,8 @@ pub type Lingering {
     named_creature: Option(Int),
     /// Whether the cast belongs to a proc's result, as on its `Live` cast.
     fired: Bool,
+    /// Where the cast was placed, as on its `Live` cast.
+    placed: Option(Place),
   )
 }
 
@@ -1761,6 +1777,8 @@ pub type Holder {
     /// Whether the cast belongs to a proc's result (`Live.fired`), which its children and
     /// the events of its ticks follow.
     fired: Bool,
+    /// Where the cast was placed (`Live.placed`), which the children of its ticks take.
+    placed: Option(Place),
   )
 }
 
@@ -1796,6 +1814,7 @@ pub fn holder_of(
         handed_down: handed_down(live:),
         named_creature: live.named_creature,
         fired: live.fired,
+        placed: live.placed,
       ))
     Error(Nil), Ok(lingering) ->
       Ok(Holder(
@@ -1809,6 +1828,7 @@ pub fn holder_of(
         handed_down: lingering.handed_down,
         named_creature: lingering.named_creature,
         fired: lingering.fired,
+        placed: lingering.placed,
       ))
     Error(Nil), Error(Nil) -> Error(Nil)
   }

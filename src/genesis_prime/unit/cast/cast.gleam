@@ -44,6 +44,7 @@ import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/cancel_buff.{type CancelBuff}
 import genesis_prime/data/message/cancel_cast.{type CancelCast, CancelCast}
 import genesis_prime/data/message/cast_ability
+import genesis_prime/data/message/cast_ability_at_point
 import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
@@ -51,6 +52,7 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_side_interaction_result
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_use as item_use_message
@@ -65,6 +67,7 @@ import genesis_prime/data/table/id.{
   type Item2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id, Spell4Id,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{
   type Now, type TimerId, LogDebug, LogInfo, LogWarning,
 }
@@ -85,6 +88,7 @@ import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Proxy, type Spell}
+import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/bind_faction
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news
@@ -96,6 +100,7 @@ import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/heal as cast_heal
 import genesis_prime/unit/cast/persist as cast_persist
 import genesis_prime/unit/cast/press as cast_press
+import genesis_prime/unit/cast/press_target
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{
   type Activating, type ActivationStart, type AdvanceWith, type Aimed,
@@ -159,6 +164,8 @@ pub fn take(
   case asked {
     intent_unit.Pressed(press:) ->
       pressed(cast:, press:, caster:, plans:, target_of:, now:)
+    intent_unit.PressedAtPoint(press:) ->
+      pressed_at_point(cast:, press:, caster:, plans:, now:)
     intent_unit.KeyHeld(hold:) ->
       key_held(cast:, change: hold, caster:, plans:, target_of:, now:)
     intent_unit.DefaultAttack(attack: _) ->
@@ -2528,6 +2535,7 @@ fn press_started(
       spent: paid.spent,
       reserved:,
       spending: None,
+      placed: None,
     )
   let #(cast, dropped) = dropping(cast)
   #(cast, list.flatten([taken, dropped, started]))
@@ -3012,6 +3020,8 @@ fn proc_started(
     counted_with: WithNothing,
     from:,
     fired: True,
+    // A guess of this project: nothing read says where a placed cast's proc casts.
+    placed: None,
   )
 }
 
@@ -3040,6 +3050,7 @@ fn child_started(
   counted_with counted_with: AdvanceWith,
   from from: Option(PressedFrom),
   fired fired: Bool,
+  placed placed: Option(Place),
 ) -> #(State, List(Effect)) {
   let unseen =
     option.then(named_player, fn(player) {
@@ -3079,6 +3090,7 @@ fn child_started(
         spent: None,
         reserved: [],
         spending: None,
+        placed:,
       )
   }
 }
@@ -3171,45 +3183,114 @@ fn pressed(
       ]),
     ),
   )
-  case cast_press.ability_at(caster:, plans:, bag_index: press.bag_index) {
+  case
+    bag_resolution(
+      cast:,
+      caster:,
+      plans:,
+      client_cast_id: press.client_cast_id,
+      bag_index: press.bag_index,
+    )
+  {
+    Error(refused) -> Ok(#(cast, [refused]))
+    Ok(resolution) ->
+      Ok(pressed_at(
+        cast:,
+        caster:,
+        now_ms: now.monotonic_ms,
+        origin: ClientCast(client_cast_id: press.client_cast_id),
+        named: press.target_unit_id,
+        target_of:,
+        resolution:,
+      ))
+  }
+}
+
+/// What the client's press of a bag slot casts, or the refusal written when the slot holds
+/// no ability or its open threshold has no stage left.
+fn bag_resolution(
+  cast cast: State,
+  caster caster: Caster,
+  plans plans: Plans,
+  client_cast_id client_cast_id: Int,
+  bag_index bag_index: Int,
+) -> Result(Resolution, Effect) {
+  case cast_press.ability_at(caster:, plans:, bag_index:) {
     Error(Nil) ->
-      Ok(
-        #(cast, [
-          cast_frame.refused_unknown(
-            client_cast_id: press.client_cast_id,
-            spell4_id: 0,
-          ),
-        ]),
-      )
+      Error(cast_frame.refused_unknown(client_cast_id:, spell4_id: 0))
     Ok(plain) -> {
       let ability = cast_press.surged(cast:, caster:, ability: plain)
-      case
-        cast_press.resolved(
-          cast:,
-          caster:,
-          bag_spell: plain.spell4_id,
-          ability:,
-        )
-      {
-        Error(Nil) ->
-          Ok(
-            #(cast, [
-              cast_frame.refused_unknown(
-                client_cast_id: press.client_cast_id,
-                spell4_id: ability.spell4_id.value,
-              ),
-            ]),
-          )
-        Ok(resolution) ->
-          Ok(pressed_at(
+      cast_press.resolved(cast:, caster:, bag_spell: plain.spell4_id, ability:)
+      |> result.replace_error(cast_frame.refused_unknown(
+        client_cast_id:,
+        spell4_id: ability.spell4_id.value,
+      ))
+    }
+  }
+}
+
+/// Where a cast is: the point it was placed at, else the caster's place now.
+fn place_of(placed placed: Option(Place), caster caster: Caster) -> Place {
+  option.unwrap(placed, caster.place)
+}
+
+/// The caster's 0x9b, a press that placed its spell on the ground (`opcode.0x9b`). Only a
+/// spell of the Ground kind is placed, and only at a point of three finite numbers; any
+/// other is refused unknown (4). The cast is on the caster, a guess of this project: the
+/// message names no unit.
+fn pressed_at_point(
+  cast cast: State,
+  press press: cast_ability_at_point.CastAbilityAtPoint,
+  caster caster: Caster,
+  plans plans: Plans,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  use <- bool.guard(
+    when: press.client_cast_id == 0,
+    return: Error(NoClientCastId),
+  )
+  case
+    bag_resolution(
+      cast:,
+      caster:,
+      plans:,
+      client_cast_id: press.client_cast_id,
+      bag_index: press.bag_index,
+    )
+  {
+    Error(refused) -> Ok(#(cast, [refused]))
+    Ok(resolution) -> {
+      let coordinate = fn(bits) {
+        float32.bits(number: bits) |> result.try(float32.value)
+      }
+      let point = {
+        use x <- result.try(coordinate(press.x))
+        use y <- result.try(coordinate(press.y))
+        use z <- result.map(coordinate(press.z))
+        cast_state.PlacedPoint(x:, y:, z:)
+      }
+      case resolution.ability.targeting.kind, point {
+        target_mechanic.Ground, Ok(point) ->
+          Ok(press_of(
             cast:,
             caster:,
             now_ms: now.monotonic_ms,
             origin: ClientCast(client_cast_id: press.client_cast_id),
-            named: press.target_unit_id,
-            target_of:,
-            resolution:,
+            resolution: Resolution(..resolution, point: Some(point)),
           ))
+        target_mechanic.Ground, Error(Nil)
+        | target_mechanic.Caster, _
+        | target_mechanic.Targeted, _
+        | target_mechanic.Unread(..), _
+        ->
+          Ok(
+            #(cast, [
+              cast_frame.refused_unknown(
+                client_cast_id: press.client_cast_id,
+                spell4_id: resolution.ability.spell4_id.value,
+              ),
+            ]),
+          )
       }
     }
   }
@@ -3632,6 +3713,7 @@ fn press_resolved(
         is_release:,
         target: target_state,
         creature: creature_seen,
+        point: resolution.point,
       )
   }
   let primary_target = case resolution.primary_target {
@@ -3658,6 +3740,8 @@ fn press_resolved(
         True -> #(cast_cost.paying(payments:), [])
         False -> #([], payments)
       }
+      let placed =
+        option.map(resolution.point, press_target.placed_at(caster:, point: _))
       let #(cast, started) = case resolution.stage {
         None ->
           start(
@@ -3679,6 +3763,7 @@ fn press_resolved(
             spent: paid.spent,
             reserved:,
             spending:,
+            placed:,
           )
         Some(index) ->
           start(
@@ -3694,6 +3779,7 @@ fn press_resolved(
             spent: paid.spent,
             reserved:,
             spending:,
+            placed:,
           )
       }
       #(cast, list.append(taken, started))
@@ -4163,6 +4249,7 @@ fn tick_child_started(
       counted_with: WithNothing,
       from: holder.handed_down,
       fired: holder.fired,
+      placed: holder.placed,
     )
   }
 }
@@ -4201,6 +4288,7 @@ fn fire(
           counted_with:,
           from:,
           fired:,
+          placed:,
         ) ->
           child_started(
             cast:,
@@ -4215,6 +4303,7 @@ fn fire(
             counted_with:,
             from:,
             fired:,
+            placed:,
           )
         NodesEnd(cast_id:) -> {
           let #(cast, ticks) =
@@ -4743,6 +4832,7 @@ fn proxy_children_found(
       counted_with: WithNothing,
       from: holder.handed_down,
       fired: holder.fired,
+      placed: holder.placed,
       subject: cast_tick.subject_of(cast:, caster:),
       poses:,
       indexes:,
@@ -5202,6 +5292,7 @@ pub fn standing_changed(
         spent: None,
         reserved: [],
         spending: None,
+        placed: None,
       )
     #(cast, list.append(effects, started))
   })
@@ -5366,6 +5457,7 @@ fn own_cast_started(
     spent: None,
     reserved:,
     spending: None,
+    placed: None,
   )
 }
 
@@ -5525,8 +5617,10 @@ fn start(
   spent spent: Option(Int),
   reserved reserved: List(Payment),
   spending spending: Option(#(Spell4BaseId, Charges)),
+  placed placed: Option(Place),
 ) -> #(State, List(Effect)) {
   let id = cast_state.next_cast_id(cast:, caster:)
+  let place = place_of(placed:, caster:)
   let go_times = spell_plan.go_times_ms(spell:)
   let gos =
     list.index_map(go_times, fn(wait_ms, phase) {
@@ -5566,6 +5660,7 @@ fn start(
       parent:,
       primary_target:,
       caster:,
+      place:,
       activating: case role {
         Activation(activating: Activating(by_item: False, ..), ..) -> True
         Activation(activating: Activating(by_item: True, ..), ..) -> False
@@ -5602,7 +5697,8 @@ fn start(
       primary_target:,
       named_player:,
       named_creature:,
-      started_at: area.pose_of(place: caster.place),
+      started_at: area.pose_of(place:),
+      placed:,
       gone: 0,
       started_ms: now_ms,
       stage_of: case role {
@@ -6304,7 +6400,7 @@ fn go(
         cast_frame.go_message(
           cast_id:,
           phase:,
-          place: caster.place,
+          place: place_of(placed: live.placed, caster:),
           struck: struck_listed(struck:, listed: aimed.units, node_left_out:),
           listed: aimed.units,
         )
@@ -6442,6 +6538,7 @@ fn go(
               counted_with: live.counted_with,
               from: cast_state.handed_down(live:),
               fired: live.fired,
+              placed: live.placed,
               subject:,
               poses:,
               indexes:,
@@ -7957,6 +8054,7 @@ fn children(
   counted_with counted_with: AdvanceWith,
   from from: Option(PressedFrom),
   fired fired: Bool,
+  placed placed: Option(Place),
   subject subject: prerequisite.Subject,
   poses poses: Dict(Int, area.Pose),
   indexes indexes: Dict(Int, Int),
@@ -7999,6 +8097,7 @@ fn children(
             counted_with:,
             from:,
             fired:,
+            placed:,
           )
         #(cast, list.append(effects, more), rolls)
       }
@@ -8027,6 +8126,7 @@ fn child(
   counted_with counted_with: AdvanceWith,
   from from: Option(PressedFrom),
   fired fired: Bool,
+  placed placed: Option(Place),
 ) -> #(State, List(Effect)) {
   case proxy.delay_ms > 0 {
     False ->
@@ -8043,6 +8143,7 @@ fn child(
         counted_with:,
         from:,
         fired:,
+        placed:,
       )
     True -> {
       let #(cast, _, start) =
@@ -8058,6 +8159,7 @@ fn child(
             counted_with:,
             from:,
             fired:,
+            placed:,
           ),
           after_ms: proxy.delay_ms,
         )
@@ -8178,6 +8280,7 @@ fn finish_or_linger(
               handed_down: cast_state.handed_down(live:),
               named_creature: live.named_creature,
               fired: live.fired,
+              placed: live.placed,
             ),
           ),
         )

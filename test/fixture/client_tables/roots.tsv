@@ -2946,3 +2946,11 @@ Item2	41263	Action Set 2 unlock item, ItemSpecial 7953, Spell4 67740 (effect typ
 Item2	41264	Action Set 3 unlock item, ItemSpecial 7954, Spell4 67741 (effect type 20, set 2)	shortcut_spell_test
 Item2	41265	Action Set 4 unlock item, ItemSpecial 7955, Spell4 67742 (effect type 20, set 3)	shortcut_spell_test
 Item2	41266	Action Set unlock item of set 0, ItemSpecial 7956, Spell4 67532 (effect type 20, set 0)	shortcut_spell_test
+Creature2	26259	quest 5891 object, activate spell 31873 with a timed Fluff on the used unit	activate_test, cast_activate_test, game_connection_activate_test
+Creature2	56175	activate spell 64848, a Fluff aimed at the caster and the used unit	activate_test
+Creature2	36128	activate spell 39666, a Scale on the used unit	activate_test
+Creature2	35918	activate spell 39892, a Fluff with no time on the used unit	cast_activate_test
+Creature2	29765	activate spell 65473, which removes the used unit before its Fluff ends	cast_activate_test
+Creature2	50989	activate spell 51348, a client-side interaction with a timed Fluff on the used unit	game_connection_activate_test
+Quest2	5891	its objective 8862 is advanced by the use of creature 26259	game_connection_activate_test
+Quest2	8025	a quest whose objective the use of creature 50989 advances	game_connection_activate_test

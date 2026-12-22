@@ -1574,16 +1574,28 @@ pub fn pressed_counting(
   target target: Int,
   at ms: Int,
 ) -> #(State, List(Effect), Int) {
+  // The message the client sends for the ability's kind, a Ground one placed where the
+  // caster, and so the creature in sight, stands.
+  let #(message_id, body) =
+    game_client.press_message(
+      kind: case cast_press.ability_at(caster:, plans:, bag_index:) {
+        Ok(spell) -> spell.targeting.kind
+        Error(Nil) -> target_mechanic.Caster
+      },
+      client_cast_id: 9,
+      bag_index:,
+      target:,
+      point: #(
+        start_place.x(caster.place),
+        start_place.y(caster.place),
+        start_place.z(caster.place),
+      ),
+    )
   let assert Ok(taken) =
     cast.take(
       target_of: creature_in_sight,
       cast: state,
-      asked: intent_support.pressed(body: press_body(
-        client_cast_id: 9,
-        bag_index:,
-        target:,
-        press: 1,
-      )),
+      asked: intent_support.cast(message_id:, body:),
       caster:,
       plans:,
       now: at(ms:),
