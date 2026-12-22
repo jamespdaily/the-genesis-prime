@@ -17,6 +17,7 @@ import genesis_prime/data/message/camp_request.{CampRequest}
 import genesis_prime/data/message/cancel_buff.{CancelBuff}
 import genesis_prime/data/message/cancel_cast.{CancelCast}
 import genesis_prime/data/message/cast_ability.{CastAbility}
+import genesis_prime/data/message/cast_ability_at_point.{CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_bind_point.{CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
@@ -175,6 +176,7 @@ import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import gleam/int
 import gleam/list
 import simplifile
+import support/message_support
 import tools/message_schema
 import tools/owned_test
 import unitest
@@ -207,6 +209,29 @@ pub fn every_message_the_client_sends_reaches_its_own_decoder_test() -> Nil {
     assert client_message.message_id(message) == id
       as "the message names its own number"
   })
+}
+
+/// A press placed on the ground (opcode.0x9b, writer 0x140093950): the cast id, the bag slot
+/// and the point's three 32-bit floats, here 1.5, -2.25 and 3.0, with no target and no press
+/// bit.
+pub fn a_placed_cast_reads_its_cast_id_bag_slot_and_point_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert client_message.decode(
+      message_id: 0x9B,
+      body: message_support.hex(
+        "03 28 00 80 02 00 00 00 c0 3f 00 00 10 c0 00 00 40 40",
+      ),
+    )
+    == Ok(
+      client_message.CastAbilityAtPoint(CastAbilityAtPoint(
+        client_cast_id: 0x80002803,
+        bag_index: 2,
+        x: 0x3FC00000,
+        y: 0xC0100000,
+        z: 0x40400000,
+      )),
+    )
+    as "opcode.0x9b"
 }
 
 pub fn a_number_no_client_message_has_is_unknown_and_a_refused_body_is_malformed_test() -> Nil {
@@ -756,6 +781,16 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         station_unit_id: 0x12346,
         schematic_id: 1243,
         count: 1,
+      )),
+    ),
+    #(
+      0x009B,
+      client_message.CastAbilityAtPoint(message: CastAbilityAtPoint(
+        client_cast_id: 0x80002803,
+        bag_index: 2,
+        x: 0x3FC00000,
+        y: 0xC0100000,
+        z: 0x40400000,
       )),
     ),
     #(

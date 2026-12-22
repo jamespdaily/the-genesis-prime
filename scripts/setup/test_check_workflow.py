@@ -327,6 +327,29 @@ class CheckWorkflowTest(unittest.TestCase):
                 self.assertRegex(field_block(step, "run"), r"(?m)^\s*%s \|\| %s$" % (function, function))
                 self.assertEqual(field(step, "continue-on-error"), "", "a second failure fails the job")
 
+    def test_an_installed_llvm_objdump_runs_no_apt_and_a_missing_one_runs_each_apt_call_under_a_time_limit(self):
+        # (whether the runner has the tool, the commands sent to sudo, how many of them are apt's)
+        path = "/usr/lib/llvm-18/bin/llvm-objdump"
+        script = field_block(step_named(setup_steps(), "Install llvm-objdump"), "run")
+        self.assertIn(path, script)
+        for installed, apt_calls in ((True, 0), (False, 2)):
+            with self.subTest(installed=installed), tempfile.TemporaryDirectory() as folder:
+                sudo, objdump = Path(folder, "sudo"), Path(folder, "llvm-objdump")
+                sudo.write_text('#!/bin/sh\necho "$@" >> "%s/calls"\n' % folder)
+                sudo.chmod(0o755)
+                if installed:
+                    objdump.write_text("#!/bin/sh\n")
+                    objdump.chmod(0o755)
+                subprocess.run(
+                    ["bash", "-e", "-c", textwrap.dedent(script).replace(path, str(objdump))], check=True,
+                    env={"PATH": "%s:/usr/bin:/bin" % folder, "GITHUB_ENV": str(Path(folder, "env"))})
+                calls = Path(folder, "calls").read_text().splitlines() if Path(folder, "calls").exists() else []
+                apt = [call for call in calls if "apt-get" in call]
+                self.assertEqual(len(apt), apt_calls, calls)
+                for call in apt:
+                    self.assertRegex(call, r"^timeout -k 10 \d+ apt-get ")
+                self.assertEqual(Path(folder, "env").read_text(), "GENESIS_LLVM_OBJDUMP=%s\n" % objdump)
+
     def test_the_parts_with_no_pull_request_leg_are_world_data_and_nothing_else(self):
         self.assertEqual(parts_without_a_leg(), ["world-data"],
                          "the whole-data sweeps run in the nightly; every other part has a leg (literal-area and migrations are the known exceptions)")

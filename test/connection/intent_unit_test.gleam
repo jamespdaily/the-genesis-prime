@@ -21,6 +21,7 @@ import genesis_prime/data/message/camp_request.{CampRequest}
 import genesis_prime/data/message/cancel_buff.{CancelBuff}
 import genesis_prime/data/message/cancel_cast.{CancelCast}
 import genesis_prime/data/message/cast_ability.{CastAbility}
+import genesis_prime/data/message/cast_ability_at_point.{CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_bind_point.{CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
@@ -119,6 +120,14 @@ fn rows() -> List(Row) {
   let camp = CampRequest(start: 1)
   let press =
     CastAbility(client_cast_id: 3, bag_index: 1, target_unit_id: 9, press: 1)
+  let placed =
+    CastAbilityAtPoint(
+      client_cast_id: 3,
+      bag_index: 1,
+      x: 0x3FC00000,
+      y: 0xC0100000,
+      z: 0x40400000,
+    )
   let hold = AbilityHold(bag_index: 1, target_unit_id: 9, held: 1)
   let cancel =
     CancelCast(
@@ -251,6 +260,12 @@ fn rows() -> List(Row) {
       encoded: cast_ability.encode(press),
       expected: unit.Casting(unit.Pressed(press)),
       why: "0x009A is the press of an ability",
+    ),
+    row(
+      message_id: 0x009B,
+      encoded: cast_ability_at_point.encode(placed),
+      expected: unit.Casting(unit.PressedAtPoint(placed)),
+      why: "0x009B is the press of an ability at a point on the ground",
     ),
     row(
       message_id: 0x04DB,

@@ -362,6 +362,8 @@ pub fn armor_logged_frame(
 /// decode's safe values (`opcode.0x7ff.own_cast`, `opcode.0x7ff.activate`). The activate
 /// bit is set only for the creature's own activate cast, never for an item's cast at a
 /// creature (`opcode.0x7ff.activate`: only `CastActivateSpell` sets it).
+/// `place` is where the cast is: the caster's, or the point it was placed at with the
+/// caster's yaw.
 pub fn started_message(
   id id: Int,
   spell spell: Spell,
@@ -369,6 +371,7 @@ pub fn started_message(
   parent parent: Option(Spell4Id),
   primary_target primary_target: Int,
   caster caster: Caster,
+  place place: Place,
   activating activating: Bool,
   caster_item_level caster_item_level: Int,
 ) -> SpellStarted {
@@ -383,8 +386,8 @@ pub fn started_message(
     caster_unit_id: caster.unit_id,
     caster_item_level:,
     primary_target_unit_id: primary_target,
-    position: telegraph_entries.position_of(place: caster.place),
-    yaw: cast_state.yaw_of(place: caster.place),
+    position: telegraph_entries.position_of(place:),
+    yaw: cast_state.yaw_of(place:),
     initial_positions: [],
     telegraph_positions: [],
     own_cast: 1,
@@ -399,6 +402,8 @@ pub fn started_message(
 /// target flags 0 (`opcode.0x7f4.target_info`), each with the damage that landed, no
 /// position and no missile (`opcode.0x7f4`, `spell.empty_lists`). A deflected unit has
 /// no info: the 0x7fb shows it.
+/// The destination is the cast's place, a placed cast's point: a guess of this project. The
+/// client's ApplySpellGo (`0x14053e5a0`) keeps it with the cast; what reads it is not traced.
 pub fn go_message(
   cast_id cast_id: Int,
   phase phase: Int,
@@ -739,7 +744,7 @@ pub fn stack_removed_frame(removed removed: SpellStackRemoved) -> Frame {
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
     NoClientCastId ->
-      "0x009A, 0x0097 or 0x009D names the client's cast id 0, which its counter never gives"
+      "0x009A, 0x009B, 0x0097 or 0x009D names the client's cast id 0, which its counter never gives"
     UnknownRecallAction(action:) ->
       "0x0831 holds the action "
       <> int.to_string(action)

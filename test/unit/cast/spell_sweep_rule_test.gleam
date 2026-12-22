@@ -523,7 +523,7 @@ pub fn the_target_the_client_sends_is_the_casters_own_unit_for_each_caster_kind_
 /// A press of a Caster-kind ability that names the caster's own unit id casts the same as one
 /// that names 0: the same effects, at the caster, with no refusal the 0 press did not give. The
 /// client names the caster's own id (`PickCastTarget 0x14055bdc0`), and the server casts a
-/// Caster, Ground or unread kind at the caster whatever it is named (`press.at_a_unit`).
+/// Caster or unread kind at the caster whatever it is named (`press.at_a_unit`).
 pub fn a_caster_kind_press_naming_the_casters_own_id_casts_as_one_naming_0_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")

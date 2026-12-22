@@ -37,6 +37,17 @@ pub type Row {
     second_press: Option(Answer),
     without_target: Option(Answer),
     scene: Option(PressScene),
+    placed: Option(Placed),
+  )
+}
+
+/// What a press placed on the ground sent and started: the point, where the character stood,
+/// and the position each cast start the press raised carried.
+pub type Placed {
+  Placed(
+    point: #(Float, Float, Float),
+    caster: #(Float, Float, Float),
+    starts: List(#(Float, Float, Float)),
   )
 }
 
@@ -121,20 +132,23 @@ type Bot {
   )
 }
 
-/// A press and what it gave: the answer, the frames it read, the bot's time when it was sent,
-/// its client cast id and the bot after it.
+/// A press and what it gave: the answer, the effects and the frames it read, the point a
+/// Ground ability was placed at, the bot's time when it was sent, its client cast id and the
+/// bot after it.
 type Pressed {
   Pressed(
     bot: Bot,
     answer: Answer,
     seen: List(Timed),
+    frames: List(Frame),
+    point: #(Float, Float, Float),
     sent_ms: Int,
     client_cast_id: Int,
   )
 }
 
 /// Presses each ability of the class once, and the second press of those that hold a cooldown.
-/// The Ground abilities are listed and not pressed. A Targeted ability is pressed last, at the
+/// A Ground ability is placed where the creature stands. A Targeted ability is pressed last, at the
 /// creature, after a press with no target; an ability that holds a cast open (a threshold) is
 /// pressed after all the others, so what it leaves open refuses no other; an ability that gives
 /// Spell Surge is pressed last of all, so no other press is swapped to its alternate. Then each
@@ -315,19 +329,6 @@ fn bought(
 /// One ability pressed as its kind says, with the wait after it.
 fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
   case row.kind {
-    target_mechanic.Ground -> #(
-      bot,
-      Row(
-        expected: row,
-        tier:,
-        crash: [],
-        answer: answer.NotPressable,
-        cast_span_ms: None,
-        second_press: None,
-        without_target: None,
-        scene: None,
-      ),
-    )
     target_mechanic.Targeted -> {
       let bag_index = bag_index_of(bot:, row:)
       let Pressed(bot:, answer: bare, ..) =
@@ -355,10 +356,13 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
           second_press: None,
           without_target: Some(bare),
           scene: None,
+          placed: None,
         ),
       )
     }
-    target_mechanic.Caster | target_mechanic.Unread(..) -> {
+    target_mechanic.Caster
+    | target_mechanic.Ground
+    | target_mechanic.Unread(..) -> {
       let scene = scene_of(bot:)
       let bag_index = bag_index_of(bot:, row:)
       let target = picked(bot:, row:)
@@ -370,11 +374,14 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
         seen:,
         sent_ms:,
         client_cast_id: sent_cast_id,
+        ..,
       ) = first_press
       let #(bot, second) =
         second_press_of(bot:, row:, bag_index:, target:, first:, sent_ms:)
       let bot = released(bot:, after: first_press, row:, bag_index:, target:)
       let bot = waited(bot:)
+      let #(bot, placed) =
+        placed_of(bot:, row:, after: first_press, caster: scene.caster)
       #(
         bot,
         Row(
@@ -390,6 +397,7 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
           second_press: second,
           without_target: None,
           scene: Some(scene),
+          placed:,
         ),
       )
     }
@@ -489,6 +497,33 @@ fn released(
         _, _ -> bot
       }
     }
+  }
+}
+
+/// The point a Ground ability's press was placed at and where the casts it started stand,
+/// `None` for any other kind. It reads the server once more: a field the cast starts later
+/// than the answer is written by the end of the wait.
+fn placed_of(
+  bot bot: Bot,
+  row row: Expected,
+  after press: Pressed,
+  caster caster: #(Float, Float, Float),
+) -> #(Bot, Option(Placed)) {
+  case row.kind {
+    target_mechanic.Ground -> {
+      let #(bot, later, _) = read_frames(bot:)
+      let starts =
+        game_client.cast_starts_in(
+          frames: list.append(press.frames, later),
+          client_cast_id: press.client_cast_id,
+          spell4_id: row.spell4_id,
+          caster_unit_id: bot.player,
+        )
+      #(bot, Some(Placed(point: press.point, caster:, starts:)))
+    }
+    target_mechanic.Caster
+    | target_mechanic.Targeted
+    | target_mechanic.Unread(..) -> #(bot, None)
   }
 }
 
@@ -608,49 +643,74 @@ fn press(
   target target: Int,
 ) -> Pressed {
   let client_cast_id = bot.next_cast_id
-  game_client.press_ability(
-    game: bot.seat.game,
-    client_cast_id:,
-    bag_index:,
-    target:,
-  )
+  let point = case row.kind {
+    target_mechanic.Ground -> scene_of(bot:).creature
+    target_mechanic.Caster
+    | target_mechanic.Targeted
+    | target_mechanic.Unread(..) -> #(0.0, 0.0, 0.0)
+  }
+  let #(message_id, body) =
+    game_client.press_message(
+      kind: row.kind,
+      client_cast_id:,
+      bag_index:,
+      target:,
+      point:,
+    )
+  game_client.send_world(game: bot.seat.game, message_id:, body:)
   let sent_ms = bot.now_ms
   let bot =
     Bot(..bot, next_cast_id: client_cast_id + 1, pressed: [
       row.spell4_id,
       ..bot.pressed
     ])
-  watch(bot:, client_cast_id:, spell4_id: row.spell4_id, sent_ms:, seen: [])
+  watch(
+    Pressed(
+      bot:,
+      answer: answer.NoAnswer,
+      seen: [],
+      frames: [],
+      point:,
+      sent_ms:,
+      client_cast_id:,
+    ),
+    spell4_id: row.spell4_id,
+  )
 }
 
-fn watch(
-  bot bot: Bot,
-  client_cast_id client_cast_id: Int,
-  spell4_id spell4_id: Int,
-  sent_ms sent_ms: Int,
-  seen seen: List(Timed),
-) -> Pressed {
-  let #(bot, now) = read_now(bot:)
-  let seen = list.append(seen, now)
-  let heard = answer.classify(client_cast_id:, spell4_id:, sent_ms:, seen:)
+fn watch(pressed pressed: Pressed, spell4_id spell4_id: Int) -> Pressed {
+  let pressed = read_on(pressed:)
+  let heard =
+    answer.classify(
+      client_cast_id: pressed.client_cast_id,
+      spell4_id:,
+      sent_ms: pressed.sent_ms,
+      seen: pressed.seen,
+    )
+  let pressed = Pressed(..pressed, answer: heard)
   case
     answer.complete(answer: heard)
-    || bot.now_ms + step_ms >= cast_checks.window_ends_ms(sent_ms:)
+    || pressed.bot.now_ms + step_ms
+    >= cast_checks.window_ends_ms(sent_ms: pressed.sent_ms)
   {
-    True ->
-      settled(
-        Pressed(bot:, answer: heard, seen:, sent_ms:, client_cast_id:),
-        spell4_id:,
-      )
+    True -> settled(pressed, spell4_id:)
     False ->
       watch(
-        bot: ticked(bot:, ms: step_ms),
-        client_cast_id:,
+        Pressed(..pressed, bot: ticked(bot: pressed.bot, ms: step_ms)),
         spell4_id:,
-        sent_ms:,
-        seen:,
       )
   }
+}
+
+/// The press with what the server has written to the bot now added to what it read.
+fn read_on(pressed pressed: Pressed) -> Pressed {
+  let #(bot, frames, told) = read_frames(bot: pressed.bot)
+  Pressed(
+    ..pressed,
+    bot:,
+    seen: list.append(pressed.seen, told),
+    frames: list.append(pressed.frames, frames),
+  )
 }
 
 /// The press, read on after a first go until the cast's finish (0x7fe) is read or the reply
@@ -672,13 +732,16 @@ fn settled(pressed pressed: Pressed, spell4_id spell4_id: Int) -> Pressed {
     < cast_checks.window_ends_ms(sent_ms: pressed.sent_ms)
   {
     False -> pressed
-    True -> {
-      let #(bot, later) = read_now(bot: ticked(bot: pressed.bot, ms: step_ms))
+    True ->
       settled(
-        Pressed(..pressed, bot:, seen: list.append(pressed.seen, later)),
+        read_on(
+          pressed: Pressed(
+            ..pressed,
+            bot: ticked(bot: pressed.bot, ms: step_ms),
+          ),
+        ),
         spell4_id:,
       )
-    }
   }
 }
 
@@ -745,22 +808,18 @@ pub fn lines(
     gate.Line(
       class_id: row.expected.class_id,
       spell4_id: row.expected.spell4_id,
-      result: case row.answer {
-        answer.NotPressable -> answer.word(answer: row.answer)
-        _ ->
-          case
-            !planned(row)
-            && flag.of_answer(
-              row: row.expected,
-              tier: row.tier,
-              planned: False,
-              answer: row.answer,
-            )
-            == None
-          {
-            True -> gate.unplanned_word
-            False -> answer.word(answer: row.answer)
-          }
+      result: case
+        !planned(row)
+        && flag.of_answer(
+          row: row.expected,
+          tier: row.tier,
+          planned: False,
+          answer: row.answer,
+        )
+        == None
+      {
+        True -> gate.unplanned_word
+        False -> answer.word(answer: row.answer)
       },
       sample: is_sample(rows:, row:),
     )
