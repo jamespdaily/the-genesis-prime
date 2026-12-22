@@ -1267,7 +1267,8 @@ pub type MoveRequest {
   /// character's `path_experience` is its experience on each path, written by the same
   /// statement under the same fence; a value the table refuses, below 0 or above
   /// 2,147,483,647, is `PlaceRefused` with the check's name, and nothing of the save is
-  /// written.
+  /// written. A total below the stored one leaves the stored one: `SavePathMissions` writes
+  /// the totals too, and a place save made before it may arrive after it.
   SavePlace(
     account_id: AccountId,
     character_id: CharacterId,

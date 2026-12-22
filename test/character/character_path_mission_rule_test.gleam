@@ -26,7 +26,7 @@ import genesis_prime/platform/store/store.{
   type HeldPathMission, HeldPathMission, PathExperience,
 }
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import support/character_rule_driver_support as driver
@@ -174,6 +174,21 @@ pub fn one_kill_that_fits_two_missions_makes_one_save_and_two_progress_messages_
       character_frame.path_experience_frame(total: 125),
     ]
     as "a 0x6BB for each mission, by id, then the 0x1AA"
+}
+
+pub fn a_completing_save_with_no_answer_still_has_the_end_save_the_place_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert character_ask.end_saves(kind: character_ask.SavingPathMissions(
+    missions: first_rows(),
+    path_experience: PathExperience(
+      soldier: 125,
+      settler: 0,
+      scientist: 0,
+      explorer: 0,
+    ),
+    total: Some(125),
+  ))
+    as "the ask's request holds no place, and a place save never lowers a path total"
 }
 
 pub fn a_mission_saves_answer_decides_its_messages_test() -> Nil {

@@ -215,3 +215,45 @@ pub fn a_completion_writes_the_row_and_the_totals_together_for_the_current_login
     as "the other character holds no row"
   account_store_support.stop(store)
 }
+
+pub fn a_place_save_sent_before_a_completion_does_not_lower_its_total_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, mine, _) =
+    account_store_support.two_characters(store:, class_id: 4)
+  let #(epoch, _, _) = loaded(store:, account:, character_id: mine)
+  let completion = [
+    HeldPathMission(
+      path_mission_id: 1790,
+      completed: True,
+      objective_word: 1,
+      state_word: 0,
+    ),
+  ]
+  assert saved(
+      store:,
+      account:,
+      character_id: mine,
+      epoch:,
+      missions: completion,
+      path_experience: completion_earned,
+    )
+    == ForPathMissions(store.PathMissionsSaved)
+  // A retry of a periodic save sends the request made before the completion: its save number
+  // is still the newest, since the mission's statement raises none, and it holds the old total.
+  assert account_store_support.saved_at_a_spot(
+      store:,
+      account:,
+      character_id: mine,
+      epoch:,
+      sequence: 1,
+      saved_at_unix_ms: 1_800_000_000_000,
+      rest_experience: 0,
+      path_experience: nothing_earned,
+    )
+    == store.PlaceSaved
+    as "the place is stored"
+  assert stored(store:, character_id: mine) == #(completion, completion_earned)
+    as "and the total the completion stored stays"
+  account_store_support.stop(store)
+}

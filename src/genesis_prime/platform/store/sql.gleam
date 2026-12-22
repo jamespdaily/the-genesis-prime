@@ -7088,8 +7088,10 @@ pub type SavePlaceRow {
 /// experience on the four paths is $23 (Soldier), $24 (Settler), $25 (Scientist) and
 /// $26 (Explorer), bigint so that a value from -2^63 to 2^63 - 1 outside the column's check
 /// is refused by the check, not wrapped by the driver as an integer would be (migration
-/// 0076). The
-/// action set the character plays is $27. The
+/// 0076). A path's total is never lowered: the larger of the stored one and the
+/// save's is kept, because the path mission save writes the totals too and a place
+/// save made before it may arrive after it; a value below 0 is still written, so that
+/// the check refuses it. The action set the character plays is $27. The
 /// time is added to the epoch as a text interval, so it is whole-number arithmetic
 /// with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 /// next entry is alive at full health) when it is false, since
@@ -7203,8 +7205,10 @@ pub fn save_place(
 -- experience on the four paths is $23 (Soldier), $24 (Settler), $25 (Scientist) and
 -- $26 (Explorer), bigint so that a value from -2^63 to 2^63 - 1 outside the column's check
 -- is refused by the check, not wrapped by the driver as an integer would be (migration
--- 0076). The
--- action set the character plays is $27. The
+-- 0076). A path's total is never lowered: the larger of the stored one and the
+-- save's is kept, because the path mission save writes the totals too and a place
+-- save made before it may arrive after it; a value below 0 is still written, so that
+-- the check refuses it. The action set the character plays is $27. The
 -- time is added to the epoch as a text interval, so it is whole-number arithmetic
 -- with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since
@@ -7285,10 +7289,14 @@ with saved as (
     experience = $15::int,
     level = $16::int,
     rest_experience = $21::int,
-    soldier_experience = $23::bigint,
-    settler_experience = $24::bigint,
-    scientist_experience = $25::bigint,
-    explorer_experience = $26::bigint,
+    soldier_experience = case when $23::bigint < 0 then $23::bigint
+      else greatest(soldier_experience, $23::bigint) end,
+    settler_experience = case when $24::bigint < 0 then $24::bigint
+      else greatest(settler_experience, $24::bigint) end,
+    scientist_experience = case when $25::bigint < 0 then $25::bigint
+      else greatest(scientist_experience, $25::bigint) end,
+    explorer_experience = case when $26::bigint < 0 then $26::bigint
+      else greatest(explorer_experience, $26::bigint) end,
     active_action_set = $27::int,
     last_saved_at = 'epoch'::timestamptz + ($22::bigint::text || ' milliseconds')::interval
   where character_id = $1 and account_id = $2 and session_epoch = $3

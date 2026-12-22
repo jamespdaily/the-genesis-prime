@@ -47,10 +47,9 @@
 //// SavingPathMissions an answer of the path missions ─▶ ReadSavingPathMissions   (PathMissionsSaved,
 ////                                        PathMissionsAlreadyStored, PathMissionsNotHeld, PathMissionsRefused)
 ////             unavailable, not running, ended, no answer in time
-////                                     ─▶ Lost    reason 8; the connection's end saves the place,
-////                                                unless the save pays experience (the store may
-////                                                have committed a total the place save would
-////                                                write back)
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed: the place save
+////                                                lowers no path total)
 //// SavingTaxiNode an answer of the taxi nodes ─▶ ReadSavingTaxiNode   (TaxiNodeSaved, TaxiNodeAlreadyStored,
 ////                                        TaxiNodeNotHeld, TaxiNodeRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -748,7 +747,6 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | LeavingMap(..)
     | Loading
     | Joining -> False
-    SavingPathMissions(total:, ..) -> total == None
     MovingItem(..)
     | MovingSatchel(..)
     | Buying(..)
@@ -767,6 +765,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Crafting(..)
     | Changing(..)
     | SavingAchievements(..)
+    | SavingPathMissions(..)
     | SavingTitle(..)
     | SavingTaxiNode(..)
     | RevokingTitle(..)
