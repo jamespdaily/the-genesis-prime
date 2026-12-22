@@ -1498,7 +1498,6 @@ pub fn a_spell_the_areas_do_not_hold_strikes_nobody_test() -> Nil {
   assert chosen.units == [] && chosen.blows == []
 }
 
-/// A foe at (x, z), alive and attackable by an Exile.
 /// The foes `select` finds in the area of `spell4_id` for a go whose cast started at the
 /// origin facing -z, struck by a caster that has since moved to x 40 and turned half a turn
 /// (facing +z): the ids of the units in `candidates`, nearest first, at go `phase`. The primary

@@ -2999,6 +2999,7 @@ fn destroy(
     store:,
     request: Items(
       DeleteItem(
+        open_sets: [],
         account_id: account,
         character_id:,
         session_epoch: character_support.epoch(epoch),
@@ -6826,6 +6827,7 @@ fn spend(
     store:,
     request: Items(
       SpendItem(
+        open_sets: [],
         account_id: account,
         character_id:,
         session_epoch: character_support.epoch(epoch),

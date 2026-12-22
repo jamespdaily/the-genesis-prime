@@ -299,6 +299,7 @@ pub type Kind {
     spend: item_charge.Spend,
     facts: unit_facts.Facts,
     teaches: List(Int),
+    open_sets: List(Int),
   )
   /// The learn of one crafting recipe the store is asked to save (`schematic_book.learn` made
   /// `message`): the frame and the set change wait for the store's answer.
@@ -512,6 +513,7 @@ pub type Reading {
     spend: item_charge.Spend,
     facts: unit_facts.Facts,
     teaches: List(Int),
+    open_sets: List(Int),
     answer: store.ItemsAnswer,
   )
   /// The answer of a save of the player's place, with what follows the save.
@@ -970,9 +972,9 @@ fn expects(kind kind: Kind) -> Expects {
       })
     PayingFare(fare:, for:) ->
       ExpectsItems(fn(answer) { ReadPayingFare(fare:, for:, answer:) })
-    Spending(ref:, item:, spend:, facts:, teaches:) ->
+    Spending(ref:, item:, spend:, facts:, teaches:, open_sets:) ->
       ExpectsItems(fn(answer) {
-        ReadSpending(ref:, item:, spend:, facts:, teaches:, answer:)
+        ReadSpending(ref:, item:, spend:, facts:, teaches:, open_sets:, answer:)
       })
     SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
     Learning(message:) ->

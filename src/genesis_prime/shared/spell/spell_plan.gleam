@@ -1112,9 +1112,10 @@ pub type PropertyModifier {
 /// What a ModifyInterruptArmor row (`Spell4Effects.effectType.52`) adds to the change of
 /// property 44 it makes, which the player's armor follows. `points` is dataBits00,
 /// `takes_back` is dataBits01 (1 takes the points back when the row ends, 0 keeps the
-/// armor: it matters only once armor is worn, and nothing wears a player's armor down)
-/// and `aim` is the unit the row's targetFlags name: the caster, or the primary target,
-/// which a spell cast on the caster makes the caster.
+/// armor) and `aim` is the unit the row's targetFlags name: the caster, or the primary
+/// target, which a spell cast on the caster makes the caster. Not handled: `takes_back` is
+/// not used at the row's end, where a player's armor is cut to the maximum left
+/// (genesis_prime/unit/life/player_life `armor_followed`).
 pub type InterruptArmor {
   InterruptArmor(points: Int, takes_back: Bool, aim: Aim)
 }
@@ -2271,9 +2272,11 @@ pub type RowReading {
   /// A damage row: the area load reads it (genesis_prime/shared/spell/spell_area `damage_row_of`),
   /// and the plan holds it in no list.
   ReadByArea
-  /// An Activate row, or the Teleport row of a recall spell: the activate plan lists the first
-  /// (genesis_prime/shared/spell/activate) and the recall cast plays the second
-  /// (genesis_prime/unit/cast/cast `recall`), and the ability's plan holds neither in a list.
+  /// An Activate row, the Teleport row of a recall spell, the RapidTransport row of a
+  /// transport spell or an UnlockActionBar row: the activate plan lists the first
+  /// (genesis_prime/shared/spell/activate), the recall and rapid transport casts play the next
+  /// two (genesis_prime/unit/cast/cast `recall`) and an item's press opens the set of the last
+  /// (genesis_prime/unit/spell/shortcut_spell). The ability's plan holds none in a list.
   ReadByActivation
 }
 
@@ -2829,14 +2832,7 @@ pub fn describe(error error: PlanError) -> String {
     StruckMoveNotRead(spell4_id:, effect_id:, error:) ->
       effect_said(spell4_id:, kind: "ForcedMove", effect_id:)
       <> " aimed at the units a strike hits that is no move: "
-      <> case error {
-        forced_move.UnknownKind(kind:, ..) ->
-          "its dataBits00 is "
-          <> int.to_string(kind)
-          <> ", which is no kind from 0 to 15"
-        forced_move.NotAFloat(column:, ..) ->
-          "it holds no finite number in " <> column
-      }
+      <> forced_move.describe_error(error:)
     SpendComparisonNotRead(spell4_id:, effect_id:, comparison:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
@@ -3933,8 +3929,9 @@ pub fn effects_by_spell(
 /// spell whose spellChannelFlags lacks bit 1 (`fires_every_pulse`), a row of phaseFlags 1 and no
 /// tickTime names every pulse (-1), where the client's column says 1. The client reads no effect
 /// row's phase (`opcode.0x7f4.phase`), and the texts of a Channeled spell's rows say every pulse
-/// (`Spell4Effects.phaseFlags.channel`); that a field's rows do the same is a guess, as no text
-/// was checked for them. Any other row, and every row of a spell with no Spell4 or Spell4Base
+/// (`Spell4Effects.phaseFlags.channel`); the texts of Energy Auger (263097)
+/// and Restraint (243885) say the same of their fields' rows. That every other field's rows do so
+/// is a guess, as their texts were not read. Any other row, and every row of a spell with no Spell4 or Spell4Base
 /// row, is left as the table holds it.
 fn pulse_phased(
   rows rows: List(spell4_effects.Spell4Effects),
@@ -5305,6 +5302,7 @@ pub fn modifier_of(
       | effect_kind.ChargeChange
       | effect_kind.Teleport
       | effect_kind.RapidTransport
+      | effect_kind.UnlockActionBar
       | effect_kind.Unread(..) ->
         change_of(tables:, spell4_id:, effect:)
         |> result.map(PropertyChange)
@@ -6664,6 +6662,11 @@ fn kind_reading(
       }
     effect_kind.RapidTransport ->
       case rapid_transport.plays(tables:, spell4_id:) {
+        True -> Ok(ReadByActivation)
+        False -> Ok(LeftOut(why: TypeNotRead))
+      }
+    effect_kind.UnlockActionBar ->
+      case effect_kind.names_action_set(data_bits00: effect.data_bits00) {
         True -> Ok(ReadByActivation)
         False -> Ok(LeftOut(why: TypeNotRead))
       }

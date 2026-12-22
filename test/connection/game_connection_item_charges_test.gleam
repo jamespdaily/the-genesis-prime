@@ -170,6 +170,7 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
         items: [support_items.stack(count: 5)],
         place: stack_place,
         asks: SpendItem(
+          open_sets: [],
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
@@ -186,6 +187,7 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
         items: [support_items.single(charges: 3)],
         place: single_place,
         asks: SpendItem(
+          open_sets: [],
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
@@ -202,6 +204,7 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
         items: [support_items.single(charges: 1)],
         place: single_place,
         asks: DeleteItem(
+          open_sets: [],
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),

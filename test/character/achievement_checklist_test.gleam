@@ -597,6 +597,7 @@ fn spent(
   let #(asking, _) =
     driver.steps(state:, rules:, messages: [
       character_message.Spend(
+        open_sets: [],
         from: address,
         ref: 1,
         item_guid:,
@@ -656,6 +657,7 @@ pub fn an_item_event_a_checklist_row_lists_ticks_its_bit_test() -> Nil {
   let #(asking, _) =
     driver.steps(state:, rules:, messages: [
       character_message.Spend(
+        open_sets: [],
         from: address,
         ref: 1,
         item_guid:,

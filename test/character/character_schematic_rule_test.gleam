@@ -277,6 +277,7 @@ fn spend_of(
     rules:,
     now: world_entry_support.now(),
     message: character_message.Spend(
+      open_sets: [],
       from: address,
       ref: 1,
       item_guid:,

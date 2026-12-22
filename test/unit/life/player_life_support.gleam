@@ -78,26 +78,7 @@ pub fn struck(
   offence offence: Offence,
   cast_id cast_id: Int,
 ) -> #(Life, List(Effect)) {
-  player_life.struck(
-    life:,
-    defence:,
-    strike: strike_tell.Strike(
-      key: strike_tell.Key(
-        cast_id:,
-        occasion: strike_tell.AtGo(phase: 0),
-        unit_id: own_unit,
-      ),
-      from: beast(),
-      striker: spawn_support.beast_striker(),
-      offence:,
-      controls: [],
-      gates: [],
-      stack: None,
-    ),
-    states: [],
-    rolls:,
-    place: place(),
-  )
+  struck_with(life:, defence:, offence:, states: [], cast_id:)
 }
 
 /// The Beast's strike of cast `cast_id` on the player's `life` that carries these `states`
@@ -109,9 +90,20 @@ pub fn struck_carrying(
   states states: List(strike_tell.ControlLanded),
   cast_id cast_id: Int,
 ) -> #(Life, List(Effect)) {
+  struck_with(life:, defence: defence(), offence:, states:, cast_id:)
+}
+
+/// `struck_carrying` against a `defence` of the caller's.
+pub fn struck_with(
+  life life: Life,
+  defence defence: Defence,
+  offence offence: Offence,
+  states states: List(strike_tell.ControlLanded),
+  cast_id cast_id: Int,
+) -> #(Life, List(Effect)) {
   player_life.struck(
     life:,
-    defence: defence(),
+    defence:,
     strike: strike_tell.Strike(
       key: strike_tell.Key(
         cast_id:,

@@ -183,9 +183,10 @@ fn outcomes_of(kind kind: effect_kind.Kind) -> List(String) {
     effect_kind.RemoveStealth -> ["RemoveStealthEffect"]
     effect_kind.Heal(..) -> ["HealEffect"]
     effect_kind.Proc -> ["ReadProc"]
-    effect_kind.Activate | effect_kind.Teleport | effect_kind.RapidTransport -> [
-      "ReadByActivation",
-    ]
+    effect_kind.Activate
+    | effect_kind.Teleport
+    | effect_kind.RapidTransport
+    | effect_kind.UnlockActionBar -> ["ReadByActivation"]
     effect_kind.Despawn -> ["DespawnEffect"]
     effect_kind.NpcExecutionDelay -> ["DelayEffect"]
     effect_kind.QuestAdvance -> ["QuestAdvanceEffect"]
@@ -205,8 +206,8 @@ pub fn every_read_effect_kind_plans_one_variant_or_names_why_not_test() -> Nil {
     list.map(effects, fn(effect) { effect_kind.kind_of(effect.effect_type) })
     |> list.unique
     |> list.filter(fn(kind) { outcomes_of(kind:) != [] })
-  assert list.length(kinds) == 29
-    as "the client's table holds a row of each of the 29 kinds the plan reads (Teleport joins: its row is read for the recall spells alone; ChargeChange: a give row of a cast with a charge base; RapidTransport joins: its row is read for the two transport spells alone)"
+  assert list.length(kinds) == 30
+    as "the client's table holds a row of each of the 30 kinds the plan reads (Teleport joins: its row is read for the recall spells alone; ChargeChange: a give row of a cast with a charge base; RapidTransport joins: its row is read for the two transport spells alone; UnlockActionBar: its row is read for the unlock items alone)"
   list.each(kinds, fn(kind) {
     let outcome =
       list.find_map(effects, fn(effect) {
