@@ -12,6 +12,8 @@
 #   KEY.hold    the call prints KEY.out and KEY.err as usual, then writes its process id to
 #               KEY.pid and waits, so it ends only when its caller ends it (a server that
 #               said it is ready and goes on running)
+#   KEY.livelock  the call also makes $GENESIS_HOME/live.lock: a live session that takes the
+#               lock while the call runs
 #
 # The key is worked out from the call: info, exists.NAME, status.NAME (inspect of
 # the status), labels.NAME (inspect of the labels), running.NAME (inspect of
@@ -35,7 +37,7 @@
 # The soak launcher's tools (test/scripts/workflow/soak/soak_support.gleam copies this script
 # under their names too): createdb, dropdb, psql and launchctl answer to their own name, erl to server (the environment it
 # started with is written to server.env as for podman's server); the
-# migration script answers to migrate; git answers to git.SUBCOMMAND (after any -C DIR); gleam
+# migration script answers to migrate; curl answers to curl; git answers to git.SUBCOMMAND (after any -C DIR); gleam
 # answers to build, alarms (run -m soak/soak_alarm), prepare.N (the sitting bot's --prepare
 # of the Nth bot named, in the order the names first appear) and bot.N (its --prepared); the
 # --as value of each is also written to $FAKE_DIR/as.KEY.
@@ -53,6 +55,8 @@ echo "${owner:-none}" >>"$fakes/owners"
 
 if [ "$tool" = psql ] && [[ " $* " == *" -f - "* ]]; then cat >>"$fakes/psql.statements"; fi
 
+if [ "$tool" = curl ]; then cat >/dev/null; fi
+
 key=unplanned
 if [ "$tool" = lsof ]; then
   key=connections
@@ -61,7 +65,7 @@ elif [ "$tool" = gh ]; then
   if [ "$1" = auth ]; then key=token; else key=checks; fi
 elif [ "$tool" = erl ]; then
   key=server
-elif [ "$tool" = createdb ] || [ "$tool" = dropdb ] || [ "$tool" = launchctl ] || [ "$tool" = migrate ] || [ "$tool" = psql ]; then
+elif [ "$tool" = curl ] || [ "$tool" = createdb ] || [ "$tool" = dropdb ] || [ "$tool" = launchctl ] || [ "$tool" = migrate ] || [ "$tool" = psql ]; then
   key=$tool
 elif [ "$tool" = git ]; then
   if [ "$1" = -C ]; then key=git.$3; else key=git.$1; fi
@@ -131,6 +135,8 @@ if [ ! -e "$answers/$key.exit" ] && [ ! -e "$answers/$key.out" ] && [ ! -e "$ans
   echo "fake $tool: no answer planted for $key" >&2
   exit 99
 fi
+
+if [ -e "$answers/$key.livelock" ]; then mkdir -p "$GENESIS_HOME/live.lock"; fi
 
 if [ -e "$answers/$key.block" ]; then
   echo $$ >>"$answers/$key.pid"

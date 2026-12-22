@@ -265,6 +265,74 @@ pub fn plant_login(
   )
 }
 
+/// Plants the failed-deploy alert's two settings in `env.sh`, and a fake `curl`
+/// that answers 200, so a posted alert is a call of the fakes and nothing leaves
+/// the machine.
+pub fn plant_alerts(scene: Scene) -> Nil {
+  support.write_executable(
+    scene.fakes <> "/curl",
+    read("test/scripts/workflow/play_service/play_service_fake_tool.sh"),
+  )
+  support.plant(
+    scene:,
+    key: "curl",
+    answer: Answer(exits: [0], output: "200", error: ""),
+  )
+  support.plant_home_file(
+    scene:,
+    name: "alert-token",
+    text: "DISCORD_BOT_TOKEN=planted\n",
+  )
+  let environment = scene.home <> "/env.sh"
+  support.plant_home_file(
+    scene:,
+    name: "env.sh",
+    text: read(environment)
+      <> "GENESIS_PLAY_ALERT_CHANNEL=1\nGENESIS_PLAY_ALERT_TOKEN_FILE="
+      <> scene.home
+      <> "/alert-token\n",
+  )
+}
+
+/// The alerts posted, in order: each `curl` call, which holds the message.
+pub fn alerts(scene: Scene) -> List(String) {
+  list.filter(support.calls(scene), string.starts_with(_, "curl "))
+}
+
+/// Makes every `podman build` fail, so no image of the commit ever exists.
+pub fn plant_failing_build(scene: Scene) -> Nil {
+  support.plant(
+    scene:,
+    key: "image.exists",
+    answer: Answer(..support.quiet, exits: [1]),
+  )
+  support.plant(
+    scene:,
+    key: "build",
+    answer: Answer(exits: [1], output: "", error: "no space\n"),
+  )
+}
+
+/// Makes a live session take the live lock while `podman build` runs.
+pub fn plant_live_lock_during_build(scene: Scene) -> Nil {
+  let assert Ok(Nil) =
+    simplifile.write(scene.fakes <> "/answers/build.livelock", "")
+  Nil
+}
+
+/// Plants the server container of `old_revision` as stopped: its labels say it
+/// does not run. A server started again afterwards answers as `prepare` planted.
+pub fn plant_stopped_server(scene: Scene) -> Nil {
+  support.plant(
+    scene:,
+    key: support.labels(support.server_container),
+    answer: Answer(
+      ..support.quiet,
+      output: old_revision <> " " <> address <> " false\n",
+    ),
+  )
+}
+
 /// Plants what the fake `gh` answers to any call: its exit status and what it
 /// prints.
 pub fn plant_checks(
