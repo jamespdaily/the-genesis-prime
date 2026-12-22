@@ -25,7 +25,6 @@ import genesis_prime/root/content/terrain as content_terrain
 import gleam/dict.{type Dict}
 import gleam/function
 import gleam/int
-import gleam/io
 import gleam/list
 import gleam/option
 import gleam/set.{type Set}
@@ -122,11 +121,32 @@ fn spawned_in(
 /// Puts the items on the character before its entry, each in place of what it wears at that
 /// bag index.
 pub fn wear(
-  pool _pool: pog.Connection,
-  character_id _character_id: Int,
-  worn _worn: List(gear.Worn),
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  worn worn: List(gear.Worn),
 ) -> Nil {
-  io.print("")
+  let bag_indexes = list.map(worn, fn(worn) { worn.bag_index })
+  let assert Ok(_) =
+    pog.query(
+      "delete from character_item where character_id = $1 and location = 0 and bag_index = any($2::int[])",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.array(pog.int, bag_indexes))
+    |> pog.execute(pool)
+    as "the items the gear replaces are taken off"
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_item (character_id, item2_id, location, bag_index, stack_count) select $1, worn.item2_id, 0, worn.bag_index, 1 from unnest($2::int[], $3::int[]) as worn (item2_id, bag_index)",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.array(
+      pog.int,
+      list.map(worn, fn(worn) { worn.item2_id }),
+    ))
+    |> pog.parameter(pog.array(pog.int, bag_indexes))
+    |> pog.execute(pool)
+    as "the gear is put on"
+  Nil
 }
 
 /// The server stopped.
@@ -212,6 +232,17 @@ fn play(
     world_id: plan.world_id,
     world_zone_id: row.world_zone_id,
     position: #(x +. 3.0, y, z),
+  )
+  wear(
+    pool:,
+    character_id:,
+    worn: gear.chosen(
+      tables: world.tables,
+      class_id: plan.class_id,
+      race_id: race_of(plan:),
+      faction_id: plan.faction_id,
+      level: int.max(plan.level, 1),
+    ),
   )
   game_wire_support.send_play(game:, character_id:)
   let #(entry, have) =
