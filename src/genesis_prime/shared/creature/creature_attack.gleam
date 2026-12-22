@@ -699,13 +699,20 @@ fn aimed_alone(
 ) -> Result(Nil, NotAimed) {
   use Nil <- result.try(
     list.try_each(effects, fn(effect) {
+      let aimed_at_target =
+        spell_plan.aim_of(target_flags: effect.target_flags)
+        == Ok(spell_plan.AimsAtPrimaryTarget)
       case
-        effect_kind.kind_of(effect.effect_type) == effect_kind.NpcExecutionDelay,
-        effect.target_flags
+        aimed_at_target
+        || effect_kind.kind_of(effect.effect_type)
+        == effect_kind.NpcExecutionDelay
       {
-        True, _ | False, 2 -> Ok(Nil)
-        False, target_flags ->
-          Error(RowNotAimedAtTarget(spell4_effects_id: effect.id, target_flags:))
+        True -> Ok(Nil)
+        False ->
+          Error(RowNotAimedAtTarget(
+            spell4_effects_id: effect.id,
+            target_flags: effect.target_flags,
+          ))
       }
     }),
   )

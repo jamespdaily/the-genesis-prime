@@ -12785,6 +12785,18 @@ pub fn a_charge_break_unlists_the_states_of_the_entries_it_awaited_test() -> Nil
 // the range 25.0 plus the beast's 3.0 (`spawn_support.beast_attack`), grown by the target's
 // radius.
 
+/// The strike of a go of the aimed special: the damage row 137743 and `states`, on the cast's
+/// target alone.
+fn aimed_strike(
+  states states: List(creature_combat.GoState),
+) -> Option(creature_combat.GoStrike) {
+  Some(creature_combat.GoStrike(
+    spell4_effects_ids: [137_743],
+    states:,
+    inside: area.InsideRow,
+  ))
+}
+
 /// The special aimed at the cast's own target: its strike go strikes with the damage row 137743
 /// and puts `states` on the target, and the creature is ready to cast it again at once.
 fn aimed_special(
@@ -12805,14 +12817,7 @@ fn aimed_special(
         cast_ms: 3000,
         gos: [
           creature_combat.Go(at_ms: 2500, strike: None),
-          creature_combat.Go(
-            at_ms: 3000,
-            strike: Some(creature_combat.GoStrike(
-              spell4_effects_ids: [137_743],
-              states:,
-              inside: area.InsideRow,
-            )),
-          ),
+          creature_combat.Go(at_ms: 3000, strike: aimed_strike(states:)),
         ],
         hold_ms: 1000,
       ),
@@ -12832,14 +12837,7 @@ fn aimed_at_once() -> creature_combat.Special {
       cast: creature_combat.TargetAlone(
         cast_ms: 0,
         gos: [
-          creature_combat.Go(
-            at_ms: 0,
-            strike: Some(creature_combat.GoStrike(
-              spell4_effects_ids: [137_743],
-              states: [],
-              inside: area.InsideRow,
-            )),
-          ),
+          creature_combat.Go(at_ms: 0, strike: aimed_strike(states: [])),
         ],
         hold_ms: 0,
       ),
