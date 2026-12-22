@@ -36,6 +36,7 @@ import genesis_prime/unit/sight/player_address.{
 }
 import genesis_prime/unit/sight/player_state
 import genesis_prime/unit/sight/shown
+import genesis_prime/unit/spell/shortcut_spell
 import genesis_prime/unit/spell/strike.{
   type Attacker, type Effect, type Selection, Selection,
 }
@@ -364,7 +365,15 @@ fn emission_areas(
   order order: area.Order,
   count count: Int,
 ) -> spell_area.Areas {
-  let areas = spell_tables.fixture_areas()
+  emission_ordered(areas: spell_tables.fixture_areas(), order:, count:)
+}
+
+/// `areas` with Emission's area row taking `count` units in `order`.
+fn emission_ordered(
+  areas areas: spell_area.Areas,
+  order order: area.Order,
+  count count: Int,
+) -> spell_area.Areas {
   let assert Ok(emission) = dict.get(areas, 58_841)
     as "Emission is in the fixture's areas"
   let assert Some(row) = emission.row as "Emission has an area row"
@@ -949,6 +958,28 @@ pub fn a_heal_row_aimed_at_the_area_alone_takes_the_caster_as_a_candidate_by_its
         0,
         [#(32, full(0.0, -4.0)), #(33, full(0.0, -7.0))],
         [7],
+      ),
+      CasterRow(
+        "ordered by lowest health, count 1: the caster, who holds the least, is selected",
+        emission_ordered(
+          areas: emission_by_health_at_the_area_alone(count: 1),
+          order: area.LowestHealth,
+          count: 1,
+        ),
+        4000,
+        [#(32, hurt_at(x: 0.0, z: -4.0, missing: 800))],
+        [7],
+      ),
+      CasterRow(
+        "ordered by lowest health, count 1: the ally holds less than the caster and is selected",
+        emission_ordered(
+          areas: emission_by_health_at_the_area_alone(count: 1),
+          order: area.LowestHealth,
+          count: 1,
+        ),
+        200,
+        [#(32, hurt_at(x: 0.0, z: -4.0, missing: 900))],
+        [32],
       ),
       CasterRow(
         "a row that names the caster (Emission's heal row, targetFlags 5), the caster missing the most, count 2: the two allies missing the most, never the caster",
@@ -2895,8 +2926,11 @@ fn voidspring_selected(
 
 const voidspring_field = 39_261
 
-/// Twelve allies 1 m to 12 m ahead of the caster, the one `n` m ahead missing `n x 100`
-/// health, except the one 11 m ahead, who misses the most (4900) and stands outside the 10 m.
+/// Twelve allies 1 m to 12 m ahead of the caster, the one `n` m ahead holding `n x 100`
+/// health less than `full_health`, except the one 11 m ahead, who holds the least (100) and
+/// stands outside the 10 m. Each ally's maximum health is its health plus `(13 - n) x 100`,
+/// so the nearest misses the most: an order by health missing is the reverse of the order by
+/// health held.
 fn twelve_allies() -> List(#(Int, shown.Shown)) {
   list.map(
     int.range(from: 1, to: 13, with: [], run: fn(all, n) { [n, ..all] })
@@ -2906,7 +2940,18 @@ fn twelve_allies() -> List(#(Int, shown.Shown)) {
         11 -> 4900
         _ -> n * 100
       }
-      #(30 + n, hurt_at(x: 0.0, z: int.to_float(-n), missing:))
+      let assert shown.ShownPlayer(state:) =
+        hurt_at(x: 0.0, z: int.to_float(-n), missing:)
+        as "`hurt_at` is a shown player"
+      #(
+        30 + n,
+        shown.ShownPlayer(
+          state: player_state.PlayerState(
+            ..state,
+            maximum_health: state.health + { 13 - n } * 100,
+          ),
+        ),
+      )
     },
   )
 }
@@ -2916,10 +2961,9 @@ fn unit_ids_of(selection selection: Selection) -> List(Int) {
 }
 
 /// A go of Voidspring's field selects the 10 allies holding the least health inside the
-/// 10 m, the worst-off first: 12 allies at 1 m to 12 m ahead, missing 100 health for each
-/// metre, with the one at 11 m missing the most and outside the range. The ally 40 (10 m,
-/// missing 1000) is the tenth and the allies 41 and 42 are not selected; the ally 39 (9 m, 900)
-/// comes next to last. The area row 653 holds targetCount 10 and targetSelection 4,
+/// 10 m, the one holding the least first: of the 12 allies of `twelve_allies`, the ally 40
+/// (10 m, 4000 health) is first and the ally 31 (1 m, 4900 health, and the most missing) is
+/// tenth, and the allies 41 and 42 are outside the range. The area row 653 holds targetCount 10 and targetSelection 4,
 /// LowestAbsoluteHealth; Voidspring's text 317805 says "most injured allies"; the client
 /// applies no order, so reading the lowest health held is a guess marked in `area`.
 pub fn voidspring_pulse_heals_the_most_injured_allies_in_range_test() -> Nil {
@@ -2929,7 +2973,7 @@ pub fn voidspring_pulse_heals_the_most_injured_allies_in_range_test() -> Nil {
   let sight = list.map(allies, fn(entry) { entry.0 })
   let selection = voidspring_selected(units: allies, sight:)
   assert unit_ids_of(selection:) == [40, 39, 38, 37, 36, 35, 34, 33, 32, 31]
-    as "the 10 allies inside 10 m, the one missing 1000 first and the one missing 100 last, and none 11 m or 12 m away"
+    as "the 10 allies inside 10 m, the one holding the least first, not the one missing the most, and none 11 m or 12 m away"
   assert selection.units == [] as "no creature is struck by a heal field"
 }
 
@@ -2984,4 +3028,57 @@ pub fn voidspring_pulse_of_a_remote_ally_the_caster_cannot_see_is_skipped_test()
   let selection = voidspring_selected(units: allies, sight: [32])
   assert unit_ids_of(selection:) == [32]
     as "only the ally in the caster's sight is selected"
+}
+
+// ---- an item's spell whose child has an area ----
+
+/// Item2 74102 casts Spell4 79973 on its user, whose Proxy starts the child 79974 on the user:
+/// the child's heal row 211195 aims at the area alone (targetFlags 4), and its area row 509
+/// takes up to 5 allies within 20 m by lowest health. A user missing 1000 health and an ally
+/// 4 m away missing 900 are each told a heal: the areas the load builds hold the children of
+/// the item spells that are played, as they hold those of the abilities.
+pub fn an_items_child_with_an_area_heals_its_hurt_user_and_a_hurt_ally_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let assert shortcut_spell.PlayedOnUser(..) =
+    shortcut_spell.item_spell_of(
+      shortcuts: shortcut_spell.shortcuts(tables:),
+      spell4_id: 79_973,
+    )
+    as "item 74102's use is played"
+  let user = healer(sight: [ally(unit_id: 31)])
+  let selection =
+    strike.select(
+      asked: go(primary_target: 7, spell4_id: 79_974),
+      attacker: strike.Attacker(
+        ..user,
+        vitals: damage.Vitals(
+          health: player_state_support.full_health - 1000,
+          max_health: player_state_support.full_health,
+          shield: 0,
+          max_shield: 0,
+        ),
+      ),
+      picture: dict.from_list([#(31, hurt_at(x: 0.0, z: -4.0, missing: 900))]),
+      areas: spell_area.areas(tables:),
+      now_ms: 1000,
+    )
+  assert unit_ids_of(selection:) == [7, 31]
+    as "the user, who holds the least health, and the ally are selected"
+  let #(_, effects) = begun(state: strike.new(), selection:)
+  let healed =
+    list.filter_map(told(effects:), fn(tell) {
+      case tell {
+        ToldPlayer(address:, strike:) -> {
+          assert list.any(strike.heals, fn(heal) {
+            heal.vital == effect_kind.Health && heal.amount > 0
+          })
+            as "the told heal gives health"
+          Ok(address.unit_id)
+        }
+        ToldCreature(..) | Started(..) -> Error(Nil)
+      }
+    })
+  assert healed == [7, 31] as "the user and the ally are each told the heal"
 }
