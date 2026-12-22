@@ -688,7 +688,8 @@ pub fn the_refusals_each_name_what_the_changed_row_of_earthen_roar_breaks_test()
     "no area row",
   )
     as "a cast with no area selects nobody"
-  // The no-area refusal keeps its sentence for a cast not aimed at its own target alone: Earthen
+  // Row a_refused_area_row_special_other_than_the_no_area_case_stays_refused_test: the no-area
+  // refusal keeps its sentence for a cast not aimed at its own target alone: Earthen
   // Roar's damage row 131967 is targetFlags 4, so with no area row it names that row, and the
   // area-row refusals around it (a cell that unmasks a state, a missing target row) are
   // unchanged by the lift.
