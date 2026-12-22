@@ -35,16 +35,23 @@
 //// - **A second invite** to the same character: Pending from the same inviter, IsInvited from
 ////   another. **The inviter leaves** with one pending: it ends with ExpiredInvitee.
 //// - **An answer to no invite** is logged and ignored.
+//// - **Every member of a group is out of the world:** the group is dropped.
 
 import genesis_prime/data/message/group_action_result.{type GroupActionResult}
 import genesis_prime/data/message/group_character.{type GroupCharacter}
 import genesis_prime/data/message/group_remove_reason.{type GroupRemoveReason}
 import genesis_prime/data/message/group_result.{type GroupResult}
 import genesis_prime/platform/step/step.{
-  type ConnectionId, type QuietServiceInput, type QuietServiceStep, type WatchId,
-  Effects, Log, LogLine, LogWarning, Rule, Stop, Stopping,
+  type ConnectionId, type LogLevel, type QuietServiceInput,
+  type QuietServiceStep, type TimerId, type WatchId, CancelServiceTimer,
+  Connection, Effects, Log, LogInfo, LogLine, LogWarning, OwnEffect, Rule,
+  StartServiceTimer, Stop, Stopping, TimerId, Unwatch, Watch, WatchId,
 }
+import gleam/bool
 import gleam/dict.{type Dict}
+import gleam/int
+import gleam/list
+import gleam/result
 
 /// The service's name in its rule and its log lines.
 const rule_name = "groups"
@@ -72,6 +79,9 @@ pub const can_kick: Flags = 4
 
 /// bDisconnected: the member has no character in the world.
 pub const disconnected: Flags = 8
+
+/// The leader's flags, `can_invite` and `can_kick`: a guess that only the leader holds them.
+const leader_flags: Flags = 6
 
 /// One invite, numbered by the service; 0x41f carries it and 0x41a answers it.
 pub type InviteId {
@@ -241,13 +251,19 @@ pub fn new(settings: Settings) -> State {
 /// Each grouped character's group and every group, for a property over the whole state.
 @internal
 pub fn membership(
-  state _state: State,
+  state state: State,
 ) -> #(Dict(Identity, GroupId), List(Roster)) {
-  #(dict.new(), [])
+  #(state.member_of, dict.values(state.groups))
 }
 
-/// One input in, the new state and what the shell must do out. An input the rule does not act
-/// on is logged.
+type Out =
+  step.Effect(step.ServiceEffect(Addressed))
+
+/// The new state and the effects that bring the clients up to it.
+type Done =
+  #(State, List(Out))
+
+/// One input in, the new state and what the shell must do out.
 pub fn step(
   state state: State,
   input input: QuietServiceInput(Message),
@@ -255,11 +271,10 @@ pub fn step(
   case input.event {
     Stopping(..) -> #(state, Effects([Stop]))
     step.OwnEvent(step.Started) -> #(state, Effects([]))
-    step.OwnEvent(step.Told(message: Message(command:, ..))) ->
-      not_built(state:, input: command_name(command:))
-    step.OwnEvent(step.ServiceTimerFired(..)) ->
-      not_built(state:, input: "a timer")
-    step.WatchEnded(..) -> not_built(state:, input: "the end of a watch")
+    step.OwnEvent(step.Told(message:)) -> stepped(told(state:, message:))
+    step.OwnEvent(step.ServiceTimerFired(timer:)) ->
+      stepped(expired(state:, timer:))
+    step.WatchEnded(watch:, end:) -> stepped(watch_ended(state:, watch:, end:))
     step.OwnEvent(step.Asked(..)) ->
       panic as "the groups service takes tells only; nothing asks it"
     step.OwnEvent(step.ServiceAnswered(..)) ->
@@ -271,21 +286,56 @@ pub fn step(
   }
 }
 
-/// Logs that the rule does not act on the input, and leaves the state as it was.
-fn not_built(
-  state state: State,
-  input input: String,
-) -> #(State, QuietServiceStep(Addressed)) {
-  #(
-    state,
-    Effects([
-      Log(LogLine(
-        level: LogWarning,
-        text: "the groups service has not built " <> input,
-        about: step.no_one,
-      )),
-    ]),
-  )
+fn stepped(done: Done) -> #(State, QuietServiceStep(Addressed)) {
+  #(done.0, Effects(done.1))
+}
+
+/// Runs `next` on the state `done` left and puts its effects after those of `done`.
+fn then(done: Done, next: fn(State) -> Done) -> Done {
+  let #(state, after) = next(done.0)
+  #(state, list.append(done.1, after))
+}
+
+fn told(state state: State, message message: Message) -> Done {
+  let Message(connection:, command:) = message
+  let from_present = fn(identity, next: fn() -> Done) {
+    case dict.get(state.online, identity) {
+      Ok(Presence(connection: held, ..)) if held == connection -> next()
+      _ -> #(state, [
+        log(
+          LogInfo,
+          "the groups service dropped "
+            <> command_name(command)
+            <> " from a connection that is not the character's",
+        ),
+      ])
+    }
+  }
+  case command {
+    Present(identity:) -> present(state:, identity:, connection:)
+    Absent(identity:) ->
+      from_present(identity, fn() { absent(state:, identity:) })
+    Offer(from:, to:) ->
+      from_present(to.identity, fn() { offer(state:, from:, to:) })
+    Request(requester:, member:) ->
+      from_present(member.identity, fn() {
+        request(state:, requester:, asked: member)
+      })
+    Answer(invite:, accept:, card:) ->
+      from_present(card.identity, fn() {
+        answer(state:, id: invite, accept:, card:)
+      })
+    Reply(from:, token:, accept:) ->
+      from_present(from, fn() { reply(state:, from:, token:, accept:) })
+    Leave(from:, group:) ->
+      from_present(from, fn() { leave(state:, from:, group:) })
+    Disband(from:, group:) ->
+      from_present(from, fn() { disband(state:, from:, group:) })
+    Kick(from:, group:, member:) ->
+      from_present(from, fn() { kick(state:, from:, group:, member:) })
+    Promote(from:, group:, member:) ->
+      from_present(from, fn() { promote(state:, from:, group:, member:) })
+  }
 }
 
 fn command_name(command command: Command) -> String {
@@ -301,4 +351,915 @@ fn command_name(command command: Command) -> String {
     Kick(..) -> "Kick"
     Promote(..) -> "Promote"
   }
+}
+
+// ---- who is in the world ----
+
+/// Watches the character's connection and shows it its group. A second `Present` from the
+/// connection it is on changes nothing.
+fn present(
+  state state: State,
+  identity identity: Identity,
+  connection connection: ConnectionId,
+) -> Done {
+  let held = dict.get(state.online, identity)
+  case held {
+    Ok(Presence(connection: same, ..)) if same == connection -> #(state, [])
+    _ -> {
+      let #(state, number) = numbered(state)
+      let watch = WatchId(number)
+      let online =
+        dict.insert(state.online, identity, Presence(connection:, watch:))
+      let replaced = case held {
+        Ok(presence) -> [Unwatch(presence.watch)]
+        Error(Nil) -> []
+      }
+      #(State(..state, online:), [
+        Watch(watch:, target: Connection(connection)),
+        ..replaced
+      ])
+      |> then(rejoin(_, identity))
+    }
+  }
+}
+
+/// The character left for character select, so its connection is watched no more.
+fn absent(state state: State, identity identity: Identity) -> Done {
+  let unwatched = case dict.get(state.online, identity) {
+    Ok(presence) -> [Unwatch(presence.watch)]
+    Error(Nil) -> []
+  }
+  let online = dict.delete(state.online, identity)
+  #(State(..state, online:), unwatched)
+  |> then(offline(_, identity))
+}
+
+/// A connection that crashed leaves its member in the group, flagged; a stopping server
+/// sends nothing.
+fn watch_ended(
+  state state: State,
+  watch watch: WatchId,
+  end end: step.EndKind,
+) -> Done {
+  let watched =
+    state.online
+    |> dict.to_list
+    |> list.find(fn(entry) { { entry.1 }.watch == watch })
+  case watched {
+    Error(Nil) -> #(state, [])
+    Ok(#(identity, _)) -> {
+      let state = State(..state, online: dict.delete(state.online, identity))
+      case end {
+        step.Stopped -> #(state, [])
+        step.Crashed -> offline(state, identity)
+      }
+    }
+  }
+}
+
+/// The character's group, if it has one, is shown to it, and its disconnected flag is
+/// cleared for the others.
+fn rejoin(state: State, identity: Identity) -> Done {
+  case group_of(state:, identity:) {
+    Error(Nil) -> #(state, [])
+    Ok(roster) -> {
+      let was_offline = has(flags_of(roster, identity), disconnected)
+      let roster =
+        with_flags(roster, identity, int.bitwise_and(
+          _,
+          int.bitwise_not(disconnected),
+        ))
+      let state = put_group(state:, roster:)
+      let others =
+        list.filter(roster.members, fn(member) {
+          member.card.identity != identity
+        })
+      let cleared = case was_offline {
+        True ->
+          to_members(
+            state:,
+            members: others,
+            delivery: flags_change(roster:, identity:, from_promotion: False),
+          )
+        False -> []
+      }
+      #(
+        state,
+        list.append(
+          send(state:, to: identity, delivery: Joined(roster:)),
+          cleared,
+        ),
+      )
+    }
+  }
+}
+
+/// The character has left the world: its member is flagged, what waits on it ends and a
+/// group with no member in the world is dropped.
+fn offline(state: State, identity: Identity) -> Done {
+  let flagged = case group_of(state:, identity:) {
+    Error(Nil) -> #(state, [])
+    Ok(roster) -> {
+      let roster = with_flags(roster, identity, int.bitwise_or(_, disconnected))
+      let state = put_group(state:, roster:)
+      #(
+        state,
+        to_members(
+          state:,
+          members: roster.members,
+          delivery: flags_change(roster:, identity:, from_promotion: False),
+        ),
+      )
+      |> then(drop_if_nobody_is_here(_, roster.group))
+    }
+  }
+  flagged
+  |> then(
+    cancel_invites(_, fn(invite) {
+      invite.from.identity == identity || invite.to.identity == identity
+    }),
+  )
+  |> then(
+    cancel_requests(_, fn(request) { request.requester.identity == identity }),
+  )
+}
+
+// ---- invites ----
+
+/// An invite that the invitee's connection has passed on: held and shown to both, or
+/// refused to the inviter.
+fn offer(state state: State, from from: Card, to to: Card) -> Done {
+  let refused = {
+    use <- bool.guard(
+      from.identity == to.identity,
+      Error(group_result.NoInvitingSelf),
+    )
+    use Nil <- result.try(join_refusal(
+      state:,
+      inviter: from.identity,
+      invitee: to.identity,
+    ))
+    invite_refusal(state:, inviter: from.identity, invitee: to.identity)
+  }
+  case dict.has_key(state.online, from.identity), refused {
+    False, _ -> #(state, [
+      log(LogInfo, "the groups service dropped an invite: the inviter is gone"),
+    ])
+    True, Error(result) -> #(
+      state,
+      send(
+        state:,
+        to: from.identity,
+        delivery: InviteResult(name: to.details.name, result:),
+      ),
+    )
+    True, Ok(Nil) -> store_invite(state:, from:, to:)
+  }
+}
+
+/// Why `invitee` cannot join the inviter's group, or the group the two would make.
+fn join_refusal(
+  state state: State,
+  inviter inviter: Identity,
+  invitee invitee: Identity,
+) -> Result(Nil, GroupResult) {
+  let inviting = case group_of(state:, identity: inviter) {
+    Error(Nil) -> Ok(Nil)
+    Ok(roster) ->
+      case full(roster), has(flags_of(roster, inviter), can_invite) {
+        True, _ -> Error(group_result.Full)
+        False, False -> Error(group_result.NoPermissions)
+        False, True -> Ok(Nil)
+      }
+  }
+  use Nil <- result.try(inviting)
+  case dict.has_key(state.member_of, invitee) {
+    True -> Error(group_result.Grouped)
+    False -> Ok(Nil)
+  }
+}
+
+/// Why no invite can be held from `inviter` to `invitee`: one waits for the invitee, or the
+/// invitee's own waits for the inviter.
+fn invite_refusal(
+  state state: State,
+  inviter inviter: Identity,
+  invitee invitee: Identity,
+) -> Result(Nil, GroupResult) {
+  case inviter_of(state:, invitee:), inviter_of(state:, invitee: inviter) {
+    Ok(held), _ if held == inviter -> Error(group_result.Pending)
+    Ok(_), _ -> Error(group_result.IsInvited)
+    Error(Nil), Ok(back) if back == invitee -> Error(group_result.InvitedYou)
+    Error(Nil), _ -> Ok(Nil)
+  }
+}
+
+/// Who sent the invite that waits for `invitee`.
+fn inviter_of(
+  state state: State,
+  invitee invitee: Identity,
+) -> Result(Identity, Nil) {
+  use id <- result.try(dict.get(state.invite_of_target, invitee))
+  use invite <- result.map(dict.get(state.invites, id))
+  invite.from.identity
+}
+
+fn store_invite(state state: State, from from: Card, to to: Card) -> Done {
+  let #(state, number) = numbered(state)
+  let id = InviteId(number)
+  let state =
+    State(
+      ..state,
+      invites: dict.insert(state.invites, id, Invite(from:, to:)),
+      invite_of_target: dict.insert(state.invite_of_target, to.identity, id),
+    )
+  let shown = case group_of(state:, identity: from.identity) {
+    Error(Nil) ->
+      Invited(invite: id, leader_index: 0, inviter_index: 0, members: [from])
+    Ok(roster) ->
+      Invited(
+        invite: id,
+        leader_index: index_of(roster, roster.leader),
+        inviter_index: index_of(roster, from.identity),
+        members: list.map(roster.members, fn(member) { member.card }),
+      )
+  }
+  let sent = InviteResult(name: to.details.name, result: group_result.Sent)
+  #(
+    state,
+    list.flatten([
+      [start_timer(state:, number:)],
+      send(state:, to: to.identity, delivery: shown),
+      send(state:, to: from.identity, delivery: sent),
+    ]),
+  )
+}
+
+/// The invitee's answer. An accept is checked again, since the invite may have waited.
+fn answer(
+  state state: State,
+  id id: InviteId,
+  accept accept: Bool,
+  card card: Card,
+) -> Done {
+  case dict.get(state.invites, id) {
+    Ok(Invite(from:, to:)) if to.identity == card.identity -> {
+      let state = take_invite(state:, id:, invitee: card.identity)
+      let InviteId(number) = id
+      let tell_inviter = fn(state: State, result) {
+        let delivery = InviteResult(name: card.details.name, result:)
+        #(state, send(state:, to: from.identity, delivery:))
+      }
+      let refusal =
+        join_refusal(state:, inviter: from.identity, invitee: card.identity)
+      #(state, [cancel_timer(number)])
+      |> then(fn(state) {
+        case accept, refusal {
+          False, _ -> tell_inviter(state, group_result.Declined)
+          True, Error(result) -> tell_inviter(state, result)
+          True, Ok(Nil) ->
+            join(state:, inviter: from, card:)
+            |> then(tell_inviter(_, group_result.Accepted))
+        }
+      })
+    }
+    _ -> #(state, [
+      log(LogInfo, "the groups service ignored an answer to no invite"),
+    ])
+  }
+}
+
+fn take_invite(
+  state state: State,
+  id id: InviteId,
+  invitee invitee: Identity,
+) -> State {
+  State(
+    ..state,
+    invites: dict.delete(state.invites, id),
+    invite_of_target: dict.delete(state.invite_of_target, invitee),
+  )
+}
+
+/// Ends the invite, if it still waits, and tells both sides it expired.
+fn end_invite(state: State, id: InviteId) -> Done {
+  case dict.get(state.invites, id) {
+    Error(Nil) -> #(state, [])
+    Ok(Invite(from:, to:)) -> {
+      let state = take_invite(state:, id:, invitee: to.identity)
+      let to_inviter =
+        InviteResult(name: to.details.name, result: group_result.ExpiredInviter)
+      let to_invitee =
+        InviteResult(
+          name: from.details.name,
+          result: group_result.ExpiredInvitee,
+        )
+      #(
+        state,
+        list.append(
+          send(state:, to: from.identity, delivery: to_inviter),
+          send(state:, to: to.identity, delivery: to_invitee),
+        ),
+      )
+    }
+  }
+}
+
+/// Ends each waiting invite `which` picks, and its timer.
+fn cancel_invites(state: State, which: fn(Invite) -> Bool) -> Done {
+  state.invites
+  |> dict.filter(fn(_, invite) { which(invite) })
+  |> dict.keys
+  |> list.fold(#(state, []), fn(done, id) {
+    let InviteId(number) = id
+    done
+    |> then(fn(state) { #(state, [cancel_timer(number)]) })
+    |> then(end_invite(_, id))
+  })
+}
+
+// ---- join requests ----
+
+fn request(
+  state state: State,
+  requester requester: Card,
+  asked asked: Card,
+) -> Done {
+  let tell_requester = fn(result) {
+    let delivery = RequestResult(name: asked.details.name, result:)
+    send(state:, to: requester.identity, delivery:)
+  }
+  let allowed =
+    request_refusal(
+      state:,
+      requester: requester.identity,
+      asked: asked.identity,
+    )
+  case allowed {
+    Error(result) -> #(state, tell_requester(result))
+    Ok(roster) -> {
+      let #(state, number) = numbered(state)
+      let token = Token(number)
+      let waiting = JoinRequest(requester:, asked:, group: roster.group)
+      let state =
+        State(..state, requests: dict.insert(state.requests, token, waiting))
+      let shown = JoinRequested(token:, requester:)
+      #(
+        state,
+        list.flatten([
+          [start_timer(state:, number:)],
+          send(state:, to: roster.leader, delivery: shown),
+          tell_requester(group_result.SentToLeader),
+        ]),
+      )
+    }
+  }
+}
+
+/// The group `requester` may ask to join by naming `asked`, or why it may not.
+fn request_refusal(
+  state state: State,
+  requester requester: Identity,
+  asked asked: Identity,
+) -> Result(Roster, GroupResult) {
+  use <- bool.guard(requester == asked, Error(group_result.NoInvitingSelf))
+  use roster <- result.try(
+    group_of(state:, identity: asked)
+    |> result.replace_error(group_result.GroupNotFound),
+  )
+  use <- bool.guard(
+    dict.has_key(state.member_of, requester),
+    Error(group_result.Grouped),
+  )
+  let waits =
+    list.any(dict.values(state.requests), fn(waiting) {
+      waiting.requester.identity == requester
+    })
+  use <- bool.guard(waits, Error(group_result.Pending))
+  let invited_by_it = case inviter_of(state:, invitee: requester) {
+    Ok(inviter) -> dict.get(state.member_of, inviter) == Ok(roster.group)
+    Error(Nil) -> False
+  }
+  use <- bool.guard(invited_by_it, Error(group_result.InvitedYou))
+  use <- bool.guard(full(roster), Error(group_result.Full))
+  use <- bool.guard(
+    !dict.has_key(state.online, roster.leader),
+    Error(group_result.LeaderOffline),
+  )
+  Ok(roster)
+}
+
+/// The leader's answer to a join request.
+fn reply(
+  state state: State,
+  from from: Identity,
+  token token: Token,
+  accept accept: Bool,
+) -> Done {
+  let waiting = {
+    use request <- result.try(dict.get(state.requests, token))
+    use roster <- result.map(dict.get(state.groups, request.group))
+    #(request, roster)
+  }
+  case waiting {
+    Ok(#(JoinRequest(requester:, asked:, ..), roster))
+      if roster.leader == from
+    -> {
+      let state = State(..state, requests: dict.delete(state.requests, token))
+      let Token(number) = token
+      let tell = fn(state: State, to, name, result) {
+        let delivery = RequestResult(name:, result:)
+        #(state, send(state:, to:, delivery:))
+      }
+      let requester_name = requester.details.name
+      #(state, [cancel_timer(number)])
+      |> then(fn(state) {
+        case
+          accept,
+          dict.has_key(state.member_of, requester.identity),
+          full(roster)
+        {
+          False, _, _ ->
+            tell(
+              state,
+              requester.identity,
+              asked.details.name,
+              group_result.Declined,
+            )
+          True, True, _ ->
+            tell(state, from, requester_name, group_result.Grouped)
+          True, False, True ->
+            tell(state, from, requester_name, group_result.Full)
+          True, False, False ->
+            add_member(state:, roster:, card: requester)
+            |> then(tell(
+              _,
+              requester.identity,
+              asked.details.name,
+              group_result.Accepted,
+            ))
+        }
+      })
+    }
+    _ -> #(state, [
+      log(
+        LogWarning,
+        "the groups service ignored an answer to a join request it does not hold for the sender",
+      ),
+    ])
+  }
+}
+
+/// Ends the join request, if it still waits, and tells the leader and the requester it
+/// expired.
+fn end_request(state: State, token: Token) -> Done {
+  case dict.get(state.requests, token) {
+    Error(Nil) -> #(state, [])
+    Ok(JoinRequest(requester:, asked:, group:)) -> {
+      let state = State(..state, requests: dict.delete(state.requests, token))
+      let to_leader = case dict.get(state.groups, group) {
+        Error(Nil) -> []
+        Ok(roster) -> {
+          let delivery =
+            RequestResult(
+              name: requester.details.name,
+              result: group_result.ExpiredInvitee,
+            )
+          send(state:, to: roster.leader, delivery:)
+        }
+      }
+      let delivery =
+        RequestResult(
+          name: asked.details.name,
+          result: group_result.ExpiredInviter,
+        )
+      #(
+        state,
+        list.append(to_leader, send(state:, to: requester.identity, delivery:)),
+      )
+    }
+  }
+}
+
+/// Ends each waiting join request `which` picks, and its timer.
+fn cancel_requests(state: State, which: fn(JoinRequest) -> Bool) -> Done {
+  state.requests
+  |> dict.filter(fn(_, request) { which(request) })
+  |> dict.keys
+  |> list.fold(#(state, []), fn(done, token) {
+    let Token(number) = token
+    done
+    |> then(fn(state) { #(state, [cancel_timer(number)]) })
+    |> then(end_request(_, token))
+  })
+}
+
+/// An invite and a join request are numbered from one counter and their timer has that
+/// number, so a fired timer names at most one of them; an answered one's names none.
+fn expired(state state: State, timer timer: TimerId) -> Done {
+  let TimerId(number) = timer
+  end_invite(state, InviteId(number))
+  |> then(end_request(_, Token(number)))
+}
+
+// ---- the group ----
+
+/// The invitee into the inviter's group, or into a new one the inviter leads.
+fn join(state state: State, inviter inviter: Card, card card: Card) -> Done {
+  case group_of(state:, identity: inviter.identity) {
+    Ok(roster) -> add_member(state:, roster:, card:)
+    Error(Nil) -> create_group(state:, leader: inviter, second: card)
+  }
+}
+
+fn create_group(
+  state state: State,
+  leader leader: Card,
+  second second: Card,
+) -> Done {
+  let #(state, number) = numbered(state)
+  let roster =
+    Roster(
+      group: GroupId(number),
+      leader: leader.identity,
+      max_size: state.settings.max_size,
+      members: [
+        Member(card: leader, flags: leader_flags),
+        Member(card: second, flags: 0),
+      ],
+    )
+  let member_of =
+    state.member_of
+    |> dict.insert(leader.identity, roster.group)
+    |> dict.insert(second.identity, roster.group)
+  let state = put_group(state: State(..state, member_of:), roster:)
+  let delivery = Joined(roster:)
+  #(state, to_members(state:, members: roster.members, delivery:))
+}
+
+fn add_member(
+  state state: State,
+  roster roster: Roster,
+  card card: Card,
+) -> Done {
+  let member = Member(card:, flags: 0)
+  let others = roster.members
+  let roster = Roster(..roster, members: list.append(others, [member]))
+  let member_of = dict.insert(state.member_of, card.identity, roster.group)
+  let state = put_group(state: State(..state, member_of:), roster:)
+  let added = Added(group: roster.group, member:)
+  #(
+    state,
+    list.append(
+      send(state:, to: card.identity, delivery: Joined(roster:)),
+      to_members(state:, members: others, delivery: added),
+    ),
+  )
+}
+
+/// Takes `identity` out of the group: the lead passes to the first to have joined, a group
+/// of one disbands and the invites `identity` sent end.
+fn remove_member(
+  state state: State,
+  roster roster: Roster,
+  identity identity: Identity,
+  reason reason: GroupRemoveReason,
+) -> Done {
+  let group = roster.group
+  let remaining =
+    list.filter(roster.members, fn(member) { member.card.identity != identity })
+  let state = State(..state, member_of: dict.delete(state.member_of, identity))
+  let gone = send(state:, to: identity, delivery: Left(group:, reason:))
+  let rest = case remaining {
+    [] | [_] -> {
+      let disbanded = Left(group:, reason: group_remove_reason.Disband)
+      #(state, to_members(state:, members: remaining, delivery: disbanded))
+      |> then(drop_group(_, group))
+    }
+    [first, ..] -> {
+      let removed = Removed(group:, member: identity, reason:)
+      let kept = Roster(..roster, members: remaining)
+      #(
+        put_group(state:, roster: kept),
+        to_members(state:, members: remaining, delivery: removed),
+      )
+      |> then(fn(state) {
+        case identity == kept.leader {
+          True -> pass_lead(state:, roster: kept, next: first.card.identity)
+          False -> #(state, [])
+        }
+      })
+      |> then(drop_if_nobody_is_here(_, group))
+    }
+  }
+  #(state, gone)
+  |> then(fn(_) { rest })
+  |> then(cancel_invites(_, fn(invite) { invite.from.identity == identity }))
+}
+
+/// Makes `next` the leader: the leader's flags move to it, and the group is told.
+fn pass_lead(
+  state state: State,
+  roster roster: Roster,
+  next next: Identity,
+) -> Done {
+  let former = roster.leader
+  let changed =
+    list.filter([former, next], fn(identity) { is_member(roster, identity) })
+  let roster =
+    Roster(..roster, leader: next)
+    |> with_flags(former, int.bitwise_and(_, int.bitwise_not(leader_flags)))
+    |> with_flags(next, int.bitwise_or(_, leader_flags))
+  let state = put_group(state:, roster:)
+  let deliveries = [
+    Promoted(group: roster.group, leader: next),
+    ..list.map(changed, fn(identity) {
+      flags_change(roster:, identity:, from_promotion: True)
+    })
+  ]
+  #(
+    state,
+    list.flat_map(deliveries, fn(delivery) {
+      to_members(state:, members: roster.members, delivery:)
+    }),
+  )
+}
+
+/// Forgets the group, its members and the join requests for it.
+fn drop_group(state: State, group: GroupId) -> Done {
+  cancel_requests(state, fn(request) { request.group == group })
+  |> then(fn(state) {
+    let members = case dict.get(state.groups, group) {
+      Ok(roster) -> roster.members
+      Error(Nil) -> []
+    }
+    let member_of =
+      list.fold(members, state.member_of, fn(member_of, member) {
+        case dict.get(member_of, member.card.identity) == Ok(group) {
+          True -> dict.delete(member_of, member.card.identity)
+          False -> member_of
+        }
+      })
+    let groups = dict.delete(state.groups, group)
+    #(State(..state, member_of:, groups:), [])
+  })
+}
+
+fn drop_if_nobody_is_here(state: State, group: GroupId) -> Done {
+  case dict.get(state.groups, group) {
+    Ok(roster) -> {
+      let here =
+        list.any(roster.members, fn(member) {
+          dict.has_key(state.online, member.card.identity)
+        })
+      case here {
+        True -> #(state, [])
+        False -> drop_group(state, group)
+      }
+    }
+    Error(Nil) -> #(state, [])
+  }
+}
+
+// ---- what a member asks of the group ----
+
+fn leave(
+  state state: State,
+  from from: Identity,
+  group group: GroupId,
+) -> Done {
+  case group_of(state:, identity: from) {
+    Ok(roster) if roster.group == group ->
+      remove_member(
+        state:,
+        roster:,
+        identity: from,
+        reason: group_remove_reason.Left,
+      )
+    _ ->
+      refuse(
+        state:,
+        from:,
+        group:,
+        member: from,
+        result: group_action_result.InvalidGroup,
+      )
+  }
+}
+
+/// The group `from` leads, or why `from` is refused: `otherwise` for a member who does not
+/// lead it.
+fn led(
+  state state: State,
+  from from: Identity,
+  group group: GroupId,
+  otherwise otherwise: GroupActionResult,
+) -> Result(Roster, GroupActionResult) {
+  case group_of(state:, identity: from) {
+    Ok(roster) if roster.group == group ->
+      case roster.leader == from {
+        True -> Ok(roster)
+        False -> Error(otherwise)
+      }
+    _ -> Error(group_action_result.InvalidGroup)
+  }
+}
+
+fn disband(
+  state state: State,
+  from from: Identity,
+  group group: GroupId,
+) -> Done {
+  let otherwise = group_action_result.DisbandFailed
+  case led(state:, from:, group:, otherwise:) {
+    Error(result) -> refuse(state:, from:, group:, member: from, result:)
+    Ok(roster) -> {
+      let disbanded = Left(group:, reason: group_remove_reason.Disband)
+      #(state, to_members(state:, members: roster.members, delivery: disbanded))
+      |> then(
+        cancel_invites(_, fn(invite) { is_member(roster, invite.from.identity) }),
+      )
+      |> then(drop_group(_, group))
+    }
+  }
+}
+
+fn kick(
+  state state: State,
+  from from: Identity,
+  group group: GroupId,
+  member member: Identity,
+) -> Done {
+  let result = group_action_result.KickFailed
+  case led(state:, from:, group:, otherwise: result) {
+    Error(result) -> refuse(state:, from:, group:, member:, result:)
+    Ok(_) if member == from ->
+      refuse(state:, from:, group:, member:, result:)
+      |> then(fn(state) {
+        #(state, [
+          log(LogWarning, "the groups service refused a kick of the sender"),
+        ])
+      })
+    Ok(roster) ->
+      case is_member(roster, member) {
+        True ->
+          remove_member(
+            state:,
+            roster:,
+            identity: member,
+            reason: group_remove_reason.Kicked,
+          )
+        False -> refuse(state:, from:, group:, member:, result:)
+      }
+  }
+}
+
+fn promote(
+  state state: State,
+  from from: Identity,
+  group group: GroupId,
+  member member: Identity,
+) -> Done {
+  let result = group_action_result.PromoteFailed
+  case led(state:, from:, group:, otherwise: result) {
+    Error(result) -> refuse(state:, from:, group:, member:, result:)
+    Ok(roster) ->
+      case member != from && is_member(roster, member) {
+        True -> pass_lead(state:, roster:, next: member)
+        False -> refuse(state:, from:, group:, member:, result:)
+      }
+  }
+}
+
+fn refuse(
+  state state: State,
+  from from: Identity,
+  group group: GroupId,
+  member member: Identity,
+  result result: GroupActionResult,
+) -> Done {
+  let delivery = ActionResult(group:, member:, result:)
+  #(state, send(state:, to: from, delivery:))
+}
+
+// ---- the state ----
+
+fn group_of(
+  state state: State,
+  identity identity: Identity,
+) -> Result(Roster, Nil) {
+  use group <- result.try(dict.get(state.member_of, identity))
+  dict.get(state.groups, group)
+}
+
+fn put_group(state state: State, roster roster: Roster) -> State {
+  State(..state, groups: dict.insert(state.groups, roster.group, roster))
+}
+
+fn numbered(state: State) -> #(State, Int) {
+  #(State(..state, next_number: state.next_number + 1), state.next_number)
+}
+
+fn full(roster: Roster) -> Bool {
+  list.length(roster.members) >= roster.max_size
+}
+
+fn is_member(roster: Roster, identity: Identity) -> Bool {
+  list.any(roster.members, fn(member) { member.card.identity == identity })
+}
+
+/// The member's place in the roster, the order the client counts.
+fn index_of(roster: Roster, identity: Identity) -> Int {
+  list.length(
+    list.take_while(roster.members, fn(member) {
+      member.card.identity != identity
+    }),
+  )
+}
+
+fn flags_of(roster: Roster, identity: Identity) -> Flags {
+  case
+    list.find(roster.members, fn(member) { member.card.identity == identity })
+  {
+    Ok(member) -> member.flags
+    Error(Nil) -> 0
+  }
+}
+
+fn with_flags(
+  roster: Roster,
+  identity: Identity,
+  change: fn(Flags) -> Flags,
+) -> Roster {
+  let members =
+    list.map(roster.members, fn(member) {
+      case member.card.identity == identity {
+        True -> Member(..member, flags: change(member.flags))
+        False -> member
+      }
+    })
+  Roster(..roster, members:)
+}
+
+fn has(flags: Flags, bit: Flags) -> Bool {
+  int.bitwise_and(flags, bit) != 0
+}
+
+fn flags_change(
+  roster roster: Roster,
+  identity identity: Identity,
+  from_promotion from_promotion: Bool,
+) -> Delivery {
+  FlagsChanged(
+    group: roster.group,
+    member: identity,
+    member_index: index_of(roster, identity),
+    flags: flags_of(roster, identity),
+    from_promotion:,
+  )
+}
+
+// ---- effects ----
+
+/// The delivery for the character, on the connection it is on; nothing for one not in the
+/// world.
+fn send(
+  state state: State,
+  to to: Identity,
+  delivery delivery: Delivery,
+) -> List(Out) {
+  case dict.get(state.online, to) {
+    Ok(Presence(connection:, ..)) -> [
+      OwnEffect(step.Send(
+        to: Connection(connection),
+        message: Addressed(to:, delivery:),
+      )),
+    ]
+    Error(Nil) -> []
+  }
+}
+
+fn to_members(
+  state state: State,
+  members members: List(Member),
+  delivery delivery: Delivery,
+) -> List(Out) {
+  list.flat_map(members, fn(member) {
+    send(state:, to: member.card.identity, delivery:)
+  })
+}
+
+fn start_timer(state state: State, number number: Int) -> Out {
+  OwnEffect(StartServiceTimer(
+    timer: TimerId(number),
+    after_ms: state.settings.invite_ms,
+  ))
+}
+
+fn cancel_timer(number: Int) -> Out {
+  OwnEffect(CancelServiceTimer(TimerId(number)))
+}
+
+fn log(level: LogLevel, text: String) -> Out {
+  Log(LogLine(level:, text:, about: step.no_one))
 }
