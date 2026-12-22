@@ -11,21 +11,13 @@ import genesis_prime/unit/cast/press_target
 import genesis_prime/unit/cast/state.{type Caster, PlacedPoint} as cast_state
 import gleam/list
 import gleam/option.{None, Some}
-import support/place_support
 import tools/owned_test
 import unit/cast/cast_support as support
 
 /// The caster at these coordinates with this hit radius.
 fn standing(x x: Float, radius radius: Float) -> Caster {
   cast_state.Caster(
-    ..support.caster(),
-    place: place_support.at(
-      world_id: 3460,
-      world_zone_id: 6009,
-      x:,
-      y: 0.0,
-      z: 0.0,
-    ),
+    ..support.standing_at(caster: support.caster(), x:, y: 0.0, z: 0.0),
     hit_radius: radius,
   )
 }

@@ -1239,26 +1239,21 @@ pub fn verdict_at(
       Refuse(..) | NotBuilt(..) -> found
     }
   }
-  case target, creature {
-    Some(target), _ ->
+  case target, creature, point {
+    Some(target), _, _ ->
       case press_target.faction_precheck(spell:, caster:, target:) {
         Some(refused) -> refused
         None ->
           then_judged(fn() { press_target.judge(spell:, caster:, target:) })
       }
-    None, Some(seen) ->
+    None, Some(seen), _ ->
       then_judged(fn() {
         creature_refusal(spell:, caster:, seen:)
         |> option.map(fn(result) { Refuse(result:) })
       })
-    None, None ->
-      case point {
-        Some(point) ->
-          then_judged(fn() {
-            press_target.point_refusal(spell:, caster:, point:)
-          })
-        None -> caster_verdict()
-      }
+    None, None, Some(point) ->
+      then_judged(fn() { press_target.point_refusal(spell:, caster:, point:) })
+    None, None, None -> caster_verdict()
   }
 }
 

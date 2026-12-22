@@ -40,7 +40,6 @@ import gleam/list
 import gleam/option.{None, Some}
 import support/client_tables
 import support/fixture_tables
-import support/place_support
 import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -67,13 +66,9 @@ const walked_to = #(4606.5, -7.5, 494.5)
 /// The position the client is told for these coordinates.
 fn at(point: #(Float, Float, Float)) -> SpellPosition {
   let #(x, y, z) = point
-  telegraph_entries.position_of(place: place_support.at(
-    world_id: 3460,
-    world_zone_id: 6009,
-    x:,
-    y:,
-    z:,
-  ))
+  telegraph_entries.position_of(
+    place: support.standing_at(caster: support.caster(), x:, y:, z:).place,
+  )
 }
 
 /// Where `support.caster` stands.
@@ -120,6 +115,41 @@ fn asked(
     y: float32.to_bits(y),
     z: float32.to_bits(z),
   ))
+}
+
+/// The client's 0x9a of cast id 5 at the bag slot, with no target.
+fn press_0x9a(bag bag: Int) -> intent_unit.Cast {
+  intent_support.pressed(body: support.press_body(
+    client_cast_id: 5,
+    bag_index: bag,
+    target: 0,
+    press: 1,
+  ))
+}
+
+/// The key of the planted ground ability goes down (0x4db).
+fn key_down() -> intent_unit.Cast {
+  intent_support.held(body: support.hold_body(
+    bag_index: ground_bag,
+    target: 0,
+    held: 1,
+  ))
+}
+
+/// The client's 0xE3, the button down.
+fn default_attack() -> intent_unit.Cast {
+  intent_unit.DefaultAttack(attack: ClientDefaultAttack(button_pressed: 1))
+}
+
+/// The caster with the spell as its class's attack.
+fn attacking_with(caster caster: Caster, spell spell: Spell) -> Caster {
+  cast_state.Caster(
+    ..caster,
+    attack: Some(class_attack.Attack(
+      spell4_id: spell.spell4_id,
+      plan: Ok(spell),
+    )),
+  )
 }
 
 /// A cast message taken at the time, with the procs it fires, its goes not yet answered.
@@ -336,15 +366,7 @@ pub fn a_refused_placed_press_writes_only_its_refusal_test() -> Nil {
     == Error(cast_state.NoClientCastId)
     as "cast id 0 is refused as a 0x9a's is"
   let as_0x9a = fn(bag) {
-    let #(_, effects) =
-      press(
-        intent_support.pressed(body: support.press_body(
-          client_cast_id: 5,
-          bag_index: bag,
-          target: 0,
-          press: 1,
-        )),
-      )
+    let #(_, effects) = press(press_0x9a(bag:))
     support.refusals(effects:)
   }
   let unknown = [cast_result.SpellUnknown]
@@ -384,25 +406,8 @@ pub fn a_refused_placed_press_writes_only_its_refusal_test() -> Nil {
         asked(cast_id: 5, bag: other_bag, point: spot),
         unknown,
       ),
-      #(
-        "0x9a for a ground ability",
-        intent_support.pressed(body: support.press_body(
-          client_cast_id: 5,
-          bag_index: ground_bag,
-          target: 0,
-          press: 1,
-        )),
-        unknown,
-      ),
-      #(
-        "0x4db for a ground ability",
-        intent_support.held(body: support.hold_body(
-          bag_index: ground_bag,
-          target: 0,
-          held: 1,
-        )),
-        unknown,
-      ),
+      #("0x9a for a ground ability", press_0x9a(bag: ground_bag), unknown),
+      #("0x4db for a ground ability", key_down(), unknown),
     ],
     fn(row) {
       let #(why, message, refusals) = row
@@ -411,22 +416,12 @@ pub fn a_refused_placed_press_writes_only_its_refusal_test() -> Nil {
     },
   )
   // 0xE3, the class's attack being a ground spell.
-  let attacking =
-    cast_state.Caster(
-      ..caster,
-      attack: Some(class_attack.Attack(
-        spell4_id: Spell4Id(90_100),
-        plan: Ok(planted()),
-      )),
-    )
   let assert Ok(#(state, effects)) =
     taken(
       plans:,
       state: cast_state.new(),
-      caster: attacking,
-      asked: intent_unit.DefaultAttack(attack: ClientDefaultAttack(
-        button_pressed: 1,
-      )),
+      caster: attacking_with(caster:, spell: planted()),
+      asked: default_attack(),
       at: 1000,
     )
     as "a 0xE3 is taken whatever it comes to"
@@ -731,23 +726,19 @@ fn with_proc(delay_ms delay_ms: Int) -> Spell {
       target_death: spell_plan.AliveOrDead,
     )
   support.with_effects(spell: planted(), kinds: [
-    spell_plan.ProcEffect(spell_plan.ProcRow(
-      effect_id: Spell4EffectsId(90_003),
-      phase_flags: -1,
-      holder: spell_plan.HeldByCaster,
-      trigger: spell_plan.UsesAbility,
-      spell: cast_of_proc,
-      chance: 1.0,
-      limit: spell_plan.InWindow(window_ms: 500, count: 1),
-      filter: spell_plan.AnySpell,
-      aim: spell_plan.AtHolder,
-      event_gate: None,
-      holder_gate: None,
-      delay_ms:,
-      row: LastingRow(delay_ms: 0, lasts: lasts.UntilRemoved),
-      condition: spell_plan.Always,
-      tag: spend.always,
-    )),
+    spell_plan.ProcEffect(
+      spell_plan.ProcRow(
+        ..support.held_proc_row(
+          id: 90_003,
+          holder: spell_plan.HeldByCaster,
+          row: LastingRow(delay_ms: 0, lasts: lasts.UntilRemoved),
+        ),
+        trigger: spell_plan.UsesAbility,
+        spell: cast_of_proc,
+        limit: spell_plan.InWindow(window_ms: 500, count: 1),
+        delay_ms:,
+      ),
+    ),
   ])
 }
 
@@ -799,8 +790,7 @@ pub fn a_proc_child_of_a_placed_cast_starts_at_the_caster_test() -> Nil {
     let #(why, delay_ms) = row
     let #(own, later) = proc_children(delay_ms:)
     assert list.all(own, fn(position) { position == stands() }) as why
-    assert later == [telegraph_entries.position_of(place: walked().place)]
-      as why
+    assert later == [at(walked_to)] as why
   })
 }
 
@@ -876,41 +866,12 @@ pub fn an_unplaced_cast_starts_where_the_caster_stands_test() -> Nil {
   let spell =
     Spell(..support.child(spell4_id: 90_100, base: 3), cooldown_ms: 1000)
   let plans = support.plans_of([spell])
-  let attacking =
-    cast_state.Caster(
-      ..walked(),
-      attack: Some(class_attack.Attack(
-        spell4_id: Spell4Id(90_100),
-        plan: Ok(spell),
-      )),
-    )
-  let walked_at = telegraph_entries.position_of(place: walked().place)
+  let walked_at = at(walked_to)
   list.each(
     [
-      #(
-        "0x9a",
-        walked(),
-        intent_support.pressed(body: support.press_body(
-          client_cast_id: 5,
-          bag_index: ground_bag,
-          target: 0,
-          press: 1,
-        )),
-      ),
-      #(
-        "0x4db",
-        walked(),
-        intent_support.held(body: support.hold_body(
-          bag_index: ground_bag,
-          target: 0,
-          held: 1,
-        )),
-      ),
-      #(
-        "0xE3",
-        attacking,
-        intent_unit.DefaultAttack(attack: ClientDefaultAttack(button_pressed: 1)),
-      ),
+      #("0x9a", walked(), press_0x9a(bag: ground_bag)),
+      #("0x4db", walked(), key_down()),
+      #("0xE3", attacking_with(caster: walked(), spell:), default_attack()),
     ],
     fn(row) {
       let #(why, caster, message) = row

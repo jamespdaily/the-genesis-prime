@@ -372,30 +372,16 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
         bot:,
         answer: first,
         seen:,
-        frames:,
-        point:,
         sent_ms:,
         client_cast_id: sent_cast_id,
+        ..,
       ) = first_press
       let #(bot, second) =
         second_press_of(bot:, row:, bag_index:, target:, first:, sent_ms:)
       let bot = released(bot:, after: first_press, row:, bag_index:, target:)
       let bot = waited(bot:)
-      let #(bot, placed) = case row.kind {
-        target_mechanic.Ground -> {
-          // A field the cast starts later than the answer is read after the wait.
-          let #(bot, later, _) = read_frames(bot:)
-          let starts =
-            game_client.cast_starts_in(
-              frames: list.append(frames, later),
-              client_cast_id: sent_cast_id,
-              spell4_id: row.spell4_id,
-              caster_unit_id: bot.player,
-            )
-          #(bot, Some(Placed(point:, caster: scene.caster, starts:)))
-        }
-        _ -> #(bot, None)
-      }
+      let #(bot, placed) =
+        placed_of(bot:, row:, after: first_press, caster: scene.caster)
       #(
         bot,
         Row(
@@ -511,6 +497,31 @@ fn released(
         _, _ -> bot
       }
     }
+  }
+}
+
+/// The point a Ground ability's press was placed at and where the casts it started stand,
+/// `None` for any other kind. It reads the server once more: a field the cast starts later
+/// than the answer is written by the end of the wait.
+fn placed_of(
+  bot bot: Bot,
+  row row: Expected,
+  after press: Pressed,
+  caster caster: #(Float, Float, Float),
+) -> #(Bot, Option(Placed)) {
+  case row.kind {
+    target_mechanic.Ground -> {
+      let #(bot, later, _) = read_frames(bot:)
+      let starts =
+        game_client.cast_starts_in(
+          frames: list.append(press.frames, later),
+          client_cast_id: press.client_cast_id,
+          spell4_id: row.spell4_id,
+          caster_unit_id: bot.player,
+        )
+      #(bot, Some(Placed(point: press.point, caster:, starts:)))
+    }
+    _ -> #(bot, None)
   }
 }
 
