@@ -30,7 +30,7 @@ import genesis_prime/unit/spell/effect_row_read
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{None}
 import gleam/string
 import shared/quest/prerequisite_support as support
 import support/client_tables
@@ -164,68 +164,39 @@ pub fn until_removed_periodic_damage_row_behind_an_unread_gate_is_left_out_test(
 }
 
 /// A damage row aimed at the area (targetFlags 4) behind a target gate that reads what the
-/// creature it strikes holds is refused at load: no creature holds a player's picture of it
-/// for the caster's check, and none checks it itself. Type 102 reads the effects listed on the
-/// creature it is tested on, which its ledger of casts does not hold; type 40 (a unit's health percentage, `0x1404a4d90`) reads a health the
-/// caster's picture holds of a player only, where a heal row of a friendly area behind it is
-/// read (`a_friendly_area_heal_behind_a_gate_the_strike_cannot_check_for_an_ally_keeps_the_casters_own_heal_test`).
+/// creature it strikes holds and cannot answer is refused at load. Type 102 reads the effects
+/// listed on the creature it is tested on, which its ledger of casts does not hold, so the
+/// caster's check is the only one and holds none of them. A unit's health percentage (type 40)
+/// is not such a condition: each struck creature checks it against its own health.
 pub fn damage_row_past_the_caster_behind_a_gate_reading_the_struck_unit_is_refused_at_load_test() -> Nil {
   use <- owned_test.run(60_000)
   // Kept edit: Prerequisite 3476, the target gate of damage row 38307 (targetFlags 4), made a
-  // condition of each row's type, comparison and value.
-  list.each(
-    [
-      #(
-        "type 102 (comparison 1) reads the effects listed on the creature it is tested on",
-        102,
-        1,
-        None,
-        "which reads state of the unit it reaches that the caster's picture of the unit does not hold, and the gate is not one the creature checks itself",
-      ),
-      #(
-        "type 40 (comparison 6, value 30) reads a health no creature holds for the caster's check",
-        40,
-        6,
-        Some(30),
-        "which reads state of the unit it reaches that the caster's picture of the unit does not hold, and the gate is not one the creature checks itself",
-      ),
-    ],
-    fn(row) {
-      let #(reason, prerequisite_type, comparison, value, told) = row
-      use tables <- fixture_tables.changed(
-        table: "Prerequisite",
-        id: 3476,
-        with: [
-          #("prerequisiteTypeId0", planted_table.Integer(prerequisite_type)),
-          #("prerequisiteComparisonId0", planted_table.Integer(comparison)),
-          ..case value {
-            Some(value) -> [#("value0", planted_table.Integer(value))]
-            None -> []
-          }
-        ],
-      )
-      let result =
-        spell_area.damage_row_of(
-          tables:,
-          spell4_id: 23_980,
-          effect: spell_tables.effect_row_in(tables:, id: 38_307),
-        )
-      assert result
-        == Error(
-          spell_area.ApplyGateNotRead(
-            spell_plan.TargetPrerequisiteReadsStruckUnit(
-              spell4_id: 23_980,
-              effect_id: 38_307,
-              prerequisite_type:,
-            ),
-          ),
-        )
-        as reason
-      let assert Error(error) = result
-      assert string.ends_with(spell_area.describe(error:), told)
-        as "the refusal says what the gate reads of the struck unit, with no issue"
-    },
+  // condition of type 102, comparison 1.
+  use tables <- fixture_tables.changed(table: "Prerequisite", id: 3476, with: [
+    #("prerequisiteTypeId0", planted_table.Integer(102)),
+    #("prerequisiteComparisonId0", planted_table.Integer(1)),
+  ])
+  let result =
+    spell_area.damage_row_of(
+      tables:,
+      spell4_id: 23_980,
+      effect: spell_tables.effect_row_in(tables:, id: 38_307),
+    )
+  assert result
+    == Error(
+      spell_area.ApplyGateNotRead(spell_plan.TargetPrerequisiteReadsStruckUnit(
+        spell4_id: 23_980,
+        effect_id: 38_307,
+        prerequisite_type: 102,
+      )),
+    )
+    as "type 102 (comparison 1) reads the effects listed on the creature it is tested on"
+  let assert Error(error) = result
+  assert string.ends_with(
+    spell_area.describe(error:),
+    "which reads state of the unit it reaches that the caster's picture of the unit does not hold, and the gate is not one the creature checks itself",
   )
+    as "the refusal says what the gate reads of the struck unit, with no issue"
 }
 
 pub fn ccstateset_row_behind_an_apply_prerequisite_is_read_with_its_gates_test() -> Nil {
@@ -572,7 +543,7 @@ pub fn assassinate_and_reaps_high_tiers_plan_test() -> Nil {
     })
     spell
   }
-  let _ = planned(38_905)
+  let _assassinate = planned(38_905)
   list.each(
     [
       #(55_445, 199_867),
