@@ -163,6 +163,7 @@ pub fn turned_in_answer_sends_rewards_then_state_test() -> Nil {
     as "a TurnInQuest"
   assert action_sets
     == store.ActionSets(
+      active: 0,
       opened_sets: [],
       slots: limited.rows_of(set: 0, ids: limited.ids_a),
       tiers: [
