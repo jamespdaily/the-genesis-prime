@@ -9,6 +9,9 @@
 
 import genesis_prime/data/message/ability_hold.{type AbilityHold}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/action_set_switch_request.{
+  type ActionSetSwitchRequest,
+}
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
 import genesis_prime/data/message/bag_item_to_bank.{type BagItemToBank}
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
@@ -257,6 +260,7 @@ pub type ClientMessage {
   SupplySatchelMoveIn(message: SupplySatchelMoveIn)
   SupplySatchelMoveOut(message: SupplySatchelMoveOut)
   AmpResetRequest(message: AmpResetRequest)
+  ActionSetSwitchRequest(message: ActionSetSwitchRequest)
   ActionSetSave(message: ActionSetSave)
   Dash(message: Dash)
   DashPress(message: DashPress)
@@ -466,6 +470,13 @@ pub fn decode(
       )
     0x0151 ->
       decoded(body, message_id, amp_reset_request.decode, AmpResetRequest)
+    0x0174 ->
+      decoded(
+        body,
+        message_id,
+        action_set_switch_request.decode,
+        ActionSetSwitchRequest,
+      )
     0x00B1 -> decoded(body, message_id, action_set_save.decode, ActionSetSave)
     0x015C -> decoded(body, message_id, dash.decode, Dash)
     0x00DE -> decoded(body, message_id, dash_press.decode, DashPress)
@@ -753,6 +764,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     SupplySatchelMoveIn(message:) -> supply_satchel_move_in.encode(message)
     SupplySatchelMoveOut(message:) -> supply_satchel_move_out.encode(message)
     AmpResetRequest(message:) -> amp_reset_request.encode(message)
+    ActionSetSwitchRequest(message:) ->
+      action_set_switch_request.encode(message)
     ActionSetSave(message:) -> action_set_save.encode(message)
     Dash(message:) -> dash.encode(message)
     DashPress(message:) -> dash_press.encode(message)
@@ -899,6 +912,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     SupplySatchelMoveIn(..) -> supply_satchel_move_in.message_id
     SupplySatchelMoveOut(..) -> supply_satchel_move_out.message_id
     AmpResetRequest(..) -> amp_reset_request.message_id
+    ActionSetSwitchRequest(..) -> action_set_switch_request.message_id
     ActionSetSave(..) -> action_set_save.message_id
     Dash(..) -> dash.message_id
     DashPress(..) -> dash_press.message_id
@@ -1036,6 +1050,7 @@ pub fn name(message: ClientMessage) -> String {
     SupplySatchelMoveIn(..) -> "supply_satchel_move_in"
     SupplySatchelMoveOut(..) -> "supply_satchel_move_out"
     AmpResetRequest(..) -> "amp_reset_request"
+    ActionSetSwitchRequest(..) -> "action_set_switch_request"
     ActionSetSave(..) -> "action_set_save"
     Dash(..) -> "dash"
     DashPress(..) -> "dash_press"

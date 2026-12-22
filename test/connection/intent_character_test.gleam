@@ -26,6 +26,9 @@ import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
+import genesis_prime/data/message/action_set_switch_request.{
+  ActionSetSwitchRequest,
+}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
 import genesis_prime/data/message/bit_stream
@@ -223,6 +226,7 @@ fn rows() -> List(Row) {
   let flight = FlightPurchaseRequest(route_ids: [3, 4])
   let sit = ChairSitRequest(chair_unit_id: 7, always_zero: 0)
   let reset = AmpResetRequest(action_set_index: 0, reset_type: 2, id: 220)
+  let switch = ActionSetSwitchRequest(action_set_index: 1)
   let stand =
     EmoteRequest(
       emote_id: 0,
@@ -698,6 +702,13 @@ fn rows() -> List(Row) {
       character.AmpReset(request: reset),
       Refused,
       "0x0151, the Single reset of AMP 220 in set 0 as the client's writer packs it",
+    ),
+    Row(
+      0x0174,
+      bit_stream.must(switch, action_set_switch_request.encode),
+      character.ActionSetSwitched(request: switch),
+      Refused,
+      "0x0174, the switch to action set 1",
     ),
     Row(
       0x037E,

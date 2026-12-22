@@ -89,11 +89,12 @@ pub const daily_login_at_entry =
 /// Spellslinger's SpellLevel 1012 (Spell4 34756, level 4) names 79171 of base 54909; its
 /// level-6 Runes of Protection (SpellLevel 1144, Spell4 39092, base 23441) names 39327 of base
 /// 23661 and its level-6 Vitality Burst (Spell4 39132, base 23479) names 39133 of base 23480
-/// (`table_rows -- Spell4 39092 39327 39132 39133`), in bag order; the Spellslinger's other
+/// (`table_rows -- Spell4 39092 39327 39132 39133`), and its level-6 Runic Healing (Spell4
+/// 38507, base 23012) names 52707 of base 34536, in bag order; the Spellslinger's other
 /// rows through level 6 name none that is planned.
 pub fn alternate_bases(class_id class_id: Int, level level: Int) -> List(Int) {
   case class_id, level >= 6, level >= 4 {
-    7, True, _ -> [52_215, 20_685, 54_909, 23_661, 23_480]
+    7, True, _ -> [52_215, 20_685, 54_909, 23_661, 23_480, 34_536]
     7, False, True -> [52_215, 20_685, 54_909]
     7, False, False -> [52_215, 20_685]
     _, _, _ -> []

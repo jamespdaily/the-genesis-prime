@@ -930,8 +930,8 @@ pub fn a_hit_row_of_a_spell_started_on_a_struck_unit_is_built_only_when_its_cent
   // 0.0 (a Proxy on each struck unit or on each ally, a proc aimed at another unit), and a
   // press, a Proxy on the caster or a proc aimed at its holder on the caster
   // (`cast.proc_started`).
-  // `area.in_shape` reads a circle only through its origin, which an offset moves along
-  // the unit's yaw, so a circle with no offset is the same at any yaw and under any
+  // `area.in_shape` reads a circle and a full ring only through their origin, which an offset
+  // moves along the unit's yaw, so either with no offset is the same at any yaw and under any
   // `turn_degrees`; any other shape reads the yaw (`0x14054b1b0.follows_caster`).
   let placed = fn(shape, ahead, aside, turn_degrees) {
     Placement(shape:, ahead:, aside:, turn_degrees:)
@@ -945,6 +945,9 @@ pub fn a_hit_row_of_a_spell_started_on_a_struck_unit_is_built_only_when_its_cent
   let circle_negative_zero_aside = placed(Circle(radius: 4.0), 0.0, -0.0, 0.0)
   let box = placed(Box(width: 14.0, length: 14.0), 0.0, 0.0, 0.0)
   let cone = placed(Cone(inner: 1.0, outer: 7.0, degrees: 100.0), 0.0, 0.0, 0.0)
+  let ring_of = fn(degrees, ahead) {
+    placed(Cone(inner: 3.0, outer: 6.0, degrees:), ahead, 0.0, 0.0)
+  }
   let rectangle = placed(Rectangle(width: 2.0, length: 6.0), 0.0, 0.0, 0.0)
   let every_anchor = [
     area.FollowsCaster,
@@ -1028,6 +1031,27 @@ pub fn a_hit_row_of_a_spell_started_on_a_struck_unit_is_built_only_when_its_cent
         [circle, turned_circle],
         True,
         "a circle turned about its own centre is the same circle",
+      ),
+      #(
+        on_another_unit,
+        on_the_target,
+        [ring_of(360.0, 0.0)],
+        True,
+        "a full ring with no offset is round on the unit's place",
+      ),
+      #(
+        on_another_unit,
+        on_the_target,
+        [ring_of(360.0, 2.0)],
+        False,
+        "a full ring's offset moves along the unit's yaw",
+      ),
+      #(
+        on_another_unit,
+        on_the_target,
+        [ring_of(359.0, 0.0)],
+        False,
+        "a ring under 360 degrees reads the yaw",
       ),
       #(
         on_another_unit,
@@ -1456,15 +1480,79 @@ pub fn the_anchor_of_a_planned_spell_is_read_from_its_hit_rows_on_the_clients_ro
     as "Spell4Effects 141450 and 175305 are no damage row and select no area, so the anchor Nullifier's row gives moves no strike"
 }
 
-pub fn a_shape_the_rule_does_not_build_fails_the_load_naming_it_test() -> Nil {
+// ---- a player's ring (shape 1) strikes, as a creature's does ----
+
+/// Whether go `go` of the spell's area takes a unit `distance` m from the centre, a unit
+/// with no body (hit radius 0) so that only the shapes' own geometry is read.
+fn takes_at(
+  spell spell: spell_area.SpellArea,
+  go go: Int,
+  distance distance: Float,
+) -> Bool {
+  let assert Some(row) = spell.row as "the spell has an area row"
+  let assert Some(inside) = spell_area.inside(spell:, phase: go)
+    as "the go has hit rows"
+  area.select_ordered(
+    candidates: [
+      area.Candidate(
+        unit_id: 1,
+        at: area.Point(x: 0.0, z: 0.0 -. distance),
+        hit_radius: 0.0,
+        health: 0,
+        missing_health: 0,
+      ),
+    ],
+    centre: area.Pose(at: area.Point(x: 0.0, z: 0.0), yaw: 0.0),
+    row:,
+    inside:,
+    seed: 0,
+  )
+  == [1]
+}
+
+pub fn mortar_strikes_its_circle_in_one_phase_and_its_ring_in_the_next_test() -> Nil {
   use <- owned_test.run(60_000)
-  // No level-1 tree spell has a hit row of shape 1, 3, 5 or 6.
-  list.each([1, 3, 5, 6], fn(shape) {
-    assert area_tables.built(
-        kick: area_tables.Kick(..area_tables.kick(), shape:),
-      )
+  // Spell4 41457, the child Mortar Strike (41543) starts: TelegraphDamage 2865 is a circle
+  // of radius 3 with phaseFlags 1, and 2867 a ring from 3 to 6 m with phaseFlags 2.
+  let mortar = fixture_area(spell4_id: 41_457)
+  assert spell_area.phase_count(spell: mortar) == 2
+    as "Spell4 41457 is Multiphase (castMethod 8) with two phases"
+  list.each(
+    [
+      #(2.0, True, False, "inside the circle and inside the ring's hole"),
+      #(3.0, True, True, "on the circle's edge and the ring's inner edge"),
+      #(4.5, False, True, "past the circle and in the ring"),
+      #(8.0, False, False, "past the ring"),
+    ],
+    fn(row) {
+      let #(distance, in_first, in_second, reason) = row
+      assert #(
+          takes_at(spell: mortar, go: 0, distance:),
+          takes_at(spell: mortar, go: 1, distance:),
+        )
+        == #(in_first, in_second)
+        as reason
+    },
+  )
+  // Each phase holds one damage row of Spell4 41457 (phaseFlags 1 aimed at the target and
+  // the area, 2 at the area), so a foe both shapes reach takes 2 hits, one of each.
+  let areas = spell_tables.fixture_areas()
+  assert list.map([0, 1], fn(phase) {
+      list.length(damage_ids_at(areas:, spell4_id: 41_457, phase:))
+    })
+    == [1, 1]
+    as "one damage row in each phase"
+}
+
+pub fn a_players_cross_pie_and_unhalved_box_stay_refused_by_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let with_shape = fn(shape) {
+    area_tables.built(kick: area_tables.Kick(..area_tables.kick(), shape:))
+  }
+  list.each([3, 5, 6], fn(shape) {
+    assert with_shape(shape)
       == Error(ShapeNotBuilt(spell4_id: 58_591, telegraph_id: 168, shape:))
-      as "TelegraphDamage.damageShapeEnum: 1 ring, 3, 5 pie and 6 are not built"
+      as "TelegraphDamage.damageShapeEnum: 3 cross, 5 pie and 6 unhalved box are not built"
   })
 }
 
@@ -3126,9 +3214,12 @@ pub fn the_creature_reading_builds_shapes_1_3_5_and_6_from_the_clients_rows_test
     assert roar_shapes_with(edits:, reading: spell_area.CreatureReading)
       == Ok(wanted)
       as "the creature reading builds the shape the client draws for the row"
-    assert roar_shapes_with(edits:, reading: spell_area.PlayerReading)
-      == Error(ShapeNotBuilt(spell4_id: 55_317, telegraph_id: 7880, shape:))
-      as "a player's ability still refuses the shape (a level-1 tree holds none)"
+    let player = case shape {
+      1 -> Ok(wanted)
+      _ -> Error(ShapeNotBuilt(spell4_id: 55_317, telegraph_id: 7880, shape:))
+    }
+    assert roar_shapes_with(edits:, reading: spell_area.PlayerReading) == player
+      as "a player's ability builds the ring as a creature's does and refuses the others"
   })
 }
 
@@ -3622,14 +3713,15 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
   // holds, and its alternate's 204570; Warden's 76991, in its child 36660, centred on the ally
   // the child is cast on; the Spellslinger's Healing Torrent 85067, the gated ability 23463, and
   // its Surge alternate's 85095, aimed at the caster and the area with 4 units chosen by missing
-  // health in 35 m, Spell4AoeTargetConstraints 739): the spells that hold them build the order
-  // and select units from it.
+  // health in 35 m, Spell4AoeTargetConstraints 739; Runic Healing 89598 and its Surge
+  // alternate's 124748, Spell4AoeTargetConstraints 735, planned since the alternate's gain of
+  // vital 9 is read): the spells that hold them build the order and select units from it.
   let healing_spells =
     list.map(
       [
         93_037, 78_168, 78_280, 78_282, 85_507, 85_508, 85_509, 85_526, 85_527,
         85_529, 141_503, 84_876, 126_516, 204_551, 204_560, 204_570, 76_991,
-        85_067, 85_095,
+        85_067, 85_095, 89_598, 124_748,
       ],
       fn(row_id) {
         let assert Ok(row) =

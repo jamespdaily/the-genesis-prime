@@ -51,6 +51,10 @@
 ////        0x0152, 0x01A3, the lock's 0x019D, 0x01A0 and 0x0169, 0x0919), then at the unit's
 ////        Applied Settled; ItemsNotSaved and SaveRefused ─▶ a log line, Settled with no frame,
 ////        the state kept
+////   Forwarded(seq, ActionSetSwitched, facts) ─▶ limited_action_set.switch: a refusal ─▶ a log
+////        line, Settled(0x0175); allowed ─▶ Copy(Bars, before: 0x0175, 0x019D, 0x01A0, 0x0169,
+////        0x01A3), then at the unit's Applied Settled; a set whose bar, tiers and AMPs are the
+////        old set's ─▶ Settled with those frames and no copy
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Added or AlreadyStored ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
@@ -190,6 +194,9 @@ import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/action_set_switch_request.{
+  type ActionSetSwitchRequest,
+}
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
@@ -2683,6 +2690,8 @@ fn forwarded(
       panic as "the emote message is the character's own and is not forwarded by the unit"
     intent_character.AmpReset(request:) ->
       amp_reset_asked(state:, rules:, now:, seq:, facts:, request:)
+    intent_character.ActionSetSwitched(request:) ->
+      set_switched(state:, rules:, seq:, request:, facts:)
     intent_character.ChairSit(request:) ->
       chair_sit_asked(state:, rules:, seq:, facts:, request:)
     intent_character.PathUnlock(request:) ->
@@ -2693,7 +2702,7 @@ fn forwarded(
 }
 
 /// The client's 0x0151, judged by `amp_reset.take` against the level, the credits, the life and
-/// the fight and the AMPs set 0 holds. A refusal is logged and answered with nothing. An
+/// the fight and the AMPs the active set holds. A refusal is logged and answered with nothing. An
 /// accepted reset asks the store to save the lists it leaves and the credits left as one change:
 /// the whole place save, numbered above every save before it so that an older one retried does
 /// not write the removed AMPs back. The lists wait in the ask and enter the state once saved.
@@ -2713,6 +2722,7 @@ fn amp_reset_asked(
       credits: held_credits,
       dead: facts.life.dead,
       in_combat: facts.life.in_combat,
+      active_set: limited_action_set.active_set(saved: state.action_sets),
     )
   case
     amp_reset.take(
@@ -2721,7 +2731,7 @@ fn amp_reset_asked(
       request:,
       held: limited_action_set.held_amps(
         saved: state.action_sets,
-        set: limited_action_set.set_number(set: limited_action_set.first_set()),
+        set: player.active_set,
       ),
     )
   {
@@ -2962,9 +2972,7 @@ fn stood(state state: State, frame frame: Frame) -> #(State, List(Out)) {
 }
 
 /// The ability builder's save, judged against the level, the points, the book, and the life
-/// and combat the facts hold. The answer goes with the copy of the bars when what the unit
-/// reads changes, so it is written before the standing spells the new AMPs start; when that
-/// does not change, it settles the intent at once.
+/// and combat the facts hold.
 fn bars_saved(
   state state: State,
   rules rules: Rules,
@@ -2973,17 +2981,46 @@ fn bars_saved(
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   let tables = rules.tables
-  let player = builder_player(state:, rules:, facts:)
-  let #(saved, effects) =
-    limited_action_set.take(
-      unlocks: limited_action_set.unlocks(tables:),
-      tiers: spell_tier.tiers(tables:),
-      amps: amp_spec.specs(tables:),
-      player:,
-      saved: state.action_sets,
-      class_bar: rules.loadout.abilities,
-      save:,
-    )
+  limited_action_set.take(
+    unlocks: limited_action_set.unlocks(tables:),
+    tiers: spell_tier.tiers(tables:),
+    amps: amp_spec.specs(tables:),
+    player: builder_player(state:, rules:, facts:),
+    saved: state.action_sets,
+    class_bar: rules.loadout.abilities,
+    save:,
+  )
+  |> sets_answered(state:, rules:, seq:, judged: _)
+}
+
+/// The client's 0x0174, judged against the open sets and the life and combat the facts hold.
+fn set_switched(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  request request: ActionSetSwitchRequest,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  limited_action_set.switch(
+    tiers: spell_tier.tiers(tables: rules.tables),
+    player: builder_player(state:, rules:, facts:),
+    saved: state.action_sets,
+    class_bar: rules.loadout.abilities,
+    index: request.action_set_index,
+  )
+  |> sets_answered(state:, rules:, seq:, judged: _)
+}
+
+/// The end of a save and of a switch of the action sets, from what the rule `judged`. The answer
+/// goes with the copy of the bars when what the unit reads changes, so it is written before the
+/// standing spells the new AMPs start; when that does not change, it settles the intent at once.
+fn sets_answered(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  judged judged: #(limited_action_set.Saved, List(limited_action_set.Effect)),
+) -> #(State, List(Out)) {
+  let #(saved, effects) = judged
   let #(logs, answer, _) =
     sorted(effects:, by: fn(effect) {
       case effect {

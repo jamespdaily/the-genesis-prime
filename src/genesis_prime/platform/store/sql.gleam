@@ -3366,6 +3366,7 @@ pub type LoadCharacterRow {
     path_changed_at: Option(Int),
     shown_title_id: Int,
     input_key_set: Int,
+    active_action_set: Int,
     saved_at_unix_ms: Int,
   )
 }
@@ -3430,7 +3431,8 @@ pub fn load_character(
     use path_changed_at <- decode.field(30, decode.optional(decode.int))
     use shown_title_id <- decode.field(31, decode.int)
     use input_key_set <- decode.field(32, decode.int)
-    use saved_at_unix_ms <- decode.field(33, decode.int)
+    use active_action_set <- decode.field(33, decode.int)
+    use saved_at_unix_ms <- decode.field(34, decode.int)
     decode.success(LoadCharacterRow(
       character_id:,
       session_epoch:,
@@ -3465,6 +3467,7 @@ pub fn load_character(
       path_changed_at:,
       shown_title_id:,
       input_key_set:,
+      active_action_set:,
       saved_at_unix_ms:,
     ))
   }
@@ -3523,6 +3526,7 @@ returning
   path_changed_at,
   shown_title_id,
   input_key_set,
+  active_action_set,
   floor(extract(epoch from last_saved_at) * 1000)::bigint as saved_at_unix_ms;
 "
   |> pog.query
@@ -7057,6 +7061,7 @@ pub type SavePlaceRow {
 /// $26 (Explorer), bigint so that a value from -2^63 to 2^63 - 1 outside the column's check
 /// is refused by the check, not wrapped by the driver as an integer would be (migration
 /// 0076). The
+/// action set the character plays is $27. The
 /// time is added to the epoch as a text interval, so it is whole-number arithmetic
 /// with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 /// next entry is alive at full health) when it is false, since
@@ -7153,6 +7158,7 @@ pub fn save_place(
   arg_24: Int,
   arg_25: Int,
   arg_26: Int,
+  arg_27: Int,
 ) -> Result(pog.Returned(SavePlaceRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
@@ -7170,6 +7176,7 @@ pub fn save_place(
 -- $26 (Explorer), bigint so that a value from -2^63 to 2^63 - 1 outside the column's check
 -- is refused by the check, not wrapped by the driver as an integer would be (migration
 -- 0076). The
+-- action set the character plays is $27. The
 -- time is added to the epoch as a text interval, so it is whole-number arithmetic
 -- with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since
@@ -7254,6 +7261,7 @@ with saved as (
     settler_experience = $24::bigint,
     scientist_experience = $25::bigint,
     explorer_experience = $26::bigint,
+    active_action_set = $27::int,
     last_saved_at = 'epoch'::timestamptz + ($22::bigint::text || ' milliseconds')::interval
   where character_id = $1 and account_id = $2 and session_epoch = $3
     and save_sequence < $12
@@ -7493,6 +7501,7 @@ select character_id from saved;
   |> pog.parameter(pog.int(arg_24))
   |> pog.parameter(pog.int(arg_25))
   |> pog.parameter(pog.int(arg_26))
+  |> pog.parameter(pog.int(arg_27))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

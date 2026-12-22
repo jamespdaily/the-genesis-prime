@@ -8,6 +8,9 @@
 
 import genesis_prime/data/message/ability_hold.{AbilityHold}
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
+import genesis_prime/data/message/action_set_switch_request.{
+  ActionSetSwitchRequest,
+}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
 import genesis_prime/data/message/bag_item_to_bank.{BagItemToBank}
@@ -564,6 +567,12 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         action_set_index: 0,
         reset_type: 2,
         id: 220,
+      )),
+    ),
+    #(
+      0x0174,
+      client_message.ActionSetSwitchRequest(message: ActionSetSwitchRequest(
+        action_set_index: 1,
       )),
     ),
     #(
