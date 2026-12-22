@@ -449,8 +449,9 @@ pub type Rule {
   /// generated codec module is not read. `pairs` are the stated temporary exceptions: one row
   /// for each pair of variants, so a new copy between two types that already have a row is a
   /// breach too (a guess: the design listed one row for each pair of types). Each row is
-  /// removed by the step that cuts its relay, the list can only shrink, and a row whose
-  /// variants do not mirror is a breach, as is a row out of order or repeated. Missing: a
+  /// removed by the step that cuts its relay (`rewrap_pairs_path` says when the list may
+  /// grow), and a row whose variants do not mirror is a breach, as is a row out of order or
+  /// repeated. Missing: a
   /// variant that wraps another type's fields and adds fields of its own (an address, a stamp)
   /// is a different shape, and a copy whose labels are renamed is another; this row reads
   /// neither.
@@ -463,11 +464,14 @@ pub type Mirrored {
   Mirrored(first: String, second: String, line: Int)
 }
 
-/// The list of the pairs of message variants that mirror each other, which can only shrink.
+/// The list of the pairs of message variants that mirror each other. It shrinks as relays are
+/// cut. It grows only by a new feature's tells on the existing ask (`unit/exchange.GameAsk`),
+/// request kind (`connection/tell_route.RequestKind`) and delivered message route, each with
+/// its reason in the change that raises `rewrap_pairs_length`; any other growth is refused.
 pub const rewrap_pairs_path = "test/code_rule/rewrap_pairs.txt"
 
 /// The length of the list of mirrored pairs: a step that cuts a relay lowers it with the row it
-/// removes.
+/// removes, and a new feature's tells raise it.
 pub const rewrap_pairs_length = 53
 
 const tell_route_path = "src/genesis_prime/connection/tell_route.gleam"

@@ -24,8 +24,8 @@ import genesis_prime/platform/groups/groups_rule.{
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId, WatchId}
 import genesis_prime/platform/store/store
-import genesis_prime/shared/player/after_save
 import genesis_prime/shared/group/group_tell
+import genesis_prime/shared/player/after_save
 import gleam/list
 import gleam/option.{Some}
 import support/character_rule_driver_support as driver
@@ -52,7 +52,7 @@ fn up(number number: Int) -> State {
     group.entered(
       group: group.new(),
       connection: ConnectionId(number),
-      me: groups.id(number),
+      card: groups.card(number),
     )
   state
 }
@@ -162,16 +162,12 @@ pub fn group_feature_ignored_inviter_holds_no_slot_test() -> Nil {
       invitee: "bo",
       inviter: groups.card(1),
     )
-  let #(_, ignored) =
-    group.told(group: up(2), player: player(2, [1]), tell:)
+  let #(_, ignored) = group.told(group: up(2), player: player(2, [1]), tell:)
   assert shell(ignored)
     == [
       TellConnection(
         to: ConnectionId(1),
-        tell: group_tell.NotDelivered(
-          watch: 500_000_007,
-          sender: groups.id(1),
-        ),
+        tell: group_tell.NotDelivered(watch: 500_000_007, sender: groups.id(1)),
       ),
     ]
     && frames(ignored) == []
@@ -231,8 +227,7 @@ fn watched(number: Int) -> State {
 pub fn group_feature_groups_watch_ended_clears_the_view_test() -> Nil {
   use <- owned_test.run(5000)
   let watch = WatchId(77)
-  let grouped =
-    group.State(..watched(77), group: Some(groups_rule.GroupId(3)))
+  let grouped = group.State(..watched(77), group: Some(groups_rule.GroupId(3)))
   let assert Ok(#(after, effects)) =
     group.watch_ended(group: grouped, watch:, end: step.Crashed)
     as "the service's watch is the feature's"
@@ -263,21 +258,21 @@ pub fn group_feature_groups_watch_ended_clears_the_view_test() -> Nil {
   assert invite_results(closed) == [#("Cy", group_result.ExpiredInvitee)]
     as "the open invite's dialog closes"
 
-  let #(_, again) = group.retry_due(group: after, connection: ConnectionId(1))
-  let assert [
-    Watch(watch: fresh, target:),
-    TellGroups(watch: told, message:),
-  ] = shell(again)
+  let #(_, again) =
+    group.retry_due(group: after, connection: ConnectionId(1), card: fn(_) {
+      groups.card(1)
+    })
+  let assert [Watch(watch: fresh, target:), TellGroups(watch: told, message:)] =
+    shell(again)
     as "the retry watches the service again, then says it is here"
   assert target == step.Groups && told == fresh && fresh != watch
   assert message
-    == Message(connection: ConnectionId(1), command: Present(groups.id(1)))
+    == Message(connection: ConnectionId(1), command: Present(groups.card(1)))
 }
 
 pub fn group_feature_groups_watch_stopped_writes_nothing_test() -> Nil {
   use <- owned_test.run(5000)
-  let grouped =
-    group.State(..watched(77), group: Some(groups_rule.GroupId(3)))
+  let grouped = group.State(..watched(77), group: Some(groups_rule.GroupId(3)))
   let assert Ok(#(_, effects)) =
     group.watch_ended(group: grouped, watch: WatchId(77), end: step.Stopped)
     as "the service's watch is the feature's"
@@ -340,7 +335,10 @@ pub fn group_feature_map_change_and_map_crash_keep_membership_test() -> Nil {
   let entered = character_message.GroupEntered(own_realm: realm)
   let #(state, first) =
     driver.steps(state: entry.character, rules:, messages: [entered])
-  assert told_service(first) == [Present(me)] as "once on entering the world"
+  let assert [Present(card)] = told_service(first)
+    as "once on entering the world"
+  assert card.identity == me && card.details.level == 3
+    as "the card is the character's as it is"
 
   // A map change and a map crash both end in the rejoin, then the entry to the map.
   let #(rejoined, _, _) =
@@ -358,7 +356,7 @@ pub fn group_feature_map_change_and_map_crash_keep_membership_test() -> Nil {
 
   let #(_, next) =
     driver.steps(state: entry.character, rules:, messages: [entered])
-  assert told_service(next) == [Present(me)] as "once on the next entry"
+  assert told_service(next) == [Present(card)] as "once on the next entry"
 }
 
 pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
@@ -366,7 +364,8 @@ pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
   // The connection 1 played the character 1, camped, and entered as the character 2.
   let connection = ConnectionId(1)
   let #(state, _) = group.left(group: up(1), connection:)
-  let #(state, _) = group.entered(group: state, connection:, me: groups.id(2))
+  let #(state, _) =
+    group.entered(group: state, connection:, card: groups.card(2))
   let holder =
     Player(..player(2, []), connection:, card: groups.card(2), ignored: [])
   let tells = fn(named: String) {

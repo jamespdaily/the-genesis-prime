@@ -172,7 +172,23 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
           True
       }
     })
-  assert after_the_burst
+  let assert [
+    OwnEffect(step.TellWatched(
+      watch,
+      connection_exchange.AskGame(exchange.TellGroups(groups_rule.Message(
+        connection,
+        groups_rule.Present(card),
+      ))),
+    )),
+    ..before
+  ] = list.reverse(after_the_burst)
+    as "the connection tells the groups service last"
+  assert watch == game_connection_support.groups_watch
+    && connection == ConnectionId(1)
+    && card.identity == game_connection_support.groups_identity()
+    && card.details.name == "Ab Cd"
+    as "the character is here, with its card"
+  assert list.reverse(before)
     == [
       Watch(WatchId(2), step.Unit(game_connection_support.own_address())),
       OwnEffect(step.JoinGroup(step.CharacterNamed("ab cd"))),
@@ -182,9 +198,6 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       OwnEffect(StartTimer(TimerId(10), 48_800_000)),
       OwnEffect(StartTimer(TimerId(18), 12_800_000)),
       Watch(game_connection_support.groups_watch, step.Groups),
-      game_connection_support.groups_told(
-        groups_rule.Present(game_connection_support.groups_identity()),
-      ),
     ]
     as "the connection watches the unit of its player before it tells the unit to begin, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry, and last it watches the groups service and tells it the character is here"
   assert support.asked(taken) == None

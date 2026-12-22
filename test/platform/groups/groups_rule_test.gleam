@@ -8,12 +8,13 @@
 //// promotes, the first to have joined leads when the leader goes, a group of one disbands.
 
 import genesis_prime/data/message/group_action_result
+import genesis_prime/data/message/group_character.{GroupCharacter}
 import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/group_result
 import genesis_prime/platform/groups/groups_rule.{
-  type Delivery, type GroupId, type State, ActionResult, Added, FlagsChanged,
-  GroupId, InviteResult, Invited, JoinRequested, Joined, Promoted, Removed,
-  RequestResult, Roster, Token,
+  type Delivery, type GroupId, type State, ActionResult, Added, Card,
+  FlagsChanged, GroupId, InviteResult, Invited, JoinRequested, Joined, Member,
+  Promoted, Removed, RequestResult, Roster, Token,
 }
 import genesis_prime/platform/step/step.{
   CancelServiceTimer, Connection, ConnectionId, LogWarning, OwnEffect, Watch,
@@ -833,11 +834,11 @@ pub fn groups_rule_reconnect_clears_the_offline_bit_test() -> Nil {
   let #(state, group, watches) = watched_group()
   let #(state, _) =
     groups.ended(state:, watch: watch_of(watches, 2), end: step.Crashed)
-  let #(_, back) =
+  let #(state, back) =
     groups.told(
       state:,
       connection: 22,
-      command: groups_rule.Present(groups.id(2)),
+      command: groups_rule.Present(groups.card(2)),
     )
   assert groups.reaching(done: back, connection: 22)
     == [
@@ -854,6 +855,39 @@ pub fn groups_rule_reconnect_clears_the_offline_bit_test() -> Nil {
     ]
   assert groups.to(done: back, number: 1) == [flags(group, 2, 1, 0, False)]
   assert groups.to(done: back, number: 3) == [flags(group, 2, 1, 0, False)]
+
+  // The player 2 is back at level 5, leaves at that level and returns at level 6.
+  let at = fn(level) {
+    let card = groups.card(2)
+    Card(
+      ..card,
+      details: GroupCharacter(..card.details, level:, effective_level: level),
+    )
+  }
+  let #(state, _) =
+    groups.told(state:, connection: 32, command: groups_rule.Present(at(5)))
+  let #(state, _) =
+    groups.told(
+      state:,
+      connection: 32,
+      command: groups_rule.Absent(groups.id(2)),
+    )
+  let #(_, six) =
+    groups.told(state:, connection: 42, command: groups_rule.Present(at(6)))
+  assert groups.reaching(done: six, connection: 42)
+    == [
+      #(
+        groups.id(2),
+        Joined(
+          roster: Roster(group:, leader: groups.id(1), max_size: 5, members: [
+            groups.leader(1),
+            Member(card: at(6), flags: 0),
+            groups.member(3),
+          ]),
+        ),
+      ),
+    ]
+    as "the returner is shown at the level it returns with"
 }
 
 pub fn groups_rule_present_twice_sends_nothing_test() -> Nil {
@@ -863,7 +897,7 @@ pub fn groups_rule_present_twice_sends_nothing_test() -> Nil {
     groups.told(
       state:,
       connection: 2,
-      command: groups_rule.Present(groups.id(2)),
+      command: groups_rule.Present(groups.card(2)),
     )
   does_nothing(done, "the player is in the world already")
 }
@@ -886,7 +920,7 @@ pub fn groups_rule_group_of_offline_members_is_dropped_test() -> Nil {
     groups.told(
       state:,
       connection: 2,
-      command: groups_rule.Present(groups.id(2)),
+      command: groups_rule.Present(groups.card(2)),
     )
   assert groups.to(done: back, number: 2) == [] as "there is no group to rejoin"
   let #(_, offered) = groups.offer(state:, inviter: 3, target: 1)
@@ -947,7 +981,7 @@ pub fn groups_rule_absent_member_is_offline_and_invites_cancelled_test() -> Nil 
     groups.told(
       state:,
       connection: 2,
-      command: groups_rule.Present(groups.id(2)),
+      command: groups_rule.Present(groups.card(2)),
     )
   let _joined = groups.group_in(done: back, number: 2)
   assert groups.to(done: back, number: 1) == [flags(group, 2, 1, 0, False)]
@@ -977,7 +1011,7 @@ pub fn groups_rule_other_character_on_same_connection_gets_no_old_frames_test() 
     groups.told(
       state:,
       connection: 1,
-      command: groups_rule.Present(groups.id(2)),
+      command: groups_rule.Present(groups.card(2)),
     )
   let #(state, done) =
     groups.told(
@@ -1009,13 +1043,25 @@ pub fn groups_rule_message_from_a_replaced_connection_is_dropped_test() -> Nil {
     groups.told(
       state:,
       connection: 12,
-      command: groups_rule.Present(groups.id(1)),
+      command: groups_rule.Present(groups.card(1)),
     )
   let assert [#(_, Connection(ConnectionId(12)))] = support.watches(replaced)
     as "the new connection is watched"
-  let assert [#(_, Joined(..))] =
-    groups.reaching(done: replaced, connection: 12)
+  assert groups.reaching(done: replaced, connection: 12)
+    == [
+      #(
+        groups.id(1),
+        Joined(
+          roster: Roster(group:, leader: groups.id(1), max_size: 5, members: [
+            groups.leader(1),
+            groups.member(2),
+          ]),
+        ),
+      ),
+    ]
     as "the new client is shown the group"
+  assert groups.to(done: replaced, number: 2) == []
+    as "a member never marked offline is not news to the others"
   let late = [
     #("a late Absent", fn(state) { absent(state, 1) }),
     #("a late Leave", fn(state) {
@@ -1032,7 +1078,7 @@ pub fn groups_rule_message_from_a_replaced_connection_is_dropped_test() -> Nil {
       groups.told(
         state:,
         connection: 12,
-        command: groups_rule.Present(groups.id(1)),
+        command: groups_rule.Present(groups.card(1)),
       )
     }),
   ]
@@ -1056,7 +1102,7 @@ pub fn groups_rule_message_from_a_replaced_connection_is_dropped_test() -> Nil {
     groups.told(
       state:,
       connection: 13,
-      command: groups_rule.Present(groups.id(1)),
+      command: groups_rule.Present(groups.card(1)),
     )
   let assert [Watch(target: Connection(ConnectionId(13)), ..), ..] =
     support.effects_but_logs(third)
@@ -1136,7 +1182,7 @@ fn taken(clients: Clients, event: Event) -> Clients {
         Ok(watch) -> Some(groups.ended(state:, watch:, end: step.Crashed))
         Error(Nil) -> None
       }
-    7, _ -> told(groups_rule.Present(groups.id(a)))
+    7, _ -> told(groups_rule.Present(groups.card(a)))
     8, _ -> told(groups_rule.Absent(groups.id(a)))
     9, _ ->
       case clients.timers {

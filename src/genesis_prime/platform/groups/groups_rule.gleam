@@ -121,13 +121,13 @@ pub type Message {
   Message(connection: ConnectionId, command: Command)
 }
 
-/// What the teller's character does. The teller fills in its own character: `identity`,
-/// `Offer.to`, `Request.member`, `Answer.card` or `from`.
+/// What the teller's character does. The teller fills in its own character: `card`,
+/// `identity`, `Offer.to`, `Request.member`, `Answer.card` or `from`.
 pub type Command {
   /// The character entered the world from character select. A second one from the same
   /// connection changes nothing; one from another connection replaces the first and takes a
   /// new watch, and the old watch's end is told apart by its `WatchId`.
-  Present(identity: Identity)
+  Present(card: Card)
   /// The character left the world for character select.
   Absent(identity: Identity)
   /// An invite that passed the invitee's ignore check; `to` is the invitee's own card.
@@ -312,7 +312,7 @@ fn told(state state: State, message message: Message) -> Done {
     }
   }
   case command {
-    Present(identity:) -> present(state:, identity:, connection:)
+    Present(card:) -> present(state:, card:, connection:)
     Absent(identity:) ->
       from_present(identity, fn() { absent(state:, identity:) })
     Offer(from:, to:) ->
@@ -359,9 +359,10 @@ fn command_name(command command: Command) -> String {
 /// connection it is on changes nothing.
 fn present(
   state state: State,
-  identity identity: Identity,
+  card card: Card,
   connection connection: ConnectionId,
 ) -> Done {
+  let identity = card.identity
   let held = dict.get(state.online, identity)
   case held {
     Ok(Presence(connection: same, ..)) if same == connection -> #(state, [])

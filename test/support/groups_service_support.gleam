@@ -147,7 +147,7 @@ pub fn present(groups groups: Groups, number number: Int) -> Pid {
   tell(
     groups:,
     connection: number,
-    command: groups_rule.Present(rule.id(number)),
+    command: groups_rule.Present(rule.card(number)),
   )
   pid
 }

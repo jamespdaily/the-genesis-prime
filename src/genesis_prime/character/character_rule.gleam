@@ -836,10 +836,7 @@ fn taken(
         decided: group.entered(
           group: state.group,
           connection: rules.connection,
-          me: groups_rule.Identity(
-            realm_id: own_realm,
-            character_id: store.character_id_number(id: state.character_id),
-          ),
+          card: group_player(state:, rules:, own_realm:).card,
         ),
       )
     character_message.GroupAsked(asked:, own_realm:) ->
@@ -8927,6 +8924,7 @@ fn timer_fired(
         decided: group.retry_due(
           group: state.group,
           connection: rules.connection,
+          card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
         ),
       )
     character_message.LootHolderTimer -> {

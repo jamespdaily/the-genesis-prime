@@ -174,15 +174,15 @@ pub fn new() -> State {
   )
 }
 
-/// The character `me` entered the world: the service is watched and told, unless it was told
-/// before.
+/// The character of `card` entered the world: the service is watched and told, unless it was
+/// told before.
 pub fn entered(
   group group: State,
   connection connection: ConnectionId,
-  me me: Identity,
+  card card: Card,
 ) -> #(State, List(Effect)) {
   case group.service {
-    Unwatched -> present(group:, connection:, me:)
+    Unwatched -> present(group:, connection:, card:)
     Up(..) | Down(..) -> #(group, [])
   }
 }
@@ -361,13 +361,15 @@ pub fn watch_ended(
   }
 }
 
-/// The retry timer fired.
+/// The retry timer fired: `card` gives the character's card as it is now, from its realm's
+/// number.
 pub fn retry_due(
   group group: State,
   connection connection: ConnectionId,
+  card card: fn(Int) -> Card,
 ) -> #(State, List(Effect)) {
   case group.service {
-    Down(me:) -> present(group:, connection:, me:)
+    Down(me:) -> present(group:, connection:, card: card(me.realm_id))
     Up(..) | Unwatched -> #(group, [])
   }
 }
@@ -402,16 +404,16 @@ pub fn gaps() -> List(gap.Entry) {
 fn present(
   group group: State,
   connection connection: ConnectionId,
-  me me: Identity,
+  card card: Card,
 ) -> #(State, List(Effect)) {
   let #(watch, group) = numbered(group:)
-  #(State(..group, service: Up(watch:, me:)), [
+  #(State(..group, service: Up(watch:, me: card.identity)), [
     Shell(Watch(watch:, target: step.Groups)),
     Shell(TellGroups(
       watch:,
       message: groups_rule.Message(
         connection:,
-        command: groups_rule.Present(me),
+        command: groups_rule.Present(card),
       ),
     )),
   ])

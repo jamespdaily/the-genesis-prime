@@ -152,7 +152,7 @@ pub fn ended(
 /// opened on the connection.
 pub fn present(state state: State, number number: Int) -> #(State, WatchId) {
   let #(state, done) =
-    told(state:, connection: number, command: groups_rule.Present(id(number)))
+    told(state:, connection: number, command: groups_rule.Present(card(number)))
   let assert [#(watch, _)] = support.watches(done)
     as "a player who enters the world is watched"
   #(state, watch)
