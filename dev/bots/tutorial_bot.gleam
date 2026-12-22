@@ -55,6 +55,7 @@ import genesis_prime/data/message/quest_objective_progress.{
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/id.{Spline2Id}
@@ -556,6 +557,9 @@ pub opaque type Bot {
     map_ahead_ms: Int,
     cast_id: Int,
     own: Int,
+    /// The maximum health the player's creation holds (property 7 of its 0x262): what a rest
+    /// waits for. A level gained since can only raise it, and a rest then ends at the old one.
+    max_health: Int,
     /// What the fights press, chosen from the entry's loadout by `preflight` or
     /// `planned_if_any`, or why there is nothing to press.
     plan: Result(fight_plan.Plan, String),
@@ -1391,6 +1395,7 @@ fn at_the_entry(
       map_ahead_ms: own.tail.server_time_estimate_start - env.now(),
       cast_id: 1,
       own: own.unit_id,
+      max_health: max_health_of(unit: own),
       plan: Error("no step has planned the fights"),
       held_ms: 0,
       log: quest_plan.with_level(
@@ -1404,6 +1409,14 @@ fn at_the_entry(
     frames: entry,
     have:,
   )
+}
+
+/// The maximum health in the player's creation, cut to whole points as
+/// `game_client.sheet` cuts it: zero, so that no rest follows, when the creation sets none.
+fn max_health_of(unit unit: UnitCreatePlayer) -> Int {
+  game_client.property_of(unit:, property_id: 7)
+  |> result.unwrap(0.0)
+  |> float.truncate
 }
 
 /// Runs the step and goes on with what it leaves, or stops the path at it.
@@ -1545,6 +1558,7 @@ fn entered_the_landing(
     Bot(
       ..bot,
       own: own.unit_id,
+      max_health: max_health_of(unit: own),
       at: game_client.placed_at(unit: own),
       zone:,
       map_ahead_ms: own.tail.server_time_estimate_start - bot.env.now(),
@@ -2515,8 +2529,10 @@ fn slay_since(
   )
   let bot = Bot(..took(bot:, frames: seen, have:), cast_id: bot.cast_id + 100)
   case set.contains(bot.units.dead, unit_id) {
-    True ->
-      slay_since(bot: rested(bot: settle(bot)), creatures:, kills:, before:)
+    True -> {
+      use bot <- result.try(rested(bot: settle(bot), before: None))
+      slay_since(bot:, creatures:, kills:, before:)
+    }
     False ->
       Error(Blocked(
         bot:,
@@ -2525,25 +2541,53 @@ fn slay_since(
   }
 }
 
-/// How long the bot rests after a kill out of combat, in milliseconds. A guess, marked as
-/// one: four ticks of the server's health regeneration. The tick is the `health_regen_tick_ms`
-/// game number, 500 ms in the world database's seed (migration 0015), and this repeats it: the
-/// bot is not given the game numbers. The client says only that health comes back slowly out of
-/// combat (text 149418), and no frame tells when a unit is rested enough to fight the next.
-const rest_ms = 2000
+/// One wait of a rest, in milliseconds: two ticks of the server's health regeneration, so a
+/// wait that brings no health means none comes. The tick is the `health_regen_tick_ms` game
+/// number, 500 ms in the world database's seed (migration 0015), and this repeats it: the bot
+/// is not given the game numbers. The client says only that health comes back slowly out of
+/// combat (text 149418).
+const rest_step_ms = 1000
 
-/// The bot after a kill: unless it is dead or its unit is in a fight, it rests `rest_ms` and
-/// reads what the server wrote meanwhile, so the next fight begins with the health the
-/// regeneration gave back. It rests whenever the last 0x89a it read for its unit does not say
-/// "in combat": with no 0x89a read at all, and with its health full, it rests all the same.
-/// The read decides nothing from an absence.
-fn rested(bot bot: Bot) -> Bot {
-  use <- bool.guard(
-    when: is_dead(bot:) || set.contains(bot.units.fighting, bot.own),
-    return: bot,
-  )
-  bot.env.advance(rest_ms)
-  settle(bot)
+/// The bot after a kill, resting until the health the server last told it is full, so the
+/// next fight begins with all of it. A dead unit and a unit in a fight do not rest, and a
+/// rest that stops gaining health stops the step. `before` is the health at the last wait.
+fn rested(bot bot: Bot, before before: Option(Int)) -> Result(Bot, Halt) {
+  use <- bool.guard(when: is_dead(bot:), return: Ok(bot))
+  let health = health_of(bot:)
+  case
+    fight_plan.rest(
+      health:,
+      most: bot.max_health,
+      before:,
+      in_combat: set.contains(bot.units.fighting, bot.own),
+    )
+  {
+    fight_plan.Rested | fight_plan.FightingNow -> Ok(bot)
+    fight_plan.RestOn -> {
+      bot.env.advance(rest_step_ms)
+      rested(bot: settle(bot), before: Some(health))
+    }
+    fight_plan.HealthStopped(health:, most:) ->
+      Error(Blocked(
+        bot:,
+        reason: "the health stopped rising at "
+          <> int.to_string(health)
+          <> " of "
+          <> int.to_string(most),
+      ))
+  }
+}
+
+/// The health in the last 0x92f the bot read for its unit, full before it read one.
+fn health_of(bot bot: Bot) -> Int {
+  list.find_map(bot.chunks, fn(frames) {
+    game_client.own_health_of(
+      events: game_client.fight_in(frames:),
+      unit: bot.own,
+    )
+    |> list.last
+  })
+  |> result.unwrap(bot.max_health)
 }
 
 /// Moves to `from`, turns to `facing` and reads the answers: the server's answer to the move

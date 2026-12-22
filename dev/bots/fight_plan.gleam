@@ -132,12 +132,17 @@ pub type Rest {
 /// What the walker does with its health `health` of `most`, `before` the health it last
 /// read while resting.
 pub fn rest(
-  health _health: Int,
-  most _most: Int,
-  before _before: Option(Int),
-  in_combat _in_combat: Bool,
+  health health: Int,
+  most most: Int,
+  before before: Option(Int),
+  in_combat in_combat: Bool,
 ) -> Rest {
-  Rested
+  use <- bool.guard(when: health >= most, return: Rested)
+  use <- bool.guard(when: in_combat, return: FightingNow)
+  case before {
+    Some(last) if health <= last -> HealthStopped(health:, most:)
+    Some(_) | None -> RestOn
+  }
 }
 
 /// The wanted creature with the fewest other hostile units inside the aggro ring of the
