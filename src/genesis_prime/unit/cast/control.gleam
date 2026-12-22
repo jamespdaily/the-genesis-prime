@@ -356,6 +356,7 @@ fn effect_named(kind kind: spell_plan.Kind) -> Result(String, Nil) {
   }
   case kind {
     spell_plan.ProxyEffect(..)
+    | spell_plan.ReturnProxyEffect(..)
     | spell_plan.GainEffect(..)
     | spell_plan.DelayEffect(..) -> Error(Nil)
     spell_plan.LastingEffect(lasting: row) ->

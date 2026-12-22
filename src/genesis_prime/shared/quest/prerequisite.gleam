@@ -1942,6 +1942,90 @@ pub fn is_read(type_id type_id: Int) -> Bool {
 /// (its DyeColorRamp row and the unlock entry of the ramp).
 pub const row_named_types = [108, 19, 44, 16, 245]
 
+/// The casts that bound this prerequisite: each spell it passes only while the caster
+/// holds fewer than a number of casts of (type 60, Less), with the number. None when any
+/// one of several conditions passes it, so no one of them bounds it.
+pub fn casts_held_below(
+  prerequisite prerequisite: Prerequisite,
+) -> List(#(Spell4Id, Int)) {
+  case prerequisite.any, prerequisite.conditions {
+    True, [_, _, ..] -> []
+    _, conditions ->
+      list.filter_map(conditions, fn(condition) {
+        case condition {
+          StackCountByCaster(relation: Less, spell4_id:, value:) ->
+            Ok(#(spell4_id, value))
+          StackCountByCaster(..)
+          | TargetOfLiveCast(..)
+          | UnderCastBy(..)
+          | StackCount(..)
+          | InCombat(..)
+          | Roll(..)
+          | HealthPercent(..)
+          | VitalPercent(..)
+          | VitalCurrent(..)
+          | Nested(..)
+          | ResourceSlot(..)
+          | UnderGroup(..)
+          | Stealthed(..)
+          | Difficulty(..)
+          | CurrentFaction(..)
+          | BaseFaction(..)
+          | UnitLevel(..)
+          | TrueLevel(..)
+          | DeathState(..)
+          | CcStateSet(..)
+          | AnyCcState(..)
+          | JumpFlag(..)
+          | MovingFlag(..)
+          | EffectHeld(..)
+          | PlayerRace(..)
+          | UnitClass(..)
+          | InZone(..)
+          | IsPlayer(..)
+          | PlayerPath(..)
+          | Gender(..)
+          | InWorld(..)
+          | QuestState(..)
+          | ObjectiveDone(..)
+          | ObjectiveOpen(..)
+          | TargetCounted(..)
+          | ObjectiveProgress(..)
+          | ChallengeFlag(..)
+          | FirstUnitPresent(..)
+          | TitleOwned(..)
+          | AmpUnlocked(..)
+          | NeverMet(..)
+          | ServerGated(..)
+          | IsCreature(..)
+          | InTargetGroup(..)
+          | SpellKnown(..)
+          | BarHolds(..)
+          | AmpHeld(..)
+          | ItemHeld(..)
+          | WorldDifficulty(..)
+          | WorldPrimeLevel(..)
+          | InDuel(..)
+          | HealthyGamingState(..)
+          | ObjectiveStatus(..)
+          | ObjectiveCount(..)
+          | PublicEventActive(..)
+          | PlaneShared(..)
+          | MountAllowedHere(..)
+          | CarriesCasterGroup(..)
+          | InArc(..)
+          | HeldTradeskillTier(..)
+          | DyeUnlocked(..)
+          | WorldDistance(..)
+          | AchievementCompleted(..)
+          | AchievementBitSet(..)
+          | NoCase(..)
+          | Unread(..) -> Error(Nil)
+        }
+      })
+  }
+}
+
 /// The prerequisite's Prerequisite id.
 pub fn id(prerequisite prerequisite: Prerequisite) -> PrerequisiteId {
   prerequisite.id

@@ -187,7 +187,7 @@ fn run(
     channel_support.answered(scene:, state:, effects: raw, struck_of: fn(asked) {
       struck(channel_support.pressed_at_ms, asked)
     })
-  let _ =
+  let #(_state, _fired) =
     support.run_timers_finding_striking(
       caster:,
       state:,

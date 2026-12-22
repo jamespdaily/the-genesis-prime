@@ -700,6 +700,7 @@ fn passed_with(
         spell_plan.RemoveEffect(remove: row) -> row.effect_id.value
         spell_plan.HealEffect(heal: row) -> row.effect_id.value
         spell_plan.ProxyEffect(..)
+        | spell_plan.ReturnProxyEffect(..)
         | spell_plan.GainEffect(..)
         | spell_plan.ModifierEffect(..)
         | spell_plan.ForcedMoveEffect(..)

@@ -4231,7 +4231,7 @@ fn tick_child_started(
       cast:,
       caster:,
       now_ms:,
-      spell: proxy.spell,
+      spell: spell_plan.closed_over(spell: proxy.spell, holder: holder.spell),
       root: holder.root,
       parent: holder.spell.spell4_id,
       primary_target: unit_id,
@@ -4822,7 +4822,10 @@ fn proxy_children_found(
       cast:,
       caster:,
       now_ms:,
-      proxy:,
+      proxy: spell_plan.Proxy(
+        ..proxy,
+        spell: spell_plan.closed_over(spell: proxy.spell, holder: holder.spell),
+      ),
       targets: units,
       players: [],
       creatures: [],
@@ -6528,7 +6531,13 @@ fn go(
               cast:,
               caster:,
               now_ms:,
-              proxy:,
+              proxy: spell_plan.Proxy(
+                ..proxy,
+                spell: spell_plan.closed_over(
+                  spell: proxy.spell,
+                  holder: live.spell,
+                ),
+              ),
               targets: aim.units,
               players: aim.players,
               creatures: aim.creatures,
@@ -6790,6 +6799,7 @@ fn reached_by(
     fn(walk, planned) {
       case planned.kind {
         spell_plan.ProxyEffect(..)
+        | spell_plan.ReturnProxyEffect(..)
         | spell_plan.GainEffect(..)
         | spell_plan.RemoveStealthEffect(..)
         | spell_plan.DelayEffect(..)
@@ -7260,6 +7270,7 @@ fn products_made(
           ),
         )
         spell_plan.ProxyEffect(..)
+        | spell_plan.ReturnProxyEffect(..)
         | spell_plan.GainEffect(..)
         | spell_plan.LastingEffect(..)
         | spell_plan.RemoveEffect(..)
@@ -7497,6 +7508,7 @@ fn reached_listed(reached reached: List(Reached)) -> List(#(Int, Listed)) {
       spell_plan.HealEffect(..), Plain
       | spell_plan.HealEffect(..), CooldownKept(..)
       | spell_plan.ProxyEffect(..), _
+      | spell_plan.ReturnProxyEffect(..), _
       | spell_plan.GainEffect(..), _
       | spell_plan.RemoveStealthEffect(..), _
       | spell_plan.DespawnEffect(..), _
@@ -7920,6 +7932,7 @@ fn cooldowns_started_at_node_end(
         #(cast, list.append(effects, started))
       }
       spell_plan.ProxyEffect(..)
+      | spell_plan.ReturnProxyEffect(..)
       | spell_plan.GainEffect(..)
       | spell_plan.LastingEffect(..)
       | spell_plan.RemoveEffect(..)
@@ -7984,9 +7997,10 @@ type ProxyAim {
 
 /// The units a go starts the children of a Proxy on: the caster for a Proxy aimed at the
 /// caster, the player the press named for one aimed at the primary target (else the creature it
-/// named, else the caster) and each unit the round Hit for one aimed at the area, with the units
-/// among them that are players the caster must see (the player the press named, each ally the
-/// round hit) and the creature the press named.
+/// named, else the caster) and each unit the round Hit for one aimed at the area (but the go's
+/// primary target for `spell_plan.OnEachOtherStruck`), with the units among them that are
+/// players the caster must see (the player the press named, each ally the round hit) and the
+/// creature the press named.
 fn proxy_aim(
   proxy proxy: Proxy,
   caster caster: Caster,
@@ -8017,6 +8031,14 @@ fn proxy_aim(
         players: cast_gate.hit_players(struck:),
         creatures: [],
       )
+    spell_plan.OnEachOtherStruck -> {
+      let other = fn(unit_id) { unit_id != live.primary_target }
+      ProxyAim(
+        units: list.filter(cast_gate.hit_units(struck:), other),
+        players: list.filter(cast_gate.hit_players(struck:), other),
+        creatures: [],
+      )
+    }
     spell_plan.OnEachAlly ->
       ProxyAim(
         units: cast_gate.hit_players(struck:),

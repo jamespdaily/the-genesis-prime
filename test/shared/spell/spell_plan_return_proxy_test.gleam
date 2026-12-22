@@ -51,11 +51,20 @@ pub fn a_return_proxy_proven_to_end_plans_and_every_other_cycle_is_refused_test(
   // Synthetic: no client row holds a Proc that leads back, so a copy of 45057's Proc row
   // 147119 gives its child 60724 a Proc that casts 45057.
   let assert Ok(id) = fixture_tables.next_id(table: "Spell4Effects")
-  fixture_tables.added(
-    table: "Spell4Effects",
-    copy_of: 147_119,
-    id:,
-    with: [#("spellId", cell(60_724)), #("dataBits01", cell(45_057))],
+  let assert Ok(looped) =
+    fixture_tables.add(
+      rows: fixture_tables.rows(),
+      table: "Spell4Effects",
+      copy_of: 147_119,
+      id:,
+      with: [#("spellId", cell(60_724)), #("dataBits01", cell(45_057))],
+    )
+  // No derived value is built: the load of the plans refuses the whole tables for this
+  // cycle, and the case reads the one plan itself.
+  fixture_tables.on_rows_deriving(
+    rows: looped,
+    reaching: [],
+    derivations: [],
     body: fn(tables) {
       assert spell_tables.ability_planned_alone(tables:, spell4_id: 45_057)
         == Error(spell_plan.ProxyCycle(chain: [45_057, 60_724, 45_057]))

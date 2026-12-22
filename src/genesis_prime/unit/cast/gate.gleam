@@ -113,7 +113,8 @@ fn effect_rolls_needed(
             condition: proxy.condition,
             units: case proxy.target {
               spell_plan.OnCaster | spell_plan.OnPrimaryTarget -> 1
-              spell_plan.OnEachStruck -> list.length(hit_units(struck:))
+              spell_plan.OnEachStruck | spell_plan.OnEachOtherStruck ->
+                list.length(hit_units(struck:))
               spell_plan.OnEachAlly -> list.length(hit_players(struck:))
             },
           )
@@ -189,7 +190,9 @@ fn effect_rolls_needed(
     | spell_plan.RemoveStealthEffect(..)
     | spell_plan.ProcEffect(..)
     | spell_plan.DelayEffect(..)
-    | spell_plan.ControlEffect(..) -> caster_rolls
+    | spell_plan.ControlEffect(..)
+    | // A go's spell holds none (`proxies_with_targets`).
+      spell_plan.ReturnProxyEffect(..) -> caster_rolls
   }
 }
 
@@ -333,17 +336,28 @@ fn gain_rolls_needed(gain: spell_plan.Gain) -> Int {
 /// The Proxies of the phase that the cast's n chooses and that have a unit to start a
 /// child on: one aimed at the caster always, a periodic one aimed at each struck unit
 /// always (`starts_a_child`), any other aimed at each struck unit or each ally when the round
-/// has a Hit unit or a Hit player.
+/// has a Hit unit or a Hit player. A go's spell holds no return Proxy: each is closed over
+/// its holder before the child starts (`spell_plan.closed_over`).
 pub fn proxies_with_targets(
   spell spell: Spell,
   phase phase: Int,
   struck struck: List(Struck),
   spent spent: Option(Int),
 ) -> List(Proxy) {
-  list.filter(
-    spell_plan.in_phase(spell:, phase:, spent:, as_kind: spell_plan.as_proxy),
-    fn(proxy) { starts_a_child(proxy:, struck:) },
-  )
+  case spell_plan.payloads(spell:, as_kind: spell_plan.as_return_proxy) {
+    [] ->
+      list.filter(
+        spell_plan.in_phase(
+          spell:,
+          phase:,
+          spent:,
+          as_kind: spell_plan.as_proxy,
+        ),
+        fn(proxy) { starts_a_child(proxy:, struck:) },
+      )
+    [_, ..] ->
+      panic as "a return Proxy is closed over its holder before its spell goes"
+  }
 }
 
 /// Whether a Proxy has a unit to start a child on: one aimed at the caster always has, one
@@ -353,8 +367,10 @@ pub fn proxies_with_targets(
 fn starts_a_child(proxy proxy: Proxy, struck struck: List(Struck)) -> Bool {
   case proxy.target, proxy.period {
     spell_plan.OnCaster, _ | spell_plan.OnPrimaryTarget, _ -> True
-    spell_plan.OnEachStruck, Some(_) -> True
-    spell_plan.OnEachStruck, None -> hit_units(struck:) != []
+    spell_plan.OnEachStruck, Some(_) | spell_plan.OnEachOtherStruck, Some(_) ->
+      True
+    spell_plan.OnEachStruck, None | spell_plan.OnEachOtherStruck, None ->
+      hit_units(struck:) != []
     spell_plan.OnEachAlly, _ -> hit_players(struck:) != []
   }
 }
@@ -954,6 +970,7 @@ pub fn gates_checked_on_caster(
   use <- bool.guard(when: !applied_by_go(kind:), return: Error(Nil))
   case kind {
     spell_plan.ProxyEffect(..)
+    | spell_plan.ReturnProxyEffect(..)
     | spell_plan.GainEffect(..)
     | spell_plan.DelayEffect(..) -> Error(Nil)
     spell_plan.LastingEffect(lasting: row) ->
