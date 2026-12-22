@@ -298,3 +298,16 @@ pub fn an_interrupter_whose_tree_holds_a_damage_effect_strikes_damage_with_its_s
       as { class <> ": " <> why }
   })
 }
+
+pub fn a_walkers_plan_is_made_from_the_bags_bases_the_plans_hold_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rows = rows(aggro: 10.0)
+  let level_one = bag_of(class: "Warrior")
+  // Spell4Base 18359 is the Warrior's at level 4 (`SpellLevel`, class 1), which no plan holds.
+  let grown = [#(3, 18_359), ..level_one]
+  let assert Ok(expected) = fight_plan.plan(bag: level_one, rows:)
+    as "the level-1 bag makes a plan"
+  assert fight_plan.plan(bag: fight_plan.planned(bag: grown, rows:), rows:)
+    == Ok(expected)
+    as "the killer and the interrupter are the level-1 bag's, at its bag indexes"
+}

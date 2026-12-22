@@ -2946,6 +2946,14 @@ Item2	41263	Action Set 2 unlock item, ItemSpecial 7953, Spell4 67740 (effect typ
 Item2	41264	Action Set 3 unlock item, ItemSpecial 7954, Spell4 67741 (effect type 20, set 2)	shortcut_spell_test
 Item2	41265	Action Set 4 unlock item, ItemSpecial 7955, Spell4 67742 (effect type 20, set 3)	shortcut_spell_test
 Item2	41266	Action Set unlock item of set 0, ItemSpecial 7956, Spell4 67532 (effect type 20, set 0)	shortcut_spell_test
+Spell4	35556	Girrok Rolling Rampage, a creature special whose move row flies the caster toward its target in go 1	creature_special_test, creature_fight_test
+Spell4	41906	aimed special with no area row whose move row takes the caster to its target at once	creature_special_test, creature_fight_test
+Spell4	42052	Aggressor Bot Controlled Spin, caster moves in gos 1, 6 and 11: toward, a random way and away	creature_special_test, creature_fight_test
+Spell4	44189	Dagun Leaping Slam, whose go 0 holds only a move row of the caster	creature_special_test, creature_fight_test
+Spell4	46652	Spider Descent, a to-unit move of the caster that faces along its way	creature_special_test, creature_fight_test
+Spell4	52719	Gribbon Swooping Backdraft, caster-referenced move rows that displace nothing	creature_special_test, creature_fight_test
+Spell4	62750	Frizlet Flux Jump, an at-once move of the caster a random way by a random distance	creature_special_test, creature_fight_test
+Spell4	69355	Molten Fists, whose move rows of the caster are delayed	creature_special_test, creature_fight_test
 Creature2	26259	quest 5891 object, activate spell 31873 with a timed Fluff on the used unit	activate_test, cast_activate_test, game_connection_activate_test
 Creature2	56175	activate spell 64848, a Fluff aimed at the caster and the used unit	activate_test
 Creature2	36128	activate spell 39666, a Scale on the used unit	activate_test

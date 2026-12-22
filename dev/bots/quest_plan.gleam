@@ -74,13 +74,15 @@ import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type ClassId, type RaceId, Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id,
+  type ClassId, type RaceId, Creature2Id, Quest2Id, QuestObjectiveId,
+  Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -1650,7 +1652,7 @@ fn class_without_way(
 /// the column is a step (`is_a_step`), with the cast time of that press; none for a creature
 /// with no such column, a column whose prerequisite the check cannot judge (`NotRead`), a
 /// column that is no step or no Spell4 row to give its cast time.
-fn way_of(
+pub fn way_of(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Result(Way, Nil) {
@@ -1901,6 +1903,33 @@ pub fn activation_cooldown_ms(
   |> result.map_error(Unreadable)
 }
 
+/// How long the bot waits before a press of the creature, so that no earlier press of the
+/// same spell still holds it: the longest of the global cooldown (`cooldown_ms`), the spell's
+/// own cooldown (Spell4 `spellCoolDown`) and, for a press that opens an interaction, the time
+/// the client lets pass before it opens the next one.
+pub fn activation_wait_ms(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+  cooldown_ms cooldown_ms: Int,
+) -> Int {
+  let own_ms =
+    activation_of(tables:, creature:)
+    |> result.try(fn(activation) {
+      spell4.get(tables:, id: Spell4Id(activation.1))
+    })
+    |> result.map(fn(spell) { spell.spell_cool_down })
+    |> result.unwrap(or: 0)
+  let interaction_ms = case interaction_base(tables:, creature:) {
+    Ok(_) -> interaction_gap_ms
+    Error(Nil) -> 0
+  }
+  int.max(cooldown_ms, int.max(own_ms, interaction_ms))
+}
+
+/// The client opens no new interaction of interactionType 1 to 3 or 7 this soon after the last
+/// one ended (`0x14039ce20`). The bot waits it for every type, as it reads no type.
+const interaction_gap_ms = 1000
+
 /// The press of a projector the objective names, to its landing.
 fn project(
   tables tables: table_store.Tables,
@@ -1974,7 +2003,7 @@ fn departure(
         == Ok(sources.veteran_landing)
       }),
     )
-    use window_base <- result.map(window_base(tables:, terminal:))
+    use window_base <- result.map(window_base(tables:, creature: terminal))
     Depart(quest_id:, slot:, terminal:, window_base:)
   }
   result.unwrap(found, or: Stop(NoTerminal(quest_id:)))
@@ -1984,12 +2013,36 @@ fn departure(
 /// `spell4BaseIdBaseSpell` of its activate spell).
 fn window_base(
   tables tables: table_store.Tables,
-  terminal terminal: Int,
+  creature creature: Int,
 ) -> Result(Int, Nil) {
-  use #(_, spell4_id) <- result.try(activation_of(tables:, creature: terminal))
+  use #(_, spell4_id) <- result.try(activation_of(tables:, creature:))
   spell4.get(tables:, id: Spell4Id(spell4_id))
   |> result.map(fn(spell) { spell.spell4_base_id_base_spell })
 }
+
+/// The base of the spell the press of a unit of the creature casts, where the client opens
+/// an interaction for that cast and answers it with 0x805 (`opcode.0x7fd.csi`): the base
+/// `window_base` gives, when its castMethod is 5 and its clientSideInteractionId is not 0.
+/// None for every other press, which the client leaves unanswered. The client also starts
+/// none for an id with no ClientSideInteraction row; no castMethod 5 base of its tables
+/// names a missing one, and the server does not load that table.
+pub fn interaction_base(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Result(Int, Nil) {
+  use base_id <- result.try(window_base(tables:, creature:))
+  use base <- result.try(spell4_base.get(tables:, id: Spell4BaseId(base_id)))
+  case
+    base.cast_method == client_side_interaction_cast_method
+    && base.client_side_interaction_id != 0
+  {
+    True -> Ok(base.id)
+    False -> Error(Nil)
+  }
+}
+
+/// `Spell.CodeEnumCastMethod.ClientSideInteraction`, as Spell4Base.castMethod holds it.
+const client_side_interaction_cast_method = 5
 
 /// Whether the action brought the change it was for, from the log before it and after
 /// the read that followed: the slot it worked on gained progress or its quest changed
