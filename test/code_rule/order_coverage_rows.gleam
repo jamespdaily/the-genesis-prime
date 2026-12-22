@@ -794,6 +794,14 @@ pub fn family_rows() -> List(Row) {
       ),
     ),
     Row(
+      module: connection,
+      type_name: "Message",
+      variants: ["SentByGroups", "SentByGroupPeer"],
+      cover: Independent(
+        "what the groups service or an inviter's connection sends, each from its one sender in the order sent and outside the map",
+      ),
+    ),
+    Row(
       module: platform_connection,
       type_name: "Request",
       variants: ["AskStore", "AskHandOff", "AskSessions"],

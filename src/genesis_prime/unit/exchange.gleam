@@ -11,6 +11,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/account_session
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
@@ -24,6 +25,7 @@ import genesis_prime/shared/combat/strike_tell.{
   type PlayerStrike, type Pushed,
 }
 import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
+import genesis_prime/shared/group/group_tell.{type Tell as GroupTell}
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
 import genesis_prime/unit/message.{type HostTold}
@@ -75,6 +77,13 @@ pub type GameAsk {
   /// character's name: a friend invite or a reply to one (genesis_prime/shared/friendship/friend_tell).
   /// Never asked, and never told to a map.
   TellFriend(tell: FriendTell)
+  /// What a `Tell` effect sends the groups service (genesis_prime/platform/step/step `Groups`).
+  /// Never asked.
+  TellGroups(message: groups_rule.Message)
+  /// What a `Tell` effect sends the connection of another player, or the connection that holds a
+  /// character's name, about an invite or a join request (genesis_prime/shared/group/group_tell).
+  /// Never asked, and never told to a map.
+  TellGroupPeer(tell: GroupTell)
   /// What a `Tell` effect sends the unit of the connection's own player, which is a process
   /// of its own: the link's, the character's or the decoded client message it takes
   /// (genesis_prime/unit/message `HostTold`), with the time `stamp` of the input the rule was
@@ -134,6 +143,10 @@ pub type Message {
   /// What the connection of another player sent it without waiting: a friend invite, or a reply
   /// to the invite this player sent (genesis_prime/shared/friendship/friend_tell).
   SentByFriend(tell: FriendTell)
+  /// What the groups service tells this connection's player.
+  SentByGroups(delivery: groups_rule.Delivery)
+  /// What another connection tells this one about an invite or a join request.
+  SentByGroupPeer(tell: GroupTell)
 }
 
 /// What the link takes from a unit.

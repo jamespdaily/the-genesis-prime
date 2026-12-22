@@ -692,6 +692,8 @@ pub fn request_name(request request: exchange.Request) -> String {
     connection_exchange.AskGame(exchange.TellChat(..)) -> "TellChat"
     connection_exchange.AskGame(exchange.TellFriend(..)) -> "TellFriend"
     connection_exchange.AskGame(exchange.TellUnit(..)) -> "TellUnit"
+    connection_exchange.AskGame(exchange.TellGroups(..)) -> "TellGroups"
+    connection_exchange.AskGame(exchange.TellGroupPeer(..)) -> "TellGroupPeer"
     connection_exchange.AskStore(..)
     | connection_exchange.AskHandOff(..)
     | connection_exchange.AskSessions(..)

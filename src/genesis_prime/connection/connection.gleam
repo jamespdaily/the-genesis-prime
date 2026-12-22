@@ -78,7 +78,8 @@ import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentByFriend, SentBySessions, SentToCharacter, SentToLink,
+  SentByFriend, SentByGroupPeer, SentByGroups, SentBySessions, SentToCharacter,
+  SentToLink,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -222,6 +223,12 @@ fn connected(
         handled: connection_character.friend_told(session:, now:, tell:),
         now:,
       )
+    // Gap: the connection has no group feature, so what the service or a peer sends is dropped.
+    OwnEvent(Woken(message: SentByGroups(..)))
+    | OwnEvent(Woken(message: SentByGroupPeer(..))) -> #(
+      Connected(session:),
+      step.Effects([]),
+    )
     WatchEnded(watch:, ..) ->
       settled(handled: watch_ended(session:, now:, watch:), now:)
     OwnEvent(TimerFired(timer:)) ->

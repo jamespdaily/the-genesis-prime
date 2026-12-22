@@ -1192,7 +1192,8 @@ fn tell(
     | step.Store
     | step.Maps
     | step.Map(..)
-    | step.CharacterNamed(..) ->
+    | step.CharacterNamed(..)
+    | step.Groups ->
       case watch.sender_at(watches: running.watches, address: to) {
         Ok(sender) -> sender(request)
         Error(Nil) ->
