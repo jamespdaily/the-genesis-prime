@@ -47,13 +47,18 @@
 # A step that fails is named, the exit is non-zero and the lock stays, with the claim given up;
 # recover again once it is dealt with.
 #
+# Without --character the run plays the account's first character at a quiet place (quiet_place.sql),
+# out of sight of every creature the server stands from the client's tables, because the replay of a
+# committed recording stands none.
+#
 # In order: the server starts in record mode into <folder> (dev_start) and its ready line is awaited;
 # report.sh install, client-log.sh start, client.sh start (logged in from the command line); on the
 # select screen Enter plays the first character in the list; report.sh collect is retried until the
 # report is in; client-log.sh collect, client.sh stop, report.sh remove, and SIGTERM to the server's
 # VM, so every recording gets its closing line. Then the verdict (session_verdict.py): the report against the
 # saved row of the character it names, the client's failure log, any client error report, and that
-# the client was still running when the session ended. Any miss fails the run.
+# the client was still running when the session ended. Without --character the recording must also
+# show the client one unit, the player (0x0262). Any miss fails the run.
 #
 # A step that fails part-way still runs, best effort, client.sh stop, report.sh remove and the
 # server's stop, and names each that failed. The launcher waits for a go file until its pid and start
@@ -419,14 +424,30 @@ make_run_database() {
     fail "could not apply this checkout's migrations to the run database $name: $err"
   fi
   step "run database: $name holds this checkout's migrations"
-  # The committed recording replays with no spawns (the replay's settings stand none), so the run
-  # stands none either: a recording made with the world database's spawns holds creatures' news the
-  # replay can never take. empty_world_content.sql says what goes (the spawns and the import record
-  # of the spawn file, so the recording holds no content manifest).
+  # The replay of a recording stands no creature, so the run's spawns go: a recording made with the
+  # world database's spawns holds creatures' news the replay can never take. empty_world_content.sql
+  # says what goes (the spawns and the import record of the spawn file, so the recording holds no
+  # content manifest). The server still stands quest creatures from the client's tables;
+  # quiet_place.sql keeps the played character away from those.
   if ! err=$(psql -X -q -A -t -v ON_ERROR_STOP=1 -d "$name" -f "$scripts/empty_world_content.sql" 2>&1); then
     fail "could not empty the world content of the run database $name: $err"
   fi
-  step "run database: $name holds no world content, as the replay stands none"
+  step "run database: $name holds no stored spawn, as the replay stands none"
+}
+
+# Refuses a recording that shows the client any unit but the player: the replay stands no creature,
+# so such a recording can never be committed. 0x0262 creates a unit.
+only_the_player_was_shown() {
+  local frames units
+  # Held in a variable: the cleanup that ran before the verdict removed the run's temporary folder.
+  frames=$(gleam run -m tools/server_frames -- "$folder") \
+    || { echo "session: tools/server_frames could not read the recording in $folder" >&2; return 1; }
+  units=$(awk -F '\t' '$5 == "0x0262"' <<< "$frames" | wc -l | tr -d ' ')
+  if [ "$units" -ne 1 ]; then
+    echo "FAIL the recording shows the player and no other unit: $units units created (0x0262), not 1" >&2
+    return 1
+  fi
+  echo "ok   the recording shows the player and no other unit: 1 unit created (0x0262)"
 }
 
 # Drops the run's database, forcing off the connections still open to it, once no CREATE DATABASE
@@ -575,6 +596,12 @@ if [ -n "$character" ]; then
     gleam run -m tools/equip_string -- $(python3 -I "$scripts/session_character.py" profile "$character") > "$folder/server-equip.txt" \
       || fail "tools/equip_string failed"
   fi
+else
+  step "standing the first listed character at the quiet place (quiet_place.sql)"
+  updated=$(psql -X -q -A -t -v ON_ERROR_STOP=1 -v account="$GENESIS_PLAY_ACCOUNT" -d "$run_database" -f "$scripts/quiet_place.sql" 2>&1) \
+    || fail "the character could not be moved to the quiet place: $updated"
+  [ "$(grep -c . <<< "$updated")" -eq 1 ] \
+    || fail "the move to the quiet place changed $(grep -c . <<< "$updated") rows, not one: the account has no character"
 fi
 
 step "starting the server in record mode into $folder"
@@ -622,6 +649,7 @@ stop_run || fail "the session's cleanup failed"
 step "the verdict"
 status=0
 verdict || status=$?
+[ -n "$character" ] || only_the_player_was_shown || status=1
 if [ "$status" -eq 0 ]; then
   rm -rf "$folder/Logs" "$folder/Errors"
 else
