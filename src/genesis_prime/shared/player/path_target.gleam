@@ -7,20 +7,26 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_mission.{type PathMission}
-import genesis_prime/data/world/path_mission_target.{
-  activate, assassinate, explorer_activate, names, of_mission, swat,
-  timed_activate,
-}
+import genesis_prime/data/world/path_mission_target
 import genesis_prime/data/world/target_group
 import gleam/list
 import gleam/result
 import gleam/set.{type Set}
 
 /// The types a Soldier's beacon starts.
-const beacon_types = [assassinate, activate, timed_activate, swat]
+const beacon_types = [
+  path_mission_target.assassinate,
+  path_mission_target.activate,
+  path_mission_target.timed_activate,
+  path_mission_target.swat,
+]
 
 /// The types a player counts by using a unit.
-const use_types = [activate, timed_activate, explorer_activate]
+const use_types = [
+  path_mission_target.activate,
+  path_mission_target.timed_activate,
+  path_mission_target.explorer_activate,
+]
 
 /// Whether a player of the path is offered the unit's use for a path mission: it is the
 /// beacon of a mission of the path, or a mission of the path counts its use. Whether the
@@ -36,8 +42,8 @@ pub fn offers(
       list.any(path_mission.all(tables), fn(mission) {
         mission.path_type_enum == path
         && list.contains(use_types, mission.path_mission_type_enum)
-        && case of_mission(tables:, mission:) {
-          Ok(target) -> names(tables:, target:, unit:)
+        && case path_mission_target.of_mission(tables:, mission:) {
+          Ok(target) -> path_mission_target.names(tables:, target:, unit:)
           Error(Nil) -> False
         }
       })
