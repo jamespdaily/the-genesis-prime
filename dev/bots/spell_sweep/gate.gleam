@@ -13,7 +13,7 @@ import gleam/list
 import gleam/order
 import gleam/string
 
-/// One line of the baseline: the class, the tier-1 spell, the result word and whether the
+/// One line of the baseline: the class, the row's Spell4 id, the result word and whether the
 /// real client checks the spell by sight.
 pub type Line {
   Line(class_id: Int, spell4_id: Int, result: String, sample: Bool)
@@ -27,8 +27,8 @@ pub type Run {
 /// The classes the sweep seats, the client's Class ids.
 pub const classes = [1, 2, 3, 4, 5, 7]
 
-/// The text of a file that holds a line of the table on each of its lines: the class, the tier-1
-/// Spell4 id, the result word and `sample` when the real client checks the spell, else `-`,
+/// The text of a file that holds a line of the table on each of its lines: the class, the row's Spell4 id, the
+/// result word and `sample` when the real client checks the spell, else `-`,
 /// separated by tabs.
 pub fn render(lines lines: List(Line)) -> String {
   list.map(lines, fn(line) {
@@ -68,10 +68,17 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
   })
 }
 
-/// How far a result word goes: a refusal, no answer or a spell not pressed is 0, a press that
-/// found no target 1, a cast or an effect 2.
+/// The word of a row the plans leave out whose press the server refuses as an unknown spell
+/// (4), or at a tier above 1 does not cast: the baseline holds the row and the plans' choice
+/// not to build it. A row that becomes planned is a rise (a note); one that becomes unplanned is
+/// a fall (a failure).
+pub const unplanned_word = "unplanned"
+
+/// How far a result word goes: a spell the plans leave out is -1, a refusal, no answer or a
+/// spell not pressed is 0, a press that found no target 1, a cast or an effect 2.
 pub fn rank(result result: String) -> Int {
   case result {
+    word if word == unplanned_word -> -1
     "cast" | "effect" -> 2
     "no target" -> 1
     _ -> 0

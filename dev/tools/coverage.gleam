@@ -304,7 +304,7 @@ type LaterAbility {
 /// The class abilities above level 1 no plan is built for: how many, how many for each
 /// class, and each with its class, level, Spell4 and why, so the difference between the abilities
 /// a character is granted and the ones it can cast is read here.
-fn later_abilities_report(tables tables: store.Tables) -> String {
+pub fn later_abilities_report(tables tables: store.Tables) -> String {
   case spell_plan.unplanned(tables:, area_checked: spell_area.checker) {
     Error(error) ->
       "Later abilities, not planned: not listed, "
@@ -366,7 +366,7 @@ type LeftOutTier {
 /// with the tier a held one plays (genesis_prime/shared/spell/held_tier), so what a player who buys it
 /// gets is read here. A line counts the Spell4Effects rows only the tier plans reach and how
 /// many of them the plan reads.
-fn tier_abilities_report(tables tables: store.Tables) -> String {
+pub fn tier_abilities_report(tables tables: store.Tables) -> String {
   let tiers = spell_tier.tiers(tables)
   let tier_plans = spell_plan.tier_plans(tables)
   let left_out = spell_plan.unplanned_tiers(tables)
