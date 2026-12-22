@@ -5,9 +5,10 @@
 The test runs of every worktree share one Postgres and one machine. A run first takes one of
 GENESIS_TEST_PLACES places (1 unless set), each an flock on a file under
 ~/.genesis-prime/locks, then waits until the one-minute load is under GENESIS_TEST_LOAD_LIMIT
-(6 unless set). This process keeps the lock and the command does not inherit it, so a daemon the
-command leaves behind cannot hold the place, and the system frees it when this process dies,
-SIGKILL included. After GENESIS_TEST_WAIT_SECONDS (1800 unless set) without room it stops with
+(6 unless set). The command inherits the lock, so when this process is killed the place stays taken
+until the whole run has ended; when the command ends by itself this process unlocks the place, so a
+daemon the command leaves behind cannot hold it. A signal that stops this process stops the command's
+whole process group. After GENESIS_TEST_WAIT_SECONDS (1800 unless set) without room it stops with
 status 75 and the command has not run. The status is otherwise the command's own.
 """
 
@@ -59,8 +60,7 @@ def main() -> int:
     places = int(setting("GENESIS_TEST_PLACES", 1))
     limit = setting("GENESIS_TEST_LOAD_LIMIT", 6)
     deadline = time.monotonic() + setting("GENESIS_TEST_WAIT_SECONDS", 1800)
-    # Held until this process ends.
-    _place = wait_for(
+    place = wait_for(
         lambda: take_place(folder, places),
         lambda: f"waiting for another test run to end ({places} at once)",
         deadline,
@@ -70,10 +70,15 @@ def main() -> int:
         lambda: f"waiting for the load, {os.getloadavg()[0]:.1f}, to fall under {limit:g}",
         deadline,
     )
-    command = subprocess.Popen(sys.argv[1:])
-    signal.signal(signal.SIGTERM, lambda *_: command.terminate())
+    command = subprocess.Popen(sys.argv[1:], pass_fds=(place,), start_new_session=True)
+    for stop in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(stop, lambda number, _: os.killpg(command.pid, number))
     status = command.wait()
-    return status if status >= 0 else 128 - status
+    if status < 0:
+        # Stopped by a signal: what is left of the group keeps the lock until it has ended too.
+        return 128 - status
+    fcntl.flock(place, fcntl.LOCK_UN)
+    return status
 
 
 if __name__ == "__main__":

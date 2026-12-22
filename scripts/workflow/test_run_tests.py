@@ -131,15 +131,30 @@ class RunTestsTest(unittest.TestCase):
         self.assertEqual(self.run_script("test/b_test.gleam").returncode, 0)
         self.assertEqual(len(self.calls()), 2, "the place was free once the first run ended")
 
-    def test_a_place_is_free_again_when_its_holder_is_killed(self):
+    def test_a_killed_holder_keeps_its_place_until_its_run_has_ended(self):
         first = self.start_held("test/a_test.gleam")
         first.send_signal(signal.SIGKILL)
         first.wait(timeout=30)
-        # The planted gleam of the killed run is still there: only its holder's death freed the place.
-        second = self.start_held("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="0")
-        self.assertEqual(len(self.calls()), 2)
+        refused = self.run_script("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="0")
+        self.assertEqual(refused.returncode, 75, "the planted gleam of the killed run still runs")
+        self.assertEqual(len(self.calls()), 1)
         self.release()
-        self.assertEqual(second.wait(timeout=30), 0)
+        self.assertEqual(self.run_script("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="10").returncode, 0)
+
+    def test_a_stopped_run_stops_its_tests_and_frees_the_place(self):
+        for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            with self.subTest(number=number):
+                run = self.start_held("test/a_test.gleam")
+                run.send_signal(number)
+                self.assertNotEqual(run.wait(timeout=30), 0)
+                # `hold` is still there, so the place is free only because the planted gleam was stopped.
+                self.start_held("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="5").send_signal(signal.SIGTERM)
+
+    def test_a_daemon_a_finished_run_leaves_behind_does_not_hold_the_place(self):
+        executable(self.root / "tools" / "gleam", "#!/bin/sh\nsleep 5 >/dev/null 2>&1 &\nexit 0\n")
+        for _ in range(2):
+            done = self.run_script("test/a_test.gleam", GENESIS_TEST_WAIT_SECONDS="0")
+            self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_no_run_starts_while_the_load_is_over_the_limit(self):
         done = self.run_script("test/a_test.gleam", GENESIS_TEST_LOAD_LIMIT="0", GENESIS_TEST_WAIT_SECONDS="0")
