@@ -17,10 +17,8 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Ends, Log,
 }
-import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/housing_basics.{HousingBasics}
-import genesis_prime/data/message/quest_accept
 import genesis_prime/data/message/recall_action.{RecallHouse}
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store.{
@@ -116,22 +114,6 @@ fn run(
   })
 }
 
-/// The client's 0x035B accept of the quest at the communicator, which names no item.
-fn accept(quest_id quest_id: Int) -> character_message.Message {
-  character_message.Forwarded(
-    seq: 1,
-    intent: intent_character.Quest(asked: character_intent_support.quest(
-      message_id: quest_accept.message_id,
-      body: quest_request_support.accept_body(
-        location: 300,
-        bag_index: 4_294_967_295,
-        quest_id:,
-      ),
-    )),
-    facts: facts_support.none(),
-  )
-}
-
 fn abandon(quest_id quest_id: Int) -> character_message.Message {
   character_message.Forwarded(
     seq: 2,
@@ -155,17 +137,6 @@ fn settles_asked(outs outs: List(Out)) {
   })
 }
 
-/// The one settle the character asks: its own account, character and login's epoch, on the
-/// Skyplot property.
-fn the_settle(rules rules: Rules, state state: State) {
-  store.Residence(store.SettleCharacter(
-    account_id: rules.account_id,
-    character_id: state.character_id,
-    session_epoch: state.saves.session_epoch,
-    housing_property_info_id: the_property,
-  ))
-}
-
 pub fn accepting_either_housing_quest_with_no_home_asks_to_settle_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each([#(exile, exile_quest), #(dominion, dominion_quest)], fn(row) {
@@ -177,8 +148,12 @@ pub fn accepting_either_housing_quest_with_no_home_asks_to_settle_test() -> Nil 
     let #(before, unasked) = run(state: player.character, rules:, messages: [])
     assert settles_asked(unasked) == []
       as "a quest that is only mentioned owes no home"
-    let #(_, outs) = run(state: before, rules:, messages: [accept(quest_id:)])
-    assert settles_asked(outs) == [the_settle(rules:, state: before)]
+    let #(_, outs) =
+      run(state: before, rules:, messages: [
+        quest_request_support.accepting(quest_id:, facts: facts_support.none()),
+      ])
+    assert settles_asked(outs)
+      == [driver.settle_request(rules:, state: before, property: the_property)]
       as "Quest2 9160 or 9159 accepted with no home: the store is asked once to settle the character on HousingPropertyInfo 35"
   })
 }
@@ -208,7 +183,13 @@ pub fn an_owed_home_is_granted_at_world_entry_test() -> Nil {
         as { how <> ": the entry leaves the home owed" }
       let #(asking, outs) = run(state: player.character, rules:, messages: [])
       assert settles_asked(outs)
-        == [the_settle(rules:, state: player.character)]
+        == [
+          driver.settle_request(
+            rules:,
+            state: player.character,
+            property: the_property,
+          ),
+        ]
         as { how <> ": and the settle is asked at once" }
       let #(after, more) =
         run(state: asking, rules:, messages: [
@@ -254,13 +235,23 @@ pub fn no_housing_quest_or_a_home_already_held_asks_nothing_test() -> Nil {
   let owner_again = State(..player_again.character, residence: Some(held()))
   let #(_, outs) =
     run(state: owner_again, rules: rules_again, messages: [
-      accept(exile_quest),
+      quest_request_support.accepting(
+        quest_id: exile_quest,
+        facts: facts_support.none(),
+      ),
     ])
   assert settles_asked(outs) == []
     as "a second accept after a lost quest save asks nothing: the home is held"
   // The same quest with no home is the one that asks.
   let #(_, outs) = run(state: player.character, rules:, messages: [])
-  assert settles_asked(outs) == [the_settle(rules:, state: player.character)]
+  assert settles_asked(outs)
+    == [
+      driver.settle_request(
+        rules:,
+        state: player.character,
+        property: the_property,
+      ),
+    ]
     as "an accepted housing quest with no home asks"
 }
 
@@ -271,7 +262,14 @@ pub fn the_settle_answer_sends_the_residence_and_moves_no_bag_slot_test() -> Nil
       quest_support.accepted(exile_quest, [0, 0, 0, 0]),
     ])
   let #(asking, outs) = run(state: player.character, rules:, messages: [])
-  assert settles_asked(outs) == [the_settle(rules:, state: player.character)]
+  assert settles_asked(outs)
+    == [
+      driver.settle_request(
+        rules:,
+        state: player.character,
+        property: the_property,
+      ),
+    ]
   let #(after, outs) =
     driver.steps(state: asking, rules:, messages: [
       answered(ResidenceSettled(residence: held())),
@@ -300,7 +298,13 @@ pub fn a_refused_or_failed_settle_changes_nothing_and_is_asked_again_at_the_next
       let #(player, rules) = a_player(faction: exile, quests:)
       let #(asking, outs) = run(state: player.character, rules:, messages: [])
       assert settles_asked(outs)
-        == [the_settle(rules:, state: player.character)]
+        == [
+          driver.settle_request(
+            rules:,
+            state: player.character,
+            property: the_property,
+          ),
+        ]
       let #(after, outs) =
         run(state: asking, rules:, messages: [answered(answer)])
       assert after.residence == None as { how <> ": no home" }
@@ -312,7 +316,14 @@ pub fn a_refused_or_failed_settle_changes_nothing_and_is_asked_again_at_the_next
       // The next login's process.
       let #(next, rules) = a_player(faction: exile, quests:)
       let #(_, outs) = run(state: next.character, rules:, messages: [])
-      assert settles_asked(outs) == [the_settle(rules:, state: next.character)]
+      assert settles_asked(outs)
+        == [
+          driver.settle_request(
+            rules:,
+            state: next.character,
+            property: the_property,
+          ),
+        ]
         as { how <> ": the next login asks again" }
     },
   )
@@ -341,8 +352,20 @@ pub fn abandoning_the_housing_quest_keeps_the_home_test() -> Nil {
       quest_support.known(exile_quest, mentioned),
     ])
   let #(asking, outs) =
-    run(state: player.character, rules:, messages: [accept(exile_quest)])
-  assert settles_asked(outs) == [the_settle(rules:, state: player.character)]
+    run(state: player.character, rules:, messages: [
+      quest_request_support.accepting(
+        quest_id: exile_quest,
+        facts: facts_support.none(),
+      ),
+    ])
+  assert settles_asked(outs)
+    == [
+      driver.settle_request(
+        rules:,
+        state: player.character,
+        property: the_property,
+      ),
+    ]
   let #(owner, _) =
     run(state: asking, rules:, messages: [
       answered(ResidenceSettled(residence: held())),
@@ -352,7 +375,13 @@ pub fn abandoning_the_housing_quest_keeps_the_home_test() -> Nil {
   assert after.residence == Some(held())
     as "abandoning the quest leaves the home (marked guess)"
   assert settles_asked(outs) == []
-  let #(_, outs) = run(state: after, rules:, messages: [accept(exile_quest)])
+  let #(_, outs) =
+    run(state: after, rules:, messages: [
+      quest_request_support.accepting(
+        quest_id: exile_quest,
+        facts: facts_support.none(),
+      ),
+    ])
   assert settles_asked(outs) == []
     as "taking the quest again asks nothing: the home is held"
 }

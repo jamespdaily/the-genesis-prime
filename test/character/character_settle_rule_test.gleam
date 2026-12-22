@@ -66,12 +66,7 @@ fn answered(
 
 fn the_ask(rules rules: Rules, state state: State) -> character_rule.Out {
   Ask(
-    request: store.Residence(store.SettleCharacter(
-      account_id: rules.account_id,
-      character_id: state.character_id,
-      session_epoch: state.saves.session_epoch,
-      housing_property_info_id: the_property,
-    )),
+    request: driver.settle_request(rules:, state:, property: the_property),
     kind: Settling(DevCommand),
   )
 }

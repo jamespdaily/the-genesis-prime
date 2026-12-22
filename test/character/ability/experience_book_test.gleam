@@ -14,10 +14,6 @@
 ////   item (a marked guess), so the slot a rise's first new item takes is one later for them:
 ////   the client's index is the one the server sent, and it walks the bag from 0.
 
-import genesis_prime/character/character
-import genesis_prime/character/character_rule.{ToUnit}
-import genesis_prime/shared/unit/copy.{LevelChanged}
-import genesis_prime/unit/message as unit_message
 import gleam/list
 import shared/spell/ability_book_support as support
 import support/character_rule_driver_support as driver
@@ -115,26 +111,12 @@ pub fn a_level_rise_writes_the_level_the_new_items_and_one_book_message_in_order
 /// A Medic of level 3 whose experience is one short of level 4 (XpPerLevel 2860), credited a
 /// kill that rises it: the 0x0111 and the 0x01A0 the one rise writes, as the rule gives them.
 fn rise_of_a_medic() -> #(List(#(Int, Int)), List(Int)) {
-  let #(entered, rules) = driver.a_medic_at(level: 3)
-  let state = character.State(..entered.character, experience: 2859)
-  let #(_, outs) =
-    driver.steps(state:, rules:, messages: [
-      driver.a_kill_of(
-        creature: support.killed_creature,
-        from: entered.unit.address,
-      ),
-    ])
-  let assert Ok(after_stat) =
-    list.find_map(outs, fn(out) {
-      case out {
-        ToUnit(unit_message.Copy(
-          change: LevelChanged(level: 4, after_stat:, ..),
-          ..,
-        )) -> Ok(after_stat)
-        _ -> Error(Nil)
-      }
-    })
-    as "the kill rises the Medic to level 4 with one level copy"
+  let #(entered, _) = driver.a_medic_at(level: 3)
+  let after_stat =
+    support.frames_of_a_medic_rise(
+      character: entered.character,
+      from: entered.unit.address,
+    )
   #(
     list.map(support.added_in(frames: after_stat), fn(added) {
       #(added.bag_index, added.base)

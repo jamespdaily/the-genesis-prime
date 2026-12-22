@@ -24,7 +24,6 @@
 import character/world_entry_support as support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{ToUnit}
 import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry.{AskMap, AskStore, Warn}
 import genesis_prime/data/message/bit_stream
@@ -46,8 +45,6 @@ import genesis_prime/platform/store/store.{
   ForResidence, HeldResidence, ResidenceSettled,
 }
 import genesis_prime/shared/spell/recall_spells
-import genesis_prime/shared/unit/copy.{LevelChanged}
-import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 import gleam/int
@@ -671,29 +668,8 @@ fn added_by_a_rise(
   character character: character.State,
   unit unit: unit_state.State,
 ) -> List(#(Int, Int)) {
-  let #(_, rules) = driver.a_medic_at(level: 3)
-  let #(_, outs) =
-    driver.steps(
-      state: character.State(..character, experience: 2859),
-      rules:,
-      messages: [
-        driver.a_kill_of(
-          creature: ability_book_support.killed_creature,
-          from: unit.address,
-        ),
-      ],
-    )
-  let assert Ok(after_stat) =
-    list.find_map(outs, fn(out) {
-      case out {
-        ToUnit(unit_message.Copy(
-          change: LevelChanged(level: 4, after_stat:, ..),
-          ..,
-        )) -> Ok(after_stat)
-        _ -> Error(Nil)
-      }
-    })
-    as "the kill rises the medic to level 4"
+  let after_stat =
+    ability_book_support.frames_of_a_medic_rise(character:, from: unit.address)
   list.map(ability_book_support.added_in(frames: after_stat), fn(added) {
     #(added.bag_index, added.base)
   })

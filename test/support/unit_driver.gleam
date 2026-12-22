@@ -754,13 +754,6 @@ pub fn keeping_messages_while_asked() -> Nil {
   replace_dynamic("the unit's messages wait while the host asks", True)
 }
 
-fn keeps_messages_while_asked() -> Bool {
-  case recall_dynamic("the unit's messages wait while the host asks") {
-    Ok(on) -> uncoerce(on)
-    Error(Nil) -> False
-  }
-}
-
 /// The rules the units of this test are made and stepped with from now on, which are those of the
 /// settings its connection is accepted with.
 pub fn use_unit_settings(unit_settings unit_settings: UnitSettings) -> Nil {
@@ -796,7 +789,16 @@ pub fn carried_outs(
 /// Whether a test has the unit's messages for the character taken after the host's step's last
 /// tell, as a real host takes them.
 fn replies_after_the_tells() -> Bool {
-  case recall_dynamic("the unit's replies are taken after the tells") {
+  flag_set("the unit's replies are taken after the tells")
+}
+
+fn keeps_messages_while_asked() -> Bool {
+  flag_set("the unit's messages wait while the host asks")
+}
+
+/// Whether a test has set the flag of this name; unset is `False`.
+fn flag_set(name: String) -> Bool {
+  case recall_dynamic(name) {
     Ok(on) -> uncoerce(on)
     Error(Nil) -> False
   }

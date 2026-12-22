@@ -12,11 +12,10 @@
 
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character_rule.{type Rules, Ask}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
-import genesis_prime/data/message/quest_accept
 import genesis_prime/data/message/quest_turn_in
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{HeldResidence}
@@ -97,20 +96,6 @@ fn sent(intent intent: intent_character.Intent) -> character_message.Message {
   character_message.Forwarded(seq: 1, intent:, facts: facts_support.none())
 }
 
-/// The client's 0x035B accept of the quest at the communicator, which names no item.
-fn accept(quest_id quest_id: Int) -> character_message.Message {
-  sent(
-    intent: intent_character.Quest(asked: character_intent_support.quest(
-      message_id: quest_accept.message_id,
-      body: quest_request_support.accept_body(
-        location: 300,
-        bag_index: 4_294_967_295,
-        quest_id:,
-      ),
-    )),
-  )
-}
-
 /// The client's 0x035D hand-in of the quest at the communicator, with the chosen reward.
 fn hand_in(housing housing: Housing) -> character_message.Message {
   let assert Ok(body) =
@@ -158,14 +143,6 @@ fn required_uses(
   )
 }
 
-fn steps(
-  state state: State,
-  rules rules: Rules,
-  messages messages: List(character_message.Message),
-) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages:)
-}
-
 /// The quest's saved row, as the log holds it.
 fn row_of(state state: State, quest_id quest_id: Int) -> store.QuestRow {
   let assert Ok(row) =
@@ -185,13 +162,17 @@ pub fn the_two_housing_quests_are_taken_and_handed_in_by_communicator_test() -> 
   list.each(both_factions(), fn(housing) {
     let quest_id = housing.quest_id
     let #(state, rules) = called(housing:)
-    let #(state, _) = steps(state:, rules:, messages: [accept(quest_id:)])
+    let #(state, _) =
+      driver.steps(state:, rules:, messages: [
+        quest_request_support.accepting(quest_id:, facts: facts_support.none()),
+      ])
     assert state_of(state:, quest_id:) == accepted
       as "Quest2 9160 and 9159, flags 0x4: a quest the player was only told about is accepted at the communicator"
     let #(state, _) =
-      steps(state:, rules:, messages: required_uses(state:, housing:))
+      driver.steps(state:, rules:, messages: required_uses(state:, housing:))
     assert state_of(state:, quest_id:) == achieved
-    let #(state, outs) = steps(state:, rules:, messages: [hand_in(housing:)])
+    let #(state, outs) =
+      driver.steps(state:, rules:, messages: [hand_in(housing:)])
     let assert [placed] =
       list.filter_map(outs, fn(out) {
         case out {
@@ -205,7 +186,7 @@ pub fn the_two_housing_quests_are_taken_and_handed_in_by_communicator_test() -> 
       == [Item2Id(housing.item_id)]
       as "Quest2Reward 5949 to 5952: the chosen item is given, and it alone"
     let #(state, _) =
-      steps(state:, rules:, messages: [
+      driver.steps(state:, rules:, messages: [
         character_message.Answered(
           character_ask.Answered(
             store.ForItems(
@@ -224,13 +205,16 @@ pub fn the_housing_quest_completes_with_its_two_optional_steps_open_test() -> Ni
   list.each(both_factions(), fn(housing) {
     let quest_id = housing.quest_id
     let #(state, rules) = called(housing:)
-    let #(state, _) = steps(state:, rules:, messages: [accept(quest_id:)])
+    let #(state, _) =
+      driver.steps(state:, rules:, messages: [
+        quest_request_support.accepting(quest_id:, facts: facts_support.none()),
+      ])
     let #(displays, last) =
       list.split(required_uses(state:, housing:), list.length(housing.displays))
-    let #(state, _) = steps(state:, rules:, messages: displays)
+    let #(state, _) = driver.steps(state:, rules:, messages: displays)
     assert state_of(state:, quest_id:) == accepted
       as "with the hologram not yet used the quest is not achieved"
-    let #(state, _) = steps(state:, rules:, messages: last)
+    let #(state, _) = driver.steps(state:, rules:, messages: last)
     assert state_of(state:, quest_id:) == achieved
       as "QuestObjective flags 160 and 48: the objectives 16550 and 17643 are not waited for"
     let assert store.ActiveRow(active:, ..) = row_of(state:, quest_id:)
