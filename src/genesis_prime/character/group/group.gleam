@@ -10,29 +10,69 @@
 //// ```
 ////
 //// A map change and a map crash keep all of it; a camp clears it.
+////
+//// - An invite or a join request goes to the named player's connection first, which holds the
+////   ignore list, through a watch on the name (`group_tell`). A watch that ends shows that no
+////   player holds the name (0x41d or 0x456, PlayerNotFound).
+//// - The client shows one invite; its 0x41a answers it and 0x453's last bit is 1 for a join
+////   request, 0 for a referral, which the server never sends (`opcode.0x453`).
+//// - A tell or a delivery for a character the connection no longer plays is dropped.
 
+import genesis_prime/character/character_name
+import genesis_prime/data/gap
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/group_add.{GroupAdd}
+import genesis_prime/data/message/group_info.{GroupInfo}
 import genesis_prime/data/message/group_invite.{type GroupInvite}
 import genesis_prime/data/message/group_invite_response.{
   type GroupInviteResponse,
 }
+import genesis_prime/data/message/group_invite_result.{GroupInviteResult}
+import genesis_prime/data/message/group_invited.{GroupInvited}
+import genesis_prime/data/message/group_join.{GroupJoin}
+import genesis_prime/data/message/group_join_request.{GroupJoinRequest}
 import genesis_prime/data/message/group_kick.{type GroupKick}
 import genesis_prime/data/message/group_leave.{type GroupLeave}
+import genesis_prime/data/message/group_left.{GroupLeft}
+import genesis_prime/data/message/group_member.{type GroupMember, GroupMember}
+import genesis_prime/data/message/group_member_flags_changed.{
+  GroupMemberFlagsChanged,
+}
+import genesis_prime/data/message/group_member_promoted.{GroupMemberPromoted}
+import genesis_prime/data/message/group_operation_result.{GroupOperationResult}
 import genesis_prime/data/message/group_promote.{type GroupPromote}
+import genesis_prime/data/message/group_remove.{GroupRemove}
+import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/group_request_answer.{type GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{type GroupRequestJoin}
+import genesis_prime/data/message/group_request_result.{GroupRequestResult}
+import genesis_prime/data/message/group_result.{type GroupResult}
 import genesis_prime/platform/groups/groups_rule.{
-  type Addressed, type Card, type GroupId, type Identity, type InviteId,
+  type Addressed, type Card, type Command, type GroupId, type Identity,
+  type InviteId,
 }
-import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
-  type ConnectionId, type EndKind, type LogLevel, type WatchId,
+  type ConnectionId, type EndKind, type LogLevel, type WatchId, LogInfo,
+  LogWarning, WatchId,
 }
 import genesis_prime/shared/group/group_tell
-import gleam/option.{type Option, None}
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// The number of the first watch a character's group feature opens: above the chat's and below
 /// the friend invites'.
 const first_watch = 500_000_000
+
+/// How long after the service is lost the connection watches it again, a guess the server makes.
+const retry_ms = 5000
+
+/// The group flags of an ordinary party: bit 0 set, bit 1 (a raid) clear (`GroupFlags.bits`).
+const party_flags = 1
+
+/// The bits of 0x41a's roles word the client writes (0x140742c60).
+const roles_limit = 8
 
 /// The watch on the groups service: none before the character entered the world, open, or lost
 /// while the retry timer runs. `me` is the character the service was told of.
@@ -133,62 +173,690 @@ pub fn new() -> State {
   )
 }
 
-/// The character `me` entered the world.
+/// The character `me` entered the world: the service is watched and told, unless it was told
+/// before.
 pub fn entered(
   group group: State,
-  connection _connection: ConnectionId,
-  me _me: Identity,
+  connection connection: ConnectionId,
+  me me: Identity,
 ) -> #(State, List(Effect)) {
-  #(group, [])
+  case group.service {
+    Unwatched -> present(group:, connection:, me:)
+    Up(..) | Down(..) -> #(group, [])
+  }
 }
 
-/// The character left the world for character select.
+/// The character left the world for character select: the service is told, and every watch and
+/// the retry end. The watch numbers go on, so no late reply names a new tell.
 pub fn left(
   group group: State,
-  connection _connection: ConnectionId,
+  connection connection: ConnectionId,
 ) -> #(State, List(Effect)) {
-  #(group, [])
+  let service = case group.service {
+    Up(watch:, me:) -> [
+      Shell(TellGroups(
+        watch:,
+        message: groups_rule.Message(
+          connection:,
+          command: groups_rule.Absent(me),
+        ),
+      )),
+      Shell(Unwatch(watch:)),
+    ]
+    Down(..) -> [Shell(CancelsRetry)]
+    Unwatched -> []
+  }
+  let told = list.map(group.told, fn(peer) { Shell(Unwatch(peer.watch)) })
+  #(State(..new(), next_watch: group.next_watch), list.append(service, told))
 }
 
 /// The client asked something of its group.
 pub fn asked(
   group group: State,
-  player _player: Player,
-  asked _asked: Asked,
+  player player: Player,
+  asked asked: Asked,
 ) -> #(State, List(Effect)) {
-  #(group, [])
+  case asked {
+    Invites(invite:) ->
+      ask_by_name(
+        group:,
+        player:,
+        name: invite.name,
+        realm_name: invite.realm_name,
+        asking: Inviting,
+      )
+    AsksToJoin(request:) ->
+      ask_by_name(
+        group:,
+        player:,
+        name: request.name,
+        realm_name: request.realm_name,
+        asking: AskingToJoin,
+      )
+    AnswersInvite(response:) -> answer_invite(group:, player:, response:)
+    Leaves(leave:) -> {
+      let id = groups_rule.GroupId(leave.group_id)
+      to_service(group:, player:, command: fn(me) {
+        case leave.disband {
+          0 -> groups_rule.Leave(from: me, group: id)
+          _ -> groups_rule.Disband(from: me, group: id)
+        }
+      })
+    }
+    Kicks(kick:) ->
+      to_service(group:, player:, command: fn(me) {
+        groups_rule.Kick(
+          from: me,
+          group: groups_rule.GroupId(kick.group_id),
+          member: groups_rule.Identity(
+            realm_id: kick.realm_id,
+            character_id: kick.character_id,
+          ),
+        )
+      })
+    Promotes(promote:) ->
+      to_service(group:, player:, command: fn(me) {
+        groups_rule.Promote(
+          from: me,
+          group: groups_rule.GroupId(promote.group_id),
+          member: groups_rule.Identity(
+            realm_id: promote.realm_id,
+            character_id: promote.character_id,
+          ),
+        )
+      })
+    AnswersRequest(answer:) ->
+      case answer.answers_request {
+        0 -> #(group, [
+          Log(
+            LogWarning,
+            "an answer to a member's referral, which the server never sends",
+          ),
+        ])
+        _ ->
+          to_service(group:, player:, command: fn(me) {
+            groups_rule.Reply(
+              from: me,
+              token: groups_rule.Token(answer.request_token),
+              accept: answer.accepted == 1,
+            )
+          })
+      }
+  }
 }
 
-/// Another player's connection told this one of an invite or a join request.
+/// Another player's connection told this one of an invite or a join request, or that one of
+/// this connection's was not delivered.
 pub fn told(
   group group: State,
-  player _player: Player,
-  tell _tell: group_tell.Tell,
+  player player: Player,
+  tell tell: group_tell.Tell,
 ) -> #(State, List(Effect)) {
-  #(group, [])
+  case tell {
+    group_tell.Invite(from:, watch:, invitee:, inviter:) ->
+      offered(
+        group:,
+        player:,
+        from:,
+        watch:,
+        named: invitee,
+        sender: inviter,
+        command: fn(to) { groups_rule.Offer(from: inviter, to:) },
+      )
+    group_tell.JoinRequest(from:, watch:, member:, requester:) ->
+      offered(
+        group:,
+        player:,
+        from:,
+        watch:,
+        named: member,
+        sender: requester,
+        command: fn(member) { groups_rule.Request(requester:, member:) },
+      )
+    group_tell.NotDelivered(watch:, sender:) ->
+      case sender == player.card.identity {
+        False -> #(group, [])
+        True ->
+          case peer_gone(group:, watch: WatchId(watch)) {
+            Ok(#(group, peer)) -> #(group, [
+              Shell(Unwatch(peer.watch)),
+              not_found(peer:),
+            ])
+            Error(Nil) -> #(group, [])
+          }
+      }
+  }
 }
 
-/// The groups service sent a delivery.
+/// The groups service sent a delivery: written for the character the service was told of, and
+/// dropped for any other.
 pub fn delivered(
   group group: State,
-  addressed _addressed: Addressed,
+  addressed addressed: Addressed,
 ) -> #(State, List(Effect)) {
-  #(group, [])
+  case group.service {
+    Up(me:, ..) if me == addressed.to ->
+      deliver(group:, me:, delivery: addressed.delivery)
+    Up(..) | Down(..) | Unwatched -> #(group, [])
+  }
 }
 
 /// A watch ended; `Error(Nil)` when it is none of the feature's.
 pub fn watch_ended(
-  group _group: State,
-  watch _watch: WatchId,
-  end _end: EndKind,
+  group group: State,
+  watch watch: WatchId,
+  end end: EndKind,
 ) -> Result(#(State, List(Effect)), Nil) {
-  Error(Nil)
+  case group.service {
+    Up(watch: service, me:) if service == watch ->
+      case end {
+        step.Stopped -> Ok(#(group, []))
+        step.Crashed -> Ok(service_lost(group:, me:))
+      }
+    Up(..) | Down(..) | Unwatched -> {
+      use #(group, peer) <- result.map(peer_gone(group:, watch:))
+      #(group, [not_found(peer:)])
+    }
+  }
 }
 
 /// The retry timer fired.
 pub fn retry_due(
   group group: State,
-  connection _connection: ConnectionId,
+  connection connection: ConnectionId,
 ) -> #(State, List(Effect)) {
-  #(group, [])
+  case group.service {
+    Down(me:) -> present(group:, connection:, me:)
+    Up(..) | Unwatched -> #(group, [])
+  }
+}
+
+/// The server's gaps in what a connection writes of groups, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Groups",
+      missing: "A member's record (0x041F, 0x0424, 0x0427, 0x0405) sends 0 for the twelve 16-bit fields, the stat entries, the mentoring identity, the group finder mask and the place's zone, map and phase: which values the client's member frames need is open.",
+    ),
+    gap.Entry(
+      area: "Groups",
+      missing: "A group's loot rule, threshold rule, threshold quality, harvest rule and markers (0x0427) are sent as 0 and none: the loot mode numbers are not read, and no marker is set.",
+    ),
+    gap.Entry(
+      area: "Groups",
+      missing: "The values the client's handlers never read (the 64-bit value of 0x041D and 0x0456, the 32-bit value of 0x0405, 0x0447 and 0x0450) are sent as 0.",
+    ),
+    gap.Entry(
+      area: "Groups",
+      missing: "A member's health, shield, mana, effective level and phases are never sent (0x0466), so the group frames show them as 0; party chat, ready checks, loot rules, markers, mentoring, roles, referrals (0x044F) and raids are not built.",
+    ),
+    gap.Entry(
+      area: "Groups",
+      missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no PvP flag exists on the server, and the server has no cross-faction rule.",
+    ),
+  ]
+}
+
+/// The service is watched and told the character is here.
+fn present(
+  group group: State,
+  connection connection: ConnectionId,
+  me me: Identity,
+) -> #(State, List(Effect)) {
+  let #(watch, group) = numbered(group:)
+  #(State(..group, service: Up(watch:, me:)), [
+    Shell(Watch(watch:, target: step.Groups)),
+    Shell(TellGroups(
+      watch:,
+      message: groups_rule.Message(
+        connection:,
+        command: groups_rule.Present(me),
+      ),
+    )),
+  ])
+}
+
+fn numbered(group group: State) -> #(WatchId, State) {
+  #(WatchId(group.next_watch), State(..group, next_watch: group.next_watch + 1))
+}
+
+/// The service crashed and every group with it: the client is out of its group, its invite
+/// window closes and the service is watched again after `retry_ms`.
+fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
+  let out = case group.group {
+    Some(id) -> [
+      left_frame(group: id, reason: group_remove_reason.RemovedByServer),
+    ]
+    None -> []
+  }
+  let closed = case group.invite {
+    Some(OpenInvite(inviter:, ..)) -> [
+      invite_result(name: inviter, result: group_result.ExpiredInvitee),
+    ]
+    None -> []
+  }
+  #(
+    State(..group, service: Down(me:), group: None, invite: None),
+    list.flatten([out, closed, [Shell(StartsRetry(after_ms: retry_ms))]]),
+  )
+}
+
+/// The client invites or asks to join by name: what it can be refused for here, else a watch on
+/// the name and the tell through it.
+fn ask_by_name(
+  group group: State,
+  player player: Player,
+  name name: String,
+  realm_name realm_name: String,
+  asking asking: Asking,
+) -> #(State, List(Effect)) {
+  let folded = character_name.fold(name:)
+  let elsewhere =
+    realm_name != ""
+    && character_name.fold(name: realm_name)
+    != character_name.fold(name: player.realm_name)
+  let refused = fn(result) { #(group, [refusal(asking:, name:, result:)]) }
+  case name, group.service {
+    "", _ -> #(group, [
+      Log(LogWarning, "an invite or join request with no name"),
+    ])
+    _, _ if elsewhere -> refused(group_result.RealmNotFound)
+    _, service -> {
+      let own = character_name.fold(name: player.card.details.name)
+      case folded == own, service {
+        True, _ -> refused(group_result.NoInvitingSelf)
+        False, Down(..) | False, Unwatched -> refused(group_result.Busy)
+        False, Up(..) -> {
+          let #(watch, group) = numbered(group:)
+          let WatchId(number) = watch
+          let tell = case asking {
+            Inviting ->
+              group_tell.Invite(
+                from: player.connection,
+                watch: number,
+                invitee: folded,
+                inviter: player.card,
+              )
+            AskingToJoin ->
+              group_tell.JoinRequest(
+                from: player.connection,
+                watch: number,
+                member: folded,
+                requester: player.card,
+              )
+          }
+          let peer = PeerTell(watch:, name:, asking:)
+          #(State(..group, told: [peer, ..group.told]), [
+            Shell(Watch(watch:, target: step.CharacterNamed(folded))),
+            Shell(TellPeer(watch:, tell:)),
+          ])
+        }
+      }
+    }
+  }
+}
+
+/// 0x41a: the service is told, and the invite's window is closed.
+fn answer_invite(
+  group group: State,
+  player player: Player,
+  response response: GroupInviteResponse,
+) -> #(State, List(Effect)) {
+  case response.roles < roles_limit {
+    False -> #(group, [
+      Log(
+        LogWarning,
+        "an invite answer with a role bit the client never writes",
+      ),
+    ])
+    True -> {
+      let invite = groups_rule.InviteId(response.invite_id)
+      let group = closing_invite(group:, invite:)
+      to_service(group:, player:, command: fn(_me) {
+        groups_rule.Answer(
+          invite:,
+          accept: response.accepted == 1,
+          card: player.card,
+        )
+      })
+    }
+  }
+}
+
+fn closing_invite(group group: State, invite invite: InviteId) -> State {
+  case group.invite {
+    Some(OpenInvite(invite: open, ..)) if open == invite ->
+      State(..group, invite: None)
+    Some(_) | None -> group
+  }
+}
+
+/// The command of the character the service was told of, told to it; with no service it is
+/// logged, as the client was taken out of its group when the service was lost.
+fn to_service(
+  group group: State,
+  player player: Player,
+  command command: fn(Identity) -> Command,
+) -> #(State, List(Effect)) {
+  case group.service {
+    Up(watch:, me:) -> #(group, [
+      Shell(TellGroups(
+        watch:,
+        message: groups_rule.Message(
+          connection: player.connection,
+          command: command(me),
+        ),
+      )),
+    ])
+    Down(..) | Unwatched -> #(group, [
+      Log(LogInfo, "a group request while the groups service is not watched"),
+    ])
+  }
+}
+
+/// An invite or a join request for the character `named` from `sender`'s connection: dropped
+/// for another character, refused to the sender if ignored, else told to the service.
+fn offered(
+  group group: State,
+  player player: Player,
+  from from: ConnectionId,
+  watch watch: Int,
+  named named: String,
+  sender sender: Card,
+  command command: fn(Card) -> Command,
+) -> #(State, List(Effect)) {
+  let own = character_name.fold(name: player.card.details.name)
+  // The ignore list holds characters of this realm only, the one the server holds.
+  let ignored =
+    sender.identity.realm_id == player.card.identity.realm_id
+    && list.contains(player.ignored, sender.identity.character_id)
+  case named == own, ignored {
+    False, _ -> #(group, [])
+    True, True -> #(group, [
+      Shell(TellConnection(
+        to: from,
+        tell: group_tell.NotDelivered(watch:, sender: sender.identity),
+      )),
+    ])
+    True, False ->
+      to_service(group:, player:, command: fn(_me) { command(player.card) })
+  }
+}
+
+/// The tell under `watch`, taken off the list.
+fn peer_gone(
+  group group: State,
+  watch watch: WatchId,
+) -> Result(#(State, PeerTell), Nil) {
+  use peer <- result.map(
+    list.find(group.told, fn(peer) { peer.watch == watch }),
+  )
+  let told = list.filter(group.told, fn(peer) { peer.watch != watch })
+  #(State(..group, told:), peer)
+}
+
+fn not_found(peer peer: PeerTell) -> Effect {
+  refusal(
+    asking: peer.asking,
+    name: peer.name,
+    result: group_result.PlayerNotFound,
+  )
+}
+
+/// The result frame of an invite (0x41d) or of a join request (0x456).
+fn refusal(
+  asking asking: Asking,
+  name name: String,
+  result result: GroupResult,
+) -> Effect {
+  case asking {
+    Inviting -> invite_result(name:, result:)
+    AskingToJoin -> request_result(name:, result:)
+  }
+}
+
+/// The service answered about `name`: the tells that asked for it need their watch no longer.
+fn heard(
+  group group: State,
+  asking asking: Asking,
+  name name: String,
+) -> #(State, List(Effect)) {
+  let folded = character_name.fold(name:)
+  let #(done, told) =
+    list.partition(group.told, fn(peer) {
+      peer.asking == asking && character_name.fold(name: peer.name) == folded
+    })
+  #(
+    State(..group, told:),
+    list.map(done, fn(peer) { Shell(Unwatch(peer.watch)) }),
+  )
+}
+
+/// The frame of one delivery, and what the feature keeps of it.
+fn deliver(
+  group group: State,
+  me me: Identity,
+  delivery delivery: groups_rule.Delivery,
+) -> #(State, List(Effect)) {
+  case delivery {
+    groups_rule.Invited(invite:, leader_index:, inviter_index:, members:) -> {
+      let inviter = case list.drop(members, inviter_index) {
+        [card, ..] -> card.details.name
+        [] -> panic as "the service's inviter index names a member of its invite"
+      }
+      let groups_rule.InviteId(number) = invite
+      #(State(..group, invite: Some(OpenInvite(invite:, inviter:))), [
+        sent(
+          group_invited.message_id,
+          GroupInvited(
+            invite_id: number,
+            leader_index:,
+            inviter_index:,
+            members: list.map(members, fn(card) { card.details }),
+          ),
+          group_invited.encode,
+        ),
+      ])
+    }
+    groups_rule.InviteResult(name:, result:) -> {
+      let group = case result {
+        group_result.ExpiredInvitee -> State(..group, invite: None)
+        _ -> group
+      }
+      let #(group, unwatched) = heard(group:, asking: Inviting, name:)
+      #(group, [invite_result(name:, result:), ..unwatched])
+    }
+    groups_rule.JoinRequested(token:, requester:) -> {
+      let groups_rule.Token(number) = token
+      #(group, [
+        sent(
+          group_join_request.message_id,
+          GroupJoinRequest(
+            request_token: number,
+            member: member_record(
+              member: groups_rule.Member(card: requester, flags: 0),
+              order: 0,
+            ),
+          ),
+          group_join_request.encode,
+        ),
+      ])
+    }
+    groups_rule.RequestResult(name:, result:) -> {
+      let #(group, unwatched) = heard(group:, asking: AskingToJoin, name:)
+      #(group, [request_result(name:, result:), ..unwatched])
+    }
+    groups_rule.Joined(roster:) -> {
+      let groups_rule.GroupId(number) = roster.group
+      #(State(..group, group: Some(roster.group), invite: None), [
+        sent(
+          group_join.message_id,
+          GroupJoin(
+            realm_id: me.realm_id,
+            character_id: me.character_id,
+            group: GroupInfo(
+              group_id: number,
+              group_flags: party_flags,
+              max_size: roster.max_size,
+              loot_rule: 0,
+              loot_threshold_rule: 0,
+              loot_threshold: 0,
+              harvest_rule: 0,
+              members: list.index_map(roster.members, fn(member, order) {
+                member_record(member:, order:)
+              }),
+              leader_realm_id: roster.leader.realm_id,
+              leader_character_id: roster.leader.character_id,
+              group_realm_id: roster.leader.realm_id,
+              markers: [],
+            ),
+          ),
+          group_join.encode,
+        ),
+      ])
+    }
+    groups_rule.Added(group: id, member:, order:) -> {
+      let groups_rule.GroupId(number) = id
+      #(group, [
+        sent(
+          group_add.message_id,
+          GroupAdd(
+            group_id: number,
+            word_value: 0,
+            member: member_record(member:, order:),
+          ),
+          group_add.encode,
+        ),
+      ])
+    }
+    groups_rule.Removed(group: id, member:, reason:) -> {
+      let groups_rule.GroupId(number) = id
+      #(group, [
+        sent(
+          group_remove.message_id,
+          GroupRemove(
+            group_id: number,
+            word_value: 0,
+            realm_id: member.realm_id,
+            character_id: member.character_id,
+            reason:,
+          ),
+          group_remove.encode,
+        ),
+      ])
+    }
+    groups_rule.Left(group: id, reason:) -> #(State(..group, group: None), [
+      left_frame(group: id, reason:),
+    ])
+    groups_rule.Promoted(group: id, leader:) -> {
+      let groups_rule.GroupId(number) = id
+      #(group, [
+        sent(
+          group_member_promoted.message_id,
+          GroupMemberPromoted(
+            group_id: number,
+            word_value: 0,
+            realm_id: leader.realm_id,
+            character_id: leader.character_id,
+          ),
+          group_member_promoted.encode,
+        ),
+      ])
+    }
+    groups_rule.ActionResult(group: id, member:, result:) -> {
+      let groups_rule.GroupId(number) = id
+      #(group, [
+        sent(
+          group_operation_result.message_id,
+          GroupOperationResult(
+            group_id: number,
+            realm_id: member.realm_id,
+            character_id: member.character_id,
+            result:,
+          ),
+          group_operation_result.encode,
+        ),
+      ])
+    }
+    groups_rule.FlagsChanged(
+      group: id,
+      member:,
+      member_index:,
+      flags:,
+      from_promotion:,
+    ) -> {
+      let groups_rule.GroupId(number) = id
+      #(group, [
+        sent(
+          group_member_flags_changed.message_id,
+          GroupMemberFlagsChanged(
+            group_id: number,
+            member_index:,
+            realm_id: member.realm_id,
+            character_id: member.character_id,
+            member_flags: flags,
+            from_promotion: case from_promotion {
+              True -> 1
+              False -> 0
+            },
+          ),
+          group_member_flags_changed.encode,
+        ),
+      ])
+    }
+  }
+}
+
+/// A member as 0x424, 0x427 and 0x405 carry it; `order` is its place in the group, which the
+/// client shows as nOrder (0x140607120, 0x1406054d0).
+fn member_record(
+  member member: groups_rule.Member,
+  order order: Int,
+) -> GroupMember {
+  GroupMember(
+    realm_id: member.card.identity.realm_id,
+    character_id: member.card.identity.character_id,
+    member_flags: member.flags,
+    details: member.card.details,
+    group_index: order,
+  )
+}
+
+fn left_frame(
+  group group: GroupId,
+  reason reason: group_remove_reason.GroupRemoveReason,
+) -> Effect {
+  let groups_rule.GroupId(number) = group
+  sent(
+    group_left.message_id,
+    GroupLeft(group_id: number, reason:),
+    group_left.encode,
+  )
+}
+
+/// 0x41d; its 64-bit value is one the client's handler does not read.
+fn invite_result(name name: String, result result: GroupResult) -> Effect {
+  sent(
+    group_invite_result.message_id,
+    GroupInviteResult(word_id: 0, name:, result:),
+    group_invite_result.encode,
+  )
+}
+
+/// 0x456 for a join request (its last bit 1); its 64-bit value is one the client's handler
+/// does not read.
+fn request_result(name name: String, result result: GroupResult) -> Effect {
+  sent(
+    group_request_result.message_id,
+    GroupRequestResult(word_id: 0, name:, result:, is_join: 1),
+    group_request_result.encode,
+  )
+}
+
+fn sent(
+  message_id: Int,
+  message: a,
+  encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
+) -> Effect {
+  Send(Frame(message_id:, body: bit_stream.must(message, encode)))
 }

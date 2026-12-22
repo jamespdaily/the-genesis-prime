@@ -260,10 +260,10 @@ pub fn groups_rule_accept_adds_a_member_to_a_group_test() -> Nil {
       )),
     ]
   assert groups.to(done: accepted, number: 2)
-    == [Added(group:, member: groups.member(3))]
+    == [Added(group:, member: groups.member(3), order: 2)]
   assert groups.to(done: accepted, number: 1)
     == [
-      Added(group:, member: groups.member(3)),
+      Added(group:, member: groups.member(3), order: 2),
       invite_result(3, group_result.Accepted),
     ]
 }
@@ -603,7 +603,7 @@ pub fn groups_rule_leader_answers_a_join_request_test() -> Nil {
       )),
       request_result(2, group_result.Accepted),
     ]
-  let added = Added(group:, member: groups.member(4))
+  let added = Added(group:, member: groups.member(4), order: 2)
   assert groups.to(done: accepted, number: 1) == [added]
   assert groups.to(done: accepted, number: 2) == [added]
   assert support.service_timers(accepted)

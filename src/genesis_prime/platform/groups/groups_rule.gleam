@@ -170,8 +170,8 @@ pub type Delivery {
   RequestResult(name: String, result: GroupResult)
   /// 0x427: the group; the member the receiver is, is the envelope's `to`.
   Joined(roster: Roster)
-  /// 0x405.
-  Added(group: GroupId, member: Member)
+  /// 0x405: `order` is the new member's place in the group, counted from 0.
+  Added(group: GroupId, member: Member, order: Int)
   /// 0x450: another member is out.
   Removed(group: GroupId, member: Identity, reason: GroupRemoveReason)
   /// 0x42d: the receiver is out.
@@ -907,7 +907,7 @@ fn add_member(
   let roster = Roster(..roster, members: list.append(others, [member]))
   let member_of = dict.insert(state.member_of, card.identity, roster.group)
   let state = put_group(state: State(..state, member_of:), roster:)
-  let added = Added(group: roster.group, member:)
+  let added = Added(group: roster.group, member:, order: list.length(others))
   #(
     state,
     list.append(

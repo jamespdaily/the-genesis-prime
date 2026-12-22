@@ -468,7 +468,7 @@ pub const rewrap_pairs_path = "test/code_rule/rewrap_pairs.txt"
 
 /// The length of the list of mirrored pairs: a step that cuts a relay lowers it with the row it
 /// removes.
-pub const rewrap_pairs_length = 56
+pub const rewrap_pairs_length = 53
 
 const tell_route_path = "src/genesis_prime/connection/tell_route.gleam"
 
@@ -613,6 +613,9 @@ pub const unit_fact_features = [
   #("character/info/info", [0x0597]),
   #("character/friendship/friendship", [
     0x03B3, 0x03B4, 0x03BC, 0x03BD, 0x03C1, 0x03C2, 0x03C7,
+  ]),
+  #("character/group/group", [
+    0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446, 0x0453,
   ]),
   #("character/mail/mail", [0x0168, 0x0122, 0x011E]),
   #("character/support/report", [0x0830, 0x0833, 0x06C5]),

@@ -331,10 +331,12 @@ pub type Message {
   /// The player entered the world: the group feature watches the groups service and tells it
   /// the character is there. `own_realm` is the realm this server serves.
   GroupEntered(own_realm: Int)
-  /// What the client asked of its group, read.
-  GroupAsked(asked: group.Asked)
-  /// Another player's connection told this one of a group invite or join request.
-  GroupTold(tell: group_tell.Tell)
+  /// What the client asked of its group, read. `own_realm` is the realm this server serves,
+  /// which the character's own group entry names.
+  GroupAsked(asked: group.Asked, own_realm: Int)
+  /// Another player's connection told this one of a group invite or join request. `own_realm`
+  /// is the realm this server serves.
+  GroupTold(tell: group_tell.Tell, own_realm: Int)
   /// The groups service's delivery to this connection.
   GroupDelivered(addressed: groups_rule.Addressed)
   /// The client's bug report (0x0830) or suggestion (0x0833), read: the character checks it and

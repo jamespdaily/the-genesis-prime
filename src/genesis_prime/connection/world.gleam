@@ -1244,6 +1244,12 @@ fn in_the_world(
   |> reset_decided(now:)
   |> daily_login_decided(now:)
   |> then_carried(now:, decided: stay_timers_started(character:, now:))
+  |> decided_by_character(
+    now:,
+    message: character_message.GroupEntered(
+      own_realm: session.settings.realm_id,
+    ),
+  )
   |> mail_entered_decided(now:)
 }
 

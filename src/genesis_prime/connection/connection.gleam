@@ -223,12 +223,20 @@ fn connected(
         handled: connection_character.friend_told(session:, now:, tell:),
         now:,
       )
-    // Gap: the connection has no group feature, so what the service or a peer sends is dropped.
-    OwnEvent(Woken(message: SentByGroups(..)))
-    | OwnEvent(Woken(message: SentByGroupPeer(..))) -> #(
-      Connected(session:),
-      step.Effects([]),
-    )
+    OwnEvent(Woken(message: SentByGroups(addressed:))) ->
+      settled(
+        handled: connection_character.group_delivered(
+          session:,
+          now:,
+          addressed:,
+        ),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByGroupPeer(tell:))) ->
+      settled(
+        handled: connection_character.group_told(session:, now:, tell:),
+        now:,
+      )
     WatchEnded(watch:, end:) ->
       settled(handled: watch_ended(session:, now:, watch:, end:), now:)
     OwnEvent(TimerFired(timer:)) ->
@@ -771,6 +779,15 @@ fn character_intent(
           own_realm: session.settings.realm_id,
         ),
       )
+    intent_character.Group(asked:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.GroupAsked(
+          asked:,
+          own_realm: session.settings.realm_id,
+        ),
+      )
     intent_character.Friendship(asked:) ->
       connection_character.taken(
         session:,
@@ -966,6 +983,12 @@ fn timer_due(
       connection_world.quest_reset_due(session:, now:)
     _ if timer == connection_state.daily_login_timer ->
       connection_world.daily_login_due(session:, now:)
+    _ if timer == connection_state.group_retry_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.GroupRetryTimer),
+      )
     _ ->
       case connection_state.deadline_of(timer:) {
         Ok(deadline) -> connection_world.deadline_due(session:, now:, deadline:)

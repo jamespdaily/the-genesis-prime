@@ -367,6 +367,9 @@ pub const end_deadline_timer = TimerId(20)
 /// free one after `end_deadline_timer`.
 pub const challenge_timer = TimerId(21)
 
+/// The timer a connection waits on before it watches the groups service again.
+pub const group_retry_timer = TimerId(22)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).

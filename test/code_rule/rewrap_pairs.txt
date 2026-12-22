@@ -13,9 +13,6 @@ genesis_prime/character/message.Message.FriendTold genesis_prime/connection/tell
 genesis_prime/character/message.Message.FriendTold genesis_prime/unit/exchange.GameAsk.TellFriend
 genesis_prime/character/message.Message.FriendTold genesis_prime/unit/exchange.Message.SentByFriend
 genesis_prime/character/message.Message.GroupDelivered genesis_prime/unit/exchange.Message.SentByGroups
-genesis_prime/character/message.Message.GroupTold genesis_prime/connection/tell_route.RequestKind.GroupPeerTellKind
-genesis_prime/character/message.Message.GroupTold genesis_prime/unit/exchange.GameAsk.TellGroupPeer
-genesis_prime/character/message.Message.GroupTold genesis_prime/unit/exchange.Message.SentByGroupPeer
 genesis_prime/character/message.Message.Told genesis_prime/connection/tell_route.RequestKind.ChatTellKind
 genesis_prime/character/message.Message.Told genesis_prime/unit/exchange.GameAsk.TellChat
 genesis_prime/character/message.Message.Told genesis_prime/unit/exchange.Message.SentByChat

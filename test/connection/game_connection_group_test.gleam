@@ -92,18 +92,16 @@ pub fn group_codec_overlong_name_ends_connection_test() -> Nil {
       let #(what, body) = row
       expect_refused(message_id:, name:, what:, body:)
     })
-    // The control: the same frame whole is taken, and nothing happens.
+    // The control: the same frame whole is taken. The character acts on it, so what it writes
+    // or tells the groups service is the group feature's tests' subject, not this one's.
     let #(_, taken) =
       support.read(
         state: support.in_world(),
         bytes: support.keyed_world_message(message_id:, body: whole),
       )
-    assert rule_support.asked(taken) == None
-      && rule_support.writes(taken) == []
-      && !rule_support.stops(taken)
+    assert !rule_support.stops(taken)
       as {
-        name
-        <> " whole: the refusal above is the length, nothing is asked, written or ended"
+        name <> " whole: the refusal above is the length, the frame is taken"
       }
   })
   // A name that declares more units than the body holds: the count of 32,767 units is the most a

@@ -20,17 +20,10 @@ import genesis_prime/data/message/group_remove_reason.{Disband, Left}
 import gleam/list
 import support/driven_time
 import support/game_wire_support.{
-  create_request, created_result, in_select, new_player, send_play, start,
+  create_request, created_result, in_select, new_player, plays, start,
 }
 import support/login_support
 import tools/owned_test
-
-/// The character plays; gives the bytes read beyond its entry burst.
-fn plays(game game: Game, character_id character_id: Int) -> BitArray {
-  send_play(game:, character_id:)
-  let #(_burst, have) = game_client.read_entry_kept(game:, have: <<>>)
-  have
-}
 
 fn invited(
   game game: Game,

@@ -2,7 +2,7 @@
 //// bytes into typed values: chat and whispers, the fanfare of a level, the
 //// ability builder's save, the talk to a unit, the quest messages, the turn-in,
 //// the inventory messages, the moves of crafting material, the vendor's trade, the learn of a tradeskill, the info request and the
-//// add of an ignore or rival entry and the unlock of a path. The character's rules take
+//// add of an ignore or rival entry, the group requests and the unlock of a path. The character's rules take
 //// these values and never the bytes.
 ////
 //// The values are made by `genesis_prime/connection/intent`, which reads a message's
@@ -10,6 +10,7 @@
 
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/group
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
@@ -78,6 +79,9 @@ pub type Intent {
   /// 0x03B4, the add of a character to the ignore or rival list by name, and 0x03C1 and 0x03C2,
   /// the removal of an entry by identity and by name.
   Friendship(asked: friendship.Asked)
+  /// One of the seven group requests (0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446,
+  /// 0x0453).
+  Group(asked: group.Asked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
   /// 0x0830, the bug report, 0x0833, the suggestion, and 0x06C5, the report of a player.
