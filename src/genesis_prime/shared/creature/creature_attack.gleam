@@ -43,6 +43,7 @@ import genesis_prime/data/table/spell4.{type Spell4}
 import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/data/table/spell4_telegraph
 import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/quest/prerequisite as game_prerequisite
 import genesis_prime/shared/spell/crowd_control
@@ -185,9 +186,17 @@ pub type StateRefusal {
   StateWithoutDuration
   /// The state is Tether (19) or PositionSwitch (20): no client rule for it is read.
   StateNotRead(state: Int)
-  /// A forced-move row (type 3) aimed at the caster: the creature moves itself, which the
-  /// strike does not carry.
-  MoveAimedAtCaster
+  /// A forced-move row (type 3) aimed at the caster and at others (targetFlags 3, 5 or 7):
+  /// the strike carries no move of the creature itself beside a strike on others.
+  MoveAimedAtCasterAndOthers
+  /// A move of the creature itself whose row holds no move (genesis_prime/shared/combat/
+  /// forced_move `of_row`).
+  MoveRowNotRead(error: forced_move.RowError)
+  /// A move of the creature itself measured from the caster (dataBits05 bit 1) with a
+  /// distance above 0.001 m: its direction would be the row's dataBits07, which is not read.
+  MoveReferredToCaster
+  /// A second move of the creature itself that names go `go`.
+  SecondMoveInGo(go: Int)
 }
 
 const strike_effects_key: table_store.DerivedKey(Dict(Int, List(Spell4Effects))) =
@@ -377,12 +386,7 @@ pub fn special_checked(
       states_named(tables:, spell4_id:, go:) |> result.replace(Nil)
     }),
   )
-  use Nil <- result.try(area_read(
-    tables:,
-    spell: row,
-    times_ms:,
-    effects:,
-  ))
+  use Nil <- result.try(area_read(tables:, spell: row, times_ms:, effects:))
   delays_checked(sources:, tables:, spell4_id:, effects:, go_count:)
 }
 
@@ -581,7 +585,7 @@ fn state_carried(
   use <- bool.guard(
     when: spell_plan.reaches_caster(aim:),
     return: refused(case is_move {
-      True -> MoveAimedAtCaster
+      True -> MoveAimedAtCasterAndOthers
       False -> StateAimedElsewhere
     }),
   )
@@ -1203,7 +1207,13 @@ fn state_refusal_sentence(why why: StateRefusal) -> String {
       "its durationTime is 0: the client holds such a state until the server ends it (Spell4Effects.effectType.4.zero_duration), and the server has not chosen when a creature's state of this kind ends"
     StateNotRead(state:) ->
       "its state, " <> int.to_string(state) <> ", has no client rule read"
-    MoveAimedAtCaster -> "it is a forced move aimed at the caster"
+    MoveAimedAtCasterAndOthers ->
+      "it is a forced move aimed at the caster and at others"
+    MoveRowNotRead(error:) -> string.inspect(error)
+    MoveReferredToCaster ->
+      "it is a move measured from the caster with a distance above 0.001 m, and dataBits07 is not read"
+    SecondMoveInGo(go:) ->
+      "it is a second move of the creature in go " <> int.to_string(go)
   }
 }
 

@@ -2150,6 +2150,7 @@ fn timeline_of(
                 states: [],
               ),
             ),
+            move: None,
           ),
         ],
         0,
@@ -2191,6 +2192,7 @@ fn timeline_of(
           creature_combat.Go(
             at_ms:,
             strike: strike_of_go(applied:, states:, go: index, inside:),
+            move: None,
           )
         })
       #(gos, hold_ms)
