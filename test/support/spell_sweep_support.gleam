@@ -397,6 +397,7 @@ fn reaches_none(
       unit_id: 2,
       at: there,
       hit_radius: hit_radius.of_creature(display: info),
+      health: 0,
       missing_health: 0,
     )
   let pose =

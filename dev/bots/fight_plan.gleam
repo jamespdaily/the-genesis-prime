@@ -433,6 +433,7 @@ fn strikes_at(found found: spell_area.SpellArea, metres metres: Float) -> Bool {
       unit_id: 1,
       at: area.Point(x: 0.0, z: float.negate(metres)),
       hit_radius: 0.0,
+      health: 0,
       missing_health: 0,
     )
   let centre = area.Pose(at: area.Point(x: 0.0, z: 0.0), yaw: 0.0)
