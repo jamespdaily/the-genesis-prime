@@ -953,6 +953,11 @@ pub type PressTarget {
   OnNamedCreature(unit_id: Int, seen: CreatureSeen)
 }
 
+/// The point a 0x9b press placed on the ground, as the client sent it.
+pub type PlacedPoint {
+  PlacedPoint(x: Float, y: Float, z: Float)
+}
+
 /// What the caster's picture showed of a creature when a press named it: whether it lives,
 /// the crowd-control states it held and where it stood.
 pub type CreatureSeen {

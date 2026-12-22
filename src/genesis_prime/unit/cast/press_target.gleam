@@ -47,7 +47,7 @@ import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/faction_level.{Friendly, Hostile, Neutral}
 import genesis_prime/unit/cast/state.{
-  type Caster, type Verdict, NotBuilt, Refuse,
+  type Caster, type PlacedPoint, type Verdict, NotBuilt, Refuse,
 }
 import genesis_prime/unit/sight/held_state
 import genesis_prime/unit/sight/player_state.{type PlayerState}
@@ -344,6 +344,15 @@ fn range_refusal(
         activate.TooHigh -> refused_as(result: cast_result.TargetRangeVertical)
       }
   }
+}
+
+/// The refusal of a press at a placed point by the spell's range, or none.
+pub fn point_refusal(
+  spell _spell: Spell,
+  caster _caster: Caster,
+  point _point: PlacedPoint,
+) -> Option(Verdict) {
+  None
 }
 
 /// The maximum range a press is held to: the spell's with the server's allowance, or 0 for

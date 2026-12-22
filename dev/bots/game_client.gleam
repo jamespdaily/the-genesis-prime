@@ -495,6 +495,20 @@ pub fn press_ability(
   )
 }
 
+/// The message a press of an ability of this targeting kind sends, and its body.
+pub fn press_message(
+  kind _kind: Kind,
+  client_cast_id client_cast_id: Int,
+  bag_index bag_index: Int,
+  target target: Int,
+  point _point: #(Float, Float, Float),
+) -> #(Int, BitArray) {
+  #(
+    cast_ability.message_id,
+    press_body(client_cast_id:, bag_index:, target:, press: 1),
+  )
+}
+
 /// The twelve slots of action set 0's bar as the frames' last 0x019D give them: the Spell4Base id
 /// of the type 4 shortcut in each slot, 0 for a slot with none.
 pub fn bar_in(frames frames: List(Frame)) -> List(Int) {

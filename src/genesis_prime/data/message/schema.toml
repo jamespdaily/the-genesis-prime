@@ -2216,12 +2216,26 @@ id = 0x009A
 name = "cast_ability"
 direction = "client_to_server"
 evidence = "opcode.0x9a"
-summary = "the client casts the spell of an ability bag slot: its own id for the cast, the bag index the ability's item was added at (message 0x111 with location 4), the target unit id (0 for none) and a bit that is 1 for a press and 0 only under a console setting; a cast placed on the ground is message 0x9b, which the schema does not hold"
+summary = "the client casts the spell of an ability bag slot: its own id for the cast, the bag index the ability's item was added at (message 0x111 with location 4), the target unit id (0 for none) and a bit that is 1 for a press and 0 only under a console setting; a cast placed on the ground is message 0x9b"
 fields = [
   { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x9a", named_by = "opcode.0x9a" },
   { name = "bag_index", kind = "unsigned", bits = 16, evidence = "opcode.0x9a", named_by = "opcode.0x9a" },
   { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x9a", named_by = "opcode.0x9a" },
   { name = "press", kind = "unsigned", bits = 1, evidence = "opcode.0x9a", named_by = "opcode.0x9a" },
+]
+
+[[message]]
+id = 0x009B
+name = "cast_ability_at_point"
+direction = "client_to_server"
+evidence = "opcode.0x9b"
+summary = "the client casts the spell of an ability bag slot at a point the player placed on the ground, for a spell of targeting kind 4 alone: its own id for the cast (the counter of 0x9a), the bag index, then the point's position; it carries no target unit and no press bit"
+fields = [
+  { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "bag_index", kind = "unsigned", bits = 24, evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "x", kind = "float32", evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "y", kind = "float32", evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "z", kind = "float32", evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
 ]
 
 [[message]]

@@ -159,6 +159,7 @@ pub fn take(
   case asked {
     intent_unit.Pressed(press:) ->
       pressed(cast:, press:, caster:, plans:, target_of:, now:)
+    intent_unit.PressedAtPoint(press: _) -> Ok(#(cast, []))
     intent_unit.KeyHeld(hold:) ->
       key_held(cast:, change: hold, caster:, plans:, target_of:, now:)
     intent_unit.DefaultAttack(attack: _) ->

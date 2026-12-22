@@ -37,6 +37,17 @@ pub type Row {
     second_press: Option(Answer),
     without_target: Option(Answer),
     scene: Option(PressScene),
+    placed: Option(Placed),
+  )
+}
+
+/// What a press placed on the ground sent and started: the point, where the character stood,
+/// and the position each cast start the press raised carried.
+pub type Placed {
+  Placed(
+    point: #(Float, Float, Float),
+    caster: #(Float, Float, Float),
+    starts: List(#(Float, Float, Float)),
   )
 }
 
@@ -326,6 +337,7 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
         second_press: None,
         without_target: None,
         scene: None,
+        placed: None,
       ),
     )
     target_mechanic.Targeted -> {
@@ -355,6 +367,7 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
           second_press: None,
           without_target: Some(bare),
           scene: None,
+          placed: None,
         ),
       )
     }
@@ -390,6 +403,7 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
           second_press: second,
           without_target: None,
           scene: Some(scene),
+          placed: None,
         ),
       )
     }

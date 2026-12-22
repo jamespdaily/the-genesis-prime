@@ -202,6 +202,7 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.Camping(unit.CampOver(finished:)))
     client_message.CastAbility(message: press) ->
       ByUnit(unit.Casting(unit.Pressed(press:)))
+    client_message.CastAbilityAtPoint(message: _) -> Outside
     client_message.AbilityHold(message: hold) ->
       ByUnit(unit.Casting(unit.KeyHeld(hold:)))
     client_message.CancelCast(message: cancel) ->

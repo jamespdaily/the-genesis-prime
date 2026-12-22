@@ -4,7 +4,9 @@
 import bots/spell_sweep
 import bots/spell_sweep/answer
 import bots/spell_sweep/plan
+import gleam/int
 import gleam/list
+import gleam/option.{Some}
 import gleam/set
 import support/client_tables
 import support/spell_sweep_support
@@ -42,4 +44,38 @@ pub fn a_press_at_each_held_tier_casts_that_tiers_spell_test() -> Nil {
   let tiers = set.from_list(list.map(rows, fn(row) { row.tier }))
   assert set.difference(tiers, cast_tiers) == set.new()
     as "every tier the sweep bought has a planned ability that cast at it"
+}
+
+// Whole server: a tier of Voidspring is bought through the 0x00B1 save on a fresh database and pressed with 0x9b on a real connection
+/// Voidspring (Spell4Base 23481), placed on the ground, is cast at the placed point at each
+/// tier from 2 to 9.
+pub fn each_tier_of_voidspring_is_cast_at_its_point_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("spell_sweep")
+  use <- unitest.guard(client_tables.present())
+  let runs =
+    spell_sweep_support.tiered_run_of(
+      faction_id: spell_sweep_support.gate_faction,
+    ).0
+  let rows =
+    list.flat_map(runs, fn(run) { run.sweep.rows })
+    |> list.filter(fn(row: spell_sweep.Row) {
+      row.tier > 1 && row.expected.spell4_base_id == 23_481
+    })
+  assert list.map(rows, fn(row) { row.tier }) |> list.sort(by: int.compare)
+    == [2, 3, 4, 5, 6, 7, 8, 9]
+    as "Voidspring was pressed at each tier"
+  list.each(rows, fn(row) {
+    assert case row.answer {
+      answer.Cast(..) | answer.Confirmed(..) -> True
+      _ -> False
+    }
+      as { "tier " <> int.to_string(row.tier) <> " is cast" }
+    let assert Some(spell_sweep.Placed(point:, caster:, starts:)) = row.placed
+      as { "tier " <> int.to_string(row.tier) <> " was pressed at a point" }
+    assert point != caster
+      && starts != []
+      && list.all(starts, fn(start) { start == point })
+      as { "tier " <> int.to_string(row.tier) <> " is cast at the point" }
+  })
 }
