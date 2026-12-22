@@ -2973,3 +2973,8 @@ Quest2	5891	its objective 8862 is advanced by the use of creature 26259	game_con
 Quest2	8025	a quest whose objective the use of creature 50989 advances	game_connection_activate_test
 Spell4	55653	Electrocute tier 9	spell_plan_return_proxy_test
 Spell4	43568	A Proxy cycle whose edge back has no gate	spell_plan_return_proxy_test
+Spell4	55445	Reap tier 5, two health gates on the struck unit	spell_plan_apply_gate_test
+Spell4	55446	Reap tier 6, two health gates on the struck unit	spell_plan_apply_gate_test
+Spell4	55447	Reap tier 7, two health gates on the struck unit	spell_plan_apply_gate_test
+Spell4	55448	Reap tier 8, two health gates on the struck unit	spell_plan_apply_gate_test
+Spell4	55449	Reap tier 9, two health gates on the struck unit	spell_plan_apply_gate_test

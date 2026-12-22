@@ -9514,6 +9514,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell areas",
+      missing: "a Proxy behind a target gate on a creature's health (type 40) never starts its child: the caster checks a Proxy's target gate (`proxy_condition_of`), and its picture of a creature holds no health, so the gate is not read. Three creature spells load with such a row and so never cast its child: Spell4Effects 107062 of Spell4 45837, 159962 of 63566 and 160060 of 63633, each behind Prerequisite 19254",
+    ),
+    gap.Entry(
+      area: "Spell areas",
       missing: "a Proxy that starts a spell holding Proxies to several tiers of one ability with nothing that chooses the tier is left out: Flash's detonation of Mending Probes, whose tier the target's Mending Probes would pick, is not given",
     ),
     gap.Entry(
