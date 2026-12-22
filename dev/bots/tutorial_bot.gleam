@@ -1127,7 +1127,8 @@ fn carry_out(
   let carried = case action {
     quest_plan.Accept(quest_id:, givers:, mention:) ->
       accept_from(bot:, givers:, quest_id:, mention:)
-    quest_plan.Visit(place:, ..) -> visit(bot:, place: point_of(place:))
+    quest_plan.Visit(place:, ..) ->
+      visit(bot:, place: game_client.point_of(place:))
     quest_plan.Talk(quest_id:, slot:, creatures:) ->
       talk_for_objective(bot:, creatures:, quest_id:, objective_index: slot)
     quest_plan.UseUnit(creature:, ..) -> use_creature(bot:, creature:)
@@ -1378,10 +1379,6 @@ fn exhausted(
 }
 
 /// The point of a place, as the client reports a position.
-fn point_of(place place: Place) -> Point {
-  #(start_place.x(place), start_place.y(place), start_place.z(place))
-}
-
 /// Every frame the server wrote to the bot, in order.
 fn frames_of(bot: Bot) -> List(Frame) {
   list.flatten(list.reverse(bot.chunks))
@@ -2472,7 +2469,7 @@ fn project(
     Ok(granted) -> {
       let zone = start_place.world_zone_id(landing)
       game_client.echo_control(game: bot.game, echo_value: granted.echo_value)
-      let bot = move(bot, to: point_of(place: landing))
+      let bot = move(bot, to: game_client.point_of(place: landing))
       report_zone(bot, new: zone)
       load_terrain(bot, zone:)
       Ok(settle(Bot(..bot, zone:)))

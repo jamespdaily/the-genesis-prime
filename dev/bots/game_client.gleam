@@ -1871,7 +1871,8 @@ fn point_place(
   )
 }
 
-fn point_of(place: start_place.Place) -> #(Float, Float, Float) {
+/// The place's point, the form the bot holds a position in.
+pub fn point_of(place place: start_place.Place) -> #(Float, Float, Float) {
   #(start_place.x(place), start_place.y(place), start_place.z(place))
 }
 
