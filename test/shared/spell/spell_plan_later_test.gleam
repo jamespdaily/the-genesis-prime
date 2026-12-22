@@ -722,6 +722,8 @@ pub fn the_abilities_held_back_only_by_a_flag_0_or_2_hit_row_are_planned_test() 
     as "Pyrokinetic Flame is planned: the torch's damage row 100978 (tickTime, flags bit 2) lasts until removed, and its spell 43973 is an aura that ends, so it ticks to the aura's end"
   assert !list.any(left_out, fn(one) { one.spell4_id == 32_814 })
     as "Telekinetic Storm is planned: its spell 32828's damage row 62036 (tickTime 1000, flags 514) lasts until removed, and the spell is an aura of 7000 ms that ends it"
+  assert !list.any(left_out, fn(one) { one.spell4_id == 41_543 })
+    as "Mortar Strike is planned: its child 41457's ring, TelegraphDamage 2867, is built"
   list.each(
     [
       #(
@@ -734,7 +736,6 @@ pub fn the_abilities_held_back_only_by_a_flag_0_or_2_hit_row_are_planned_test() 
         "has a hit telegraph placed on the cast's target and is cast at a place on the ground",
         "Tether Mine: the rows 1962 (flags 2) and 10894 (flags 1) are placed alike, so they are one centre when the caster is the primary target, but the spell is cast at a place on the ground and whom its press names is not settled",
       ),
-      #(41_543, "of shape 1", "Mortar Strike: row 2867 is of shape 1"),
       #(
         41_398,
         "has a Proxy effect 92875 that casts the Spell4 row 77068 every tickTime on the allies in its area",
@@ -1471,13 +1472,16 @@ pub fn no_planned_proxy_starts_its_child_on_each_ally_at_more_than_one_go_test()
   use <- unitest.guard(client_tables.present())
   // The texts of a Proxy at the allies of an area ("yourself and N allies") say the child acts
   // once on each ally, so a Proxy whose phaseFlags name two or more gos of its spell, which
-  // would act on an ally at each, is refused (`ProxyOnEachAllyAtSeveralGos`).
+  // would act on an ally at each, is refused (`ProxyOnEachAllyAtSeveralGos`). A
+  // ChanneledField is not: its text says it acts on the allies at every pulse (text 317805,
+  // Voidspring's heal every 1 s for 12 s).
   let tables = client_tables.shared()
   let several =
     dict.values(spell_plan.plans_with_later(tables:))
     |> list.flat_map(fn(plan) {
       spell_plan.tree(spell: plan, started: fn(_) { True })
     })
+    |> list.filter(fn(spell) { spell.method != spell_plan.ChanneledField })
     |> list.flat_map(fn(spell) {
       spell_plan.payloads(spell:, as_kind: spell_plan.as_proxy)
       |> list.filter(fn(proxy) { proxy.target == spell_plan.OnEachAlly })
@@ -1493,7 +1497,7 @@ pub fn no_planned_proxy_starts_its_child_on_each_ally_at_more_than_one_go_test()
       |> list.map(fn(proxy) { #(spell.spell4_id.value, proxy.effect_id.value) })
     })
   assert several == []
-    as "no planned Proxy at the allies of an area fires at two gos or more of its spell"
+    as "no planned Proxy at the allies of an area outside a field fires at two gos or more"
 }
 
 pub fn every_row_of_nullifiers_tree_is_read_and_its_ability_is_planned_test() -> Nil {

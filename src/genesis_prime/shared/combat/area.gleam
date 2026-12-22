@@ -363,6 +363,29 @@ pub fn origin_of(
   )
 }
 
+/// Whether an angle of this many degrees, a cone's or an area row's, is all round, so the
+/// facing it is measured from changes nothing.
+pub fn is_all_round(degrees degrees: Float) -> Bool {
+  degrees >=. 360.0
+}
+
+/// Whether the placement takes the same units at any facing of the unit it is placed on: a
+/// circle or a full ring with no offset (an offset moves its origin along that facing). A turn
+/// changes neither shape.
+pub fn reads_no_facing(placement placement: Placement) -> Bool {
+  let round = case placement.shape {
+    Circle(..) -> True
+    Cone(degrees:, ..) -> is_all_round(degrees:)
+    Box(..) | Rectangle(..) -> False
+  }
+  round && is_zero(placement.ahead) && is_zero(placement.aside)
+}
+
+/// Whether the number is 0.0 or -0.0, which are equal as numbers but not as Erlang terms.
+fn is_zero(number: Float) -> Bool {
+  number >=. 0.0 && number <=. 0.0
+}
+
 /// Whether the unit's hit circle overlaps the placed shape.
 fn in_shape(
   candidate candidate: Candidate,
