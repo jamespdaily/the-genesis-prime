@@ -185,12 +185,19 @@ pub type Placement {
 }
 
 /// A unit that may be struck, as the connection's picture gives it: the unit id,
-/// its place, its hit radius and the health it is missing (its maximum health less its
-/// health, 0 for a unit at full health and for a creature, which no order by health reads).
+/// its place, its hit radius, its health and the health it is missing (its maximum health less
+/// its health, 0 for a unit at full health and for a creature, which no order by health reads;
+/// a creature's health is 0 too).
 /// The connection leaves out the dead, the units that are not foes and the caster before it
 /// gives candidates.
 pub type Candidate {
-  Candidate(unit_id: Int, at: Point, hit_radius: Float, missing_health: Int)
+  Candidate(
+    unit_id: Int,
+    at: Point,
+    hit_radius: Float,
+    health: Int,
+    missing_health: Int,
+  )
 }
 
 /// The order an area takes the units inside it in (`Spell4AoeTargetConstraints.targetSelection`,
@@ -202,6 +209,9 @@ pub type Order {
   Furthest
   /// Random (3): by `select_ordered`'s seed, a guess marked in `mix`.
   Random
+  /// LowestHealth (4, LowestAbsoluteHealth): the unit holding the least health first, the
+  /// nearer to the centre first on a tie.
+  LowestHealth
   /// MissingMostHealth (5): the unit missing the most health first, the nearer to the centre
   /// first on a tie.
   MissingMostHealth
@@ -509,6 +519,7 @@ pub fn select_ordered_with_caster(
       Found(
         unit_id: caster.unit_id,
         distance: 0.0,
+        health: caster.health,
         missing_health: caster.missing_health,
       ),
       ..list.filter(candidates, fn(candidate) {
@@ -526,6 +537,7 @@ fn found_from(candidate candidate: Candidate, centre centre: Pose) -> Found {
   Found(
     unit_id: candidate.unit_id,
     distance: distance(from: centre.at, to: candidate.at),
+    health: candidate.health,
     missing_health: candidate.missing_health,
   )
 }
@@ -550,6 +562,8 @@ fn ordered(
         mix(seed:, unit_id: second.unit_id),
       )
     }
+    // Stub: the order by lowest health is not built yet; ties by unit id only.
+    LowestHealth -> fn(_first: Found, _second: Found) { order.Eq }
     MissingMostHealth -> fn(first: Found, second: Found) {
       int.compare(second.missing_health, first.missing_health)
       |> order.break_tie(float.compare(first.distance, second.distance))
@@ -565,7 +579,7 @@ fn ordered(
 
 /// A candidate inside the area, with its distance from the centre.
 type Found {
-  Found(unit_id: Int, distance: Float, missing_health: Int)
+  Found(unit_id: Int, distance: Float, health: Int, missing_health: Int)
 }
 
 /// A unit's place in a Random order: a 32-bit hash of the seed and the unit id (the

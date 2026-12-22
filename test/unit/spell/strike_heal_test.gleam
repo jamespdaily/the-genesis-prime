@@ -40,6 +40,7 @@ import genesis_prime/unit/spell/strike.{
   type Attacker, type Effect, type Selection, Selection,
 }
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import map/map_support
@@ -2871,4 +2872,118 @@ pub fn the_return_of_false_retreat_finds_no_friendly_player_for_its_area_names_t
   assert selection.players == []
     as "the player 9 is Friendly, in sight and 20 m away, inside the 100 m area, but in no TargetGroup 4324"
   assert selection.area == [] as "and the area holds no unit"
+}
+
+// ---- Voidspring: a field whose heal orders its allies by lowest health ----
+
+/// Voidspring's field (Spell4 39261, area row 653: targetSelection 4, 10 targets, 0 to 10 m,
+/// 360 degrees) as the client's tables build it, struck at its go on the caster (unit 7,
+/// where a Proxy of primary target puts the field when no unit is named) with the allies
+/// `allies` in the picture and `sight` in the caster's sight.
+fn voidspring_selected(
+  allies allies: List(#(Int, shown.Shown)),
+  sight sight: List(Int),
+  extra extra: List(#(Int, shown.Shown)),
+) -> Selection {
+  strike.select(
+    asked: go(primary_target: 7, spell4_id: voidspring_field),
+    attacker: healer(sight: list.map(sight, fn(unit_id) { ally(unit_id:) })),
+    picture: dict.from_list(list.append(allies, extra)),
+    areas: spell_area.areas(tables: client_tables.shared()),
+    now_ms: 1000,
+  )
+}
+
+const voidspring_field = 39_261
+
+/// Twelve allies 1 m to 12 m ahead of the caster, the one `n` m ahead missing `n x 100`
+/// health, except the one 11 m ahead, who misses the most (4900) and stands outside the 10 m.
+fn twelve_allies() -> List(#(Int, shown.Shown)) {
+  list.map(
+    int.range(from: 1, to: 13, with: [], run: fn(all, n) { [n, ..all] })
+      |> list.reverse,
+    fn(n) {
+      let missing = case n {
+        11 -> 4900
+        _ -> n * 100
+      }
+      #(30 + n, hurt_at(x: 0.0, z: int.to_float(-n), missing:))
+    },
+  )
+}
+
+fn unit_ids_of(selection selection: Selection) -> List(Int) {
+  list.map(selection.players, fn(address) { address.unit_id })
+}
+
+/// Each pulse of Voidspring's field selects the 10 allies holding the least health inside the
+/// 10 m, the worst-off first: 12 allies at 1 m to 12 m ahead, missing 100 health for each
+/// metre, with the one at 11 m missing the most and outside the range. The ally 40 (10 m,
+/// missing 1000) is the tenth and the allies 41 and 42 are not selected; the ally 39 (9 m, 900)
+/// comes next to last. Voidspring's text 317805 says "up to 10 allies" and "lowest health";
+/// the client's code applies no order by health, so the absolute reading is a guess marked in
+/// `area`.
+pub fn voidspring_pulse_heals_the_most_injured_allies_in_range_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let allies = twelve_allies()
+  let sight = list.map(allies, fn(entry) { entry.0 })
+  let selection = voidspring_selected(allies:, sight:, extra: [])
+  assert unit_ids_of(selection:) == [40, 39, 38, 37, 36, 35, 34, 33, 32, 31]
+    as "the 10 allies inside 10 m, the one missing 1000 first and the one missing 100 last, and none 11 m or 12 m away"
+  assert selection.units == [] as "no creature is struck by a heal field"
+}
+
+/// A foe creature 3 m from the caster, inside the field's 10 m, is not selected: the field
+/// heals allies and strikes no foe.
+pub fn voidspring_field_heals_no_foe_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let allies = [#(31, hurt_at(x: 0.0, z: -2.0, missing: 800))]
+  let foe =
+    strike_support.creature_at(
+      x: 0.0,
+      z: -3.0,
+      alive: True,
+      attackable: Attackable(exile: True, dominion: True),
+    )
+  let selection = voidspring_selected(allies:, sight: [31], extra: [#(20, foe)])
+  assert unit_ids_of(selection:) == [31] as "the ally is selected"
+  assert selection.units == []
+    as "the foe creature 20, 3 m away, is not selected"
+  assert selection.area == [] as "and it is not in the field's area"
+}
+
+/// With no ally in range the field selects no one, and the rule answers an empty selection.
+pub fn voidspring_with_no_ally_in_range_heals_no_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let near = [#(31, hurt_at(x: 0.0, z: -5.0, missing: 900))]
+  assert unit_ids_of(
+      selection: voidspring_selected(allies: near, sight: [31], extra: []),
+    )
+    == [31]
+    as "the control: an ally 5 m away is selected, so the empty answers below are the range's"
+  let far = [#(31, hurt_at(x: 0.0, z: -14.0, missing: 900))]
+  let selection = voidspring_selected(allies: far, sight: [31], extra: [])
+  assert selection.players == []
+    as "an ally 14 m away is outside the 10 m, so no ally is selected"
+  assert selection.units == [] as "and no unit is struck"
+  let alone = voidspring_selected(allies: [], sight: [], extra: [])
+  assert alone.players == [] as "with nobody in the picture it selects no one"
+}
+
+/// An ally the caster has not in its sight is skipped, whatever its health: the sight holds
+/// the players the caster can see, and a heal is told only to a player of it. The ally 31
+/// (2 m, missing 900) is not in the sight and the ally 32 (4 m, missing 100) is.
+pub fn voidspring_pulse_of_a_remote_ally_the_caster_cannot_see_is_skipped_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let allies = [
+    #(31, hurt_at(x: 0.0, z: -2.0, missing: 900)),
+    #(32, hurt_at(x: 0.0, z: -4.0, missing: 100)),
+  ]
+  let selection = voidspring_selected(allies:, sight: [32], extra: [])
+  assert unit_ids_of(selection:) == [32]
+    as "only the ally in the caster's sight is selected"
 }

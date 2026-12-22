@@ -330,6 +330,7 @@ pub fn candidates(
               unit_id:,
               at: area.point_of(creature_path.place_at(path:, now_ms:)),
               hit_radius:,
+              health: 0,
               missing_health: 0,
             ))
           False -> Error(Nil)
@@ -367,6 +368,7 @@ pub fn ally_candidates(
           unit_id:,
           at: area.point_of(place),
           hit_radius: state.hit_radius,
+          health: 0,
           missing_health: player_state.missing_health(state:),
         ))
       ShownPlayer(..) -> Error(Nil)

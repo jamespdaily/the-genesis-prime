@@ -415,6 +415,7 @@ pub fn fissure_starts_its_child_and_each_go_of_the_child_strikes_the_beasts_its_
       unit_id:,
       at: area.Point(x:, z: -8.0),
       hit_radius: 3.0,
+      health: 0,
       missing_health: 0,
     )
   }
@@ -461,6 +462,7 @@ pub fn flash_bangs_child_starts_on_the_closest_of_three_beasts_and_strikes_the_b
       unit_id:,
       at: area.Point(x:, z:),
       hit_radius: 3.0,
+      health: 0,
       missing_health: 0,
     )
   }
