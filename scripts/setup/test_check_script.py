@@ -81,6 +81,7 @@ from test_check_workflow import legs as workflow_legs
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parent.parent
 CHECK = REPOSITORY / "check"
+NIGHTLY = REPOSITORY / ".github" / "workflows" / "nightly.yml"
 SCRIPTS = Path(".claude") / "skills" / "decoding-the-client" / "scripts"
 LIVE_SCRIPTS = Path(".claude") / "skills" / "playing-live" / "scripts"
 PYTHON = shutil.which("python3.13")
@@ -3117,6 +3118,46 @@ class ShardTest(unittest.TestCase):
         self.assertIn("no test ran in shard 2/3", run.output)
         # The count is the report's: the run's own `N passed` line, here 12, does not make it pass.
         self.assertNotIn("no test ran", part_run("shard-first-passes", "gleam-test", "2/3", prepare=planted_report_passing).output)
+
+
+def nightly_shares() -> list[str]:
+    """The shares K/N the nightly's world-data jobs run, from the matrix of that job."""
+    found = re.search(r"(?m)^        share: \[(.*)\]$", NIGHTLY.read_text())
+    assert found, "the nightly's world-data job names its shares in one flow-style list"
+    return re.findall(r'"([^"]*)"', found.group(1))
+
+
+def planted_world_data_report(*outcomes: str):
+    def plant(case: PlantedCheckCase) -> None:
+        plant_report(case, "world_data", [(outcome, "m%02d_test" % n, "a_test", 100) for n, outcome in enumerate(outcomes, 1)])
+
+    return plant
+
+
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class WorldDataShareTest(unittest.TestCase):
+    """`./check part world-data K/N` runs the tests of the tag world_data that shard K of N owns, by
+    the rule of the gleam-test shards (test/tools/test_shard.gleam, applied by owned_test.run)."""
+
+    def test_the_world_data_part_runs_every_test_of_its_tag_once_across_its_shares_test(self):
+        shares = nightly_shares()
+        count = len(shares)
+        self.assertGreater(count, 1)
+        self.assertEqual(shares, ["%d/%d" % (number, count) for number in range(1, count + 1)], "each share of one split, once")
+        for share in shares:
+            with self.subTest(share=share):
+                run = part_run("world-data-%s" % share.replace("/", "of"), "world-data", share, client=True,
+                               prepare=planted_world_data_report("passed"), **WORLD_DATA)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                tagged = [line for line in run.shard.splitlines() if line.startswith("built test")]
+                self.assertEqual(tagged, [tag_run("world_data") + " shard=" + share], "the tag, its share, and no other run")
+        ran_nothing = part_run("world-data-share-ran-nothing", "world-data", "2/3", client=True,
+                               prepare=planted_world_data_report("skipped", "skipped"), **WORLD_DATA)
+        self.assertEqual(failed_line(self, ran_nothing.output), "check FAILED: world-data")
+        self.assertIn("no test ran in shard 2/3", ran_nothing.output)
+        whole = part_run_of(("world-data",), True)
+        self.assertEqual([line for line in whole.shard.splitlines() if line.startswith("built test")],
+                         [tag_run("world_data") + " shard="], "a part run with no share runs every test")
 
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
