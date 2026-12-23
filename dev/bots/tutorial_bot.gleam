@@ -1628,7 +1628,7 @@ fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
   )
 }
 
-/// How far the map's time is ahead of `now` after the frames, by the 0x638s in them.
+/// How far the map's time is ahead of `now` after the frames, by the map times in them.
 fn ahead(of now: Int, held held: Int, frames frames: List(Frame)) -> Int {
   list.fold(game_client.map_times_in(frames:), held, fn(ahead_ms, time) {
     int.max(ahead_ms, time - now)

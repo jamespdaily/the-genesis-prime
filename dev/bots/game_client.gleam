@@ -1695,11 +1695,23 @@ fn pong_among(
 pub type Others =
   Dict(Int, #(Float, Float, Float))
 
-/// The map's time each 0x638 in the frames was sent at.
+/// The map's times the frames carry: the time each 0x638 was sent at and the time each 0x262
+/// was made at, which is 0 in the player's own.
 pub fn map_times_in(frames frames: List(Frame)) -> List(Int) {
   use frame <- list.filter_map(frames)
   case frame.message_id {
     0x0638 -> Ok(movement_in(frame.body).server_time)
+    0x0262 -> {
+      use unit <- result.map(created_unit(body: frame.body))
+      let tail = case unit {
+        PlayerCreated(unit:) -> unit.tail
+        GhostCreated(unit:) -> unit.tail
+        CreatureCreated(unit:) -> unit.tail
+        PickupCreated(unit:) -> unit.tail
+        ObjectCreated(tail:, ..) -> tail
+      }
+      tail.server_time_estimate_start
+    }
     _ -> Error(Nil)
   }
 }

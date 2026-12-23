@@ -973,6 +973,20 @@ pub fn a_press_that_struck_its_full_count_of_others_is_no_failed_check_test() ->
     strikes_most: 5,
   )
     as "a deflected unit is one of the units the area took"
+  // The server confirms the caster's own press by a 0x7fd and sends it no 0x7ff of that cast.
+  assert fight_bot.answers_the_press(
+    seen: [go_of_cast(cast_id: 5, units: beside)],
+    started: [
+      cast_frame.confirmed_frame(
+        client_cast_id: 1,
+        start: started(cast_id: 5, caster:),
+      ),
+    ],
+    caster:,
+    target:,
+    strikes_most: 5,
+  )
+    as "the go of the pressed spell itself, known by its 0x7fd, is the press's answer"
 }
 
 pub fn a_full_go_of_another_caster_does_not_answer_the_press_test() -> Nil {

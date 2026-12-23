@@ -310,7 +310,8 @@ pub fn walk_all(
 /// What the walker leaves out or stops at, for the coverage measure. The counts are the
 /// walker's lines of one whole-world run over the world database (5,194 Quest2 rows), but
 /// for the fights: those are from a run of 43 of the 423 quests that run had stopped for the
-/// walker's own reasons.
+/// walker's own reasons, and quest 10541 from the committed walk
+/// (`test/fixture/quest_walk/baseline.tsv`).
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
@@ -327,7 +328,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest walk",
-      missing: "the fight bot learns that a unit is dead from 0x88c alone, so it presses a creature whose 0x262 creates it dead (health 0) as if it lived: the press hits nothing and the quest stops at the bot's own check, as quest 4714 does when quest 4713 has just killed a creature 20905 in the same world; quest 10541 stops at such a press on a unit of creature 73465 and completes when walked alone, and whether a corpse is its cause is open",
+      missing: "the fight bot learns that a unit is dead from 0x88c alone, so it presses a creature whose 0x262 creates it dead (health 0) as if it lived: the press hits nothing and the quest stops at the bot's own check, as quest 4714 does when quest 4713 has just killed a creature 20905 in the same world; quest 10541 of the committed walk stops at a press on a unit of creature 73465 that hits nothing, though it completes when walked alone, and that cause is open",
     ),
     gap.Entry(
       area: "Quest walk",

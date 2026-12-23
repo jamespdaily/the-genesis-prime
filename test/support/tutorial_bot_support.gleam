@@ -206,6 +206,23 @@ pub fn created_creature_tagged(
   })
 }
 
+/// The 0x262 that creates a unit of the creature as `created_creature` does, made at the map's
+/// time `map_time`, as the server stamps a creature's.
+pub fn created_creature_at_time(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  map_time map_time: Int,
+) -> Frame {
+  created_changing(fn(beast) {
+    UnitCreateCreature(
+      ..beast,
+      unit_id:,
+      creature_id:,
+      tail: UnitCreateTail(..beast.tail, server_time_estimate_start: map_time),
+    )
+  })
+}
+
 /// The 0x262 of the beast's vector as `change` makes it.
 fn created_changing(
   change change: fn(UnitCreateCreature) -> UnitCreateCreature,

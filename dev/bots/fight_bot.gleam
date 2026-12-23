@@ -194,8 +194,9 @@ pub fn struck_or_missed(seen seen: List(Frame), target target: Int) -> Bool {
 /// Whether the frames answer a press at the target whose area strikes at most
 /// `strikes_most` units (0 for no limit): the target is struck or missed, or a go of the
 /// `caster` took as many units as the area may, those it struck and those its miss (0x7fb)
-/// names, which leaves a unit in reach out of it. `started` holds every frame the fight read,
-/// for the 0x7ff that names a cast's caster may come in a read before its go.
+/// names, which leaves a unit in reach out of it. The caster's own casts are the pressed one,
+/// which its 0x7fd confirms, and that one's children, whose 0x7ff names the caster. `started`
+/// holds every frame the fight read, for either may come in a read before the cast's go.
 pub fn answers_the_press(
   seen seen: List(Frame),
   started started: List(Frame),
@@ -212,6 +213,7 @@ pub fn answers_the_press(
           game_client.CastStarted(cast_id:, caster_unit_id:, ..)
             if caster_unit_id == caster
           -> Ok(cast_id)
+          game_client.CastConfirmed(server_cast_id:, ..) -> Ok(server_cast_id)
           _ -> Error(Nil)
         }
       })
