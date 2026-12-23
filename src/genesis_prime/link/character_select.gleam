@@ -65,6 +65,7 @@ import genesis_prime/data/message/rename_character_result.{RenameCharacterResult
 import genesis_prime/data/message/rename_result.{type RenameResult}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/platform/store/store.{
@@ -97,6 +98,9 @@ pub type Effect {
   Send(frame: Frame)
   /// Log this as a warning: a request the real client would not send.
   Warn(text: String)
+  /// Tell the guilds service, by its name. A tell that finds none is dropped, since the
+  /// service reads the rows anew at its start.
+  TellGuilds(message: guilds_rule.Message)
 }
 
 /// Where character select is.
@@ -298,8 +302,8 @@ pub fn deleted(
 ) -> Result(#(State, List(Effect)), Nil) {
   case state {
     Deleting(character_id:) -> {
-      let #(warning, result) = case answer {
-        store.CharacterDeleted -> #([], delete_result.DeleteOk)
+      let #(extra, result, led) = case answer {
+        store.CharacterDeleted -> #([], delete_result.DeleteOk, 0)
         store.NoSuchCharacter -> #(
           [
             Warn(
@@ -309,11 +313,23 @@ pub fn deleted(
             ),
           ],
           delete_result.DeleteFailed,
+          0,
         )
-        store.CharacterDeletedFromGuild(..) | store.GuildLeaderRefused ->
-          todo as "a delete of a guild member or leader"
+        store.CharacterDeletedFromGuild(guild_id:, member_count:) -> #(
+          [
+            TellGuilds(guilds_rule.CharacterGone(
+              guild: guild_id,
+              character: store.character_id(character_id),
+              member_count:,
+            )),
+          ],
+          delete_result.DeleteOk,
+          0,
+        )
+        // A character leads at most its one guild.
+        store.GuildLeaderRefused -> #([], delete_result.GuildMaster, 1)
       }
-      Ok(#(Resting, list.append(warning, [delete_result(result:)])))
+      Ok(#(Resting, list.append(extra, [delete_result(result:, data: led)])))
     }
     Resting | Listing(..) | Creating | Renaming(..) -> Error(Nil)
   }
@@ -383,12 +399,12 @@ fn create_result(
   Send(frame: Frame(message_id: create_character_result.message_id, body:))
 }
 
-/// 0x00E6 with the result and 0 in the value, which the client reads only for
-/// a guild leader's count (opcode.0xe6.value).
-fn delete_result(result result: DeleteResult) -> Effect {
+/// 0x00E6 with the result and the value, which the client reads only for a
+/// guild leader: the count of guilds the character leads (opcode.0xe6.value).
+fn delete_result(result result: DeleteResult, data data: Int) -> Effect {
   let body =
     bit_stream.must(
-      DeleteCharacterResult(result:, data: 0),
+      DeleteCharacterResult(result:, data:),
       delete_character_result.encode,
     )
   Send(frame: Frame(message_id: delete_character_result.message_id, body:))

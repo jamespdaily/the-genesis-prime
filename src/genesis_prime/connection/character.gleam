@@ -41,6 +41,7 @@ import genesis_prime/character/character_rule.{
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
+import genesis_prime/character/guild/guild
 import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
 import genesis_prime/character/who_list
@@ -53,12 +54,13 @@ import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/socket/exchange.{AskGame, Continue, Done} as connection_exchange
 import genesis_prime/platform/step/step.{
   type Now, type WatchId, CancelTimer, OwnEffect, StartTimer, Unwatch, Watch,
 }
-import genesis_prime/platform/store/store
+import genesis_prime/platform/store/store.{GuildId}
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/friendship/friend_tell
@@ -70,6 +72,7 @@ import genesis_prime/unit/exchange.{
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 
 /// A message of the client or the link told to the unit of the player in the world, which takes
 /// it from there: a client intent the unit decides itself, or one it reads the facts for and
@@ -143,8 +146,22 @@ pub fn whisper_watch_ended(
 ) -> Result(Handled(Session), Nil) {
   case connection_state.character_of(session.status) {
     None -> Error(Nil)
-    Some(character) ->
-      case character_rule.watch_ended(state: character, watch:, end:) {
+    Some(character) -> {
+      use holder <- result.try(
+        connection_state.holder_of(session.status) |> option.to_result(Nil),
+      )
+      let ended =
+        character_rule.guild_watch_ended(
+          state: character,
+          rules: connection_state.character_rules(session:, holder:, character:),
+          now:,
+          watch:,
+          end:,
+        )
+        |> result.lazy_or(fn() {
+          character_rule.watch_ended(state: character, watch:, end:)
+        })
+      case ended {
         Error(Nil) -> Error(Nil)
         Ok(#(state, outs)) ->
           Ok(
@@ -159,6 +176,7 @@ pub fn whisper_watch_ended(
             ),
           )
       }
+    }
   }
 }
 
@@ -229,6 +247,45 @@ pub fn group_delivered(
     message: character_message.GroupDelivered(addressed:),
     without: [],
   )
+}
+
+/// What the guilds service sent this connection: the character takes it with the player in the
+/// world, and with none it is dropped.
+pub fn guild_delivered(
+  session session: Session,
+  now now: Now,
+  addressed addressed: guilds_rule.Addressed,
+) -> Handled(Session) {
+  taken_or_without(
+    session:,
+    now:,
+    message: character_message.GuildDelivered(addressed:),
+    without: [],
+  )
+}
+
+/// A character the map refused to take back, which no rule steps: its guild feature leaves
+/// here. The effects are the shell's.
+pub fn guild_left(
+  session session: Session,
+  held held: guild.State,
+  character_id character_id: store.CharacterId,
+) -> List(step.Effect(step.ConnectionEffect(exchange.Request))) {
+  let player =
+    guild.Player(
+      connection: client_connection.connection(session.link),
+      character_id:,
+      // A character that leaves tells no level.
+      level: 0,
+    )
+  let #(_, effects) = guild.left(state: held, player:)
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      guild.Shell(effect:) -> Ok(guild_effect(effect:))
+      // `left` only asks the shell.
+      guild.Send(..) | guild.Log(..) | guild.Shows(..) -> Error(Nil)
+    }
+  })
 }
 
 /// What the who table gave for the /who `request`: dropped when the player has left the world.
@@ -525,6 +582,14 @@ fn carried_out(
         now:,
         outs: rest,
         written: list.append(written, [group_effect(effect:)]),
+      )
+    [character_rule.Guilded(effect:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [guild_effect(effect:)]),
       )
     [character_rule.Listed(effect:), ..rest] ->
       carried_out(
@@ -1070,6 +1135,29 @@ fn group_effect(
       OwnEffect(StartTimer(timer: connection_state.group_retry_timer, after_ms:))
     group.CancelsRetry ->
       OwnEffect(CancelTimer(timer: connection_state.group_retry_timer))
+  }
+}
+
+/// The shell's effect for a watch, tell, channel change or retry timer of the guild feature.
+fn guild_effect(
+  effect effect: guild.ShellEffect,
+) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
+  case effect {
+    guild.Watch(watch:, target:) -> Watch(watch:, target:)
+    guild.Unwatch(watch:) -> Unwatch(watch:)
+    guild.TellGuilds(watch:, message:) ->
+      OwnEffect(step.TellWatched(
+        watch:,
+        request: AskGame(exchange.TellGuilds(message)),
+      ))
+    guild.JoinChannel(guild: GuildId(guild_id)) ->
+      OwnEffect(step.JoinGroup(address: step.GuildChannel(guild_id)))
+    guild.LeaveChannel(guild: GuildId(guild_id)) ->
+      OwnEffect(step.LeaveGroup(address: step.GuildChannel(guild_id)))
+    guild.StartsRetry(after_ms:) ->
+      OwnEffect(StartTimer(timer: connection_state.guild_retry_timer, after_ms:))
+    guild.CancelsRetry ->
+      OwnEffect(CancelTimer(timer: connection_state.guild_retry_timer))
   }
 }
 

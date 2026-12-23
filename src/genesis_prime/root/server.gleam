@@ -773,6 +773,7 @@ fn connection_deliver(
       step.Unit(address:) ->
         tell_own_unit(units: settings.world.units, address:, request:)
       step.WhoIndex -> tell_the_who_index(settings.who.index, request)
+      step.Guilds -> tell_the_guilds(settings.guilds, request)
       step.WhoTable ->
         read_who_table(settings.who.table, request)
         |> result.map(registry.deliver_to(process.self(), _))
@@ -787,8 +788,7 @@ fn connection_deliver(
       | step.Map(..)
       | step.Creature(..)
       | step.CharacterNamed(..)
-      | step.Groups
-      | step.Guilds ->
+      | step.Groups ->
         tell_a_connection(registry: settings.registry, to:, request:)
     }
   }
@@ -819,6 +819,36 @@ pub fn tell_the_who_index(
       runtime.log(
         LogError,
         "a rule told the who index something that is no tell of it",
+        step.no_one,
+      )
+      Error(Nil)
+    }
+  }
+}
+
+/// Carries out one `Tell` of a connection's rule to the guilds service with no watch on it
+/// (the delete of a member at character select): a send by its name, dropped when there is no
+/// service. `Error(Nil)` for that and for a request that is no guilds message (an error line).
+fn tell_the_guilds(
+  name name: Name(Call(guilds_rule.Message, guilds_rule.Addressed)),
+  request request: Request,
+) -> Result(Nil, Nil) {
+  case tell_route.kind_of(request:) {
+    tell_route.GuildsTellKind(message:) ->
+      service.send_by_name(name:, message: TellCall(message:))
+      |> result.replace(Nil)
+    tell_route.ChatTellKind(..)
+    | tell_route.FriendTellKind(..)
+    | tell_route.GroupPeerTellKind(..)
+    | tell_route.GroupsTellKind(..)
+    | tell_route.UnitTellKind(..)
+    | tell_route.MapJoinKind(..)
+    | tell_route.WhoIndexTellKind(..)
+    | tell_route.WhoReadKind(..)
+    | tell_route.OtherKind -> {
+      runtime.log(
+        LogError,
+        "a rule told the guilds service something that is no guilds message",
         step.no_one,
       )
       Error(Nil)

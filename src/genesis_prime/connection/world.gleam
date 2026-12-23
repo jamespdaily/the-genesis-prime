@@ -177,6 +177,7 @@ fn outside_the_world(
         | option.Some(character_ask.SavingTaxiNode(..))
         | option.Some(character_ask.RevokingTitle(..))
         | option.Some(character_ask.SavingShownTitle(..))
+        | option.Some(character_ask.FoundingGuild(..))
         | option.Some(character_ask.ResettingAmps(..))
         | option.Some(character_ask.Binding(..))
         | option.Some(character_ask.Informing(..))
@@ -1043,6 +1044,14 @@ pub fn entry_answered(
                   held: _,
                 ))
                 |> result.unwrap(#(session, []))
+              let unguilded =
+                world_entry.guild_held(entry:)
+                |> result.map(connection_character.guild_left(
+                  session:,
+                  held: _,
+                  character_id: store.character_id(character_id),
+                ))
+                |> result.unwrap([])
               // No map takes the player, so it is in the world no more.
               let unlisted =
                 OwnEffect(step.Tell(
@@ -1057,7 +1066,7 @@ pub fn entry_answered(
               in_character_select(session:, written: [
                 connection_state.log(session:, level: LogWarning, text: warning),
                 unlisted,
-                ..left
+                ..list.append(left, unguilded)
               ])
             }
           }
@@ -1283,6 +1292,12 @@ fn in_the_world(
   |> decided_by_character(
     now:,
     message: character_message.GroupEntered(
+      own_realm: session.settings.realm_id,
+    ),
+  )
+  |> decided_by_character(
+    now:,
+    message: character_message.GuildEntered(
       own_realm: session.settings.realm_id,
     ),
   )

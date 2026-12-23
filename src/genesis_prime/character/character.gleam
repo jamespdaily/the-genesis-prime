@@ -16,7 +16,6 @@
 //// - **A save asked and never answered** keeps its number, so a late answer is never
 ////   taken for a newer save's.
 
-import genesis_prime/character/who_list
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/achievement_earn
@@ -26,6 +25,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/group/group
+import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Corpse, type Holder}
@@ -38,6 +38,7 @@ import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/roll/roll
 import genesis_prime/character/seat
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/who_list
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -139,6 +140,9 @@ pub type State {
     /// The group the client shows and the watch on the groups service, as a map change keeps
     /// them and a camp clears them (genesis_prime/character/group/group).
     group: group.State,
+    /// The guild the client shows and the watch on the guilds service, as a map change keeps
+    /// them and a camp clears them (genesis_prime/character/guild/guild).
+    guild: guild.State,
     /// The count of /who requests and the row the who index was last told
     /// (genesis_prime/character/who_list).
     who: who_list.State,

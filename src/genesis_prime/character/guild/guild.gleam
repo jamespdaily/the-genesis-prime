@@ -3,7 +3,7 @@
 ////
 //// ```
 //// enter the world ──▶ watch Guilds, tell Enter
-//// level up        ──▶ tell Enter
+//// level changed   ──▶ tell Enter
 //// Standing        ──▶ the guild's channel, the view, the nameplate, then
 ////                     0x497 (the first since the entry) or 0x493 / 0x495 (a change)
 //// the watch ends Crashed ──▶ view unsettled, watch again, tell Enter
@@ -16,7 +16,8 @@
 ////
 //// ```
 //// 0x7EA {registrar, 70} ──▶ the registrar's window is held
-//// 0x481 ──▶ checked ──▶ FoundGuild ──▶ GuildFounded ──▶ 0x493, 0x4C9 YouCreated, credits, tell Enter
+//// 0x481 ──▶ checked (guild/founding) ──▶ FoundGuild ──▶ GuildFounded
+////   ──▶ 0x493, 0x4C9 YouCreated, tell Enter, then the character's own credits
 //// ```
 ////
 //// An ask with no certain answer ends the connection, since the credits may be spent.
@@ -101,17 +102,16 @@ pub type State {
     listed: Bool,
     /// A roster request is out, ended by its `Done`.
     roster_out: Bool,
+    /// The realm the server serves, which the frames name; 0 before the world entry.
+    realm_id: Int,
+    /// The level the service was last told.
+    level: Int,
   )
 }
 
 /// What the feature reads of the character and its connection.
 pub type Player {
-  Player(
-    connection: ConnectionId,
-    character_id: CharacterId,
-    realm_id: Int,
-    level: Int,
-  )
+  Player(connection: ConnectionId, character_id: CharacterId, level: Int)
 }
 
 /// What the connection carries out for the guild feature.
@@ -143,6 +143,8 @@ pub fn new() -> State {
     settled: False,
     listed: False,
     roster_out: False,
+    realm_id: 0,
+    level: 0,
   )
 }
 
@@ -150,8 +152,10 @@ pub fn new() -> State {
 pub fn entered(
   state state: State,
   player player: Player,
+  realm_id realm_id: Int,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
+  let state = State(..state, realm_id:)
   case state.service {
     Unwatched -> watching(state:, player:, again: False, now_ms:)
     Up(..) | Down -> #(state, [])
@@ -165,10 +169,17 @@ fn watching(
   again again: Bool,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  #(State(..state, service: Up(again:)), [
-    Shell(Watch(watch: service_watch, target: step.Guilds)),
+  let #(state, told) =
+    entering(State(..state, service: Up(again:)), player, now_ms)
+  #(state, [Shell(Watch(watch: service_watch, target: step.Guilds)), told])
+}
+
+/// The service told that the character is in the world, at its level of now.
+fn entering(state: State, player: Player, now_ms: Int) -> #(State, Effect) {
+  #(
+    State(..state, level: player.level),
     tell(player, Enter(level: player.level, sent_ms: now_ms)),
-  ])
+  )
 }
 
 fn tell(player: Player, command: Command) -> Effect {
@@ -182,17 +193,18 @@ fn tell(player: Player, command: Command) -> Effect {
   ))
 }
 
-/// The character gained a level: the service is told.
-pub fn levelled(
+/// Tells the service of the character's level when it is not the one last told.
+pub fn changed(
   state state: State,
   player player: Player,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   case state.service {
-    Up(..) -> #(state, [
-      tell(player, Enter(level: player.level, sent_ms: now_ms)),
-    ])
-    Unwatched | Down -> #(state, [])
+    Up(..) if state.level != player.level -> {
+      let #(state, told) = entering(state, player, now_ms)
+      #(state, [told])
+    }
+    Up(..) | Unwatched | Down -> #(state, [])
   }
 }
 
@@ -227,7 +239,7 @@ pub fn operated(
   let refused = fn(code) {
     #(state, [
       notice(
-        player,
+        state.realm_id,
         guild_id: request.guild_id,
         rank_index: 0,
         name: "",
@@ -238,7 +250,7 @@ pub fn operated(
   case request.operation {
     guild_operation.RequestRoster -> {
       use <- bool.lazy_guard(
-        when: request.realm_id != player.realm_id,
+        when: request.realm_id != state.realm_id,
         return: fn() { refused(guild_result.NotInThatGuild) },
       )
       case state.service, state.settled {
@@ -275,16 +287,16 @@ pub fn delivered(
       let state = State(..state, service: Up(again: False))
       case addressed.delivery {
         Standing(guild:, online_count:) ->
-          standing(state:, player:, guild:, online_count:, now_unix_ms:)
+          standing(state:, guild:, online_count:, now_unix_ms:)
         Unsettled -> empty_list(State(..state, settled: False))
         MemberChanged(guild:, member:, member_count:, online_count:) ->
           noticed(state, guild, [
             sent(
               guild_member_change.message_id,
               GuildMemberChange(
-                realm_id: player.realm_id,
+                realm_id: state.realm_id,
                 guild_id: number(guild),
-                member: record(player.realm_id, member),
+                member: record(state.realm_id, member),
                 member_count:,
                 online_count:,
               ),
@@ -296,9 +308,9 @@ pub fn delivered(
             sent(
               guild_member_removed.message_id,
               GuildMemberRemoved(
-                realm_id: player.realm_id,
+                realm_id: state.realm_id,
                 guild_id: number(guild),
-                removed_realm_id: player.realm_id,
+                removed_realm_id: state.realm_id,
                 removed_character_id: store.character_id_number(member),
                 member_count:,
                 online_count:,
@@ -308,16 +320,22 @@ pub fn delivered(
           ])
         Notice(guild:, result:, name:, rank_index:) ->
           noticed(state, guild, [
-            notice(player, guild_id: number(guild), rank_index:, name:, result:),
+            notice(
+              state.realm_id,
+              guild_id: number(guild),
+              rank_index:,
+              name:,
+              result:,
+            ),
           ])
         RosterPart(guild:, members:, done:) ->
           noticed(state, guild, [
             sent(
               guild_roster.message_id,
               GuildRoster(
-                realm_id: player.realm_id,
+                realm_id: state.realm_id,
                 guild_id: number(guild),
-                members: list.map(members, record(player.realm_id, _)),
+                members: list.map(members, record(state.realm_id, _)),
                 done: case done {
                   True -> 1
                   False -> 0
@@ -330,7 +348,7 @@ pub fn delivered(
           let shown = case result {
             Some(code) -> [
               notice(
-                player,
+                state.realm_id,
                 guild_id: case state.guild {
                   Some(guild) -> number(guild.guild_id)
                   None -> 0
@@ -348,6 +366,40 @@ pub fn delivered(
     }
     Up(..) | Down | Unwatched -> #(state, [])
   }
+}
+
+/// The character founded a guild: the standing it starts with is taken as the service's, and
+/// the result is told.
+pub fn founded(
+  state state: State,
+  player player: Player,
+  guild guild: GuildStanding,
+  now_ms now_ms: Int,
+  now_unix_ms now_unix_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(state, taken) =
+    standing(state:, guild: Some(guild), online_count: 1, now_unix_ms:)
+  let told =
+    notice(
+      state.realm_id,
+      guild_id: number(guild.guild_id),
+      rank_index: 0,
+      name: guild.name,
+      result: guild_result.YouCreated,
+    )
+  let #(state, entered) = case state.service {
+    Up(..) -> {
+      let #(state, entered) = entering(state, player, now_ms)
+      #(state, [entered])
+    }
+    Unwatched | Down -> #(state, [])
+  }
+  #(state, list.flatten([taken, [told], entered]))
+}
+
+/// The client's founding is refused with `result`.
+pub fn refused(state state: State, result result: GuildResult) -> List(Effect) {
+  [notice(state.realm_id, guild_id: 0, rank_index: 0, name: "", result:)]
 }
 
 /// The frames of a notice about the guild `guild`, only while the client shows that guild and
@@ -376,7 +428,6 @@ fn empty_list(state: State) -> #(State, List(Effect)) {
 /// sent of it.
 fn standing(
   state state: State,
-  player player: Player,
   guild guild: Option(GuildStanding),
   online_count online_count: Int,
   now_unix_ms now_unix_ms: Int,
@@ -404,7 +455,7 @@ fn standing(
         Some(guild) -> [
           #(
             data(guild, online_count, now_unix_ms),
-            own_record(player, guild.member),
+            own_record(state.realm_id, guild.member),
           ),
         ]
         None -> []
@@ -418,7 +469,7 @@ fn standing(
             guild_joined.message_id,
             GuildJoined(
               guild: data(guild, online_count, now_unix_ms),
-              member: own_record(player, guild.member),
+              member: own_record(state.realm_id, guild.member),
               bank_state: bank_state(),
               nameplate_flag: 1,
             ),
@@ -432,7 +483,7 @@ fn standing(
           sent(
             guild_removed.message_id,
             GuildRemoved(
-              realm_id: player.realm_id,
+              realm_id: state.realm_id,
               guild_id: number(old.guild_id),
             ),
             guild_removed.encode,
@@ -542,8 +593,8 @@ fn number(guild: GuildId) -> Int {
 }
 
 /// The record of the character itself, which is in the world.
-fn own_record(player: Player, row: GuildMemberRow) -> GuildMember {
-  record(player.realm_id, guilds_rule.Member(row:, last_online_days: 0.0))
+fn own_record(realm_id: Int, row: GuildMemberRow) -> GuildMember {
+  record(realm_id, guilds_rule.Member(row:, last_online_days: 0.0))
 }
 
 fn record(realm_id: Int, member: Member) -> GuildMember {
@@ -672,7 +723,7 @@ fn list_frame(guilds: List(#(GuildData, GuildMember))) -> Effect {
 }
 
 fn notice(
-  player: Player,
+  realm_id: Int,
   guild_id guild_id: Int,
   rank_index rank_index: Int,
   name name: String,
@@ -680,13 +731,7 @@ fn notice(
 ) -> Effect {
   sent(
     guild_result_notice.message_id,
-    GuildResultNotice(
-      realm_id: player.realm_id,
-      guild_id:,
-      rank_index:,
-      name:,
-      result:,
-    ),
+    GuildResultNotice(realm_id:, guild_id:, rank_index:, name:, result:),
     guild_result_notice.encode,
   )
 }

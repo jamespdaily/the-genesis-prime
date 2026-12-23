@@ -234,8 +234,15 @@ fn connected(
         ),
         now:,
       )
-    OwnEvent(Woken(message: SentByGuilds(..))) ->
-      todo as "what the guilds service tells a connection"
+    OwnEvent(Woken(message: SentByGuilds(addressed:))) ->
+      settled(
+        handled: connection_character.guild_delivered(
+          session:,
+          now:,
+          addressed:,
+        ),
+        now:,
+      )
     OwnEvent(Woken(message: SentByWho(request:, found:))) ->
       settled(
         handled: connection_character.who_found(
@@ -702,7 +709,8 @@ fn character_intent(
     | intent_character.PathUnlock(..)
     | intent_character.PathChange(..)
     | intent_character.AccountItemTake(..)
-    | intent_character.ChairSit(..) ->
+    | intent_character.ChairSit(..)
+    | intent_character.GuildRegister(..) ->
       connection_link_host.taken(
         session:,
         now:,
@@ -810,6 +818,12 @@ fn character_intent(
           asked:,
           own_realm: session.settings.realm_id,
         ),
+      )
+    intent_character.GuildOperation(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.GuildAsked(request:),
       )
     intent_character.Friendship(asked:) ->
       connection_character.taken(
@@ -1011,6 +1025,12 @@ fn timer_due(
         session:,
         now:,
         message: character_message.Timer(character_message.GroupRetryTimer),
+      )
+    _ if timer == connection_state.guild_retry_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.GuildRetryTimer),
       )
     _ if timer == connection_state.who_resend_timer ->
       connection_character.taken(

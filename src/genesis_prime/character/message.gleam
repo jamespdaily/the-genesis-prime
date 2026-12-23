@@ -33,7 +33,6 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/support/report
-import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
@@ -45,20 +44,25 @@ import genesis_prime/data/message/flight_purchase_request.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/guild_operation_request.{
+  type GuildOperationRequest,
+}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
-import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/chat/chat_tell.{type Tell}
+import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
@@ -354,6 +358,14 @@ pub type Message {
   GroupTold(tell: group_tell.Tell, own_realm: Int)
   /// The groups service's delivery to this connection.
   GroupDelivered(addressed: groups_rule.Addressed)
+  /// The player entered the world: the guild feature watches the guilds service and tells it
+  /// the character is there. `own_realm` is the realm this server serves, which the guild
+  /// frames name.
+  GuildEntered(own_realm: Int)
+  /// The client's guild operation request (0x04B1), read.
+  GuildAsked(request: GuildOperationRequest)
+  /// The guilds service's delivery to this connection.
+  GuildDelivered(addressed: guilds_rule.Addressed)
   /// The client's bug report (0x0830) or suggestion (0x0833), read: the character checks it and
   /// has the store save it; the client expects no answer. `own_realm` is the realm this server
   /// serves, which a report about a player must name.
@@ -419,6 +431,8 @@ pub type Timer {
   InviteTimer(invite: Int)
   /// The wait after the groups service was lost is over.
   GroupRetryTimer
+  /// The wait after the guilds service was lost is over.
+  GuildRetryTimer
   /// The timer that tells the who index the row again fired.
   WhoResendTimer
   /// The time limit of the challenge the player is playing.

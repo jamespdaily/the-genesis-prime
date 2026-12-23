@@ -43,8 +43,8 @@ import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/client_refusal
 import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
 import genesis_prime/platform/socket/exchange.{
-  AskHandOff, AskSessions, AskStore, FromGame, FromHandOff, FromSessions,
-  FromStore,
+  AskGame, AskHandOff, AskSessions, AskStore, FromGame, FromHandOff,
+  FromSessions, FromStore,
 } as _
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
@@ -55,7 +55,7 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store.{
   AccountId, Listed, Select, Unavailable,
 }
-import genesis_prime/unit/exchange.{FromMap}
+import genesis_prime/unit/exchange.{FromMap, TellGuilds}
 import genesis_prime/unit/message as unit_message
 import gleam/bit_array
 import gleam/int
@@ -818,6 +818,13 @@ fn select_out(effect: character_select.Effect, stage: Stage) -> Out {
     character_select.Send(frame:) -> wrote(frame, cipher_of(stage))
     character_select.Warn(text:) -> line(LogWarning, text)
     character_select.Ask(request:) -> store_ask(request)
+    character_select.TellGuilds(message:) ->
+      Do(
+        step.OwnEffect(step.Tell(
+          to: step.Guilds,
+          request: AskGame(TellGuilds(message:)),
+        )),
+      )
   }
 }
 

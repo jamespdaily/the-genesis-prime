@@ -115,7 +115,9 @@ pub fn the_premium_tier_and_the_reward_values_name_the_same_tier_test() -> Nil {
       case effect {
         character_select.Send(frame:) ->
           frame.message_id == premium_tier.message_id
-        character_select.Ask(..) | character_select.Warn(..) -> False
+        character_select.Ask(..)
+        | character_select.Warn(..)
+        | character_select.TellGuilds(..) -> False
       }
     })
   let assert Ok(PremiumTier(tier:)) = premium_tier.decode(tier_frame.body)

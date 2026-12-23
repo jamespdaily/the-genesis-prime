@@ -49,8 +49,8 @@ import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/client_refusal
 import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
 import genesis_prime/platform/socket/exchange.{
-  AskHandOff, AskSessions, AskStore, FromGame, FromHandOff, FromSessions,
-  FromStore,
+  AskGame, AskHandOff, AskSessions, AskStore, FromGame, FromHandOff,
+  FromSessions, FromStore,
 } as _
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/socket/hello
@@ -492,6 +492,13 @@ fn select_out(
   case effect {
     character_select.Send(frame:) -> write(state:, frame:)
     character_select.Warn(text:) -> Log(level: step.LogWarning, text:)
+    character_select.TellGuilds(message:) ->
+      Do(
+        OwnEffect(step.Tell(
+          to: step.Guilds,
+          request: AskGame(exchange.TellGuilds(message:)),
+        )),
+      )
     character_select.Ask(request:) ->
       Ask(request: AskStore(store.Select(request)))
   }

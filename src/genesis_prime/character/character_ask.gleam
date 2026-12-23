@@ -194,6 +194,7 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/guild/founding
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
@@ -396,6 +397,9 @@ pub type Kind {
   /// the store is asked to save as the title the character shows: the rule changes nothing and
   /// sends nothing until the answer.
   SavingShownTitle(title_id: Int)
+  /// The founding of a guild, for the client's intent `seq`: what it founds and the credits
+  /// the character held when it asked.
+  FoundingGuild(founding: founding.Founding, held: Int, seq: Int)
   /// The bind of the BindPoint id `bind_point_id` the store is asked to save (the unit's cast
   /// bound at a Transmat Terminal): the id and the client's message 0x16D wait for the store's
   /// answer.
@@ -642,6 +646,12 @@ pub type Reading {
   ReadRevokingTitle(title_id: Int, answer: store.TitlesAnswer)
   /// The answer of a saved shown title.
   ReadSavingShownTitle(title_id: Int, answer: store.TitlesAnswer)
+  ReadFoundingGuild(
+    founding: founding.Founding,
+    held: Int,
+    seq: Int,
+    answer: store.GuildsAnswer,
+  )
   /// The answer of a saved bind point.
   ReadBinding(bind_point_id: Int, answer: store.BindAnswer)
   /// The answer of a character's row to the request `asked`.
@@ -750,6 +760,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | SavingTaxiNode(..)
     | RevokingTitle(..)
     | SavingShownTitle(..)
+    | FoundingGuild(..)
     | Binding(..)
     | Summoning(..)
     | LeavingMap(..)
@@ -811,6 +822,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | SavingTaxiNode(..)
     | RevokingTitle(..)
     | SavingShownTitle(..)
+    | FoundingGuild(..)
     | Binding(..)
     | Informing(..)
     | Finding(..)
@@ -867,6 +879,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | SavingTaxiNode(..)
     | RevokingTitle(..)
     | SavingShownTitle(..)
+    | FoundingGuild(..)
     | Binding(..)
     | Informing(..)
     | Finding(..)
@@ -943,6 +956,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForKeySets(answer:), ExpectsKeySets(read:) ->
           ReadStore(reading: read(answer))
+        store.ForGuilds(answer:), ExpectsGuilds(read:) ->
+          ReadStore(reading: read(answer))
         store.ForAccountItems(answer:), ExpectsAccountItems(read:) ->
           ReadStore(reading: read(answer))
         store.ForItems(..), _
@@ -1012,6 +1027,7 @@ type Expects {
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
   ExpectsAccountItems(read: fn(store.AccountItemsAnswer) -> Reading)
+  ExpectsGuilds(read: fn(store.GuildsAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
   /// expect no answer of the store.
   ExpectsNone
@@ -1141,6 +1157,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsTitles(fn(answer) { ReadRevokingTitle(title_id:, answer:) })
     SavingShownTitle(title_id:) ->
       ExpectsTitles(fn(answer) { ReadSavingShownTitle(title_id:, answer:) })
+    FoundingGuild(founding:, held:, seq:) ->
+      ExpectsGuilds(fn(answer) {
+        ReadFoundingGuild(founding:, held:, seq:, answer:)
+      })
     Summoning(..) | LeavingMap(..) | Loading | Joining -> ExpectsNone
   }
 }
@@ -1233,6 +1253,8 @@ fn what(kind kind: Kind) -> String {
       "the revoke of the title " <> int.to_string(title_id)
     SavingShownTitle(title_id:) ->
       "the save of the shown title " <> int.to_string(title_id)
+    FoundingGuild(founding:, ..) ->
+      "the founding of the guild " <> founding.name
     Unlocking(unlock:, ..) -> path_window.named(unlock:)
     ClaimingDailyLogin(..) -> "the claim of the daily login days"
     ClaimingRewardTrack(..) -> "the claim of a reward track milestone"
@@ -1341,6 +1363,7 @@ fn not_asked(kind kind: Kind) -> Next {
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")
     RevokingTitle(..) -> asked_for(kind:, asked: "a title revoke")
     SavingShownTitle(..) -> asked_for(kind:, asked: "a shown title save")
+    FoundingGuild(..) -> asked_for(kind:, asked: "the founding of a guild")
     Binding(..) -> asked_for(kind:, asked: "a bind")
     Informing(..) -> asked_for(kind:, asked: "a character info lookup")
     Finding(..) -> asked_for(kind:, asked: "a find of a character by name")
