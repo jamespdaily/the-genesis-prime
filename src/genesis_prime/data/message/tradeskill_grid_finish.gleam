@@ -28,7 +28,7 @@ pub type TradeskillGridFinish {
 /// written.
 pub fn encode(message: TradeskillGridFinish) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("client_cast_id", message.client_cast_id, 31)
+  |> bit_stream.write_unsigned("client_cast_id", message.client_cast_id, 32)
   |> bit_stream.write_unsigned("station_unit_id", message.station_unit_id, 32)
   |> bit_stream.write_unsigned("schematic_id", message.schematic_id, 32)
   |> bit_stream.finish
@@ -39,7 +39,7 @@ pub fn decode(body: BitArray) -> Result(TradeskillGridFinish, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(client_cast_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    31,
+    32,
   ))
   use #(station_unit_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,

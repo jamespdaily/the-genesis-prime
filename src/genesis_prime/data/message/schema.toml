@@ -4304,7 +4304,7 @@ evidence = "opcode.0x84a"
 summary = "the player adds one additive to the current grid craft: the station unit id, the additive's Item2 id and a catalyst's Item2 id, 0 for none; the additive is bought with credits as it is added"
 fields = [
   { name = "station_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x84a", named_by = "opcode.0x84a" },
-  { name = "additive_item2_id", kind = "unsigned", bits = 17, evidence = "opcode.0x84a", named_by = "opcode.0x84a" },
+  { name = "additive_item2_id", kind = "unsigned", bits = 18, evidence = "opcode.0x84a", named_by = "opcode.0x84a" },
   { name = "catalyst_item2_id", kind = "unsigned", bits = 18, evidence = "opcode.0x84a", named_by = "opcode.0x84a" },
 ]
 
@@ -4323,7 +4323,7 @@ direction = "client_to_server"
 evidence = "opcode.0x850"
 summary = "the player finishes the current grid craft: the client has started its own cast of the craft spell and names its id for the cast, the station unit id and the TradeskillSchematic2 id"
 fields = [
-  { name = "client_cast_id", kind = "unsigned", bits = 31, evidence = "opcode.0x850", named_by = "opcode.0x850" },
+  { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x850", named_by = "opcode.0x850" },
   { name = "station_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x850", named_by = "opcode.0x850" },
   { name = "schematic_id", kind = "unsigned", bits = 32, evidence = "opcode.0x850", named_by = "opcode.0x850" },
 ]
@@ -4339,7 +4339,7 @@ fields = [
   { name = "station_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x851", named_by = "opcode.0x851" },
   { name = "schematic_id", kind = "unsigned", bits = 32, evidence = "opcode.0x851", named_by = "opcode.0x851" },
   { name = "count", kind = "unsigned", bits = 32, evidence = "opcode.0x851", named_by = "opcode.0x851" },
-  { name = "catalyst_item2_id", kind = "unsigned", bits = 17, evidence = "opcode.0x851", named_by = "opcode.0x851" },
+  { name = "catalyst_item2_id", kind = "unsigned", bits = 18, evidence = "opcode.0x851", named_by = "opcode.0x851" },
 ]
 
 [[message]]
@@ -4349,7 +4349,7 @@ direction = "server_to_client"
 evidence = "opcode.0x854"
 summary = "the player's current craft, which replaces every value the client holds of it: the recipe (0 for none), the circuit words, the counts, the catalysts, where the marker lies on the grid and the three multipliers"
 fields = [
-  { name = "schematic_id", kind = "unsigned", bits = 14, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "schematic_id", kind = "unsigned", bits = 15, evidence = "opcode.0x854", named_by = "opcode.0x854" },
   { name = "circuit_stat_word", kind = "unsigned", bits = 64, evidence = "opcode.0x854", named_by = "opcode.0x854" },
   { name = "circuit_rune_word", kind = "unsigned", bits = 32, evidence = "opcode.0x854", named_by = "opcode.0x854" },
   { name = "craft_count", kind = "unsigned", bits = 32, evidence = "opcode.0x854", named_by = "opcode.0x854" },

@@ -38,7 +38,7 @@ pub fn encode(message: TradeskillGridCraft) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_unsigned(
     "catalyst_item2_id",
     message.catalyst_item2_id,
-    17,
+    18,
   )
   |> bit_stream.finish
 }
@@ -58,7 +58,7 @@ pub fn decode(body: BitArray) -> Result(TradeskillGridCraft, DecodeError) {
   use #(count, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(catalyst_item2_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    17,
+    18,
   ))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(TradeskillGridCraft(

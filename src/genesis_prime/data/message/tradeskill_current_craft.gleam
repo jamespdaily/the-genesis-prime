@@ -49,7 +49,7 @@ pub fn encode(
   message: TradeskillCurrentCraft,
 ) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("schematic_id", message.schematic_id, 14)
+  |> bit_stream.write_unsigned("schematic_id", message.schematic_id, 15)
   |> bit_stream.write_unsigned(
     "circuit_stat_word",
     message.circuit_stat_word,
@@ -113,7 +113,7 @@ pub fn encode(
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(TradeskillCurrentCraft, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(schematic_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
+  use #(schematic_id, reader) <- result.try(bit_stream.read_unsigned(reader, 15))
   use #(circuit_stat_word, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     64,

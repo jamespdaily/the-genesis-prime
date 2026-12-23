@@ -32,7 +32,7 @@ pub fn encode(message: TradeskillAdditiveAdd) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_unsigned(
     "additive_item2_id",
     message.additive_item2_id,
-    17,
+    18,
   )
   |> bit_stream.write_unsigned(
     "catalyst_item2_id",
@@ -51,7 +51,7 @@ pub fn decode(body: BitArray) -> Result(TradeskillAdditiveAdd, DecodeError) {
   ))
   use #(additive_item2_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    17,
+    18,
   ))
   use #(catalyst_item2_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
