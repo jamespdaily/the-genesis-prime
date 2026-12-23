@@ -70,6 +70,7 @@ import support/driven_time
 import support/event_wait
 import support/game_wire_support
 import support/login_support
+import support/mailbox_support
 import support/recording_support
 import support/world_content_support
 import tools/add_account
@@ -464,18 +465,23 @@ pub fn the_replay_logs_the_unhandled_messages_the_live_session_logged_and_nothin
 }
 
 /// The players of a replay, each shell of which tells `taking` its pid as it
-/// takes the end of a watch, and is held there before it has its `Now`.
-fn holding_at_a_watch_end(
+/// takes the end of a watch, and is held there, before it has its `Now`, until
+/// `client` monitors it: the replay client waiting for it to end.
+fn held_at_a_watch_end(
   players: script.Players,
-  taking: Subject(Pid),
+  client client: Pid,
+  taking taking: Subject(Pid),
 ) -> script.Players {
   fn(ordinal) {
     use player <- result.map(players(ordinal))
     Script(..player, clock: fn(input) {
       case input {
         wire_recording.WatchEnded -> {
-          process.send(taking, process.self())
-          process.sleep(500)
+          let shell = process.self()
+          process.send(taking, shell)
+          event_wait.until("the replay waits for the unit to end", fn() {
+            list.contains(mailbox_support.monitored_by(shell), client)
+          })
         }
         _ -> Nil
       }
@@ -488,6 +494,7 @@ fn holding_at_a_watch_end(
 pub fn a_replay_ends_only_after_its_units_have_ended_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
+  let client = process.self()
   let taking = process.new_subject()
   let #(result, _logged, running) =
     support.replay_looking(
@@ -497,13 +504,14 @@ pub fn a_replay_ends_only_after_its_units_have_ended_test() -> Nil {
       change: fn(replay) {
         wire_replay.Replay(
           ..replay,
-          players: holding_at_a_watch_end(replay.players, taking),
+          players: held_at_a_watch_end(replay.players, client:, taking:),
         )
       },
       look: fn() {
-        let assert Ok(unit) = process.receive(taking, within: 5000)
-          as "the player's unit took the end of its connection"
-        process.is_alive(unit)
+        process.is_alive(open_wait.received(
+          from: taking,
+          what: "the unit taking the end of its connection",
+        ))
       },
     )
   assert result == Ok(Nil)
