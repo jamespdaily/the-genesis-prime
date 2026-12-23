@@ -61,6 +61,35 @@ def objdump() -> Path:
     return Path(os.environ.get("GENESIS_LLVM_OBJDUMP", DEFAULT_OBJDUMP))
 
 
+def oracle_python() -> str:
+    """The python of the client oracle's venv, under which the tools that run the client are started."""
+    python = os.environ.get("GENESIS_ORACLE_PYTHON")
+    if not python or not os.path.exists(python):
+        raise AssertionError(
+            "GENESIS_ORACLE_PYTHON must name the python of the oracle venv; "
+            "build the venv with scripts/setup/oracle_venv.sh and run the test through scripts/workflow/with_env"
+        )
+    return python
+
+
+def tool_env(**extra: str) -> dict:
+    """This environment with the client named, for a tool started under the oracle's python."""
+    env = dict(os.environ)
+    env["WILDSTAR_CLIENT_EXE"] = str(client_exe())
+    env.update(extra)
+    return env
+
+
+def run_oracle(
+    *args: str, env: dict | None = None, stdin: str | None = None, timeout: float = 900
+) -> subprocess.CompletedProcess:
+    """A script or `-c` code run under the oracle's python with the client named."""
+    return subprocess.run(
+        [oracle_python(), "-I", *args],
+        input=stdin, capture_output=True, text=True, env=env or tool_env(), timeout=timeout,
+    )
+
+
 def require_env(name: str) -> str:
     value = os.environ.get(name)
     if not value:
@@ -491,10 +520,9 @@ def pid_alive(pid: int) -> bool:
 
 
 def query_environment(project_dir: Path, ghidra_dir: Path | None = None) -> dict:
-    env = dict(os.environ)
+    env = tool_env()
     env["GENESIS_GHIDRA_DIR"] = str(ghidra_dir) if ghidra_dir else require_env("GENESIS_GHIDRA_DIR")
     env["GENESIS_GHIDRA_PROJECT_DIR"] = str(project_dir)
-    env["WILDSTAR_CLIENT_EXE"] = str(client_exe())
     env["JAVA_HOME"] = require_env("JAVA_HOME")
     return env
 

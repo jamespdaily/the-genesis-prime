@@ -327,6 +327,16 @@ class CheckWorkflowTest(unittest.TestCase):
                 self.assertRegex(field_block(step, "run"), r"(?m)^\s*%s \|\| %s$" % (function, function))
                 self.assertEqual(field(step, "continue-on-error"), "", "a second failure fails the job")
 
+    def test_postgres_starts_in_one_place_and_never_waits_for_the_runners_disk(self):
+        start = field_block(step_named(setup_steps(), "Start Postgres"), "run")
+        for setting in ("fsync=off", "full_page_writes=off", "synchronous_commit=off"):
+            with self.subTest(setting):
+                self.assertIn(" -c %s" % setting, start)
+        for workflow in WORKFLOW.parent.glob("*.yml"):
+            with self.subTest(workflow.name):
+                self.assertNotRegex(without_comments(workflow.read_text()), r"image: *\S*postgres",
+                                    "a service container takes no settings: use data-setup")
+
     def test_an_installed_llvm_objdump_runs_no_apt_and_a_missing_one_runs_each_apt_call_under_a_time_limit(self):
         # (whether the runner has the tool, the commands sent to sudo, how many of them are apt's)
         path = "/usr/lib/llvm-18/bin/llvm-objdump"

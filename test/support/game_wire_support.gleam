@@ -1572,6 +1572,17 @@ pub fn world_with_spawns_respawning(
   tables tables: table_store.Tables,
   time time: driven_time.Time,
 ) -> login_support.Started {
+  world_with_spawns_in(world_id: 1387, spawns:, respawn_ms:, tables:, time:)
+}
+
+/// As `world_with_spawns_respawning`, the spawns standing in the world `world_id`.
+pub fn world_with_spawns_in(
+  world_id world_id: Int,
+  spawns spawns: List(creature_spawn.Spawn),
+  respawn_ms respawn_ms: Int,
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+) -> login_support.Started {
   login_support.start_with(time:, change: fn(settings) {
     server.Settings(
       ..settings,
@@ -1581,7 +1592,7 @@ pub fn world_with_spawns_respawning(
       ),
       world: server.World(
         ..settings.world,
-        spawns: spawn_support.key_in(world_id: 1387, spawns:, respawn_ms:),
+        spawns: spawn_support.key_in(world_id:, spawns:, respawn_ms:),
       ),
     )
   })

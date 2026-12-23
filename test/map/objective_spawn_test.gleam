@@ -1845,11 +1845,11 @@ pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_t
 /// marker. The expected totals are counts over the same tables and rows made
 /// apart from the server's code, by a scratch Python script that reads the
 /// QuestObjective, TargetGroup, WorldLocation2 and Creature2 rows
-/// (`table_rows` dumps) and `spawn.tsv`:
-/// - 555 distinct jobs (a creature list and a marker list that objectives share)
-///   and 614 pairs of a kill objective and a stored world one of its markers is
-///   in, for an objective with a creature that has a Creature2 row;
-/// - 342 of those pairs have a stored spawn of every creature of the objective in
+/// (`table_rows` dumps) and `spawn.tsv`, plus the pair migration 0102's rows
+/// add (objective 18148, Creature2 59545, in World 1336):
+/// - 615 pairs of a kill objective and a stored world one of its markers is in,
+///   for an objective with a creature that has a Creature2 row;
+/// - 343 of those pairs have a stored spawn of every creature of the objective in
 ///   the world, so nothing is placed for them, and the rest are placed the
 ///   objective's count at its markers there;
 /// - each pair not stored has the objective's count of its own creatures standing
@@ -1897,7 +1897,7 @@ pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
     list.flat_map(kill_objectives, fn(objective) {
       one_objective(tables:, placed:, worlds:, held:, objective:)
     })
-  assert list.length(pairs) == 614
+  assert list.length(pairs) == 615
     as "the pairs of a kill objective and a stored world its markers are in"
   assert list.count(pairs, fn(pair) { pair.1 }) == 343
     as "the pairs whose creatures are all stored there"
@@ -4229,7 +4229,7 @@ pub fn the_receiver_block_follows_the_collects_and_no_placed_id_moves_test() -> 
     as "and moves no other receiver's id"
 }
 
-pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> Nil {
+pub fn every_quest_of_the_receiver_scope_has_a_stand_or_a_named_skip_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.tag("real_tables")
@@ -4282,14 +4282,16 @@ pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> N
         False -> Error(Nil)
       }
     })
-  assert list.length(scope) == 416
-    as "416 quests have a receiver circle in a world with stored spawns and no stored receiver"
+  // Quest2 9446 (circle 45073, Creature2 47082) is in World 1336, whose spawns migration 0102
+  // stores.
+  assert list.length(scope) == 417
+    as "the quests with a receiver circle in a world with stored spawns and no stored receiver"
   assert list.count(scope, fn(entry) {
       let #(_, circle, _) = entry
       circle.world_id != world
     })
-    == 414
-    as "414 of them are beyond the training world"
+    == 415
+    as "those of them beyond the training world"
   list.each(scope, fn(entry) {
     let #(quest, circle, candidates) = entry
     let assert Ok(chosen) =
@@ -4340,10 +4342,10 @@ pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> N
   })
   let computed =
     list.filter(placed.stand_rows, fn(row: Row) { row.world_id != world })
-  // 252 of them are the receivers' stands and 618 the talk, use and choice stands, each count
-  // measured from the real tables.
-  assert list.length(computed) == 252 + 618
-    as "252 receiver stands and 618 talk, use and choice stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
+  // 253 of them are the receivers' stands (one of them Creature2 47082 in World 1336) and 618
+  // the talk, use and choice stands, each count measured from the real tables.
+  assert list.length(computed) == 253 + 618
+    as "253 receiver stands and 618 talk, use and choice stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
 }
 
 pub fn no_computed_stand_duplicates_a_creature_a_stored_row_serves_in_its_world_test() -> Nil {

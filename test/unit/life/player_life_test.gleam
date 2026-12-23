@@ -588,6 +588,7 @@ fn chosen(
     life:,
     chosen: intent_support.resurrection(body:),
     unit_id: player_life_support.own_unit,
+    offered: player_life_support.open_world,
   )
 }
 
@@ -970,6 +971,7 @@ pub fn a_player_that_entered_dead_refuses_a_strike_takes_no_threat_and_comes_bac
         value: 0,
       )),
       unit_id: 5,
+      offered: player_life_support.open_world,
     )
     as "the choice the window offers is taken"
   assert player_life.state(life: alive) == player_life.Alive

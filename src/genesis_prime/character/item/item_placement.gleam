@@ -66,20 +66,28 @@ pub fn place(
     Ok(#(grow, make)) ->
       Ok(#(
         store.Placed(item2_id:, grow:, make:),
-        after(items:, item2_id:, grow:, make:),
+        after(items:, item2_id:, limit:, grow:, make:),
       ))
   }
 }
 
-/// The items after stacks grow and new stacks are made (a made stack has no guid yet, 0).
+/// The items after stacks grow and new stacks are made (a made stack has no guid yet, 0). A
+/// growth is matched by guid, so only a stack it can name is offered to it: one of this Item2
+/// below the limit, among which at most one has no guid yet.
 fn after(
   items items: List(HeldItem),
   item2_id item2_id: Item2Id,
+  limit limit: Int,
   grow grow: List(store.StackGrowth),
   make make: List(store.NewStack),
 ) -> List(HeldItem) {
   list.append(
-    inventory.grown(items:, grow:),
+    list.flat_map(items, fn(item) {
+      case item.item2_id == item2_id && item.stack_count < limit {
+        True -> inventory.grown(items: [item], grow:)
+        False -> [item]
+      }
+    }),
     list.map(make, fn(stack) {
       store.HeldItem(
         item_guid: 0,

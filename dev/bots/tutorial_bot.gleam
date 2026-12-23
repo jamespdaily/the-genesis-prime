@@ -566,8 +566,12 @@ pub type Units {
     others: game_client.Others,
     /// The units the bot has used up: a unit counts once for an objective.
     spent: Set(Int),
-    /// The units the server marked dead (0x88c), whichever read the news came in.
+    /// The units that are dead, whichever read the news came in: marked so (0x88c) or created
+    /// so (0x262).
     dead: Set(Int),
+    /// How many times each unit died while the bot held it alive (0x88c). A unit created dead
+    /// died before, and a respawn keeps its unit id, so one unit may die more than once.
+    deaths: Dict(Int, Int),
     /// The units the last 0x89a of each says are in a fight, whichever read the news came in.
     fighting: Set(Int),
     /// The faction each unit's 0x262 gave it, the bot's own unit among them.
@@ -582,6 +586,7 @@ fn no_units() -> Units {
     others: dict.new(),
     spent: set.new(),
     dead: set.new(),
+    deaths: dict.new(),
     fighting: set.new(),
     factions: dict.new(),
   )
@@ -1636,9 +1641,11 @@ fn ahead(of now: Int, held held: Int, frames frames: List(Frame)) -> Int {
 }
 
 /// What the units hold after the frames the bot read: each creature created, each unit's
-/// faction, where each unit stands, and every unit a 0x88c marks dead, whichever read it
-/// came in, until a later 0x88c marks it alive.
+/// faction, where each unit stands, and every unit that is dead, whichever read told it
+/// (`learn_life`).
 pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
+  let #(dead, deaths) =
+    list.fold(frames, #(units.dead, units.deaths), learn_life)
   Units(
     ..units,
     creatures: list.fold(frames, units.creatures, learn),
@@ -1646,12 +1653,8 @@ pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
     others: list.fold(frames, units.others, fn(others, frame) {
       game_client.observe(others:, frame:)
     }),
-    dead: list.fold(game_client.deaths_in(frames:), units.dead, fn(dead, state) {
-      case state.1 {
-        True -> set.insert(dead, state.0)
-        False -> set.delete(dead, state.0)
-      }
-    }),
+    dead:,
+    deaths:,
     fighting: list.fold(
       game_client.fight_in(frames:),
       units.fighting,
@@ -1668,21 +1671,52 @@ pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
   )
 }
 
-/// How many units of the creatures the server has marked dead since `before`, the dead
-/// the bot held then: the quest counts each such unit, whichever fight read its death.
+/// The dead units and the deaths seen after the frame: a 0x88c marks its unit dead or alive,
+/// and a 0x262 creates it dead or alive (`game_client.life_created_in`).
+fn learn_life(
+  held: #(Set(Int), Dict(Int, Int)),
+  frame: Frame,
+) -> #(Set(Int), Dict(Int, Int)) {
+  let #(dead, deaths) = held
+  case frame.message_id {
+    0x088C ->
+      list.fold(game_client.deaths_in(frames: [frame]), held, fn(held, state) {
+        let #(dead, deaths) = held
+        case state.1, set.contains(dead, state.0) {
+          True, False -> #(
+            set.insert(dead, state.0),
+            dict.upsert(deaths, state.0, fn(died) { option.unwrap(died, 0) + 1 }),
+          )
+          True, True -> held
+          False, _ -> #(set.delete(dead, state.0), deaths)
+        }
+      })
+    0x0262 ->
+      case game_client.life_created_in(frame:) {
+        Ok(#(unit_id, True)) -> #(set.insert(dead, unit_id), deaths)
+        Ok(#(unit_id, False)) -> #(set.delete(dead, unit_id), deaths)
+        Error(Nil) -> held
+      }
+    _ -> held
+  }
+}
+
+/// How many deaths of units of the creatures the bot saw since `before`, the deaths it had
+/// seen then: the quest counts each such death, whichever fight read it.
 pub fn kills_since(
   units units: Units,
   creatures creatures: List(Int),
-  before before: Set(Int),
+  before before: Dict(Int, Int),
 ) -> Int {
-  set.difference(units.dead, before)
-  |> set.filter(fn(unit) {
-    case dict.get(units.creatures, unit) {
-      Ok(creature) -> list.contains(creatures, creature)
-      Error(Nil) -> False
-    }
-  })
-  |> set.size
+  use kills, unit_id, died <- dict.fold(units.deaths, 0)
+  case dict.get(units.creatures, unit_id) {
+    Ok(creature) ->
+      case list.contains(creatures, creature) {
+        True -> kills + died - result.unwrap(dict.get(before, unit_id), 0)
+        False -> kills
+      }
+    Error(Nil) -> kills
+  }
 }
 
 /// The bot with the unit used up, unless the bot's own unit is dead: a press or a talk of a
@@ -2555,7 +2589,7 @@ fn slay(
   creatures creatures: List(Int),
   kills kills: Int,
 ) -> Result(Bot, Halt) {
-  slay_since(bot:, creatures:, kills:, before: bot.units.dead)
+  slay_since(bot:, creatures:, kills:, before: bot.units.deaths)
 }
 
 /// Goes on with the fight unless the unit is made for a group, before any press on it.
@@ -2570,12 +2604,12 @@ fn unless_for_a_group(
   }
 }
 
-/// The slay of `kills` units from the dead the bot held when it began.
+/// The slay of `kills` units from the deaths the bot had seen when it began.
 fn slay_since(
   bot bot: Bot,
   creatures creatures: List(Int),
   kills kills: Int,
-  before before: Set(Int),
+  before before: Dict(Int, Int),
 ) -> Result(Bot, Halt) {
   use <- bool.guard(
     when: kills_since(units: bot.units, creatures:, before:) >= kills,
