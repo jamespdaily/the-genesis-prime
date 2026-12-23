@@ -103,11 +103,7 @@ pub fn seeing(fact fact: unit_facts.Fact) -> Facts {
 
 /// The facts of a player five metres from a mailbox.
 pub fn at_mailbox() -> Facts {
-  seeing(object_at(
-    creature_id: mailbox_creature,
-    distance: 5.0,
-    hostile: False,
-  ))
+  seeing(object_at(creature_id: mailbox_creature, distance: 5.0, hostile: False))
 }
 
 /// The credits one send costs: GameFormula 860 `dataint0` (`FUN_1403e0370`), read from the real
@@ -167,6 +163,28 @@ pub fn message(
     delivery_speed: speed,
     mailbox_unit_id: 0,
     item_ids: <<0:size(640)>>,
+  )
+}
+
+/// The ten item ids of a send as the client writes them: each 64 bits, the low byte first, the
+/// unused ones 0.
+pub fn item_ids(guids guids: List(Int)) -> BitArray {
+  list.append(guids, list.repeat(0, 10 - list.length(guids)))
+  |> list.fold(<<>>, fn(ids, guid) { <<ids:bits, guid:size(64)-little>> })
+}
+
+/// The client's send to the recipient that carries `gift` credits and the items `guids` from the
+/// mailbox of the unit id `mailbox`.
+pub fn goods(
+  gift gift: Int,
+  guids guids: List(Int),
+  mailbox mailbox: Int,
+) -> MailSend {
+  MailSend(
+    ..plain(subject: "Hello", body: "A line", speed: 0),
+    gift_amount: gift,
+    mailbox_unit_id: mailbox,
+    item_ids: item_ids(guids:),
   )
 }
 
