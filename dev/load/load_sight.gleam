@@ -196,7 +196,7 @@ pub fn read_all(
 
 fn created(sight sight: Sight, frame frame: Frame, at_us at_us: Int) -> Sight {
   let assert Ok(unit) = game_client.created_unit(body: frame.body)
-    as "0x0262 decodes as a player's, a creature's, a pickup's or a static object's"
+    as "0x0262 decodes as a player's, a creature's, a pickup's, a harvest node's or a static object's"
   case unit {
     game_client.PlayerCreated(unit:) ->
       case
@@ -216,6 +216,7 @@ fn created(sight sight: Sight, frame frame: Frame, at_us at_us: Int) -> Sight {
     game_client.GhostCreated(..)
     | game_client.CreatureCreated(..)
     | game_client.PickupCreated(..)
+    | game_client.HarvestCreated(..)
     | game_client.ObjectCreated(..) -> sight
   }
 }

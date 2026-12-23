@@ -147,8 +147,9 @@ import genesis_prime/shared/creature/creature_spawn.{
   AttackEffect, CombatContext, CreatureValues, Spawn,
 }
 import genesis_prime/shared/creature/creature_unit_type.{
-  type CreatureUnitType, NonPlayer, Turret,
+  type CreatureUnitType, Harvest, NonPlayer, Turret,
 }
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn_cell.{type Cells}
 import genesis_prime/shared/creature/spawn_ground
 import genesis_prime/shared/creature/static_object.{type StaticObject}
@@ -221,7 +222,8 @@ pub fn loaded_spawns(
 /// The creature's combat values and maximum health from its current `properties`, by
 /// the formulas `combat_of` and `attack_of` use at the load: defence, offence, run
 /// speed, Interrupt Armor's maximum and maximum health. The values no property sets
-/// (hit radius, whom it fights, its attack's spell and reach) are the spawn's own.
+/// (hit radius, whom it fights, its attack's spell and reach) are the spawn's own. A harvest
+/// node keeps health alone, with no shield and no defence, whatever its properties.
 pub fn values_of(
   spawn spawn: Spawn,
   properties properties: Properties,
@@ -262,44 +264,54 @@ pub fn values_of(
       run_speed: run_speed_of(run_land:, value:),
     )
   }
-  CreatureValues(
-    combat: Combat(
-      ..combat,
-      defence: hit.defence_of(
-        formulas:,
-        level: spawn.level,
-        value:,
-        shield_mitigation_max: value(
-          unit_properties.shield_mitigation_max.value,
+  let values =
+    CreatureValues(
+      combat: Combat(
+        ..combat,
+        defence: hit.defence_of(
+          formulas:,
+          level: spawn.level,
+          value:,
+          shield_mitigation_max: value(
+            unit_properties.shield_mitigation_max.value,
+          ),
         ),
+        attack: worked(combat.attack, effects),
+        alternates: list.map2(combat.alternates, alternate_effects, worked),
+        specials: list.map2(
+          combat.specials,
+          special_effects,
+          fn(special, effects) {
+            creature_combat.Special(
+              ..special,
+              attack: worked(special.attack, effects),
+            )
+          },
+        ),
+        interrupt_armor: interrupt_armor_in(value:),
       ),
-      attack: worked(combat.attack, effects),
-      alternates: list.map2(combat.alternates, alternate_effects, worked),
-      specials: list.map2(
-        combat.specials,
-        special_effects,
-        fn(special, effects) {
-          creature_combat.Special(
-            ..special,
-            attack: worked(special.attack, effects),
-          )
-        },
+      max_health: int.max(
+        1,
+        float.truncate(value(unit_properties.base_health.value)),
       ),
-      interrupt_armor: interrupt_armor_in(value:),
-    ),
-    max_health: int.max(
-      1,
-      float.truncate(value(unit_properties.base_health.value)),
-    ),
-    max_shield: shield.maximum_of(property: value(
-      unit_properties.shield_capacity_max.value,
-    )),
-    regeneration: Regeneration(
-      percent: value(unit_properties.shield_regen_percent.value),
-      reboot_ms: float.round(value(unit_properties.shield_reboot_time.value)),
-      tick_ms: float.round(value(unit_properties.shield_tick_time.value)),
-    ),
-  )
+      max_shield: shield.maximum_of(property: value(
+        unit_properties.shield_capacity_max.value,
+      )),
+      regeneration: Regeneration(
+        percent: value(unit_properties.shield_regen_percent.value),
+        reboot_ms: float.round(value(unit_properties.shield_reboot_time.value)),
+        tick_ms: float.round(value(unit_properties.shield_tick_time.value)),
+      ),
+    )
+  case spawn.unit_type {
+    Harvest ->
+      CreatureValues(
+        ..values,
+        combat: harvest_node.combat(values.combat),
+        max_shield: 0,
+      )
+    NonPlayer | Turret -> values
+  }
 }
 
 /// The spawns that start in one world, as the persistent term of the world holds
@@ -493,6 +505,8 @@ pub type LeftOut {
   ServiceLink
   /// Health stat 0: the client creates the unit dead (`opcode.0x262.creature`).
   Dead
+  /// A harvest node the server does not serve (genesis_prime/shared/creature/harvest_node).
+  UnservedNode(why: harvest_node.Unserved)
 }
 
 /// The gap the coverage run states for the creatures `ServiceLink` leaves out: the services
@@ -724,10 +738,13 @@ fn judge_row(
         )
       {
         Error(error) -> #(shared, Refused(refusal_of(row:, error:)))
-        Ok(#(checked, shared)) -> #(shared, case left_out_of(checked:) {
-          Ok(reason) -> Excluded(row:, reason:)
-          Error(Nil) -> Started(checked:)
-        })
+        Ok(#(checked, shared)) -> #(
+          shared,
+          case left_out_of(tables: catalog.tables, checked:) {
+            Ok(reason) -> Excluded(row:, reason:)
+            Error(Nil) -> Started(checked:)
+          },
+        )
       }
     Error(Nil), Ok(unit_type) -> #(
       shared,
@@ -1000,11 +1017,11 @@ fn light_row(
     creature_unit_type_of(kinds:, row:),
     static_object.unit_type_of(entity_type: row.entity_type)
   {
-    Ok(_), _ -> {
+    Ok(unit_type), _ -> {
       let chosen = with_chosen_faction(factions:, row:)
       case vitals_of(catalog:, row: chosen) {
         Error(error) -> Barred(refusal_of(row:, error:))
-        Ok(#(Drawn(creature:, ..), _level, health, _source)) -> {
+        Ok(#(Drawn(creature:, ..), _level, health, health_source)) -> {
           let #(attackable, _hostile) =
             reach_of(
               levels: catalog.factions,
@@ -1016,7 +1033,17 @@ fn light_row(
               creature:,
               faction_id: chosen.faction_id,
             )
-          case left_out_for(attackable:, creature:, health:) {
+          let left = case unit_type {
+            Harvest ->
+              node_left_out(
+                tables: catalog.tables,
+                creature:,
+                health:,
+                health_source:,
+              )
+            NonPlayer | Turret -> left_out_for(attackable:, creature:, health:)
+          }
+          case left {
             Ok(_) -> Left
             Error(Nil) ->
               Held(
@@ -1218,7 +1245,12 @@ pub fn creature_unit_type_of(
     entity_type: row.entity_type,
   ))
   case unit_type, dict.has_key(kinds.by_creature, row.creature_id) {
-    NonPlayer, True | NonPlayer, False | Turret, True -> Ok(unit_type)
+    NonPlayer, True
+    | NonPlayer, False
+    | Harvest, True
+    | Harvest, False
+    | Turret, True
+    -> Ok(unit_type)
     Turret, False -> Error(Nil)
   }
 }
@@ -1351,7 +1383,7 @@ pub fn summoned(
     )
     |> result.map_error(FailsTheChecks),
   )
-  case left_out_of(checked:) {
+  case left_out_of(tables: catalog.tables, checked:) {
     Ok(reason) -> Error(WouldNotStart(creature_id:, reason:))
     // A summon is a development one, outside the load's index of visibility
     // prerequisites, so it is shown to every player.
@@ -2491,12 +2523,44 @@ pub fn reach_of(
 /// its quest kinds from its own Creature2 row (`0x1405a8d40`), and a Friendly
 /// giver is no target (`0x1403ad540`). A creature with no faction (0) is Neutral
 /// to both player factions and starts like any other (`0x14045a950.faction_zero`).
-fn left_out_of(checked checked: Checked) -> Result(LeftOut, Nil) {
-  left_out_for(
-    attackable: checked.spawn.combat.attackable,
-    creature: checked.creature,
-    health: checked.spawn.health,
-  )
+fn left_out_of(
+  tables tables: table_store.Tables,
+  checked checked: Checked,
+) -> Result(LeftOut, Nil) {
+  case checked.spawn.unit_type {
+    Harvest ->
+      node_left_out(
+        tables:,
+        creature: checked.creature,
+        health: checked.spawn.health,
+        health_source: checked.spawn.health_source,
+      )
+    NonPlayer | Turret ->
+      left_out_for(
+        attackable: checked.spawn.combat.attackable,
+        creature: checked.creature,
+        health: checked.spawn.health,
+      )
+  }
+}
+
+/// Why a harvest node does not start: a node the server does not serve, or one whose spawn
+/// records no health above 0. The rules of a NonPlayer do not apply to it.
+fn node_left_out(
+  tables tables: table_store.Tables,
+  creature creature: Creature2,
+  health health: Int,
+  health_source health_source: HealthSource,
+) -> Result(LeftOut, Nil) {
+  case harvest_node.of_creature(tables:, creature:) {
+    Error(why) -> Ok(UnservedNode(why:))
+    Ok(_) ->
+      case health_source, health > 0 {
+        unit_fields.Recorded, True -> Error(Nil)
+        unit_fields.Recorded, False | unit_fields.ClientDefault, _ ->
+          Ok(UnservedNode(why: harvest_node.NoHealth))
+      }
+  }
 }
 
 /// `left_out_of` for the values it reads: whom the creature may be attacked by, its row and its health.
@@ -2644,21 +2708,7 @@ fn coverage_of(judged: List(Judged)) -> List(WorldCoverage) {
           | ObjectDead(..) -> False
         }
       }),
-      left_out: list.map([FriendlyToBoth, ServiceLink, Dead], fn(reason) {
-        #(
-          reason,
-          list.count(ones, fn(one) {
-            case one {
-              Excluded(reason: held, ..) -> held == reason
-              Other(..)
-              | Started(..)
-              | Refused(..)
-              | ObjectSent(..)
-              | ObjectDead(..) -> False
-            }
-          }),
-        )
-      }),
+      left_out: left_out_counts(ones:),
       objects_sent: list.map(object_types, fn(unit_type) {
         #(
           unit_type,
@@ -2898,6 +2948,10 @@ fn load_checks(
       }
     },
   )
+  let combat = case unit_type {
+    Harvest -> harvest_node.combat(combat)
+    NonPlayer | Turret -> combat
+  }
   Ok(#(
     Checked(
       row:,
@@ -3255,11 +3309,55 @@ pub fn describe_coverage(coverage coverage: WorldCoverage) -> String {
   }
 }
 
+/// How many rows of a world each reason leaves out: every reason of a NonPlayer row, and each
+/// reason of a harvest node that leaves a row out.
+fn left_out_counts(ones ones: List(Judged)) -> List(#(LeftOut, Int)) {
+  let counted = fn(reason) {
+    #(
+      reason,
+      list.count(ones, fn(one) {
+        case one {
+          Excluded(reason: held, ..) -> held == reason
+          Other(..)
+          | Started(..)
+          | Refused(..)
+          | ObjectSent(..)
+          | ObjectDead(..) -> False
+        }
+      }),
+    )
+  }
+  let nodes =
+    list.map(
+      [
+        harvest_node.NoHealth,
+        harvest_node.NoHarvestingInfo,
+        harvest_node.NoTradeskillTier,
+        harvest_node.Farming,
+        harvest_node.Fishing,
+        harvest_node.OtherTradeskill,
+      ],
+      fn(why) { counted(UnservedNode(why:)) },
+    )
+    |> list.filter(fn(entry) { entry.1 > 0 })
+  list.append(list.map([FriendlyToBoth, ServiceLink, Dead], counted), nodes)
+}
+
 fn describe_left_out(reason: LeftOut) -> String {
   case reason {
     FriendlyToBoth -> "friendly to both"
     ServiceLink -> "a service link"
     Dead -> "health 0"
+    UnservedNode(why:) ->
+      "harvest node "
+      <> case why {
+        harvest_node.NoHealth -> "with no health"
+        harvest_node.NoHarvestingInfo -> "with no harvesting info"
+        harvest_node.NoTradeskillTier -> "with no tradeskill tier"
+        harvest_node.Farming -> "of Farming"
+        harvest_node.Fishing -> "of Fishing"
+        harvest_node.OtherTradeskill -> "of another tradeskill"
+      }
   }
 }
 

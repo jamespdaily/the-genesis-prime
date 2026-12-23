@@ -42,6 +42,11 @@ pub type Gap {
   NoChildCastBehindGate
   /// The item is not in the bot's bag: the supply satchel took it, so there was nothing to use.
   NotInBag
+  /// 1: item 26828, "Test Laser Pickaxe", has a gathering tool's spell and no equip slot
+  /// (Item2.equippedSlotFlags 0). The sweep uses it from a bag, and the server drops a gathering
+  /// tool's use from outside the tool slot, so no answer comes. A player's tool is equippable,
+  /// and the client's use of one that is not worn sends a move and no use (`0x140399de0`).
+  ToolOutOfSlot
 }
 
 /// What the sweep says of one answer.
@@ -61,7 +66,7 @@ pub type Hidden {
 
 /// The number of answers of each class of gap in the run.
 pub const gap_counts: List(#(Gap, Int)) = [
-  #(NotBuilt, 1201),
+  #(NotBuilt, 1200),
   #(NotBuiltBehind(first: 17), 72),
   #(NotBuiltBehind(first: 151), 261),
   #(NotBuiltBehind(first: 281), 18),
@@ -71,6 +76,7 @@ pub const gap_counts: List(#(Gap, Int)) = [
   #(OtherTargetGroup, 19),
   #(SchematicTaught, 1),
   #(NotInBag, 1),
+  #(ToolOutOfSlot, 1),
   #(NoChildCast, 1),
   #(NoChildCastBehindUnreadGate, 6),
   #(NoChildCastBehindGate, 5),
@@ -152,7 +158,10 @@ pub fn agreement(
     Used(cast: spell_answer.Refused(result:), ..) ->
       refused(row:, refusals:, result:)
     Used(cast: spell_answer.NoAnswer, ..) ->
-      Differs(why: "no answer came to the use")
+      case list.contains(unworn_tools, row.item2_id) {
+        True -> Gap(gap: ToolOutOfSlot)
+        False -> Differs(why: "no answer came to the use")
+      }
     Used(..) ->
       case certain(refusals:) {
         [] -> Agrees
@@ -251,6 +260,9 @@ pub fn hidden(row row: Expected, answer answer: Answer) -> Option(Hidden) {
 /// and the server starts such a Proxy only when the go struck a unit, which a go at no one does
 /// not; counted as `NoChildCast`.
 const no_child_items = [74_063]
+
+/// The gathering tool the sweep can only use from a bag, counted as `ToolOutOfSlot`.
+const unworn_tools = [26_828]
 
 /// Where what a "no target" use gave stands to the rows of its spell: a Proxy effect (26) gives
 /// a child cast, a GiveSchematic effect (38) teaches a recipe, and a use whose rows hold neither

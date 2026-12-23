@@ -213,7 +213,10 @@ pub fn plan(
 
 /// Whether an entity type is a unit type the server fights with (0 and 13).
 pub fn is_fighting(entity_type entity_type: Int) -> Result(Nil, Nil) {
-  creature_unit_type.of_entity_type(entity_type:) |> result.replace(Nil)
+  case creature_unit_type.is_fighting(entity_type:) {
+    True -> Ok(Nil)
+    False -> Error(Nil)
+  }
 }
 
 /// The name a creature's text gives: the plural marks `{p:..}`, a ` <title>` suffix and the

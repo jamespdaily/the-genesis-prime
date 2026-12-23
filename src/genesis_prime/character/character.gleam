@@ -45,6 +45,7 @@ import genesis_prime/platform/store/store.{
   type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
 }
 import genesis_prime/shared/creature/creature_drop.{type Drop, type DropList}
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/item/buyback.{type Buyback}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/loadout.{type Loadout}
@@ -286,6 +287,8 @@ pub type Owed {
   /// which owes one for each drop it takes): the drop stays in the holder until the store
   /// has saved it.
   Taking(loot_id: Int)
+  /// A gathering tool a talk owes (`tool_grant.owed`): it goes into the bags.
+  Tool(item2_id: Item2Id)
 }
 
 /// A leave the character has asked the map for: the unit that is leaving, what follows it, and
@@ -349,6 +352,8 @@ pub type Waiting {
   )
   /// The pick of the item a loot bag the character opens gives, among `drops`.
   WaitingBagOpen(bag: store.HeldItem, drops: List(Drop))
+  /// The items a broken harvest node gives.
+  WaitingGather(gathered: harvest_node.Gathered, facts: unit_facts.Facts)
   /// The number of a random roll the player asked for, drawn in `range`, to be written with the
   /// `realm` the connection serves.
   WaitingRoll(realm: Int, range: roll.Range)

@@ -3091,6 +3091,55 @@ Creature2	59471	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	71324	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	71447	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	75889	realm bank flag 0x10000000 (Account Depositron 90-Q)	interaction_bank_test
+Creature2	18563	Iron Node	harvest_node_test (the harvest nodes and gathering tools)
+Creature2	24518	Iron Node	harvest_node_test (the harvest nodes and gathering tools)
+Creature2	24861	a tree of the Survivalist	harvest_node_test (the harvest nodes and gathering tools)
+Creature2	26369	a relic node	harvest_node_test (the harvest nodes and gathering tools)
+Item2	16051	Novice Chainsaw	harvest_node_test (the harvest nodes and gathering tools)
+Item2	17978	Novice Relic Blaster	harvest_node_test (the harvest nodes and gathering tools)
+Quest2	9031	a first mining quest	harvest_tool_grant_test
+Creature2	20408	Titanium Node (Mining tier 2, level 15)	tool_press_test
+Creature2	35612	harvest node the migrations give a health step	content_load_test
+Creature2	35673	harvest node the migrations give a health step	content_load_test
+Creature2	24582	harvest node the migrations give a health step	content_load_test
+Creature2	35674	harvest node the migrations give a health step	content_load_test
+Creature2	27968	harvest node the migrations give a health step	content_load_test
+Creature2	34032	harvest node the migrations give a health step	content_load_test
+Creature2	35675	harvest node the migrations give a health step	content_load_test
+Creature2	24681	harvest node the migrations give a health step	content_load_test
+Creature2	24682	harvest node the migrations give a health step	content_load_test
+Creature2	35676	harvest node the migrations give a health step	content_load_test
+Creature2	34065	harvest node the migrations give a health step	content_load_test
+Creature2	34066	harvest node the migrations give a health step	content_load_test
+Creature2	34067	harvest node the migrations give a health step	content_load_test
+Creature2	34068	harvest node the migrations give a health step	content_load_test
+Creature2	34069	harvest node the migrations give a health step	content_load_test
+Creature2	34071	harvest node the migrations give a health step	content_load_test
+Creature2	34072	harvest node the migrations give a health step	content_load_test
+Creature2	34073	harvest node the migrations give a health step	content_load_test
+Creature2	34074	harvest node the migrations give a health step	content_load_test
+Creature2	34076	harvest node the migrations give a health step	content_load_test
+Creature2	27265	harvest node the migrations give a health step	content_load_test
+Creature2	27267	harvest node the migrations give a health step	content_load_test
+Creature2	31811	harvest node the migrations give a health step	content_load_test
+Creature2	31816	harvest node the migrations give a health step	content_load_test
+QuestObjective	16237	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16310	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16313	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16316	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16234	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16330	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16333	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16384	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16247	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16375	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16378	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16381	talk objective the migrations give a gathering tool at	content_load_test
+Quest2	9030	quest whose talk objective gives a gathering tool	character_gather_rule_test
+Quest2	9037	quest whose talk objective gives a gathering tool	character_gather_rule_test
+Creature2	24105	person who hands out a gathering tool	character_gather_rule_test
+Creature2	32296	person who hands out a gathering tool	character_gather_rule_test
+Creature2	19964	person who hands out a gathering tool	character_gather_rule_test
 PublicEvent	401	Zombie Invasion	public_event_test
 PublicEventObjective	1665	Zombie Invasion kill objective	public_event_test
 PublicEventObjective	1666	Zombie Invasion timed objective	public_event_test

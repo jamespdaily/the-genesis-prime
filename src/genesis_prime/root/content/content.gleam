@@ -165,6 +165,7 @@ import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/creature_special as content_creature_special
 import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
@@ -192,6 +193,7 @@ import genesis_prime/shared/quest/unit_standing
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/tradeskill/harvest_yield
 import genesis_prime/shared/unit/sight
 import genesis_prime/unit/movement/projector
 import gleam/bool
@@ -471,6 +473,15 @@ fn read(
       )
     }),
   )
+  use harvest_rows <- result.try(
+    harvest_queried(db)
+    |> result.map_error(fn(error) {
+      QueryFailed(
+        table: harvest_yield.yield_table,
+        reason: worker.describe_query_error(error),
+      )
+    }),
+  )
   let classes = class_resource.select(rows: class_rows, tables:)
   let class_refusals = case classes {
     Ok(..) -> []
@@ -502,6 +513,15 @@ fn read(
   let drop_refusals = result.unwrap_error(drops, or: [])
   let bags = loot_bag_content.select(rows: bag_rows, tables:)
   let bag_refusals = result.unwrap_error(bags, or: [])
+  let #(yield_rows, step_rows, grant_rows) = harvest_rows
+  let harvest =
+    harvest_yield.select(
+      yields: yield_rows,
+      steps: step_rows,
+      grants: grant_rows,
+      tables:,
+    )
+  let harvest_refusals = result.unwrap_error(harvest, or: [])
   let vendors =
     vendor.select(vendors: vendor_rows, items: vendor_item_rows, tables:)
   let vendor_refusals = case vendors {
@@ -660,6 +680,7 @@ fn read(
       vendor_refusals,
       drop_refusals,
       bag_refusals,
+      harvest_refusals,
     ])
   // The worlds are judged and put one at a time (`judge_spawns`), so the spawns of every world are
   // never held at once. With a refusal already known, no world is put; the worlds are still judged,
@@ -824,6 +845,10 @@ fn read(
         Ok(contents) -> content_loot_bag_content.put(key:, contents:)
         Error(..) -> Nil
       }
+      case harvest {
+        Ok(harvest) -> content_harvest.put(key:, harvest:)
+        Error(..) -> Nil
+      }
       case sets {
         Ok(sets) -> content_creature_set.put(key:, sets:)
         Error(..) -> Nil
@@ -837,6 +862,23 @@ fn read(
       Error(Refused(refusals:))
     }
   }
+}
+
+/// The rows of the three harvest tables.
+fn harvest_queried(
+  db: pog.Connection,
+) -> Result(
+  #(
+    List(harvest_yield.YieldRow),
+    List(harvest_yield.StepRow),
+    List(harvest_yield.GrantRow),
+  ),
+  pog.QueryError,
+) {
+  use yields <- result.try(content_harvest.yields(db))
+  use steps <- result.try(content_harvest.steps(db))
+  use grants <- result.map(content_harvest.grants(db))
+  #(yields, steps, grants)
 }
 
 /// What judging the worlds' spawn rows one at a time leaves behind: the parts of a

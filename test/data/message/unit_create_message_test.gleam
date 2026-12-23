@@ -1,4 +1,4 @@
-//// The four messages of 0x0262 each read as themselves through the server's
+//// The messages of 0x0262 each read as themselves through the server's
 //// message reader, which tries the messages that share the number in turn.
 //// Expected values come from these places.
 //// - The 6 bits after the 32-bit unit id are the unit type, which decides what
@@ -10,9 +10,14 @@
 ////   checked there against its schema layout; the pinata's body, unit type 18,
 ////   is the second body of `vector.opcode.0x262.pinata`, which the client's own
 ////   reader took whole.
+//// - A harvest node's body is the 32-bit unit id, the 6-bit unit type 5 and the
+////   18-bit Creature2 id, then the values a creature's create ends with
+////   (0x140080d30, `opcode.0x262.harvest`). Unit 529 of Creature2 18563 is, least
+////   significant bit first, the seven bytes 11 02 00 00 c5 20 12.
 
 import genesis_prime/data/message/server_message
 import genesis_prime/data/message/static_unit_type
+import genesis_prime/data/message/unit_create_harvest
 import gleam/list
 import support/message_support
 import tools/owned_test
@@ -64,6 +69,26 @@ pub fn a_ghost_reads_as_a_ghost_test() -> Nil {
 pub fn a_pinata_reads_as_a_pinata_test() -> Nil {
   use <- owned_test.run(5000)
   assert read_as(pinata_body) == "unit_create_pinata"
+}
+
+pub fn a_harvest_create_is_read_as_the_clients_reader_reads_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let assert Ok(server_message.UnitCreateCreature(message: creature)) =
+    server_message.decode(0x0262, message_support.hex(creature_body))
+    as "the creature's body gives the values a create ends with"
+  let node =
+    unit_create_harvest.UnitCreateHarvest(
+      unit_id: 529,
+      creature_id: 18_563,
+      tail: creature.tail,
+    )
+  let assert Ok(body) = unit_create_harvest.encode(node)
+    as "the node's create is written"
+  let assert <<header:bytes-size(7), _:bits>> = body as "the body has a header"
+  assert header == <<0x11, 0x02, 0x00, 0x00, 0xc5, 0x20, 0x12>>
+  assert server_message.decode(0x0262, body)
+    == Ok(server_message.UnitCreateHarvest(message: node))
+    as "the server's reader of 0x0262 takes it as a harvest node, whole"
 }
 
 pub fn a_static_object_of_each_of_its_three_types_reads_as_a_static_object_test() -> Nil {

@@ -119,7 +119,12 @@ fn judged(
 fn the_creature_named() -> cast_state.PressTarget {
   OnNamedCreature(
     unit_id: support.creature_in_sight_unit_id,
-    seen: CreatureSeen(alive: True, held: [], body: support.creature_body()),
+    seen: CreatureSeen(
+      alive: True,
+      held: [],
+      body: support.creature_body(),
+      barred: False,
+    ),
   )
 }
 

@@ -67,7 +67,9 @@ fn persisted(
   caster caster: Caster,
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  cast.persisted(cast: state, caster:, now: support.at(ms:))
+  cast.persisted(cast: state, caster:, now: support.at(ms:), place_of: fn(_) {
+    Error(Nil)
+  })
 }
 
 /// The Spell4 id and the cast id of each 0x7ff the effects write (a child's start; a

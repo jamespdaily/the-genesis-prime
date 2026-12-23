@@ -516,6 +516,12 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item sweep",
+      missing: "a gathering tool's use from outside the tool slot is dropped and gets no answer: "
+        <> int.to_string(agree.gap_count(gap: agree.ToolOutOfSlot))
+        <> " item, 26828 (a test pickaxe with no equip slot), can only be used from a bag, and what retail answers there is not known",
+    ),
+    gap.Entry(
+      area: "Item sweep",
       missing: "the use of an item whose spell is cast at the ground carries position 0, 0, 0: the bot has no ground to pick, as the client does by the cursor, so the server refuses 91 to "
         <> int.to_string(agree.gap_count(gap: agree.NoGroundPicked))
         <> " item whose rows name a quest (item 5733 with Spell4 5640) where the spell's checks come before the quest's 28",

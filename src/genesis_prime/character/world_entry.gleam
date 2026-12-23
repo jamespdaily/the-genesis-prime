@@ -538,6 +538,7 @@ fn start_or_fault(
       quests:,
       action_sets:,
       schematics:,
+      tradeskills:,
       generic_unlocks:,
       bind_point_id:,
       entry:,
@@ -587,6 +588,7 @@ fn start_or_fault(
         schematics:,
         generic_unlocks: set.from_list(generic_unlocks),
         worn: gear.of_items(tables:, items:, level: character.level),
+        tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
         origin:,
       ))
     }
@@ -640,6 +642,7 @@ fn unit_start_of(
   schematics schematics: Set(Int),
   generic_unlocks generic_unlocks: Set(Int),
   worn worn: gear.Gear,
+  tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
   origin origin: Origin,
 ) -> UnitStart {
   UnitStart(
@@ -663,6 +666,7 @@ fn unit_start_of(
     generic_unlocks:,
     gear: worn,
     path: character.path,
+    tradeskill_tiers:,
     revisions:,
     move_seq: origin.move_seq,
     report_seq: origin.report_seq,
@@ -1600,6 +1604,7 @@ pub fn joined(
               schematics:,
               generic_unlocks: set.from_list(generic_unlocks),
               worn:,
+              tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
               origin:,
             )
           // The path episode of the zone the character enters. The 0x6B4 before it empties the
@@ -2907,6 +2912,7 @@ fn attachment(
         gear: 0,
         path: 0,
         title: 0,
+        tradeskills: 0,
       )),
     )
   }

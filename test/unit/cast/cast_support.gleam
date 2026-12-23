@@ -1322,6 +1322,7 @@ pub fn a_creature_as(
     held:,
     unit_states: [],
     withheld: None,
+    barred: False,
   )
 }
 
@@ -3677,6 +3678,7 @@ pub fn usable_spawn_at(
     held: [],
     unit_states: [],
     withheld: None,
+    barred: False,
   )
 }
 
