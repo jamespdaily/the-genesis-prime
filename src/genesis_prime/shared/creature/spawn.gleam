@@ -147,7 +147,7 @@ import genesis_prime/shared/creature/creature_spawn.{
   AttackEffect, CombatContext, CreatureValues, Spawn,
 }
 import genesis_prime/shared/creature/creature_unit_type.{
-  type CreatureUnitType, NonPlayer, Turret,
+  type CreatureUnitType, Harvest, NonPlayer, Turret,
 }
 import genesis_prime/shared/creature/spawn_cell.{type Cells}
 import genesis_prime/shared/creature/spawn_ground
@@ -1218,7 +1218,12 @@ pub fn creature_unit_type_of(
     entity_type: row.entity_type,
   ))
   case unit_type, dict.has_key(kinds.by_creature, row.creature_id) {
-    NonPlayer, True | NonPlayer, False | Turret, True -> Ok(unit_type)
+    NonPlayer, True
+    | NonPlayer, False
+    | Harvest, True
+    | Harvest, False
+    | Turret, True
+    -> Ok(unit_type)
     Turret, False -> Error(Nil)
   }
 }

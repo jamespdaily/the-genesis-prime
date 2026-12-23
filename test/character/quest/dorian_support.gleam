@@ -20,6 +20,7 @@ import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/item/loot_bag_content
+import genesis_prime/shared/tradeskill/harvest_yield
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
 import gleam/dict
@@ -85,6 +86,7 @@ pub fn a_player_at_dorian_holding(
       numbers: spawn_support.numbers,
       drops: creature_drop.none(),
       bag_contents: loot_bag_content.none(),
+      harvest: harvest_yield.none(),
       loadout: entered.unit.loadout,
       account_id: AccountId(7),
       quests: world_entry_support.quest_rules(),

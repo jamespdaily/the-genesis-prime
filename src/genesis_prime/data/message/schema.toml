@@ -2838,6 +2838,19 @@ fields = [
 
 [[message]]
 id = 0x0262
+name = "unit_create_harvest"
+direction = "server_to_client"
+evidence = "opcode.0x262.harvest"
+summary = "creates a unit of type 5, a harvest node: only the Creature2 id as type data, with no quest checklist index, then the values of a player's create as a creature's (stat 0 is its health, which the client creates the node dead without; the movement commands; both factions; the display info)"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "unit_type", kind = "constant", bits = 6, value = 5, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140080d30", named_by = "0x140080d30" },
+  { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
+]
+
+[[message]]
+id = 0x0262
 name = "unit_create_mailbox"
 direction = "server_to_client"
 evidence = "0x140080d30"

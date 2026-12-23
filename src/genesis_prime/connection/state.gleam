@@ -39,6 +39,7 @@ import genesis_prime/shared/creature/creature_drop.{type DropLists}
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
+import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
@@ -99,6 +100,9 @@ pub type Settings {
     /// (genesis_prime/character/character_rule).
     drops: DropLists,
     bag_contents: BagContents,
+    /// What the harvest nodes give and the tools the quests hand out, from the content load
+    /// (genesis_prime/root/content/harvest).
+    harvest: Harvest,
     /// The creature-set value of each creature that has one, from the content load
     /// (genesis_prime/root/content/creature_set), which a kill's credit is tested against
     /// the objectives' type 9 groups with (genesis_prime/character/character_rule).
@@ -715,6 +719,7 @@ pub fn character_rules(
     dev_commands: session.settings.game.dev_commands,
     drops: session.settings.drops,
     bag_contents: session.settings.bag_contents,
+    harvest: session.settings.harvest,
     bind_places: session.settings.bind_places,
     beaconed_missions: session.settings.loaded_spawns.beaconed,
     ending_by_ms: ending_by_ms(session:),

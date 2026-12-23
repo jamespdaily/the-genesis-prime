@@ -268,6 +268,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
+import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save
@@ -316,6 +317,9 @@ pub type Rules {
     drops: DropLists,
     /// What each loot bag with a retail record gives (genesis_prime/shared/item/loot_bag_content).
     bag_contents: BagContents,
+    /// What the harvest nodes give and the tools the quests hand out
+    /// (genesis_prime/shared/tradeskill/harvest_yield).
+    harvest: Harvest,
     loadout: Loadout,
     account_id: AccountId,
     /// The realm's name, the one a whisper's realm name must equal.

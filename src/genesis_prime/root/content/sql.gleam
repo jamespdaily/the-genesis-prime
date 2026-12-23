@@ -460,6 +460,124 @@ order by name;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_harvest_node_steps` query
+/// defined in `./src/genesis_prime/root/content/sql/load_harvest_node_steps.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadHarvestNodeStepsRow {
+  LoadHarvestNodeStepsRow(creature_id: Int, level: Int, health_step: Int)
+}
+
+/// Every node's health step, in creature and level order.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_harvest_node_steps(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadHarvestNodeStepsRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    use level <- decode.field(1, decode.int)
+    use health_step <- decode.field(2, decode.int)
+    decode.success(LoadHarvestNodeStepsRow(creature_id:, level:, health_step:))
+  }
+
+  "-- Every node's health step, in creature and level order.
+select creature_id, level, health_step
+from content.harvest_node_step
+order by creature_id, level;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_harvest_tool_grants` query
+/// defined in `./src/genesis_prime/root/content/sql/load_harvest_tool_grants.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadHarvestToolGrantsRow {
+  LoadHarvestToolGrantsRow(quest_objective_id: Int, item2_id: Int)
+}
+
+/// Every quest objective that gives a gathering tool, in objective order.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_harvest_tool_grants(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadHarvestToolGrantsRow), pog.QueryError) {
+  let decoder = {
+    use quest_objective_id <- decode.field(0, decode.int)
+    use item2_id <- decode.field(1, decode.int)
+    decode.success(LoadHarvestToolGrantsRow(quest_objective_id:, item2_id:))
+  }
+
+  "-- Every quest objective that gives a gathering tool, in objective order.
+select quest_objective_id, item2_id
+from content.harvest_tool_grant
+order by quest_objective_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_harvest_yields` query
+/// defined in `./src/genesis_prime/root/content/sql/load_harvest_yields.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadHarvestYieldsRow {
+  LoadHarvestYieldsRow(
+    tradeskill_tier_id: Int,
+    item2_id: Int,
+    role: String,
+    drops: Int,
+    of_count: Int,
+  )
+}
+
+/// Every item the nodes of a tradeskill tier give, in tier and item order.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_harvest_yields(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadHarvestYieldsRow), pog.QueryError) {
+  let decoder = {
+    use tradeskill_tier_id <- decode.field(0, decode.int)
+    use item2_id <- decode.field(1, decode.int)
+    use role <- decode.field(2, decode.string)
+    use drops <- decode.field(3, decode.int)
+    use of_count <- decode.field(4, decode.int)
+    decode.success(LoadHarvestYieldsRow(
+      tradeskill_tier_id:,
+      item2_id:,
+      role:,
+      drops:,
+      of_count:,
+    ))
+  }
+
+  "-- Every item the nodes of a tradeskill tier give, in tier and item order.
+select tradeskill_tier_id, item2_id, role, drops, \"of\" as of_count
+from content.harvest_yield
+order by tradeskill_tier_id, item2_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_loot_bag_contents` query
 /// defined in `./src/genesis_prime/root/content/sql/load_loot_bag_contents.sql`.
 ///
