@@ -2147,6 +2147,7 @@ fn info(
 /// `Error(Nil)` when the database is away.
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
+    store.SwapTrade(swap:) -> swap_trade(pool:, swap:)
     store.ResetAmps(place_save:, credits_held:, credits_after:) ->
       reset_amps(pool:, save: place_save, credits_held:, credits_after:)
     store.ClaimDailyLogin(
@@ -2743,6 +2744,17 @@ fn reset_amps(
   }
   attempt_transaction(transaction)
   |> items_answer(saved: currency_set(_, amount: fn(row) { row.amount }))
+}
+
+/// The swap of a trade in one transaction: both characters' row locks
+/// (lock_character_for_save.sql, a statement each, the lower character id first), then
+/// swap_trade.sql, whose snapshot is taken with both locks held. Any count but every stack and
+/// two purses rolls back as `Unchanged`. No account is locked and no realm bank row is touched.
+fn swap_trade(
+  pool _pool: Pool,
+  swap _swap: store.TradeSwap,
+) -> Result(ItemsAnswer, Nil) {
+  todo as "locked, then swap_trade.sql through attempt_transaction and items_answer"
 }
 
 /// The start of a transaction that writes the place with other writes: the character's row lock

@@ -533,6 +533,8 @@ pub fn own_request(
   let account_id = stored.account
   let character_id = stored.character_id
   case request {
+    // Its two sides name their own characters.
+    store.SwapTrade(..) -> request
     MoveItems(..) ->
       MoveItems(..request, account_id:, character_id:, session_epoch:)
     SplitItem(..) ->

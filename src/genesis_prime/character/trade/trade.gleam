@@ -13,8 +13,34 @@
 //// camp, map change, map lost ──▶ 0x196 PlayerLoggedOut to itself, tell trades Leave ──▶ left
 //// left: 0x192 ──▶ 0x196 PlayerLoggedOut; all else ──▶ nothing
 //// the watch on trades ends Crashed ──▶ 0x196 DbFailed
+////
+//// open:    0x18d ──▶ checks ──▶ refused: 0x196 ErrorAddingItem
+////                           └─▶ the stack is locked; tell trades OfferItem
+////          0x194, 0x197 ──▶ tell trades WithdrawItem, OfferCredits
+////          Changed ──▶ 0x196 for each side in `taken_back`, then 0x18e, 0x195 or 0x198
+////          0x190 ──▶ too soon after a change: 0x196 with this side's un-commit, to itself only
+////                └─▶ tell trades Commit with the version last written
+////          an offered stack or the purse changed by another flow ──▶ WithdrawItem, OfferCredits
+////
+//// swap:    Settle ──▶ ask trades Ready ─┬─▶ NotSwapped ──▶ nothing: its results follow as tells
+////                                       ├─▶ Go, the inviter ──▶ ask the store SwapTrade, once
+////                                       │     ├─▶ ItemsSaved ────▶ tell Done(SwapSaved), then as Swapped
+////                                       │     ├─▶ ItemsNotSaved, SaveRefused ──▶ tell Done(SwapNotSaved)
+////                                       │     └─▶ no answer ─────▶ tell Done(SwapUnknown), then ends
+////                                       ├─▶ Swapped, the invited ──▶ items and purse as stored,
+////                                       │     then 0x148, 0x111, 0x919, 0x196 FinishedSuccess
+////                                       └─▶ Unknown, no answer ──▶ ends
 //// ```
 ////
+//// - **The offered stack is locked** from the tell that offers it until this side takes it back or
+////   the record ends: every flow that moves, splits, deletes, sells, banks or uses a stack asks
+////   `offers` first. The lock is for the player. What keeps the swap right is that `Ready` and the
+////   store both name the stack as held.
+//// - **Settle** is taken only by a character in the world whose record is the trade's; any other
+////   lets the service's time run out.
+//// - **Ends** closes the connection and saves no item and no purse, which only their own
+////   transactions write, so the next login loads what the swap left. An ending connection asks
+////   nothing again.
 //// - **The record.** The client makes one as it sends 0x192 and as it takes 0x193, over any it
 ////   holds, and frees it only at a 0x196 with the end flag. `record` names its invite, and a
 ////   result of any other invite is not written.
@@ -328,6 +354,10 @@ fn delivered_in_world(
         )
         False -> #(trade, [])
       }
+    trades_rule.Changed(..)
+    | trades_rule.Settle(..)
+    | trades_rule.BagsFull(..)
+    | trades_rule.Answered(..) -> todo as "the open trade and its swap"
     Registered(invite:) ->
       case trade.record {
         Some(Asking(invite: asked, to:, tell:)) if asked == invite -> #(
