@@ -300,14 +300,14 @@
 //// - **The leash** is taken on an attack tick that finds the creature at the circle,
 ////   `leash_range` from its spawn, with its target out of reach, or when no threat is
 ////   left (274 section 3). Walking home it takes no strike and turns to no one; at home,
-////   at full health, it aggroes the players still in its ring.
+////   at the health it first stood with, it aggroes the players still in its ring.
 //// - **Death** sends each threat entry's erase (0x90a 0), 0x89a (C, 0) and `Released` to
 ////   everyone on the threat list (`death.combat_flag`); the respawn aggroes the players
 ////   in its ring. Whether the creature stands or lies dead is creature_life's alone: the
 ////   fight leaves at the kill, and the creature's place, kept apart from the fight's
 ////   status, stays where it fell.
 //// - **A leash restores the health**: the fight asks the creature's rule
-////   (`RestoreHealth`), which sets creature_life's health to full and sends the 0x937.
+////   (`RestoreHealth`), which sets creature_life's health to what it first stood with and sends the 0x937.
 //// - **Every timer carries a generation**: a tick of a fight that ended, a deadline
 ////   of a round that closed or a home timer of an earlier walk does nothing when it
 ////   fires, though it waited in the mailbox when it was cancelled.
@@ -372,7 +372,7 @@
 //// | `PlayerDied` for a player on neither `near` nor the threat list (its `Unseen` came first, or the killing answer dropped it) | nothing | `player_died_for_a_player_neither_near_nor_on_the_list_changes_nothing_test` |
 //// | C is Returning, or dead, when `PlayerDied` reaches it | Returning: P out of `near`, nothing sent; dead: the send is dropped, and the map's `inside` holds no dead player for C's next start | `a_near_player_told_player_died_is_not_aggroed_at_the_home_timer_and_one_approached_again_is_test` |
 //// | P dies, wakes inside C's ring, and C takes the killing answer, `PlayerDied` and the wake's `Approached` | in that order: P is in `near` and, a viewer, aggroed; one that is no viewer is near and not threatened; the answer alone, or `PlayerDied` alone, drops P | `a_player_who_wakes_in_a_ring_after_its_killing_answer_and_death_is_near_and_aggroed_test` |
-//// | the home timer fires | C stands at its spawn, Resting, at full health, and aggroes the near players it sees | `at_home_the_creature_aggroes_the_near_players_test` |
+//// | the home timer fires | C stands at its spawn, Resting, at the health it first stood with, and aggroes the near players it sees | `at_home_the_creature_aggroes_the_near_players_test` |
 //// | Charge start: the attack tick finds the target in reach, no round open, the attack is `Charged` | round Charging, 0x7ff of the spell, `StartTimer(CastEnds, cast time)`, no strike and no next attack tick; the tick's generation moves on | `a_charge_starts_with_its_cast_time_and_telegraph_test` |
 //// | Charge start: the special has server-placed telegraph rows (flag 0x4000 or 0x1000) | the 0x7ff carries their entries at the creature's pose after it turned to its target | `the_specials_cast_start_carries_the_entries_of_its_server_placed_rows_test` |
 //// | a viewer arrives while a charge with server-placed rows is open | it is sent the entries made at the cast's start, not ones made where the creature stands now | `a_viewer_arriving_mid_charge_gets_the_entries_of_the_cast_start_test` |
@@ -856,8 +856,8 @@ pub type Effect {
   ToViewers(news: News)
   /// A tell to the player of the unit `to`, who is in the fight.
   ToPlayer(to: UnitAddress, told: Told)
-  /// The creature stands at full health again: creature_life's health is restored
-  /// and each viewer is sent its 0x937.
+  /// The creature stands at the health it first stood with again: creature_life
+  /// restores it and each viewer is sent its 0x937.
   RestoreHealth
   /// A crowd-control state broke the open charge `cast_id` of the Spell4 `spell4_id`: its
   /// `CancelTimer(CastEnds)`, the 0x7f9 of result 11 and the 0x7fe are in the effects before

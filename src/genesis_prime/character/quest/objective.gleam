@@ -88,6 +88,7 @@ import genesis_prime/shared/quest/objective_event.{
   Used,
 }
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/quest/tool_link
@@ -592,7 +593,10 @@ pub fn counts(
       // A type 46 objective counts a Hostile unit of its rank or higher (`0x140550c50`,
       // case 0x2e).
       let by_rank = case objective_kind.kills_by_difficulty(objective.kind) {
-        Ok(lowest) -> hostile && difficulty.value >= lowest.value
+        Ok(lowest) ->
+          hostile
+          && prerequisite.compared_difficulty(difficulty: difficulty.value)
+          >= lowest.value
         Error(Nil) -> False
       }
       // A type 10 objective with a group counts a kill of a unit of the group as it counts

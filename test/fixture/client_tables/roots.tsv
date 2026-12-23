@@ -3154,6 +3154,16 @@ Item2	74331	(weapon, rune instance 2: two slots, the first typed 7)	sent_words_t
 Item2	84804	(armor, rune instance 139: one slot typed 12, level 5)	sent_words_test
 Item2	6167	item held in the bag	quest_reputation_test
 GameFormula	1024	lowest item power level with rune slots	sent_words_test
+Creature2	17921	Warden Ranix, a level 17 quest target with no captured health	spawn_test
+Creature2	55019	Grimvault final boss whose Creature2OverrideProperties set property 7	spawn_test
+Creature2	59211	Whimfiber Candy Vendor, a creature of difficulty 0	spawn_test
+Creature2	61510	Hillscourge Glutton, captured at its retail health at levels 8 and 9	spawn_test
+Creature2	55000	corrupted Snoglug, captured at 25115 and above it at 37673	spawn_test
+Creature2	13398	Trapped Miner Guard, captured at 873 and at 0	spawn_test
+Creature2	10399	Agent Lex, whose Stamina is above 1000000	spawn_test
+Creature2	16622	Deadeye Brightland, captured at the most Stamina gives	spawn_test
+Creature2	75044	Deadeye Brightland of the last contract, placed with no captured health	spawn_test
+Creature2	13670	Unusual Rock, the static object creature (type 32) of lowest id with a spawn row	spawn_test, static_object_test
 PublicEvent	161	Ruins of Kel Voreth	dungeon_event_test
 PublicEventObjective	444	Kel Voreth objective	dungeon_event_test
 PublicEventObjective	445	Kel Voreth objective	dungeon_event_test

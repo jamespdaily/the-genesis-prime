@@ -61,7 +61,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/unit/player_unit
-import genesis_prime/shared/unit/unit_fields.{type HealthSource}
+import genesis_prime/shared/unit/unit_fields
 import gleam/list
 import gleam/option.{type Option}
 import gleam/result
@@ -92,8 +92,7 @@ pub type UnitType {
 
 /// Whether a door the server opens and shuts is closed or open: stat 12 of its 0x262, the
 /// unit's stand state, and the state a 0x93c changes it to. The client shows the door's
-/// prop by whether the state is 3 (`0x14046cdc0.door`). That 3 is closed and 4 is open is
-/// another server's, not read in the client: a guess.
+/// prop as solid only in state 3 (`0x14046cdc0.door`), so 3 is closed and 4 is open.
 pub type DoorStand {
   DoorClosed
   DoorOpen
@@ -148,9 +147,9 @@ pub type StaticObject {
 }
 
 /// The health an object's 0x262 sends: stat 0 at `value`, and Base Health
-/// (property 7) at it too when `source` is `Recorded`.
+/// (property 7) at `max`, its maximum.
 pub type Health {
-  Health(value: Int, source: HealthSource)
+  Health(value: Int, max: Int)
 }
 
 /// The static object type of a row's entity type, the 0x262's unit type, or
@@ -334,12 +333,7 @@ pub fn create(
       interrupt_armor: option.None,
       health: option.map(object.health, fn(health) { health.value }),
       level: object.level,
-      base_health: option.then(object.health, fn(health) {
-        unit_fields.sent_base_health(
-          max_health: health.value,
-          health_source: health.source,
-        )
-      }),
+      base_health: option.map(object.health, fn(health) { health.max }),
       standing: player_unit.standing(place: object.place),
       faction_id: object.faction_id,
       base_faction_id: object.base_faction_id,

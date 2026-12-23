@@ -61,16 +61,6 @@ pub const sheathed_stat = 15
 /// (0x1404584b0).
 const base_health_property = 7
 
-/// Where the health of a unit stood at a spawn comes from. `Recorded` is the world
-/// database's stat 0, which the 0x262 sends as property 7 too, since the client's
-/// own number for the creature is another; `ClientDefault` is the client's Base
-/// Health at the spawn's level, which a 0x262 leaves out for the client to
-/// compute.
-pub type HealthSource {
-  Recorded
-  ClientDefault
-}
-
 /// The value of a stat of a unit's tail in the integer form, `Error(Nil)` for a
 /// stat it does not hold in that form.
 pub fn stat(
@@ -271,18 +261,4 @@ pub fn spawned_tail(
     ),
     create_flags:,
   )
-}
-
-/// The Base Health a spawned unit's 0x262 sends as property 7 for its maximum
-/// health: the recorded one, both words the same as the player's
-/// (`opcode.0x262.health`); none for the client's own default, which the client
-/// computes itself.
-pub fn sent_base_health(
-  max_health max_health: Int,
-  health_source health_source: HealthSource,
-) -> Option(Int) {
-  case health_source {
-    Recorded -> Some(max_health)
-    ClientDefault -> None
-  }
 }

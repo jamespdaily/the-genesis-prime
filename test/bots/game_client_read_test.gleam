@@ -11,16 +11,20 @@ import bots/socket_read
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/loot_item.{LootItem}
 import genesis_prime/data/message/loot_taken.{LootTaken}
+import genesis_prime/data/message/unit_create_creature
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/data/message/unit_stat_sheathed.{UnitStatSheathed}
 import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/unit/unit_frame
 import gleam/bit_array
 import gleam/erlang/process
 import gleam/list
+import gleam/option.{None}
 import root/ask_support
+import shared/creature/spawn_support
 import support/event_wait
 import support/frame_peer
 import support/loadout_support
@@ -339,4 +343,27 @@ pub fn the_bot_reads_a_type_18_unit_into_a_pickup_with_its_loot_id_and_server_po
     ])
     == [game_client.Pickup(loot_id: 4242, item_id: 1, place:)]
     as "the pickup unit's id is its loot id and its place is the tail's first position command; a creature is no pickup"
+}
+
+pub fn a_creature_created_at_health_0_is_a_body_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `opcode.0x262.creature`: stat 0 at 0 creates the creature dead, which a character that
+  // enters beside a body is sent.
+  let alive_after_creation = fn(alive, health) {
+    let assert Ok(body) =
+      unit_create_creature.encode(creature_unit.create(
+        spawn: spawn_support.battle_beast(number: 1, x: 0.0),
+        unit_id: 42,
+        health:,
+        shield: None,
+        interrupt_armor: None,
+        server_time_estimate_start: 0,
+      ))
+      as "a creature's 0x262 encodes"
+    game_client.alive_after(alive:, unit_id: 42, frames: [
+      Frame(message_id: 0x0262, body:),
+    ])
+  }
+  assert !alive_after_creation(True, 0) as "a body, whatever stood before"
+  assert alive_after_creation(False, 52) as "a creature that came back"
 }

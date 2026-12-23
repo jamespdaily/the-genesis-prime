@@ -564,7 +564,11 @@ const creature_return_ms = 600_000
 /// The bot after the wait for the creature to stand alive again, when an earlier press killed
 /// it: the server brings it back after its respawn time, and a press made while it is dead
 /// finds no creature in the strike's reach for a reason that is not the ability's.
+///
+/// The server is read first: the wait between presses reads nothing, and a tick of an earlier
+/// ability can kill the creature inside it.
 fn awaited_the_creature(bot bot: Bot) -> Bot {
+  let #(bot, _) = read_now(bot:)
   await_creature(bot:, waited_ms: 0)
 }
 
