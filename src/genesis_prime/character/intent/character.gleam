@@ -19,7 +19,6 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
-import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/account_item_take_request.{
   type AccountItemTakeRequest,
 }
@@ -47,6 +46,7 @@ import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/table/id.{type TradeskillId}
 import gleam/option.{type Option}
 

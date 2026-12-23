@@ -1327,9 +1327,9 @@ fn leave_progressed(
 }
 
 /// The old unit ended after the map's `Left`: the camp takes the player off the who list and
-/// ends with `ToSelect` and the map watch dropped, a map change goes on to `Joins`. An end of the unit before `Left` is answered waits
-/// for the answer (the unit's end follows its last message, and the answer comes first); a unit
-/// that ends with no leave out is `final`'s unexpected end.
+/// ends with `ToSelect` and the map watch dropped, a map change goes on to `Joins`. An end of the
+/// unit before `Left` is answered waits for the answer (the unit's end follows its last message,
+/// and the answer comes first); a unit that ends with no leave out is `final`'s unexpected end.
 fn unit_gone(
   state state: State,
   rules rules: Rules,
