@@ -283,10 +283,7 @@ pub fn rows_of_types_10_11_and_32_load_as_static_objects_with_every_field_of_the
         creature_id: Creature2Id(73_464),
         place: at(10.5, 20.25, -30.0, 1.5),
         level: Some(3),
-        health: Some(static_object.Health(
-          value: 442,
-          source: unit_fields.Recorded,
-        )),
+        health: Some(static_object.Health(value: 442, max: 442)),
         faction_id: 0,
         base_faction_id: 0,
         display_info_id: 26_565,
@@ -318,10 +315,7 @@ pub fn rows_of_types_10_11_and_32_load_as_static_objects_with_every_field_of_the
         creature_id: Creature2Id(73_464),
         place: origin(),
         level: Some(1),
-        health: Some(static_object.Health(
-          value: 50,
-          source: unit_fields.Recorded,
-        )),
+        health: Some(static_object.Health(value: 50, max: 50)),
         faction_id: 1441,
         base_faction_id: 1442,
         display_info_id: 26_565,
@@ -444,16 +438,8 @@ pub fn a_type_32_objects_health_follows_the_creature_rule_and_with_0_is_left_out
       #(number, object.level, object.health)
     })
     == [
-      #(
-        1,
-        Some(1),
-        Some(static_object.Health(value: 52, source: unit_fields.ClientDefault)),
-      ),
-      #(
-        2,
-        Some(1),
-        Some(static_object.Health(value: 50, source: unit_fields.Recorded)),
-      ),
+      #(1, Some(1), Some(static_object.Health(value: 52, max: 52))),
+      #(2, Some(1), Some(static_object.Health(value: 50, max: 50))),
     ]
     as "no recorded health: the client's Base Health 52 at minLevel 1, above 0; recorded: as recorded; 0 (and 0.9, which truncates to 0) left out"
   let assert [coverage] = selection.coverage as "one world"
@@ -494,16 +480,8 @@ pub fn a_type_10_or_11_object_carries_only_the_stats_its_row_records_test() -> N
     == [
       #(1, option.None, option.None),
       #(2, option.None, option.None),
-      #(
-        3,
-        option.None,
-        Some(static_object.Health(value: 0, source: unit_fields.Recorded)),
-      ),
-      #(
-        4,
-        Some(3),
-        Some(static_object.Health(value: 442, source: unit_fields.Recorded)),
-      ),
+      #(3, option.None, Some(static_object.Health(value: 0, max: 0))),
+      #(4, Some(3), Some(static_object.Health(value: 442, max: 442))),
     ]
     as "no recorded stat: none; a recorded health or level as recorded, 0 included, since types 10 and 11 are never created dead"
   let assert [coverage] = selection.coverage as "one world"
@@ -581,27 +559,11 @@ pub fn turret_health_follows_creature_rule_test() -> Nil {
       #(number, object.level, object.health)
     })
     == [
-      #(
-        1,
-        Some(1),
-        Some(static_object.Health(value: 52, source: unit_fields.ClientDefault)),
-      ),
-      #(
-        2,
-        Some(1),
-        Some(static_object.Health(value: 50, source: unit_fields.Recorded)),
-      ),
+      #(1, Some(1), Some(static_object.Health(value: 52, max: 52))),
+      #(2, Some(1), Some(static_object.Health(value: 50, max: 50))),
       #(4, option.None, option.None),
-      #(
-        5,
-        Some(3),
-        Some(static_object.Health(value: 0, source: unit_fields.Recorded)),
-      ),
-      #(
-        6,
-        option.None,
-        Some(static_object.Health(value: 442, source: unit_fields.Recorded)),
-      ),
+      #(5, Some(3), Some(static_object.Health(value: 0, max: 0))),
+      #(6, option.None, Some(static_object.Health(value: 442, max: 442))),
       #(7, Some(2), option.None),
     ]
     as "a turret with no stats: minLevel 1 and the client's Base Health 52 above 0; recorded: as recorded; health 0 left out (0x140457bc5: type 13 is created dead); a door, collectible, mailbox or portal only what its row records, a recorded 0 included"
@@ -4334,4 +4296,222 @@ pub fn creature_with_instance_portal_is_not_spawned_test() -> Nil {
         as { name <> " is a service link" }
     },
   )
+}
+
+/// The health and maximum health of the started spawns of World 3460, by row id.
+fn healths(selection selection: Selection) -> List(#(Int, Int, Int)) {
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  dict.to_list(world.by_id)
+  |> list.map(fn(entry) {
+    let SpawnId(number) = entry.0
+    #(number, { entry.1 }.health, { entry.1 }.max_health)
+  })
+  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+}
+
+pub fn a_creatures_maximum_health_is_the_retail_value_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Retail's maximum is property 7 + 14 x property 40, truncated (the formula
+  // that fits the captured healths). 61510 at 8 and 55000 at 50 are captured at
+  // 2357 and 37673 in the world database.
+  let selection =
+    spawn_support.selected_from_client(rows: [
+      spawn_support.health_row(
+        number: 1,
+        creature_id: 17_921,
+        display: 27_255,
+        level: 17,
+        captured: None,
+      ),
+      spawn_support.health_row(
+        number: 2,
+        creature_id: 55_019,
+        display: 35_120,
+        level: 50,
+        captured: None,
+      ),
+      spawn_support.health_row(
+        number: 3,
+        creature_id: 59_211,
+        display: 21_577,
+        level: 1,
+        captured: None,
+      ),
+      spawn_support.health_row(
+        number: 4,
+        creature_id: 61_510,
+        display: 22_923,
+        level: 8,
+        captured: None,
+      ),
+      spawn_support.health_row(
+        number: 5,
+        creature_id: 55_000,
+        display: 29_014,
+        level: 50,
+        captured: Some(37_673.0),
+      ),
+      spawn_support.health_row(
+        number: 6,
+        creature_id: 55_000,
+        display: 29_014,
+        level: 50,
+        captured: None,
+      ),
+    ])
+  assert selection.refusals == []
+  assert healths(selection:)
+    == [
+      #(1, 7076, 7076),
+      #(2, 8_591_072, 8_591_072),
+      #(3, 101, 101),
+      #(4, 2357, 2357),
+      #(5, 37_673, 37_673),
+      #(6, 25_115, 25_115),
+    ]
+    as "17921's Stamina counts; 55019's override of property 7 (7,190,000) gains its Stamina; 59211 has difficulty 0; 61510 is truncated; a capture of 37673 is above the formula's 25115"
+}
+
+pub fn a_captured_health_is_the_current_health_and_never_lowers_the_maximum_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // World database spawn rows 217 and 218 (13398 at 8, captured 873 and 0), 59608
+  // (10399 at 50, its only capture, under the formula) and 18054 (11477, the
+  // "Wounded Survivor", captured 203). 13398 has a capture of 0, so not every
+  // capture of it is above 0 and below the formula: it appears at full. 10399 and
+  // 11477 are captured below full in every row, a marked guess that they are
+  // wounded, so they appear as captured. A capture of 0 is a creature that had
+  // just been killed; a capture below full beside one at full appears at full.
+  let selection =
+    spawn_support.selected_from_client(rows: [
+      spawn_support.health_row(
+        number: 1,
+        creature_id: 13_398,
+        display: 25_852,
+        level: 8,
+        captured: Some(873.0),
+      ),
+      spawn_support.health_row(
+        number: 2,
+        creature_id: 13_398,
+        display: 25_860,
+        level: 8,
+        captured: Some(0.0),
+      ),
+      spawn_support.health_row(
+        number: 3,
+        creature_id: 17_921,
+        display: 27_255,
+        level: 17,
+        captured: Some(0.0),
+      ),
+      spawn_support.health_row(
+        number: 4,
+        creature_id: 10_399,
+        display: 26_446,
+        level: 50,
+        captured: Some(98_971_216.0),
+      ),
+      spawn_support.health_row(
+        number: 5,
+        creature_id: 11_477,
+        display: 27_190,
+        level: 3,
+        captured: Some(203.0),
+      ),
+      spawn_support.health_row(
+        number: 6,
+        creature_id: 55_000,
+        display: 29_014,
+        level: 50,
+        captured: Some(100.0),
+      ),
+      spawn_support.health_row(
+        number: 7,
+        creature_id: 55_000,
+        display: 29_014,
+        level: 50,
+        captured: Some(25_115.0),
+      ),
+    ])
+  assert selection.refusals == []
+  assert healths(selection:)
+    == [
+      #(1, 1498, 1498),
+      #(2, 1498, 1498),
+      #(3, 7076, 7076),
+      #(4, 98_971_216, 99_962_688),
+      #(5, 203, 407),
+      #(6, 25_115, 25_115),
+      #(7, 25_115, 25_115),
+    ]
+    as "current and maximum health of each row"
+}
+
+pub fn a_relevelled_creature_keeps_its_stamina_health_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 61510 has minLevel 8; at level 9 the same formula gives 3022, the
+  // health the world database captures for its level 9 spawns, for a row that
+  // names the level and for a summon that names it.
+  let selection =
+    spawn_support.selected_from_client(rows: [
+      spawn_support.health_row(
+        number: 1,
+        creature_id: 61_510,
+        display: 22_923,
+        level: 9,
+        captured: None,
+      ),
+    ])
+  assert healths(selection:) == [#(1, 3022, 3022)] as "a row at level 9"
+  let summoned = spawn_support.loaded(creature_id: 61_510, level: 9)
+  assert #(summoned.level, summoned.health, summoned.max_health)
+    == #(9, 3022, 3022)
+    as "a summon at level 9"
+}
+
+pub fn difficulty_zero_multiplies_health_only_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 59211 (difficulty 0, level 1, archetype 25, tier 1). The client
+  // applies no difficulty multiplier to a creature of difficulty 0
+  // (`0x1404585c0`), and retail sent Creature2Difficulty row 1's for health
+  // alone: properties 7 and 40 (row 1's 0.387). Every other property is the
+  // CreatureLevel value times the archetype's and tier's multipliers, where row
+  // 1 would give 0.68 of the Strength (15.39229), 0 for property 24, 0.68 of
+  // property 35, 0 for property 45, 0.32 of BaseCritChance 101 and 0.2 of 131.
+  let selection =
+    spawn_support.selected_from_client(rows: [
+      spawn_support.health_row(
+        number: 1,
+        creature_id: 59_211,
+        display: 21_577,
+        level: 1,
+        captured: None,
+      ),
+    ])
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let assert Ok(vendor) = dict.get(world.by_id, SpawnId(1))
+  let base = fn(number) {
+    let assert Ok(value) = list.key_find(vendor.bases, UnitProperty2Id(number))
+    value
+  }
+  assert vendor.max_health == 101 as "health takes row 1"
+  assert #(
+      base(0),
+      base(24),
+      base(35),
+      base(40),
+      base(45),
+      base(101),
+      base(131),
+    )
+    == #(
+      15.392292022705078,
+      1.0,
+      61.56916809082031,
+      1.934999942779541,
+      1000.0,
+      0.05000000074505806,
+      1.0,
+    )
+    as "Stamina takes row 1 with health; every other property stays at x1.0"
 }

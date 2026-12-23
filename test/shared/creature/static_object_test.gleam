@@ -28,15 +28,19 @@
 
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_create_static
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{
   type StaticObject, Health, StaticObject,
 }
 import genesis_prime/shared/unit/player_unit
-import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/sight/frames
+import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import map/map_support
@@ -112,7 +116,7 @@ pub fn a_static_object_is_created_as_the_vector_of_its_type_test() -> Nil {
       unit_type: static_object.SimpleCollidable,
       creature_id: Creature2Id(73_500),
       level: Some(3),
-      health: Some(Health(value: 442, source: unit_fields.Recorded)),
+      health: Some(Health(value: 442, max: 442)),
       faction_id: 1441,
       base_faction_id: 1441,
     )
@@ -127,7 +131,7 @@ pub fn a_static_object_is_created_as_the_vector_of_its_type_test() -> Nil {
       unit_type: static_object.SimpleCollidable,
       creature_id: Creature2Id(73_500),
       level: Some(1),
-      health: Some(Health(value: 52, source: unit_fields.ClientDefault)),
+      health: Some(Health(value: 52, max: 52)),
       faction_id: 1441,
       base_faction_id: 1441,
     )
@@ -208,6 +212,49 @@ pub fn collectible_and_turret_create_has_checklist_index_test() -> Nil {
     as "type 13: the Creature2 id, then the 8-bit checklist index 255"
 }
 
+pub fn a_static_object_creature_has_the_same_maximum_health_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 13670 is the lowest creature id with a type 32 spawn row (world
+  // database spawn row 233, captured 101, level 1) and a Stamina above 0: its
+  // maximum is property 7 (73.93) + 14 x property 40 (1.935), 101, with the
+  // captured row and without. 101.0 is 0x42CA0000 as a 32-bit float.
+  let row = fn(number, captured) {
+    spawn.Row(
+      ..spawn_support.health_row(
+        number:,
+        creature_id: 13_670,
+        display: 23_157,
+        level: 1,
+        captured:,
+      ),
+      entity_type: 32,
+    )
+  }
+  let selection =
+    spawn_support.selected_from_client(rows: [
+      row(1, option.None),
+      row(2, Some(101.0)),
+    ])
+  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
+  let objects =
+    dict.values(world.objects)
+    |> list.sort(fn(a, b) {
+      case a.id, b.id {
+        SpawnId(x), SpawnId(y) -> int.compare(x, y)
+      }
+    })
+  assert list.map(objects, fn(object) { object.health })
+    == [Some(Health(value: 101, max: 101)), Some(Health(value: 101, max: 101))]
+    as "current and maximum of each object"
+  list.each(objects, fn(object) {
+    let assert Ok(sent) = unit_create_static.decode(encoded(object, 0x2001))
+      as "the client's reader reads the object"
+    assert sent.tail.properties
+      == [UnitProperty(property_id: 7, base: 0x42CA0000, value: 0x42CA0000)]
+      as "Base Health 101.0 in both words"
+  })
+}
+
 pub fn a_players_and_a_creatures_0x262_claim_no_world_object_test() -> Nil {
   use <- owned_test.run(5000)
   let player =
@@ -256,7 +303,7 @@ pub fn a_static_objects_create_carries_no_stat_15_test() -> Nil {
           ..vectors_object(),
           unit_type:,
           level: Some(1),
-          health: Some(Health(value: 52, source: unit_fields.Recorded)),
+          health: Some(Health(value: 52, max: 52)),
         ),
         unit_id: 0x2001,
         server_time_estimate_start: 0,

@@ -2844,14 +2844,17 @@ fn object_checks(
       Ok(#(
         option.map(row.level, float.truncate),
         option.map(row.health, fn(stat) {
-          static_object.Health(value: float.truncate(stat), source: Recorded)
+          static_object.Health(
+            value: float.truncate(stat),
+            max: float.truncate(stat),
+          )
         }),
       ))
     static_object.Turret | static_object.SimpleCollidable ->
       creature_vitals(catalog:, creature:, row:)
       |> result.map(fn(vitals) {
-        let #(level, value, source) = vitals
-        #(Some(level), Some(static_object.Health(value:, source:)))
+        let #(level, value, _source) = vitals
+        #(Some(level), Some(static_object.Health(value:, max: value)))
       })
   })
   Ok(static_object.StaticObject(
@@ -2962,6 +2965,7 @@ fn load_checks(
         place:,
         level:,
         health:,
+        max_health: health,
         health_source:,
         faction_id: row.faction_id,
         base_faction_id: row.base_faction_id,

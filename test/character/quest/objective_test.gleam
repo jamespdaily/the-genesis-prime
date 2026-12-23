@@ -118,6 +118,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/quest/objective_event.{
   Cast, CastTarget, Killed, SpawnedUnit, TalkedTo, Used,
 }
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import gleam/int
@@ -126,6 +127,7 @@ import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import shared/creature/spawn_support
+import shared/quest/prerequisite_support
 import support/fixture_tables
 import support/place_support
 import support/planted_table.{Integer}
@@ -590,6 +592,42 @@ fn difficulty_kill_progress(
     now_ms: 0,
     scripts: objective.no_rows(),
   ).effects
+}
+
+pub fn a_creature_of_difficulty_zero_compares_as_twenty_five_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // GetUnitDifficulty (`0x14045ba40`) gives 25 for a creature of difficulty 0,
+  // so it counts for QuestObjective 18972 ("difficulty 6 or higher") and meets
+  // prerequisite type 179's "at least 7" and fails its "at most 6".
+  use tables <- quest_support.with_objectives(edits: prime_executioner)
+  assert difficulty_kill_progress(
+      tables:,
+      event: killed_of_rank(
+        creature: stranger,
+        faction: unlisted_faction,
+        difficulty: 0,
+        hostile: True,
+      ),
+    )
+    == [SendProgress(quest_id: 1805, objective_index: 0, progress: 1)]
+    as "a hostile kill of a creature of difficulty 0 counts for data 6"
+  [
+    prerequisite.of_difficulty(difficulty: 0),
+    prerequisite.of_creature(
+      facts: prerequisite.CreatureFacts(
+        ..prerequisite_support.creature_facts(),
+        difficulty: 0,
+      ),
+    ),
+  ]
+  |> list.each(fn(subject) {
+    assert prerequisite_support.verdict(condition: #(179, 4, 7, 0), subject:)
+      == prerequisite.Passes
+      as "difficulty at least 7"
+    assert prerequisite_support.verdict(condition: #(179, 6, 6, 0), subject:)
+      == prerequisite.Fails
+      as "difficulty at most 6"
+  })
 }
 
 pub fn a_difficulty_kill_counts_only_a_hostile_unit_of_the_rank_or_higher_test() -> Nil {

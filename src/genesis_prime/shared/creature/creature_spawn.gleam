@@ -33,6 +33,8 @@ pub type Spawn {
     /// else its Base Health at `level` (`base_health`). A creature stands, and
     /// comes back, at full health.
     health: Int,
+    /// The creature's maximum health, which its 0x262 sends as property 7.
+    max_health: Int,
     /// Where `health` comes from, and so whether the 0x262 sends it as property 7.
     health_source: HealthSource,
     /// The faction the 0x262 sends (the row's `faction_id`).

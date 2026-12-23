@@ -113,6 +113,7 @@ pub fn battle_beast(number number: Int, x x: Float) -> Spawn {
     ),
     level: 1,
     health: 52,
+    max_health: 52,
     health_source: unit_fields.ClientDefault,
     faction_id: 1441,
     base_faction_id: 1441,
@@ -186,6 +187,7 @@ pub fn megatech_battlebot() -> Spawn {
     ..loaded(creature_id: 24_099, level: 3),
     id: SpawnId(1),
     health: 357,
+    max_health: 357,
     health_source: unit_fields.Recorded,
   )
 }
@@ -388,6 +390,40 @@ pub fn summon_checks() -> spawn.SummonChecks {
     kinds: kinds(),
     factions: creature_faction.none(),
     vendor_creatures: set.new(),
+  )
+}
+
+/// The selection of these spawn rows over the client's committed rows, with the
+/// test's formulas and kinds, no chosen faction, no kill objective and no vendor.
+pub fn selected_from_client(rows rows: List(Row)) -> spawn.Selection {
+  spawn.select(
+    kills: set.new(),
+    rows:,
+    tables: character_tables.content_tables(),
+    formulas: rating_support.formulas(),
+    kinds: kinds(),
+    vendor_creatures: set.new(),
+    factions: creature_faction.none(),
+  )
+}
+
+/// A spawn row of the client's Creature2 `creature_id` with its `display` at
+/// `level`, holding the captured stat 0 `captured` when there is one. It stands
+/// with the Beast's faction, so it is attackable and starts whatever the
+/// creature's own faction is.
+pub fn health_row(
+  number number: Int,
+  creature_id creature_id: Int,
+  display display: Int,
+  level level: Int,
+  captured captured: option.Option(Float),
+) -> Row {
+  Row(
+    ..beast_row(number:),
+    creature_id:,
+    display_info_id: display,
+    level: option.Some(int.to_float(level)),
+    health: captured,
   )
 }
 
