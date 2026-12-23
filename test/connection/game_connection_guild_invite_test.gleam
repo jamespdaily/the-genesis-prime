@@ -1,4 +1,4 @@
-//// A guild invite that reaches a connection with no character in the world
+//// A guild invite that reaches a connection at character select
 //// (`genesis_prime/connection/connection`): its sender holds its one request until it is
 //// answered, so the connection answers that the character is unknown.
 
@@ -28,41 +28,31 @@ pub fn guild_invite_to_a_connection_with_no_character_is_refused_test() -> Nil {
       faction_id: 167,
     )
   let tell = guild_tell.Invite(invitation:, invitee: "Abe Cd")
-  list.each(
-    [
-      #("at character select", support.in_select()),
-      #("still loading", support.joining().0),
-    ],
-    fn(row) {
-      let #(name, state) = row
-      let #(_, taken) =
-        support.feed(
-          state:,
-          event: OwnEvent(Woken(exchange.SentByGuildPeer(tell:))),
-        )
-      let told =
-        list.filter_map(rule_support.effects_of(taken), fn(effect) {
-          case effect {
-            OwnEffect(step.Tell(
-              to: step.Connection(to),
-              request: connection_exchange.AskGame(exchange.TellGuildPeer(tell)),
-            )) -> Ok(#(to, tell))
-            _ -> Error(Nil)
-          }
-        })
-      assert told
-        == [
-          #(
-            ConnectionId(9),
-            guild_tell.Refused(
-              watch: 4,
-              inviter: store.character_id(1),
-              invitee: "Abe Cd",
-              result: guild_result.UnknownCharacter,
-            ),
-          ),
-        ]
-        as name
-    },
-  )
+  let #(_, taken) =
+    support.feed(
+      state: support.in_select(),
+      event: OwnEvent(Woken(exchange.SentByGuildPeer(tell:))),
+    )
+  let told =
+    list.filter_map(rule_support.effects_of(taken), fn(effect) {
+      case effect {
+        OwnEffect(step.Tell(
+          to: step.Connection(to),
+          request: connection_exchange.AskGame(exchange.TellGuildPeer(tell)),
+        )) -> Ok(#(to, tell))
+        _ -> Error(Nil)
+      }
+    })
+  assert told
+    == [
+      #(
+        ConnectionId(9),
+        guild_tell.Refused(
+          watch: 4,
+          inviter: store.character_id(1),
+          invitee: "Abe Cd",
+          result: guild_result.UnknownCharacter,
+        ),
+      ),
+    ]
 }

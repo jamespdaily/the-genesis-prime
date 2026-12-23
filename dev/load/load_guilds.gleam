@@ -258,18 +258,8 @@ pub fn main() -> Nil {
     <> int.to_string(list.fold(standings_ms, 0, int.max))
     <> " ms",
   )
-  let verdict = case row {
-    Restart ->
-      load_judged.judge(
-        judged: [
-          Judged(
-            event: load_judged.GuildStandingsHeld,
-            count: held_in_time,
-            minimum: guilds * members_per_guild,
-          ),
-        ],
-        conditions: [],
-      )
+  let judge = case row {
+    Restart -> fn() { judged_restart(held_in_time) }
     Rate | Held -> {
       let sampler =
         load_run.in_peer(peer, fn() {
@@ -306,15 +296,32 @@ pub fn main() -> Nil {
         load_run.in_peer(peer, fn() {
           load_queue.stop_mailboxes(finder:, sampler:)
         })
-      judged_requests(
-        row:,
-        load:,
-        sampled:,
-        released_ms: released_ms - sampled_from_ms,
-      )
+      fn() {
+        judged_requests(
+          row:,
+          load:,
+          sampled:,
+          released_ms: released_ms - sampled_from_ms,
+        )
+      }
     }
   }
   load_run.stop_peer(peer)
+  judge()
+}
+
+fn judged_restart(held_in_time: Int) -> Nil {
+  let verdict =
+    load_judged.judge(
+      judged: [
+        Judged(
+          event: load_judged.GuildStandingsHeld,
+          count: held_in_time,
+          minimum: guilds * members_per_guild,
+        ),
+      ],
+      conditions: [],
+    )
   list.each(verdict.lines, io.println)
   load_judged.require(verdict: verdict)
 }
@@ -780,7 +787,7 @@ fn judged_requests(
   load load: Load,
   sampled sampled: load_queue.Mailboxes,
   released_ms released_ms: Int,
-) -> load_judged.Verdict {
+) -> Nil {
   let series =
     list.map(sampled.samples, fn(sample) {
       #(
@@ -811,6 +818,14 @@ fn judged_requests(
     Condition(
       held: lost == 0,
       said: int.to_string(lost) <> " requests were never answered",
+    )
+  // A guild whose leader's invite was never held stops rejoining its leavers, so the run
+  // would go on with fewer changes than it says.
+  let stuck = set.size(load.inviting)
+  let invites =
+    Condition(
+      held: stuck == 0,
+      said: int.to_string(stuck) <> " guilds have an invite never held",
     )
   let conditions = case row {
     Restart | Rate -> [
@@ -850,22 +865,26 @@ fn judged_requests(
       ]
     }
   }
-  load_judged.judge(
-    judged: [
-      Judged(
-        event: load_judged.GuildRequestsAnswered,
-        count: list.length(load.answers),
-        minimum: requests_per_second * window_ms / 1000 * 9 / 10,
-      ),
-    ],
-    conditions: [
-      answered,
-      load_judged.processes_found_in_every_sample(
-        kind: sampled.kind,
-        fewest: ages.fewest_found,
-        needed: 1,
-      ),
-      ..conditions
-    ],
-  )
+  let verdict =
+    load_judged.judge(
+      judged: [
+        Judged(
+          event: load_judged.GuildRequestsAnswered,
+          count: list.length(load.answers),
+          minimum: requests_per_second * window_ms / 1000 * 9 / 10,
+        ),
+      ],
+      conditions: [
+        answered,
+        invites,
+        load_judged.processes_found_in_every_sample(
+          kind: sampled.kind,
+          fewest: ages.fewest_found,
+          needed: 1,
+        ),
+        ..conditions
+      ],
+    )
+  list.each(verdict.lines, io.println)
+  load_judged.require(verdict: verdict)
 }

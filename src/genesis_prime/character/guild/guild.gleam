@@ -874,10 +874,7 @@ pub fn invite_answered(
     guild_invite.answered(invites: state.invites, accepted:)
   let #(state, effects) = inviting(state, #(invites, effects))
   case answered {
-    guild_invite.NothingHeld -> #(state, [
-      Log(LogInfo, "an answer to no held guild invite is dropped"),
-    ])
-    guild_invite.Declined -> #(state, effects)
+    guild_invite.NothingHeld | guild_invite.Declined -> #(state, effects)
     guild_invite.Accepted(held:) -> {
       let guild = held.invitation.guild
       case state.service, busy(state) {
