@@ -19,10 +19,12 @@ import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
 import genesis_prime/data/message/movement_path.{MovementPath}
 import genesis_prime/data/message/movement_time.{MovementTime}
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/unit_create_creature.{
   type UnitCreateCreature, UnitCreateCreature,
 }
 import genesis_prime/data/message/unit_create_pinata.{UnitCreatePinata}
+import genesis_prime/data/message/unit_create_static.{UnitCreateStatic}
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
@@ -32,6 +34,7 @@ import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/unit/unit_fields
 import gleam/dict
 import gleam/erlang/process.{type Subject}
 import gleam/list
@@ -221,6 +224,56 @@ pub fn created_creature_at_time(
       tail: UnitCreateTail(..beast.tail, server_time_estimate_start: map_time),
     )
   })
+}
+
+/// The 0x262 that creates a unit of the creature as `created_creature` does, but lying dead:
+/// health 0, as the server creates a corpse for a viewer that comes after the death.
+pub fn created_corpse(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+) -> Frame {
+  created_changing(fn(beast) {
+    UnitCreateCreature(
+      ..beast,
+      unit_id:,
+      creature_id:,
+      tail: unit_fields.with_stat(
+        tail: beast.tail,
+        stat: unit_fields.integer_stat(
+          stat_id: unit_fields.health_stat,
+          value: 0,
+        ),
+      ),
+    )
+  })
+}
+
+/// The 0x262 that creates a static object of the type, at the beast's place, with the health.
+pub fn created_object(
+  unit_id unit_id: Int,
+  unit_type unit_type: static_unit_type.StaticUnitType,
+  creature_id creature_id: Int,
+  health health: Int,
+) -> Frame {
+  let assert Ok(beast) =
+    unit_create_creature.decode(message_support.hex(beast_vector))
+    as "the vector is a creature's creation"
+  let assert Ok(body) =
+    unit_create_static.encode(UnitCreateStatic(
+      unit_id:,
+      unit_type:,
+      creature_id:,
+      checklist_index: beast.checklist_index,
+      tail: unit_fields.with_stat(
+        tail: beast.tail,
+        stat: unit_fields.integer_stat(
+          stat_id: unit_fields.health_stat,
+          value: health,
+        ),
+      ),
+    ))
+    as "the creation encodes"
+  Frame(message_id: 0x0262, body:)
 }
 
 /// The 0x262 of the beast's vector as `change` makes it.
