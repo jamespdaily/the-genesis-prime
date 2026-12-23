@@ -8,6 +8,7 @@ import genesis_prime/platform/store/store.{
 }
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Store}
 
 /// A stack that no rule of the store treats differently: the store reads no item table.
@@ -49,6 +50,41 @@ pub fn character(
     )
     as "a character holding the stacks"
   Who(account:, character_id:)
+}
+
+/// The character buys one stack for nothing, with this refund, into its first inventory slot.
+pub fn buys(
+  store store: Store,
+  who who: Who,
+  refund refund: store.Refund,
+) -> Nil {
+  let held = holding(store:, who:)
+  let assert store.ForItems(store.Bought(..)) =
+    account_store_support.ask(
+      store:,
+      request: store.Items(store.BuyFromVendor(
+        account_id: who.account,
+        character_id: who.character_id,
+        session_epoch: held.epoch,
+        currency_type_id: 1,
+        held: held.credits,
+        cost: 0,
+        grow: [],
+        make: [
+          store.NewStack(
+            location: bags,
+            bag_index: 0,
+            stack_count: 5,
+            words: store.ItemWords(..store.plain_words, refund: Some(refund)),
+          ),
+        ],
+        satchel: [],
+        item2_id: Item2Id(item2),
+        reuse_item_guid: None,
+      )),
+    )
+    as "the stack is bought"
+  Nil
 }
 
 /// A login of the character, which raises its epoch; the stacks in the order of their indexes.

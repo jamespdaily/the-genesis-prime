@@ -16,6 +16,7 @@ import genesis_prime/platform/trades/trades_rule.{
   NotSwapped, SwapNotSaved, SwapSaved, SwapUnknown, Swapped, Unknown,
 }
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/set
 import support/trade_desk_support.{
   type Desk, Came, Gained, Gone, Person, Purse, Refused, Result, StoreAsk,
@@ -404,4 +405,39 @@ pub fn every_ending_frees_the_offered_items_test() -> Nil {
   assert guids(swapped, bo) == set.from_list([11, 22])
   assert desk.person(swapped, number: ann).credits == 900
   assert desk.person(swapped, number: bo).credits == 1100
+}
+
+/// The connection that gets a stack holds it with no refund, as the store does.
+pub fn a_stack_got_in_a_swap_has_no_refund_for_its_new_holder_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let refund =
+    store.Refund(until_unix_ms: 9_000_000, unit_price: 67, currency_type_id: 1)
+  let held = fn(played, number, guid) {
+    list.find(desk.person(played, number:).items, fn(item) {
+      item.item_guid == guid
+    })
+  }
+  let open =
+    desk.opened()
+    |> desk.with_person(number: ann, change: fn(person) {
+      Person(
+        ..person,
+        items: list.map(person.items, fn(item) {
+          HeldItem(
+            ..item,
+            words: store.ItemWords(..item.words, refund: Some(refund)),
+          )
+        }),
+      )
+    })
+    |> desk.does(ann, trade.AddsItem(11))
+    |> desk.after(ms: 1000)
+  let assert Ok(before) = held(open, ann, 11)
+  assert before.words.refund == Some(refund)
+  let swapped =
+    committed(open)
+    |> desk.store_answers(number: ann, outcome: SwapSaved)
+    |> desk.deliver
+  let assert Ok(got) = held(swapped, bo, 11)
+  assert got.words.refund == None
 }

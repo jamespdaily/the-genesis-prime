@@ -13,10 +13,11 @@ import genesis_prime/shared/item/item_refund
 import gleam/erlang/process
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/order
 import platform/store/account_store_support.{type Store}
 import qcheck
-import support/trade_store_support.{type Holding, type Who}
+import support/trade_store_support.{type Holding, type Who, Holding}
 import tools/open_wait
 import tools/owned_test
 
@@ -321,32 +322,48 @@ pub fn a_swap_against_a_moved_item_a_spent_coin_or_a_newer_login_changes_nothing
 }
 
 /// A connection marks a stack whose refund window ended (flags bit 3) in memory alone, so the
-/// stored flags lack the bit (`item_refund.marked_at_load`).
-pub fn a_stack_marked_as_past_its_refund_is_swapped_test() -> Nil {
+/// stored flags lack the bit (`item_refund.closed_at`, `item_refund.marked_at_load`). What was
+/// paid for a stack goes back to its buyer only, so whoever gets it in a swap has no refund.
+pub fn a_bought_stack_is_swapped_and_its_new_holder_has_no_refund_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(2)
-  let ann =
-    trade_store_support.character(store:, name: "Ann Trader", indexes: [0])
-  let bo = trade_store_support.character(store:, name: "Bo Trader", indexes: [])
-  let #(a, b) = #(
-    trade_store_support.holding(store:, who: ann),
-    trade_store_support.holding(store:, who: bo),
-  )
-  let inviter = side(a, credits: 0, moves: [#(0, 1)])
-  let assert [given] = inviter.gives
-  let words =
-    store.ItemWords(
-      ..given.item.words,
-      item_flags: int.bitwise_or(
-        given.item.words.item_flags,
-        item_refund.no_refund_bit,
+  let now_unix_ms = account_store_support.machine_unix_ms()
+  let by_the_timer = fn(items) { item_refund.closed_at(items:, now_unix_ms:).0 }
+  let by_a_load = item_refund.marked_at_load(items: _, now_unix_ms:)
+  // The end of the refund from now, what the connection made of it, and whether it holds bit 3.
+  let rows = [
+    #("Ann Timer", "Bo Timer", -1000, by_the_timer, True),
+    #("Ann Load", "Bo Load", -1000, by_a_load, True),
+    #("Ann Open", "Bo Open", 3_600_000, by_a_load, False),
+  ]
+  list.each(rows, fn(row) {
+    let #(buyer, taker, ends_in_ms, closed, marked) = row
+    let ann = trade_store_support.character(store:, name: buyer, indexes: [])
+    let bo = trade_store_support.character(store:, name: taker, indexes: [])
+    trade_store_support.buys(
+      store:,
+      who: ann,
+      refund: store.Refund(
+        until_unix_ms: now_unix_ms + ends_in_ms,
+        unit_price: 67,
+        currency_type_id: 1,
       ),
     )
-  let item = store.HeldItem(..given.item, words:)
-  let inviter = TradeSide(..inviter, gives: [GivenStack(..given, item:)])
-  let offered = TradeSwap(inviter:, invited: side(b, credits: 0, moves: []))
-  assert swap(store, offered) == ItemsSaved
-  assert stored(store, bo) == #([#(1, guid(a, 0))], 1000)
+    let a = trade_store_support.holding(store:, who: ann)
+    let b = trade_store_support.holding(store:, who: bo)
+    let a = Holding(..a, items: closed(a.items))
+    assert item_refund.forfeited(words: at(a, 0).words) == marked as buyer
+    let offered =
+      TradeSwap(
+        inviter: side(a, credits: 0, moves: [#(0, 1)]),
+        invited: side(b, credits: 0, moves: []),
+      )
+    assert swap(store, offered) == ItemsSaved as buyer
+    let after = trade_store_support.holding(store:, who: bo)
+    let got = at(after, 1)
+    assert got.item_guid == guid(a, 0) as buyer
+    assert got.words.refund == None as buyer
+  })
   account_store_support.stop(store)
 }
 
