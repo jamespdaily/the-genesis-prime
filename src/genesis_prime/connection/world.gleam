@@ -1318,6 +1318,7 @@ fn chat_frames(burst: List(chat.Effect)) -> #(List(Frame), List(chat.Effect)) {
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
+      | chat.SaysToParty(..)
       | chat.RunCommand(..) -> #(frames, [effect, ..others])
     }
   })

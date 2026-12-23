@@ -986,7 +986,21 @@ fn taken(
           dev_commands: rules.dev_commands,
           items: state.items,
         )
-      chat_decided(state:, chat:, effects:)
+      case effects {
+        // The group is read now, not after a level's wait (`barrier.own_decision`), so a line
+        // never goes to a group joined after it was typed.
+        [chat.SaysToParty(line:)] ->
+          group_decided(
+            state: State(..state, chat:),
+            decided: group.says(
+              group: state.group,
+              connection: rules.connection,
+              now_ms: now.monotonic_ms,
+              line:,
+            ),
+          )
+        _ -> chat_decided(state:, chat:, effects:)
+      }
     }
     character_message.Told(tell: chat_tell.MailArrived(mail:)) ->
       mail_told(state:, effects: mail.arrived(mail:))
@@ -3024,6 +3038,8 @@ fn group_decided(
         group.Log(level:, text:) -> AsLine(level:, text:)
         group.Send(frame:) -> AsFrame(frame:)
         group.Shell(effect:) -> AsCarried(Grouped(effect:))
+        group.Chats(news:) ->
+          AsFrame(frame: chat.party_frame(chat: state.chat, news:))
       }
     })
   let #(state, written) = writing(state: State(..state, group:), frames:)
@@ -3404,7 +3420,8 @@ fn chat_decided_now(
         | chat.Unwatch(..)
         | chat.JoinGroup(..)
         | chat.LeaveGroup(..)
-        | chat.Unhandled(..) -> #(barrier, [Chatted(effect:), ..outs])
+        | chat.Unhandled(..)
+        | chat.SaysToParty(..) -> #(barrier, [Chatted(effect:), ..outs])
       }
     })
   let state = State(..state, barrier:)
