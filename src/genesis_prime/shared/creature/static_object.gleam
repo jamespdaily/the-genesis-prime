@@ -92,8 +92,7 @@ pub type UnitType {
 
 /// Whether a door the server opens and shuts is closed or open: stat 12 of its 0x262, the
 /// unit's stand state, and the state a 0x93c changes it to. The client shows the door's
-/// prop by whether the state is 3 (`0x14046cdc0.door`). That 3 is closed and 4 is open is
-/// another server's, not read in the client: a guess.
+/// prop as solid only in state 3 (`0x14046cdc0.door`), so 3 is closed and 4 is open.
 pub type DoorStand {
   DoorClosed
   DoorOpen
