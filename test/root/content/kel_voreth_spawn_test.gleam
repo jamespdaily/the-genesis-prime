@@ -1,5 +1,5 @@
-//// The spawn rows of the Ruins of Kel Voreth (world 1336), which migration 0102
-//// (`priv/migrations/0102_kel_voreth_spawns.sql`) inserts, as the content load
+//// The spawn rows of the Ruins of Kel Voreth (world 1336), which migration 0101
+//// (`priv/migrations/0101_kel_voreth_spawns.sql`) inserts, as the content load
 //// starts them. Expected values come from these places.
 //// - WorldLocation2 25145, 25324 and 25325: the anchors of Grond (Creature2 32534),
 ////   Drokk (32536) and Trogun (32531). That each boss stands on its anchor is a
@@ -101,15 +101,18 @@ pub fn the_kel_voreth_rows_name_their_source_and_hold_a_height_test() -> Nil {
   }
   assert creatures_of("client") == "32531,32534,32536"
     as "the three bosses, and no other creature, are placed from the client's anchors"
-  assert creatures_of("server_choice") == "37119,37121,37123,37125,37127,40771"
-    as "the server chose the places of the Blood Pit slaves and the exit portal"
+  assert creatures_of("server_choice") == "37119,37121,37123,37125,37127"
+    as "the server chose the places of the Blood Pit slaves"
   assert rows_where("source = 'retail_record'") > 0
     && rows_where("source not in ('client', 'server_choice', 'retail_record')")
     == 0
     as "every other row is a retail record"
   assert rows_where("facing_guess <> (source = 'retail_record')") == 0
     as "the facing of each retail record is marked as a guess"
-  assert rows_where("creature_id = 40771 and entity_type = 14") == 1
-    as "the exit portal is one static object of unit type 14"
+  assert rows_where(
+      "creature_id = 40771 and entity_type = 14 and source = 'retail_record'",
+    )
+    == 1
+    as "the exit portal is one static object of unit type 14, at a retail tester's place"
   assert rows_where("y = 0") == 0 as "no row is left without a height"
 }

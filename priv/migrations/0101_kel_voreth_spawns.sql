@@ -8,7 +8,7 @@
 -- Bosses (`client`): Grond 32534, Drokk 32536 and Trogun 32531 at WorldLocation2 25145,
 -- 25324 and 25325. Guess: a boss stands on its anchor.
 --
--- Exit portal (`server_choice`): Creature2 40771, a static object of unit type 14, at a
+-- Exit portal (`retail_record`, no page): Creature2 40771, a static object of unit type 14, at a
 -- retail tester's in-game /loc, from bezgelor's Kel Voreth data. Guess: it stands from
 -- the start, whether or not a boss has died.
 --
@@ -34,7 +34,7 @@ values
   ('client', 0, 32534, 1336, 1662, 195.41, -899.36, 225.65, 0, 0, 0, 27715, 0, 691, 691, 0, 0, null, null, false),
   ('client', 0, 32536, 1336, 4789, 596.36, -882.84, 976.53, 0, 0, 0, 27104, 0, 691, 691, 0, 0, null, null, false),
   ('client', 0, 32531, 1336, 4790, -24.77, -736.46, 990.32, 0, 0, 0, 29203, 0, 691, 691, 0, 0, null, null, false),
-  ('server_choice', 14, 40771, 1336, 4790, -15.03, -733.58, 1009.12, 0, 0, 0, 26914, 0, 219, 219, 0, 0, null, null, false),
+  ('retail_record', 14, 40771, 1336, 4790, -15.03, -733.58, 1009.12, 0, 0, 0, 26914, 0, 219, 219, 0, 0, null, null, true),
   ('retail_record', 0, 51453, 1336, 1660, 461, -858.96, 824, 0, 0, 0, 23274, 0, 691, 691, 0, 0, 'http://www.jabbithole.com:80/npcs/voreth-gladiator-21-veteran', '20181117035915', true),
   ('retail_record', 0, 32614, 1336, 1661, 128, -787.21, 772, 0, 0, 0, 23348, 0, 691, 691, 0, 0, 'http://www.jabbithole.com:80/npcs/voreth-blinded-slaver-21-veteran', '20181218073730', true),
   ('retail_record', 0, 32547, 1336, 1660, 669, -873.59, 775, 0, 0, 0, 23274, 0, 691, 691, 0, 0, 'http://www.jabbithole.com/npcs/voreth-mechano-slaver-21-veteran', '20170914144817', true),
