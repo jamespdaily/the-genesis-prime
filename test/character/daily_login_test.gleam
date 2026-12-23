@@ -26,13 +26,14 @@ import genesis_prime/data/table/daily_login_reward.{
 }
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
-  type HeldDailyLogin, type HeldItem, HeldDailyDay, HeldDailyLogin, HeldItem,
-  NewStack, Placed, StackGrowth,
+  type HeldDailyLogin, type HeldItem, HeldDailyDay, HeldDailyLogin, NewStack,
+  Placed, StackGrowth,
 }
 import gleam/int
 import gleam/list
 import qcheck
 import support/fixture_tables
+import support/vendor_support
 import tools/owned_test
 
 /// 2025-04-24 20:26:40 UTC in Unix milliseconds: day 20,202 of the epoch, 73,600,000 ms in.
@@ -470,23 +471,6 @@ const of_thirty = 84_946
 
 const of_one = 84_958
 
-/// A stack of the Item2 in bag slot `bag_index`.
-fn held_stack(
-  guid guid: Int,
-  item2 item2: Int,
-  bag_index bag_index: Int,
-  count count: Int,
-) -> HeldItem {
-  HeldItem(
-    item_guid: guid,
-    item2_id: Item2Id(item2),
-    location: 1,
-    bag_index:,
-    stack_count: count,
-    words: store.plain_words,
-  )
-}
-
 /// The claim of the days, each `#(login day, Item2)`, over bags of `size` slots that `items` fill,
 /// with the real tables and placement.
 fn claimed_into(
@@ -546,7 +530,7 @@ pub fn days_of_one_item_are_saved_as_one_stack_change_test() -> Nil {
   use <- owned_test.run(60_000)
   let two_days = [#(11, of_a_hundred), #(21, of_a_hundred)]
   let stack_of = fn(count) {
-    [held_stack(guid: 500, item2: of_a_hundred, bag_index: 0, count:)]
+    [vendor_support.in_bag(guid: 500, item2_id: of_a_hundred, index: 0, count:)]
   }
   let thirties = fn(last) {
     list.map(
@@ -669,10 +653,10 @@ pub fn a_claims_stack_changes_match_the_bags_test() -> Nil {
       let #(wanted, held_counts, free) = drawn_claim
       let items =
         list.index_map(held_counts, fn(one, bag_index) {
-          held_stack(
+          vendor_support.in_bag(
             guid: 500 + bag_index,
-            item2: one.0,
-            bag_index:,
+            item2_id: one.0,
+            index: bag_index,
             count: one.1,
           )
         })
