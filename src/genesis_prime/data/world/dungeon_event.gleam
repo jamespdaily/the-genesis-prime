@@ -1,7 +1,7 @@
 //// What no client row gives of a dungeon's public event: the order of its steps, which
 //// creature completes a script step, the time of its timer bonus, the points of its
-//// medals and which step opens each door. The map's event rule (genesis_prime/map/public_event) runs a record with the
-//// event's own rows.
+//// medals and which step opens each door. The map's event rule
+//// (genesis_prime/map/public_event) runs a record with the event's own rows.
 ////
 //// - **One record: Kel Voreth's, PublicEvent 161.** Whether its shape fits a second
 ////   dungeon is not known.

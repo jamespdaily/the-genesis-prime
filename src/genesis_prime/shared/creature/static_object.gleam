@@ -310,7 +310,7 @@ fn standing_door(
     option.Some(stand) ->
       unit_fields.with_stat(
         tail:,
-        stat: unit_fields.stand_state(stand_state: stand_state(stand)),
+        stat: unit_fields.stand_state_stat(stand_state: stand_state(stand)),
       )
     option.None -> tail
   }

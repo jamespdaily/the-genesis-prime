@@ -299,8 +299,6 @@ pub fn is_empty(state: State) -> Bool {
   state.events == []
 }
 
-/// Apply one input at `now_ms`, after every deadline due by then, and answer what each player
-/// is told, in the order it is told.
 /// How each door of the dungeon events that run here stands, by its creature: worked out
 /// from the event's run and never stored, so it cannot disagree with it.
 pub fn doors(state state: State) -> Dict(Creature2Id, DoorStand) {
@@ -334,6 +332,8 @@ fn stand(run: Run, opened_by: Option(PublicEventObjectiveId)) -> DoorStand {
   }
 }
 
+/// Apply one input at `now_ms`, after every deadline due by then, and answer what each player
+/// is told, in the order it is told.
 pub fn step(
   state state: State,
   input input: Input,
