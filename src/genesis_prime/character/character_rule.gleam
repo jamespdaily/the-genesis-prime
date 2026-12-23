@@ -519,7 +519,8 @@ pub fn step(
         connection: rules.connection,
       ),
     )
-  // The guilds service is told a changed level, ahead of the step's outs for the same reason.
+  // The guilds service is told a changed level or path, ahead of the step's outs for the same
+  // reason.
   let #(after, levelled) =
     guild_decided(
       state: after,
