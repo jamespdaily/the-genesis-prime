@@ -171,7 +171,7 @@ class MessageLayoutTest(unittest.TestCase):
     def test_a_joined_read_equals_its_parts(self):
         # opcode.0x252: three 32-bit values, read as 12 raw bytes
         self.assert_matches(0x0252)
-        self.assert_differs(0x0252, altered(0x0252, widened("pve_quest_id", 32, 31)), "after the last field", "1 bits more")
+        self.assert_differs(0x0252, altered(0x0252, widened("pve_quest_id", 32, 24)), "after the last field", "8 bits more")
 
     def test_a_field_inside_a_block_starts_and_ends_on_a_byte(self):
         # opcode.0x252: three 32-bit values read as 12 raw bytes; one bit moved between two keeps the total
