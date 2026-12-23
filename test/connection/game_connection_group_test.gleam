@@ -26,7 +26,11 @@ import genesis_prime/data/message/group_left
 import genesis_prime/data/message/group_member_flags_changed
 import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/group_result
-import genesis_prime/platform/step/step.{LogError}
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/socket/exchange.{FromGame}
+import genesis_prime/platform/step/step.{LogError, WatchId}
+import genesis_prime/unit/exchange as unit_exchange
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -343,4 +347,72 @@ pub fn game_connection_group_bad_bytes_test() -> Nil {
       }
     })
     as "and it is ignored: nothing is told, asked or written"
+}
+
+/// The state after the player invites a player by name, and the number of the watch opened on
+/// the name.
+fn invited_by_name(
+  state: game_connection.State,
+) -> #(game_connection.State, Int) {
+  let body =
+    message_support.packed(list.flatten([text_bits("Zed Qu"), text_bits("")]))
+  let #(state, taken) =
+    support.read(
+      state:,
+      bytes: support.keyed_world_message(message_id: 0x0416, body:),
+    )
+  let assert [#(WatchId(number), _)] = rule_support.watches(taken)
+    as "a watch on the name"
+  #(state, number)
+}
+
+pub fn game_connection_group_watch_numbers_go_on_after_a_camp_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, first) = invited_by_name(support.in_world())
+  let #(state, _) = support.camp_steps(state)
+  let #(state, _) =
+    support.entered_again_from(
+      in_character_select: state,
+      character: support.world_character(),
+    )
+  let #(_, second) = invited_by_name(state)
+  assert second > first as "no late reply to the first names the second"
+}
+
+pub fn game_connection_group_a_refused_rejoin_leaves_the_groups_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, taken) = support.holocrypt_joining()
+  let #(state, refused) =
+    support.answer(
+      state:,
+      taken:,
+      outcome: step.Answer(
+        FromGame(
+          unit_exchange.FromMap(
+            map_message.NotJoined(reason: map_message.NoLoadout(
+              class_id: 1,
+              faction_id: 166,
+            )),
+          ),
+        ),
+      ),
+    )
+  let effects = rule_support.effects_of(refused)
+  assert list.contains(
+    effects,
+    support.groups_told(groups_rule.Absent(support.groups_identity())),
+  )
+    as "the service is told the character left the world"
+  assert list.contains(effects, step.Unwatch(support.groups_watch))
+    as "and is watched no more"
+  // The next character on the connection numbers its watches on: the service's watch and then
+  // the name's.
+  let #(state, _) =
+    support.entered_again_from(
+      in_character_select: state,
+      character: support.world_character(),
+    )
+  let #(_, number) = invited_by_name(state)
+  let WatchId(groups_watch) = support.groups_watch
+  assert number == groups_watch + 2
 }

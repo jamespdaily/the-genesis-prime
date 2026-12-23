@@ -587,14 +587,7 @@ pub fn groups_rule_leader_answers_a_join_request_test() -> Nil {
     groups.group_of(state: groups.world([1, 2, 4]), leader: 1, members: [2])
   let #(state, asked) = groups.request(state:, requester: 4, member: 2)
   let token = groups.token_in(done: asked, number: 1)
-  let reply = fn(state, token, accept) {
-    groups.told(
-      state:,
-      connection: 1,
-      command: groups_rule.Reply(from: groups.id(1), token:, accept:),
-    )
-  }
-  let #(accepted_state, accepted) = reply(state, token, True)
+  let #(accepted_state, accepted) = reply(1, token, True)(state)
   assert groups.to(done: accepted, number: 4)
     == [
       Joined(
@@ -610,13 +603,13 @@ pub fn groups_rule_leader_answers_a_join_request_test() -> Nil {
   assert groups.to(done: accepted, number: 1) == [added]
   assert groups.to(done: accepted, number: 2) == [added]
   assert support.service_timers(accepted) == [#(groups.timer_in(asked), None)]
-  let #(_, declined) = reply(state, token, False)
+  let #(_, declined) = reply(1, token, False)(state)
   assert groups.to(done: declined, number: 4)
     == [request_result(2, group_result.Declined)]
   assert groups.sent_count(declined) == 1
-  let #(_, again) = reply(accepted_state, token, True)
+  let #(_, again) = reply(1, token, True)(accepted_state)
   does_nothing(again, "the request was answered")
-  let #(_, unknown) = reply(state, Token(999), True)
+  let #(_, unknown) = reply(1, Token(999), True)(state)
   does_nothing(unknown, "no request has this token")
   assert warned(unknown)
 }
@@ -1107,6 +1100,161 @@ pub fn groups_rule_message_from_a_replaced_connection_is_dropped_test() -> Nil {
     support.effects_but_logs(third)
     as "a third connection takes a new watch"
   Nil
+}
+
+/// The player `number` answers the join request.
+fn reply(
+  number: Int,
+  token: groups_rule.Token,
+  accept: Bool,
+) -> fn(State) -> #(State, groups.Step) {
+  fn(state) {
+    groups.told(
+      state:,
+      connection: number,
+      command: groups_rule.Reply(from: groups.id(number), token:, accept:),
+    )
+  }
+}
+
+pub fn groups_rule_join_request_of_a_gone_requester_is_dropped_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) =
+    groups.group_of(state: groups.world([1, 2, 4]), leader: 1, members: [2])
+  // The request arrives after the requester left the world.
+  let #(gone, _) = absent(state, 4)
+  let #(after, asked) = groups.request(state: gone, requester: 4, member: 2)
+  does_nothing(asked, "the requester is gone")
+  assert after == gone as "nothing is stored"
+  // The requester leaves while its request waits.
+  let #(state, asked) = groups.request(state:, requester: 4, member: 2)
+  let token = groups.token_in(done: asked, number: 1)
+  let #(state, _) = absent(state, 4)
+  let #(_, accepted) = reply(1, token, True)(state)
+  does_nothing(accepted, "no member is added for a gone requester")
+}
+
+pub fn groups_rule_one_join_request_waits_for_a_group_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _) =
+    groups.group_of(state: groups.world([1, 2, 4, 5]), leader: 1, members: [2])
+  let #(state, asked) = groups.request(state:, requester: 4, member: 2)
+  let token = groups.token_in(done: asked, number: 1)
+  let #(_, second) = groups.request(state:, requester: 5, member: 2)
+  assert groups.to(done: second, number: 5)
+    == [request_result(2, group_result.Busy)]
+  assert groups.sent_count(second) == 1 as "the leader is shown one request"
+  let #(state, _) = reply(1, token, False)(state)
+  let #(_, later) = groups.request(state:, requester: 5, member: 2)
+  assert groups.to(done: later, number: 5)
+    == [request_result(2, group_result.SentToLeader)]
+}
+
+/// The request of the player 4 ended because the lead passed from the player 1: both are told,
+/// its timer is cancelled and no answer to it does anything.
+fn request_ended_by_the_lead_passing(
+  asked asked: groups.Step,
+  passed passed: #(State, groups.Step),
+  leader leader: Int,
+) -> Nil {
+  let #(state, done) = passed
+  assert list.contains(
+    groups.to(done:, number: 1),
+    request_result(4, group_result.ExpiredInvitee),
+  )
+    as "the former leader's window closes"
+  assert groups.to(done:, number: 4)
+    == [request_result(2, group_result.ExpiredInviter)]
+  assert support.service_timers(done) == [#(groups.timer_in(asked), None)]
+  let token = groups.token_in(done: asked, number: 1)
+  let #(_, late) = reply(leader, token, True)(state)
+  does_nothing(late, "the request is gone")
+}
+
+pub fn groups_rule_lead_passing_ends_the_waiting_join_request_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, group) =
+    groups.group_of(state: groups.world([1, 2, 3, 4]), leader: 1, members: [
+      2,
+      3,
+    ])
+  let #(state, asked) = groups.request(state:, requester: 4, member: 2)
+  // The leader promotes another, and the leader leaves.
+  request_ended_by_the_lead_passing(
+    asked:,
+    passed: promote(1, group, 2)(state),
+    leader: 2,
+  )
+  request_ended_by_the_lead_passing(
+    asked:,
+    passed: groups.told(
+      state:,
+      connection: 1,
+      command: groups_rule.Leave(from: groups.id(1), group:),
+    ),
+    leader: 2,
+  )
+  // A plain member is kicked: the request waits on.
+  let #(state, kicked) = kick(1, group, 3)(state)
+  assert groups.to(done: kicked, number: 4) == []
+  let token = groups.token_in(done: asked, number: 1)
+  let #(_, accepted) = reply(1, token, True)(state)
+  assert list.contains(
+    groups.to(done: accepted, number: 4),
+    request_result(2, group_result.Accepted),
+  )
+}
+
+/// The player `number` enters the world again on the connection `connection` while its earlier
+/// one still stands.
+fn replaced(
+  state state: State,
+  number number: Int,
+  connection connection: Int,
+) -> #(State, groups.Step) {
+  groups.told(
+    state:,
+    connection:,
+    command: groups_rule.Present(groups.card(number)),
+  )
+}
+
+pub fn groups_rule_replaced_connection_ends_what_waits_on_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The inviter's connection is replaced, then the invitee's.
+  let #(state, offered) =
+    groups.offer(state: groups.world([1, 3]), inviter: 1, target: 3)
+  let #(_, done) = replaced(state:, number: 1, connection: 11)
+  assert groups.to(done:, number: 3)
+    == [invite_result(1, group_result.ExpiredInvitee)]
+  assert groups.reaching(done:, connection: 11) == []
+  assert support.service_timers(done) == [#(groups.timer_in(offered), None)]
+  let #(_, done) = replaced(state:, number: 3, connection: 13)
+  assert groups.to(done:, number: 1)
+    == [invite_result(3, group_result.ExpiredInviter)]
+  assert groups.sent_count(done) == 1
+  // A second Present from the same connection ends nothing.
+  let #(_, again) = replaced(state:, number: 3, connection: 3)
+  does_nothing(again, "the player is in the world already")
+  // The requester's connection is replaced, then the leader's.
+  let #(state, _) =
+    groups.group_of(state: groups.world([1, 2, 4]), leader: 1, members: [2])
+  let #(state, asked) = groups.request(state:, requester: 4, member: 2)
+  let token = groups.token_in(done: asked, number: 1)
+  let #(after, done) = replaced(state:, number: 4, connection: 14)
+  assert groups.to(done:, number: 1)
+    == [request_result(4, group_result.ExpiredInvitee)]
+  assert groups.reaching(done:, connection: 14) == []
+  let #(_, late) = reply(1, token, True)(after)
+  does_nothing(late, "the request is gone")
+  let #(_, done) = replaced(state:, number: 1, connection: 11)
+  assert groups.to(done:, number: 4)
+    == [request_result(2, group_result.ExpiredInviter)]
+  assert groups.to(done:, number: 2) == []
+    as "the member is not flagged disconnected"
+  let assert [#(_, Joined(roster:))] = groups.reaching(done:, connection: 11)
+    as "the new client is shown the group, and nothing of the request"
+  assert roster.members == [groups.leader(1), groups.member(2)]
 }
 
 // ---- properties over random events ----

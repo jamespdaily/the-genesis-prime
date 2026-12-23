@@ -7,14 +7,16 @@ import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/character_rule
 import genesis_prime/character/group/group.{
-  type Effect, type Player, type ShellEffect, type State, AsksToJoin, Invites,
-  Player, Send, Shell, TellConnection, TellGroups, TellPeer, Unwatch, Watch,
+  type Effect, type Player, type ShellEffect, type State, AnswersRequest,
+  AsksToJoin, Invites, Player, Send, Shell, TellConnection, TellGroups, TellPeer,
+  Unwatch, Watch,
 }
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/group_invite.{GroupInvite}
 import genesis_prime/data/message/group_invite_result
 import genesis_prime/data/message/group_left
 import genesis_prime/data/message/group_remove_reason
+import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
 import genesis_prime/data/message/group_request_result
 import genesis_prime/data/message/group_result
@@ -416,4 +418,120 @@ pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
     assert list.length(frames(taken(groups.id(2)))) == 1
       as "for the character it plays"
   })
+}
+
+/// The tells of an invite and of a join request from the player 1 for the player 2.
+fn tells_for_the_player_2() -> List(#(Int, group_tell.Tell)) {
+  [
+    #(
+      500_000_007,
+      group_tell.Invite(
+        from: ConnectionId(1),
+        watch: 500_000_007,
+        invitee: "bo",
+        inviter: groups.card(1),
+      ),
+    ),
+    #(
+      500_000_008,
+      group_tell.JoinRequest(
+        from: ConnectionId(1),
+        watch: 500_000_008,
+        member: "bo",
+        requester: groups.card(1),
+      ),
+    ),
+  ]
+}
+
+/// The feature after the crash of the service it watches, and what the crash writes.
+fn crashed(state: State) -> #(State, List(Effect)) {
+  let assert group.Up(watch:, ..) = state.service as "the service is watched"
+  let assert Ok(crash) =
+    group.watch_ended(group: state, watch:, end: step.Crashed)
+    as "the watch is the group feature's"
+  crash
+}
+
+pub fn group_feature_tell_with_no_service_is_not_delivered_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(down, _) = crashed(up(2))
+  list.each([group.new(), down], fn(state) {
+    list.each(tells_for_the_player_2(), fn(row) {
+      let #(watch, tell) = row
+      let #(_, effects) = group.told(group: state, player: player(2, []), tell:)
+      assert shell(effects)
+        == [
+          TellConnection(
+            to: ConnectionId(1),
+            tell: group_tell.NotDelivered(watch:, sender: groups.id(1)),
+          ),
+        ]
+        as "the asker is answered"
+      assert frames(effects) == []
+      assert list.any(effects, fn(effect) {
+        case effect {
+          group.Log(..) -> True
+          Send(..) | Shell(..) -> False
+        }
+      })
+        as "and the request that was dropped is logged"
+    })
+  })
+}
+
+/// The feature after the service's delivery to the player 1.
+fn given(state: State, delivery: groups_rule.Delivery) -> State {
+  let to = groups.id(1)
+  group.delivered(group: state, addressed: Addressed(to:, delivery:)).0
+}
+
+/// The join request results the crash of the service writes.
+fn lost_with(state: State) -> List(#(String, group_result.GroupResult, Int)) {
+  request_results(crashed(state).1)
+}
+
+pub fn group_feature_service_crash_expires_what_the_player_asked_to_join_test() -> Nil {
+  use <- owned_test.run(5000)
+  let result = fn(name, result) { groups_rule.RequestResult(name:, result:) }
+  let #(asked, _) =
+    group.asked(group: up(1), player: player(1, []), asked: join("Bo"))
+  let waiting = given(asked, result("Bo", group_result.SentToLeader))
+  assert lost_with(waiting) == [#("Bo", group_result.ExpiredInviter, 1)]
+  let other = given(waiting, result("Cy", group_result.GroupNotFound))
+  assert lost_with(other) == [#("Bo", group_result.ExpiredInviter, 1)]
+    as "another name's result ends nothing"
+  let declined = given(waiting, result("Bo", group_result.Declined))
+  assert lost_with(declined) == [] as "the request was answered"
+}
+
+pub fn group_feature_service_crash_closes_the_join_request_shown_test() -> Nil {
+  use <- owned_test.run(5000)
+  let shown =
+    given(
+      up(1),
+      groups_rule.JoinRequested(
+        token: groups_rule.Token(1),
+        requester: groups.card(3),
+      ),
+    )
+  assert lost_with(shown) == [#("Cy", group_result.ExpiredInvitee, 1)]
+  let #(answered, _) =
+    group.asked(
+      group: shown,
+      player: player(1, []),
+      asked: AnswersRequest(GroupRequestAnswer(
+        request_token: 1,
+        accepted: 1,
+        requester_name: "Cy",
+        answers_request: 1,
+      )),
+    )
+  assert lost_with(answered) == [] as "the leader answered it"
+  let expired =
+    given(
+      shown,
+      groups_rule.RequestResult(name: "Cy", result: group_result.ExpiredInvitee),
+    )
+  assert lost_with(expired) == [] as "it ran out"
 }
