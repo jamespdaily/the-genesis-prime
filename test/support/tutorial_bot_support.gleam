@@ -232,10 +232,19 @@ pub fn moving(
   unit_id unit_id: Int,
   commands commands: List(relayed_movement.RelayedMovement),
 ) -> Frame {
+  moving_at(unit_id:, server_time: 0, commands:)
+}
+
+/// The same 0x0638 sent at the map's time `server_time`.
+pub fn moving_at(
+  unit_id unit_id: Int,
+  server_time server_time: Int,
+  commands commands: List(relayed_movement.RelayedMovement),
+) -> Frame {
   let assert Ok(body) =
     unit_movement.encode(UnitMovement(
       unit_id:,
-      server_time: 0,
+      server_time:,
       reset_movement: 0,
       kept: 0,
       commands:,
@@ -280,7 +289,7 @@ pub fn ran(
       z: float32.to_bits(line_z),
     )
   }
-  moving(unit_id:, commands: [
+  moving_at(unit_id:, server_time: time, commands: [
     relayed_movement.Time(MovementTime(time:)),
     relayed_movement.Path(MovementPath(
       points: [point(from), point(to)],

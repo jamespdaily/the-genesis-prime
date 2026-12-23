@@ -192,21 +192,34 @@ pub fn struck_or_missed(seen seen: List(Frame), target target: Int) -> Bool {
 }
 
 /// Whether the frames answer a press at the target whose area strikes at most
-/// `strikes_most` units (0 for no limit): the target is struck or missed, or a go took as
-/// many units as the area may, those it struck and those its miss (0x7fb) names, which
-/// leaves a unit in reach out of it.
+/// `strikes_most` units (0 for no limit): the target is struck or missed, or a go of the
+/// `caster` took as many units as the area may, those it struck and those its miss (0x7fb)
+/// names, which leaves a unit in reach out of it. `started` holds every frame the fight read,
+/// for the 0x7ff that names a cast's caster may come in a read before its go.
 pub fn answers_the_press(
   seen seen: List(Frame),
+  started started: List(Frame),
+  caster caster: Int,
   target target: Int,
   strikes_most strikes_most: Int,
 ) -> Bool {
   struck_or_missed(seen:, target:)
   || {
     let missed = game_client.missed_in(frames: seen)
+    let own =
+      list.filter_map(game_client.casts_in(frames: started), fn(event) {
+        case event {
+          game_client.CastStarted(cast_id:, caster_unit_id:, ..)
+            if caster_unit_id == caster
+          -> Ok(cast_id)
+          _ -> Error(Nil)
+        }
+      })
     strikes_most > 0
     && list.any(game_client.go_targets_in(frames: seen), fn(go) {
       let deflected = list.key_filter(missed, go.0) |> list.flatten
-      list.length(list.unique(list.append(go.1, deflected))) >= strikes_most
+      list.contains(own, go.0)
+      && list.length(list.unique(list.append(go.1, deflected))) >= strikes_most
     })
   }
 }
@@ -385,6 +398,8 @@ pub fn presses_at_most(
     refusals_in(frames:, cast_id:) != []
     || answers_the_press(
       seen: frames,
+      started: list.append(seen, frames),
+      caster:,
       target:,
       strikes_most: ability.strikes_most,
     )

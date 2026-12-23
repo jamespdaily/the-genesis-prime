@@ -599,8 +599,9 @@ pub opaque type Bot {
     at: Point,
     zone: Int,
     clock: Int,
-    /// How far the map's time is ahead of `Env.now`, by the player's creation: the paths of
-    /// the units are timed on the map's.
+    /// How far the map's time is ahead of `Env.now`: the most any message read on this map
+    /// shows, since one is only ever read after the time it carries. The paths of the units
+    /// are timed on the map's.
     map_ahead_ms: Int,
     cast_id: Int,
     own: Int,
@@ -1598,7 +1599,11 @@ fn entered_the_landing(
       max_health: max_health_of(unit: own),
       at: game_client.placed_at(unit: own),
       zone:,
-      map_ahead_ms: own.tail.server_time_estimate_start - bot.env.now(),
+      map_ahead_ms: ahead(
+        of: bot.env.now(),
+        held: own.tail.server_time_estimate_start - bot.env.now(),
+        frames: landing,
+      ),
       units: hear(units: no_units(), frames: landing),
     )
   answer_the_grant(bot, frames: landing, what: "the landing")
@@ -1614,12 +1619,20 @@ fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
     have:,
     chunks: [frames, ..bot.chunks],
     units: hear(units: bot.units, frames:),
+    map_ahead_ms: ahead(of: bot.env.now(), held: bot.map_ahead_ms, frames:),
     offer: case list.last(game_client.offers_in(frames:)) {
       Ok(offer) if offer.dead == 1 -> Some(offer)
       Ok(_) -> None
       Error(Nil) -> bot.offer
     },
   )
+}
+
+/// How far the map's time is ahead of `now` after the frames, by the 0x638s in them.
+fn ahead(of now: Int, held held: Int, frames frames: List(Frame)) -> Int {
+  list.fold(game_client.map_times_in(frames:), held, fn(ahead_ms, time) {
+    int.max(ahead_ms, time - now)
+  })
 }
 
 /// What the units hold after the frames the bot read: each creature created, each unit's
@@ -1957,13 +1970,9 @@ fn wanted_in_sight(
   })
 }
 
-/// How near a hostile creature must be to a player to start a fight with it, in metres. A
-/// guess: the server's own choice of the `aggro_range` game number (migration 0010), which this
-/// repeats because the bot is not given the game numbers.
-const aggro_metres = 10.0
-
-/// The unit of the creatures to fight: the one in sight with the fewest other living units
-/// hostile to the bot's near the place it would stand at, the nearest of those.
+/// The unit of the creatures to fight: of those in sight that one player can fight, the one
+/// with the fewest other living units hostile to the bot's near the place it would stand at,
+/// the nearest of those.
 fn loneliest(
   bot bot: Bot,
   creatures creatures: List(Int),
@@ -1981,10 +1990,13 @@ fn loneliest(
       }
     })
   fight_plan.loneliest(
-    wanted: wanted_in_sight(units: bot.units, from: bot.at, creatures:),
+    wanted: wanted_in_sight(units: bot.units, from: bot.at, creatures:)
+      |> list.filter(fn(held) {
+        option.is_none(group_stop_of(bot:, unit_id: held.0))
+      }),
     hostiles:,
     stand_metres:,
-    ring_metres: aggro_metres,
+    ring_metres: bot.env.rows.aggro_range_metres,
     from: bot.at,
   )
 }
@@ -2533,12 +2545,11 @@ fn depart(
 
 // Fights
 
-/// Kills at least `kills` units of the creatures: for the nearest unit the bot has not
-/// killed it stands at the killer's distance from it, faces it and presses the killer until
-/// it dies. The
-/// press strikes every unit inside its cone and its box, so each unit of the creatures
-/// marked dead since the slay began is a kill, as the quest counts it, whichever read
-/// brought the news.
+/// Kills at least `kills` units of the creatures: it rests to full health, stands at the
+/// killer's distance from the unit it picks (`loneliest`), faces it and presses the killer
+/// until it dies. The press strikes every unit inside its cone and its box, so each unit of
+/// the creatures marked dead since the slay began is a kill, as the quest counts it,
+/// whichever read brought the news.
 fn slay(
   bot bot: Bot,
   creatures creatures: List(Int),
@@ -2570,6 +2581,7 @@ fn slay_since(
     when: kills_since(units: bot.units, creatures:, before:) >= kills,
     return: Ok(bot),
   )
+  use bot <- result.try(rested(bot:, before: None))
   use #(bot, found, found_at) <- result.try(find(
     bot,
     creatures,
@@ -2592,15 +2604,17 @@ fn slay_since(
   // before it holds the next press by its own spell's.
   bot.env.advance(int.max(killer.wait_ms, bot.held_ms))
   let bot = Bot(..bot, held_ms: 0)
-  let #(bot, stands) =
-    ready_to_strike(
-      bot: settle(bot),
-      unit_id:,
-      press: killer,
-      from: stands,
-      unit:,
-      tries: approach_tries,
-    )
+  use ready <- result.try(ready_to_strike(
+    bot: settle(bot),
+    unit_id:,
+    press: killer,
+    from: stands,
+    unit:,
+    tries: approach_tries,
+  ))
+  use bot, stands <- when_there(ready:, gone: fn(bot) {
+    slay_since(bot:, creatures:, kills:, before:)
+  })
   let aim = facing_the_unit(bot:, unit_id:, from: stands)
   aim([])
   use #(seen, have) <- result.try(
@@ -2624,10 +2638,7 @@ fn slay_since(
   )
   let bot = Bot(..took(bot:, frames: seen, have:), cast_id: bot.cast_id + 100)
   case set.contains(bot.units.dead, unit_id) {
-    True -> {
-      use bot <- result.try(rested(bot: settle(bot), before: None))
-      slay_since(bot:, creatures:, kills:, before:)
-    }
+    True -> slay_since(bot: settle(bot), creatures:, kills:, before:)
     False ->
       Error(Blocked(
         bot:,
@@ -2643,9 +2654,10 @@ fn slay_since(
 /// combat (text 149418).
 const rest_step_ms = 1000
 
-/// The bot after a kill, resting until the health the server last told it is full, so the
-/// next fight begins with all of it. A dead unit and a unit in a fight do not rest, and a
-/// rest that stops gaining health stops the step. `before` is the health at the last wait.
+/// The bot before a fight, resting until the health the server last told it is full, so the
+/// fight begins with all of it whatever hurt the bot since the last one. A dead unit and a
+/// unit in a fight do not rest, and a rest that stops gaining health stops the step. `before`
+/// is the health at the last wait.
 fn rested(bot bot: Bot, before before: Option(Int)) -> Result(Bot, Halt) {
   use <- bool.guard(when: is_dead(bot:), return: Ok(bot))
   let health = health_of(bot:)
@@ -2695,14 +2707,34 @@ fn stand(bot bot: Bot, from from: Point, facing facing: Point) -> Bot {
 }
 
 /// How many times the walker waits or stands again before one press, and how long one wait
-/// is: bounds of this bot's own, guesses. With none left it presses, and the press's check
-/// says what came of it.
+/// is: bounds of this bot's own, guesses. With none left the slay stops with the reason.
 const approach_tries = 200
 
 const approach_wait_ms = 500
 
+/// What a wait for a unit to press came to.
+type Ready {
+  /// The unit is in reach of the place the bot stands at.
+  Ready(bot: Bot, from: Point)
+  /// The unit died or left the bot's sight before the first press.
+  Gone(bot: Bot)
+}
+
+/// Goes on with the fight at a unit in reach, or with `gone` when the unit is no more.
+fn when_there(
+  ready ready: Ready,
+  gone gone: fn(Bot) -> Result(Bot, Halt),
+  fight fight: fn(Bot, Point) -> Result(Bot, Halt),
+) -> Result(Bot, Halt) {
+  case ready {
+    Ready(bot:, from:) -> fight(bot, from)
+    Gone(bot:) -> gone(bot)
+  }
+}
+
 /// Waits and stands again until `fight_plan.approach` says to strike the unit from where the
-/// bot stands, and gives that place. `unit` is where the unit was last known to be.
+/// bot stands, and gives that place. `unit` is where the unit was last known to be, and stays
+/// so for a unit whose frames tell no motion.
 fn ready_to_strike(
   bot bot: Bot,
   unit_id unit_id: Int,
@@ -2710,7 +2742,12 @@ fn ready_to_strike(
   from from: Point,
   unit unit: Point,
   tries tries: Int,
-) -> #(Bot, Point) {
+) -> Result(Ready, Halt) {
+  use <- bool.guard(
+    when: !dict.has_key(bot.units.others, unit_id)
+      || set.contains(bot.units.dead, unit_id),
+    return: Ok(Gone(bot:)),
+  )
   let now_ms = map_now(bot:)
   let #(unit, walking_home) = case motion_of(bot:, unit_id:) {
     Ok(motion) -> #(
@@ -2723,9 +2760,20 @@ fn ready_to_strike(
     )
     Error(Nil) -> #(unit, False)
   }
-  use <- bool.guard(when: tries <= 0, return: #(bot, from))
-  case fight_plan.approach(press:, from:, unit:, walking_home:) {
-    fight_plan.Strike -> #(bot, from)
+  let approach = fight_plan.approach(press:, from:, unit:, walking_home:)
+  use <- bool.guard(
+    when: tries <= 0 && approach != fight_plan.Strike,
+    return: Error(Blocked(
+      bot:,
+      reason: "the unit "
+        <> int.to_string(unit_id)
+        <> " did not come in reach in "
+        <> int.to_string(approach_tries)
+        <> " waits or stands",
+    )),
+  )
+  case approach {
+    fight_plan.Strike -> Ok(Ready(bot:, from:))
     fight_plan.Wait -> {
       bot.env.advance(approach_wait_ms)
       ready_to_strike(

@@ -1695,6 +1695,15 @@ fn pong_among(
 pub type Others =
   Dict(Int, #(Float, Float, Float))
 
+/// The map's time each 0x638 in the frames was sent at.
+pub fn map_times_in(frames frames: List(Frame)) -> List(Int) {
+  use frame <- list.filter_map(frames)
+  case frame.message_id {
+    0x0638 -> Ok(movement_in(frame.body).server_time)
+    _ -> Error(Nil)
+  }
+}
+
 /// How a unit the client was told of moves: standing at a point, along a path the server's own
 /// rule places a creature on (`creature_path.place_at`), or walking a spline route from one
 /// kind 5 command.
