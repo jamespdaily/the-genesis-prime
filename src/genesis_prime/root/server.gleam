@@ -780,8 +780,9 @@ pub fn read_who_table(
   request request: Request,
 ) -> Result(Message, Nil) {
   case tell_route.kind_of(request:) {
-    tell_route.WhoReadKind(request:, conditions:) ->
+    tell_route.WhoReadKind(asker:, request:, conditions:) ->
       Ok(SentByWho(
+        asker:,
         request:,
         found: who_table.select(table, conditions)
           |> result.replace_error(Nil),

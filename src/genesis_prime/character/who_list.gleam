@@ -42,8 +42,13 @@ pub type State {
 pub type ShellEffect {
   /// Tell the who index.
   TellIndex(message: who_index.Message(WhoPlayer))
-  /// Read the who table for the request, whose players come back as a message.
-  ReadTable(request: WhoRequest, conditions: List(List(who_index.Condition)))
+  /// Read the who table for the request of the player whose row is `asker`; both come back with
+  /// the players, so that the answer is for the row the table was filtered by.
+  ReadTable(
+    asker: WhoPlayer,
+    request: WhoRequest,
+    conditions: List(List(who_index.Condition)),
+  )
   /// Start the timer that tells the row again, after `who_index.resend_ms`.
   StartResend
 }
@@ -163,6 +168,7 @@ pub fn asked(
       answered(answer)
     Ok(who.Answer(..)) ->
       Shell(ReadTable(
+        asker:,
         request:,
         conditions: who.conditions(tables:, asker:, request:),
       ))
@@ -172,7 +178,8 @@ pub fn asked(
 }
 
 /// The players the table gave for `request`, or `Error(Nil)` when there was no table: the
-/// answer is then Partial with no row, which is a guess.
+/// answer is then Partial with no row, which is a guess. `asker` is the row the request was made
+/// with, so a change of the asker's zone since then changes nothing of the answer.
 pub fn found(
   state state: State,
   tables tables: Tables,

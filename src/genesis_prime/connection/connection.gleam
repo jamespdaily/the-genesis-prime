@@ -234,11 +234,12 @@ fn connected(
         ),
         now:,
       )
-    OwnEvent(Woken(message: SentByWho(request:, found:))) ->
+    OwnEvent(Woken(message: SentByWho(asker:, request:, found:))) ->
       settled(
         handled: connection_character.who_found(
           session:,
           now:,
+          asker:,
           request:,
           found:,
         ),

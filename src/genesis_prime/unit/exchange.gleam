@@ -13,10 +13,10 @@ import genesis_prime/platform/account_session
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/groups/groups_rule
-import genesis_prime/platform/who_index
 import genesis_prime/platform/socket/exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/platform/who_index
 import genesis_prime/shared/chat/chat_tell.{
   type Said as ChatSaid, type Tell as ChatTell,
 }
@@ -84,9 +84,14 @@ pub type GameAsk {
   /// connection's player entered the world or left it. Never asked.
   TellWhoIndex(message: who_index.Message(who.WhoPlayer))
   /// What a `Tell` effect sends the who table (genesis_prime/platform/step/step `WhoTable`): the
-  /// connection reads the players a /who `request` may match, those that meet the conditions of
-  /// one of the groups, in its own process, and takes them as `SentByWho`. Never asked.
-  ReadWho(request: WhoRequest, conditions: List(List(who_index.Condition)))
+  /// connection reads the players a /who `request` of the row `asker` may match, those that meet
+  /// the conditions of one of the groups, in its own process, and takes them as `SentByWho`.
+  /// Never asked.
+  ReadWho(
+    asker: who.WhoPlayer,
+    request: WhoRequest,
+    conditions: List(List(who_index.Condition)),
+  )
   /// What a `Tell` effect sends the groups service (genesis_prime/platform/step/step `Groups`).
   /// Never asked.
   TellGroups(message: groups_rule.Message)
@@ -157,9 +162,13 @@ pub type Message {
   SentByGroups(addressed: groups_rule.Addressed)
   /// What another connection tells this one about an invite or a join request.
   SentByGroupPeer(tell: GroupTell)
-  /// What the connection read from the who table for its /who `request` (`ReadWho`), or
-  /// `Error(Nil)` when there was no table.
-  SentByWho(request: WhoRequest, found: Result(List(who.WhoPlayer), Nil))
+  /// What the connection read from the who table for its /who `request` of the row `asker`
+  /// (`ReadWho`), or `Error(Nil)` when there was no table.
+  SentByWho(
+    asker: who.WhoPlayer,
+    request: WhoRequest,
+    found: Result(List(who.WhoPlayer), Nil),
+  )
 }
 
 /// What the link takes from a unit.

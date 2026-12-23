@@ -33,7 +33,6 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/support/report
-import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
@@ -49,6 +48,7 @@ import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
@@ -57,8 +57,8 @@ import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
-import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/chat/chat_tell.{type Tell}
+import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
@@ -370,8 +370,13 @@ pub type Message {
   /// Not a re-wrap: the character takes an intent only as `Forwarded`, with the facts the unit
   /// read, and this is the request the connection gives it without the unit.
   WhoAsked(request: WhoRequest)
-  /// What the who table gave for the /who `request`, or `Error(Nil)` when there was no table.
-  WhoFound(request: WhoRequest, found: Result(List(WhoPlayer), Nil))
+  /// What the who table gave for the /who `request` of the row `asker`, or `Error(Nil)` when
+  /// there was no table.
+  WhoFound(
+    asker: WhoPlayer,
+    request: WhoRequest,
+    found: Result(List(WhoPlayer), Nil),
+  )
 }
 
 /// What the unit tells the character happened, in the order the unit made it.

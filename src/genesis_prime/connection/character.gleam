@@ -232,17 +232,19 @@ pub fn group_delivered(
   )
 }
 
-/// What the who table gave for the /who `request`: dropped when the player has left the world.
+/// What the who table gave for the /who `request` of the row `asker`: dropped when the player
+/// has left the world.
 pub fn who_found(
   session session: Session,
   now now: Now,
+  asker asker: WhoPlayer,
   request request: WhoRequest,
   found found: Result(List(WhoPlayer), Nil),
 ) -> Handled(Session) {
   taken_or_without(
     session:,
     now:,
-    message: character_message.WhoFound(request:, found:),
+    message: character_message.WhoFound(asker:, request:, found:),
     without: [],
   )
 }
@@ -1084,10 +1086,10 @@ pub fn who_effect(
         to: step.WhoIndex,
         request: AskGame(TellWhoIndex(message:)),
       ))
-    who_list.ReadTable(request:, conditions:) ->
+    who_list.ReadTable(asker:, request:, conditions:) ->
       OwnEffect(step.Tell(
         to: step.WhoTable,
-        request: AskGame(ReadWho(request:, conditions:)),
+        request: AskGame(ReadWho(asker:, request:, conditions:)),
       ))
     who_list.StartResend ->
       OwnEffect(StartTimer(

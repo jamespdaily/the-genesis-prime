@@ -264,11 +264,13 @@ fn given(
   taken taken: ConnectionStep(Request),
   players players: List(WhoPlayer),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  let assert [AskGame(ReadWho(request:, ..))] = reads(taken)
+  let assert [AskGame(ReadWho(asker:, request:, ..))] = reads(taken)
     as "the request reads the who table once"
   game_connection_support.feed(
     state:,
-    event: OwnEvent(Woken(message: SentByWho(request:, found: Ok(players)))),
+    event: OwnEvent(
+      Woken(message: SentByWho(asker:, request:, found: Ok(players))),
+    ),
   )
 }
 
@@ -284,6 +286,32 @@ fn listed_names(
   let #(_, answered) = given(state:, taken:, players:)
   let assert [answer] = answers(answered) as "one 0x95A"
   #(list.map(answer.entries, fn(entry) { entry.name }), answer.result)
+}
+
+pub fn a_bare_who_answers_for_the_zone_it_was_asked_in_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(state, taken) =
+    asked(
+      state: game_connection_support.in_world(),
+      ms: 1000,
+      terms: [],
+      groups: [],
+    )
+  // WorldZone rows: 6009 is under the top zone 4961, and 1304 is a top zone of its own.
+  let #(state, _) =
+    game_connection_support.read(
+      state:,
+      bytes: game_connection_support.zone_changed_message(old: 6009, new: 1304),
+    )
+  // The table filtered its rows by the zone of the request, so these are what it gives.
+  let players = [
+    WhoPlayer(..own_row(), character_id: 1, name: "Anna"),
+    WhoPlayer(..own_row(), character_id: 2, name: "Bert", world_zone_id: 4961),
+  ]
+  let #(_, answered) = given(state:, taken:, players:)
+  let assert [answer] = answers(answered) as "one 0x95A"
+  assert list.map(answer.entries, fn(entry) { entry.name }) == ["Anna", "Bert"]
+    as "the players of the zone the asker was in when it asked"
 }
 
 fn level(lowest: Int, top: Int) -> WhoTerm {

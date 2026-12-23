@@ -983,13 +983,13 @@ fn taken(
           request:,
         ),
       )
-    character_message.WhoFound(request:, found:) ->
+    character_message.WhoFound(asker:, request:, found:) ->
       who_decided(
         state:,
         decided: who_list.found(
           state: state.who,
           tables: rules.tables,
-          asker: who_row(state:, rules:),
+          asker:,
           request:,
           found:,
         ),
