@@ -3,10 +3,13 @@
     python3.13 -I scripts/workflow/test_place.py COMMAND [ARGS...]
 
 The test runs of every worktree share one Postgres and one machine. A run first takes one of
-GENESIS_TEST_PLACES places (1 unless set), each an flock on a file under
-~/.genesis-prime/locks, then waits until the one-minute load is under GENESIS_TEST_LOAD_LIMIT
-(12 unless set, the cores of the machine it was set on: the figure falls slowly after a short build, and
-at 6 six runs waited while the processor was about 90% idle). Places go first come, first served: a
+GENESIS_TEST_PLACES places (4 unless set), each an flock on a file under ~/.genesis-prime/locks, then
+waits until at least GENESIS_TEST_FREE_FLOOR percent of the machine's memory is free (40 unless set, a
+guess: four runs left 66% free, and 40% without the cap below). The command's Erlang VMs get
+GENESIS_TEST_CORES schedulers (3 unless set, a quarter of the cores of the machine it was set on), the
+compiler's included, because one uncapped run compiles on all of them; the ERL_FLAGS the caller set
+come after it, so its own +S wins. The load average is not asked: four runs exceed any limit that means
+something, and it falls so slowly that runs waited on an idle machine. Places go first come, first served: a
 waiting run holds a ticket, a numbered file there that is locked while the run waits, and takes no place
 while a lower ticket is locked. Without the line, whichever run looked first got the place, and one six-
 file run waited 75 minutes. The command inherits the lock, so when this process is killed the place
@@ -32,6 +35,15 @@ TICKET = "test-ticket-"
 
 def setting(name: str, default: float) -> float:
     return float(os.environ.get(name) or default)
+
+
+def free_percent() -> int:
+    """How much of the machine's memory a new run can have, in percent."""
+    if sys.platform == "darwin":
+        level = ["/usr/sbin/sysctl", "-n", "kern.memorystatus_level"]
+        return int(subprocess.run(level, capture_output=True, text=True, check=True).stdout)
+    rows = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+    return 100 * int(rows["MemAvailable"].split()[0]) // int(rows["MemTotal"].split()[0])
 
 
 def lock_if_free(path: Path) -> int | None:
@@ -113,8 +125,9 @@ def wait_for(room, reason, deadline: float):
 def main() -> int:
     folder = Path.home() / ".genesis-prime" / "locks"
     folder.mkdir(parents=True, exist_ok=True)
-    places = int(setting("GENESIS_TEST_PLACES", 1))
-    limit = setting("GENESIS_TEST_LOAD_LIMIT", 12)
+    places = int(setting("GENESIS_TEST_PLACES", 4))
+    floor = setting("GENESIS_TEST_FREE_FLOOR", 40)
+    cores = int(setting("GENESIS_TEST_CORES", 3))
     deadline = time.monotonic() + setting("GENESIS_TEST_WAIT_SECONDS", 1800)
     with ticket_in_line(folder) as ticket:
         place = wait_for(
@@ -123,11 +136,14 @@ def main() -> int:
             deadline,
         )
     wait_for(
-        lambda: True if os.getloadavg()[0] < limit else None,
-        lambda: f"waiting for the load, {os.getloadavg()[0]:.1f}, to fall under {limit:g}",
+        lambda: True if free_percent() >= floor else None,
+        lambda: f"waiting for free memory, {free_percent()}%, to reach {floor:g}%",
         deadline,
     )
-    command = subprocess.Popen(sys.argv[1:], pass_fds=(place,), start_new_session=True)
+    flags = f"+S {cores}:{cores} {os.environ.get('ERL_FLAGS', '')}".strip()
+    command = subprocess.Popen(
+        sys.argv[1:], pass_fds=(place,), start_new_session=True, env={**os.environ, "ERL_FLAGS": flags}
+    )
     for stop in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         # The command may have inherited an ignored interrupt or hang-up, so it always gets SIGTERM.
         signal.signal(stop, lambda *_: os.killpg(command.pid, signal.SIGTERM))
