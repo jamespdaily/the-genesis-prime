@@ -31,7 +31,6 @@ import genesis_prime/data/message/unit_create_static.{UnitCreateStatic}
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/table/id.{Creature2Id}
-import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/spawn
@@ -40,10 +39,9 @@ import genesis_prime/shared/creature/static_object.{
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/unit/sight/frames
-import gleam/dict
-import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import gleam/set
 import map/map_support
 import shared/creature/spawn_support
 import support/message_support
@@ -138,13 +136,9 @@ pub fn a_static_object_is_created_as_the_vector_of_its_type_test() -> Nil {
     )
   // The vector holds no property, while the server sends every type 32 object its
   // maximum as property 7, so it is compared with the create less that property.
-  let assert static_object.CreatedWithChecklist(created) =
-    static_object.create(
-      object: client_default,
-      unit_id: 0x2004,
-      server_time_estimate_start: 0,
-    )
-    as "a type 32 object is created with a checklist index"
+  let assert Ok(created) =
+    unit_create_static.decode(encoded(client_default, 0x2004))
+    as "the client's reader reads the object"
   assert unit_create_static.encode(
       UnitCreateStatic(
         ..created,
@@ -248,19 +242,11 @@ pub fn a_static_object_creature_has_the_same_maximum_health_test() -> Nil {
       entity_type: 32,
     )
   }
-  let selection =
-    spawn_support.selected_from_client(rows: [
-      row(1, option.None),
-      row(2, Some(101.0)),
-    ])
-  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
   let objects =
-    dict.values(world.objects)
-    |> list.sort(fn(a, b) {
-      let SpawnId(x) = a.id
-      let SpawnId(y) = b.id
-      int.compare(x, y)
-    })
+    spawn_support.objects_in(spawn_support.selected_from_client(
+      rows: [row(1, option.None), row(2, Some(101.0))],
+      vendor_creatures: set.new(),
+    ))
   assert list.map(objects, fn(object) { object.health })
     == [Some(Health(value: 101, max: 101)), Some(Health(value: 101, max: 101))]
     as "current and maximum of each object"

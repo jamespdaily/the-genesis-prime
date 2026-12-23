@@ -986,7 +986,7 @@ fn recorded_beast() -> Spawn {
     ..spawn_support.battle_beast(number: 1, x: 0.0),
     health: 442,
     max_health: 442,
-    health_source: unit_fields.Recorded,
+    health_source: creature_spawn.Recorded,
   )
 }
 

@@ -16,7 +16,8 @@
 //// - **What starts.** A row of entity type 0 (NonPlayer, the unit type of message
 ////   0x262: `world_data.entity_type`, `0x140649e20`), faction 0 included (Neutral to
 ////   both player factions, `0x14045a950.faction_zero`), whose health
-////   is not 0 (a captured 0 is not the health, by the rule below), and either whose Creature2 row gives or receives a quest, or
+////   is not 0 (a captured 0 is not the health, by the rule below), and either
+////   whose Creature2 row gives or receives a quest, or
 ////   that is not Friendly to both player factions and whose Creature2 row has no
 ////   portal link, or whose row names a taxi node and has no portal link; a row with no stats is kept. The
 ////   client marks a creature's quest kinds from its own Creature2 row
@@ -143,8 +144,9 @@ import genesis_prime/shared/creature/creature_kind.{type Kind, type Kinds}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/creature/creature_spawn.{
-  type AttackEffect, type CombatContext, type CreatureValues, type Spawn,
-  AttackEffect, CombatContext, CreatureValues, Spawn,
+  type AttackEffect, type CombatContext, type CreatureValues, type HealthSource,
+  type Spawn, AttackEffect, ClientDefault, CombatContext, CreatureValues,
+  Recorded, Spawn,
 }
 import genesis_prime/shared/creature/creature_unit_type.{
   type CreatureUnitType, Harvest, NonPlayer, Turret,
@@ -162,9 +164,6 @@ import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type PlanError, type Spell}
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/faction_level
-import genesis_prime/shared/unit/unit_fields.{
-  type HealthSource, ClientDefault, Recorded,
-}
 import genesis_prime/shared/unit/unit_properties.{type Properties}
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -1338,7 +1337,7 @@ pub type SummonRefusal {
 /// `load_checks` and `left_out_of`. The row's own health is none, and its level
 /// is the summon's when it names one (stat 10, so the health and the defence
 /// follow the CreatureLevel row of that level) and else none, so the creature
-/// stands at its `minLevel` with its Base Health (`creature_vitals`). The
+/// stands at its `minLevel` with the formula's health (`creature_vitals`). The
 /// display and the outfit are the first entry of the creature's groups, a server choice: the client's weighted pick runs only for
 /// spawns it makes itself (`0x1404846c0`, `opcode.0x262.creature`), and both
 /// factions are `Creature2.factionId`, as the world database sends them
@@ -2627,8 +2626,8 @@ fn node_left_out(
     Error(why) -> Ok(UnservedNode(why:))
     Ok(_) ->
       case health_source, health > 0 {
-        unit_fields.Recorded, True -> Error(Nil)
-        unit_fields.Recorded, False | unit_fields.ClientDefault, _ ->
+        Recorded, True -> Error(Nil)
+        Recorded, False | ClientDefault, _ ->
           Ok(UnservedNode(why: harvest_node.NoHealth))
       }
   }
@@ -2905,7 +2904,7 @@ fn creature_vitals(
   use formula <- result.map(
     case dict.get(catalog.healths, #(creature.id, level)) {
       Ok(worked) -> worked
-      // A summoned creature, at a level no row holds.
+      // A summon, whose checks hold no rows.
       Error(Nil) -> base_health(catalog:, row: creature, level:)
     },
   )

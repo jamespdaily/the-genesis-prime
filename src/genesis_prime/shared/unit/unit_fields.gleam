@@ -61,14 +61,6 @@ pub const sheathed_stat = 15
 /// (0x1404584b0).
 const base_health_property = 7
 
-/// Whether a spawn's row records its health. `Recorded` is the world database's stat
-/// 0; `ClientDefault` is a row with none, whose health is the formula's. A harvest node
-/// starts only with a recorded one.
-pub type HealthSource {
-  Recorded
-  ClientDefault
-}
-
 /// The value of a stat of a unit's tail in the integer form, `Error(Nil)` for a
 /// stat it does not hold in that form.
 pub fn stat(

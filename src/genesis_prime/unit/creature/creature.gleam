@@ -97,8 +97,8 @@
 //// the attack tick, the cast end of a charge, the strike deadline, the home timer ─▶ the fight (genesis_prime/unit/creature/creature_fight)
 //// the corpse timer ─────▶ Broadcast(Removed) (a creature that was despawned: none, its removal went
 ////                         at the despawn), Send(map, Expired(unit, life)), Stop; the map starts the
-////                         next life under the same unit id, at full health with properties from the
-////                         bases and no source held
+////                         next life under the same unit id, at the health it first stood with,
+////                         with properties from the bases and no source held
 ////                         told Retire while dead: Stop alone (no Expired: the map restarts a retiring spawn itself)
 ////
 //// caster's connection c0, a property modifier of its spell

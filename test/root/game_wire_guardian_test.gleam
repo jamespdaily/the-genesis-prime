@@ -25,7 +25,6 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_spawn.{Spawn}
-import genesis_prime/shared/unit/unit_fields
 import gleam/list
 import shared/creature/spawn_support
 import support/driven_time
@@ -96,7 +95,7 @@ pub fn the_medic_plan_kills_a_difficulty_4_tank_guardian_before_it_kills_the_med
                 ..spawn_support.loaded(creature_id: 11_925, level: 3),
                 health: 476,
                 max_health: 476,
-                health_source: unit_fields.Recorded,
+                health_source: creature_spawn.Recorded,
                 id: SpawnId(1),
                 place: beast_place(x: player_x, z: guardian_z),
               ),

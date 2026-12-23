@@ -14,8 +14,15 @@ import genesis_prime/shared/combat/rating.{type Formulas}
 import genesis_prime/shared/combat/shield.{type Regeneration}
 import genesis_prime/shared/creature/creature_combat.{type Combat}
 import genesis_prime/shared/creature/creature_unit_type.{type CreatureUnitType}
-import genesis_prime/shared/unit/unit_fields.{type HealthSource}
 import gleam/option.{type Option}
+
+/// Whether a spawn's row records its health. `Recorded` is the world database's stat
+/// 0; `ClientDefault` is a row with none, whose health is the formula's. A harvest node
+/// starts only with a recorded one.
+pub type HealthSource {
+  Recorded
+  ClientDefault
+}
 
 /// One creature's place and values, as its 0x262 carries them, so the 0x262
 /// needs no table at run time.

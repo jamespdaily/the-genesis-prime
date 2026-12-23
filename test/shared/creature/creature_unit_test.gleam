@@ -51,7 +51,7 @@ pub fn a_creature_is_created_as_the_clients_vector_of_a_battle_beast_is_test() -
       level: 1,
       health: 52,
       max_health: 52,
-      health_source: unit_fields.ClientDefault,
+      health_source: creature_spawn.ClientDefault,
       faction_id: 1441,
       base_faction_id: 1441,
       display_info_id: 26_565,
@@ -172,7 +172,7 @@ pub fn a_recorded_health_is_sent_as_stat_0_and_as_base_health_test() -> Nil {
       ..spawn_support.battle_beast(number: 1, x: 0.0),
       health: 442,
       max_health: 442,
-      health_source: unit_fields.Recorded,
+      health_source: creature_spawn.Recorded,
     )
   let unit =
     creature_unit.create(

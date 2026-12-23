@@ -60,13 +60,10 @@ import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn.{
   type Row, type Selection, Dead, FriendlyToBoth,
 }
-import genesis_prime/shared/creature/static_object.{
-  type StaticObject, StaticObject,
-}
+import genesis_prime/shared/creature/static_object.{StaticObject}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/faction_level
-import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_properties
 import gleam/dict
 import gleam/float
@@ -91,7 +88,7 @@ import unitest
 
 /// The selection of the rows against the client's rows.
 fn selected(rows rows: List(Row)) -> Selection {
-  spawn_support.selected_from_client(rows:)
+  spawn_support.selected_from_client(rows:, vendor_creatures: set.new())
 }
 
 /// The selection of the rows against the client's rows with these vendors.
@@ -99,14 +96,9 @@ fn selected_selling(
   rows rows: List(Row),
   vendors vendors: vendor.Vendors,
 ) -> Selection {
-  spawn.select(
-    kills: set.new(),
+  spawn_support.selected_from_client(
     rows:,
-    tables: character_tables.content_tables(),
-    formulas: rating_support.formulas(),
-    kinds: spawn_support.kinds(),
     vendor_creatures: set.from_list(vendor.creatures(vendors:)),
-    factions: creature_faction.none(),
   )
 }
 
@@ -239,14 +231,13 @@ pub fn only_creature_and_node_rows_start_and_every_other_type_is_counted_for_the
 // - Check 11 and `world_data.entity_type`: types 2, 5, 9 and 19 are other units,
 //   counted by type.
 
-/// The static objects of the selection, in id order.
-fn objects_in(selection: Selection) -> List(StaticObject) {
-  dict.values(selection.worlds)
-  |> list.flat_map(fn(world) { dict.values(world.objects) })
-  |> list.sort(fn(first, second) {
-    let SpawnId(first) = first.id
-    let SpawnId(second) = second.id
-    int.compare(first, second)
+/// Each static object of the selection, in id order, as `#(number, level, health)`.
+fn object_healths(
+  selection selection: Selection,
+) -> List(#(Int, option.Option(Int), option.Option(static_object.Health))) {
+  list.map(spawn_support.objects_in(selection), fn(object) {
+    let SpawnId(number) = object.id
+    #(number, object.level, object.health)
   })
 }
 
@@ -297,7 +288,7 @@ pub fn rows_of_types_10_11_and_32_load_as_static_objects_with_every_field_of_the
   let origin = fn() {
     place_support.at(world_id: 3460, world_zone_id: 0, x: 0.0, y: 0.0, z: 0.0)
   }
-  assert objects_in(selection)
+  assert spawn_support.objects_in(selection)
     == [
       StaticObject(
         id: SpawnId(1),
@@ -456,14 +447,8 @@ pub fn a_type_32_objects_health_follows_the_creature_rule_and_a_maximum_of_0_is_
       row(3, Some(0.0)),
       row(4, Some(0.9)),
     ])
-  let healths = fn(selection) {
-    list.map(objects_in(selection), fn(object) {
-      let SpawnId(number) = object.id
-      #(number, object.level, object.health)
-    })
-  }
   let full = Some(static_object.Health(value: 66, max: 66))
-  assert healths(selection)
+  assert object_healths(selection:)
     == [
       #(1, Some(1), full),
       #(2, Some(1), full),
@@ -473,7 +458,7 @@ pub fn a_type_32_objects_health_follows_the_creature_rule_and_a_maximum_of_0_is_
     as "the Beast's formula 66 at minLevel 1: with no captured health, a captured 50 beside captured 0s, a captured 0 and a captured 0.9"
   let none =
     selected_beast_without_health(changes: [], rows: [row(1, option.None)])
-  assert healths(none) == [] as "a maximum of 0 is not sent"
+  assert object_healths(selection: none) == [] as "a maximum of 0 is not sent"
   let assert [coverage] = none.coverage as "one world"
   assert coverage.objects_dead == 1
     as "the type 32 row the client would create dead is counted"
@@ -505,7 +490,7 @@ pub fn a_type_10_or_11_object_carries_only_the_stats_its_row_records_test() -> N
       ],
     )
   assert selection.refusals == [] as "every row loads"
-  assert list.map(objects_in(selection), fn(object) {
+  assert list.map(spawn_support.objects_in(selection), fn(object) {
       let SpawnId(number) = object.id
       #(number, object.level, object.health)
     })
@@ -546,7 +531,7 @@ pub fn other_unit_types_stay_out_and_the_coverage_counts_static_objects_by_type_
         ],
       ]),
     )
-  assert list.map(objects_in(selection), fn(object) { object.id })
+  assert list.map(spawn_support.objects_in(selection), fn(object) { object.id })
     == list.map([100, 101, 102, 103, 104, 105], SpawnId)
     as "only the static types load as objects"
   let assert [world_22, world_3460] = selection.coverage
@@ -586,14 +571,8 @@ pub fn turret_health_follows_creature_rule_test() -> Nil {
       row(7, 14, option.None, Some(2.0)),
     ])
   assert selection.refusals == [] as "every row passes the client's checks"
-  let healths = fn(selection) {
-    list.map(objects_in(selection), fn(object) {
-      let SpawnId(number) = object.id
-      #(number, object.level, object.health)
-    })
-  }
   let full = Some(static_object.Health(value: 66, max: 66))
-  assert healths(selection)
+  assert object_healths(selection:)
     == [
       #(1, Some(1), full),
       #(2, Some(1), full),
@@ -608,7 +587,7 @@ pub fn turret_health_follows_creature_rule_test() -> Nil {
     selected_beast_without_health(changes: [], rows: [
       row(1, 13, option.None, option.None),
     ])
-  assert healths(none) == []
+  assert object_healths(selection: none) == []
     as "a turret with a maximum of 0 is left out (0x140457bc5: type 13 is created dead)"
   let assert [coverage] = none.coverage as "one world"
   assert coverage.objects_dead == 1 as "and is counted, as no other type is"
@@ -628,7 +607,7 @@ pub fn unsent_types_are_sent_and_counted_test() -> Nil {
       }),
     )
   assert selection.refusals == [] as "every row passes the client's checks"
-  assert list.map(objects_in(selection), fn(object) { object.id })
+  assert list.map(spawn_support.objects_in(selection), fn(object) { object.id })
     == list.map(types, SpawnId)
     as "each row of types 4, 8, 12, 13 and 14 is sent as an object"
   let assert [coverage] = selection.coverage as "one world"
@@ -1281,11 +1260,11 @@ pub fn a_spawn_with_no_recorded_health_has_the_base_health_of_its_own_level_not_
   let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
   let assert Ok(third) = dict.get(world.by_id, SpawnId(1))
   assert #(third.level, third.health, third.health_source)
-    == #(3, 146, unit_fields.ClientDefault)
+    == #(3, 146, creature_spawn.ClientDefault)
     as "level 3: the formula at the spawn's own level"
   let assert Ok(eighth) = dict.get(world.by_id, SpawnId(2))
   assert #(eighth.level, eighth.health, eighth.health_source)
-    == #(8, 677, unit_fields.ClientDefault)
+    == #(8, 677, creature_spawn.ClientDefault)
     as "level 8"
 }
 
@@ -1771,7 +1750,8 @@ pub fn a_turret_row_with_its_own_kind_starts_as_a_creature_of_type_13_test() -> 
   assert selection.refusals == [] as "the rows pass the client's checks"
   assert started(selection) == [1, 2]
     as "a type 13 row with a creature_kind row of its own starts as a creature"
-  assert objects_in(selection) == [] as "and is not sent as an object"
+  assert spawn_support.objects_in(selection) == []
+    as "and is not sent as an object"
   let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
   let assert Ok(turret) = dict.get(world.by_id, SpawnId(1))
     as "the turret starts"
@@ -1834,7 +1814,7 @@ pub fn a_turret_row_without_its_own_kind_stays_an_object_test() -> Nil {
     ])
   assert selection.refusals == [] as "the row passes the client's checks"
   assert started(selection) == [] as "no creature starts"
-  assert list.map(objects_in(selection), fn(object) { object.id })
+  assert list.map(spawn_support.objects_in(selection), fn(object) { object.id })
     == [SpawnId(1)]
     as "the row is sent as an object"
   let assert [coverage] = selection.coverage as "one world"

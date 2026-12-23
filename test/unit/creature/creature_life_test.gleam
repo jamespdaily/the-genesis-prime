@@ -541,7 +541,6 @@ fn shielded(
   Body(
     ..body,
     max_health: health,
-    wounded_health: None,
     max_shield:,
     regeneration: refill,
     combat: creature_combat.Combat(

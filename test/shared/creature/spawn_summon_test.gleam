@@ -32,7 +32,6 @@ import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind.{Kinds}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/spawn
-import genesis_prime/shared/unit/unit_fields
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -125,7 +124,7 @@ pub fn a_summon_of_the_battle_beast_has_the_client_rows_values_at_the_summoned_p
     as "the place and the facing are the summoned ones, in the place's own world and zone"
   assert spawn.level == 1 && spawn.health == 66
     as "the creature's minLevel and its health at it: Base Health 52.6205 plus 14 x Stamina 1.0, truncated"
-  assert spawn.health_source == unit_fields.ClientDefault
+  assert spawn.health_source == creature_spawn.ClientDefault
     as "the row has no recorded health"
   assert spawn.faction_id == 1441 && spawn.base_faction_id == 1441
     as "both factions are the Creature2 row's factionId (opcode.0x262.creature)"
