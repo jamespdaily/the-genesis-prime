@@ -3187,7 +3187,10 @@ fn guild_founded(
     }
     store.GuildsSettled(..)
     | store.GuildRosterRead(..)
-    | store.GuildMembersCounted(..) -> #(state, [
+    | store.GuildMembersCounted(..)
+    | store.GuildChanged(..)
+    | store.GuildChangeRefused(..)
+    | store.StaleWriter -> #(state, [
       Ends(level: LogError, text: named <> " was answered as another ask"),
     ])
   }

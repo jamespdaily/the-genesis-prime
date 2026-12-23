@@ -71,6 +71,7 @@ pub fn run(
         held:,
         cost:,
       )
+    store.ChangeGuild(..) -> Ok(store.StaleWriter)
   }
 }
 
