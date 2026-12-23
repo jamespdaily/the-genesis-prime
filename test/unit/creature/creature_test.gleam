@@ -56,6 +56,7 @@ import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind.{Kind}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts.{
@@ -2982,34 +2983,59 @@ pub fn a_throw_and_a_modifier_at_a_despawned_creature_are_dropped_test() -> Nil 
 
 pub fn a_viewer_arriving_while_despawned_is_sent_nothing_test() -> Nil {
   use <- owned_test.run(5000)
-  let #(state, taken) =
-    told(
-      state: despawned_by_two(),
-      at_ms: 7000,
-      message: creature_news_support.seen(by: ConnectionId(9)),
-    )
-  assert support.effects_of(taken) == []
-    as "opcode.0x355: the unit is gone to the client, and no 0x262 shows a creature that is not there"
-  assert set.contains(creature.viewers(state), map_support.address(number: 9))
-    as "the viewer is recorded"
+  list.each(
+    [#("despawned", despawned_by_two()), #("a broken node", broken_by_two())],
+    fn(row) {
+      let #(state, taken) =
+        told(
+          state: row.1,
+          at_ms: 7000,
+          message: creature_news_support.seen(by: ConnectionId(9)),
+        )
+      assert support.effects_of(taken) == []
+        as "opcode.0x355: the unit is gone to the client, and no 0x262 shows a creature that is not there"
+      assert set.contains(
+        creature.viewers(state),
+        map_support.address(number: 9),
+      )
+        as { row.0 <> ": the viewer is recorded" }
+    },
+  )
 }
 
 pub fn a_viewer_that_arrived_while_despawned_is_sent_nothing_at_the_expiry_test() -> Nil {
   use <- owned_test.run(5000)
-  let #(state, _) =
-    told(
-      state: despawned_by_two(),
-      at_ms: 7000,
-      message: creature_news_support.seen(by: ConnectionId(9)),
+  list.each([despawned_by_two(), broken_by_two()], fn(gone) {
+    let #(state, _) =
+      told(
+        state: gone,
+        at_ms: 7000,
+        message: creature_news_support.seen(by: ConnectionId(9)),
+      )
+    let #(_, taken) =
+      feed_raw(
+        state:,
+        at_ms: 66_000,
+        event: OwnEvent(step.ServiceTimerFired(corpse_timer)),
+      )
+    assert effects_named(taken) == ["expired 7 of life 3", "stop"]
+      as "death.creature_respawn: the creature sends no 0x355 (it went at the despawn) and no 0x262; its map starts the next life for the players who see the spawn then, the late viewer included"
+  })
+}
+
+/// The Beast as a harvest node, broken at 6000 with the viewers 2 and 5.
+fn broken_by_two() -> State {
+  let beast = spawn_support.battle_beast(number: 1, x: 0.0)
+  let #(standing, _) =
+    feed(
+      state: creature_at(
+        spawn: Spawn(..beast, unit_type: creature_unit_type.Harvest),
+        viewers: [ConnectionId(2), ConnectionId(5)],
+      ),
+      at_ms: 5000,
+      event: OwnEvent(Started),
     )
-  let #(_, taken) =
-    feed_raw(
-      state:,
-      at_ms: 66_000,
-      event: OwnEvent(step.ServiceTimerFired(corpse_timer)),
-    )
-  assert effects_named(taken) == ["expired 7 of life 3", "stop"]
-    as "death.creature_respawn: the creature sends no 0x355 (it went at the despawn) and no 0x262; its map starts the next life for the players who see the spawn then, the late viewer included"
+  told(state: standing, at_ms: 6000, message: strike_of(damage: 60, cast_id: 1)).0
 }
 
 pub fn a_despawned_creature_waits_the_kinds_respawn_time_test() -> Nil {

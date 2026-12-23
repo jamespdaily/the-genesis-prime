@@ -3092,3 +3092,8 @@ QuestObjective	16247	talk objective the migrations give a gathering tool at	cont
 QuestObjective	16375	talk objective the migrations give a gathering tool at	content_load_test
 QuestObjective	16378	talk objective the migrations give a gathering tool at	content_load_test
 QuestObjective	16381	talk objective the migrations give a gathering tool at	content_load_test
+Quest2	9030	quest whose talk objective gives a gathering tool	character_gather_rule_test
+Quest2	9037	quest whose talk objective gives a gathering tool	character_gather_rule_test
+Creature2	24105	person who hands out a gathering tool	character_gather_rule_test
+Creature2	32296	person who hands out a gathering tool	character_gather_rule_test
+Creature2	19964	person who hands out a gathering tool	character_gather_rule_test
