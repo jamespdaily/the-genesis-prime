@@ -490,6 +490,37 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
     )
   let assert store.TakeAccountItem(..) = asked_take(outs:)
 
+  // A dye condition is judged on the unlocks the account holds: comparison 2 passes while the
+  // dye of ramp 10, which entry 66 unlocks, is not held.
+  fixture_tables.changes(
+    edits: [
+      #("AccountItem", 180, [#("prerequisiteId", Integer(40_550))]),
+      #("Prerequisite", 40_550, [
+        #("prerequisiteTypeId0", Integer(245)),
+        #("prerequisiteTypeId1", Integer(0)),
+        #("prerequisiteTypeId2", Integer(0)),
+        #("objectId0", Integer(10)),
+      ]),
+    ],
+    body: fn(planted) {
+      let held = [HeldAccountItem(entry_id: entry, account_item_id: 180)]
+      let #(free, free_rules) = holding(items: held, currencies: [])
+      let taken_with = fn(unlocks) {
+        let #(_, outs) =
+          stepped(
+            state: State(..free, generic_unlocks: unlocks),
+            rules: Rules(..free_rules, tables: planted),
+            message: take(entry, alive),
+          )
+        outs
+      }
+      let assert store.TakeAccountItem(..) = asked_take(outs: taken_with([12]))
+      let refused = taken_with([66])
+      assert friendship_support.asks_of(outs: refused) == []
+      assert results(settled(outs: refused)) == [result(result_prerequisite)]
+    },
+  )
+
   // A prerequisite on the world is judged on where the unit stands, not on where the
   // character entered.
   use planted <- fixture_tables.changed(table: "AccountItem", id: 180, with: [

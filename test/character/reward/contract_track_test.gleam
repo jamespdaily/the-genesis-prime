@@ -714,8 +714,7 @@ pub fn a_claim_the_client_would_not_send_is_refused_and_writes_nothing_test() ->
       == Error(refusal)
       as why
   })
-  // Slot kinds 0 (Item2) and 1 (AccountItem) are given. The planted kind is 2, not 1, since
-  // an AccountItem choice now goes to the account's inventory.
+  // Slot kinds 0 (Item2) and 1 (AccountItem) are given, so the planted kind is 2.
   fixture_tables.changed(
     table: "RewardTrackRewards",
     id: 69,

@@ -1,9 +1,8 @@
-//// Every row of the client's AccountItem table against what a take of it does. The counts were
-//// worked out from the table itself (2,219 rows): 55 rows name an entitlement; of the others 38
-//// name a Prerequisite of a type the server does not read (270 or 241), rows 22, 30 and 31 name
-//// account currencies 1 to 3, row 5 an instant event, row 170 nothing at all, and rows 62 and
-//// 378 an Item2 the client's own table does not hold. The remaining 2,081 give an item and 38 an
-//// account currency.
+//// Every row of the client's AccountItem table against what a take of it does. Expected values
+//// were worked out from the table itself (2,219 rows): 55 rows name an entitlement; rows 22, 30
+//// and 31 name account currencies 1 to 3, row 5 an instant event, row 170 nothing at all, and
+//// rows 62 and 378 an Item2 the client's own table does not hold. How many of the rest the
+//// server takes is the coverage measure's to say.
 
 import genesis_prime/character/account_inventory.{
   CurrencyNotTakeable, EntitlementNotTaken, GrantsCurrency, GrantsItem,
@@ -11,6 +10,7 @@ import genesis_prime/character/account_inventory.{
 }
 import genesis_prime/character/quest/quest
 import genesis_prime/data/table/account_item
+import genesis_prime/data/table/id.{Item2Id}
 import gleam/int
 import gleam/list
 import gleam/result
@@ -35,20 +35,6 @@ pub fn every_account_item_row_is_taken_or_listed_as_a_gap_test() -> Nil {
   assert list.sort(ids, int.compare)
     == list.map(rows, fn(row) { row.id }) |> list.sort(int.compare)
     as "each row is taken or refused, once"
-  assert list.count(measured.taken, fn(one) {
-      case one.1 {
-        GrantsItem(..) -> True
-        GrantsCurrency(..) -> False
-      }
-    })
-    == 2081
-  assert list.count(measured.taken, fn(one) {
-      case one.1 {
-        GrantsCurrency(..) -> True
-        GrantsItem(..) -> False
-      }
-    })
-    == 38
   assert list.filter(rows, fn(row) {
       row.prerequisite_id != 0
       && result.is_error(quest.loaded_prerequisite(
@@ -58,6 +44,29 @@ pub fn every_account_item_row_is_taken_or_listed_as_a_gap_test() -> Nil {
     })
     == []
     as "every prerequisite a row names loads, so no row listed as taken is refused by all"
+  assert list.filter(measured.taken, fn(one) {
+      let assert Ok(row) = list.find(rows, fn(row) { row.id == one.0 })
+      let given = case one.1 {
+        GrantsItem(item2_id: Item2Id(item2_id)) -> #(item2_id, 0, 0)
+        GrantsCurrency(account_currency_type_id:, amount:) -> #(
+          0,
+          account_currency_type_id,
+          amount,
+        )
+      }
+      let named = case row.account_currency_enum {
+        0 -> #(row.item2_id, 0, 0)
+        currency -> #(row.item2_id, currency, row.account_currency_amount)
+      }
+      given != named
+    })
+    == []
+    as "a taken row gives what it names and nothing more"
+  assert list.filter(measured.refused, fn(one) {
+      one.1 == PrerequisiteNotRead(types: [])
+    })
+    == []
+    as "a row refused for its prerequisite names the types not read"
   let refused_as = fn(kind) {
     list.filter_map(measured.refused, fn(one) {
       case kind(one.1) {
@@ -74,15 +83,6 @@ pub fn every_account_item_row_is_taken_or_listed_as_a_gap_test() -> Nil {
   assert list.length(entitlements) == 55
   assert refused_as(fn(why) { why == EntitlementNotTaken }) == entitlements
     as "every entitlement row is listed"
-  assert list.length(
-      refused_as(fn(why) {
-        case why {
-          PrerequisiteNotRead(..) -> True
-          _ -> False
-        }
-      }),
-    )
-    == 38
   assert refused_as(fn(why) {
       case why {
         CurrencyNotTakeable(..) -> True

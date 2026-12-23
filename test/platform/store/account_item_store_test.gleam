@@ -202,38 +202,45 @@ pub fn a_take_deletes_the_entry_and_grants_in_one_transaction_test() -> Nil {
   account_store_support.stop(store)
 }
 
+/// Both takes are under way before either ends: the test holds the entry's row until both wait.
 pub fn two_takes_of_one_single_claim_entry_grant_once_test() -> Nil {
   use <- owned_test.run(60_000)
-  let store = account_store_support.start_store(pool_size: 2)
-  let #(account, mine, theirs) =
-    account_store_support.two_characters(store:, class_id: 1)
-  let my_epoch = login(store:, account:, character_id: mine)
-  let their_epoch = login(store:, account:, character_id: theirs)
-  let entry = added(store:, account:, account_item_id: 180)
-  let assert AccountItemTaken(made: [_], total: None) =
-    take(
-      store:,
-      account:,
-      character_id: mine,
-      epoch: my_epoch,
-      entry_id: entry,
-      keeps_entry: False,
-      grant: one_stack(0),
+  let scene = account_race_support.scene(paths: [0, 1], tokens: 100)
+  let account_race_support.Scene(store:, account:, characters:, arrivals: _) =
+    scene
+  let entry = added(store:, account:, account_item_id: 2485)
+  let answers =
+    account_race_support.asked_over(
+      scene:,
+      lock: fn(connection) {
+        let assert Ok(_) =
+          pog.query(
+            "select 1 from account_item where account_item_row_id = $1 for update",
+          )
+          |> pog.parameter(pog.int(entry))
+          |> pog.execute(connection)
+          as "the entry's row was locked"
+        Nil
+      },
+      requests: list.map(characters, fn(seated) {
+        AccountItems(TakeAccountItem(
+          account_id: account,
+          character_id: seated.id,
+          session_epoch: seated.epoch,
+          entry_id: entry,
+          keeps_entry: False,
+          grant: GrantedCurrency(protobucks, 5),
+        ))
+      }),
     )
-    as "the first take wins"
-  assert take(
-      store:,
-      account:,
-      character_id: theirs,
-      epoch: their_epoch,
-      entry_id: entry,
-      keeps_entry: False,
-      grant: one_stack(0),
-    )
-    == AccountItemGone(total: None)
-    as "the second finds the entry gone"
-  assert stacks_of(store:, character_id: mine) == [1]
-  assert stacks_of(store:, character_id: theirs) == []
+  let taken = ForAccountItems(AccountItemTaken(made: [], total: Some(5)))
+  let gone = ForAccountItems(AccountItemGone(total: Some(5)))
+  assert answers == [taken, gone] || answers == [gone, taken]
+    as "one take wins and the other finds the entry gone"
+  assert account_race_support.totals_of(store:, account:)
+    == [#(account_race_support.token_type, 100), #(protobucks, 5)]
+    as "the currency is given once"
+  assert account_store_support.account_items_of(store:, account:) == []
   account_store_support.stop(store)
 }
 
@@ -303,23 +310,25 @@ pub fn a_take_and_a_first_currency_grant_of_the_account_both_commit_test() -> Ni
 pub fn a_take_of_an_entry_taken_after_the_list_was_loaded_answers_gone_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
-  let #(account, mine, _) =
+  let #(account, older, mine) =
     account_store_support.two_characters(store:, class_id: 1)
-  let epoch = login(store:, account:, character_id: mine)
+  let older_epoch = login(store:, account:, character_id: older)
   let entry = added(store:, account:, account_item_id: 2485)
-  let claim = fn() {
+  // The newer login loads the list with the entry; the older login's take commits after it.
+  let epoch = login(store:, account:, character_id: mine)
+  let claim = fn(character_id, epoch) {
     take(
       store:,
       account:,
-      character_id: mine,
+      character_id:,
       epoch:,
       entry_id: entry,
       keeps_entry: False,
       grant: GrantedCurrency(protobucks, 5),
     )
   }
-  assert claim() == AccountItemTaken(made: [], total: Some(5))
-  assert claim() == AccountItemGone(total: Some(5))
+  assert claim(older, older_epoch) == AccountItemTaken(made: [], total: Some(5))
+  assert claim(mine, epoch) == AccountItemGone(total: Some(5))
     as "a gone currency entry answers what the account holds now"
   assert take(
       store:,

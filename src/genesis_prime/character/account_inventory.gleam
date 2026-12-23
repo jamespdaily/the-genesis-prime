@@ -57,10 +57,6 @@ pub const result_prerequisite = 20
 /// entries it holds (`AccountItem.accountCurrencyEnum.shown_total`).
 const first_total_currency = 5
 
-/// The bit of AccountItem.flags of an entry that can be taken more than once
-/// (`AccountItem.flags.multiRedeem`).
-const multi_claim_flag = 2
-
 /// What a take of a row gives.
 pub type Grant {
   GrantsItem(item2_id: Item2Id)
@@ -186,7 +182,8 @@ pub fn take(
   }
   case unlock_held {
     True -> Error(UnlockAlreadyHeld)
-    False -> Ok(Take(entry_id:, keeps_entry: keeps_entry(row:), grant:))
+    False ->
+      Ok(Take(entry_id:, keeps_entry: daily_login.is_multi_claim(row:), grant:))
   }
 }
 
@@ -234,11 +231,6 @@ fn unread_types(
       })
       |> result.unwrap([])
   }
-}
-
-/// Whether a take of the row leaves the entry in the inventory.
-fn keeps_entry(row row: AccountItem) -> Bool {
-  int.bitwise_and(row.flags, multi_claim_flag) != 0
 }
 
 /// Every AccountItem row by what a take of it does, each list in row id order.
@@ -435,6 +427,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Account inventory",
       missing: "a taken item is sent unbound: the client's button reads 'Bind to Character', but nothing in its code or tables shows whether the item's soulbound bit is then set, which shows on the items of 352 rows whose Item2 does not bind on pickup",
+    ),
+    gap.Entry(
+      area: "Account inventory",
+      missing: "an item whose prerequisite refuses a player who has its pet flair or costume unlocked (types 190 and 275) is given to that player too, since the server stores no unlock of either",
     ),
     gap.Entry(
       area: "Account inventory",

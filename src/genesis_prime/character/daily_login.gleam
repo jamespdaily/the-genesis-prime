@@ -53,7 +53,7 @@ pub const result_already_claimed = 13
 /// Milliseconds in one UTC day.
 pub const ms_per_day = 86_400_000
 
-/// The AccountItem flag bit the client names multiRedeem.
+/// The AccountItem flag bit the client names multiRedeem (`AccountItem.flags.multiRedeem`).
 const multi_redeem_bit = 2
 
 /// One login day's reward the client counts: the day, the AccountItem row it names, that row's
@@ -122,6 +122,11 @@ pub fn counted(
   }
 }
 
+/// Whether an entry of the row stays in the account inventory after a take.
+pub fn is_multi_claim(row row: AccountItem) -> Bool {
+  int.bitwise_and(row.flags, multi_redeem_bit) != 0
+}
+
 /// The rewards the client counts, by login day: a row of type 0 whose AccountItem row `item_of`
 /// finds (`0x1403e0840` skips any other).
 pub fn classify(
@@ -139,7 +144,7 @@ pub fn classify(
       login_day: row.login_day,
       account_item_id: item.id,
       item2_id: item.item2_id,
-      held: int.bitwise_and(item.flags, multi_redeem_bit) != 0,
+      held: is_multi_claim(row: item),
     )
   })
   |> list.sort(fn(a, b) { int.compare(a.login_day, b.login_day) })
