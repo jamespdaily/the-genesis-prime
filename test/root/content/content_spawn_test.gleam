@@ -8,7 +8,7 @@
 ////   0072 (`priv/migrations/0072_coldburrow_xenobreeder.sql`), one Coldburrow Xenobreeder
 ////   (Creature2 36884, faction 463 = Creature2.factionId, display 24656 = the one entry of
 ////   Creature2DisplayGroupEntry group 27243, no stats), in world 426.
-//// - Migration 0101 (`priv/migrations/0101_kel_voreth_spawns.sql`): the 96 rows of
+//// - Migration 0102 (`priv/migrations/0102_kel_voreth_spawns.sql`): the 96 rows of
 ////   the Ruins of Kel Voreth, world 1336. The query reads in world and id order, so
 ////   world 426 comes before world 1336, and world 1336 before world 3460.
 //// - The design of the world spawns (its section 1):
@@ -43,7 +43,7 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
   assert list.length(rows) == 124
-    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder and migration 0101 the 96 rows of the Ruins of Kel Voreth, and nothing else"
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder and migration 0102 the 96 rows of the Ruins of Kel Voreth, and nothing else"
   let #(kel_voreth, others) =
     list.partition(rows, fn(row) { row.world_id == 1336 })
   assert list.length(kel_voreth) == 96 as "96 of them are in world 1336"

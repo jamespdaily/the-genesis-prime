@@ -2987,36 +2987,34 @@ Spell4	55446	Reap tier 6, two health gates on the struck unit	spell_plan_apply_g
 Spell4	55447	Reap tier 7, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55448	Reap tier 8, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55449	Reap tier 9, two health gates on the struck unit	spell_plan_apply_gate_test
-Creature2	32534	Grond the Corpsemaker, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	32536	Slavemaster Drokk, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	32531	Forgemaster Trogun, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	51453	Voreth Gladiator, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	32614	Voreth Blinded Slaver, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	32547	Voreth Mechano Slaver, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	51432	Voreth Necromancer, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	37110	Enslaved Protector, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	37791	Enslaved Probe, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	32555	Voreth Battlesworn, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	32618	Voreth Darkwitch, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	32727	Voreth Warhound, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	37113	Enslaved Augmentor, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	32606	Voreth Beastmaster, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	32621	Kel Voreth Slave, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	51068	Blood Pit Gladiator, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	37119	Blood Pit Slave, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	37121	Blood Pit Slave, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	37123	Blood Pit Slave, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	37125	Blood Pit Slave, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	37127	Blood Pit Slave, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	50991	Blood Pit Necromancer, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
-Creature2	40771	Leave the Ruins of Kel Voreth, which migration 0101 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32534	Grond the Corpsemaker, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32536	Slavemaster Drokk, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32531	Forgemaster Trogun, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	51453	Voreth Gladiator, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32614	Voreth Blinded Slaver, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32547	Voreth Mechano Slaver, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	51432	Voreth Necromancer, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37110	Enslaved Protector, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37791	Enslaved Probe, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32555	Voreth Battlesworn, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32618	Voreth Darkwitch, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32727	Voreth Warhound, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37113	Enslaved Augmentor, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32606	Voreth Beastmaster, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32621	Kel Voreth Slave, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	51068	Blood Pit Gladiator, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37119	Blood Pit Slave, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37121	Blood Pit Slave, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37123	Blood Pit Slave, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37125	Blood Pit Slave, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	37127	Blood Pit Slave, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	50991	Blood Pit Necromancer, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
 WorldLocation2	25145	the anchor of Grond's spawn	kel_voreth_spawn_test
 WorldLocation2	25324	the anchor of Drokk's spawn	kel_voreth_spawn_test
 WorldLocation2	25325	the anchor of Trogun's spawn	kel_voreth_spawn_test
-World	1336	OsunDungeon, the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
 Creature2	33528	Kel Voreth entrance	portal_test
-Creature2	40771	Kel Voreth exit portal	portal_test
-World	1336	Ruins of Kel Voreth	residence_map_test
+Creature2	40771	Kel Voreth exit portal	portal_test, kel_voreth_spawn_test, content_spawn_test
+World	1336	Ruins of Kel Voreth	residence_map_test, kel_voreth_spawn_test, content_spawn_test
 WorldLocation2	40297	Kel Voreth start	portal_test, dungeon.requirements
 WorldLocation2	24997	Kel Voreth return place	portal_test, dungeon.requirements
 Quest2	9160	Exile "Housing of the Future", taken and handed in by communicator	housing_quest_test, game_wire_home_test

@@ -1,5 +1,5 @@
-//// The spawn rows of the Ruins of Kel Voreth (world 1336), which migration 0101
-//// (`priv/migrations/0101_kel_voreth_spawns.sql`) inserts, as the content load
+//// The spawn rows of the Ruins of Kel Voreth (world 1336), which migration 0102
+//// (`priv/migrations/0102_kel_voreth_spawns.sql`) inserts, as the content load
 //// starts them. Expected values come from these places.
 //// - WorldLocation2 25145, 25324 and 25325: the anchors of Grond (Creature2 32534),
 ////   Drokk (32536) and Trogun (32531). That each boss stands on its anchor is a
