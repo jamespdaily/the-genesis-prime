@@ -17,6 +17,7 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/supply_satchel_update
+import genesis_prime/data/message/unit_create_harvest
 import genesis_prime/data/message/unit_death_state
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_health
@@ -59,6 +60,8 @@ const experience_told = 0x0860
 
 const progress_told = 0x0361
 
+const unit_created = 0x0262
+
 fn run(
   pool pool: pog.Connection,
   sql sql: String,
@@ -75,9 +78,16 @@ fn run(
 
 /// The units the frames create as the node.
 fn nodes_in(frames frames: List(Frame)) -> List(Int) {
-  game_client.creatures_created_in(frames:)
-  |> list.filter(fn(creature) { creature.creature_id == iron_node })
-  |> list.map(fn(creature) { creature.unit_id })
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id == unit_created {
+      False -> Error(Nil)
+      True ->
+        case unit_create_harvest.decode(frame.body) {
+          Ok(unit) if unit.creature_id == iron_node -> Ok(unit.unit_id)
+          Ok(_) | Error(_) -> Error(Nil)
+        }
+    }
+  })
 }
 
 /// The node's news in the frames, as their opcodes in order.
