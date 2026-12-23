@@ -35,6 +35,7 @@ import genesis_prime/platform/step/step.{
   CancelTimer, LogWarning, OwnEffect, StartTimer, TimerId, WatchId, Write,
 }
 import genesis_prime/platform/store/store
+import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/creature/creature_drop.{type DropLists}
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/deadline_timer
@@ -803,6 +804,30 @@ pub fn asking_map(
   )
 }
 
+/// The connection waits for the trades service's answer to the character's `Ready`, with
+/// `within_ms` to be answered, after the effects `before`.
+pub fn asking_trades(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  character character: character.State,
+  entered entered: unit_handle.Unit,
+  message message: trades_rule.Message,
+  before before: List(Effect(ConnectionEffect(Request))),
+  within_ms within_ms: Int,
+) -> exchange.Handled(Session) {
+  ask_within(
+    session: Session(
+      ..session,
+      status: Waiting(holder:, on: Asked(character:, unit: entered)),
+    ),
+    now:,
+    request: connection_exchange.AskGame(exchange.AskTrades(message)),
+    before:,
+    within_ms:,
+  )
+}
+
 /// The connection waits for the registry's answer of whether the character of `row` is online,
 /// with `within_ms` to be answered, after the effects `before`: the character has no ask out, so
 /// the status holds the row and the `realm` the answer is written for (`Presence`).
@@ -956,6 +981,8 @@ fn carried_save(
         | character_rule.StopsWaiting
         | character_rule.WaitsForTheStop
         | character_rule.AskMap(..)
+        | character_rule.AsksReady(..)
+        | character_rule.AskBy(..)
         | character_rule.Joins(..)
         | character_rule.CancelsStayTimers
         | character_rule.StartsSaveTimer

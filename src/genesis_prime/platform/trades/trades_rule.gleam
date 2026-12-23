@@ -357,8 +357,8 @@ type Dealt {
   Dealt(invite: Invite, invited: Side, deal: Deal, party: Party)
 }
 
-/// The most stacks one side may offer (`PlayerTradingSlots`).
-const most_offered = 8
+/// The most stacks one side may offer (`kMaxTradeItems`, `0x1403adc30`).
+pub const most_offered = 8
 
 /// The least time the store is asked with.
 const least_store_ms = 1000
@@ -594,7 +594,8 @@ fn committed_code(party: Party) -> TradeResult {
   }
 }
 
-fn uncommitted_code(party: Party) -> TradeResult {
+/// The result that says the side's commit does not stand.
+pub fn uncommitted_code(party party: Party) -> TradeResult {
   case party {
     Inviter -> InitiatorUncommitted
     Invited -> TargetUncommitted

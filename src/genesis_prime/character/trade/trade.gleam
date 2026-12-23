@@ -58,26 +58,40 @@
 ////   an own state, so those end with ErrorInitiating, and an invited player that may not trade
 ////   with TargetNotAllowedToTrade (both guesses).
 
+import genesis_prime/character/item/currency
+import genesis_prime/character/item/giving
+import genesis_prime/character/item/inventory
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/trade_invited.{TradeInvited}
+import genesis_prime/data/message/trade_item_added.{TradeItemAdded}
+import genesis_prime/data/message/trade_item_removed.{TradeItemRemoved}
+import genesis_prime/data/message/trade_money_changed.{TradeMoneyChanged}
 import genesis_prime/data/message/trade_result.{TradeResult as ResultMessage}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
-  type ConnectionId, type LogLevel, type Now, type WatchId, LogWarning, WatchId,
+  type ConnectionId, type LogLevel, type Now, type WatchId, LogError, LogWarning,
+  WatchId,
 }
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type SessionEpoch,
-  type TradeSwap,
+  type TradeSwap, HeldItem,
 }
 import genesis_prime/platform/trades/trades_rule.{
   type Command, type Delivery, type InviteRef, type TradeResult, type Trader,
-  Accept, Cancel, DbFailed, Decline, ErrorInitiating, InviteRef, Inviting, Leave,
-  Message, MissingPlayer, Offer, PlayerLoggedOut, Refuse, Registered, Resulted,
-  Show, TargetNotAllowedToTrade,
+  Accept, Answered, BagsFull, Cancel, Changed, Commit, CreditsOffered, DbFailed,
+  Decline, Done, ErrorAddingItem, ErrorInitiating, ErrorRemovingItem,
+  FinishedSuccess, Go, InviteRef, Inviting, ItemOffered, ItemWithdrawn, Leave,
+  Message, MissingPlayer, NotSwapped, Offer, OfferCredits, OfferItem,
+  PlayerAcceptedInvite, PlayerLoggedOut, Refuse, Registered, Resulted, Settle,
+  Show, SwapNotSaved, SwapSaved, SwapUnknown, Swapped, TargetNotAllowedToTrade,
+  Unknown, WithdrawItem,
 }
+import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/reward_property.{type ItemAllowances}
+import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/trade/trade_tell.{Invite}
@@ -92,6 +106,9 @@ import gleam/set.{type Set}
 /// 0x140b7a00c). No height of its own is tested.
 const trade_limits = spell_plan.Limits(min: 0.0, max: 6.0, vertical: -1.0)
 
+/// How long after writing a change its own client's commit is refused (a marked guess).
+const commit_wait_ms = 1000
+
 /// The one watch the feature holds on the trades service. The other watch ids of a connection
 /// are below it (chat, mail) or from 500,000,000 (groups and friend invites).
 const trades_watch = WatchId(250_000_000)
@@ -102,18 +119,42 @@ pub opaque type State {
   Left
 }
 
-/// The connection the service is watched under, the client's record of an invite, and the
-/// number of the character's next invite.
+/// The connection the service is watched under, the client's record of an invite, the number
+/// of the character's next invite, the player's own unit id, as the last message of its client
+/// read it, and the offered stacks the unit was last given with its items.
 type Trade {
-  Trade(watched: Option(ConnectionId), record: Option(Record), next_number: Int)
+  Trade(
+    watched: Option(ConnectionId),
+    record: Option(Record),
+    next_number: Int,
+    own_unit_id: Int,
+    copied: Set(Int),
+  )
 }
 
-/// The record the client holds of an invite.
+/// The record the client holds of an invite: the partner's unit id, the tell the partner's
+/// unit gets once the service holds the client's own invite, and, once the trade is open, this
+/// side of it.
 type Record {
-  /// The client's own invite, of which the unit `to` is told `tell` once the service holds it.
-  Asking(invite: InviteRef, to: UnitAddress, tell: trade_tell.Tell)
-  /// An invite with no tell waiting.
-  Held(invite: InviteRef)
+  Record(
+    invite: InviteRef,
+    partner_unit_id: Int,
+    waiting: Option(#(UnitAddress, trade_tell.Tell)),
+    deal: Option(Deal),
+  )
+}
+
+/// This side of the open trade: the stacks it offered, as they were then, its credits, the
+/// version of the last change written, when a change that its commit waits out was written,
+/// and the attempt it last asked `Ready` for.
+type Deal {
+  Deal(
+    offered: List(HeldItem),
+    credits: Int,
+    version: Int,
+    changed_at_ms: Option(Int),
+    attempt: Int,
+  )
 }
 
 /// What the client asked of a trade.
@@ -181,8 +222,14 @@ pub type Effect {
   Log(level: LogLevel, text: String)
   Send(frame: Frame)
   Shell(effect: ShellEffect)
-  /// Ask the service `Ready` for the attempt, and take nothing more until it is answered.
-  AskReady(invite: InviteRef, attempt: Int, trader: Trader)
+  /// Ask the service `Ready` for the attempt on the connection `connection`, and take nothing
+  /// more until it is answered.
+  AskReady(
+    connection: ConnectionId,
+    invite: InviteRef,
+    attempt: Int,
+    trader: Trader,
+  )
   /// Ask the store for the swap, by the monotonic time `by_ms`.
   AskSwap(invite: InviteRef, attempt: Int, swap: TradeSwap, by_ms: Int)
   /// The character holds these from here; the frames before this say what changed.
@@ -193,7 +240,13 @@ pub type Effect {
 
 /// A stay's start: no record, and nothing watched.
 pub fn new() -> State {
-  InWorld(Trade(watched: None, record: None, next_number: 1))
+  InWorld(Trade(
+    watched: None,
+    record: None,
+    next_number: 1,
+    own_unit_id: 0,
+    copied: set.new(),
+  ))
 }
 
 /// One of the client's trade messages, taken at `now`.
@@ -205,7 +258,12 @@ pub fn asked(
   now now: Now,
 ) -> #(State, List(Effect)) {
   case state {
-    InWorld(..) -> in_world(state, asked_in_world(_, player, asked))
+    InWorld(..) ->
+      in_world(state, fn(trade) {
+        let own_unit_id = player.facts.own_unit_id
+        let trade = Trade(..trade, own_unit_id:)
+        asked_in_world(trade, player, holdings, asked, now)
+      })
     Left ->
       case asked {
         // The client made a record as it sent this, and only the end flag frees it.
@@ -238,20 +296,144 @@ fn in_world(
 fn asked_in_world(
   trade: Trade,
   player: Player,
+  holdings: Holdings,
   asked: Asked,
+  now: Now,
 ) -> #(Trade, List(Effect)) {
+  let connection = player.connection
   case asked {
     Invites(partner_unit_id:) -> invites(trade, player, partner_unit_id)
     Accepts -> told_of_held(trade, player, Accept)
     Declines -> told_of_held(trade, player, Decline)
     Cancels -> {
       let #(trade, told) = told_of_held(trade, player, Cancel)
-      let record = option.map(trade.record, fn(record) { Held(record.invite) })
+      let record =
+        option.map(trade.record, fn(record) { Record(..record, waiting: None) })
       #(Trade(..trade, record:), told)
     }
-    AddsItem(..) | RemovesItem(..) | SetsMoney(..) | Commits ->
-      todo as "an offer or a commit of the open trade"
+    AddsItem(item_guid:) ->
+      on_deal(trade, fn(invite, deal) {
+        adds(connection, holdings, invite, deal, item_guid)
+      })
+    RemovesItem(item_guid:) ->
+      on_deal(trade, fn(invite, deal) {
+        removes(connection, invite, deal, item_guid)
+      })
+    SetsMoney(amount:) ->
+      on_deal(trade, fn(invite, deal) {
+        use <- bool.guard(
+          amount > holdings.credits,
+          #(deal, [result_frame(ErrorAddingItem)]),
+        )
+        #(Deal(..deal, credits: amount), [
+          tell_trades(connection, OfferCredits(invite:, amount:)),
+        ])
+      })
+    Commits ->
+      on_deal(trade, fn(invite, deal) {
+        let waits = case deal.changed_at_ms {
+          Some(at) -> now.monotonic_ms - at < commit_wait_ms
+          None -> False
+        }
+        case waits {
+          True -> #(deal, [
+            result_frame(
+              trades_rule.uncommitted_code(party: party(invite, player.unit)),
+            ),
+          ])
+          False -> #(deal, [
+            tell_trades(connection, Commit(invite:, seen: deal.version)),
+          ])
+        }
+      })
   }
+}
+
+/// What `decide` makes of this side of the open trade; with none open, nothing.
+fn on_deal(
+  trade: Trade,
+  decide: fn(InviteRef, Deal) -> #(Deal, List(Effect)),
+) -> #(Trade, List(Effect)) {
+  case trade.record, trade.watched {
+    Some(Record(deal: Some(deal), ..) as record), Some(_) -> {
+      let #(deal, effects) = decide(record.invite, deal)
+      let record = Some(Record(..record, deal: Some(deal)))
+      #(Trade(..trade, record:), effects)
+    }
+    _, _ -> #(trade, [])
+  }
+}
+
+/// The side the player at `unit` is of the invite.
+fn party(invite: InviteRef, unit: UnitAddress) -> trades_rule.Party {
+  case invite.inviter == unit {
+    True -> trades_rule.Inviter
+    False -> trades_rule.Invited
+  }
+}
+
+/// The client's own checks before it sends 0x18d (`0x1403adc30`), made again: the stack in the
+/// bags, which may be given to another account, not offered yet and at most eight.
+fn adds(
+  connection: ConnectionId,
+  holdings: Holdings,
+  invite: InviteRef,
+  deal: Deal,
+  item_guid: Int,
+) -> #(Deal, List(Effect)) {
+  let refused = #(deal, [result_frame(ErrorAddingItem)])
+  let found =
+    list.find(holdings.items, fn(item) {
+      item.item_guid == item_guid && item.location == inventory.in_bags
+    })
+  let held = list.any(deal.offered, fn(item) { item.item_guid == item_guid })
+  case found {
+    Ok(item) -> {
+      use <- bool.guard(
+        held || list.length(deal.offered) >= trades_rule.most_offered,
+        refused,
+      )
+      case
+        giving.may_give(
+          tables: holdings.tables,
+          allowed: holdings.allowed,
+          item2_id: item.item2_id,
+          item_flags: item.words.item_flags,
+          worn_bag: False,
+          same_account: False,
+        )
+      {
+        Ok(True) -> {
+          let offered = list.append(deal.offered, [item])
+          #(Deal(..deal, offered:), [
+            tell_trades(connection, OfferItem(invite:, item:)),
+          ])
+        }
+        Ok(False) -> refused
+        Error(Nil) -> #(deal, [
+          Log(LogError, "an offered item has no row in the tables"),
+          result_frame(ErrorAddingItem),
+        ])
+      }
+    }
+    Error(Nil) -> refused
+  }
+}
+
+fn removes(
+  connection: ConnectionId,
+  invite: InviteRef,
+  deal: Deal,
+  item_guid: Int,
+) -> #(Deal, List(Effect)) {
+  let left = list.filter(deal.offered, fn(item) { item.item_guid != item_guid })
+  use <- bool.guard(
+    left == deal.offered,
+    #(deal, [result_frame(ErrorRemovingItem)]),
+  )
+  #(Deal(..deal, offered: left), [
+    tell_trades(connection, WithdrawItem(invite:, item_guid:)),
+  ])
 }
 
 /// Tells the service `command` of the invite of the client's record; with none, nothing: the
@@ -294,8 +476,15 @@ fn invites(
       address: Some(address),
       place: Some(place),
       hit_radius:,
-      ..,
+      faction_id:,
     )) -> {
+      use <- bool.lazy_guard(
+        !giving.goods_may_pass(
+          from_faction_id: player.faction_id,
+          to_faction_id: faction_id,
+        ),
+        fn() { refused(TargetNotAllowedToTrade) },
+      )
       let range =
         activate.range_of(
           limits: trade_limits,
@@ -315,7 +504,13 @@ fn invites(
           inviter_unit_id: player.facts.own_unit_id,
           inviter_character_id: player.character_id,
         )
-      let record = Some(Asking(invite: ref, to: address, tell:))
+      let record =
+        Some(Record(
+          invite: ref,
+          partner_unit_id:,
+          waiting: Some(#(address, tell)),
+          deal: None,
+        ))
       #(
         Trade(..trade, record:, next_number: number + 1),
         list.append(watch, [tell_trades(player.connection, Inviting(ref))]),
@@ -378,10 +573,11 @@ pub fn delivered(
   delivery delivery: Delivery,
   now now: Now,
 ) -> #(State, List(Effect)) {
-  in_world(state, delivered_in_world(_, unit, delivery))
+  in_world(state, delivered_in_world(_, unit, holdings, delivery, now))
 }
 
-/// The store ask of the swap ended with `outcome`.
+/// The store ask of the swap ended with `outcome`, which the service is told before the client
+/// is written anything.
 pub fn swap_stored(
   trade state: State,
   holdings holdings: Holdings,
@@ -389,67 +585,380 @@ pub fn swap_stored(
   attempt attempt: Int,
   swap swap: TradeSwap,
   outcome outcome: trades_rule.Outcome,
+  now now: Now,
 ) -> #(State, List(Effect)) {
-  todo as "the end of the store ask"
+  in_world(state, fn(trade) {
+    let done = case trade.watched {
+      Some(connection) -> [
+        tell_trades(connection, Done(invite:, attempt:, outcome:)),
+      ]
+      None -> []
+    }
+    let #(trade, effects) = case outcome {
+      SwapSaved ->
+        swapped(trade, holdings, swap.inviter, swap.invited, now: now)
+      SwapNotSaved -> #(trade, [])
+      SwapUnknown -> #(trade, [unknown()])
+    }
+    #(trade, list.append(done, effects))
+  })
+}
+
+fn unknown() -> Effect {
+  Ends(LogWarning, "whether the swap of a trade was stored is not known")
+}
+
+/// The stacks and credits the swap moved, as this side's character holds them now, with what
+/// the client is told: each stack given, each got, the purse and the end of the trade.
+fn swapped(
+  trade: Trade,
+  holdings: Holdings,
+  mine: store.TradeSide,
+  theirs: store.TradeSide,
+  now now: Now,
+) -> #(Trade, List(Effect)) {
+  let given = list.map(mine.gives, fn(stack) { stack.item.item_guid })
+  let got =
+    list.map(theirs.gives, fn(stack) {
+      let words = store.ItemWords(..stack.item.words, refund: None)
+      HeldItem(
+        ..stack.item,
+        location: inventory.in_bags,
+        bag_index: stack.to_index,
+        words:,
+      )
+    })
+  let items =
+    list.filter(holdings.items, fn(item) {
+      !list.contains(given, item.item_guid)
+    })
+    |> list.append(got)
+  let credits = holdings.credits - mine.credits_given + theirs.credits_given
+  let removed =
+    list.map(given, fn(guid) {
+      Send(item_frame.item_removed_frame(guid:, reason: item_frame.trade))
+    })
+  let added =
+    list.map(got, fn(item) {
+      Send(item_frame.held_item_frame(
+        tables: holdings.tables,
+        item:,
+        now_unix_ms: step.unix_milliseconds(now:),
+        reason: item_frame.trade,
+      ))
+    })
+  let purse = case credits != holdings.credits {
+    True -> [
+      Send(currency.changed_frame(
+        currency_type_id: currency.credits_type,
+        total: credits,
+      )),
+    ]
+    False -> []
+  }
+  #(
+    Trade(..trade, record: None),
+    list.flatten([
+      removed,
+      added,
+      purse,
+      [result_frame(FinishedSuccess), Holds(items:, credits:)],
+    ]),
+  )
 }
 
 /// The guids of the stacks offered in the open trade, which no other flow may move, split,
 /// delete, sell, bank or use.
 pub fn offered(trade state: State) -> Set(Int) {
-  set.new()
+  case state {
+    InWorld(Trade(record: Some(Record(deal: Some(deal), ..)), ..)) ->
+      set.from_list(list.map(deal.offered, fn(item) { item.item_guid }))
+    InWorld(..) | Left -> set.new()
+  }
 }
 
-/// Another flow may have changed what the character holds.
+/// Whether the offered stacks are not the ones the unit was last given.
+pub fn offered_unsent(trade state: State) -> Bool {
+  case state {
+    InWorld(trade:) -> offered(state) != trade.copied
+    Left -> False
+  }
+}
+
+/// The unit is given the offered stacks with the items it is given now.
+pub fn offered_sent(trade state: State) -> State {
+  case state {
+    InWorld(trade:) -> InWorld(Trade(..trade, copied: offered(state)))
+    Left -> Left
+  }
+}
+
+/// Another flow may have changed what the character holds: an offered stack that is gone or
+/// is not as it was offered is taken back, and credits the purse no longer holds are offered
+/// as none.
 pub fn changed(
   trade state: State,
   holdings holdings: Holdings,
-  now now: Now,
 ) -> #(State, List(Effect)) {
-  #(state, [])
+  in_world(state, fn(trade) {
+    case trade.watched {
+      Some(connection) ->
+        on_deal(trade, fn(invite, deal) {
+          let #(held, gone) =
+            list.partition(deal.offered, list.contains(holdings.items, _))
+          let withdrawn =
+            list.map(gone, fn(item) {
+              tell_trades(
+                connection,
+                WithdrawItem(invite:, item_guid: item.item_guid),
+              )
+            })
+          let above = deal.credits > holdings.credits
+          let #(credits, emptied) = case above {
+            True -> #(0, [
+              tell_trades(connection, OfferCredits(invite:, amount: 0)),
+            ])
+            False -> #(deal.credits, [])
+          }
+          #(
+            Deal(..deal, offered: held, credits:),
+            list.append(withdrawn, emptied),
+          )
+        })
+      None -> #(trade, [])
+    }
+  })
 }
 
 fn delivered_in_world(
   trade: Trade,
   unit: UnitAddress,
+  holdings: Holdings,
   delivery: Delivery,
+  now: Now,
 ) -> #(Trade, List(Effect)) {
   case delivery {
-    Show(invite:, to:, inviter_unit_id:) if to == unit -> #(
-      Trade(..trade, record: Some(Held(invite))),
-      [
+    Show(invite:, to:, inviter_unit_id:) if to == unit -> {
+      let record =
+        Some(Record(
+          invite:,
+          partner_unit_id: inviter_unit_id,
+          waiting: None,
+          deal: None,
+        ))
+      #(Trade(..trade, record:), [
         written(
           trade_invited.message_id,
           TradeInvited(inviter_unit_id:),
           trade_invited.encode,
         ),
-      ],
-    )
-    Resulted(invite:, result:) ->
-      case
-        option.map(trade.record, fn(record) { record.invite }) == Some(invite)
-      {
-        True -> #(
-          Trade(..trade, record: case trades_rule.ends(result:) {
-            True -> None
-            False -> trade.record
-          }),
-          [result_frame(result)],
-        )
-        False -> #(trade, [])
-      }
-    trades_rule.Changed(..)
-    | trades_rule.Settle(..)
-    | trades_rule.BagsFull(..)
-    | trades_rule.Answered(..) -> todo as "the open trade and its swap"
-    Registered(invite:) ->
-      case trade.record {
-        Some(Asking(invite: asked, to:, tell:)) if asked == invite -> #(
-          Trade(..trade, record: Some(Held(invite))),
-          [Shell(TellPartner(to:, tell:))],
-        )
-        Some(Asking(..)) | Some(Held(..)) | None -> #(trade, [])
-      }
+      ])
+    }
     Show(..) -> #(trade, [])
+    Resulted(invite:, result:) ->
+      of_record(trade, invite, fn(record) {
+        let record = case
+          trades_rule.ends(result:),
+          result == PlayerAcceptedInvite
+        {
+          True, _ -> None
+          False, True -> Some(Record(..record, deal: Some(no_offer())))
+          False, False -> Some(record)
+        }
+        #(Trade(..trade, record:), [result_frame(result)])
+      })
+    Registered(invite:) ->
+      of_record(trade, invite, fn(record) {
+        case record.waiting {
+          Some(#(to, tell)) -> {
+            let record = Some(Record(..record, waiting: None))
+            #(Trade(..trade, record:), [Shell(TellPartner(to:, tell:))])
+          }
+          None -> #(trade, [])
+        }
+      })
+    Changed(invite:, version:, taken_back:, change:) ->
+      of_record(trade, invite, fn(record) {
+        on_deal(trade, fn(_, deal) {
+          let me = party(invite, unit)
+          let waits = change.by != me || list.contains(taken_back, me)
+          let changed_at_ms = case waits {
+            True -> Some(now.monotonic_ms)
+            False -> deal.changed_at_ms
+          }
+          let uncommitted =
+            list.map(taken_back, fn(party) {
+              result_frame(trades_rule.uncommitted_code(party:))
+            })
+          let owner = case change.by == me {
+            True -> trade.own_unit_id
+            False -> record.partner_unit_id
+          }
+          #(
+            Deal(..deal, version:, changed_at_ms:),
+            list.append(uncommitted, [change_frame(holdings, change, owner)]),
+          )
+        })
+      })
+    Settle(invite:, attempt:) ->
+      case trade.watched {
+        Some(connection) ->
+          of_record(trade, invite, fn(_) {
+            on_deal(trade, fn(_, deal) {
+              ready(connection, holdings, invite, deal, attempt)
+            })
+          })
+        None -> #(trade, [])
+      }
+    BagsFull(invite:) ->
+      of_record(trade, invite, fn(_) {
+        #(trade, [Send(inventory.failed(0, inventory.inventory_full))])
+      })
+    Answered(answer:) -> answered(trade, unit, holdings, answer, now)
+  }
+}
+
+/// What `decide` makes of the client's record while it names `invite`; nothing otherwise.
+fn of_record(
+  trade: Trade,
+  invite: InviteRef,
+  decide: fn(Record) -> #(Trade, List(Effect)),
+) -> #(Trade, List(Effect)) {
+  case trade.record {
+    Some(record) if record.invite == invite -> decide(record)
+    Some(_) | None -> #(trade, [])
+  }
+}
+
+fn no_offer() -> Deal {
+  Deal(offered: [], credits: 0, version: 0, changed_at_ms: None, attempt: 0)
+}
+
+/// 0x18e, 0x195 or 0x198, `owner` being the unit id of the side that made the change.
+fn change_frame(
+  holdings: Holdings,
+  change: trades_rule.Change,
+  owner: Int,
+) -> Effect {
+  case change {
+    ItemOffered(entry_id:, item:, ..) -> {
+      let sent =
+        sent_words.of(
+          tables: holdings.tables,
+          item2_id: item.item2_id,
+          item_guid: item.item_guid,
+          random_stats: item.words.random_stats,
+        )
+      // Each multiplier of the item's stats leaves it as it is.
+      let whole = float32.to_bits(1.0)
+      written(
+        trade_item_added.message_id,
+        TradeItemAdded(
+          entry_id:,
+          owner_unit_id: owner,
+          item_id: item.item2_id.value,
+          item_guid: item.item_guid,
+          quantity: item.stack_count,
+          random_stats: sent.random_stats,
+          rune_slots: sent.rune_slots,
+          value: 0,
+          budget_item_id: 0,
+          stat_multiplier_1: whole,
+          stat_multiplier_2: whole,
+          stat_multiplier_3: whole,
+          stat_multiplier_4: whole,
+          stat_multiplier_5: whole,
+        ),
+        trade_item_added.encode,
+      )
+    }
+    ItemWithdrawn(item_guid:, ..) ->
+      written(
+        trade_item_removed.message_id,
+        TradeItemRemoved(item_guid:),
+        trade_item_removed.encode,
+      )
+    CreditsOffered(amount:, ..) ->
+      written(
+        trade_money_changed.message_id,
+        TradeMoneyChanged(unit_id: owner, amount:),
+        trade_money_changed.encode,
+      )
+  }
+}
+
+/// The `Ready` of this side: the offered stacks as held now, the purse and the bag slots free,
+/// those of the offered stacks among them.
+fn ready(
+  connection: ConnectionId,
+  holdings: Holdings,
+  invite: InviteRef,
+  deal: Deal,
+  attempt: Int,
+) -> #(Deal, List(Effect)) {
+  case inventory.size(items: holdings.items, tables: holdings.tables) {
+    Ok(size) -> {
+      let is_offered = fn(item: HeldItem) {
+        list.any(deal.offered, fn(offered) {
+          offered.item_guid == item.item_guid
+        })
+      }
+      let #(gives, kept) = list.partition(holdings.items, is_offered)
+      let assert Some(most_credits) =
+        currency.cap(
+          tables: holdings.tables,
+          currency_type_id: currency.credits_type,
+        )
+        as "credits have a cap"
+      let trader =
+        trades_rule.Trader(
+          account_id: holdings.account_id,
+          character_id: holdings.character_id,
+          session_epoch: holdings.session_epoch,
+          credits: holdings.credits,
+          most_credits:,
+          gives:,
+          free: inventory.empty_slots(
+            items: kept,
+            location: inventory.in_bags,
+            size:,
+          ),
+        )
+      #(Deal(..deal, attempt:), [
+        AskReady(connection:, invite:, attempt:, trader:),
+      ])
+    }
+    Error(refusal) -> #(deal, [Log(LogError, inventory.describe(refusal:))])
+  }
+}
+
+fn answered(
+  trade: Trade,
+  unit: UnitAddress,
+  holdings: Holdings,
+  answer: trades_rule.ReadyAnswer,
+  now: Now,
+) -> #(Trade, List(Effect)) {
+  case answer {
+    Go(swap:, settle_by_ms:) ->
+      on_deal(trade, fn(invite, deal) {
+        let ask =
+          AskSwap(invite:, attempt: deal.attempt, swap:, by_ms: settle_by_ms)
+        #(deal, [ask])
+      })
+    Swapped(swap:) -> {
+      let #(mine, theirs) = case trade.record {
+        Some(record) ->
+          case party(record.invite, unit) {
+            trades_rule.Inviter -> #(swap.inviter, swap.invited)
+            trades_rule.Invited -> #(swap.invited, swap.inviter)
+          }
+        None -> #(swap.invited, swap.inviter)
+      }
+      swapped(trade, holdings, mine, theirs, now:)
+    }
+    NotSwapped -> #(trade, [])
+    Unknown -> #(trade, [unknown()])
   }
 }
 

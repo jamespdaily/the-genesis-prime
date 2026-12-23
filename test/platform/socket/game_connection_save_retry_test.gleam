@@ -414,6 +414,8 @@ fn is_pull(out: character_rule.Out) -> Bool {
     character_rule.ToUnit(..) -> True
     character_rule.Ask(..)
     | character_rule.AskMap(..)
+    | character_rule.AsksReady(..)
+    | character_rule.AskBy(..)
     | character_rule.ToLink(..)
     | character_rule.Log(..)
     | character_rule.Draw(..)

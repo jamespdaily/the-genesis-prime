@@ -232,6 +232,7 @@ import genesis_prime/data/message/group_stat
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_result.{HousingResult}
+import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_state
@@ -263,6 +264,7 @@ import genesis_prime/platform/step/step.{
   LogWarning,
 }
 import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
+import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who
 import genesis_prime/shared/combat/hit_radius
@@ -426,6 +428,17 @@ pub type Out {
   /// and incarnation of the unit and waits for the answer, which is the next message
   /// (`Answered`). It ends the step.
   AskMap(message: map_message.Message, kind: character_ask.Kind)
+  /// The character's `Ready` for an attempt of its open trade: the host asks the trades service,
+  /// with the moment it stops waiting, and the answer is the next message (`Answered`). It ends
+  /// the step.
+  AsksReady(
+    connection: step.ConnectionId,
+    invite: trades_rule.InviteRef,
+    attempt: Int,
+    trader: trades_rule.Trader,
+  )
+  /// `Ask` with no more time than to the monotonic time `by_ms`. It ends the step.
+  AskBy(request: store.Request, kind: character_ask.Kind, by_ms: Int)
   /// The old unit has ended after a map change's leave: the host asks the map of `place`'s
   /// world to take the player there (`world_entry.rejoining`: the unit's own movement is the
   /// connection's) and waits for the answer in `Joining`. It ends the step.
@@ -533,12 +546,32 @@ pub fn step(
         player: guild_player(state: after, rules:),
       ),
     )
+  // An offered stack or the purse the step changed is taken back from the open trade, and the
+  // unit is told which stacks its uses may not take.
+  let #(after, lapsed) =
+    trade_decided(
+      state: after,
+      decided: trade.changed(
+        trade: after.trade,
+        holdings: trade_holdings(state: after, rules:),
+      ),
+    )
+  let #(after, locked) = case trade.offered_unsent(trade: after.trade) {
+    True -> {
+      let #(after, locked, _) =
+        items_copied(state: after, items: after.items, before: [])
+      #(after, locked)
+    }
+    False -> #(after, [])
+  }
   #(
     after,
     list.flatten([
       copied,
       told,
       levelled,
+      lapsed,
+      locked,
       calls_after_quest_state(state: after, rules:, outs:),
     ]),
   )
@@ -1052,8 +1085,9 @@ fn taken(
         ),
       )
     character_message.TradeDelivered(delivery:) ->
-      trade_decided(
+      trade_answered(
         state:,
+        now:,
         decided: trade.delivered(
           trade: state.trade,
           unit: state.unit,
@@ -1508,6 +1542,18 @@ fn answered(
           panic as "not built: the character's load is the entry's own"
         character_ask.ReadMap(answer:) ->
           read_map(state:, rules:, kind:, answer:)
+        character_ask.ReadTrades(delivery:) ->
+          trade_answered(
+            state:,
+            now:,
+            decided: trade.delivered(
+              trade: state.trade,
+              unit: state.unit,
+              holdings: trade_holdings(state:, rules:),
+              delivery:,
+              now:,
+            ),
+          )
         character_ask.NoMapHolds -> left_answered(state:, rules:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
@@ -1530,6 +1576,53 @@ fn answered(
       }
     }
   }
+}
+
+/// The store's answer to the swap this side asked for, or `Error(Nil)` when none says what
+/// became of it: the trade feature tells the service and, for a swap that was stored, moves what
+/// the character holds.
+fn swap_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  invite invite: trades_rule.InviteRef,
+  attempt attempt: Int,
+  swap swap: store.TradeSwap,
+  answer answer: Result(store.ItemsAnswer, Nil),
+) -> #(State, List(Out)) {
+  let #(outcome, lines) = case answer {
+    Ok(store.ItemsSaved) -> #(trades_rule.SwapSaved, [])
+    Ok(store.ItemsNotSaved) -> #(trades_rule.SwapNotSaved, [])
+    Ok(store.SaveRefused(constraint:)) -> #(trades_rule.SwapNotSaved, [
+      Log(level: LogError, text: "the swap broke " <> constraint),
+    ])
+    Error(Nil) -> #(trades_rule.SwapUnknown, [])
+    Ok(store.ItemMade(..))
+    | Ok(store.StacksMade(..))
+    | Ok(store.Bought(..))
+    | Ok(store.Sold(..))
+    | Ok(store.TurnedIn(..))
+    | Ok(store.DailyLoginClaimed(..))
+    | Ok(store.DailyLoginAlreadyClaimed(..))
+    | Ok(store.RewardTrackClaimed(..))
+    | Ok(store.RewardTrackAlreadyClaimed(..))
+    | Ok(store.CurrencySet(..)) -> panic as "a swap is answered saved or not"
+  }
+  let #(state, outs) =
+    trade_answered(
+      state:,
+      now:,
+      decided: trade.swap_stored(
+        trade: state.trade,
+        holdings: trade_holdings(state:, rules:),
+        invite:,
+        attempt:,
+        swap:,
+        outcome:,
+        now:,
+      ),
+    )
+  #(state, list.append(lines, outs))
 }
 
 /// The store's answer, read by the rule of the kind that asked for it: the table gave the kind's
@@ -1702,6 +1795,8 @@ fn read_store(
         effects: mail.listed(own_realm:, answer:),
         what: "the read of the due mail",
       )
+    character_ask.ReadSwap(invite:, attempt:, swap:, answer:) ->
+      swap_answered(state:, rules:, now:, invite:, attempt:, swap:, answer:)
     character_ask.ReadMailOpened(answer:) ->
       mail_told_or_ends(
         state:,
@@ -2548,6 +2643,8 @@ fn read_map(
     | character_ask.SavingKeySetKind(..)
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
+    | character_ask.Readying
+    | character_ask.Swapping(..)
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
   }
@@ -2821,6 +2918,7 @@ fn failed_in_the_end_wait(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
+    | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
@@ -2854,6 +2952,7 @@ fn ended_without_a_save(
     | character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
+    | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
@@ -3259,6 +3358,69 @@ fn trade_decided(
   #(state, list.flatten([logs, written, carried]))
 }
 
+/// A trade step after a `Ready` or a store ask, which may ask or may have moved items and
+/// credits: the character holds what the step says, the unit gets the items with the step's
+/// frames before them, and what the change opens is counted.
+fn trade_answered(
+  state state: State,
+  now now: Now,
+  decided decided: #(trade.State, List(trade.Effect)),
+) -> #(State, List(Out)) {
+  let #(trade, effects) = decided
+  let #(logs, frames, carried) = trade_outs(effects:)
+  let held_before = state.items
+  let state =
+    list.fold(effects, State(..state, trade:), fn(state, effect) {
+      case effect {
+        trade.AskReady(..) ->
+          State(..state, asking: Some(character_ask.Readying))
+        trade.AskSwap(invite:, attempt:, swap:, ..) ->
+          State(
+            ..state,
+            asking: Some(character_ask.Swapping(invite:, attempt:, swap:)),
+          )
+        trade.Holds(items:, credits:) ->
+          State(
+            ..state,
+            items:,
+            currencies: currency.with_amount(
+              currencies: state.currencies,
+              currency_type_id: currency.credits_type,
+              total: credits,
+            ),
+          )
+        trade.Log(..) | trade.Send(..) | trade.Shell(..) | trade.Ends(..) ->
+          state
+      }
+    })
+  let holds =
+    list.any(effects, fn(effect) {
+      case effect {
+        trade.Holds(..) -> True
+        trade.AskReady(..)
+        | trade.AskSwap(..)
+        | trade.Log(..)
+        | trade.Send(..)
+        | trade.Shell(..)
+        | trade.Ends(..) -> False
+      }
+    })
+  case holds {
+    False -> {
+      let #(state, written) = writing(state:, frames:)
+      #(state, list.flatten([logs, written, carried]))
+    }
+    True -> {
+      let #(state, copied, _) =
+        items_copied(state:, items: state.items, before: frames)
+      let #(state, counted) =
+        fired(state:, trigger: character_message.HeldChange)
+      let timer = items_timer(before: held_before, after: state.items, now:)
+      #(state, list.flatten([logs, carried, copied, timer, counted]))
+    }
+  }
+}
+
 /// The client's trade message the unit forwarded: what the feature writes is the answer the
 /// link waits for.
 fn trade_asked(
@@ -3288,21 +3450,85 @@ fn trade_asked(
   )
 }
 
-/// The trade feature's effects as log lines, frames and what the connection carries out.
+/// The trade feature's effects as log lines, frames and what the connection carries out. What
+/// the character holds (`Holds`) is no out.
 fn trade_outs(
   effects effects: List(trade.Effect),
 ) -> #(List(Out), List(Frame), List(Out)) {
-  sorted(effects:, by: fn(effect) {
+  let outs =
+    list.filter(effects, fn(effect) {
+      case effect {
+        trade.Holds(..) -> False
+        trade.Log(..)
+        | trade.Send(..)
+        | trade.Shell(..)
+        | trade.AskReady(..)
+        | trade.AskSwap(..)
+        | trade.Ends(..) -> True
+      }
+    })
+  sorted(effects: outs, by: fn(effect) {
     case effect {
       trade.Log(level:, text:) -> AsLine(level:, text:)
       trade.Send(frame:) -> AsFrame(frame:)
       trade.Shell(effect:) -> AsCarried(Traded(effect:))
-      trade.AskReady(..)
-      | trade.AskSwap(..)
-      | trade.Holds(..)
-      | trade.Ends(..) -> todo as "the swap's asks and what it leaves held"
+      trade.AskReady(connection:, invite:, attempt:, trader:) ->
+        AsCarried(AsksReady(connection:, invite:, attempt:, trader:))
+      trade.AskSwap(invite:, attempt:, swap:, by_ms:) ->
+        AsCarried(AskBy(
+          request: store.Items(store.SwapTrade(swap:)),
+          kind: character_ask.Swapping(invite:, attempt:, swap:),
+          by_ms:,
+        ))
+      trade.Ends(level:, text:) -> AsCarried(Ends(level:, text:))
+      trade.Holds(..) -> panic as "what the character holds is taken out above"
     }
   })
+}
+
+/// The guid of the stack held at the place, when one is.
+fn guid_at(state state: State, place place: ItemPlace) -> List(Int) {
+  case item_lookup.held_at(items: state.items, place:) {
+    Ok(item) -> [item.item_guid]
+    Error(Nil) -> []
+  }
+}
+
+/// `taken` unless a stack the message names, by its guid or its place, is offered in the open
+/// trade: the client starts no change of such a stack (`0x1403ad100`, `0x1403c1360`), so the
+/// server refuses it as busy.
+fn unless_offered(
+  state state: State,
+  guids guids: List(Int),
+  refused refused: fn(Int) -> #(State, List(Out)),
+  taken taken: fn() -> #(State, List(Out)),
+) -> #(State, List(Out)) {
+  let offered = trade.offered(trade: state.trade)
+  case list.find(guids, set.contains(offered, _)) {
+    Ok(guid) -> refused(guid)
+    Error(Nil) -> taken()
+  }
+}
+
+fn busy(state state: State, guid guid: Int) -> #(State, List(Out)) {
+  writing(state:, frames: [
+    inventory.failed(guid:, code: inventory.player_busy),
+  ])
+}
+
+fn intent_busy(
+  state state: State,
+  seq seq: Int,
+  guid guid: Int,
+) -> #(State, List(Out)) {
+  intent_settled(
+    state:,
+    seq:,
+    before: [],
+    frames: [inventory.failed(guid:, code: inventory.player_busy)],
+    told: quiet,
+    copied: [],
+  )
 }
 
 /// The characters this one ignores.
@@ -5484,6 +5710,8 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Log(..)
     | Draw(..)
     | Ask(..)
+    | AsksReady(..)
+    | AskBy(..)
     | SaveDone(..)
     | Ends(..)
     | StopsWaiting
@@ -6909,6 +7137,21 @@ fn moved(
   asked asked: inventory.Asked,
 ) -> #(State, List(Out)) {
   let tables = rules.tables
+  let named = case asked {
+    inventory.MoveRequested(request:) ->
+      list.append(
+        guid_at(state:, place: request.from),
+        guid_at(state:, place: request.to),
+      )
+    inventory.SplitRequested(request:) -> [request.item_guid]
+    inventory.DeleteRequested(request:) -> guid_at(state:, place: request.place)
+    inventory.BankMoveRequested(request:) -> [request.item_guid]
+  }
+  use <- unless_offered(state:, guids: named, refused: intent_busy(
+    state:,
+    seq:,
+    guid: _,
+  ))
   case
     inventory.take(
       items: state.items,
@@ -6962,6 +7205,15 @@ fn satchel_moved(
   facts facts: unit_facts.Facts,
   asked asked: satchel_move.Asked,
 ) -> #(State, List(Out)) {
+  let named = case asked {
+    satchel_move.MoveInAsked(request:) -> [request.item_guid]
+    satchel_move.MoveOutAsked(..) -> []
+  }
+  use <- unless_offered(state:, guids: named, refused: intent_busy(
+    state:,
+    seq:,
+    guid: _,
+  ))
   case
     satchel_move.take(
       items: state.items,
@@ -7171,10 +7423,31 @@ fn sold(
   facts facts: unit_facts.Facts,
   asked asked: vendor_sale.Asked,
 ) -> #(State, List(Out)) {
+  // A sale of junk passes over the offered stacks.
+  let #(named, items) = case asked {
+    vendor_sale.StackAsked(request:) -> #(
+      guid_at(state:, place: request.place),
+      state.items,
+    )
+    vendor_sale.JunkAsked(..) -> {
+      let offered = trade.offered(trade: state.trade)
+      #(
+        [],
+        list.filter(state.items, fn(item) {
+          !set.contains(offered, item.item_guid)
+        }),
+      )
+    }
+  }
+  use <- unless_offered(state:, guids: named, refused: intent_busy(
+    state:,
+    seq:,
+    guid: _,
+  ))
   case
     vendor_sale.take(
       asked:,
-      items: state.items,
+      items:,
       currencies: state.currencies,
       opened: interaction.vendor_of(window: state.window),
       life: facts.life,
@@ -9555,6 +9828,7 @@ fn items_copied(
   items items: List(HeldItem),
   before before: List(Frame),
 ) -> #(State, List(Out), List(Wait)) {
+  let state = State(..state, trade: trade.offered_sent(trade: state.trade))
   let #(state, out, wait) =
     copy_sent(
       state:,
@@ -9563,7 +9837,7 @@ fn items_copied(
         answered: state.spend_answered,
         schematics: state.schematics,
         generic_unlocks: set.from_list(state.generic_unlocks),
-        offered: set.new(),
+        offered: trade.offered(trade: state.trade),
       ),
       before:,
     )
@@ -11146,6 +11420,11 @@ fn loot_bag_requested(
   request request: ItemSalvageRequest,
 ) -> #(State, List(Out)) {
   let place = request.place
+  use <- unless_offered(
+    state:,
+    guids: [request.item_guid, ..guid_at(state:, place:)],
+    refused: busy(state:, guid: _),
+  )
   case
     loot_bag.decide(
       tables: rules.tables,
@@ -11886,6 +12165,10 @@ fn generic_unlock_requested(
 ) -> #(State, List(Out)) {
   let place = request.place
   let answered = generic_unlock_result_told(state:, result: _)
+  use <- unless_offered(state:, guids: guid_at(state:, place:), refused: busy(
+    state:,
+    guid: _,
+  ))
   case
     generic_unlock.decide(
       tables: rules.tables,

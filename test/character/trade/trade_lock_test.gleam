@@ -130,71 +130,87 @@ pub fn an_offered_item_cannot_be_moved_split_deleted_sold_mailed_banked_or_used_
   let requests = [
     #(
       "moved",
-      intent_character.Inventory(
-        inventory.MoveRequested(ItemMove(from: at(0), to: at(5))),
+      sends(
+        intent_character.Inventory(
+          inventory.MoveRequested(ItemMove(from: at(0), to: at(5))),
+        ),
       ),
     ),
     #(
       "moved onto",
-      intent_character.Inventory(
-        inventory.MoveRequested(ItemMove(from: at(1), to: at(0))),
+      sends(
+        intent_character.Inventory(
+          inventory.MoveRequested(ItemMove(from: at(1), to: at(0))),
+        ),
       ),
     ),
     #(
       "split",
-      intent_character.Inventory(
-        inventory.SplitRequested(ItemSplit(
-          item_guid: offered,
-          to: at(5),
-          count: 2,
-        )),
+      sends(
+        intent_character.Inventory(
+          inventory.SplitRequested(ItemSplit(
+            item_guid: offered,
+            to: at(5),
+            count: 2,
+          )),
+        ),
       ),
     ),
     #(
       "deleted",
-      intent_character.Inventory(
-        inventory.DeleteRequested(ItemDelete(place: at(0))),
+      sends(
+        intent_character.Inventory(
+          inventory.DeleteRequested(ItemDelete(place: at(0))),
+        ),
       ),
     ),
     #(
       "banked",
-      intent_character.Inventory(
-        inventory.BankMoveRequested(BagItemToBank(
-          item_guid: offered,
-          into_bank: 1,
-        )),
+      sends(
+        intent_character.Inventory(
+          inventory.BankMoveRequested(BagItemToBank(
+            item_guid: offered,
+            into_bank: 1,
+          )),
+        ),
       ),
     ),
     #(
       "sold",
-      intent_character.Sale(
-        vendor_sale.StackAsked(VendorSale(place: at(0), quantity: 1)),
+      sends(
+        intent_character.Sale(
+          vendor_sale.StackAsked(VendorSale(place: at(0), quantity: 1)),
+        ),
       ),
     ),
     #(
       "put in the satchel",
-      intent_character.SatchelMove(
-        satchel_move.MoveInAsked(SupplySatchelMoveIn(
-          item_guid: offered,
-          count: 1,
-        )),
+      sends(
+        intent_character.SatchelMove(
+          satchel_move.MoveInAsked(SupplySatchelMoveIn(
+            item_guid: offered,
+            count: 1,
+          )),
+        ),
       ),
     ),
     #(
       "salvaged",
-      intent_character.ItemSalvage(ItemSalvageRequest(
+      character_message.ItemSalvageRequested(ItemSalvageRequest(
         place: at(0),
         item_guid: offered,
       )),
     ),
     #(
       "unlocked",
-      intent_character.GenericUnlock(GenericUnlockRequest(place: at(0))),
+      character_message.GenericUnlockRequested(
+        GenericUnlockRequest(place: at(0)),
+      ),
     ),
   ]
   list.each(requests, fn(request) {
-    let #(what, intent) = request
-    let #(after, outs) = driver.steps(state:, rules:, messages: [sends(intent)])
+    let #(what, message) = request
+    let #(after, outs) = driver.steps(state:, rules:, messages: [message])
     assert driver.all_frames(outs:) == [inventory.failed(offered, 2)] as what
     assert friendship_support.asks_of(outs:) == [] as what
     assert after.items == state.items as what
@@ -214,7 +230,7 @@ pub fn an_offered_item_cannot_be_moved_split_deleted_sold_mailed_banked_or_used_
     )
   let #(_, mailed) =
     driver.steps(state:, rules:, messages: [
-      sends(intent_character.Mail(mail.Sends(letter))),
+      character_message.Mailed(asked: mail.Sends(letter), own_realm: 1),
     ])
   assert friendship_support.asks_of(outs: mailed) == []
   // The stack that is not offered is deleted as ever.

@@ -321,7 +321,6 @@ pub fn changes(
     trade.changed(
       trade: trade_of(desk, number),
       holdings: holdings_of(desk, number),
-      now: now(desk),
     ),
   )
 }
@@ -361,6 +360,7 @@ pub fn store_answers(
       attempt:,
       swap:,
       outcome:,
+      now: now(desk),
     ),
   )
 }
@@ -424,7 +424,7 @@ fn apply(
       trade.Shell(effect: trade.Unwatch(..)) ->
         Desk(..desk, watching: dict.delete(desk.watching, number))
       trade.Log(..) -> desk
-      trade.AskReady(invite:, attempt:, trader:) -> {
+      trade.AskReady(invite:, attempt:, trader:, ..) -> {
         let command =
           trades_rule.Ready(
             invite:,

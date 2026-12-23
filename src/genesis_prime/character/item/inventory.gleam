@@ -175,7 +175,7 @@ pub type Stop {
 const equipped = 0
 
 /// The location of the inventory.
-const in_bags = 1
+pub const in_bags = 1
 
 /// The locations the client's move check treats as equipping: the worn slots,
 /// 8 and 9 (0x1403ad100).
@@ -1778,6 +1778,21 @@ pub fn placed(
   )
 }
 
+/// The slots of `location`, below `size`, that no stack of `items` is in, lowest first.
+pub fn empty_slots(
+  items items: List(HeldItem),
+  location location: Int,
+  size size: Int,
+) -> List(Int) {
+  let taken =
+    list.filter(items, fn(item) { item.location == location })
+    |> list.map(fn(item) { item.bag_index })
+    |> set.from_list
+  int.range(from: 0, to: size, with: [], run: list.prepend)
+  |> list.reverse
+  |> list.filter(fn(index) { !set.contains(taken, index) })
+}
+
 /// `placed` in any location of `size` slots.
 fn placed_in(
   items items: List(HeldItem),
@@ -1802,12 +1817,7 @@ fn placed_in(
       && item_refund.joinable(first: item.words, second: words, now_unix_ms:)
     })
     |> list.sort(fn(a, b) { int.compare(a.bag_index, b.bag_index) })
-  let taken_places =
-    set.from_list(list.map(usable, fn(item) { item.bag_index }))
-  let empty =
-    int.range(from: 0, to: size, with: [], run: list.prepend)
-    |> list.reverse
-    |> list.filter(fn(index) { !set.contains(taken_places, index) })
+  let empty = empty_slots(items:, location:, size:)
   let #(wanted, grow) = fill(growable:, limit:, wanted:)
   let #(wanted, make) = open(empty:, location:, limit:, wanted:, words:)
   case wanted {

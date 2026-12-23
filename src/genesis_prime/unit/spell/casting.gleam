@@ -115,6 +115,7 @@ import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/movement/projector_step
+import genesis_prime/unit/player/copies
 import genesis_prime/unit/player/objective as connection_objective
 import genesis_prime/unit/player/prerequisite_player
 import genesis_prime/unit/sight/frames as connection_frames
@@ -398,7 +399,7 @@ pub fn item_use_message(
           when: bank_place.in_a_bank(place:),
           return: option.None,
         )
-        item_lookup.held_at(items: entered.copies.items, place:)
+        item_lookup.held_at(items: copies.usable(entered.copies), place:)
         |> result.map(fn(held) {
           cast_state.ItemAtPlace(
             item2_id: held.item2_id,

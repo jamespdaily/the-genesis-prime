@@ -9,6 +9,7 @@
 ////   an amount of credits, and commits; 11 FinishedSuccess ends the trade, and each
 ////   character's next login finds what the swap left.
 
+import bots/bot_frames
 import bots/game_client
 import bots/group_bot
 import bots/item_bot
@@ -76,18 +77,14 @@ fn rations_in(frames) -> List(Int) {
 }
 
 /// Reads the client's frames up to the 0x196 with this result, and gives the bytes read.
+/// Results can arrive together in one read, so all of them are looked at.
 fn awaited(game: game_client.Game, have: BitArray, result: Int) -> BitArray {
-  let #(told, have) =
-    group_bot.await(
-      game:,
-      have:,
-      message_id: trade_result.message_id,
-      decode: trade_result.decode,
-    )
-  case told.result == result {
-    True -> have
-    False -> awaited(game, have, result)
-  }
+  let #(_, have) =
+    game_client.read_until(game:, have:, found: fn(frames) {
+      bot_frames.decoded(frames, trade_result.message_id, trade_result.decode)
+      |> list.any(fn(told) { told.result == result })
+    })
+  have
 }
 
 // Whole server: two bots in one map invite and cancel over real sockets, which holds the order of the tells between the two connections, their units and the trades service as no layer below does

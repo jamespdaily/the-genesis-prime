@@ -40,6 +40,10 @@ pub const salvage = 5
 /// account inventory; the client's list of reasons has none for either.
 pub const script = 10
 
+/// The reason of the frames that tell the items a swap gave and got: 23 Trade
+/// (`Item.CodeEnumItemUpdateReason`).
+pub const trade = 23
+
 /// The reason of the frames that tell the materials a craft took and the item it made: 17
 /// Crafting (`Item.CodeEnumItemUpdateReason`).
 pub const crafting = 17

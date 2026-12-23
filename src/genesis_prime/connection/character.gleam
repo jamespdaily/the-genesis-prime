@@ -74,6 +74,7 @@ import genesis_prime/unit/exchange.{
   TellTrades, TellWhoIndex,
 }
 import genesis_prime/unit/message as unit_message
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -475,8 +476,9 @@ pub fn ask_outcome(
       character_ask.Answered(answer:)
     step.Answer(connection_exchange.FromGame(exchange.FromMap(answer))) ->
       character_ask.Mapped(answer:)
+    step.Answer(connection_exchange.FromGame(exchange.FromTrades(delivery:))) ->
+      character_ask.Readied(delivery:)
     step.Answer(connection_exchange.FromGame(exchange.FromPresence(..)))
-    | step.Answer(connection_exchange.FromGame(exchange.FromTrades(..)))
     | step.Answer(connection_exchange.FromHandOff(..))
     | step.Answer(connection_exchange.FromSessions(..)) ->
       character_ask.Misdirected
@@ -675,6 +677,60 @@ fn carried_out(
         outs: rest,
         written: list.append(written, connection_state.stay_timers_cancelled()),
       )
+    [character_rule.AsksReady(connection:, invite:, attempt:, trader:), ..rest] ->
+      case rest {
+        [_, ..] -> panic as "the character decided outputs after its ask"
+        [] -> {
+          let #(holder, character, entered) =
+            held_player(
+              session:,
+              else_panic: "the character asks the trades service with the player held",
+            )
+          let within_ms = connection_state.ask_deadline_ms(session:, now:)
+          let ready =
+            trades_rule.Ready(
+              invite:,
+              attempt:,
+              trader:,
+              answer_by_ms: now.monotonic_ms + within_ms,
+            )
+          connection_chat.Taken(connection_state.asking_trades(
+            session:,
+            now:,
+            holder:,
+            character:,
+            entered:,
+            message: trades_rule.Message(connection:, command: ready),
+            before: written,
+            within_ms:,
+          ))
+        }
+      }
+    [character_rule.AskBy(request:, by_ms:, ..), ..rest] ->
+      case rest {
+        [_, ..] -> panic as "the character decided outputs after its ask"
+        [] -> {
+          let #(holder, character, entered) =
+            held_player(
+              session:,
+              else_panic: "the character asks while the player is in the world",
+            )
+          let left_ms = int.max(0, by_ms - now.monotonic_ms)
+          connection_chat.Taken(connection_state.asking_character(
+            session:,
+            now:,
+            holder:,
+            character:,
+            entered:,
+            request:,
+            before: written,
+            within_ms: int.min(
+              left_ms,
+              connection_state.ask_deadline_ms(session:, now:),
+            ),
+          ))
+        }
+      }
     [character_rule.AskMap(message:, ..), ..rest] ->
       case rest {
         [_, ..] -> panic as "the character decided outputs after its ask"

@@ -58,6 +58,8 @@ pub type Copies {
     /// The GenericUnlockEntry ids the account holds, as its last items copy said: what a
     /// prerequisite of type 245 reads.
     generic_unlocks: Set(Int),
+    /// The guids offered in the open trade, as its last items copy said.
+    offered: Set(Int),
     gear: Gear,
     /// The player's path (0 to 3) as the character's last path copy said, or as it was loaded.
     path: Int,
@@ -122,6 +124,7 @@ pub fn entering(
     items:,
     schematics:,
     generic_unlocks:,
+    offered: set.new(),
     gear:,
     path:,
     tradeskill_tiers:,
@@ -133,7 +136,9 @@ pub fn entering(
 
 /// The held items a use may take: those not offered in the open trade.
 pub fn usable(copies copies: Copies) -> List(HeldItem) {
-  copies.items
+  list.filter(copies.items, fn(item) {
+    !set.contains(copies.offered, item.item_guid)
+  })
 }
 
 /// One use of `item` predicted, numbered by a `ref` above every unconfirmed one and the last
@@ -197,9 +202,21 @@ pub fn take(
             ),
             change:,
           )
-        ItemsChanged(items:, answered:, schematics:, generic_unlocks:, ..) ->
+        ItemsChanged(
+          items:,
+          answered:,
+          schematics:,
+          generic_unlocks:,
+          offered:,
+        ) ->
           items_taken(
-            copies: Copies(..copies, schematics:, generic_unlocks:, revisions:),
+            copies: Copies(
+              ..copies,
+              schematics:,
+              generic_unlocks:,
+              offered:,
+              revisions:,
+            ),
             items:,
             answered:,
           )
@@ -279,7 +296,7 @@ fn items_taken(
       answered:,
       schematics: copies.schematics,
       generic_unlocks: copies.generic_unlocks,
-      offered: set.new(),
+      offered: copies.offered,
     ),
     corrections:,
   )

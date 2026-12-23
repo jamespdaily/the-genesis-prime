@@ -178,6 +178,22 @@ pub fn the_ready_of_the_inviter_is_answered_with_go_and_asks_the_store_in_that_s
     == [trade_result.TradeResult(result: 11, ended: 1)]
 }
 
+/// A connection that ends while it holds a player saves the place first, and writes 0x036A once
+/// the save is answered.
+fn ends_once_the_place_is_saved(
+  state: game_connection.State,
+  taken: ConnectionStep(Request),
+) -> Nil {
+  let #(_, taken) =
+    support.answer(
+      state:,
+      taken:,
+      outcome: step.Answer(FromStore(store.ForMove(store.PlaceSaved))),
+    )
+  assert support.disconnect(taken:, cipher: support.keyed())
+    == disconnect_reason.LostUserServer
+}
+
 pub fn a_side_with_an_unknown_outcome_disconnects_test() -> Nil {
   use <- owned_test.run(60_000)
   // The invited player's `Ready` answered Unknown, and a `Ready` with no answer.
@@ -190,9 +206,8 @@ pub fn a_side_with_an_unknown_outcome_disconnects_test() -> Nil {
   ]
   list.each(ready_ends, fn(outcome) {
     let #(state, taken, _, _) = asked_ready()
-    let #(_, taken) = support.answer(state:, taken:, outcome:)
-    assert support.disconnect(taken:, cipher: support.keyed())
-      == disconnect_reason.LostUserServer
+    let #(state, taken) = support.answer(state:, taken:, outcome:)
+    ends_once_the_place_is_saved(state, taken)
   })
   // The inviter's store ask with no answer: the service is told first.
   list.each([step.NoAnswerInTime, step.EndedBeforeAnswer], fn(outcome) {
@@ -203,13 +218,12 @@ pub fn a_side_with_an_unknown_outcome_disconnects_test() -> Nil {
         taken,
         trades_rule.Go(swap: swap(trader), settle_by_ms: 1_000_000_000_000),
       )
-    let #(_, taken) = support.answer(state:, taken:, outcome:)
+    let #(state, taken) = support.answer(state:, taken:, outcome:)
     assert told(taken)
       == [
         trades_rule.Done(invite:, attempt: 1, outcome: trades_rule.SwapUnknown),
       ]
-    assert support.disconnect(taken:, cipher: support.keyed())
-      == disconnect_reason.LostUserServer
+    ends_once_the_place_is_saved(state, taken)
   })
 }
 

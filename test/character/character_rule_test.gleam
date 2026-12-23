@@ -393,6 +393,7 @@ fn a_unit_holding(revisions revisions: Revisions) -> Copies {
     schematics: set.new(),
     tradeskill_tiers: dict.new(),
     generic_unlocks: set.new(),
+    offered: set.new(),
   )
 }
 
