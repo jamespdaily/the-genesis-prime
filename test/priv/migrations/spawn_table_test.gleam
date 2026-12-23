@@ -178,7 +178,7 @@ pub fn the_daguns_of_migration_0008_are_27_server_choices_test() -> Nil {
       arguments: [
         "-At",
         "-c",
-        "select count(*), min(creature_id), max(creature_id), min(faction_id), min(display_info_id) from spawn where source = 'server_choice'",
+        "select count(*), min(creature_id), max(creature_id), min(faction_id), min(display_info_id) from spawn where source = 'server_choice' and world_id = 3460",
       ],
     )
     as "the query ran"

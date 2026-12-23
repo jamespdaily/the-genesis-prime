@@ -168,7 +168,7 @@ pub fn a_changed_row_keeps_its_id_and_a_removed_row_is_deleted_and_server_choice
     as "the changed row keeps its id"
   assert content_support.count(
       database:,
-      sql: "select count(*) from spawn where source = 'server_choice'",
+      sql: "select count(*) from spawn where source = 'server_choice' and world_id = 3460",
     )
     == 27
     as "the 27 Daguns, a server choice, are left alone"
