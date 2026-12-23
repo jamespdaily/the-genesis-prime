@@ -1066,6 +1066,27 @@ pub fn long_tests() -> List(LongTest) {
       88_000,
       "a whole-table sweep of every Creature2 row, not a measure: 88 s on CI in the real-tables part (run 49593137589), where the whole-table rule refuses a load, so it runs after whole_data.sweep in the nightly world-data run",
     ),
+    LongTest(
+      "test/root/creature_ground_path_real_test.gleam",
+      "over_retail_non_routed_spawns_55_unit_chords_at_six_angles_stay_within_two_test",
+      "world-data",
+      70_200,
+      "walks six chords from every retail creature with no route over the real ground: 70.2 s on CI (run 51032599666)",
+    ),
+    LongTest(
+      "test/shared/creature/creature_attack_test.gleam",
+      "every_spell_whose_target_row_masks_no_state_passes_the_target_check_test",
+      "world-data",
+      73_900,
+      "a whole-table sweep of every spell: 73.9 s on CI (run 51032599666)",
+    ),
+    LongTest(
+      "test/shared/creature/creature_route_data_test.gleam",
+      "the_bound_contains_the_sampled_walk_test",
+      "world-data",
+      125_000,
+      "samples the walk of every stored route: 124.9 s on CI (run 51032599666)",
+    ),
   ]
 }
 
