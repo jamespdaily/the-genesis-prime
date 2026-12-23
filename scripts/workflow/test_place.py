@@ -5,18 +5,18 @@
 The test runs of every worktree share one Postgres and one machine. A run first takes one of
 GENESIS_TEST_PLACES places (4 unless set), each an flock on a file under ~/.genesis-prime/locks, then waits
 until at least GENESIS_TEST_FREE_FLOOR percent of the machine's memory is free (40 unless set, a guess: four
-runs left 66% free, and 40% without the cap below). The command's Erlang VMs get GENESIS_TEST_CORES
-schedulers (3 unless set, a quarter of the cores of the machine it was set on), the compiler's included,
-because one uncapped run compiles on all of them; the ERL_FLAGS the caller set come after it, so its own +S
-wins (a load measurement sets one). The load average is not asked: four runs exceed any limit that means
-something, and it falls so slowly that runs waited on an idle machine. Places go first come, first served: a
-waiting run holds a ticket, a numbered file there that is locked while the run waits, and takes no place
-while a lower ticket is locked. Without the line, whichever run looked first got the place, and one six-file
-run waited 75 minutes. The command inherits the lock, so when this process is killed the place stays taken
-until the whole run has ended; when the command ends by itself this process unlocks the place, so a daemon
-the command leaves behind cannot hold it. A signal that stops this process stops the command's whole process
-group. After GENESIS_TEST_WAIT_SECONDS (1800 unless set) without room it stops with status 75 and the
-command has not run. The status is otherwise the command's own.
+runs left 66% free, and 40% without the cap below, so four runs may start on one reading). The command's
+Erlang VMs get GENESIS_TEST_CORES schedulers (3 unless set, a quarter of the cores of the machine it was set
+on), the compiler's included, because one uncapped run compiles on all of them; the ERL_FLAGS the caller set
+come after it, so its own +S wins (a load measurement sets one). The load average is not asked: four runs
+exceed any limit that means something, and it falls so slowly that runs waited on an idle machine. Places go
+first come, first served: a waiting run holds a ticket, a numbered file there that is locked while the run
+waits, and takes no place while a lower ticket is locked. Without the line, whichever run looked first got
+the place, and one six-file run waited 75 minutes. The command inherits the lock, so when this process is
+killed the place stays taken until the whole run has ended; when the command ends by itself this process
+unlocks the place, so a daemon the command leaves behind cannot hold it. A signal that stops this process
+stops the command's whole process group. After GENESIS_TEST_WAIT_SECONDS (1800 unless set) without room it
+stops with status 75 and the command has not run. The status is otherwise the command's own.
 """
 
 import contextlib

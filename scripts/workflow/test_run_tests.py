@@ -211,6 +211,9 @@ class RunTestsTest(unittest.TestCase):
         self.assertEqual(done.returncode, 75, done.stderr)
         self.assertIn("free memory", done.stderr)
         self.assertEqual(self.calls(), [])
+        # A reading that is always 0 would hold every run back.
+        done = self.run_script("test/a_test.gleam", GENESIS_TEST_FREE_FLOOR="1", GENESIS_TEST_WAIT_SECONDS="0")
+        self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_a_run_has_three_schedulers_unless_a_setting_or_the_callers_own_flags_say_otherwise(self):
         for settings, flags in (
