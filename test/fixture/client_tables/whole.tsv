@@ -42,7 +42,9 @@ Item2Family
 Item2Type
 ItemBudget
 ItemProficiency
+ItemQuality
 ItemRandomStat
+ItemRuneInstance
 ItemSlot
 ItemStat
 LevelDifferentialAttribute
@@ -57,6 +59,7 @@ PeriodicQuestGroup
 PeriodicQuestSet
 PeriodicQuestSetCategory
 PositionalRequirement
+PublicEvent
 Quest2Difficulty
 QuestDirection
 QuestDirectionEntry

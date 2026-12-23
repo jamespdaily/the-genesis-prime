@@ -94,6 +94,7 @@ fn object_notices(
       | map_message.Noticed(notice: map_message.PlayerUnseen(..))
       | map_message.Noticed(notice: map_message.ChairInUse(..))
       | map_message.Noticed(notice: map_message.ForCharacter(..))
+      | map_message.Noticed(notice: map_message.PublicEvent(..))
       | map_message.Joined(..)
       | map_message.NotJoined(..)
       | map_message.Left

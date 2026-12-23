@@ -783,6 +783,9 @@ const owners = [
   // The change of the active path, which reads the life for the combat flag and the place for the
   // path log of the zone the player stands in.
   #(InsideWorldMessage, 0x06B2, CharacterAfterUnit, [LifeFact, PlaceFact]),
+  // The take of an account inventory entry, whose prerequisite reads whether the player is dead
+  // and where the player stands.
+  #(InsideWorldMessage, 0x0839, CharacterAfterUnit, [LifeFact, PlaceFact]),
 ]
 
 pub fn routing_rows_name_their_owner_test() -> Nil {

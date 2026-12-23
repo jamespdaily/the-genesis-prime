@@ -64,7 +64,9 @@ import genesis_prime/data/table/item_budget
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/item_display_source_entry
 import genesis_prime/data/table/item_proficiency
+import genesis_prime/data/table/item_quality
 import genesis_prime/data/table/item_random_stat
+import genesis_prime/data/table/item_rune_instance
 import genesis_prime/data/table/item_slot
 import genesis_prime/data/table/item_special
 import genesis_prime/data/table/item_stat
@@ -83,6 +85,8 @@ import genesis_prime/data/table/periodic_quest_set
 import genesis_prime/data/table/periodic_quest_set_category
 import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite
+import genesis_prime/data/table/public_event
+import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_difficulty
 import genesis_prime/data/table/quest2_reward
@@ -180,6 +184,8 @@ import genesis_prime/root/table_loader/requirement
 /// - ItemProficiency and ItemSpecial, with Item2 and Item2Category: whether a
 ///   character may wear an item (genesis_prime/shared/item/item_property and
 ///   genesis_prime/character/item/equip_requirement).
+/// - ItemQuality and ItemRuneInstance, with Item2 and GameFormula: the rune slots a held armor
+///   or weapon is sent with (genesis_prime/shared/item/sent_words).
 /// - ItemDisplay and ItemDisplaySourceEntry: what a worn item is drawn with
 ///   (genesis_prime/shared/item/worn_visual).
 /// - LootPinataInfo, with Creature2: the creature each loot chooses for its pickup unit
@@ -239,6 +245,8 @@ import genesis_prime/root/table_loader/requirement
 ///   what a path mission's kills and uses count
 ///   (genesis_prime/data/world/path_mission_target).
 /// - PathLevel: the path level a total experience reaches (genesis_prime/character/path_gain).
+/// - PublicEvent and PublicEventObjective, with TargetGroup and WorldLocation2: the public
+///   events of a map's world (genesis_prime/data/world/public_event).
 /// - PathSoldierActivate: whether a type 28 objective is a checklist, which a
 ///   prerequisite's progress condition reads (genesis_prime/shared/quest/prerequisite), and
 ///   what a mission of types 5 and 6 counts
@@ -336,7 +344,9 @@ pub fn entries() -> List(store.Entry) {
     item_display.entry(),
     item_display_source_entry.entry(),
     item_proficiency.entry(),
+    item_quality.entry(),
     item_random_stat.entry(),
+    item_rune_instance.entry(),
     item_slot.entry(),
     item_special.entry(),
     item_stat.entry(),
@@ -354,6 +364,8 @@ pub fn entries() -> List(store.Entry) {
     periodic_quest_set_category.entry(),
     positional_requirement.entry(),
     prerequisite.entry(),
+    public_event.entry(),
+    public_event_objective.entry(),
     quest2.entry(),
     quest2_difficulty.entry(),
     quest2_reward.entry(),

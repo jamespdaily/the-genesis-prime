@@ -219,6 +219,7 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/player/map_answer.{type Answer}
+import genesis_prime/shared/public_event/frame as public_event_frame
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
@@ -432,6 +433,9 @@ pub fn map_sent(
         ),
       )
     }
+    map_message.PublicEvent(news:) -> #(entered, [
+      out.Write(public_event_frame.of(news)),
+    ])
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),
     ])

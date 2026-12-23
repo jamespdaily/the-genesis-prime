@@ -175,6 +175,7 @@ import genesis_prime/platform/store/worker.{type Job}
 import genesis_prime/platform/who_index
 import genesis_prime/platform/who_table
 import genesis_prime/root/content/creature_kind as content_creature_kind
+import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
@@ -1075,6 +1076,7 @@ pub fn add_world(
             numbers: content_game_number.numbers(world.spawns),
             idle_stop_ms: world.idle_stop_ms,
             sweep_ms: world.sweep_ms,
+            creature_sets: content_creature_set.sets(world.spawns),
           ),
           reach: map_reach(world:, reach:),
           directory: service.no_asks,

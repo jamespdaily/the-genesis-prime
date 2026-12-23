@@ -1493,6 +1493,7 @@ pub fn request(
 /// split's, and the items as they were with a log line and 0x56A code 5 for any
 /// other answer.
 pub fn answered(
+  tables tables: table_store.Tables,
   items items: List(HeldItem),
   moving moving: Moving,
   answer answer: ItemsAnswer,
@@ -1549,6 +1550,7 @@ pub fn answered(
               reason: stack_split,
             )),
             Send(item_frame.held_item_frame(
+              tables:,
               item: made,
               now_unix_ms:,
               reason: stack_split,

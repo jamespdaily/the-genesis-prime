@@ -31,6 +31,8 @@
 //// never reaches.
 //// The tree, the logins and the players come from `game_wire_support`.
 
+import bots/bot_frames
+import bots/fight_bot
 import bots/game_client
 import bots/login_client
 import bots/socket_read
@@ -43,15 +45,22 @@ import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/public_event_end
+import genesis_prime/data/message/public_event_join
+import genesis_prime/data/message/public_event_objective
+import genesis_prime/data/message/public_event_objective_status
 import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/table/id
 import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/game_settings.{GameSettings}
-import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
 import genesis_prime/root/server
+import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/unit/unit_fields
 import gleam/dynamic/decode
 import gleam/erlang/atom
@@ -60,17 +69,22 @@ import gleam/list
 import gleam/option.{None, Some}
 import pog
 import root/ask_support
+import shared/creature/spawn_support
 import support/character_support
 import support/connection_rule_support as support
 import support/driven_time
 import support/event_wait
+import support/fixture_tables
 import support/game_wire_support.{
-  account_number, bot_countdown_ms, burst_length, create_request, created_result,
-  health_in, hold_session_key, in_select, listed_entries, send_move, send_play,
-  session_key, start,
+  account_number, beast_place, bot_countdown_ms, burst_length, create_request,
+  created_result, health_in, hold_session_key, in_select, listed_entries,
+  new_player_at_level, press_until_dead_reading, read_settled, send_move,
+  send_play, session_key, start, without_paralytic_surges_recharge,
+  world_with_spawns_respawning,
 }
 import support/login_support
 import support/mailbox_support
+import support/planted_table
 import tools/open_wait
 import tools/owned_test
 import unit/cast/cast_support
@@ -348,6 +362,202 @@ pub fn map_crash_whole_server_test() -> Nil {
   )
     as "0x262 stands the player where the unit last reported"
   game_client.nothing_more(game:)
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+/// A Virtual Battle Beast standing at `place` with the creature and the faction of a Squirg
+/// zombie of Whitevale (Creature2 24039, faction 874), which TargetGroup 6490 holds through
+/// its group 6481.
+fn squirg_at(number number: Int, z z: Float) -> creature_spawn.Spawn {
+  creature_spawn.Spawn(
+    ..spawn_support.beast_without_deflect_at(
+      number:,
+      place: beast_place(x: 1.5, z:),
+    ),
+    creature_id: id.Creature2Id(24_039),
+    faction_id: 874,
+  )
+}
+
+/// The ids of the public event messages among the frames, in order (0x0D6, 0x112, 0x113,
+/// 0x132).
+fn public_event_ids(frames: List(Frame)) -> List(Int) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id {
+      0x00D6 | 0x0112 | 0x0113 | 0x0132 -> Ok(frame.message_id)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The id, the status and the count of each objective of each join of the event among the
+/// frames.
+fn joined_objectives(
+  frames: List(Frame),
+) -> List(#(Int, public_event_objective_status.PublicEventObjectiveStatus, Int)) {
+  bot_frames.decoded(frames, 0x0112, public_event_join.decode)
+  |> list.flat_map(fn(join) {
+    assert join.event_id == 401
+    list.map(join.objectives, fn(update) {
+      #(update.objective_id, update.status, update.count)
+    })
+  })
+}
+
+/// The status, the count and the ratio of each update of the kill objective (1665) among
+/// the frames: the timed objective (1666) may end while the player fights.
+fn kill_updates(
+  frames: List(Frame),
+) -> List(#(public_event_objective_status.PublicEventObjectiveStatus, Int, Int)) {
+  bot_frames.decoded(frames, 0x0132, public_event_objective.decode)
+  |> list.filter_map(fn(message) {
+    case message.objective.objective_id {
+      1665 ->
+        Ok(#(
+          message.objective.status,
+          message.objective.count,
+          message.objective.ratio,
+        ))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Sends the client's terrain loaded (0xF2) in the test character's zone and reads what the
+/// server writes until it is quiet.
+fn terrain_is_loaded(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+) -> #(List(Frame), BitArray) {
+  let assert Ok(body) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1100))
+  game_client.send_world(game:, message_id: terrain_loaded.message_id, body:)
+  read_settled(time:, game:, have:)
+}
+
+/// The unit the player presses Paralytic Surge on until it dies: the frames of the fight and
+/// of what follows it until the server is quiet.
+fn killed(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+  unit unit: Int,
+  cast_id cast_id: Int,
+) -> #(List(Frame), BitArray) {
+  let #(have, _healths, fight) =
+    press_until_dead_reading(
+      time:,
+      game:,
+      have:,
+      bag_index: 2,
+      cast_ms: fight_bot.paralytic_surge_cast_ms,
+      lingers_ms: fight_bot.paralytic_surge_lingers_ms,
+      beast: unit,
+      cast_id:,
+    )
+  let #(after, have) = read_settled(time:, game:, have:)
+  #(list.append(fight, after), have)
+}
+
+// Whole server: new messages on the wire, and a flow across a creature's process, the map and the player's unit that a crash of the map starts again
+pub fn a_player_ends_an_event_by_kills_and_is_told_it_anew_after_a_map_crash_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The rows of PublicEvent 401 and its objectives 1665 and 1666, with two kills in place of
+  // 25, in the test character's world with the anchor (WorldLocation2 18766) at its place.
+  use tables <- fixture_tables.changes(edits: [
+    without_paralytic_surges_recharge,
+    #("PublicEvent", 401, [#("worldId", planted_table.Integer(1387))]),
+    #("PublicEventObjective", 1665, [#("count", planted_table.Integer(2))]),
+    #("WorldLocation2", 18_766, [
+      #("position0", planted_table.Float(1.5)),
+      #("position2", planted_table.Float(3.5)),
+    ]),
+  ])
+  let time = driven_time.new()
+  let started =
+    world_with_spawns_respawning(
+      spawns: [squirg_at(number: 1, z: 0.5), squirg_at(number: 2, z: -40.0)],
+      respawn_ms: 600_000,
+      tables:,
+      time:,
+    )
+  let #(game, character) =
+    new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 1,
+    )
+  send_play(game:, character_id: character)
+  let #(entry, have) = game_client.read_entry_kept(game:, have: <<>>)
+  let #(shown, have) = read_settled(time:, game:, have:)
+  let seen = list.append(entry, shown)
+  assert public_event_ids(seen) == []
+    as "nothing of the event before the client's terrain is loaded"
+  let squirg = fn(z: Float) {
+    let assert Ok(created) =
+      list.find(game_client.creatures_created_in(frames: seen), fn(created) {
+        game_client.placed_by_tail(tail: created.tail).2 == z
+      })
+      as "the player is sent the Squirg"
+    created.unit_id
+  }
+  let #(near, far) = #(squirg(0.5), squirg(-40.0))
+
+  let #(joined, have) = terrain_is_loaded(time:, game:, have:)
+  assert public_event_ids(joined) == [0x0113, 0x0112]
+  assert joined_objectives(joined)
+    == [
+      #(1665, public_event_objective_status.Active, 0),
+      #(1666, public_event_objective_status.Active, 0),
+    ]
+
+  game_client.face(
+    game:,
+    yaw: game_client.yaw_toward(from: #(1.5, 3.5), target: #(1.5, 0.5)),
+    clock: 100,
+  )
+  let #(first, have) = killed(time:, game:, have:, unit: near, cast_id: 1)
+  assert kill_updates(first)
+    == [#(public_event_objective_status.Active, 1, 0x3F000000)]
+  assert bot_frames.decoded(first, 0x00D6, public_event_end.decode) == []
+
+  send_move(game:, position: #(1.5, 2.5, -37.0), rotation: #(0.0, 0.0, 0.0))
+  let #(_, have) = read_settled(time:, game:, have:)
+  game_client.face(
+    game:,
+    yaw: game_client.yaw_toward(from: #(1.5, -37.0), target: #(1.5, -40.0)),
+    clock: 20_000,
+  )
+  let #(second, have) = killed(time:, game:, have:, unit: far, cast_id: 101)
+  assert kill_updates(second)
+    == [#(public_event_objective_status.Succeeded, 2, 0x3F800000)]
+  assert list.filter(public_event_ids(second), fn(id) { id == 0x00D6 })
+    == [0x00D6]
+  assert list.last(public_event_ids(second)) == Ok(0x00D6)
+    as "the end follows the winning objective's update"
+
+  // The map crashes. Its rest is lost with it, so the player joins a run of its own start.
+  let assert Ok(found) =
+    open_wait.named("Maps to answer the find", fn() {
+      world_map_registry.find_or_start(
+        started.settings.world.maps,
+        MapId(world_id: 1387, instance: 0),
+        deadline_ms: ask_support.deadline_far_beyond_the_tests_deadline(),
+      )
+    })
+  process.kill(found.pid)
+  let #(_, have) = game_client.read_entry_kept(game:, have:)
+  let #(anew, _have) = terrain_is_loaded(time:, game:, have:)
+  assert public_event_ids(anew) == [0x0113, 0x0112]
+  assert joined_objectives(anew)
+    == [
+      #(1665, public_event_objective_status.Active, 0),
+      #(1666, public_event_objective_status.Active, 0),
+    ]
   game_client.close(game:)
   login_support.stop(started)
 }

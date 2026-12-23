@@ -1,6 +1,6 @@
 -- Moves the realm bank of the account `$2` into the items of its character `$1`, each at
 -- location 10 and its realm bank slot, and returns the guid of each. It runs in a transaction
--- after lock_account_for_realm_bank.sql and before the item statements, so that each of them
+-- after lock_account_no_key.sql and before the item statements, so that each of them
 -- reads and writes both banks' items in one table; return_realm_bank_items.sql ends every
 -- such transaction and moves them back.
 with borrowed as (

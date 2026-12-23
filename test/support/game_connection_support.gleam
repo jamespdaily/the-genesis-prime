@@ -927,6 +927,7 @@ pub fn joining_holding_rested(
           daily_login: store.no_daily_login,
           taxi_nodes: [],
           generic_unlocks: [],
+          account_items: [],
           friendships:,
           residence:,
           rest_experience:,
@@ -1026,6 +1027,7 @@ pub fn empty_map_of_world(map map_id: MapId, run run: Int) -> map.State {
     numbers: spawn_support.numbers,
     idle_stop_ms: 60_000,
     sweep_ms: 10_000,
+    creature_sets: creature_set.none(),
   ))
 }
 
@@ -1489,6 +1491,7 @@ pub fn entered_stocking_with_quests(
             daily_login: store.no_daily_login,
             taxi_nodes: [],
             generic_unlocks: [],
+            account_items: [],
             friendships: [],
             residence: None,
             rest_experience: 0,
@@ -2893,6 +2896,7 @@ pub fn entered_with_dev_commands(
             daily_login: store.no_daily_login,
             taxi_nodes: [],
             generic_unlocks: [],
+            account_items: [],
             friendships: [],
             residence: None,
             rest_experience: 0,

@@ -2,12 +2,14 @@
 //// players and a character of a known look.
 
 import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/map/map.{type State}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{type Character, Character}
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type StaticObject}
@@ -86,9 +88,43 @@ pub fn with_objects(
   )
 }
 
+/// The same map on the tables the test chooses, with these spawns.
+pub fn on_tables(
+  tables tables: table_store.Tables,
+  spawns spawns: List(Spawn),
+  kinds kinds: Kinds,
+) -> State {
+  built(
+    incarnation: 1,
+    tables:,
+    spawns:,
+    objects: [],
+    kinds:,
+    summons: spawn_support.summon_checks(),
+  )
+}
+
 /// The same map whose development summons are checked with `summons`.
 pub fn with_summons(
   incarnation incarnation: Int,
+  spawns spawns: List(Spawn),
+  objects objects: List(StaticObject),
+  kinds kinds: Kinds,
+  summons summons: spawn.SummonChecks,
+) -> State {
+  built(
+    incarnation:,
+    tables: character_tables.shared(),
+    spawns:,
+    objects:,
+    kinds:,
+    summons:,
+  )
+}
+
+fn built(
+  incarnation incarnation: Int,
+  tables tables: table_store.Tables,
   spawns spawns: List(Spawn),
   objects objects: List(StaticObject),
   kinds kinds: Kinds,
@@ -98,13 +134,14 @@ pub fn with_summons(
     map: MapId(world_id: 3460, instance: 0),
     incarnation:,
     realm_id:,
-    tables: character_tables.shared(),
+    tables:,
     spawns: spawn.world_spawns(spawns:, objects:),
     summons:,
     kinds:,
     numbers: spawn_support.numbers,
     idle_stop_ms:,
     sweep_ms:,
+    creature_sets: creature_set.none(),
   ))
 }
 
@@ -136,6 +173,7 @@ pub fn with_world(
     numbers: spawn_support.numbers,
     idle_stop_ms:,
     sweep_ms:,
+    creature_sets: creature_set.none(),
   ))
 }
 
