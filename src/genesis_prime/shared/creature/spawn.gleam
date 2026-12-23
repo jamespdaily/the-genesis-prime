@@ -59,7 +59,7 @@
 ////   captured stat 0 truncated (a retail record, `world_data.spawn_health`), and 0x262
 ////   sends it as property 7 (`opcode.0x262.creature`). A creature stands, and comes back,
 ////   at its maximum, but for one whose every captured health at its level is above 0 and
-////   below the formula: it stands as captured, a marked guess that it is wounded. A
+////   below 99.9% of the formula: it stands as captured, a marked guess that it is wounded. A
 ////   harvest node's health and maximum are its captured health.
 //// - **A level outside its row's range** is kept and listed in an info line.
 //// - **Who takes part in combat** (`Combat.fights`, `Combat.area_pickable`): a creature the
@@ -2531,6 +2531,10 @@ const health_per_stamina = 14.0
 
 /// `bases` with Base Health (property 7) raised by 14 times Stamina (property 40), each
 /// step a 32-bit float.
+///
+/// Missing: a cap on Stamina. The 88 spawn rows of the world database with a captured health
+/// and a Stamina above 1,000,000 all stand at property 7 + 14 x 1,000,000, so retail seems to
+/// cap it there; no client source for the cap is known, and the maximum here is above theirs.
 fn with_stamina(bases bases: Bases) -> Result(Bases, UnitProperty2Id) {
   let read = fn(property) {
     list.key_find(bases, property) |> result.replace_error(property)
@@ -2885,6 +2889,11 @@ fn level_of(row row: Row, creature creature: Creature2) -> Int {
   }
 }
 
+/// The share of the formula's health, in thousandths, from which a captured health counts
+/// as full: this project's own choice, since a capture is a 32-bit float a little off the
+/// formula's.
+const full_per_mille = 999
+
 /// A creature's vitals (the module's health rule). A captured health of 0, a creature
 /// that had just been killed, stands at full.
 fn creature_vitals(
@@ -2906,7 +2915,8 @@ fn creature_vitals(
       let captured = float.truncate(stat)
       let max_health = int.max(formula, captured)
       let wounded = case dict.get(catalog.captures, #(creature.id, level)) {
-        Ok(#(lowest, highest)) -> lowest > 0 && highest < formula
+        Ok(#(lowest, highest)) ->
+          lowest > 0 && highest * 1000 < formula * full_per_mille
         Error(Nil) -> False
       }
       case wounded {

@@ -4402,6 +4402,9 @@ pub fn a_captured_health_is_the_current_health_and_never_lowers_the_maximum_test
   // 11477 are captured below full in every row, a marked guess that they are
   // wounded, so they appear as captured. A capture of 0 is a creature that had
   // just been killed; a capture below full beside one at full appears at full.
+  // Rows 8 and 9 are made up, one on each side of the limit that counts as full
+  // (this project's own choice): 99.9% of 61510's 2357 at level 8 is 2354.6, and
+  // of its 3022 at level 9 is 3018.98.
   let selection =
     selected(rows: [
       spawn_support.health_row(
@@ -4453,6 +4456,20 @@ pub fn a_captured_health_is_the_current_health_and_never_lowers_the_maximum_test
         level: 50,
         captured: Some(25_115.0),
       ),
+      spawn_support.health_row(
+        number: 8,
+        creature_id: 61_510,
+        display: 22_923,
+        level: 8,
+        captured: Some(2355.0),
+      ),
+      spawn_support.health_row(
+        number: 9,
+        creature_id: 61_510,
+        display: 22_923,
+        level: 9,
+        captured: Some(3018.0),
+      ),
     ])
   assert selection.refusals == []
   assert healths(selection:)
@@ -4464,6 +4481,8 @@ pub fn a_captured_health_is_the_current_health_and_never_lowers_the_maximum_test
       #(5, 203, 407),
       #(6, 25_115, 25_115),
       #(7, 25_115, 25_115),
+      #(8, 2357, 2357),
+      #(9, 3018, 3022),
     ]
     as "current and maximum health of each row"
 }
