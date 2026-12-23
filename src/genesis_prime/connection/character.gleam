@@ -59,6 +59,7 @@ import genesis_prime/platform/step/step.{
   type Now, type WatchId, CancelTimer, OwnEffect, StartTimer, Unwatch, Watch,
 }
 import genesis_prime/platform/store/store
+import genesis_prime/platform/who_index
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/friendship/friend_tell
@@ -1091,7 +1092,7 @@ pub fn who_effect(
     who_list.StartResend ->
       OwnEffect(StartTimer(
         timer: connection_state.who_resend_timer,
-        after_ms: who_list.resend_ms,
+        after_ms: who_index.resend_ms,
       ))
   }
 }

@@ -24,6 +24,7 @@ import support/driven_time
 import support/event_wait
 import support/game_connection_support
 import support/login_support
+import support/mailbox_support
 import support/supervisor_children
 import support/who_support
 import tools/dashboard/dashboard_coverage_support
@@ -45,7 +46,12 @@ fn row(
 /// The server's settings, and a tree that holds the connection registry and then the who
 /// supervisor, as the server's tree orders them, ended with the test. The tree's pid is given.
 fn started() -> #(server.Settings, Pid) {
-  let settings = login_support.servers_settings_on(time: driven_time.new())
+  started_on(driven_time.new())
+}
+
+/// `started`, on a clock the test drives.
+fn started_on(time: driven_time.Time) -> #(server.Settings, Pid) {
+  let settings = login_support.servers_settings_on(time:)
   let assert Ok(tree) =
     supervisor.new(supervisor.OneForOne)
     |> supervisor.restart_tolerance(intensity: 10, period: 5)
@@ -261,4 +267,33 @@ pub fn an_index_killed_between_two_changes_is_right_within_one_period_test() -> 
   event_wait.until("the table to hold the newest zone", fn() {
     zones(settings:) == [4961]
   })
+}
+
+pub fn a_camp_lost_with_the_index_is_off_the_list_after_the_wait_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let #(settings, _) = started_on(time)
+  let _player = connection(settings:, id: 1)
+  let anna = row(character: 7, connection: 1, name: "Anna")
+  tell(settings:, message: Enter(anna))
+  event_wait.until("the table to hold the row", fn() {
+    who_support.rows(settings.who.table) == Ok([anna])
+  })
+  // The index dies with the camp's `Exit` in its mailbox, and its connection lives on.
+  let old = dashboard_coverage_support.holder(settings.who.index)
+  assert ask_support.suspend_process(old)
+  tell(settings:, message: Exit(character_id: 7, connection: ConnectionId(1)))
+  process.kill(old)
+  let new = ask_support.await_new_pid(name: settings.who.index, not: old)
+  // The new index has taken `Started`, so its wait runs on the clock.
+  let _started = mailbox_support.settled(new)
+  assert who_support.rows(settings.who.table) == Ok([anna])
+    as "the camp was lost with the index, so the row is still there"
+  driven_time.advance(time:, ms: 120_000)
+  let _written =
+    mailbox_support.settled(dashboard_coverage_support.holder(
+      settings.who.table,
+    ))
+  assert who_support.rows(settings.who.table) == Ok([])
+    as "nobody told the row again, so it is gone"
 }
