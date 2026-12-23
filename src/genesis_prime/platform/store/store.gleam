@@ -6,6 +6,7 @@ import genesis_prime/data/table/id.{
   type CharacterCustomizationLabelId, type ClassId, type Item2Id, type RaceId,
   CharacterCustomizationLabelId,
 }
+import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/login/guid.{type Guid}
 import gleam/bool
@@ -531,16 +532,14 @@ pub type MaterialChange {
 
 /// The grid craft a character has started and not yet finished or abandoned
 /// (`character_current_craft`): `craft_id` names this one start and no other, `craft_count` how
-/// many times the recipe is made at the finish, and the marker is two 32-bit floats, as the
-/// client is sent it.
+/// many times the recipe is made at the finish.
 pub type CurrentCraft {
   CurrentCraft(
     craft_id: Int,
     tradeskill_schematic2_id: Int,
     craft_count: Int,
     additive_count: Int,
-    marker_x: Float,
-    marker_y: Float,
+    marker: GridPoint,
   )
 }
 
@@ -1206,7 +1205,7 @@ pub type TradeskillsRequest {
 /// it was decided on, so one that comes late changes nothing on a later craft, and one that is
 /// repeated changes nothing the second time. Answered by `ForGridCraft`.
 pub type GridCraftRequest {
-  /// The materials `taken` and `satchel` leave as `CraftItem` takes them, and the character holds
+  /// The materials `taken` and `satchel_out` leave as `CraftItem` takes them, and the character holds
   /// a new craft of the recipe with the marker at the origin. `experience` is what the active
   /// tradeskill `tradeskill_id` holds, which the start leaves as it is. Answered by
   /// `CraftStarted`, and by `CraftRefused` with `character_current_craft_pkey` when the character
@@ -1220,10 +1219,10 @@ pub type GridCraftRequest {
     tradeskill_schematic2_id: Int,
     craft_count: Int,
     taken: List(SoldStack),
-    satchel: List(MaterialChange),
+    satchel_out: List(MaterialChange),
   )
   /// The character's credits go from `credits_held` to `credits_after`, the marker of the craft
-  /// lies at the point given and its additive count goes up by one. Answered by `AdditiveAdded`.
+  /// lies at `marker` and its additive count goes up by one. Answered by `AdditiveAdded`.
   AddAdditive(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1232,11 +1231,12 @@ pub type GridCraftRequest {
     additive_count: Int,
     credits_held: Int,
     credits_after: Int,
-    marker_x: Float,
-    marker_y: Float,
+    marker: GridPoint,
   )
-  /// The craft goes, and `placed`, `satchel` and the experience come as `CraftItem` gives them
-  /// with nothing taken. Answered by `CraftFinished`.
+  /// The craft goes, and `placed`, `satchel_in` and the experience come as `CraftItem` gives
+  /// them. The start took the materials, so a finish takes nothing: every change of
+  /// `satchel_in` holds more after than before, and one that does not is a bug of the server's
+  /// that crashes the worker before it writes. Answered by `CraftFinished`.
   FinishCraft(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1246,7 +1246,7 @@ pub type GridCraftRequest {
     tradeskill_id: Int,
     experience: Int,
     experience_after: Int,
-    satchel: List(MaterialChange),
+    satchel_in: List(MaterialChange),
     placed: List(Placed),
   )
   /// The craft goes and nothing comes back. Answered by `CraftAbandoned`.

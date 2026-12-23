@@ -29,12 +29,19 @@ pub type State {
   State(current: Option(CurrentCraft), finishing: Option(Finishing))
 }
 
-/// The craft a finish cast began on. A new unit starts with none.
+/// The craft a finish cast began on. A new unit's character holds none: the cast went with the
+/// unit it ran in, and the craft stays.
 pub type Finishing {
   Finishing(client_cast_id: Int, craft_id: Int, additive_count: Int)
 }
 
-/// What the unit tells the character of the finish cast `client_cast_id`.
+/// What a unit tells its character of the finish cast it runs. The character takes it only from
+/// the unit it is attached to, and a `Landed` or a `Broke` only for the cast it holds pinned.
+pub type FinishCast {
+  FinishCast(client_cast_id: Int, event: FinishEvent)
+}
+
+/// What happened to a finish cast.
 pub type FinishEvent {
   /// The cast began, for the recipe and the station the client named.
   Began(tradeskill_schematic2_id: Int, station_unit_id: Int)
