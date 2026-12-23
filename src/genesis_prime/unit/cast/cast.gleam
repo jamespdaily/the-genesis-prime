@@ -117,7 +117,7 @@ import genesis_prime/unit/cast/state.{
   CannotTell, CastClears, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
   ChargeStep, Child, ClientCast, Completed, CooldownEnds, CooldownKept,
   CooldownModifierEnds, CooldownModifierStarts, Craft, Deflected, Described,
-  Finish, ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing, Held,
+  Escape, Finish, ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing, Held,
   HeldKey, HeldProc, Hit, Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace,
   ItemPress, Lingering, Listed, Live, Log, ModifierEnd, ModifierStart,
   NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell, NodesEnd,
@@ -5716,6 +5716,7 @@ fn start(
           Some(Recall(action: recall_action.RecallBind))
         base if base == recall_spells.house_item_base ->
           Some(Recall(action: recall_action.RecallHouse))
+        base if base == recall_spells.escape_item_base -> Some(Escape)
         _ -> None
       }
     Stage(..) | Activation(..) -> None
@@ -5738,6 +5739,7 @@ fn start(
         Some(Item(item_level:, ..)) -> item_level
         Some(QuestButton)
         | Some(Recall(..))
+        | Some(Escape)
         | Some(Craft(..))
         | Some(RapidTransport(..))
         | None -> 0
@@ -5796,6 +5798,7 @@ fn start(
           WithCast(spell4_id: spell.spell4_id.value, target: aimed)
         Shortcut(from: Item(..), ..)
         | Shortcut(from: Recall(..), ..)
+        | Shortcut(from: Escape, ..)
         | Shortcut(from: Craft(..), ..)
         | Shortcut(from: RapidTransport(..), ..) -> WithNothing
         Child(counted_with:, ..) -> counted_with
@@ -6698,14 +6701,16 @@ fn go(
         ]
         False -> []
       }
-      // A recall's, a craft's or a rapid transport's last go raises its completion, as the
-      // activation is applied: a cast stopped before it moves nobody and makes nothing.
+      // A recall's, an escape's, a craft's or a rapid transport's last go raises its completion,
+      // as the activation is applied: a cast stopped before it moves nobody and makes nothing.
       let recalled = case live.pressed, live.gone == go_count {
         Some(Recall(..) as from), True
+        | Some(Escape as from), True
         | Some(Craft(..) as from), True
         | Some(RapidTransport(..) as from), True
         -> [Completed(from:)]
         Some(Recall(..)), False
+        | Some(Escape), False
         | Some(Craft(..)), False
         | Some(RapidTransport(..)), False
         | Some(QuestButton), _
@@ -8330,6 +8335,7 @@ fn finish_steps(
     Some(Craft(..)), True
     | Some(QuestButton), _
     | Some(Recall(..)), _
+    | Some(Escape), _
     | Some(RapidTransport(..)), _
     | Some(Item(..)), _
     | None, _

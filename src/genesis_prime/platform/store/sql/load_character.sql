@@ -1,5 +1,6 @@
 -- The account's character with this id, as the world's entry needs it: the
--- same columns as the list, with the saved place and the saved health and
+-- same columns as the list, with the saved place, the place it left for a plot
+-- (all eight columns NULL for a character that has left for none) and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
 -- 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
 -- (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095) and the time of the last save in Unix milliseconds
@@ -53,4 +54,12 @@ returning
   shown_title_id,
   input_key_set,
   active_action_set,
+  return_world_id,
+  return_world_zone_id,
+  return_position_x,
+  return_position_y,
+  return_position_z,
+  return_rotation_yaw,
+  return_rotation_pitch,
+  return_rotation_roll,
   floor(extract(epoch from last_saved_at) * 1000)::bigint as saved_at_unix_ms;

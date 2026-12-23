@@ -658,8 +658,17 @@ pub fn replay_looking(
   change change: fn(wire_replay.Replay) -> wire_replay.Replay,
   look look: fn() -> found,
 ) -> #(Result(Nil, wire_replay.Failure), List(wire_replay.Logged), found) {
-  let replay = change(start_replay_waiting(session:, wait_ms:))
   let time = driven_time.new()
+  let replay =
+    change(
+      wire_replay.Replay(
+        ..start_replay_waiting(session:, wait_ms:),
+        services_due: fn(shell) {
+          driven_time.settled(shell)
+          driven_time.advance(time:, ms: 0)
+        },
+      ),
+    )
   let servers = case content {
     Some(content) ->
       login_support.servers_settings_on_over(time:, spawns: content.key)

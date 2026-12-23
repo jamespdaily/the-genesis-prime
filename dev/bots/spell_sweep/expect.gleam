@@ -367,13 +367,13 @@ pub fn global_time_of(
 
 /// How many slots the bag of the abilities at this level holds: each ability the level has
 /// given, the `gated` abilities an AMP unlocks (the sweep does not press them, so `abilities`
-/// leaves them out) and the Recall Ability and House items.
+/// leaves them out) and the Recall Ability, House and Escape House items.
 pub fn bag_slots(
   abilities abilities: List(Expected),
   gated gated: Int,
   level level: Int,
 ) -> Int {
-  list.count(abilities, fn(row) { row.level <= level }) + gated + 2
+  list.count(abilities, fn(row) { row.level <= level }) + gated + 3
 }
 
 /// How long the bot waits after a press before the next: the longest cast time, channel, threshold

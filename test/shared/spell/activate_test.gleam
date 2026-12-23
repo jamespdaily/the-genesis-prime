@@ -639,6 +639,33 @@ pub fn every_recall_action_names_its_spell_from_the_tables_test() -> Nil {
   )
 }
 
+pub fn escape_house_reads_its_spell_from_game_formula_801_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // GameFormula 801's dataint0 is Spell4 41323, of Spell4Base 25520, which the client's
+  // Escape button casts (`0x14077faa0`).
+  let assert Ok(spell) =
+    activate.escape_item_spell(
+      activations: activate.activations(tables: fixture_tables.shared()),
+    )
+    as "the plans hold the Escape House spell"
+  assert spell.spell4_id == id.Spell4Id(41_323)
+    as "it is the spell the formula names"
+  assert spell.spell4_base_id == id.Spell4BaseId(25_520)
+    as "of the item's Spell4Base"
+  let assert Ok(rows) =
+    fixture_tables.remove(
+      rows: fixture_tables.rows(),
+      table: "GameFormula",
+      id: 801,
+    )
+    as "the fixture holds the GameFormula row"
+  let assert Error(store.DerivationFailed(name: "Activations", reason:)) =
+    fixture_tables.load(rows:)
+    as "a table without the row fails the load"
+  assert reason == "the table GameFormula has no row 801"
+    as "and the failure names the row"
+}
+
 pub fn a_fluff_or_scale_row_on_the_used_unit_is_kept_in_the_activate_plan_test() -> Nil {
   use <- owned_test.run(10_000)
   let activations = activate.activations(tables: fixture_tables.shared())

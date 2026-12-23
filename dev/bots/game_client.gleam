@@ -2226,8 +2226,8 @@ pub fn standing(
 /// `chat_channel.joined`), and between 0x61 and the zone channel the player's property 100 at 1.5 (0x93A,
 /// the out-of-combat sprint's change: `shared/spell/sprint`). Each of the client's classes holds an innate (Class
 /// `spell4IdInnateAbilityActive00` is not 0 in all six rows) and three level-1
-/// spells, so the seven worn items, three abilities, the innate, the Recall Ability item and the
-/// House item (`shared/spell/recall_spells`) are 13 items.
+/// spells, so the seven worn items, three abilities, the innate and the Recall Ability, House and
+/// Escape House items (`shared/spell/recall_spells`) are 14 items.
 pub const world_entry_ids = [
   0x00AD,
   0x0262,
@@ -2242,6 +2242,7 @@ pub const world_entry_ids = [
   0x035F,
   0x07D3,
   0x0252,
+  0x0111,
   0x0111,
   0x0111,
   0x0111,

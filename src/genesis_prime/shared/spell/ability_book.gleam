@@ -1,8 +1,8 @@
 //// The abilities a character holds at a level, as the ability bag the client's press names
 //// by index: the class's level-1 abilities, its innate, the Recall Ability item, the House
-//// item, then each ability the level has reached. The bag is a function of the class and the
-//// level, so a character that levels in a session and one that logs in at that level hold the
-//// same bag in the same order, and nothing about the bag is saved.
+//// item, the Escape House item, then each ability the level has reached. The bag is a function
+//// of the class and the level, so a character that levels in a session and one that logs in at
+//// that level hold the same bag in the same order, and nothing about the bag is saved.
 ////
 //// ```
 //// Loadout (abilities, innate, later) + level ─▶ bag(level) ─▶ 0x0111 per slot, 0x01A0 of the book
@@ -10,7 +10,7 @@
 //// ```
 ////
 //// - **The bag** is the level-1 abilities in bar order, the innate at the index the
-////   abilities number (3), the Recall Ability item after it, then the later abilities whose
+////   abilities number (3), the three items after it, then the later abilities whose
 ////   level is at or below the character's, by level then SpellLevel id
 ////   (genesis_prime/shared/item/loadout). The client's own check of whether an
 ////   ability is available asks the same rows against the unit's level (`0x1403bb040`).
@@ -23,6 +23,10 @@
 ////   Spell4Base 22919 (`0x1405c9900`). The slot is the server's pick, a guess. A character
 ////   with no home holds it too, so a home settled in play moves no bag slot: the client shows
 ////   the House button to an owner only, and the server moves nobody for a press without a home.
+//// - **The Escape House item** is in every character's bag, right after the House item: the
+////   Escape button walks the bag from index 0 for the first item of Spell4Base 25520
+////   (`0x14077faa0`, `0x140b775b0`). The slot is the server's pick, a guess. A visitor with no
+////   home presses it too.
 //// - **A rise grants** the later abilities above the old level and at or below the new one,
 ////   in the bag's order, so the bag at a level is the bag at a lower level followed by what
 ////   the rise between them grants.
@@ -57,10 +61,7 @@ pub fn bag(loadout loadout: Loadout, level level: Int) -> List(Spell4BaseId) {
     Some(held) -> list.append(loadout.abilities, [held.active_base])
     None -> loadout.abilities
   }
-  let items = [
-    Spell4BaseId(recall_spells.recall_item_base),
-    Spell4BaseId(recall_spells.house_item_base),
-  ]
+  let items = list.map(recall_spells.item_bases, Spell4BaseId)
   list.flatten([start, items, granted(loadout:, from_level: 1, to_level: level)])
 }
 

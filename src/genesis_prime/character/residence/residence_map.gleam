@@ -27,8 +27,8 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/store/store
 import gleam/option.{type Option, None, Some}
 
-/// The Skyplot's World, HousingMapInfo 1's world.
-pub const skyplot_world_id = 1229
+/// The Skyplot's World.
+pub const skyplot_world_id = start_place.skyplot_world
 
 /// The type of the player's own residence in the 0x04DF record. The client reads 5 as a
 /// community residence, 2 as one that takes contributions and 3 as one that skips the distance
