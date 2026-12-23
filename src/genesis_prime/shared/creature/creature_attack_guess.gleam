@@ -1046,9 +1046,7 @@ pub fn untargetable_ui_report(
     list.filter(rows, fn(row) { set.contains(ids, row.creature_id) })
   let fighters =
     list.filter(spawned, fn(row) {
-      result.is_ok(creature_unit_type.of_entity_type(
-        entity_type: row.entity_type,
-      ))
+      creature_unit_type.is_fighting(entity_type: row.entity_type)
     })
   let creatures_of = fn(rows: List(Row)) {
     list.map(rows, fn(row) { row.creature_id })

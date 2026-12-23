@@ -33,6 +33,15 @@ pub fn of_entity_type(
   }
 }
 
+/// Whether a unit type's number is one of a creature that fights: a NonPlayer and a
+/// Turret do, a harvest node never does.
+pub fn is_fighting(entity_type entity_type: Int) -> Bool {
+  case of_entity_type(entity_type:) {
+    Ok(NonPlayer) | Ok(Turret) -> True
+    Ok(Harvest) | Error(Nil) -> False
+  }
+}
+
 /// The creature unit type of a Creature2 row's `CreationTypeEnum` for a creature
 /// placed with no spawn row of its own: 13 is a Turret, as the world database
 /// spawns such a creature (`Creature2.CreationTypeEnum`, `world_data.entity_type`),

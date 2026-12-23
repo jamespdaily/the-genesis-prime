@@ -3,10 +3,10 @@
 ////
 //// - **A route** is a `spawn_route` row: the world database's `spawn_spline.tsv` as the
 ////   importer wrote it.
-//// - **A walker** is a spawn with a route of an entity type the server runs as a creature (0
-////   and 13, `creature_unit_type`): the load builds its route into the book and the creature
-////   walks it. A route of another type is left out and counted by type, since no creature of
-////   that type is started to walk it.
+//// - **A walker** is a spawn with a route of a unit type the server runs as a fighting
+////   creature (0 and 13, `creature_unit_type`): the load builds its route into the book and the
+////   creature walks it. A route of another type is left out and counted by type: no creature of
+////   that type is started to walk it, but for a harvest node (5), which never moves.
 //// - **The row says nothing per spawn:** a route the load refuses stops the start and is named
 ////   there.
 ////
@@ -40,9 +40,7 @@ pub fn row(db db: pog.Connection) -> Result(String, pog.QueryError) {
   use returned <- result.map(sql.route_spawns(db))
   let #(walking, left_out) =
     list.partition(returned.rows, fn(row) {
-      result.is_ok(creature_unit_type.of_entity_type(
-        entity_type: row.entity_type,
-      ))
+      creature_unit_type.is_fighting(entity_type: row.entity_type)
     })
   let routes = fn(rows: List(sql.RouteSpawnsRow)) {
     list.fold(rows, 0, fn(sum, row) { sum + row.routes })
