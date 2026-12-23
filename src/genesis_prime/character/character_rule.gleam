@@ -266,6 +266,7 @@ import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/buyback.{type Buyback}
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
@@ -278,6 +279,7 @@ import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/player/account_currency_frame
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/map_answer
@@ -6141,9 +6143,41 @@ fn settled_or_written(
 
 // ---- the held items: moves, buys, sales, a currency set, the items that run out ----
 
+/// What the values world entry sent in 0x92C allow of the held items, with the realm bank as
+/// wide as the account's entitlements make it.
+fn allowances_of(
+  state state: State,
+  rules rules: Rules,
+) -> reward_property.ItemAllowances {
+  reward_property.ItemAllowances(
+    ..reward_property.item_allowances(
+      tables: rules.tables,
+      system: reward_property.hybrid_system,
+      tier: reward_property.signature_tier,
+    ),
+    realm_bank_slots: bank_place.realm_bank_slots(
+      extra: account_entitlement.count(
+        counts: entitlement_counts(state:, rules:),
+        id: bank_place.realm_bank_slots_entitlement_id,
+      ),
+    ),
+  )
+}
+
+/// The account's count of each entitlement, given plus stored.
+fn entitlement_counts(
+  state state: State,
+  rules rules: Rules,
+) -> Dict(Int, Int) {
+  account_entitlement.counts(
+    given: rules.given_entitlements,
+    stored: state.account_entitlements,
+  )
+}
+
 /// The player the equip checks and the quest checks read, from the shared builder
 /// (`wearer.of`), which the session's equip comparison and the bots' reward prediction build
-/// their wearer with as well.
+/// their wearer with as well, with the account's entitlement counts added for type 273.
 fn wearer_of(
   state state: State,
   rules rules: Rules,
@@ -6167,6 +6201,7 @@ fn wearer_of(
     materials: state.materials,
     open_sets: limited_action_set.open_sets(saved: state.action_sets),
   )
+  |> wearer.with_entitlements(counts: entitlement_counts(state:, rules:))
 }
 
 /// The ask the character makes of the store for `kind`: the state records the kind it is
@@ -6210,12 +6245,7 @@ fn moved(
       life: facts.life,
       tables:,
       wearer: wearer_of(state:, rules:, place: facts.place),
-      // The values world entry sent in 0x92C.
-      allowed: reward_property.item_allowances(
-        tables:,
-        system: reward_property.hybrid_system,
-        tier: reward_property.signature_tier,
-      ),
+      allowed: allowances_of(state:, rules:),
       bank: interaction.bank_held(
         window: state.window,
         player: standing_of(state:, place: facts.place),
@@ -7336,8 +7366,7 @@ fn account_item_take_requested(
       asker: asker_of(state:, rules:, place: facts.place),
       dead: facts.life.dead,
       generic_unlocks: state.generic_unlocks,
-      given: rules.given_entitlements,
-      stored: state.account_entitlements,
+      counts: entitlement_counts(state:, rules:),
     )
   {
     Error(refusal) -> {
@@ -7398,7 +7427,11 @@ fn account_item_take_requested(
           asked(store.GrantedEntitlement(
             entitlement_id:,
             count:,
-            most_stored: max_count,
+            most_stored: max_count
+              - account_entitlement.count(
+              counts: rules.given_entitlements,
+              id: entitlement_id,
+            ),
           ))
         account_inventory.GrantsItem(item2_id:) ->
           placed_item(
@@ -7453,6 +7486,17 @@ fn account_item_take_answered(
         account_currencies: state.account_currencies,
         account_currency_type_id:,
         amount:,
+      ),
+    )
+  }
+  // The state with an entitlement's stored count as the store answered it.
+  let having = fn(state: State, entitlement_id, stored) {
+    State(
+      ..state,
+      account_entitlements: dict.insert(
+        state.account_entitlements,
+        entitlement_id,
+        stored,
       ),
     )
   }
@@ -7517,18 +7561,48 @@ fn account_item_take_answered(
         }
         store.GrantedCurrency(..), None ->
           panic as "a take of a currency is answered with its total"
-        store.GrantedEntitlement(..), _ -> #(state, [])
+        store.GrantedEntitlement(entitlement_id:, ..), Some(stored) -> {
+          let state = having(state, entitlement_id, stored)
+          let changed =
+            account_inventory.changed_frame(
+              entitlement_id:,
+              count: account_entitlement.count(
+                counts: entitlement_counts(state:, rules:),
+                id: entitlement_id,
+              ),
+            )
+          intent_settled(
+            state:,
+            seq:,
+            before: [],
+            frames: list.flatten([
+              removed,
+              [
+                changed,
+                account_inventory.result_frame(result: daily_login.result_ok),
+              ],
+            ]),
+            told: quiet,
+            copied: [],
+          )
+        }
+        store.GrantedEntitlement(..), None ->
+          panic as "a take of an entitlement is answered with its stored count"
       }
     }
     store.AccountItemGone(total:) -> {
       let #(state, totals) = case grant, total {
+        store.GrantedEntitlement(entitlement_id:, ..), Some(stored) -> #(
+          having(state, entitlement_id, stored),
+          [],
+        )
         store.GrantedCurrency(account_currency_type_id:, ..), Some(amount) -> #(
           holding(state, account_currency_type_id, amount),
           [listed(account_currency_type_id, amount)],
         )
         store.GrantedCurrency(..), None
+        | store.GrantedEntitlement(..), None
         | store.GrantedItem(..), _
-        | store.GrantedEntitlement(..), _
         -> #(state, [])
       }
       intent_settled(
@@ -7556,7 +7630,26 @@ fn account_item_take_answered(
         LogError,
         ": the store refused the change by the constraint " <> constraint,
       )
-    store.AccountItemOverCap(..) -> #(state, [])
+    store.AccountItemOverCap(stored:) -> {
+      let state = case grant {
+        store.GrantedEntitlement(entitlement_id:, ..) ->
+          having(state, entitlement_id, stored)
+        store.GrantedItem(..) | store.GrantedCurrency(..) ->
+          panic as "only a take of an entitlement can pass its most"
+      }
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: [
+          account_inventory.result_frame(
+            result: account_inventory.result_max_entitlement_count,
+          ),
+        ],
+        told: quiet,
+        copied: [],
+      )
+    }
     store.AccountItemAdded(..) ->
       panic as "a take of an account item is answered with what it took"
   }

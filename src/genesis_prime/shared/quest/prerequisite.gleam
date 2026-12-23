@@ -71,6 +71,7 @@ import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
 import genesis_prime/shared/column_reading.{type ColumnVerdict}
 import genesis_prime/shared/combat/area.{type Pose}
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row.{type Quest, type QuestRowError}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -343,6 +344,11 @@ type Condition {
   /// list (`Prerequisite.prerequisiteTypeId.227`, `0x1404a2100` case 0xe3). The first unit must
   /// be the player; the value is not read. A class ability's SpellLevel row is gated by it.
   AmpHeld(comparison: Comparison, eldan_augmentation_id: EldanAugmentationId)
+  /// Type 273: the player's count of the Entitlement the objectId names against the value, by
+  /// the six comparisons (`Prerequisite.prerequisiteTypeId.273`, `0x1404a1670`,
+  /// `0x1404a2090`). The count is the checker's; a unit that is not the player fails, and a
+  /// check with no copy of the counts does not read it.
+  EntitlementCount(relation: Relation, entitlement_id: Int, value: Int)
   /// Type 239: whether the player's action set the value names is open
   /// (`Prerequisite.prerequisiteTypeId.239`, `0x14049ca10`). The objectId is not read, and a
   /// value of 4 or more names no set, so it counts as not open. Comparison 1 passes when the
@@ -1447,6 +1453,7 @@ pub fn live_cast_of(
     | SpellKnown(..)
     | BarHolds(..)
     | AmpHeld(..)
+    | EntitlementCount(..)
     | ActionSetOpen(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
@@ -1792,6 +1799,12 @@ fn condition_of(
     295 -> FirstUnitPresent(comparison: comparison_of(comparison))
     288 -> TitleOwned(comparison: comparison_of(comparison))
     231 -> AmpUnlocked(comparison: comparison_of(comparison))
+    273 ->
+      EntitlementCount(
+        relation: relation_of(code: comparison),
+        entitlement_id: object_id,
+        value:,
+      )
     243 -> NeverMet
     47 | 27 | 30 | 76 | 142 | 167 | 193 | 203 ->
       ServerGated(prerequisite_type: type_id)
@@ -1934,6 +1947,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | SpellKnown(..)
     | BarHolds(..)
     | AmpHeld(..)
+    | EntitlementCount(..)
     | ActionSetOpen(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
@@ -2022,6 +2036,7 @@ pub fn casts_held_below(
           | SpellKnown(..)
           | BarHolds(..)
           | AmpHeld(..)
+          | EntitlementCount(..)
           | ItemHeld(..)
           | WorldDifficulty(..)
           | WorldPrimeLevel(..)
@@ -2107,6 +2122,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | SpellKnown(..)
       | BarHolds(..)
       | AmpHeld(..)
+      | EntitlementCount(..)
       | ActionSetOpen(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
@@ -2189,6 +2205,7 @@ pub fn objective_links(
       | SpellKnown(..)
       | BarHolds(..)
       | AmpHeld(..)
+      | EntitlementCount(..)
       | ActionSetOpen(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
@@ -2282,6 +2299,7 @@ pub fn press_unread_types(
       | SpellKnown(..)
       | BarHolds(..)
       | AmpHeld(..)
+      | EntitlementCount(..)
       | ActionSetOpen(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
@@ -2404,6 +2422,7 @@ fn unread_by(
       | SpellKnown(..)
       | BarHolds(..)
       | AmpHeld(..)
+      | EntitlementCount(..)
       | ActionSetOpen(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
@@ -2462,7 +2481,7 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    61 | 67 | 103 | 273 | 289 | 293 -> column_reading.Reads
+    61 | 67 | 103 | 289 | 293 -> column_reading.Reads
     5 ->
       open(
         "Whether the player's current faction object can differ from the base one",
@@ -2614,6 +2633,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | SpellKnown(..)
     | BarHolds(..)
     | AmpHeld(..)
+    | EntitlementCount(..)
     | ActionSetOpen(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
@@ -2817,6 +2837,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | SpellKnown(..)
     | BarHolds(..)
     | AmpHeld(..)
+    | EntitlementCount(..)
     | ActionSetOpen(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
@@ -3260,6 +3281,20 @@ fn condition_decided(
             equal: list.contains(amps, eldan_augmentation_id),
           )
         TheChecker, _ -> NotRead(prerequisite_type: 227)
+      },
+    )
+    EntitlementCount(relation:, entitlement_id:, value:) -> #(
+      rolls,
+      case subject.first_unit, subject.checker {
+        TheChecker, Some(Checker(entitlements: Some(counts), ..)) ->
+          verdict_of(compare(
+            relation:,
+            measured: account_entitlement.count(counts:, id: entitlement_id),
+            value:,
+          ))
+        NonPlayer(..), Some(Checker(entitlements: Some(_), ..)) -> Fails
+        TheChecker, _ | NonPlayer(..), _ | OtherPlayer, _ | UnknownUnit, _ ->
+          NotRead(prerequisite_type: 273)
       },
     )
     // Another player's sets are not held here: the client's check is of the unit's own

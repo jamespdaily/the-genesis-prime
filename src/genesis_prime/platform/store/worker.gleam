@@ -3216,8 +3216,9 @@ type TakeOutcome {
 
 /// A take: in the character's row lock, lock_account_no_key.sql, then
 /// take_account_item.sql. When it changed nothing, read_character_epoch.sql,
-/// load_account_items.sql and load_account_currencies.sql read in the same transaction whether
-/// the login is current and the entry is gone.
+/// load_account_items.sql, load_account_currencies.sql and load_account_entitlements.sql read
+/// in the same transaction whether the login is current, the entry is gone, or the entitlement
+/// is at its cap.
 fn take_account_item(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -3229,22 +3230,28 @@ fn take_account_item(
 ) -> Result(store.AccountItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let #(currency_type_id, amount, item2_number, grow, make) = case grant {
+  let #(currency_type_id, amount, entitlement_id, count, most_stored, placed) = case
+    grant
+  {
     store.GrantedCurrency(account_currency_type_id:, amount:) -> #(
       account_currency_type_id,
       amount,
       0,
-      [],
+      0,
+      0,
       [],
     )
-    store.GrantedItem(placed: store.Placed(
-      item2_id: Item2Id(number),
-      grow:,
-      make:,
-    )) -> #(0, 0, number, grow, make)
-    store.GrantedEntitlement(..) -> #(0, 0, 0, [], [])
+    store.GrantedEntitlement(entitlement_id:, count:, most_stored:) -> #(
+      0,
+      0,
+      entitlement_id,
+      count,
+      most_stored,
+      [],
+    )
+    store.GrantedItem(placed:) -> #(0, 0, 0, 0, 0, [placed])
   }
-  let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
+  let columns = stack_columns(placed:)
   let outcome =
     locked(pool:, account_id:, character_id:, statement: fn(connection) {
       use _ <- result.try(sql.lock_account_no_key(connection, account_id))
@@ -3257,18 +3264,21 @@ fn take_account_item(
         keeps_entry,
         currency_type_id,
         amount,
-        list.map(grow, fn(growth) { growth.item_guid }),
-        list.map(grow, fn(_) { item2_number }),
-        list.map(grow, fn(growth) { growth.held_count }),
-        list.map(grow, fn(growth) { growth.new_count }),
-        list.map(make, fn(_) { item2_number }),
-        list.map(make, fn(stack) { stack.location }),
-        list.map(make, fn(stack) { stack.bag_index }),
-        list.map(make, fn(stack) { stack.stack_count }),
-        made_words.random_stats,
-        made_words.charges,
-        made_words.item_flags,
-        made_words.expires_at_unix_ms,
+        columns.grown_guids,
+        columns.grown_item2_ids,
+        columns.grown_held_counts,
+        columns.grown_new_counts,
+        columns.made_item2_ids,
+        columns.made_locations,
+        columns.made_bag_indexes,
+        columns.made_stack_counts,
+        columns.made_words.random_stats,
+        columns.made_words.charges,
+        columns.made_words.item_flags,
+        columns.made_words.expires_at_unix_ms,
+        entitlement_id,
+        count,
+        most_stored,
       ))
       case taken.rows {
         [_, ..] -> Ok(pog.Returned(count: 1, rows: [Took(rows: taken.rows)]))
@@ -3282,18 +3292,30 @@ fn take_account_item(
             connection,
             account_id,
           ))
-          use currencies <- result.map(sql.load_account_currencies(
+          use currencies <- result.try(sql.load_account_currencies(
+            connection,
+            account_id,
+          ))
+          use entitlements <- result.map(sql.load_account_entitlements(
             connection,
             account_id,
           ))
           let total = case grant {
-            store.GrantedItem(..) | store.GrantedEntitlement(..) -> None
+            store.GrantedItem(..) -> None
             store.GrantedCurrency(..) ->
               Some(
                 list.find(currencies.rows, fn(row) {
                   row.account_currency_type_id == currency_type_id
                 })
                 |> result.map(fn(row) { row.amount })
+                |> result.unwrap(0),
+              )
+            store.GrantedEntitlement(..) ->
+              Some(
+                list.find(entitlements.rows, fn(row) {
+                  row.entitlement_id == entitlement_id
+                })
+                |> result.map(fn(row) { row.entitlement_count })
                 |> result.unwrap(0),
               )
           }
@@ -3328,10 +3350,20 @@ fn take_account_item(
             expires_at_unix_ms: row.expires_at_unix_ms,
           )
         }),
-        total: first.total,
+        total: option.or(first.total, first.entitlement_total),
       ))
     Ok([TakeRefused(login_is_current: True, entry_held: False, total:)]) ->
       Ok(store.AccountItemGone(total:))
+    Ok([TakeRefused(login_is_current: True, entry_held: True, total:)]) ->
+      case grant, total {
+        store.GrantedEntitlement(count:, most_stored:, ..), Some(stored)
+          if stored + count > most_stored
+        -> Ok(store.AccountItemOverCap(stored:))
+        store.GrantedEntitlement(..), _
+        | store.GrantedItem(..), _
+        | store.GrantedCurrency(..), _
+        -> Ok(store.AccountItemNotSaved)
+      }
     Ok(_) -> Ok(store.AccountItemNotSaved)
     Error(Unreachable) -> Error(Nil)
     Error(Refused(constraint:, ..)) ->
@@ -4738,9 +4770,14 @@ fn load_character(
           sql.load_account_generic_unlocks(connection, account_id)
         }),
       )
-      use account_item_rows <- result.map(
+      use account_item_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_items(connection, account_id)
+        }),
+      )
+      use account_entitlement_rows <- result.map(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_account_entitlements(connection, account_id)
         }),
       )
       pog.Returned(
@@ -4770,6 +4807,7 @@ fn load_character(
             daily_logins: daily_login_rows.rows,
             generic_unlocks: generic_unlock_rows.rows,
             account_items: account_item_rows.rows,
+            account_entitlements: account_entitlement_rows.rows,
           )
         }),
       )
@@ -4802,6 +4840,7 @@ fn load_character(
         account_items: account_item_rows,
         daily_logins: daily_login_rows,
         generic_unlocks: generic_unlock_rows,
+        account_entitlements: account_entitlement_rows,
       ),
     ] -> {
       let assert Ok(epoch) = store.session_epoch(row.session_epoch)
@@ -4855,7 +4894,12 @@ fn load_character(
         generic_unlocks: list.map(generic_unlock_rows, fn(row) {
           row.generic_unlock_entry_id
         }),
-        account_entitlements: [],
+        account_entitlements: list.map(account_entitlement_rows, fn(row) {
+          store.HeldAccountEntitlement(
+            entitlement_id: row.entitlement_id,
+            count: row.entitlement_count,
+          )
+        }),
         saved_health: row.health,
         saved_experience: row.experience,
         items: held.0,
@@ -4962,7 +5006,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries, residence and the account's currency totals and inventory entries.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries, residence and the account's currency totals, inventory entries and entitlements.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -4988,6 +5032,7 @@ type LoadRow {
     daily_logins: List(sql.LoadAccountDailyLoginRow),
     generic_unlocks: List(sql.LoadAccountGenericUnlocksRow),
     account_items: List(sql.LoadAccountItemsRow),
+    account_entitlements: List(sql.LoadAccountEntitlementsRow),
   )
 }
 
@@ -5297,6 +5342,36 @@ fn stacks_of(
     list.flat_map(placed, fn(one) {
       list.map(one.make, fn(stack) { #(one.item2_id, stack) })
     }),
+  )
+}
+
+/// The stacks of a statement's `grow` and `make` lists, column by column.
+type StackColumns {
+  StackColumns(
+    grown_guids: List(Int),
+    grown_item2_ids: List(Int),
+    grown_held_counts: List(Int),
+    grown_new_counts: List(Int),
+    made_item2_ids: List(Int),
+    made_locations: List(Int),
+    made_bag_indexes: List(Int),
+    made_stack_counts: List(Int),
+    made_words: WordLists,
+  )
+}
+
+fn stack_columns(placed placed: List(store.Placed)) -> StackColumns {
+  let #(grown, made) = stacks_of(placed:)
+  StackColumns(
+    grown_guids: list.map(grown, fn(one) { { one.1 }.item_guid }),
+    grown_item2_ids: list.map(grown, fn(one) { { one.0 }.value }),
+    grown_held_counts: list.map(grown, fn(one) { { one.1 }.held_count }),
+    grown_new_counts: list.map(grown, fn(one) { { one.1 }.new_count }),
+    made_item2_ids: list.map(made, fn(one) { { one.0 }.value }),
+    made_locations: list.map(made, fn(one) { { one.1 }.location }),
+    made_bag_indexes: list.map(made, fn(one) { { one.1 }.bag_index }),
+    made_stack_counts: list.map(made, fn(one) { { one.1 }.stack_count }),
+    made_words: word_lists(list.map(made, fn(one) { { one.1 }.words })),
   )
 }
 

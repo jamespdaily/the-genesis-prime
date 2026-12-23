@@ -25,6 +25,7 @@ const table_schemas = [
   #("account", "account"),
   #("account_currency", "account"),
   #("account_daily_login", "account"),
+  #("account_entitlement", "account"),
   #("account_generic_unlock", "account"),
   #("account_item", "account"),
   #("account_key_binding", "account"),

@@ -52,6 +52,9 @@ import unit/life/player_life_support
 /// Creature2 18838, a banker.
 const banker = 18_838
 
+/// Creature2 75889, a realm banker.
+const realm_banker = 75_889
+
 const bags = 1
 
 const banked = 2
@@ -247,6 +250,11 @@ fn dragged_with_banker(
   entitlements entitlements: List(#(Int, Int)),
 ) -> List(character_rule.Out) {
   let #(entered, rules) = driver.a_medic_at(level: 10)
+  // Each window is opened by its own banker.
+  let creature_id = case kind {
+    67 -> realm_banker
+    _ -> banker
+  }
   let held = item(item2_id: shield, guid: 50, at: #(bags, 0))
   let state =
     character.State(
@@ -260,7 +268,7 @@ fn dragged_with_banker(
       rules:,
       unit_id: trainers.unit,
       kind:,
-      picture: trainers.picture(creature_id: banker, gap: 1.0, alive: True),
+      picture: trainers.picture(creature_id:, gap: 1.0, alive: True),
     )
   let assert Ok(move) =
     intent.for_character(
@@ -279,7 +287,7 @@ fn dragged_with_banker(
       seq: 1,
       intent: move,
       facts: facts_support.at(
-        picture: trainers.picture(creature_id: banker, gap:, alive: True),
+        picture: trainers.picture(creature_id:, gap:, alive: True),
         now_ms: 0,
       ),
     ),

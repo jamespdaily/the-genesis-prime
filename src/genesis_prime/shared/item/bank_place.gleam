@@ -3,6 +3,7 @@
 
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/platform/store/store
+import gleam/int
 
 /// The location of the worn items and the bags.
 const worn_location = 0
@@ -28,8 +29,8 @@ pub const realm_bank_slots_entitlement_id = 75
 
 /// The usable slots of the realm bank of an account that holds the unlock and `extra`
 /// SharedRealmBankSlots (`player.realm_bank_capacity`).
-pub fn realm_bank_slots(extra _extra: Int) -> Int {
-  20
+pub fn realm_bank_slots(extra extra: Int) -> Int {
+  int.min(20 + 10 * extra, 250)
 }
 
 /// Whether the equipped index is one of the bank bags' slots.

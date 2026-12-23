@@ -16,7 +16,7 @@ pub const message_id = 0x0973
 /// `field_N` is the Nth of the body: its own doc names the fact that shows its
 /// value is safe, and one with no such doc has no use the client's code shows.
 pub type AccountEntitlementChanged {
-  AccountEntitlementChanged(count: Int, entitlement_id: Int)
+  AccountEntitlementChanged(entitlement_id: Int, count: Int)
 }
 
 /// The message as the bytes of its body, or the first field that cannot be
@@ -25,8 +25,8 @@ pub fn encode(
   message: AccountEntitlementChanged,
 ) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("count", message.count, 32)
   |> bit_stream.write_unsigned("entitlement_id", message.entitlement_id, 32)
+  |> bit_stream.write_unsigned("count", message.count, 32)
   |> bit_stream.finish
 }
 
@@ -35,11 +35,11 @@ pub fn decode(
   body: BitArray,
 ) -> Result(AccountEntitlementChanged, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(count, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(entitlement_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     32,
   ))
+  use #(count, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use Nil <- result.try(bit_stream.finish_reading(reader))
-  Ok(AccountEntitlementChanged(count:, entitlement_id:))
+  Ok(AccountEntitlementChanged(entitlement_id:, count:))
 }

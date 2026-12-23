@@ -27389,5 +27389,5 @@ grade = "sure"
 
 ["vector.opcode.0x973.body"]
 statement = "Message 0x973's body read by the client for entitlement 75 held 23 times: the 8 bytes 4b000000 17000000, which the reader takes back whole."
-proof = "The client's own reader, scripts/client_oracle.py check 0x973 on these bytes (2026-12-23): result 'ACCEPTED whole', bits_read 64, total_bits 64. The reader is ReadTwoUint32Body (record 0x14007a040); the id then the count is the handler's order (record opcode.0x973)."
+proof = "The client's own reader, scripts/client_oracle.py check 0x973 on these bytes (2026-12-23): result 'ACCEPTED whole', bits_read 64, total_bits 64. The reader is ReadTwoUint32Body, registered for 0x973 at 0x14006de3b lea rcx, [0x14007a040]; the id then the count is the handler's order (record opcode.0x973); test/data/message/account_item_message_test.gleam asserts them."
 grade = "sure"
