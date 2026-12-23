@@ -27420,6 +27420,6 @@ grade = "sure"
 
 ["vector.opcode.0x854.body"]
 statement = "The client's own reader of message 0x854 accepts the 69 bytes 1001000000000000000000000080000000000100000000000000000000000000000000000000000000000000000000000000007e0000007d0100007f0000007f0000007f00 whole: it reads 545 bits and leaves the last 7 as padding. The run shows the length of the body, not which value each field holds."
-proof = "scripts/client_oracle.py check 0x854 on these bytes (2026-12-23, run twice): result 'ACCEPTED whole', bits_read 545, total_bits 552, padding_bits 7."
+proof = "scripts/client_oracle.py check 0x854 on these bytes (2026-12-23, run twice): result 'ACCEPTED whole', bits_read 545, total_bits 552, padding_bits 7. The reader is 0x1400a46b0, registered for 0x854 at 0x1400794df lea; its reads are 15, 64, 4 times 32, 160 (20 raw bytes), 18 and 5 times 32 bits, which is 545 (calls 0x1400a46de call 0x14006c090 to 0x1400a47b6 call 0x14006c1c0 and the 2 after it)."
 grade = "sure"
 gap = ""
