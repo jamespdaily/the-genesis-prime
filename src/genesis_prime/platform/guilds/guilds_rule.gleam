@@ -7,9 +7,9 @@
 //// The server supervises it under a supervisor of its own, temporary, with three restarts in
 //// 60 s (a choice). It makes one store ask at a time and takes no other input while it waits.
 ////
-//// **Settle** is how the service learns the truth: one store transaction raises the guild
-//// writer's epoch and reads each owed character's standing. A character is owed from its
-//// `Enter` until a settle has answered for it, its camp or its connection's end. The first
+//// **Settle** is how the service learns the truth: one store transaction raises the guilds
+//// service's writer epoch and reads each owed character's standing. A character is owed from
+//// its `Enter` until a settle has answered for it, its camp or its connection's end. The first
 //// `Enter` starts a timer of 0 ms, whose firing lies behind the entries already in the
 //// mailbox, so one settle answers them all.
 ////
@@ -21,6 +21,11 @@
 //// roster:  conn ── Roster ──▶ guilds ── ReadGuildRoster ──▶ store
 ////          guilds ── RosterPart ... RosterPart(done) ──▶ conn; Done(None) ──▶ conn
 //// camp:    conn ── Absent ──▶ guilds ── MemberChanged, Notice(MemberOffline) ──▶ the others
+//// change:  conn ── Change ──▶ guilds ── ChangeGuild(epoch) ──▶ store ── GuildChanged ──▶ guilds
+////          join:    Standing, Done ──▶ joiner; MemberChanged, Notice ──▶ the members online
+////          leave:   Standing(None), Done ──▶ leaver; MemberGone, Notice ──▶ the others
+////          kick:    Notice, Standing(None) ──▶ target; MemberGone, Notice ──▶ the others
+////          disband: Notice, Standing(None) ──▶ each member online
 //// delete:  link ── CharacterGone ──▶ guilds ── CountGuildMembers ──▶ store
 ////          store ── GuildMembersCounted ──▶ guilds ── MemberGone ──▶ the members online
 //// ```
@@ -30,12 +35,17 @@
 ////   5 s): each owed character is sent `Unsettled` and stays owed. An `Enter` meanwhile joins
 ////   them, a roster request is refused with UnableToProcess, and only the retry timer (5 s)
 ////   asks again.
+//// - **A change the store was not running for:** `Done(UnableToProcess)`, nobody owed.
+//// - **A change that may or may not have committed:** the actor and the guild's members
+////   online are sent `Unsettled` and settled in the same step. That settle sends each its
+////   standing and then ends the actor's request; its failure ends it with UnableToProcess.
 //// - **A roster read gets no certain answer:** `Done(UnableToProcess)`. Nothing was written,
 ////   so nothing is owed.
 //// - **A count after a delete gets no certain answer,** or the last settle failed: nobody is
 ////   told, and the clients' counts stay old until the next 0x4A3, 0x4A2 or 0x493 reaches
 ////   them.
-//// - **A roster request 5 s old** as the service takes it: `Done(UnableToProcess)`, no ask.
+//// - **A roster request or a change 5 s old** as the service takes it:
+////   `Done(UnableToProcess)`, no ask.
 //// - **A connection ends** `Crashed`: its character is offline to the others. `Stopped`: the
 ////   server is stopping, and nothing is sent.
 //// - **A message from a connection that is not the character's present one** is dropped.
@@ -176,6 +186,9 @@ type Asking {
   ReadingRoster(character: CharacterId, guild: GuildId)
   /// The count of the members left after `character` was deleted.
   Counting(guild: GuildId, character: CharacterId)
+  Changing(actor: CharacterId, change: store.GuildChange, guild_name: String)
+  /// The settle after a change nobody knows the end of, whose actor still has it out.
+  SettlingAfter(actor: CharacterId, guild: GuildId, name: String)
 }
 
 pub opaque type State {
@@ -186,6 +199,8 @@ pub opaque type State {
     owed: List(CharacterId),
     /// The members of each guild a standing named, as last counted.
     member_counts: Dict(GuildId, Int),
+    /// The writer epoch of the last settle, which every change names; `None` before one.
+    epoch: Option(Int),
     asking: Option(#(step.AskId, Asking)),
     /// The timer of 0 ms that settles the owed characters runs.
     settle_due: Option(TimerId),
@@ -225,6 +240,7 @@ pub fn new(settings: Settings) -> State {
     online: dict.new(),
     owed: [],
     member_counts: dict.new(),
+    epoch: None,
     asking: None,
     settle_due: None,
     retrying: None,
@@ -252,7 +268,7 @@ pub fn step(
     step.OwnEvent(step.ServiceTimerFired(timer:)) ->
       timer_fired(state:, timer:, now:)
     step.OwnEvent(step.ServiceAnswered(ask:, outcome:)) ->
-      done(answered(state:, ask:, outcome:, now:))
+      answered(state:, ask:, outcome:, now:)
     step.WatchEnded(watch:, end:) ->
       done(watch_ended(state:, watch:, end:, now:))
     step.OwnEvent(step.Asked(..)) ->
@@ -336,7 +352,18 @@ fn told(
               let #(state, effects) = offline(state:, character:, now:)
               done(#(state, [Unwatch(presence.watch), ..effects]))
             }
-            Change(..) -> done(#(state, []))
+            Change(change:, guild_name:, account_id:, session_epoch:, sent_ms:) ->
+              change_asked(
+                state:,
+                actor: character,
+                presence:,
+                change:,
+                guild_name:,
+                account_id:,
+                session_epoch:,
+                sent_ms:,
+                now:,
+              )
             Enter(..) -> panic as "an entry is taken from any connection"
           }
         _ -> done(dropped(state))
@@ -471,7 +498,7 @@ fn answered(
   ask ask: step.AskId,
   outcome outcome: step.Outcome(store.Answer),
   now now: Now,
-) -> Done {
+) -> #(State, ServiceStep(store.Request, Addressed)) {
   let #(out, asking) = case state.asking {
     Some(asking) -> asking
     None -> panic as "an outcome comes only for the ask out"
@@ -479,27 +506,371 @@ fn answered(
   assert out == ask as "the service makes one ask at a time"
   let state = State(..state, asking: None)
   case asking, outcome {
-    Settling, step.Answer(store.ForGuilds(store.GuildsSettled(standings:, ..)))
-    -> settled(state:, standings:)
-    Settling, _ -> settle_failed(state)
+    Settling, _ -> done(settle_answered(state, outcome))
+    SettlingAfter(actor:, guild:, name:), _ -> {
+      let #(state, effects) = settle_answered(state, outcome)
+      // Only a settle that succeeded leaves no retry to come.
+      let result = case state.retrying {
+        None -> None
+        Some(_) -> Some(guild_result.UnableToProcess)
+      }
+      let ended = send(state, actor, change_done(guild, name, result))
+      done(#(state, list.append(effects, ended)))
+    }
+    Changing(actor:, change:, guild_name:), _ ->
+      change_answered(state:, actor:, change:, guild_name:, outcome:, now:)
     ReadingRoster(character:, guild:),
       step.Answer(store.ForGuilds(store.GuildRosterRead(members:)))
-    -> #(state, roster_read(state:, character:, guild:, members:, now:))
-    ReadingRoster(character:, guild:), _ -> #(state, [
-      warning("the guilds service could not read a roster"),
-      ..send(
-        state,
-        character,
-        roster_done(guild, Some(guild_result.UnableToProcess)),
+    -> done(#(state, roster_read(state:, character:, guild:, members:, now:)))
+    ReadingRoster(character:, guild:), _ ->
+      done(
+        #(state, [
+          warning("the guilds service could not read a roster"),
+          ..send(
+            state,
+            character,
+            roster_done(guild, Some(guild_result.UnableToProcess)),
+          )
+        ]),
       )
-    ])
     Counting(guild:, character:),
       step.Answer(store.ForGuilds(store.GuildMembersCounted(member_count:)))
-    -> removed(state:, guild:, character:, member_count:)
-    Counting(..), _ -> #(state, [
-      warning("the guilds service could not count a guild's members"),
-    ])
+    -> done(removed(state:, guild:, character:, member_count:))
+    Counting(..), _ ->
+      done(
+        #(state, [
+          warning("the guilds service could not count a guild's members"),
+        ]),
+      )
   }
+}
+
+fn settle_answered(state: State, outcome: step.Outcome(store.Answer)) -> Done {
+  case outcome {
+    step.Answer(store.ForGuilds(store.GuildsSettled(epoch:, standings:))) ->
+      settled(state: State(..state, epoch: Some(epoch)), standings:)
+    _ -> settle_failed(state)
+  }
+}
+
+/// The name a change's end shows: the member a kick names, else the guild.
+fn shown(change: store.GuildChange, guild_name: String) -> String {
+  case change {
+    store.Kick(name:, ..) -> name
+    store.Join(..) | store.Leave(..) | store.Disband(..) -> guild_name
+  }
+}
+
+fn change_done(
+  guild: GuildId,
+  name: String,
+  result: Option(GuildResult),
+) -> Delivery {
+  Done(ends: ChangeRequest, guild:, name:, result:)
+}
+
+/// Asks the store the change under the epoch of the last settle. A join is refused here only
+/// when it is late or nothing is settled: the store reads whether the joiner has a guild.
+fn change_asked(
+  state state: State,
+  actor actor: CharacterId,
+  presence presence: Presence,
+  change change: store.GuildChange,
+  guild_name guild_name: String,
+  account_id account_id: store.AccountId,
+  session_epoch session_epoch: store.SessionEpoch,
+  sent_ms sent_ms: Int,
+  now now: Now,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
+  let late = now.monotonic_ms - sent_ms > state.settings.request_ms
+  let view = case change {
+    store.Join(..) -> Ok(Nil)
+    store.Leave(guild:) | store.Kick(guild:, ..) | store.Disband(guild:) ->
+      own_guild(state, actor, presence, guild)
+  }
+  let allowed = case late || state.retrying != None, state.epoch, view {
+    True, _, _ | False, None, _ -> Error(guild_result.UnableToProcess)
+    False, Some(_), Error(refusal) -> Error(refusal)
+    False, Some(epoch), Ok(Nil) -> Ok(epoch)
+  }
+  case allowed {
+    Ok(epoch) ->
+      ask(
+        state:,
+        effects: [],
+        request: store.ChangeGuild(
+          epoch:,
+          account_id:,
+          character_id: actor,
+          session_epoch:,
+          change:,
+        ),
+        asking: Changing(actor:, change:, guild_name:),
+        now:,
+      )
+    Error(refusal) -> {
+      let ended =
+        change_done(change.guild, shown(change, guild_name), Some(refusal))
+      done(#(state, send(state, actor, ended)))
+    }
+  }
+}
+
+/// Whether the service's view holds the character as a member of the guild, else the result
+/// its request is refused with. A character whose first settle has not run yet has no known
+/// guild.
+fn own_guild(
+  state: State,
+  character: CharacterId,
+  presence: Presence,
+  guild: GuildId,
+) -> Result(Nil, GuildResult) {
+  case presence.member {
+    Some(#(own, _)) if own == guild -> Ok(Nil)
+    Some(_) -> Error(guild_result.NotInThatGuild)
+    None ->
+      case list.contains(state.owed, character) {
+        True -> Error(guild_result.UnableToProcess)
+        False -> Error(guild_result.NotInAGuild)
+      }
+  }
+}
+
+fn change_answered(
+  state state: State,
+  actor actor: CharacterId,
+  change change: store.GuildChange,
+  guild_name guild_name: String,
+  outcome outcome: step.Outcome(store.Answer),
+  now now: Now,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
+  let name = shown(change, guild_name)
+  let refused = fn(result) {
+    send(state, actor, change_done(change.guild, name, Some(result)))
+  }
+  case outcome {
+    step.Answer(store.ForGuilds(store.GuildChanged(done: written))) ->
+      done(case written {
+        store.MemberJoined(standing:) -> joined(state, actor, standing)
+        store.MemberLeft(member:, member_count:) ->
+          left(state, change.guild, name, member, member_count)
+        store.MemberKicked(member:, member_count:) -> {
+          let #(state, effects) =
+            kicked(state, change.guild, guild_name, member, member_count)
+          let ended = send(state, actor, change_done(change.guild, name, None))
+          #(state, list.append(effects, ended))
+        }
+        store.Disbanded -> {
+          let #(state, effects) = disbanded(state, change.guild, guild_name)
+          let ended = send(state, actor, change_done(change.guild, name, None))
+          #(state, list.append(effects, ended))
+        }
+      })
+    step.Answer(store.ForGuilds(store.GuildChangeRefused(result:))) ->
+      done(#(state, refused(result)))
+    step.NotRunning ->
+      done(
+        #(state, [
+          warning("the guilds service found no store for a change"),
+          ..refused(guild_result.UnableToProcess)
+        ]),
+      )
+    // The server is stopping, and nothing more is sent.
+    step.StoppedWaiting -> done(#(state, []))
+    step.Answer(_) | step.EndedBeforeAnswer | step.NoAnswerInTime ->
+      doubt(state:, actor:, guild: change.guild, name:, now:)
+  }
+}
+
+/// Nobody knows whether the store committed the change: the actor and the guild's members
+/// online are told so and settled at once. Each is held as in no guild until then, so that
+/// settle sends each its standing and no record of one member to another.
+fn doubt(
+  state state: State,
+  actor actor: CharacterId,
+  guild guild: GuildId,
+  name name: String,
+  now now: Now,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
+  let doubted = list.unique([actor, ..online_members(state, guild)])
+  let state = list.fold(doubted, state, without_guild)
+  let state =
+    State(..state, owed: list.unique(list.append(doubted, state.owed)))
+  ask(
+    state:,
+    effects: [
+      warning("the guilds service does not know whether a change committed"),
+      ..list.flat_map(doubted, send(state, _, Unsettled))
+    ],
+    request: store.SettleGuilds(state.owed),
+    asking: SettlingAfter(actor:, guild:, name:),
+    now:,
+  )
+}
+
+/// The state with the character, when in the world, held as `member`.
+fn held_as(
+  state: State,
+  character: CharacterId,
+  member: Option(#(GuildId, GuildMemberRow)),
+) -> State {
+  case dict.get(state.online, character) {
+    Ok(presence) ->
+      State(
+        ..state,
+        online: dict.insert(
+          state.online,
+          character,
+          Presence(..presence, member:),
+        ),
+      )
+    Error(Nil) -> state
+  }
+}
+
+/// The state with the character held as in no guild.
+fn without_guild(state: State, character: CharacterId) -> State {
+  held_as(state, character, None)
+}
+
+/// The standing of the character as it now is, answering its last Enter.
+fn standing_sent(
+  state: State,
+  character: CharacterId,
+  guild: Option(GuildStanding),
+  online_count: Int,
+) -> List(Out) {
+  case dict.get(state.online, character) {
+    Ok(presence) ->
+      send(
+        state,
+        character,
+        Standing(guild:, online_count:, enter_number: presence.enter_number),
+      )
+    Error(Nil) -> []
+  }
+}
+
+/// The state with the guild's member count as the store gave it.
+fn counted(state: State, guild: GuildId, member_count: Int) -> State {
+  State(
+    ..state,
+    member_counts: dict.insert(state.member_counts, guild, member_count),
+  )
+}
+
+fn joined(
+  state: State,
+  actor: CharacterId,
+  standing: store.GuildStanding,
+) -> Done {
+  let guild = standing.guild_id
+  let others = online_members(state, guild)
+  let state =
+    state
+    |> held_as(actor, Some(#(guild, standing.member)))
+    |> counted(guild, standing.member_count)
+  let online_count = list.length(online_members(state, guild))
+  let own =
+    list.append(
+      standing_sent(state, actor, Some(at_level(state, standing)), online_count),
+      send(
+        state,
+        actor,
+        change_done(guild, standing.name, Some(guild_result.YouJoined)),
+      ),
+    )
+  let told =
+    to_each(state, others, [
+      member_changed(
+        state,
+        guild,
+        in_world(state, standing.member),
+        online_count:,
+      ),
+      notice(guild, guild_result.InviteAccepted, standing.member),
+    ])
+  #(state, list.append(own, told))
+}
+
+/// The members online are told that `member` is gone, and why.
+fn gone_told(
+  state: State,
+  guild: GuildId,
+  member: GuildMemberRow,
+  member_count: Int,
+  result: GuildResult,
+) -> List(Out) {
+  let members = online_members(state, guild)
+  to_each(state, members, [
+    MemberGone(
+      guild:,
+      member: member.character_id,
+      member_count:,
+      online_count: list.length(members),
+    ),
+    notice(guild, result, member),
+  ])
+}
+
+fn left(
+  state: State,
+  guild: GuildId,
+  guild_name: String,
+  member: GuildMemberRow,
+  member_count: Int,
+) -> Done {
+  let leaver = member.character_id
+  let state = state |> held_as(leaver, None) |> counted(guild, member_count)
+  let ended = change_done(guild, guild_name, Some(guild_result.YouQuit))
+  #(
+    state,
+    list.flatten([
+      standing_sent(state, leaver, None, 0),
+      send(state, leaver, ended),
+      gone_told(state, guild, member, member_count, guild_result.MemberQuit),
+    ]),
+  )
+}
+
+fn kicked(
+  state: State,
+  guild: GuildId,
+  guild_name: String,
+  member: GuildMemberRow,
+  member_count: Int,
+) -> Done {
+  let target = member.character_id
+  let state = state |> held_as(target, None) |> counted(guild, member_count)
+  #(
+    state,
+    list.flatten([
+      send(state, target, guild_said(guild, guild_result.KickedYou, guild_name)),
+      standing_sent(state, target, None, 0),
+      gone_told(state, guild, member, member_count, guild_result.KickedMember),
+    ]),
+  )
+}
+
+fn disbanded(state: State, guild: GuildId, guild_name: String) -> Done {
+  let members = online_members(state, guild)
+  let state = list.fold(members, state, without_guild)
+  let state =
+    State(..state, member_counts: dict.delete(state.member_counts, guild))
+  let notice = guild_said(guild, guild_result.GuildDisbanded, guild_name)
+  let told =
+    list.flat_map(members, fn(member) {
+      list.append(
+        send(state, member, notice),
+        standing_sent(state, member, None, 0),
+      )
+    })
+  #(state, told)
+}
+
+/// A result about the guild itself.
+fn guild_said(guild: GuildId, result: GuildResult, name: String) -> Delivery {
+  Notice(guild:, result:, name:, rank_index: 0)
 }
 
 /// Nothing certain is known: each owed character is told so and stays owed, and the retry
@@ -647,14 +1018,13 @@ fn roster(
     done(#(state, send(state, character, roster_done(guild, Some(code)))))
   }
   let late = now.monotonic_ms - sent_ms > state.settings.request_ms
-  // A character whose first settle has not run yet has no known guild.
-  let unsettled =
-    presence.member == None && list.contains(state.owed, character)
-  case late || state.retrying != None || unsettled, presence.member {
+  case
+    late || state.retrying != None,
+    own_guild(state, character, presence, guild)
+  {
     True, _ -> refuse(guild_result.UnableToProcess)
-    False, None -> refuse(guild_result.NotInAGuild)
-    False, Some(#(own, _)) if own != guild -> refuse(guild_result.NotInThatGuild)
-    False, Some(_) ->
+    False, Error(refusal) -> refuse(refusal)
+    False, Ok(Nil) ->
       ask(
         state:,
         effects: [],

@@ -517,7 +517,18 @@ pub fn guild_rule_roster_goes_in_parts_done_on_the_last_test() -> Nil {
         )
       assert refused.ask == None
       assert support.sent(refused)
-        == [#(number, number, refused_roster(refusal))]
+        == [
+          #(
+            number,
+            number,
+            Done(
+              ends: RosterRequest,
+              guild: GuildId(id),
+              name: "",
+              result: Some(refusal),
+            ),
+          ),
+        ]
     },
   )
 }
