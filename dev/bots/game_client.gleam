@@ -1968,22 +1968,21 @@ pub type Created {
   )
 }
 
-/// The unit the 0x262 creates lying dead: a creature, a turret (type 13) or a solid object
-/// (type 32) with health 0 (`0x140457bc5`). The other static objects are of types the client
-/// never creates dead, and a player's health is read where its own life is.
-pub fn corpse_created_in(frame frame: Frame) -> Result(Int, Nil) {
+/// The unit the 0x262 creates and whether it lies dead, for the types the client creates dead
+/// with health 0 (`0x140457bc5`): a creature, a turret (type 13) and a solid object (type 32).
+/// The other static objects are of types it never creates dead, and a player's health is read
+/// where its own life is.
+pub fn life_created_in(frame frame: Frame) -> Result(#(Int, Bool), Nil) {
   use created <- result.try(created_unit(body: frame.body))
-  let lying = fn(unit_id, tail) {
-    case unit_fields.stat(tail:, stat_id: unit_fields.health_stat) {
-      Ok(0) | Error(Nil) -> Ok(unit_id)
-      Ok(_) -> Error(Nil)
-    }
+  let life = fn(unit_id, tail) {
+    let health = unit_fields.stat(tail:, stat_id: unit_fields.health_stat)
+    Ok(#(unit_id, result.unwrap(health, 0) == 0))
   }
   case created {
-    CreatureCreated(unit:) -> lying(unit.unit_id, unit.tail)
+    CreatureCreated(unit:) -> life(unit.unit_id, unit.tail)
     ObjectCreated(unit_id:, unit_type: static_object.Turret, tail:)
     | ObjectCreated(unit_id:, unit_type: static_object.SimpleCollidable, tail:) ->
-      lying(unit_id, tail)
+      life(unit_id, tail)
     ObjectCreated(..)
     | PlayerCreated(..)
     | GhostCreated(..)

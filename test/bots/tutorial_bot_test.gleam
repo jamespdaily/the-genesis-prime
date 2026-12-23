@@ -120,7 +120,7 @@ fn heard(frames: List(Frame)) -> tutorial_bot.Units {
       others: dict.new(),
       spent: set.new(),
       dead: set.new(),
-      corpses: set.new(),
+      deaths: dict.new(),
       fighting: set.new(),
       factions: dict.new(),
     ),
@@ -188,7 +188,7 @@ pub fn a_creature_created_with_health_0_is_a_corpse_and_no_kill_test() -> Nil {
       tutorial_bot_support.created_beast(unit_id: 0x1002),
       tutorial_bot_support.created_beast(unit_id: 0x1003),
     ])
-  let before = units.dead
+  let before = units.deaths
   let corpse =
     tutorial_bot_support.created_corpse(
       unit_id: 0x1001,
@@ -217,9 +217,42 @@ pub fn a_creature_created_with_health_0_is_a_corpse_and_no_kill_test() -> Nil {
   assert tutorial_bot.nearest(units:, from: beast_at, creatures: [battle_beast])
     == Ok(#(0x1001, beast_at))
     as "a 0x88c with the dead bit clear marks the corpse alive"
+}
+
+/// A respawn removes the corpse (0x355) and creates the next life under the same unit id with
+/// its health (`death.creature_respawn`).
+pub fn a_corpse_that_respawns_is_wanted_again_and_its_death_is_a_kill_test() -> Nil {
+  use <- owned_test.run(5000)
   let units =
-    tutorial_bot.hear(units:, frames: [death(unit_id: 0x1001, dead: 1)])
-  assert kills(units) == 2 as "and its later death is a kill"
+    heard([
+      tutorial_bot_support.created_corpse(
+        unit_id: 0x1001,
+        creature_id: battle_beast,
+      ),
+    ])
+  let before = units.deaths
+  let respawned = [
+    message_support.encoded_frame(
+      0x0355,
+      unit_destroyed.encode(UnitDestroyed(
+        unit_id: 0x1001,
+        chest_world_object_delay: 0,
+      )),
+    ),
+    tutorial_bot_support.created_beast(unit_id: 0x1001),
+  ]
+  let units = tutorial_bot.hear(units:, frames: respawned)
+  assert tutorial_bot.nearest(units:, from: beast_at, creatures: [battle_beast])
+    == Ok(#(0x1001, beast_at))
+    as "the next life is alive"
+  let killed = [death(unit_id: 0x1001, dead: 1)]
+  let kills = fn(units) {
+    tutorial_bot.kills_since(units:, creatures: [battle_beast], before:)
+  }
+  let units = tutorial_bot.hear(units:, frames: killed)
+  assert kills(units) == 1 as "its death is a kill, though it lay dead before"
+  let units = tutorial_bot.hear(units:, frames: list.append(respawned, killed))
+  assert kills(units) == 2 as "the next life's death is one more"
 }
 
 /// The types the client creates dead with health 0, and one it never does (`0x140457bc5`).
@@ -242,7 +275,7 @@ pub fn a_static_object_created_with_health_0_is_a_corpse_when_its_type_can_die_t
           health:,
         ),
       ])
-    assert set.contains(units.corpses, 0x1001) == corpse
+    assert set.contains(units.dead, 0x1001) == corpse
       as {
         string.inspect(unit_type) <> " with health " <> int.to_string(health)
       }
@@ -257,7 +290,7 @@ pub fn a_wanted_death_heard_outside_the_slays_own_reads_counts_toward_its_kills_
       tutorial_bot_support.created_beast(unit_id: 0x1002),
       tutorial_bot_support.created_beast(unit_id: 0x1003),
     ])
-  let before = units.dead
+  let before = units.deaths
   let units =
     tutorial_bot.hear(units:, frames: [death(unit_id: 0x1001, dead: 1)])
   assert tutorial_bot.kills_since(units:, creatures: [battle_beast], before:)
@@ -270,7 +303,7 @@ pub fn a_wanted_death_heard_outside_the_slays_own_reads_counts_toward_its_kills_
     )
     == 0
     as "a death of another creature is none"
-  let before = units.dead
+  let before = units.deaths
   let units =
     tutorial_bot.hear(units:, frames: [death(unit_id: 0x1002, dead: 1)])
   assert tutorial_bot.kills_since(units:, creatures: [battle_beast], before:)
