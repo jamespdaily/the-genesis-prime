@@ -5,13 +5,14 @@
 The test runs of every worktree share one Postgres and one machine. A run first takes one of
 GENESIS_TEST_PLACES places (1 unless set), each an flock on a file under
 ~/.genesis-prime/locks, then waits until the one-minute load is under GENESIS_TEST_LOAD_LIMIT
-(6 unless set). Places go first come, first served: a waiting run holds a ticket, a file there named by
-the time it came and locked while the run waits, and takes no place while an older ticket is locked.
-Without the line, whichever run looked first got the place, and one six-file run waited 75 minutes. The command inherits the lock, so when this process is killed the place stays taken
-until the whole run has ended; when the command ends by itself this process unlocks the place, so a
-daemon the command leaves behind cannot hold it. A signal that stops this process stops the command's
-whole process group. After GENESIS_TEST_WAIT_SECONDS (1800 unless set) without room it stops with
-status 75 and the command has not run. The status is otherwise the command's own.
+(6 unless set). Places go first come, first served: a waiting run holds a ticket, a numbered file there
+that is locked while the run waits, and takes no place while a lower ticket is locked. Without the line,
+whichever run looked first got the place, and one six-file run waited 75 minutes. The command inherits
+the lock, so when this process is killed the place stays taken until the whole run has ended; when the
+command ends by itself this process unlocks the place, so a daemon the command leaves behind cannot hold
+it. A signal that stops this process stops the command's whole process group. After
+GENESIS_TEST_WAIT_SECONDS (1800 unless set) without room it stops with status 75 and the command has not
+run. The status is otherwise the command's own.
 """
 
 import contextlib
@@ -58,7 +59,9 @@ def line_held(folder: Path):
 def ticket_in_line(folder: Path):
     """This run's ticket, behind every ticket already there, for the length of the with block."""
     with line_held(folder):
-        ticket = folder / f"{TICKET}{time.time_ns():020d}-{os.getpid()}"
+        # Numbered from the tickets there and not from the clock, which can be set back.
+        last = max((int(other.name.removeprefix(TICKET)) for other in folder.glob(f"{TICKET}*")), default=0)
+        ticket = folder / f"{TICKET}{last + 1:08d}"
         descriptor = lock_if_free(ticket)
     try:
         yield ticket

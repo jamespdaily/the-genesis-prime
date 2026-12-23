@@ -202,16 +202,20 @@ class RunTestsTest(unittest.TestCase):
         return list((self.root / ".genesis-prime" / "locks").glob("test-ticket-*"))
 
     def test_waiting_runs_start_in_the_order_they_came(self):
-        self.start_held("test/a_test.gleam")
-        # Each waiter looks once a second from its own start, so without the line the order of four is a matter of luck.
-        names = ("c", "b", "b", "c")
-        waiting = []
-        for number, name in enumerate(names, start=1):
-            waiting.append(self.start_waiting("test/%s_test.gleam" % name, waiting=number))
-            time.sleep(0.15)
+        first = self.start_held("test/a_test.gleam")
+        older = self.start_waiting("test/b_test.gleam", waiting=1)
+        younger = self.start_waiting("test/c_test.gleam", waiting=2)
+        # The older run cannot look while it is stopped, so only the line keeps the younger from the free place.
+        older.send_signal(signal.SIGSTOP)
+        self.addCleanup(older.send_signal, signal.SIGCONT)
         self.release()
-        self.assertEqual([run.wait(timeout=50) for run in waiting], [0] * len(names))
-        self.assertEqual([call.split("--test ")[1][0] for call in self.calls()], ["a", *names])
+        self.assertEqual(first.wait(timeout=30), 0)
+        with self.assertRaises(subprocess.TimeoutExpired, msg="the younger run looks once a second and stays in line"):
+            younger.wait(timeout=3)
+        self.assertEqual(len(self.calls()), 1, "the place is free and the younger run did not take it")
+        older.send_signal(signal.SIGCONT)
+        self.assertEqual([older.wait(timeout=30), younger.wait(timeout=30)], [0, 0])
+        self.assertEqual([call.split("--test ")[1][0] for call in self.calls()], ["a", "b", "c"])
         self.assertEqual(self.tickets(), [], "a run that got its place leaves the line")
 
     def test_a_run_that_gave_up_or_was_killed_in_the_line_holds_nobody_back(self):
