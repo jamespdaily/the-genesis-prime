@@ -684,7 +684,9 @@ const owners = [
   // The request for a random roll reads no unit fact: the character draws the number and writes
   // the answer under its own identity.
   #(InsideWorldMessage, 0x071B, Character, []),
-  // The AMP reset request reads the life: the character judges it against the dead and the fight.
+  // A trade invite reads the picture, the place and the life: the character judges the partner,
+  // the range and its own state. The accept, the decline and the cancel read no unit fact: the
+  // character's record of the invite answers them.
   #(InsideWorldMessage, 0x0192, CharacterAfterUnit, [
     PictureFact,
     PlaceFact,
@@ -693,6 +695,7 @@ const owners = [
   #(InsideWorldMessage, 0x018C, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x0191, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x018F, CharacterAfterUnit, []),
+  // The AMP reset request reads the life: the character judges it against the dead and the fight.
   #(InsideWorldMessage, 0x0151, CharacterAfterUnit, [LifeFact]),
   #(InsideWorldMessage, 0x0174, CharacterAfterUnit, [LifeFact]),
   // The request to sit reads the picture, the place, the life and what controls the player;

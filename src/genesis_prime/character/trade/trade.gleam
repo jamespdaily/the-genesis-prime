@@ -10,7 +10,8 @@
 //// 0x18c, 0x191 ──▶ tell trades for the record's invite; with none, nothing
 //// 0x18f ──▶ the same; while asking also held, so the partner is never told
 //// Result of the record's invite ──▶ 0x196; its end flag frees the record
-//// camp, map change, map lost ──▶ 0x196 PlayerLoggedOut to itself, tell trades Leave
+//// camp, map change, map lost ──▶ 0x196 PlayerLoggedOut to itself, tell trades Leave ──▶ left
+//// left: 0x192 ──▶ 0x196 PlayerLoggedOut; all else ──▶ nothing
 //// the watch on trades ends Crashed ──▶ 0x196 DbFailed
 //// ```
 ////
@@ -22,6 +23,9 @@
 ////   Whatever replaces or frees the record first takes the waiting tell with it.
 //// - **The watch on the service** is opened before the first tell and kept until the character
 ////   leaves the world or the watch ends.
+//// - **Left.** A character that left the world still takes messages until its unit has ended.
+////   It watches, tells and records nothing, and writes only the end of the record the client
+////   made as it sent a 0x192. The next stay starts new.
 //// - **The checks** are the client's own before it sends 0x192 (`0x1403ada10`), made again
 ////   here by the side whose state each reads: the inviter the partner in sight and the range,
 ////   each side its own life, fight and ride. The client names no result for a failed range or
@@ -59,10 +63,16 @@ const trade_limits = spell_plan.Limits(min: 0.0, max: 6.0, vertical: -1.0)
 /// are below it (chat, mail) or from 500,000,000 (groups and friend invites).
 const trades_watch = WatchId(250_000_000)
 
+/// The feature through one stay of the character, and after the character left the world.
+pub opaque type State {
+  InWorld(trade: Trade)
+  Left
+}
+
 /// The connection the service is watched under, the client's record of an invite, and the
 /// number of the character's next invite.
-pub opaque type State {
-  State(watched: Option(ConnectionId), record: Option(Record), next_number: Int)
+type Trade {
+  Trade(watched: Option(ConnectionId), record: Option(Record), next_number: Int)
 }
 
 /// The record the client holds of an invite.
@@ -117,17 +127,47 @@ pub type Effect {
   Shell(effect: ShellEffect)
 }
 
-/// No record, and nothing watched.
+/// A stay's start: no record, and nothing watched.
 pub fn new() -> State {
-  State(watched: None, record: None, next_number: 1)
+  InWorld(Trade(watched: None, record: None, next_number: 1))
 }
 
 /// The client's 0x192, 0x18c, 0x191 or 0x18f.
 pub fn asked(
-  trade trade: State,
+  trade state: State,
   player player: Player,
   asked asked: Asked,
 ) -> #(State, List(Effect)) {
+  case state {
+    InWorld(..) -> in_world(state, asked_in_world(_, player, asked))
+    Left ->
+      case asked {
+        // The client made a record as it sent this, and only the end flag frees it.
+        Invites(..) -> #(Left, [result_frame(PlayerLoggedOut)])
+        Accepts | Declines | Cancels -> #(Left, [])
+      }
+  }
+}
+
+/// What `decide` makes of the stay's trade; a character that left the world decides nothing.
+fn in_world(
+  state: State,
+  decide: fn(Trade) -> #(Trade, List(Effect)),
+) -> #(State, List(Effect)) {
+  case state {
+    InWorld(trade:) -> {
+      let #(trade, effects) = decide(trade)
+      #(InWorld(trade), effects)
+    }
+    Left -> #(Left, [])
+  }
+}
+
+fn asked_in_world(
+  trade: Trade,
+  player: Player,
+  asked: Asked,
+) -> #(Trade, List(Effect)) {
   case asked {
     Invites(partner_unit_id:) -> invites(trade, player, partner_unit_id)
     Accepts -> told_of_held(trade, player, Accept)
@@ -135,18 +175,20 @@ pub fn asked(
     Cancels -> {
       let #(trade, told) = told_of_held(trade, player, Cancel)
       let record = option.map(trade.record, fn(record) { Held(record.invite) })
-      #(State(..trade, record:), told)
+      #(Trade(..trade, record:), told)
     }
   }
 }
 
 /// Tells the service `command` of the invite of the client's record; with none, nothing: the
 /// client sends a cancel as its window loads and every frame its partner is out of reach.
+/// 0x18c, 0x191 and 0x18f name no invite, so one sent for an invite that has just ended is
+/// taken for one shown meanwhile, and the client gives nothing to tell them apart.
 fn told_of_held(
-  trade: State,
+  trade: Trade,
   player: Player,
   command: fn(InviteRef) -> Command,
-) -> #(State, List(Effect)) {
+) -> #(Trade, List(Effect)) {
   case trade.record, trade.watched {
     Some(record), Some(_) -> #(trade, [
       tell_trades(player.connection, command(record.invite)),
@@ -156,10 +198,10 @@ fn told_of_held(
 }
 
 fn invites(
-  trade: State,
+  trade: Trade,
   player: Player,
   partner_unit_id: Int,
-) -> #(State, List(Effect)) {
+) -> #(Trade, List(Effect)) {
   use <- bool.guard(
     option.is_some(trade.record),
     #(trade, [
@@ -196,7 +238,7 @@ fn invites(
         )
       let record = Some(Asking(invite: ref, to: address, tell:))
       #(
-        State(..trade, record:, next_number: number + 1),
+        Trade(..trade, record:, next_number: number + 1),
         list.append(watch, [tell_trades(player.connection, Inviting(ref))]),
       )
     }
@@ -211,10 +253,18 @@ fn barred(player: Player) -> Bool {
 
 /// Another player's connection invited this one.
 pub fn told(
-  trade trade: State,
+  trade state: State,
   player player: Player,
   tell tell: trade_tell.Tell,
 ) -> #(State, List(Effect)) {
+  in_world(state, told_in_world(_, player, tell))
+}
+
+fn told_in_world(
+  trade: Trade,
+  player: Player,
+  tell: trade_tell.Tell,
+) -> #(Trade, List(Effect)) {
   let Invite(invite:, inviter_unit_id:, inviter_character_id:) = tell
   let answered = fn(command) {
     let #(trade, watch) = watching(trade, player.connection)
@@ -242,13 +292,21 @@ fn sees(facts: Facts, unit_id: Int, address: UnitAddress) -> Bool {
 
 /// The service sent a delivery to the connection that plays the unit `unit`.
 pub fn delivered(
-  trade trade: State,
+  trade state: State,
   unit unit: UnitAddress,
   delivery delivery: Delivery,
 ) -> #(State, List(Effect)) {
+  in_world(state, delivered_in_world(_, unit, delivery))
+}
+
+fn delivered_in_world(
+  trade: Trade,
+  unit: UnitAddress,
+  delivery: Delivery,
+) -> #(Trade, List(Effect)) {
   case delivery {
     Show(invite:, to:, inviter_unit_id:) if to == unit -> #(
-      State(..trade, record: Some(Held(invite))),
+      Trade(..trade, record: Some(Held(invite))),
       [
         written(
           trade_invited.message_id,
@@ -262,7 +320,7 @@ pub fn delivered(
         option.map(trade.record, fn(record) { record.invite }) == Some(invite)
       {
         True -> #(
-          State(..trade, record: case trades_rule.ends(result:) {
+          Trade(..trade, record: case trades_rule.ends(result:) {
             True -> None
             False -> trade.record
           }),
@@ -273,7 +331,7 @@ pub fn delivered(
     Registered(invite:) ->
       case trade.record {
         Some(Asking(invite: asked, to:, tell:)) if asked == invite -> #(
-          State(..trade, record: Some(Held(invite))),
+          Trade(..trade, record: Some(Held(invite))),
           [Shell(TellPartner(to:, tell:))],
         )
         Some(Asking(..)) | Some(Held(..)) | None -> #(trade, [])
@@ -285,30 +343,42 @@ pub fn delivered(
 /// A watch ended; `Error(Nil)` when it is not the feature's. The service that ended has lost
 /// every trade, so the client's record, if it holds one, is freed.
 pub fn watch_ended(
-  trade trade: State,
+  trade state: State,
   watch watch: WatchId,
 ) -> Result(#(State, List(Effect)), Nil) {
-  use <- bool.guard(watch != trades_watch || trade.watched == None, Error(Nil))
-  Ok(#(State(..trade, watched: None, record: None), freed(trade, DbFailed)))
+  case state {
+    InWorld(trade:) -> {
+      use <- bool.guard(
+        watch != trades_watch || trade.watched == None,
+        Error(Nil),
+      )
+      let ended = InWorld(Trade(..trade, watched: None, record: None))
+      Ok(#(ended, freed(trade, DbFailed)))
+    }
+    Left -> Error(Nil)
+  }
 }
 
-/// The character left the world: its client's record is freed and the service told.
-pub fn left(trade trade: State) -> #(State, List(Effect)) {
-  let told = case trade.watched {
-    Some(connection) -> [
-      tell_trades(connection, Leave),
-      Shell(Unwatch(watch: trades_watch)),
-    ]
-    None -> []
+/// The character left the world: its client's record is freed, the service told, and the
+/// feature takes nothing more.
+pub fn left(trade state: State) -> #(State, List(Effect)) {
+  case state {
+    InWorld(trade:) -> {
+      let told = case trade.watched {
+        Some(connection) -> [
+          tell_trades(connection, Leave),
+          Shell(Unwatch(watch: trades_watch)),
+        ]
+        None -> []
+      }
+      #(Left, list.append(freed(trade, PlayerLoggedOut), told))
+    }
+    Left -> #(Left, [])
   }
-  #(
-    State(..trade, watched: None, record: None),
-    list.append(freed(trade, PlayerLoggedOut), told),
-  )
 }
 
 /// The 0x196 that frees the client's record, when it holds one.
-fn freed(trade: State, result: TradeResult) -> List(Effect) {
+fn freed(trade: Trade, result: TradeResult) -> List(Effect) {
   case trade.record {
     Some(_) -> [result_frame(result)]
     None -> []
@@ -316,10 +386,10 @@ fn freed(trade: State, result: TradeResult) -> List(Effect) {
 }
 
 /// The feature watching the service for `connection`, with the watch to open.
-fn watching(trade: State, connection: ConnectionId) -> #(State, List(Effect)) {
+fn watching(trade: Trade, connection: ConnectionId) -> #(Trade, List(Effect)) {
   case trade.watched {
     Some(_) -> #(trade, [])
-    None -> #(State(..trade, watched: Some(connection)), [
+    None -> #(Trade(..trade, watched: Some(connection)), [
       Shell(Watch(watch: trades_watch, target: step.Trades)),
     ])
   }

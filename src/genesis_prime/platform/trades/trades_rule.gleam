@@ -30,10 +30,11 @@
 //// - **The service restarts**, every trade lost: each connection's watch on it ends, and each
 ////   writes DbFailed with the end flag for the record its client holds (a guess).
 //// - **The service is not running:** the same, at once, to the inviter.
-//// - **Crossed invites:** the first `Offer` taken makes the trade. The other's sender is then in
-////   a trade, and its invite is dropped with no frame: the 0x193 the winner's connection wrote
-////   replaced its client's record, and an end would free the winning trade. An invite whose
-////   sender takes that 0x193 before its `Registered` is told to nobody and ends with its time.
+//// - **A shown invite replaces the record** of the client it is shown to, so the invites that
+////   connection sent and nobody has been shown end in the same step, with no frame. One whose
+////   `Inviting` is taken after that `Show` was sent is told to nobody, since its sender takes
+////   the 0x193 before the `Registered`, and ends with its time.
+//// - **Crossed invites:** the first `Offer` taken makes the trade, and so ends the other.
 //// - **A message for an invite the service does not hold** (cancelled, expired, or from before a
 ////   restart) changes nothing.
 
@@ -132,7 +133,8 @@ pub type Command {
 
 /// What the service sends a connection.
 pub type Delivery {
-  /// 0x193, for the player whose unit is `to`; a connection now playing another unit drops it.
+  /// 0x193, for the player whose unit is `to`; a connection drops it when it plays another unit
+  /// by then, or its character has left the world.
   Show(invite: InviteRef, to: UnitAddress, inviter_unit_id: Int)
   /// 0x196 with `result`, whose end flag is `ends`.
   Resulted(invite: InviteRef, result: TradeResult)
@@ -257,13 +259,22 @@ fn offered(
 ) -> Done {
   case dict.get(state.invites, ref) {
     Ok(Invite(inviter:, stage: Sent(timer:)) as invite) -> {
-      // A sender in a trade: its client's record is the trade's, which an end would free.
+      // A sender in a trade told the service of this invite after the `Offer` that made the
+      // trade. Its client's record is the trade's, which an end would free.
       use <- bool.lazy_guard(busy(state, inviter.connection), fn() {
         removed(state, ref, invite, [])
       })
       use <- bool.lazy_guard(busy(state, teller), fn() {
         removed(state, ref, invite, [resulted(inviter, ref, TargetBusy)])
       })
+      // The 0x193 replaces the teller's record of an invite it sent.
+      let #(state, replaced) =
+        removed_where(state, fn(_, sent) {
+          case sent.stage {
+            Sent(..) if sent.inviter.connection == teller -> Ok([])
+            Sent(..) | Shown(..) | Open(..) -> Error(Nil)
+          }
+        })
       let watch = WatchId(state.next)
       let shown = Invite(..invite, stage: Shown(Side(teller, watch), timer))
       #(
@@ -272,10 +283,10 @@ fn offered(
           invites: dict.insert(state.invites, ref, shown),
           next: state.next + 1,
         ),
-        [
+        list.append(replaced, [
           Watch(watch:, target: Connection(teller)),
           send(teller, Show(invite: ref, to: invited, inviter_unit_id:)),
-        ],
+        ]),
       )
     }
     Ok(Invite(stage: Shown(..), ..))
@@ -375,19 +386,30 @@ fn timer_of(invite: Invite) -> Option(TimerId) {
 /// The invites whose sides meet `is_gone`, each ended with PlayerLoggedOut for the side that
 /// stays.
 fn dropped_where(state: State, is_gone: fn(Side) -> Bool) -> Done {
+  removed_where(state, fn(ref, invite) {
+    let known = sides(invite)
+    use <- bool.guard(!list.any(known, is_gone), Error(Nil))
+    list.filter(known, fn(side) { !is_gone(side) })
+    |> list.map(resulted(_, ref, PlayerLoggedOut))
+    |> Ok
+  })
+}
+
+/// Forgets each invite `ending` gives effects for, carrying those out as it goes.
+fn removed_where(
+  state: State,
+  ending: fn(InviteRef, Invite) ->
+    Result(List(Effect(ServiceEffect(Delivery))), Nil),
+) -> Done {
   list.fold(dict.to_list(state.invites), #(state, []), fn(done, entry) {
     let #(ref, invite) = entry
-    let known = sides(invite)
-    use <- bool.guard(!list.any(known, is_gone), done)
-    let #(state, effects) =
-      removed(
-        done.0,
-        ref,
-        invite,
-        list.filter(known, fn(side) { !is_gone(side) })
-          |> list.map(resulted(_, ref, PlayerLoggedOut)),
-      )
-    #(state, list.append(done.1, effects))
+    case ending(ref, invite) {
+      Ok(effects) -> {
+        let #(state, effects) = removed(done.0, ref, invite, effects)
+        #(state, list.append(done.1, effects))
+      }
+      Error(Nil) -> done
+    }
   })
 }
 
