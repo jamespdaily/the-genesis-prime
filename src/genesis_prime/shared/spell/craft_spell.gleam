@@ -68,10 +68,9 @@ pub fn is_grid(
   schematic schematic: TradeskillSchematic2,
 ) -> Bool {
   !is_plain(schematic:)
-  && case tradeskill.get(tables:, id: TradeskillId(schematic.trade_skill_id)) {
-    Ok(skill) -> int.bitwise_and(skill.flags, grid_flag) != 0
-    Error(_) -> False
-  }
+  && tradeskill.get(tables:, id: TradeskillId(schematic.trade_skill_id))
+  |> result.map(fn(skill) { int.bitwise_and(skill.flags, grid_flag) != 0 })
+  |> result.unwrap(False)
 }
 
 /// The verdict on the finish cast of a grid craft of `schematic_id`: only a recipe of the table
@@ -82,7 +81,7 @@ pub fn grid_verdict(
 ) -> Verdict {
   let named = "TradeskillSchematic2 " <> int.to_string(schematic_id)
   case row(tables:, schematic_id:) {
-    Error(why) -> NotBuilt(why:)
+    Error(refused) -> refused
     Ok(schematic) ->
       case is_grid(tables:, schematic:) {
         True -> Buildable
@@ -91,17 +90,17 @@ pub fn grid_verdict(
   }
 }
 
-/// The recipe a press names, or why it names none.
+/// The recipe a press names, or the verdict on a press that names none.
 fn row(
   tables tables: table_store.Tables,
   schematic_id schematic_id: Int,
-) -> Result(TradeskillSchematic2, String) {
+) -> Result(TradeskillSchematic2, Verdict) {
   tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(schematic_id))
-  |> result.replace_error(
-    "TradeskillSchematic2 "
+  |> result.replace_error(NotBuilt(
+    why: "TradeskillSchematic2 "
     <> int.to_string(schematic_id)
     <> " is no row of the table",
-  )
+  ))
 }
 
 /// The verdict on a press of `schematic_id` for `count` crafts: only a recipe of the table that
@@ -113,7 +112,7 @@ pub fn verdict(
 ) -> Verdict {
   let named = "TradeskillSchematic2 " <> int.to_string(schematic_id)
   case row(tables:, schematic_id:) {
-    Error(why) -> NotBuilt(why:)
+    Error(refused) -> refused
     Ok(schematic) ->
       case is_plain(schematic:), count {
         False, _ -> NotBuilt(why: named <> " is no plain recipe")
