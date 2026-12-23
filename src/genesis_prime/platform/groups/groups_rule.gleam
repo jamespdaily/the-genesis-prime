@@ -34,6 +34,8 @@
 //// - **An invite expires while its answer is on the way:** the mailbox's order decides.
 //// - **A second invite** to the same character: Pending from the same inviter, IsInvited from
 ////   another. **The inviter leaves** with one pending: it ends with ExpiredInvitee.
+//// - **A join request** while another waits for that group: Busy. **The lead passes**, or
+////   another connection takes a character's place: the requests that lose their window end.
 //// - **An answer to no invite** is logged and ignored.
 //// - **Every member of a group is out of the world:** the group is dropped.
 
@@ -356,7 +358,8 @@ fn command_name(command command: Command) -> String {
 // ---- who is in the world ----
 
 /// Watches the character's connection and shows it its group, which keeps the card it came
-/// with. A second `Present` from the connection it is on changes nothing.
+/// with. A second `Present` from the connection it is on changes nothing. One from another
+/// connection first ends what waits on the old one.
 fn present(
   state state: State,
   card card: Card,
@@ -367,32 +370,51 @@ fn present(
   case held {
     Ok(Presence(connection: same, ..)) if same == connection -> #(state, [])
     _ -> {
+      let #(state, ended) = case held {
+        Ok(_) -> replaced(state:, identity:)
+        Error(Nil) -> #(state, [])
+      }
       let #(state, number) = numbered(state)
       let watch = WatchId(number)
       let online =
         dict.insert(state.online, identity, Presence(connection:, watch:))
-      let replaced = case held {
-        Ok(presence) -> [Unwatch(presence.watch)]
-        Error(Nil) -> []
-      }
       #(State(..state, online:), [
         Watch(watch:, target: Connection(connection)),
-        ..replaced
+        ..ended
       ])
       |> then(rejoin(_, card))
     }
   }
 }
 
-/// The character left for character select, so its connection is watched no more.
+/// The character left for character select.
 fn absent(state state: State, identity identity: Identity) -> Done {
+  forget_connection(state:, identity:)
+  |> then(offline(_, identity))
+}
+
+/// Another connection takes the character's place. The windows of what waits on it are on
+/// the old client, so its invites, its join request and the request shown to it as leader
+/// end.
+fn replaced(state state: State, identity identity: Identity) -> Done {
+  use state <- then(forget_connection(state:, identity:))
+  use state <- then(cancel_waiting(state, identity))
+  cancel_requests(state, fn(request) {
+    result.map(dict.get(state.groups, request.group), fn(roster) {
+      roster.leader
+    })
+    == Ok(identity)
+  })
+}
+
+/// The character's connection is watched no more, and nothing is sent to it.
+fn forget_connection(state state: State, identity identity: Identity) -> Done {
   let unwatched = case dict.get(state.online, identity) {
     Ok(presence) -> [Unwatch(presence.watch)]
     Error(Nil) -> []
   }
   let online = dict.delete(state.online, identity)
   #(State(..state, online:), unwatched)
-  |> then(offline(_, identity))
 }
 
 /// A connection that crashed leaves its member in the group, flagged; a stopping server
@@ -478,14 +500,17 @@ fn offline(state: State, identity: Identity) -> Done {
     }
   }
   flagged
-  |> then(
-    cancel_invites(_, fn(invite) {
+  |> then(cancel_waiting(_, identity))
+}
+
+/// Ends the invites to and from the character, and its own join request.
+fn cancel_waiting(state: State, identity: Identity) -> Done {
+  use state <- then(
+    cancel_invites(state, fn(invite) {
       invite.from.identity == identity || invite.to.identity == identity
     }),
   )
-  |> then(
-    cancel_requests(_, fn(request) { request.requester.identity == identity }),
-  )
+  cancel_requests(state, fn(request) { request.requester.identity == identity })
 }
 
 // ---- invites ----
@@ -505,11 +530,13 @@ fn offer(state state: State, from from: Card, to to: Card) -> Done {
     ))
     invite_refusal(state:, inviter: from.identity, invitee: to.identity)
   }
-  case dict.has_key(state.online, from.identity), refused {
-    False, _ -> #(state, [
-      log(LogInfo, "the groups service dropped an invite: the inviter is gone"),
-    ])
-    True, Error(result) -> #(
+  use <- still_here(
+    state:,
+    sender: from.identity,
+    or_log: "the groups service dropped an invite: the inviter is gone",
+  )
+  case refused {
+    Error(result) -> #(
       state,
       send(
         state:,
@@ -517,8 +544,22 @@ fn offer(state state: State, from from: Card, to to: Card) -> Done {
         delivery: InviteResult(name: to.details.name, result:),
       ),
     )
-    True, Ok(Nil) -> store_invite(state:, from:, to:)
+    Ok(Nil) -> store_invite(state:, from:, to:)
   }
+}
+
+/// Goes on only while the character that sent the message is in the world: a tell from
+/// another connection can reach the service after the character left.
+fn still_here(
+  state state: State,
+  sender sender: Identity,
+  or_log line: String,
+  next next: fn() -> Done,
+) -> Done {
+  use <- bool.lazy_guard(!dict.has_key(state.online, sender), fn() {
+    #(state, [log(LogInfo, line)])
+  })
+  next()
 }
 
 /// Why `invitee` cannot join the inviter's group, or the group the two would make.
@@ -689,6 +730,11 @@ fn request(
   requester requester: Card,
   asked asked: Card,
 ) -> Done {
+  use <- still_here(
+    state:,
+    sender: requester.identity,
+    or_log: "the groups service dropped a join request: the requester is gone",
+  )
   let tell_requester = fn(result) {
     let delivery = RequestResult(name: asked.details.name, result:)
     send(state:, to: requester.identity, delivery:)
@@ -735,16 +781,22 @@ fn request_refusal(
     dict.has_key(state.member_of, requester),
     Error(group_result.Grouped),
   )
-  let waits =
-    list.any(dict.values(state.requests), fn(waiting) {
-      waiting.requester.identity == requester
-    })
-  use <- bool.guard(waits, Error(group_result.Pending))
+  let waits = fn(which) { list.any(dict.values(state.requests), which) }
+  use <- bool.guard(
+    waits(fn(waiting) { waiting.requester.identity == requester }),
+    Error(group_result.Pending),
+  )
   let invited_by_it = case inviter_of(state:, invitee: requester) {
     Ok(inviter) -> dict.get(state.member_of, inviter) == Ok(roster.group)
     Error(Nil) -> False
   }
   use <- bool.guard(invited_by_it, Error(group_result.InvitedYou))
+  // The client keeps one request's token and one window (0x140602240, 0x140084a10,
+  // GroupDisplay.lua `wndRequest`); Busy for a second is bezgelor's `request_member`.
+  use <- bool.guard(
+    waits(fn(waiting) { waiting.group == roster.group }),
+    Error(group_result.Busy),
+  )
   use <- bool.guard(full(roster), Error(group_result.Full))
   use <- bool.guard(
     !dict.has_key(state.online, roster.leader),
@@ -960,12 +1012,14 @@ fn remove_member(
   |> then(cancel_invites(_, fn(invite) { invite.from.identity == identity }))
 }
 
-/// Makes `next` the leader: the leader's flags move to it, and the group is told.
+/// Makes `next` the leader: the join requests shown to the former leader end, its flags
+/// move to `next`, and the group is told.
 fn pass_lead(
   state state: State,
   roster roster: Roster,
   next next: Identity,
 ) -> Done {
+  use state <- then(cancel_group_requests(state, roster.group))
   let former = roster.leader
   let changed =
     list.filter([former, next], fn(identity) { is_member(roster, identity) })
@@ -990,7 +1044,7 @@ fn pass_lead(
 
 /// Forgets the group, its members and the join requests for it.
 fn drop_group(state: State, group: GroupId) -> Done {
-  cancel_requests(state, fn(request) { request.group == group })
+  cancel_group_requests(state, group)
   |> then(fn(state) {
     let members = case dict.get(state.groups, group) {
       Ok(roster) -> roster.members
@@ -1145,6 +1199,10 @@ fn refuse(
   #(state, send(state:, to: from, delivery:))
 }
 
+fn cancel_group_requests(state: State, group: GroupId) -> Done {
+  cancel_requests(state, fn(request) { request.group == group })
+}
+
 // ---- the state ----
 
 fn group_of(
@@ -1171,7 +1229,7 @@ fn is_member(roster: Roster, identity: Identity) -> Bool {
   list.any(roster.members, fn(member) { member.card.identity == identity })
 }
 
-/// The member's place in the roster, the order the client counts.
+/// The member's place in the roster, which is its place in the list the message carries.
 fn index_of(roster: Roster, identity: Identity) -> Int {
   list.length(
     list.take_while(roster.members, fn(member) {
