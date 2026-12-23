@@ -71,6 +71,8 @@ class RunTestsTest(unittest.TestCase):
             self.plant_tests("test/%s_test.gleam" % name, "%s_works_test" % name)
         self.dir = self.root / "state"
         self.dir.mkdir()
+        self.temporary = self.root / "temporary"
+        self.temporary.mkdir()
 
     def plant_tests(self, file: str, *names: str) -> None:
         path = self.repository / file
@@ -83,6 +85,7 @@ class RunTestsTest(unittest.TestCase):
         chosen = {
             "PATH": "%s:%s:/usr/bin:/bin" % (self.root / "tools", Path(sys.executable).parent),
             "HOME": str(self.root),
+            "TMPDIR": str(self.temporary),
             "PLANT_DIR": str(self.dir),
             "PLANT_FAILING_TESTS": failing,
             "GENESIS_TEST_PLACES": "1",
@@ -192,7 +195,10 @@ class RunTestsTest(unittest.TestCase):
                 run.send_signal(number)
                 self.assertNotEqual(run.wait(timeout=30), 0)
                 # `hold` is still there, so the place is free only because the planted gleam was stopped.
-                self.start_held("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="5").send_signal(signal.SIGTERM)
+                next_run = self.start_held("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="5")
+                next_run.send_signal(signal.SIGTERM)
+                next_run.wait(timeout=30)
+                self.assertEqual(list(self.temporary.iterdir()), [], "a stopped run removes its report's folder")
 
     def test_a_daemon_a_finished_run_leaves_behind_does_not_hold_the_place(self):
         executable(self.root / "tools" / "gleam", "#!/bin/sh\nsleep 5 >/dev/null 2>&1 &\n%s\nexit 0\n" % REPORT_WRITTEN)
