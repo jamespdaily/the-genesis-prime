@@ -24,7 +24,9 @@ import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEvent, ServiceTimerFired, Started, TimerId, WatchId,
 }
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
-import genesis_prime/shared/creature/static_object.{type DoorStand, DoorOpen}
+import genesis_prime/shared/creature/static_object.{
+  type DoorStand, type StaticObject, DoorOpen,
+}
 import genesis_prime/shared/public_event/news.{
   type News, Ended, ObjectiveChanged,
 }
@@ -241,7 +243,13 @@ fn bosses() -> List(Spawn) {
 
 /// The copy with its bosses, started and with nobody in it.
 fn bosses_copy() -> State {
-  let state = map_support.in_map(map: copy, spawns: bosses())
+  bosses_copy_with(objects: [])
+}
+
+/// As `bosses_copy`, with these static objects in it too.
+fn bosses_copy_with(objects objects: List(StaticObject)) -> State {
+  let state =
+    map_support.in_map_with_objects(map: copy, spawns: bosses(), objects:)
   spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started)).0
 }
 
@@ -433,19 +441,15 @@ const doors = [#(101, 32_778), #(102, 32_779), #(103, 54_221), #(104, 34_155)]
 
 /// The bosses' copy with the four doors beside them, started and with nobody in it.
 fn doors_copy() -> State {
-  let state =
-    map_support.in_map_with_objects(
-      map: copy,
-      spawns: bosses(),
-      objects: list.map(doors, fn(door) {
-        spawn_support.door(
-          number: door.0,
-          creature_id: door.1,
-          place: spawns.at(int.to_float(door.0)),
-        )
-      }),
-    )
-  spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started)).0
+  bosses_copy_with(
+    objects: list.map(doors, fn(door) {
+      spawn_support.door(
+        number: door.0,
+        creature_id: door.1,
+        place: spawns.at(int.to_float(door.0)),
+      )
+    }),
+  )
 }
 
 /// Each door a step creates for a player: the door's creature, the unit id it is told

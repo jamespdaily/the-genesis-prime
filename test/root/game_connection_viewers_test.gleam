@@ -1425,9 +1425,9 @@ fn door_seen(stand: static_object.DoorStand) -> map_message.Notice {
 /// What the client is told of the door by one frame: its create with stat 12, its stand
 /// state or its removal.
 type DoorTold {
-  Created(stand_state: Result(Int, Nil))
-  Stands(stand_state: Int)
-  Removed
+  DoorCreated(stand_state: Result(Int, Nil))
+  DoorChanged(stand_state: Int)
+  DoorRemoved
 }
 
 fn door_told(frame: Frame) -> DoorTold {
@@ -1436,18 +1436,18 @@ fn door_told(frame: Frame) -> DoorTold {
       let assert Ok(door) = unit_create_door.decode(frame.body)
         as "the 0x262 is a door's"
       assert door.unit_id == 20
-      Created(unit_fields.stat(tail: door.tail, stat_id: 12))
+      DoorCreated(unit_fields.stat(tail: door.tail, stat_id: 12))
     }
     0x093c -> {
       let assert Ok(UnitStandState(unit_id: 20, stand_state:, emote_id: 0)) =
         unit_stand_state.decode(frame.body)
         as "the 0x93c is the door's"
-      Stands(stand_state)
+      DoorChanged(stand_state)
     }
     0x0355 -> {
       assert unit_destroyed.decode(frame.body)
         == Ok(UnitDestroyed(unit_id: 20, chest_world_object_delay: 0))
-      Removed
+      DoorRemoved
     }
     other -> panic as { "no other message: " <> int.to_string(other) }
   }
@@ -1462,18 +1462,18 @@ pub fn a_door_is_written_as_it_stands_and_its_change_only_while_it_is_shown_test
   list.each(
     [
       #("a closed door that opens in sight", [door_seen(DoorClosed), opens], [
-        Created(Ok(3)),
-        Stands(4),
+        DoorCreated(Ok(3)),
+        DoorChanged(4),
       ]),
       #(
         "a door told open before it is shown, then seen open",
         [opens, door_seen(DoorOpen)],
-        [Created(Ok(4))],
+        [DoorCreated(Ok(4))],
       ),
       #(
         "a door that opens while the player is out of its sight",
         [door_seen(DoorClosed), out_of_sight, opens, door_seen(DoorOpen)],
-        [Created(Ok(3)), Removed, Created(Ok(4))],
+        [DoorCreated(Ok(3)), DoorRemoved, DoorCreated(Ok(4))],
       ),
     ],
     fn(row) {

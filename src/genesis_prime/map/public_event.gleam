@@ -329,11 +329,7 @@ fn stand(run: Run, opened_by: Option(PublicEventObjectiveId)) -> DoorStand {
   case opened_by, run {
     None, _ | Some(_), Done -> DoorOpen
     Some(id), Running(live) ->
-      case
-        list.any(live.objectives, fn(progress) {
-          progress.objective.id == id && progress.status == Succeeded
-        })
-      {
+      case is_at(live, id, Succeeded) {
         True -> DoorOpen
         False -> DoorClosed
       }
@@ -404,14 +400,21 @@ fn next_change(tracked: Tracked) -> Option(Int) {
 
 /// When a dungeon's timer bonus, still open, fails.
 fn limit_at(live: Live, timer: Objective, within_ms: Int) -> Option(Int) {
-  case
-    list.any(live.objectives, fn(progress) {
-      progress.objective.id == timer.id && progress.status == Active
-    })
-  {
+  case is_at(live, timer.id, Active) {
     True -> Some(live.started_ms + within_ms)
     False -> None
   }
+}
+
+/// Whether the run's objective `id` has this status.
+fn is_at(
+  live: Live,
+  id: PublicEventObjectiveId,
+  status: PublicEventObjectiveStatus,
+) -> Bool {
+  list.any(live.objectives, fn(progress) {
+    progress.objective.id == id && progress.status == status
+  })
 }
 
 fn dropped_at(live: Live) -> Option(Int) {

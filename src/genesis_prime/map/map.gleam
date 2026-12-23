@@ -1945,7 +1945,7 @@ fn events_step(
   input input: public_event.Input,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  let doors = public_event.doors(state.events)
+  let before = state.events
   let #(events, news) = public_event.step(state: state.events, input:, now_ms:)
   let #(state, timed) =
     event_timer_moved(state: State(..state, events:), now_ms:)
@@ -1953,19 +1953,22 @@ fn events_step(
     list.map(news, fn(item) {
       notice_to(address: item.0, notice: map_message.PublicEvent(news: item.1))
     })
-  #(state, list.flatten([sends, doors_changed(state:, before: doors), timed]))
+  #(state, list.flatten([sends, doors_changed(state:, before:), timed]))
 }
 
 /// Tell each player of each door it was shown whose stand is no longer what it was
-/// `before`.
+/// with the events as they were `before`.
 fn doors_changed(
   state state: State,
-  before before: Dict(Creature2Id, static_object.DoorStand),
+  before before: public_event.State,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
+  // Every move of a player steps the events, and most change nothing.
+  use <- bool.guard(when: state.events == before, return: [])
+  let stood = public_event.doors(before)
   let changed =
     public_event.doors(state.events)
     |> dict.filter(fn(creature, stand) {
-      dict.get(before, creature) != Ok(stand)
+      dict.get(stood, creature) != Ok(stand)
     })
   use <- bool.guard(when: dict.is_empty(changed), return: [])
   use entry <- list.flat_map(players_in_order(state))
