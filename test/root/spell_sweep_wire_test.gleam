@@ -83,9 +83,9 @@ pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
   })
 }
 
-// Whole server: the sweep's row for each of the 168 abilities is printed from the answers the server wrote over real connections, the 9 left out being refused as unknown
-/// The sweep prints a row for each of the 168 abilities (28 for each of the 6 classes): the 159
-/// the plans hold, and the 9 they leave out, each refused as an unknown spell (4).
+// Whole server: the sweep's row for each of the 168 abilities is printed from the answers the server wrote over real connections, the 7 left out being refused as unknown
+/// The sweep prints a row for each of the 168 abilities (28 for each of the 6 classes): the 161
+/// the plans hold, and the 7 they leave out, each refused as an unknown spell (4).
 pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -93,10 +93,10 @@ pub fn sweep_prints_a_row_for_every_ability_test() -> Nil {
   let rows = rows_of(runs: spell_sweep_support.run_of(faction_id: dominion))
   assert list.length(rows) == 168
     as "168 rows: one for each of the 28 abilities of the 6 classes"
-  assert list.length(list.filter(rows, planned)) == 159
-    as "159 of the 168 abilities are planned"
+  assert list.length(list.filter(rows, planned)) == 161
+    as "161 of the 168 abilities are planned"
   let left_out = list.filter(rows, fn(row) { !planned(row) })
-  assert list.length(left_out) == 9 as "9 abilities are left out of the plans"
+  assert list.length(left_out) == 7 as "7 abilities are left out of the plans"
   assert list.filter(left_out, fn(row) { row.answer != Refused(result: 4) })
     == []
     as "each of them is refused SpellUnknown (4)"
@@ -168,7 +168,7 @@ pub fn sweep_targeted_spells_answer_at_creature_test() -> Nil {
 }
 
 // Whole server: a cast's start to its last go is timed on the server's frames on a real connection against the table's cast time
-/// For the 24 planned spells with a cast time, the cast's start to its last go is within the
+/// For the 25 planned spells with a cast time, the cast's start to its last go is within the
 /// table's cast time and the sweep's read step. (The finish is not the mark: an effect that
 /// lasts after the last go holds the cast open, as Bio Shell's does for 1000 ms.)
 pub fn sweep_cast_time_within_table_wait_test() -> Nil {
@@ -180,7 +180,7 @@ pub fn sweep_cast_time_within_table_wait_test() -> Nil {
       rows_of(runs: spell_sweep_support.run_of(faction_id: dominion)),
       fn(row) { planned(row) && row.expected.cast_time_ms > 0 },
     )
-  assert list.length(rows) == 24 as "24 planned spells have a cast time"
+  assert list.length(rows) == 25 as "25 planned spells have a cast time"
   list.each(rows, fn(row) {
     let assert Some(span) = row.cast_span_ms
       as { name_of(row:) <> " started and finished a cast" }
