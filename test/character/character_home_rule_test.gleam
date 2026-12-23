@@ -26,6 +26,7 @@ import genesis_prime/platform/store/store.{
   ResidenceSettled,
 }
 import genesis_prime/shared/spell/recall_spells
+import genesis_prime/unit/movement/movement
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -400,6 +401,7 @@ pub fn a_house_press_by_a_non_owner_moves_nobody_test() -> Nil {
         health: 700,
         alive: True,
         map: unit.map,
+        place: movement.place(state: unit.movement),
       ),
     ])
   assert after == played as "a non-owner's House press changes nothing"

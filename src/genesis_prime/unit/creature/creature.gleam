@@ -97,8 +97,8 @@
 //// the attack tick, the cast end of a charge, the strike deadline, the home timer ─▶ the fight (genesis_prime/unit/creature/creature_fight)
 //// the corpse timer ─────▶ Broadcast(Removed) (a creature that was despawned: none, its removal went
 ////                         at the despawn), Send(map, Expired(unit, life)), Stop; the map starts the
-////                         next life under the same unit id, at full health with properties from the
-////                         bases and no source held
+////                         next life under the same unit id, at the health it first stood with,
+////                         with properties from the bases and no source held
 ////                         told Retire while dead: Stop alone (no Expired: the map restarts a retiring spawn itself)
 ////
 //// caster's connection c0, a property modifier of its spell
@@ -338,7 +338,6 @@ import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/stack_ledger
 import genesis_prime/shared/unit/unit_casts
-import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news.{
   type PeerNews, CreatureAppeared, PeerNews, Removed,
 }
@@ -683,7 +682,7 @@ pub fn rule(
 }
 
 /// A creature's first state: the players the map started it for are its viewers,
-/// and it stands at full health at its spawn, resting.
+/// and it stands at its spawn with the spawn's health, resting.
 pub fn new(settings: Settings) -> State {
   let body = base_body(settings:)
   State(
@@ -741,7 +740,11 @@ fn base_body(settings settings: Settings) -> Body {
       properties: base_properties(settings:),
     )
   Body(
-    max_health: settings.spawn.health,
+    max_health: settings.spawn.max_health,
+    wounded_health: case settings.spawn.health < settings.spawn.max_health {
+      True -> Some(settings.spawn.health)
+      False -> None
+    },
     max_shield: values.max_shield,
     regeneration: values.regeneration,
     combat: settings.spawn.combat,
@@ -749,20 +752,17 @@ fn base_body(settings settings: Settings) -> Body {
   )
 }
 
-/// The creature's properties with no modifier held: the spawn's bases, and for a spawn
-/// whose health is recorded, Base Health (property 7) at that health, which is the
-/// maximum the client holds for it (`creature_unit`).
+/// The creature's properties with no modifier held: the spawn's bases, with Base Health
+/// (property 7) at the spawn's maximum health, which is the maximum the client holds for
+/// it (`creature_unit`).
 fn base_properties(settings settings: Settings) -> Properties {
   let spawn = settings.spawn
-  let bases = case spawn.health_source {
-    unit_fields.Recorded ->
-      list.key_set(
-        spawn.bases,
-        unit_properties.base_health,
-        int.to_float(spawn.health),
-      )
-    unit_fields.ClientDefault -> spawn.bases
-  }
+  let bases =
+    list.key_set(
+      spawn.bases,
+      unit_properties.base_health,
+      int.to_float(spawn.max_health),
+    )
   unit_properties.of_creature(bases:, level: spawn.level)
 }
 

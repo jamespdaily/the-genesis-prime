@@ -248,10 +248,10 @@ pub fn a_bag_frame_that_names_a_base_the_rows_do_not_hold_is_an_execution_failur
     as "a base with no plan is no ability of the script's limit: a stop would rest on no row"
 }
 
-/// The Recall Ability item (Spell4Base 7575, `recall_spells.recall_item_base`) and the House item
-/// (22919) sit in the ability bag after the innate since the recall buttons press them; neither
-/// is a combat ability, so the plan skips both and keeps the server's bag indices, which shift by
-/// two for the abilities after them.
+/// The Recall Ability item (Spell4Base 7575, `recall_spells.recall_item_base`), the House item
+/// (22919) and the Escape House item (25520) sit in the ability bag after the innate since buttons
+/// press them; none is a combat ability, so the plan skips all three and keeps the server's bag
+/// indices, which shift by three for the abilities after them.
 pub fn the_recall_item_in_the_bag_is_no_ability_the_plan_chooses_from_test() -> Nil {
   use <- owned_test.run(5000)
   let plain = planned(class: "Warrior", aggro: 10.0)
@@ -260,6 +260,7 @@ pub fn the_recall_item_in_the_bag_is_no_ability_the_plan_chooses_from_test() -> 
       [
         recall_spells.recall_item_base,
         recall_spells.house_item_base,
+        recall_spells.escape_item_base,
         18_309,
         37_968,
         38_017,
@@ -268,15 +269,15 @@ pub fn the_recall_item_in_the_bag_is_no_ability_the_plan_chooses_from_test() -> 
     )
   let assert Ok(shifted) =
     fight_plan.plan(bag: with_recall, rows: rows(aggro: 10.0))
-    as "a bag with the two recall items first has a plan"
+    as "a bag with the three button items first has a plan"
   assert shifted.killer.spell4_base_id == plain.killer.spell4_base_id
     as "the same killer"
-  assert shifted.killer.bag_index == plain.killer.bag_index + 2
-    as "the killer's slot is the server's, two further on"
+  assert shifted.killer.bag_index == plain.killer.bag_index + 3
+    as "the killer's slot is the server's, three further on"
   assert shifted.interrupter.spell4_base_id == plain.interrupter.spell4_base_id
     as "the same interrupter"
-  assert shifted.interrupter.bag_index == plain.interrupter.bag_index + 2
-    as "the interrupter's slot is the server's, two further on"
+  assert shifted.interrupter.bag_index == plain.interrupter.bag_index + 3
+    as "the interrupter's slot is the server's, three further on"
 }
 
 pub fn an_interrupter_whose_tree_holds_a_damage_effect_strikes_damage_with_its_stun_test() -> Nil {

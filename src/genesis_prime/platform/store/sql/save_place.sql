@@ -1,4 +1,5 @@
--- Saves where a character stands: its world, zone, position and facing, and the
+-- Saves where a character stands: its world, zone, position and facing, the place
+-- it left for a plot, and the
 -- health, experience and level it has, its rested pool and its quest log, in one
 -- statement, so they are saved together or not at all; the experience is $15 and
 -- the level it makes $16. The rested pool is $21 (the experience a kill adds to
@@ -11,7 +12,10 @@
 -- 0076). A path's total is never lowered: the larger of the stored one and the
 -- save's is kept, because the path mission save writes the totals too and a place
 -- save made before it may arrive after it; a value below 0 is still written, so that
--- the check refuses it. The action set the character plays is $27. The
+-- the check refuses it. The action set the character plays is $27. The place the
+-- player left for a plot is $29 to $36 when $28 is true, and NULL (it has left for
+-- none) when it is false: the world, zone, position and facing of one place, written
+-- here so that the two places are one save's. The
 -- time is added to the epoch as a text interval, so it is whole-number arithmetic
 -- with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since
@@ -101,6 +105,14 @@ with saved as (
     explorer_experience = case when $26::bigint < 0 then $26::bigint
       else greatest(explorer_experience, $26::bigint) end,
     active_action_set = $27::int,
+    return_world_id = case when $28 then $29::int end,
+    return_world_zone_id = case when $28 then $30::int end,
+    return_position_x = case when $28 then $31::real end,
+    return_position_y = case when $28 then $32::real end,
+    return_position_z = case when $28 then $33::real end,
+    return_rotation_yaw = case when $28 then $34::real end,
+    return_rotation_pitch = case when $28 then $35::real end,
+    return_rotation_roll = case when $28 then $36::real end,
     last_saved_at = 'epoch'::timestamptz + ($22::bigint::text || ' milliseconds')::interval
   where character_id = $1 and account_id = $2 and session_epoch = $3
     and save_sequence < $12

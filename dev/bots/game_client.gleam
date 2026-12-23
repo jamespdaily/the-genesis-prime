@@ -1057,7 +1057,8 @@ pub fn deaths_in(frames frames: List(Frame)) -> List(#(Int, Bool)) {
 
 /// Whether the unit is alive after the frames, given whether it was alive before: a 0x88c that
 /// marks it dead or alive sets it (opcode.0x88c), and a 0x262 that creates it as a creature
-/// makes it alive (the respawn, 0x1404586e0).
+/// makes it alive (the respawn, 0x1404586e0), or dead at a health of 0: the body a character
+/// that enters finds (opcode.0x262.creature).
 pub fn alive_after(
   alive alive: Bool,
   unit_id unit_id: Int,
@@ -1074,7 +1075,9 @@ pub fn alive_after(
         })
       0x0262 ->
         case created_unit(body: frame.body) {
-          Ok(CreatureCreated(unit:)) if unit.unit_id == unit_id -> True
+          Ok(CreatureCreated(unit:)) if unit.unit_id == unit_id ->
+            unit_fields.stat(tail: unit.tail, stat_id: unit_fields.health_stat)
+            != Ok(0)
           _ -> alive
         }
       _ -> alive
@@ -2223,8 +2226,8 @@ pub fn standing(
 /// `chat_channel.joined`), and between 0x61 and the zone channel the player's property 100 at 1.5 (0x93A,
 /// the out-of-combat sprint's change: `shared/spell/sprint`). Each of the client's classes holds an innate (Class
 /// `spell4IdInnateAbilityActive00` is not 0 in all six rows) and three level-1
-/// spells, so the seven worn items, three abilities, the innate, the Recall Ability item and the
-/// House item (`shared/spell/recall_spells`) are 13 items.
+/// spells, so the seven worn items, three abilities, the innate and the Recall Ability, House and
+/// Escape House items (`shared/spell/recall_spells`) are 14 items.
 pub const world_entry_ids = [
   0x00AD,
   0x0262,
@@ -2239,6 +2242,7 @@ pub const world_entry_ids = [
   0x035F,
   0x07D3,
   0x0252,
+  0x0111,
   0x0111,
   0x0111,
   0x0111,

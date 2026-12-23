@@ -1521,6 +1521,8 @@ pub type MoveRequest {
     save_sequence: Int,
     saved_at_unix_ms: Int,
     place: Place,
+    /// The place the player left for a plot, written beside `place` and never alone.
+    return_place: Option(Place),
     health: Option(Int),
     experience: Int,
     rest_experience: Int,
@@ -1782,6 +1784,7 @@ pub type ItemsRequest {
     save_sequence: Int,
     saved_at_unix_ms: Int,
     place: Place,
+    return_place: Option(Place),
     health: Option(Int),
     experience: Int,
     rest_experience: Int,
@@ -2342,6 +2345,7 @@ pub type WorldAnswer {
     unlocked_paths: Int,
     path_changed_at: Option(Int),
     saved_at_unix_ms: Int,
+    return_place: Option(Place),
   )
   /// The account has no character with the id.
   NotTheAccounts

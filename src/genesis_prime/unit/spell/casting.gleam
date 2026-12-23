@@ -78,6 +78,7 @@
 ////   the input wrote itself.
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{Frame}
@@ -148,6 +149,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}
@@ -1459,20 +1461,23 @@ fn counted_target(
   }
 }
 
-/// What the character is told when a cast a press started reaches its last go: the recall's
-/// action with the unit's life, the rapid transport's ride and cast with the unit's life, or the
-/// craft's station, recipe and count with the unit's facts. A press that raises no completion
-/// tells nothing.
+/// What a cast a press started does at its last go. Escape House moves the player itself
+/// (`put_back_on_the_plot`); for the others the character is told: the recall's action with the
+/// unit's life, the rapid transport's ride and cast with the unit's life, the craft's station,
+/// recipe and count with the unit's facts, or the grid finish's cast and station with the unit's
+/// facts. A press that raises no completion does nothing.
 fn completed(
   entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   from from: cast_state.PressedFrom,
-) -> List(Out) {
+) -> #(unit_state.State, List(Out)) {
   case from {
-    cast_state.Recall(action:) -> [
+    cast_state.Escape -> put_back_on_the_plot(entered:, unit_settings:, now:)
+    cast_state.Recall(action:) -> #(entered, [
       recall_asked(entered:, action:, source: character_message.Pressed),
-    ]
-    cast_state.Craft(station_unit_id:, schematic_id:, count:) -> [
+    ])
+    cast_state.Craft(station_unit_id:, schematic_id:, count:) -> #(entered, [
       out.ToCharacter(message: character_message.Craft(
         from: entered.address,
         station: station_unit_id,
@@ -1480,8 +1485,8 @@ fn completed(
         count:,
         facts: unit_state.facts_of(entered:, now:),
       )),
-    ]
-    cast_state.RapidTransport(ride:, client_cast_id:, spell4_id:) -> [
+    ])
+    cast_state.RapidTransport(ride:, client_cast_id:, spell4_id:) -> #(entered, [
       out.ToCharacter(message: character_message.RapidTransport(
         from: entered.address,
         ride:,
@@ -1490,8 +1495,8 @@ fn completed(
         health: player_life.health(life: entered.life),
         alive: player_life.state(life: entered.life) == player_life.Alive,
       )),
-    ]
-    cast_state.GridFinish(client_cast_id:, station_unit_id:) -> [
+    ])
+    cast_state.GridFinish(client_cast_id:, station_unit_id:) -> #(entered, [
       finish_told(
         entered:,
         now:,
@@ -1500,8 +1505,8 @@ fn completed(
           event: craft_spell.Landed(station_unit_id:),
         ),
       ),
-    ]
-    cast_state.QuestButton | cast_state.Item(..) -> []
+    ])
+    cast_state.QuestButton | cast_state.Item(..) -> #(entered, [])
   }
 }
 
@@ -1518,9 +1523,77 @@ fn finish_told(
   ))
 }
 
+/// The Escape House button's move: the player is placed where a player arrives on the plot it is
+/// on, its own or another's, and stays in the same map (`projector_step.placed_at`). The client's
+/// texts say it moves within the plot: Spell4 41323 is "Teleport to safe area in front of house"
+/// and Spell4Base 25520 "Return to Teleporter". They name no place, so the plot's arrival place
+/// is a marked guess.
+///
+/// The client sends the cast in any world while the item is held (`0x14077faa0`), so the server
+/// refuses it outside World 1229. A dead player is refused too, a marked guess. The placement
+/// has no cast to stop, as `!go` has: the button's own cast has ended by its last go.
+fn put_back_on_the_plot(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  let refused = fn(why) {
+    #(entered, [
+      out.Log(
+        level: LogWarning,
+        text: "an Escape House press was refused: " <> why,
+      ),
+    ])
+  }
+  case
+    entered.map.world_id == start_place.skyplot_world,
+    player_life.state(life: entered.life)
+  {
+    False, _ -> refused("the player is not on a plot of the Skyplot")
+    True, player_life.Dead -> refused("the player is dead")
+    True, player_life.Alive ->
+      projector_step.placed_at(
+        entered:,
+        unit_settings:,
+        now:,
+        place: unit_settings.plot_arrival,
+      )
+  }
+}
+
+/// What the unit does not do for a press of Escape House, each a marked guess.
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Housing entry",
+      missing: "the place Escape House puts a player at: the server takes the plot's arrival place, a marked guess, since the client says \"safe area in front of house\" and names no place",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "a dead player's Escape House: the server moves nobody, a marked guess, since the client names no rule",
+    ),
+  ]
+}
+
 /// Creature2 26350, the Protostar housing hologram of the quests "Housing of the Future"
 /// (Quest2 9160 and 9159), whose use is their last objective (QuestObjective 18082 and 18081).
 const housing_hologram = Creature2Id(26_350)
+
+/// Creature2 6153, "Generic Micro Exit Teleporter", the exit pad of a plot: its activate spell,
+/// Spell4 1817, holds no row that names a move, so the server moves the player by the creature
+/// (a marked guess).
+const plot_exit_pad = Creature2Id(6153)
+
+/// The way off its plot the unit asks of its character for a use of the exit pad, with the life
+/// and the map it asks from; the character judges it.
+fn leave_plot_asked(entered entered: unit_state.State) -> Out {
+  out.ToCharacter(message: character_message.LeavePlot(
+    from: entered.address,
+    health: player_life.health(life: entered.life),
+    alive: player_life.state(life: entered.life) == player_life.Alive,
+    map: entered.map,
+  ))
+}
 
 /// The recall the unit asks of its character, with the life and the map it asks from; the
 /// character judges it.
@@ -1536,6 +1609,7 @@ fn recall_asked(
     health: player_life.health(life: entered.life),
     alive: player_life.state(life: entered.life) == player_life.Alive,
     map: entered.map,
+    place: movement.place(state: entered.movement),
   ))
 }
 
@@ -1836,7 +1910,8 @@ fn effect_carried(
         bind_point_id:,
       )),
     ])
-    cast_state.Completed(from:) -> #(entered, completed(entered:, now:, from:))
+    cast_state.Completed(from:) ->
+      completed(entered:, unit_settings:, now:, from:)
     cast_state.Activated(unit_id:, alive_at_press:, by_item:, cast_id:, ..) ->
       // The go is raised even when the unit has left the picture or died, and a use
       // of a creature the player no longer sees, or that died since the press, counts
@@ -1884,7 +1959,12 @@ fn effect_carried(
             ]
             False -> []
           }
-          #(entered, list.flatten([counted, stopped, moved, visit]))
+          // A use of the plot's exit pad takes the player off the plot.
+          let leave = case target.creature_id == plot_exit_pad {
+            True -> [leave_plot_asked(entered:)]
+            False -> []
+          }
+          #(entered, list.flatten([counted, stopped, moved, visit, leave]))
         }
         Error(Nil) -> #(entered, [])
       }

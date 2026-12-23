@@ -254,8 +254,8 @@ pub fn a_press_of_telekinetic_storm_on_the_level_10_espers_bag_is_cast_and_its_d
   use tables <- fixture_tables.on_rows(rows:, reaching: [])
   let plans = spell_plan.plans_with_later(tables:)
   let #(caster, bag_index) = level_10_esper(tables:)
-  assert bag_index == 13
-    as "the bag puts Telekinetic Storm at bag index 13: two after the 11 an earlier recording of this server shows, since the Recall Ability item and the House item now sit after the innate"
+  assert bag_index == 14
+    as "the bag puts Telekinetic Storm at bag index 14: three after the 11 an earlier recording of this server shows, since the Recall Ability item, the House item and the Escape House item now sit after the innate"
   let #(_, first) =
     support.pressed_raw_in(
       plans:,

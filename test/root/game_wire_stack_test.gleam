@@ -131,7 +131,7 @@ pub fn two_players_fissures_on_one_creature_follow_the_stack_verdict_test() -> N
   game_client.press_ability(
     game: first,
     client_cast_id: 1,
-    bag_index: 6,
+    bag_index: 7,
     target: target.unit_id,
   )
   // The press is read back before the clock moves: it is still in the socket until the
@@ -159,7 +159,7 @@ pub fn two_players_fissures_on_one_creature_follow_the_stack_verdict_test() -> N
   game_client.press_ability(
     game: second,
     client_cast_id: 1,
-    bag_index: 6,
+    bag_index: 7,
     target: target.unit_id,
   )
   let #(second_pressed, second_have) =

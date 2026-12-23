@@ -1056,6 +1056,10 @@ pub type PressedFrom {
   /// point (`RecallBind`): its last go raises `Completed` with the action, and the cast counts
   /// no objective.
   Recall(action: RecallAction)
+  /// A press of the Escape House button, which presses the Escape House item's bag slot
+  /// (`0x14077faa0`): its last go raises `Completed`, which places the player at its plot's
+  /// arrival place, and the cast counts no objective.
+  Escape
   /// A press of Craft at a station (`opcode.0x852`): its last go raises `Completed` with the
   /// station, the recipe and the count, and the cast counts no objective. A cast that ends
   /// before its last go tells the client the result 0x853 with pass 0.
@@ -1081,6 +1085,7 @@ pub fn passed_in_of(live live: Live) -> Option(Float) {
     Some(Item(passed_in:, ..)) -> Some(passed_in)
     Some(QuestButton)
     | Some(Recall(..))
+    | Some(Escape)
     | Some(Craft(..))
     | Some(GridFinish(..))
     | Some(RapidTransport(..))
@@ -1100,12 +1105,13 @@ pub fn named_unit(
 
 /// What a child of this cast takes from what pressed it: an item's use, so the child's
 /// heals read the item's value too; never a quest button, whose objective only the cast
-/// itself counts, nor a recall, which holds no value for a child to read.
+/// itself counts, nor a recall or an escape, which holds no value for a child to read.
 pub fn handed_down(live live: Live) -> Option(PressedFrom) {
   case live.pressed {
     Some(Item(..) as from) -> Some(from)
     Some(QuestButton)
     | Some(Recall(..))
+    | Some(Escape)
     | Some(Craft(..))
     | Some(GridFinish(..))
     | Some(RapidTransport(..))

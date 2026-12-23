@@ -652,6 +652,7 @@ pub fn select_rows_3_test() -> Nil {
         path_changed_at: None,
         saved_at_unix_ms: world_entry_support.saved_at_entry(),
         materials: [],
+        return_place: None,
       ),
       tables:,
     )

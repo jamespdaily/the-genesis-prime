@@ -56,6 +56,7 @@ import genesis_prime/data/table/target_group as target_group_row
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index.{type Candidate}
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn.{type Placed}
@@ -1877,7 +1878,10 @@ pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
   let tables = client_tables.with_content_tables()
   let factions = spawn_support.the_boss_is_given_233(tables:)
   let placed = placed_by_the_load(tables:, stored:, factions:)
-  let worlds = set.from_list(list.map(stored, fn(row: Row) { row.world_id }))
+  // The world of the plots holds the plot's exit pad and no objective's creature.
+  let worlds =
+    set.from_list(list.map(stored, fn(row: Row) { row.world_id }))
+    |> set.delete(start_place.skyplot_world)
   let held =
     objective_spawn.held_by(stored:, kinds: spawn_support.turret_kinds())
   let kill_objectives =
@@ -3729,6 +3733,73 @@ pub fn a_receiver_whose_circle_world_holds_no_stored_spawn_is_reported_not_place
   assert list.length(stood_in(placed: held, creature: 17_946, world_id: 51))
     == 1
     as "and it stands"
+}
+
+/// The plot's exit pad is a stored row of the Skyplot's world, and every plot is a map of that
+/// world. The client's markers there belong to housing quests and to the buildings of a plot
+/// (WorldLocation2 26746 is QuestObjective 13100's, ten Creature2 34356, "Housing - Algoroc"), so
+/// a placement by them would stand the same creatures on every player's plot.
+pub fn no_objectives_creature_stands_on_a_plot_though_the_exit_pad_is_stored_there_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The kill marker 51744 of World 3460, the receiver circle 13029 of World 51 and the use circle
+  // 12155 of World 426 (QuestObjective 4470, Creature2 11070), moved.
+  let placed_beside_a_row_of = fn(world_id) {
+    let to = [#("worldId", Integer(world_id))]
+    use changed <- fixture_tables.changes(edits: [
+      #("WorldLocation2", 51_744, to),
+      #("WorldLocation2", 13_029, to),
+      #("WorldLocation2", 12_155, to),
+    ])
+    collect.placed_in(
+      tables: character_tables.content_over(tables: changed),
+      worlds: [world, world_id],
+    )
+  }
+  let in_world = fn(placed, world_id) {
+    list.filter(objective_spawn.rows_of(placed), fn(row: Row) {
+      row.world_id == world_id
+    })
+    |> list.map(fn(row) { row.creature_id })
+  }
+  let off_plots = placed_beside_a_row_of(51)
+  let elsewhere = in_world(off_plots, 51)
+  assert list.all([boss, 17_946, 11_070], list.contains(elsewhere, _))
+    as "in another world with a stored row the target, the receiver and the used creature stand"
+  let plot_world = start_place.skyplot_world
+  let plot = placed_beside_a_row_of(plot_world)
+  assert in_world(plot, plot_world) == [] as "on a plot none of them stands"
+  // A saved quest names the objects it has counted by these ids.
+  let ids_in_the_training_world = fn(placed) {
+    list.filter(objective_spawn.rows_of(placed), fn(row: Row) {
+      row.world_id == world
+    })
+    |> list.map(fn(row) { #(number_of(row), row.creature_id) })
+  }
+  let ids = ids_in_the_training_world(plot)
+  assert ids != [] && ids == ids_in_the_training_world(off_plots)
+    as "the markers on a plot keep their ranks, so the creatures of another world keep their ids"
+  assert list.contains(
+    plot.skipped,
+    objective_spawn.Skipped(
+      objective_id: 21_296,
+      why: objective_spawn.NoSpawnsInWorld(
+        marker_id: 51_744,
+        world_id: plot_world,
+      ),
+    ),
+  )
+    as "the target is reported as not placed"
+  assert list.contains(
+    plot.stand_skipped,
+    objective_spawn.Skipped(
+      objective_id: 4961,
+      why: objective_spawn.NoSpawnsInWorld(
+        marker_id: 13_029,
+        world_id: plot_world,
+      ),
+    ),
+  )
+    as "and so is the receiver"
 }
 
 pub fn a_receiver_with_a_stored_row_of_any_type_in_the_circles_world_stands_none_test() -> Nil {

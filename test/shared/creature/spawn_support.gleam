@@ -9,7 +9,9 @@ import character/quest/tutorial_support
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/manifest
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{type UnitProperty2Id, Creature2Id, Spell4Id}
+import genesis_prime/data/table/id.{
+  type Creature2Id, type UnitProperty2Id, Creature2Id, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers, GameNumbers}
 import genesis_prime/data/world/spawn_id.{type SpawnId, LoadedSpawns, SpawnId}
@@ -54,7 +56,6 @@ import genesis_prime/shared/creature/static_object.{
 import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/tradeskill/harvest_yield
-import genesis_prime/shared/unit/unit_fields
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -113,7 +114,8 @@ pub fn battle_beast(number number: Int, x x: Float) -> Spawn {
     ),
     level: 1,
     health: 52,
-    health_source: unit_fields.ClientDefault,
+    max_health: 52,
+    health_source: creature_spawn.ClientDefault,
     faction_id: 1441,
     base_faction_id: 1441,
     display_info_id: 26_565,
@@ -186,7 +188,8 @@ pub fn megatech_battlebot() -> Spawn {
     ..loaded(creature_id: 24_099, level: 3),
     id: SpawnId(1),
     health: 357,
-    health_source: unit_fields.Recorded,
+    max_health: 357,
+    health_source: creature_spawn.Recorded,
   )
 }
 
@@ -408,6 +411,55 @@ pub fn summon_checks() -> spawn.SummonChecks {
     kinds: kinds(),
     factions: creature_faction.none(),
     vendor_creatures: set.new(),
+  )
+}
+
+/// The selection of these spawn rows over the client's committed rows, with the
+/// test's formulas and kinds, these vendors' creatures, no chosen faction and no kill
+/// objective.
+pub fn selected_from_client(
+  rows rows: List(Row),
+  vendor_creatures vendor_creatures: set.Set(Creature2Id),
+) -> spawn.Selection {
+  spawn.select(
+    kills: set.new(),
+    rows:,
+    tables: character_tables.content_tables(),
+    formulas: rating_support.formulas(),
+    kinds: kinds(),
+    vendor_creatures:,
+    factions: creature_faction.none(),
+  )
+}
+
+/// The static objects of the selection, in id order.
+pub fn objects_in(selection: spawn.Selection) -> List(StaticObject) {
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.values(world.objects) })
+  |> list.sort(fn(first, second) {
+    let SpawnId(first) = first.id
+    let SpawnId(second) = second.id
+    int.compare(first, second)
+  })
+}
+
+/// A spawn row of the client's Creature2 `creature_id` with its `display` at
+/// `level`, holding the captured stat 0 `captured` when there is one. It stands
+/// with the Beast's faction, so it is attackable and starts whatever the
+/// creature's own faction is.
+pub fn health_row(
+  number number: Int,
+  creature_id creature_id: Int,
+  display display: Int,
+  level level: Int,
+  captured captured: option.Option(Float),
+) -> Row {
+  Row(
+    ..beast_row(number:),
+    creature_id:,
+    display_info_id: display,
+    level: option.Some(int.to_float(level)),
+    health: captured,
   )
 }
 
