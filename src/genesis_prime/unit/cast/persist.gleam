@@ -20,9 +20,9 @@
 ////   starts. CasterPersistence (282) is checked before TargetPersistence (283), the caster
 ////   the first unit and the cast's primary target the second; TargetPersistence is checked
 ////   only for a cast whose primary target is the caster, since the connection holds no
-////   creature's state. The arc of a caster persistence does read where a creature of the
-////   player's picture stands; for a primary target with no place, a node gone from the picture
-////   among them, it is not read. A condition of a type not read, a roll and a creature
+////   creature's state. The arc of a caster persistence does read where a creature or object
+////   of the player's picture stands; for a primary target with no place, a node gone from the
+////   picture among them, it is not read. A condition of a type not read, a roll and a creature
 ////   target's persistence keep the cast, with one debug line for the spell.
 //// - **A periodic Proxy's row persistence** is checked after the spell's own caster
 ////   persistence, in row order, and ends the whole cast with 282 when it fails. Ending the
@@ -117,12 +117,16 @@ fn persistence_of(
       subject: prerequisite.Subject(
         ..subject,
         second_unit: Some(holder.primary_target),
-        positions: target_positions(
-          held: subject.positions,
-          caster:,
-          primary_target: holder.primary_target,
-          place_of:,
-        ),
+        positions: case spell.caster_persistence {
+          None -> subject.positions
+          Some(_) ->
+            target_positions(
+              held: subject.positions,
+              caster:,
+              primary_target: holder.primary_target,
+              place_of:,
+            )
+        },
       ),
     )
   use <- bool.guard(when: caster_fails, return: #(

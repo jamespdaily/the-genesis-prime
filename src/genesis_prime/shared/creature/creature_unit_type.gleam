@@ -49,7 +49,7 @@ pub fn is_fighting(entity_type entity_type: Int) -> Bool {
 pub fn of_creation_type(creation_type number: Int) -> CreatureUnitType {
   case creation_type.kind_of(number) {
     creation_type.Turret -> Turret
-    creation_type.Other(number: 5) -> Harvest
+    creation_type.Harvest -> Harvest
     creation_type.NonPlayer
     | creation_type.BindPoint
     | creation_type.SimpleCollidable

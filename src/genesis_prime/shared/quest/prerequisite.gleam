@@ -713,8 +713,7 @@ pub type Subject {
     /// (`Prerequisite.prerequisiteTypeId.4`, `.250`). A player's cast at a creature holds
     /// none either, so there a TargetCast by faction (those types, or a type 44 TargetGroup
     /// by faction) is not read and refuses the cast; only a gathering tool's press sets the
-    /// creature's (genesis_prime/unit/cast/tool_press). Of the class ability and item spells a
-    /// player casts, one other has such a TargetCast: Spell4 26688, an item's.
+    /// creature's (genesis_prime/unit/cast/tool_press).
     factions: Option(Factions),
     /// The player the check runs for, which only a player's side holds: `None` for
     /// a creature's side, so the types on the player (1, 2, 3, 10, 26, 39, 52 and

@@ -20,7 +20,6 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_rule.{type Out, type Rules, Draw, Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
-import genesis_prime/character/item/inventory
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
@@ -29,11 +28,7 @@ import genesis_prime/data/message/item_count_changed
 import genesis_prime/data/message/supply_satchel_update
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/id.{Creature2Id, Item2Id}
-import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/data/world/start_place
 import genesis_prime/platform/store/store
-import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
-import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/tradeskill/harvest_yield.{
   GrantRow, StepRow, YieldRow,
@@ -42,11 +37,9 @@ import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None}
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
-import support/game_connection_support as connection_support
 import support/path_unlock_support
 import support/quest_support
 import support/vendor_support
@@ -125,34 +118,6 @@ fn satchel_holding(material: Int, count: Int) -> store.HeldMaterial {
   store.HeldMaterial(material_id: material, count:)
 }
 
-/// The state with every slot of its bags filled by one stick each, which no node gives.
-fn bags_full(state state: State, rules rules: Rules) -> State {
-  let assert Ok(size) = inventory.size(items: state.items, tables: rules.tables)
-    as "the character's bags are known items"
-  let filler =
-    list.map(
-      int.range(from: 0, to: size, with: [], run: list.prepend),
-      fn(slot) {
-        store.HeldItem(
-          item_guid: 9000 + slot,
-          item2_id: Item2Id(16_051),
-          location: 1,
-          bag_index: slot,
-          stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
-        )
-      },
-    )
-  let kept = list.filter(state.items, fn(item) { item.location != 1 })
-  State(..state, items: list.append(kept, filler))
-}
-
 fn words(words words: List(Int)) -> BitArray {
   list.fold(words, <<>>, fn(bytes, word) { <<bytes:bits, word:32>> })
 }
@@ -192,13 +157,14 @@ fn gathered(
 }
 
 /// The one write the store is asked for: the experience before and after, the satchel's changes
-/// as (material, held, after) and the placed items as (Item2, grown, made) counts.
+/// as (material, held, after) and the placed items as (Item2, grown counts, made stacks), a
+/// made stack as (location, bag index, count).
 type Asked {
   Asked(
     tradeskill: Int,
     experience: #(Int, Int),
     satchel: List(#(Int, Int, Int)),
-    placed: List(#(Int, List(Int), List(Int))),
+    placed: List(#(Int, List(Int), List(#(Int, Int, Int)))),
   )
 }
 
@@ -225,7 +191,9 @@ fn asked(outs outs: List(Out)) -> Asked {
       #(
         one.item2_id.value,
         list.map(one.grow, fn(growth) { growth.new_count }),
-        list.map(one.make, fn(stack) { stack.stack_count }),
+        list.map(one.make, fn(stack) {
+          #(stack.location, stack.bag_index, stack.stack_count)
+        }),
       )
     }),
   )
@@ -291,15 +259,16 @@ pub fn a_gathered_node_asks_the_store_for_its_rolled_yield_and_experience_test()
       low,
     ])
   assert asked(outs: past)
-    == Asked(mining, #(0, 60), [], [#(iron, [], [2]), #(quartz, [], [1])])
-    as "both materials past a full satchel go to the bags in one write"
+    == Asked(mining, #(0, 60), [], [
+      #(iron, [], [#(1, 0, 2)]),
+      #(quartz, [], [#(1, 1, 1)]),
+    ])
+    as "both materials past a full satchel go to the bags in one write, each in its own slot"
+  let #(bags_full, _) = loot.a_player_with_full_bags(quests: [])
   let short =
-    bags_full(
-      state: State(..state, materials: [
-        satchel_holding(iron_material, limit - 1),
-      ]),
-      rules:,
-    )
+    State(..state, items: bags_full.character.items, materials: [
+      satchel_holding(iron_material, limit - 1),
+    ])
   let #(_, refused) =
     gathered(state: short, rules:, node: iron_node, max_health: 1540, drawn: [
       low,
@@ -445,38 +414,16 @@ pub fn a_saved_gather_tells_the_satchel_counts_then_the_tradeskill_test() -> Nil
   assert asked(outs: second).experience == #(56_700, 56_700)
 }
 
-/// A picture that shows the person, unit 40, one unit of distance ahead of the player.
+/// A picture that shows the person, unit 40, ahead of the player.
 fn picture_of(creature creature: Int) -> shown.Picture {
-  let entry = connection_support.entry_place()
-  let place =
-    start_place.moved(
-      place: entry,
-      x: start_place.x(entry),
-      y: start_place.y(entry),
-      z: start_place.z(entry) -. { 2.0 +. vendor_support.player_radius },
+  let assert Ok(shown.ShownCreature(..) as person) =
+    dict.get(
+      vendor_support.picture_with_walker(gap: 2.0),
+      vendor_support.walker_unit,
     )
+    as "the walker stands in the picture"
   dict.from_list([
-    #(
-      40,
-      shown.ShownCreature(
-        spawn_id: SpawnId(1),
-        creature_id: Creature2Id(creature),
-        faction_id: 0,
-        checklist_index: 0,
-        path: creature_path.Standing(at: place),
-        life: 1,
-        alive: True,
-        hit_radius: 1.0,
-        attackable: Attackable(exile: False, dominion: False),
-        hostile_to: Hostile(exile: False, dominion: False),
-        in_combat: False,
-        held: [],
-        unit_states: [],
-        face: None,
-        faced_yaw: None,
-        area_pickable: True,
-      ),
-    ),
+    #(40, shown.ShownCreature(..person, creature_id: Creature2Id(creature))),
   ])
 }
 

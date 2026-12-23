@@ -473,15 +473,7 @@ fn read(
       )
     }),
   )
-  use harvest_rows <- result.try(
-    harvest_queried(db)
-    |> result.map_error(fn(error) {
-      QueryFailed(
-        table: harvest_yield.yield_table,
-        reason: worker.describe_query_error(error),
-      )
-    }),
-  )
+  use harvest_rows <- result.try(harvest_queried(db))
   let classes = class_resource.select(rows: class_rows, tables:)
   let class_refusals = case classes {
     Ok(..) -> []
@@ -873,11 +865,25 @@ fn harvest_queried(
     List(harvest_yield.StepRow),
     List(harvest_yield.GrantRow),
   ),
-  pog.QueryError,
+  LoadError,
 ) {
-  use yields <- result.try(content_harvest.yields(db))
-  use steps <- result.try(content_harvest.steps(db))
-  use grants <- result.map(content_harvest.grants(db))
+  let failed = fn(table) {
+    fn(error) {
+      QueryFailed(table:, reason: worker.describe_query_error(error))
+    }
+  }
+  use yields <- result.try(
+    content_harvest.yields(db)
+    |> result.map_error(failed(harvest_yield.yield_table)),
+  )
+  use steps <- result.try(
+    content_harvest.steps(db)
+    |> result.map_error(failed(harvest_yield.step_table)),
+  )
+  use grants <- result.map(
+    content_harvest.grants(db)
+    |> result.map_error(failed(harvest_yield.grant_table)),
+  )
   #(yields, steps, grants)
 }
 

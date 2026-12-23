@@ -1584,13 +1584,7 @@ fn node_struck(
   case strike_tell.player_sender(tell:) {
     Error(Nil) -> #(state, Effects([]))
     Ok(breaker) -> {
-      let #(tell, gates_passed) = case
-        tell.gates,
-        creature_life.is_dead(life: state.life)
-      {
-        [], _ | _, True -> #(tell, [])
-        [_, ..], False -> gates_checked(state:, tell:, now_ms:)
-      }
+      let #(tell, gates_passed) = gated(state:, tell:, now_ms:)
       let hit =
         creature_harvest.struck(
           life: state.life,
@@ -1744,15 +1738,8 @@ fn hit_by(
   tell tell: StrikeTell,
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  // The gates are read before the hit rule, and not for a corpse, which the hit rule
-  // answers `Refused(Dead)`.
-  let #(tell, gates_passed) = case
-    tell.gates,
-    creature_life.is_dead(life: state.life)
-  {
-    [], _ | _, True -> #(tell, [])
-    [_, ..], False -> gates_checked(state:, tell:, now_ms:)
-  }
+  // The gates are read before the hit rule.
+  let #(tell, gates_passed) = gated(state:, tell:, now_ms:)
   let nothing_reached =
     tell.gates != []
     && gates_passed == []
@@ -1853,7 +1840,10 @@ fn hit_by(
     Answered(
       key: answered.key,
       outcome: with_stack(
-        outcome: with_gates_passed(outcome: answered.outcome, gates_passed:),
+        outcome: strike_tell.with_gates_passed(
+          outcome: answered.outcome,
+          gates_passed:,
+        ),
         stack: lodging.answer,
       ),
     )
@@ -2165,25 +2155,16 @@ fn with_stack(
   }
 }
 
-/// The outcome of a strike that landed, met the immunity or was deflected, naming the effect
-/// ids of the gates the creature passed. A refusal passes none.
-fn with_gates_passed(
-  outcome outcome: strike_tell.Outcome,
-  gates_passed gates_passed: List(Int),
-) -> strike_tell.Outcome {
-  case outcome {
-    strike_tell.Landed(descriptions:, controls:, armor_removed:, stack:, ..) ->
-      strike_tell.Landed(
-        descriptions:,
-        controls:,
-        armor_removed:,
-        gates_passed:,
-        stack:,
-      )
-    strike_tell.Immune(controls:, armor_removed:, stack:, ..) ->
-      strike_tell.Immune(controls:, armor_removed:, gates_passed:, stack:)
-    strike_tell.Deflected(..) -> strike_tell.Deflected(gates_passed:)
-    strike_tell.Refused(..) -> outcome
+/// The strike with the blows and states of its failed gates dropped, and the effect ids
+/// of those passed. A corpse reads no gate: the hit rule answers it `Refused(Dead)`.
+fn gated(
+  state state: State,
+  tell tell: StrikeTell,
+  now_ms now_ms: Int,
+) -> #(StrikeTell, List(Int)) {
+  case tell.gates, creature_life.is_dead(life: state.life) {
+    [], _ | _, True -> #(tell, [])
+    [_, ..], False -> gates_checked(state:, tell:, now_ms:)
   }
 }
 

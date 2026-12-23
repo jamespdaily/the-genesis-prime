@@ -10830,21 +10830,13 @@ fn bag_saved(
         ]
         False -> []
       },
-      list.map(placed.grow, fn(growth) {
-        item_frame.count_changed_frame(
-          guid: growth.item_guid,
-          count: growth.new_count,
-          reason:,
-        )
-      }),
-      list.map(made, fn(stack) {
-        item_frame.held_item_frame(
-          tables: rules.tables,
-          item: stack,
-          now_unix_ms: unix_ms,
-          reason:,
-        )
-      }),
+      item_frame.grown_then_made_frames(
+        tables: rules.tables,
+        grow: placed.grow,
+        made:,
+        now_unix_ms: unix_ms,
+        reason:,
+      ),
     ])
   let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
   #(
@@ -10995,20 +10987,14 @@ fn craft_saved(
       ),
       made,
     )
-  let entry =
-    store.HeldTradeskill(..crafted.entry, experience: crafted.experience_after)
-  let state =
-    State(
-      ..state,
-      materials: supply_satchel.after(
-        held: state.materials,
-        changes: crafted.satchel,
-      ),
-      tradeskills: tradeskill_book.applied(book: state.tradeskills, changes: [
-        entry,
-      ]),
+  let #(state, joined, experience_told) =
+    earned(
+      state:,
+      rules:,
+      entry: crafted.entry,
+      experience_after: crafted.experience_after,
+      satchel: crafted.satchel,
     )
-  let #(state, joined) = auto_recipes_joined(state:, rules:)
   let unix_ms = step.unix_milliseconds(now:)
   let reason = item_frame.crafting
   let frames =
@@ -11016,26 +11002,15 @@ fn craft_saved(
       list.map(crafted.taken, fn(stack) {
         inventory.lowered_frame(stack:, reason:)
       }),
-      list.map(placed.grow, fn(growth) {
-        item_frame.count_changed_frame(
-          guid: growth.item_guid,
-          count: growth.new_count,
-          reason:,
-        )
-      }),
-      list.map(made, fn(stack) {
-        item_frame.held_item_frame(
-          tables: rules.tables,
-          item: stack,
-          now_unix_ms: unix_ms,
-          reason:,
-        )
-      }),
+      item_frame.grown_then_made_frames(
+        tables: rules.tables,
+        grow: placed.grow,
+        made:,
+        now_unix_ms: unix_ms,
+        reason:,
+      ),
       character_frame.supply_satchel_frames(changes: crafted.satchel),
-      case entry.experience == crafted.entry.experience {
-        True -> []
-        False -> [tradeskill_book.frame(entry:)]
-      },
+      experience_told,
       [
         craft_spell.passed_frame(
           schematic_id: crafted.schematic_id,
@@ -11054,6 +11029,32 @@ fn craft_saved(
     joined:,
     frames:,
   )
+}
+
+/// What a saved craft or gather does to the satchel and the book: the state, whether the tier
+/// it reached joined a recipe, and the 0x860 when the experience moved.
+fn earned(
+  state state: State,
+  rules rules: Rules,
+  entry entry: store.HeldTradeskill,
+  experience_after experience_after: Int,
+  satchel satchel: List(store.MaterialChange),
+) -> #(State, Bool, List(Frame)) {
+  let gained = store.HeldTradeskill(..entry, experience: experience_after)
+  let state =
+    State(
+      ..state,
+      materials: supply_satchel.after(held: state.materials, changes: satchel),
+      tradeskills: tradeskill_book.applied(book: state.tradeskills, changes: [
+        gained,
+      ]),
+    )
+  let #(state, joined) = auto_recipes_joined(state:, rules:)
+  let told = case experience_after == entry.experience {
+    True -> []
+    False -> [tradeskill_book.frame(entry: gained)]
+  }
+  #(state, joined, told)
 }
 
 /// What a saved craft or gather leaves: the unit writes the frames once it holds the items
@@ -11233,44 +11234,25 @@ fn gather_saved(
   let held_before = state.items
   let grow = list.flat_map(gain.placed, fn(placed) { placed.grow })
   let items = list.append(inventory.grown(items: held_before, grow:), made)
-  let entry =
-    store.HeldTradeskill(..gain.entry, experience: gain.experience_after)
-  let state =
-    State(
-      ..state,
-      materials: supply_satchel.after(
-        held: state.materials,
-        changes: gain.satchel,
-      ),
-      tradeskills: tradeskill_book.applied(book: state.tradeskills, changes: [
-        entry,
-      ]),
+  let #(state, joined, experience_told) =
+    earned(
+      state:,
+      rules:,
+      entry: gain.entry,
+      experience_after: gain.experience_after,
+      satchel: gain.satchel,
     )
-  let #(state, joined) = auto_recipes_joined(state:, rules:)
-  let unix_ms = step.unix_milliseconds(now:)
-  let reason = vendor_purchase.loot_reason
   let frames =
     list.flatten([
       character_frame.supply_satchel_frames(changes: gain.satchel),
-      list.map(grow, fn(growth) {
-        item_frame.count_changed_frame(
-          guid: growth.item_guid,
-          count: growth.new_count,
-          reason:,
-        )
-      }),
-      list.map(made, fn(stack) {
-        item_frame.held_item_frame(
-          tables: rules.tables,
-          item: stack,
-          now_unix_ms: unix_ms,
-          reason:,
-        )
-      }),
-      case entry.experience == gain.entry.experience {
-        True -> []
-        False -> [tradeskill_book.frame(entry:)]
-      },
+      item_frame.grown_then_made_frames(
+        tables: rules.tables,
+        grow:,
+        made:,
+        now_unix_ms: step.unix_milliseconds(now:),
+        reason: vendor_purchase.loot_reason,
+      ),
+      experience_told,
     ])
   earned_left(
     state:,
