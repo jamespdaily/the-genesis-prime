@@ -497,14 +497,17 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
   let count = fn(wanted) { list.count(standings, fn(each) { each == wanted }) }
   // The counts follow the ground files of the folder the load reads (GENESIS_TERRAIN_DIR, else
   // ~/.genesis-prime/terrain) as well as the rows: in CI, those `client_data.sh publish` packed.
-  assert list.length(standings) == 42_576
-    as "the stored creature rows the load starts (the placed creatures of the objectives are not rows): the world database's 42,450, the Coldburrow Xenobreeder's, which migration 0072 writes, the 95 creatures of World 1336, which migration 0102 writes, and the 30 on a prop that start because a talk, use or choice step beyond the training world names their creature"
-  assert count(spawn_ground.FarAbove) == 5418
-    as "creatures more than 2 above their ground, with 4 of World 1336: two of Creature2 32547 and one of 32618 on a structure (migration 0102), and the 50991 at (256.51, -891.9, 289.23)"
-  assert count(spawn_ground.FarBelow) == 3486
-    as "creatures more than 2 below their ground: the world database's 3,485 and the Xenobreeder, whose stored height (-713.39, the cavern's) is 320 below the hill the ground file reads"
-  assert count(spawn_ground.NoGroundHere) == 185
-    as "creatures with no ground under them"
+  // Harvest nodes (entity type 5) are 3,166 of the rows: 192 stand far above, 394 far below, 4 over no ground
+  // and 2,576 are put on it, none on a prop or over a unit. The other 42,576 rows count 5,418, 3,486, 185 and
+  // 33,032 as before the nodes started.
+  assert list.length(standings) == 45_742
+    as "the stored creature rows the load starts (the placed creatures of the objectives are not rows): the world database's 42,450, the Coldburrow Xenobreeder's, which migration 0072 writes, the 95 creatures of World 1336, which migration 0102 writes, the 30 on a prop that start because a talk, use or choice step beyond the training world names their creature, and the 3,166 harvest nodes the server serves"
+  assert count(spawn_ground.FarAbove) == 5610
+    as "creatures more than 2 above their ground, with 4 of World 1336: two of Creature2 32547 and one of 32618 on a structure (migration 0102), the 50991 at (256.51, -891.9, 289.23), and 192 harvest nodes"
+  assert count(spawn_ground.FarBelow) == 3880
+    as "creatures more than 2 below their ground: the world database's 3,485 and the Xenobreeder, whose stored height (-713.39, the cavern's) is 320 below the hill the ground file reads, and 394 harvest nodes"
+  assert count(spawn_ground.NoGroundHere) == 189
+    as "creatures with no ground under them, 4 of them harvest nodes"
   assert list.count(real.started, fn(started) {
       started.row.world_object_id != 0
     })
@@ -520,6 +523,6 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
         _ -> False
       }
     })
-    == 33_032
-    as "creatures within 2 of their ground that are put on it"
+    == 35_608
+    as "creatures within 2 of their ground that are put on it, 2,576 of them harvest nodes"
 }
