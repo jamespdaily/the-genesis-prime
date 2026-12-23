@@ -985,7 +985,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
       #(15, Vital(current: 0.0, maximum: 0.0)),
       #(20, facts.armor),
     ]),
-    difficulty: Some(facts.difficulty),
+    difficulty: Some(compared_difficulty(difficulty: facts.difficulty)),
     stealthed: None,
     dead: Some(facts.dead),
     cc_states: Some(facts.cc_states),
@@ -1039,11 +1039,23 @@ pub fn bare_subject() -> Subject {
   )
 }
 
+/// The difficulty the client compares for a creature of Creature2Difficulty id
+/// `difficulty`: 25 for 0, which no row has (`0x14045ba40`). Row lookups take the id as
+/// it is.
+pub fn compared_difficulty(difficulty difficulty: Int) -> Int {
+  case difficulty {
+    0 -> no_difficulty_compares_as
+    id -> id
+  }
+}
+
+const no_difficulty_compares_as = 25
+
 /// A subject that holds only this difficulty: under no cast, out of combat, with
 /// no vital and no roll. A creature's side checks the prerequisites of its
 /// attack's effects against it (genesis_prime/shared/creature/creature_attack).
 pub fn of_difficulty(difficulty difficulty: Int) -> Subject {
-  Subject(..bare_subject(), difficulty: Some(difficulty))
+  Subject(..bare_subject(), difficulty: Some(compared_difficulty(difficulty:)))
 }
 
 /// A subject that is a player about to wear an item: its factions and the player's
