@@ -48,12 +48,13 @@ import genesis_prime/platform/seed.{type Seed}
 import genesis_prime/platform/socket/cipher
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/socket/script.{Script}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/server
 import genesis_prime/root/sitting
-import gleam/erlang/process
+import gleam/erlang/process.{type Pid, type Subject}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -61,6 +62,7 @@ import gleam/result
 import gleam/string
 import mug
 import pog
+import root/ask_support
 import simplifile
 import support/client_tables
 import support/database_support
@@ -459,6 +461,54 @@ pub fn the_replay_logs_the_unhandled_messages_the_live_session_logged_and_nothin
       string.compare,
     )
     as "each world message the game rule took and did not handle, once, by its id; the movement messages of the player (0x0637, 0x063A, 0x00D5, 0x063B and 0x00F2, which the live client sent) are handled, so none is logged, and the client's 0x07EA is taken by the interaction rule, and its 0x07CC by the rotation rule, so neither is logged as unhandled; the order the live client sent them in differs from one session to the next, so only the set is checked"
+}
+
+/// The players of a replay, each shell of which tells `taking` its pid as it
+/// takes the end of a watch, and is held there before it has its `Now`.
+fn holding_at_a_watch_end(
+  players: script.Players,
+  taking: Subject(Pid),
+) -> script.Players {
+  fn(ordinal) {
+    use player <- result.map(players(ordinal))
+    Script(..player, clock: fn(input) {
+      case input {
+        wire_recording.WatchEnded -> {
+          process.send(taking, process.self())
+          process.sleep(500)
+        }
+        _ -> Nil
+      }
+      player.clock(input)
+    })
+  }
+}
+
+// Whole server: a player's unit is held as it takes the end of its connection, and the replay of the committed session has not ended before it has
+pub fn a_replay_ends_only_after_its_units_have_ended_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let taking = process.new_subject()
+  let #(result, _logged, running) =
+    support.replay_looking(
+      session: support.load(support.committed_session),
+      content: None,
+      wait_ms: ask_support.beyond_the_test_ms,
+      change: fn(replay) {
+        wire_replay.Replay(
+          ..replay,
+          players: holding_at_a_watch_end(replay.players, taking),
+        )
+      },
+      look: fn() {
+        let assert Ok(unit) = process.receive(taking, within: 5000)
+          as "the player's unit took the end of its connection"
+        process.is_alive(unit)
+      },
+    )
+  assert result == Ok(Nil)
+  assert !running
+    as "the replay ended while the player's unit was still running"
 }
 
 // Whole server: every message of a replayed session reaches the whole tree's rules and is handled or logged as unhandled by its id

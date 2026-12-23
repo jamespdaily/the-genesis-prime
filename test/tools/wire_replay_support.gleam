@@ -637,7 +637,28 @@ pub fn replay_over(
   content content: Option(world_content_support.WorldContent),
   wait_ms wait_ms: Int,
 ) -> #(Result(Nil, wire_replay.Failure), List(wire_replay.Logged)) {
-  let replay = start_replay_waiting(session:, wait_ms:)
+  let #(result, logged, Nil) =
+    replay_looking(
+      session:,
+      content:,
+      wait_ms:,
+      change: fn(it) { it },
+      look: fn() { Nil },
+    )
+  #(result, logged)
+}
+
+/// As `replay_over`, with the replay given to the server changed by `change`,
+/// and what `look` finds once the replay has ended and before the server tree is
+/// taken down.
+pub fn replay_looking(
+  session session: Session,
+  content content: Option(world_content_support.WorldContent),
+  wait_ms wait_ms: Int,
+  change change: fn(wire_replay.Replay) -> wire_replay.Replay,
+  look look: fn() -> found,
+) -> #(Result(Nil, wire_replay.Failure), List(wire_replay.Logged), found) {
+  let replay = change(start_replay_waiting(session:, wait_ms:))
   let time = driven_time.new()
   let servers = case content {
     Some(content) ->
@@ -672,8 +693,9 @@ pub fn replay_over(
         ]),
       )
   }
+  let found = look()
   login_support.stop(started)
-  #(result, wire_replay.finish(replay))
+  #(result, wire_replay.finish(replay), found)
 }
 
 /// A message the client sends in its wrapper, under the base key.
