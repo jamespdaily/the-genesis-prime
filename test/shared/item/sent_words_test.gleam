@@ -127,6 +127,34 @@ pub fn an_undefined_slot_is_one_of_six_elements_and_never_fusion_test() -> Nil {
     as "200 items hold every element and nothing else"
 }
 
+/// `0x14040eed0` rolls each open slot by its own call, so the element of one slot says nothing
+/// of another's: over many items two slots hold each of the 36 pairs. Rune instance 140 leaves
+/// slots 1 to 4 of Item2 69754 open.
+pub fn the_open_slots_of_an_item_hold_every_pair_of_elements_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let items =
+    int.range(from: 1, to: 1001, with: [], run: fn(items, guid) {
+      let words =
+        unrolled(tables: character_tables.shared(), item2_id: 69_754, guid:)
+      [types(words.rune_slots), ..items]
+    })
+  list.each(list.combination_pairs([1, 2, 3, 4]), fn(slots) {
+    let #(first, second) = slots
+    let pairs =
+      list.map(items, fn(kinds) {
+        #(
+          list.first(list.drop(kinds, first)),
+          list.first(list.drop(kinds, second)),
+        )
+      })
+      |> list.unique
+    assert list.length(pairs) == 36
+      as {
+        "slots " <> int.to_string(first) <> " and " <> int.to_string(second)
+      }
+  })
+}
+
 pub fn the_same_item_has_the_same_elements_every_time_and_other_items_differ_test() -> Nil {
   use <- owned_test.run(10_000)
   let words = fn(item2_id, guid) {
