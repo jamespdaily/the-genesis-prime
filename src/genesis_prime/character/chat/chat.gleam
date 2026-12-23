@@ -159,25 +159,23 @@ pub type PartyNews {
   PartyHeard(from: groups_rule.Identity, spoken: groups_rule.Spoken)
 }
 
-/// The frames of a piece of party news, written for the player as it stands now.
-pub fn party_frames(chat chat: Chat, news news: PartyNews) -> List(Frame) {
+/// The frame of a piece of party news, written for the player as it stands now.
+pub fn party_frame(chat chat: Chat, news news: PartyNews) -> Frame {
   case news {
-    PartyAccepted(line:) -> [
+    PartyAccepted(line:) ->
       accepted_frame(
         chat:,
         chat_message_id: line.chat_message_id,
         items: line.items,
-      ),
-    ]
-    PartyRefused(line:, result:) -> [
+      )
+    PartyRefused(line:, result:) ->
       chat_result_frame(
         channel_type: chat_channel.id(chat_channel.Party),
         channel_id: 0,
         chat_message_id: line.chat_message_id,
         result:,
-      ),
-    ]
-    PartyHeard(from:, spoken:) -> [
+      )
+    PartyHeard(from:, spoken:) ->
       chat_frame.line_frame(
         own_faction_id: chat.speaker.faction_id,
         speaker: as_seen(
@@ -198,8 +196,7 @@ pub fn party_frames(chat chat: Chat, news news: PartyNews) -> List(Frame) {
           text: spoken.text,
           formats: spoken.formats,
         ),
-      ),
-    ]
+      )
   }
 }
 
@@ -208,10 +205,8 @@ pub fn party_frames(chat chat: Chat, news news: PartyNews) -> List(Frame) {
 /// Open: the client's reader of 0x1c8's unit id is not traced. A reader outside the speaker's
 /// map run holds no unit of that id, so the server sends 0 there.
 fn as_seen(chat chat: Chat, speaker speaker: Speaker) -> Speaker {
-  case is_in_my_run(chat:, speaker:) {
-    True -> speaker
-    False -> Speaker(..speaker, unit_id: 0)
-  }
+  use <- bool.guard(when: is_in_my_run(chat:, speaker:), return: speaker)
+  Speaker(..speaker, unit_id: 0)
 }
 
 /// The id of the zone channel in every world and run: the client has no rule
@@ -677,29 +672,32 @@ fn line_sent(
           text: sent.text,
           formats:,
         )
-      let accepted =
-        Send(accepted_frame(
-          chat:,
-          chat_message_id: sent.chat_message_id,
-          items: records,
-        ))
+      let accepted = fn(tells) {
+        [
+          Send(accepted_frame(
+            chat:,
+            chat_message_id: sent.chat_message_id,
+            items: records,
+          )),
+          ..tells
+        ]
+      }
       #(chat, case reach {
-        Say -> [
-          accepted,
-          TellSay(said: chat_tell.Said(speaker: chat.speaker, line:)),
-        ]
-        Realm -> [
-          accepted,
-          Tell(
-            to: realm_group(),
-            tell: chat_tell.RealmLine(speaker: chat.speaker, line:),
-          ),
-        ]
+        Say ->
+          accepted([
+            TellSay(said: chat_tell.Said(speaker: chat.speaker, line:)),
+          ])
+        Realm ->
+          accepted([
+            Tell(
+              to: realm_group(),
+              tell: chat_tell.RealmLine(speaker: chat.speaker, line:),
+            ),
+          ])
         Zone ->
-          case chat.zone {
-            NoZone -> [accepted]
+          accepted(case chat.zone {
+            NoZone -> []
             InZone(top_zone_id:, ..) -> [
-              accepted,
               Tell(
                 to: step.ZoneChannel(
                   map: chat.speaker.map,
@@ -713,8 +711,8 @@ fn line_sent(
                 ),
               ),
             ]
-          }
-        // Its 0x1c2 waits for the groups service (`party_frames`).
+          })
+        // Its 0x1c2 waits for the groups service (`party_frame`).
         Party -> [
           SaysToParty(line: PartyLine(
             chat_message_id: sent.chat_message_id,

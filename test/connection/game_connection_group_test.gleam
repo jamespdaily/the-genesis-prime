@@ -40,6 +40,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import support/chat_support
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
 import support/groups_desk_support as desk_support
@@ -448,20 +449,17 @@ pub fn two_players_in_different_maps_read_each_others_party_lines_test() -> Nil 
     )
   }
   let say = fn(desk, number, text) {
-    let assert Ok(body) =
-      send_chat_line.encode(send_chat_line.SendChatLine(
-        channel_type: 7,
-        channel_id: 0,
-        text: bit_stream.utf16_units(text),
-        formats: [],
-        chat_message_id: number,
-      ))
-      as "the line fits its fields"
     desk_support.send(
       desk:,
       number:,
       message_id: send_chat_line.message_id,
-      body:,
+      body: chat_support.body(
+        type_id: 7,
+        channel_id: 0,
+        text:,
+        formats: [],
+        message_id: number,
+      ),
     )
   }
   let chat = fn(desk, number) {

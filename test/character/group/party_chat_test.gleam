@@ -14,7 +14,8 @@ import genesis_prime/character/group/group
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_result.{
-  InvalidMessageText, NoPermissions, NotInGroup, Throttled,
+  type ChatChannelResult, InvalidMessageText, NoPermissions, NotInGroup,
+  Throttled,
 }
 import genesis_prime/data/message/chat_format.{type ChatFormat}
 import genesis_prime/data/message/chat_format_item_record.{ChatFormatItemRecord}
@@ -75,19 +76,18 @@ fn says_at(
   rules rules: Rules,
   ms ms: Int,
   type_id type_id: Int,
-  text text: List(Int),
+  text text: String,
   formats formats: List(ChatFormat),
   slot slot: Int,
 ) -> #(State, List(Out)) {
-  let assert Ok(body) =
-    send_chat_line.encode(send_chat_line.SendChatLine(
-      channel_type: type_id,
+  let body =
+    chat_support.body(
+      type_id:,
       channel_id: 0,
       text:,
       formats:,
-      chat_message_id: slot,
-    ))
-    as "the line fits its fields"
+      message_id: slot,
+    )
   let asked =
     character_intent_support.chat(message_id: send_chat_line.message_id, body:)
   driver.steps_at(state:, rules:, ms:, messages: [
@@ -102,15 +102,7 @@ fn says(
   text text: String,
   slot slot: Int,
 ) -> #(State, List(Out)) {
-  says_at(
-    state:,
-    rules:,
-    ms: 0,
-    type_id: party,
-    text: bit_stream.utf16_units(text),
-    formats: [],
-    slot:,
-  )
+  says_at(state:, rules:, ms: 0, type_id: party, text:, formats: [], slot:)
 }
 
 /// What the outs tell the groups service of party lines: the group, the request number and the
@@ -160,7 +152,7 @@ fn answered(
 }
 
 /// The slot, channel, id and result of each 0x1d3 among the frames, which are 0x1d3 only.
-fn refusals(frames: List(Frame)) {
+fn refusals(frames: List(Frame)) -> List(#(Int, Int, Int, ChatChannelResult)) {
   let results =
     bot_frames.decoded(frames, chat_result.message_id, chat_result.decode)
   assert list.length(results) == list.length(frames) as "0x1d3 only"
@@ -248,6 +240,20 @@ pub fn a_party_line_without_a_group_or_a_service_is_refused_test() -> Nil {
   assert refusals(driver.link_frames(after)) == refused(4) && told(after) == []
 }
 
+/// The line "a" of the member Bo, who is in the chatter's map run.
+fn bos_line() -> Spoken {
+  let mine = driver.speaker()
+  Spoken(
+    name: "Bo",
+    faction_id: mine.faction_id,
+    unit_id: 9,
+    map: mine.map,
+    incarnation: mine.incarnation,
+    text: bit_stream.utf16_units("a"),
+    formats: [],
+  )
+}
+
 pub fn a_member_writes_the_line_with_the_speakers_name_text_and_links_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules) = a_member()
@@ -261,17 +267,10 @@ pub fn a_member_writes_the_line_with_the_speakers_name_text_and_links_test() -> 
         random_stats: 0x0123456789ABCD,
       )),
     ))
-  let mine = driver.speaker()
   let spoken =
-    Spoken(
-      name: "Bo",
-      faction_id: mine.faction_id,
-      unit_id: 9,
-      map: mine.map,
-      incarnation: mine.incarnation,
-      text: bit_stream.utf16_units("see [Sword]"),
-      formats: [link],
-    )
+    Spoken(..bos_line(), text: bit_stream.utf16_units("see [Sword]"), formats: [
+      link,
+    ])
   let heard = fn(spoken) {
     let #(_, outs) =
       delivered(
@@ -304,17 +303,6 @@ pub fn a_member_writes_the_line_with_the_speakers_name_text_and_links_test() -> 
 pub fn a_party_line_of_a_group_the_reader_does_not_hold_is_dropped_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules) = a_member()
-  let mine = driver.speaker()
-  let spoken =
-    Spoken(
-      name: "Bo",
-      faction_id: mine.faction_id,
-      unit_id: 9,
-      map: mine.map,
-      incarnation: mine.incarnation,
-      text: [0x61],
-      formats: [],
-    )
   let rows = [
     #("its own group", Some(the_group), 1),
     #("another group", Some(the_group + 1), 0),
@@ -330,7 +318,7 @@ pub fn a_party_line_of_a_group_the_reader_does_not_hold_is_dropped_test() -> Nil
         delivery: groups_rule.Heard(
           group: groups_rule.GroupId(the_group),
           from: groups.id(2),
-          spoken:,
+          spoken: bos_line(),
         ),
       )
     assert list.length(driver.link_frames(outs)) == written as what
@@ -340,14 +328,13 @@ pub fn a_party_line_of_a_group_the_reader_does_not_hold_is_dropped_test() -> Nil
 pub fn a_party_line_passes_the_text_checks_of_say_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules) = a_member()
-  let units = bit_stream.utf16_units
   let past_the_end =
     chat_format.Kind1(ChatFormatKind1(start: 3, end: 4, field_4: 0))
   let rows = [
-    #("no text", [], []),
-    #("502 units", units(string.repeat("a", 502)), []),
-    #("a unit ParseChatText drops", [0x61, 0x01], []),
-    #("a format past the text", units("ab"), [past_the_end]),
+    #("no text", "", []),
+    #("502 units", string.repeat("a", 502), []),
+    #("a unit ParseChatText drops", "a\u{0001}", []),
+    #("a format past the text", "ab", [past_the_end]),
   ]
   list.each(rows, fn(row) {
     let #(what, text, formats) = row
@@ -387,7 +374,7 @@ pub fn a_player_who_floods_party_chat_is_held_back_before_the_service_test() -> 
             rules:,
             ms:,
             type_id: party,
-            text: [0x61],
+            text: "a",
             formats: [],
             slot: 8,
           )
@@ -415,7 +402,7 @@ pub fn a_party_line_is_refused_while_ten_wait_for_the_service_test() -> Nil {
       rules:,
       ms: number * 2000,
       type_id: party,
-      text: [0x61],
+      text: "a",
       formats: [],
       slot: number,
     )
@@ -441,7 +428,7 @@ pub fn an_instance_chat_line_stays_unhandled_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tags(["gaps"])
   let #(state, rules) = a_member()
-  let text = [0x61]
+  let text = "a"
   let #(state, outs) =
     says_at(
       state:,

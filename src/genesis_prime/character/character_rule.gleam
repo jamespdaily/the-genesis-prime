@@ -2869,21 +2869,14 @@ fn group_decided(
   decided decided: #(group.State, List(group.Effect)),
 ) -> #(State, List(Out)) {
   let #(group, effects) = decided
-  let effects =
-    list.flat_map(effects, fn(effect) {
-      case effect {
-        group.Chats(news:) ->
-          list.map(chat.party_frames(chat: state.chat, news:), group.Send)
-        group.Log(..) | group.Send(..) | group.Shell(..) -> [effect]
-      }
-    })
   let #(logs, frames, carried) =
     sorted(effects:, by: fn(effect) {
       case effect {
         group.Log(level:, text:) -> AsLine(level:, text:)
         group.Send(frame:) -> AsFrame(frame:)
         group.Shell(effect:) -> AsCarried(Grouped(effect:))
-        group.Chats(..) -> panic as "party news is made frames above"
+        group.Chats(news:) ->
+          AsFrame(frame: chat.party_frame(chat: state.chat, news:))
       }
     })
   let #(state, written) = writing(state: State(..state, group:), frames:)

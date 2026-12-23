@@ -193,7 +193,7 @@ pub type Effect {
   Log(level: LogLevel, text: String)
   Send(frame: Frame)
   Shell(effect: ShellEffect)
-  /// Party chat for the client, which the chat writes as frames (`chat.party_frames`).
+  /// Party chat for the client, which the chat writes as frames (`chat.party_frame`).
   Chats(news: chat.PartyNews)
 }
 
@@ -382,20 +382,20 @@ pub fn says(
   now_ms now_ms: Int,
   line line: chat.PartyLine,
 ) -> #(State, List(Effect)) {
-  let waiting = dict.size(group.lines)
   case group.group, group.service {
-    Some(id), Up(watch:, me:) ->
+    Some(id), Up(watch:, me:) -> {
+      let throttled = #(group, [refused_line(line:, result: Throttled)])
       case
         client_connection.spend(
           allowance: line_allowance(group, now_ms),
           now_ms:,
         )
       {
-        Error(Nil) -> #(group, [refused_line(line:, result: Throttled)])
-        Ok(_) if waiting >= line_burst -> #(group, [
-          refused_line(line:, result: Throttled),
-        ])
         Ok(allowance) -> {
+          use <- bool.guard(
+            when: dict.size(group.lines) >= line_burst,
+            return: throttled,
+          )
           let #(WatchId(request), group) = numbered(group:)
           let lines = dict.insert(group.lines, request, line)
           let said =
@@ -404,7 +404,9 @@ pub fn says(
             tell_groups(watch:, connection:, command: said),
           ])
         }
+        Error(Nil) -> throttled
       }
+    }
     None, _ | Some(_), Down(..) | Some(_), Unwatched -> #(group, [
       refused_line(line:, result: NotInGroup),
     ])

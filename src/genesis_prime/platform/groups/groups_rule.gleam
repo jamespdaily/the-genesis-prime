@@ -494,10 +494,7 @@ fn rejoin(state: State, card: Card) -> Done {
           )
         })
       let state = put_group(state:, roster:)
-      let others =
-        list.filter(roster.members, fn(member) {
-          member.card.identity != identity
-        })
+      let others = others_than(roster, identity)
       let cleared = case was_offline {
         True ->
           to_members(
@@ -1020,8 +1017,7 @@ fn remove_member(
   reason reason: GroupRemoveReason,
 ) -> Done {
   let group = roster.group
-  let remaining =
-    list.filter(roster.members, fn(member) { member.card.identity != identity })
+  let remaining = others_than(roster, identity)
   let state = State(..state, member_of: dict.delete(state.member_of, identity))
   let gone = send(state:, to: identity, delivery: Left(group:, reason:))
   let #(state, rest) = case remaining {
@@ -1239,12 +1235,10 @@ fn said(
   }
   case group_of(state:, identity: from) {
     Ok(roster) if roster.group == group -> {
-      let others =
-        list.filter(roster.members, fn(member) { member.card.identity != from })
       let heard =
         to_members(
           state:,
-          members: others,
+          members: others_than(roster, from),
           delivery: Heard(group:, from:, spoken:),
         )
       #(state, list.append(answer(True), heard))
@@ -1300,6 +1294,11 @@ fn full(roster: Roster) -> Bool {
 
 fn is_member(roster: Roster, identity: Identity) -> Bool {
   list.any(roster.members, fn(member) { member.card.identity == identity })
+}
+
+/// Every member of the roster but `identity`, in the roster's order.
+fn others_than(roster: Roster, identity: Identity) -> List(Member) {
+  list.filter(roster.members, fn(member) { member.card.identity != identity })
 }
 
 /// The member's place in the roster, which is its place in the list the message carries.
