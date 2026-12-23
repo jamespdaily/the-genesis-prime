@@ -33,6 +33,12 @@
 ////   (11,852, 13,756, 407, 702, 799 and 13,508 stored spawns in those worlds, the
 ////   faction-0 rows above not among them, the eight trainer rows among them) and
 ////   5,510 stay Friendly to both.
+//// - Harvest nodes (entity type 5) start where the server serves them (`harvest_node.of_creature`) and the row
+////   records a health above 0. A scratch Python script apart from the server's code, over `spawn.tsv`'s type 5
+////   rows and the client's Creature2, TradeskillHarvestingInfo and TradeskillTier rows, counts 5,015 of them:
+////   1,001, 1,309 and 856 in worlds 22, 51 and 1061 are Mining (1,329), Survivalist (902) and Relic Hunter (935)
+////   nodes with health, which start, beside 1,828 Farmer nodes and 21 whose tier has no TradeskillTier row,
+////   which do not.
 //// - The creatures of kill objectives that the load places at their markers
 ////   (`objective_spawn.place`, in the worlds that hold a stored spawn) start in
 ////   addition: each world starts its stored spawns' decoded number below plus the
@@ -444,7 +450,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + stands_started_in(22)
         + 40
         + 1
-        + class_started_in(22),
+        + class_started_in(22)
+        // the harvest nodes
+        + 1001,
       13_756
         + 13
         + 180
@@ -452,12 +460,19 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + stands_started_in(51)
         + 27
         + 3
-        + class_started_in(51),
+        + class_started_in(51)
+        + 1309,
       // + 1: the Coldburrow Xenobreeder, which migration 0072 stores in World 426
       407 + 20 + placed_started_in(426) + stands_started_in(426) + 3 + 1,
       702 + placed_started_in(870) + stands_started_in(870),
       799 + placed_started_in(990) + stands_started_in(990),
-      13_508 + 5 + 38 + placed_started_in(1061) + stands_started_in(1061) + 39,
+      13_508
+        + 5
+        + 38
+        + placed_started_in(1061)
+        + stands_started_in(1061)
+        + 39
+        + 856,
       851 + placed_started_in(1387) + stands_started_in(1387),
       66 + 27 + 2 + placed_started_in(3460) + stands_started_in(3460),
       0,
