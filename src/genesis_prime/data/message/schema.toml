@@ -6121,9 +6121,9 @@ direction = "client_to_server"
 evidence = "opcode.0x126"
 summary = "the client takes one attached item of a mail: the mail id, the attachment's position in the mail counted from 0, and the nearest mailbox's unit id (0 when none is near)"
 fields = [
-  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x140089cb0", named_by = "opcode.0x126" },
-  { name = "position", kind = "unsigned", bits = 32, evidence = "0x140089cb0", named_by = "opcode.0x126" },
-  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "0x140089cb0", named_by = "opcode.0x126" },
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "opcode.0x126", named_by = "opcode.0x126" },
+  { name = "position", kind = "unsigned", bits = 32, evidence = "opcode.0x126", named_by = "opcode.0x126" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x126", named_by = "opcode.0x126" },
 ]
 
 [[message]]
@@ -6144,9 +6144,9 @@ direction = "server_to_client"
 evidence = "opcode.0x5a8"
 summary = "the result of taking one attached item: the mail id, the result (a GameLib.CodeEnumGenericError number when it is not 0) and the position; on 0 the client removes the attachment at that position and moves the later ones down by one"
 fields = [
-  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14008e890", named_by = "opcode.0x5a8" },
-  { name = "result", kind = "unsigned", bits = 8, evidence = "0x14008e890", named_by = "opcode.0x5a8" },
-  { name = "position", kind = "unsigned", bits = 32, evidence = "0x14008e890", named_by = "opcode.0x5a8" },
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "opcode.0x5a8", named_by = "opcode.0x5a8" },
+  { name = "result", kind = "unsigned", bits = 8, evidence = "opcode.0x5a8", named_by = "opcode.0x5a8" },
+  { name = "position", kind = "unsigned", bits = 32, evidence = "opcode.0x5a8", named_by = "opcode.0x5a8" },
 ]
 
 [[message]]

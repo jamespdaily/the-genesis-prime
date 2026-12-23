@@ -252,7 +252,7 @@ fn tonics(frames frames: List(Frame)) -> List(#(Int, Int)) {
 
 // Whole server: goods by mail: no layer below holds the socket, the content load's mailbox as the unit shows it, the store's two transactions and the relog together
 pub fn an_item_and_money_mailed_at_a_mailbox_are_taken_and_kept_over_a_relog_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(

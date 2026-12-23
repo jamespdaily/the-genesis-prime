@@ -64,20 +64,16 @@ fn cast_with(pool_size pool_size: Int) -> Cast {
     account:,
     mine:,
     theirs:,
-    epoch: login(store:, account:, character_id: mine),
-    their_epoch: login(store:, account:, character_id: theirs),
-  )
-}
-
-fn login(
-  store store: Store,
-  account account: store.AccountId,
-  character_id character_id: Int,
-) -> store.SessionEpoch {
-  account_store_support.login_epoch(
-    store:,
-    account:,
-    character_id: store.character_id(character_id),
+    epoch: account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    ),
+    their_epoch: account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(theirs),
+    ),
   )
 }
 
@@ -118,7 +114,7 @@ fn mailed(
 // ---- 10. all or none ----
 
 pub fn a_send_moves_every_item_and_coin_or_none_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let cast = cast()
   let Cast(store:, account:, mine:, theirs:, epoch:, ..) = cast
   let first =
@@ -168,7 +164,12 @@ pub fn a_send_moves_every_item_and_coin_or_none_test() -> Nil {
     == store.MailNotHeld
   unchanged("a moved item", credits)
   // A later login holds the character.
-  let later = login(store:, account:, character_id: mine)
+  let later =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
   assert send(credits, epoch, second) == store.MailNotHeld
   unchanged("a newer login", credits)
   // All of it together: the price and the gift leave the purse, the items the bags.
@@ -382,7 +383,7 @@ fn held(
 }
 
 pub fn sends_and_takes_keep_the_sum_of_items_and_credits_test() -> Nil {
-  use <- owned_test.run(300_000)
+  use <- owned_test.run(60_000)
   let cast = cast()
   let Cast(store:, mine:, theirs:, ..) = cast
   let made =
@@ -409,7 +410,7 @@ pub fn sends_and_takes_keep_the_sum_of_items_and_credits_test() -> Nil {
     fn(drawn) {
       list.each(drawn, fn(step) {
         let price = carried_out(cast:, step:)
-        let assert Ok(before) = process.receive(paid, 0)
+        let assert Ok(before) = process.receive(paid, 1000)
         let spent = before + price
         process.send(paid, spent)
         let items =
@@ -670,7 +671,7 @@ pub fn a_deleted_senders_mail_stays_takeable_test() -> Nil {
 // ---- 18. the end date ----
 
 pub fn a_mail_with_goods_gets_its_end_date_when_it_is_made_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let cast = cast()
   let Cast(store:, mine:, ..) = cast
   let item =

@@ -1948,8 +1948,12 @@ fn with_mail_player(
   then then: fn(mail.Player) -> #(State, List(Out)),
 ) -> #(State, List(Out)) {
   case inventory.size(items: state.items, tables: rules.tables) {
-    Error(_) ->
-      mail_unreadable(state:, text: "a mail met bags no size is read of")
+    Error(refusal) ->
+      mail_unreadable(
+        state:,
+        text: "a mail met bags no size is read of: "
+          <> inventory.describe(refusal:),
+      )
     Ok(bag_size) ->
       then(mail.Player(
         character_id: state.character_id,

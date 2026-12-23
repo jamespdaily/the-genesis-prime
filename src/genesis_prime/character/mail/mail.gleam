@@ -362,9 +362,13 @@ pub fn mailboxes_in_reach(
   player player: interaction_player.Player,
   tables tables: table_store.Tables,
 ) -> List(Int) {
-  let assert Ok(range) =
+  let range = case
     game_formula.get(tables:, id: GameFormulaId(mailbox_range_formula))
-    as "requirements() fails the load without the mailbox range"
+  {
+    Ok(row) -> row.datafloat0
+    Error(Nil) ->
+      panic as "requirements() fails the load without the mailbox range"
+  }
   dict.to_list(facts.units)
   |> list.filter_map(fn(unit) {
     let #(unit_id, fact) = unit
@@ -381,7 +385,7 @@ pub fn mailboxes_in_reach(
             tables:,
             place: talkable.place,
             unit_radius: talkable.hit_radius,
-            range: range.datafloat0,
+            range:,
           )
         {
           True -> Ok(unit_id)
@@ -411,7 +415,7 @@ pub fn cost(
   tables tables: table_store.Tables,
   delivery_speed delivery_speed: Int,
   items items: List(store.HeldItem),
-) -> Result(Int, String) {
+) -> Result(Int, item_price.PriceError) {
   let row_id = case items, delivery_speed {
     [], _ -> send_cost_formula
     _, 1 -> hour_cost_formula
@@ -420,9 +424,10 @@ pub fn cost(
   }
   use row <- result.try(
     game_formula.get(tables:, id: GameFormulaId(row_id))
-    |> result.replace_error(
-      "the client's GameFormula has no row " <> int.to_string(row_id),
-    ),
+    |> result.replace_error(item_price.MissingRow(
+      table: "GameFormula",
+      id: row_id,
+    )),
   )
   use prices <- result.map(
     list.try_map(items, fn(item) { item_cost(tables:, row:, item:) }),
@@ -436,20 +441,18 @@ fn item_cost(
   tables tables: table_store.Tables,
   row row: game_formula.GameFormula,
   item item: store.HeldItem,
-) -> Result(Int, String) {
+) -> Result(Int, item_price.PriceError) {
   use <- bool.guard(row.datafloat01 == 0.0, Ok(row.dataint01))
   let Item2Id(number) = item.item2_id
   use sellable <- result.try(
     item_property.sellable(tables:, item2_id: number)
-    |> result.replace_error(
-      "Item2 " <> int.to_string(number) <> " has no rows to price its mail",
-    ),
+    |> result.replace_error(item_price.MissingRow(table: "Item2", id: number)),
   )
   use <- bool.guard(!sellable, Ok(row.dataint01))
-  use #(first, second) <- result.map(
-    item_price.sell_amounts(tables:, item2_id: item.item2_id)
-    |> result.map_error(item_price.describe),
-  )
+  use #(first, second) <- result.map(item_price.sell_amounts(
+    tables:,
+    item2_id: item.item2_id,
+  ))
   [first, second]
   |> list.filter(item_price.is_credit_price)
   |> list.fold(row.dataint01, fn(total, price) {
@@ -772,10 +775,10 @@ pub fn found(
       case
         cost(tables:, delivery_speed: draft.delivery_speed, items: draft.items)
       {
-        Error(why) ->
+        Error(error) ->
           Ok(
             Refused(effects: [
-              Log(level: LogWarning, text: why),
+              Log(level: LogWarning, text: item_price.describe(error:)),
               send_refused(refusal: FailedToCreate),
             ]),
           )

@@ -212,10 +212,6 @@ fn item_results(outs outs: List(Out)) -> List(#(Int, Int, Int)) {
   })
 }
 
-fn ids_written(outs outs: List(Out)) -> List(Int) {
-  list.map(support.written(outs:), fn(frame) { frame.message_id })
-}
-
 /// Takes the item at `position` of the mail 1 at a mailbox.
 fn take_item(
   state state: State,
@@ -526,7 +522,7 @@ pub fn a_position_names_the_item_the_client_shows_there_test() -> Nil {
       let added = item_bot.answer_in(frames: support.written(outs:)).added
       assert list.map(added, fn(added) { added.item.item_guid }) == [guid]
         as "0x0111 adds the item under its guid"
-      assert ids_written(outs:)
+      assert list.map(support.written(outs:), fn(frame) { frame.message_id })
         == [item_added.message_id, mail_item_result.message_id]
       taken
     })
