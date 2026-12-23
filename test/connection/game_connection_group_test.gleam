@@ -381,7 +381,14 @@ pub fn game_connection_group_watch_numbers_go_on_after_a_camp_test() -> Nil {
 
 pub fn game_connection_group_a_refused_rejoin_leaves_the_groups_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(state, taken) = support.holocrypt_joining()
+  let #(state, first) = invited_by_name(support.dead_in_world().0)
+  let #(state, taken) = support.read(state:, bytes: support.holocrypt())
+  let #(state, taken) =
+    support.answer(
+      state:,
+      taken:,
+      outcome: step.Answer(FromGame(unit_exchange.FromMap(map_message.Left))),
+    )
   let #(state, refused) =
     support.answer(
       state:,
@@ -405,14 +412,11 @@ pub fn game_connection_group_a_refused_rejoin_leaves_the_groups_test() -> Nil {
     as "the service is told the character left the world"
   assert list.contains(effects, step.Unwatch(support.groups_watch))
     as "and is watched no more"
-  // The next character on the connection numbers its watches on: the service's watch and then
-  // the name's.
   let #(state, _) =
     support.entered_again_from(
       in_character_select: state,
       character: support.world_character(),
     )
-  let #(_, number) = invited_by_name(state)
-  let WatchId(groups_watch) = support.groups_watch
-  assert number == groups_watch + 2
+  let #(_, second) = invited_by_name(state)
+  assert second > first as "no late reply to the first names the second"
 }

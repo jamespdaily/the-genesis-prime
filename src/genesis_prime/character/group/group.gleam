@@ -201,7 +201,8 @@ pub fn entered(
 }
 
 /// The character left the world for character select: the service is told, and every watch and
-/// the retry end. The watch numbers go on, so no late reply names a new tell.
+/// the retry end. A tell's watch number is not taken again, so no late reply names a new tell.
+/// The service watch's number is, when no tell came after it.
 pub fn left(
   group group: State,
   connection connection: ConnectionId,
@@ -221,7 +222,11 @@ pub fn left(
     Unwatched -> []
   }
   let told = list.map(group.told, fn(peer) { Shell(Unwatch(peer.watch)) })
-  #(starting(next_watch: group.next_watch), list.append(service, told))
+  let next_watch = case group.service {
+    Up(watch: WatchId(number), ..) if number + 1 == group.next_watch -> number
+    Up(..) | Down(..) | Unwatched -> group.next_watch
+  }
+  #(starting(next_watch:), list.append(service, told))
 }
 
 /// The client asked something of its group.
