@@ -189,7 +189,7 @@ pub fn gaps() -> List(gap.Entry) {
       "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
       "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since no boss fight shuts them",
       "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
-      "that a door's stand state 3 is closed and 4 is open is another server's, not read in the client",
+      "that a closed door stops the player's own movement is not seen on a live client",
       "Kel Voreth's Blood Pit Gate (Creature2 32777) is not placed, since no prop of it is known",
       // Read from the client's Lua (PublicEventStats.lua, `BuildDungeonMedalScreen`), not
       // seen in the client.
