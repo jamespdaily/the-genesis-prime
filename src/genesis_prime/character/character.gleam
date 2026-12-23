@@ -275,6 +275,8 @@ pub type Owed {
   /// which owes one for each drop it takes): the drop stays in the holder until the store
   /// has saved it.
   Taking(loot_id: Int)
+  /// A gathering tool a talk owes (`tool_grant.owed`): it goes into the bags.
+  Tool(item2_id: Item2Id)
 }
 
 /// A leave the character has asked the map for: the unit that is leaving, what follows it, and

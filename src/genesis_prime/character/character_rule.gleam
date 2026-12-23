@@ -189,6 +189,7 @@ import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/schematic_book
+import genesis_prime/character/tradeskill/tool_grant
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendors}
@@ -3993,7 +3994,7 @@ fn talked(
           unlock,
         )
         interaction.OpenDialog(unit_id:) -> #(
-          state,
+          tools_owed(state:, rules:, facts:, unit_id:),
           logs,
           list.append(frames, [character_frame.dialog_open_frame(unit_id:)]),
           told,
@@ -4059,6 +4060,32 @@ fn talked(
       )
     None ->
       intent_settled(state:, seq:, before: logs, frames:, told:, copied: [])
+  }
+}
+
+/// The state owing the gathering tools a talk with the unit gives (`tool_grant.owed`), which
+/// the end of the input grants.
+fn tools_owed(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  unit_id unit_id: Int,
+) -> State {
+  case dict.get(facts.units, unit_id) {
+    Ok(unit_facts.Creature(talkable:)) | Ok(unit_facts.Object(talkable:)) -> {
+      let owed =
+        tool_grant.owed(
+          harvest: rules.harvest,
+          tables: rules.tables,
+          view: quest_log.view(log: state.quests),
+          items: state.items,
+          creature_id: talkable.creature_id,
+        )
+        |> list.map(character.Tool)
+        |> list.filter(fn(tool) { !list.contains(state.loot_owed, tool) })
+      State(..state, loot_owed: list.append(state.loot_owed, owed))
+    }
+    Ok(unit_facts.AnotherPlayer) | Error(Nil) -> state
   }
 }
 
@@ -4907,6 +4934,23 @@ fn loot_started(
               loot_granted(state:, rules:, now:, item2_id:, count: 1, facts:)
           }
         False -> loot_started(state:, rules:, now:, facts:)
+      }
+    }
+    [character.Tool(item2_id:), ..rest] -> {
+      let state = State(..state, loot_owed: rest)
+      case tool_grant.held(items: state.items, item2_id:) {
+        True -> loot_started(state:, rules:, now:, facts:)
+        False ->
+          given(
+            state:,
+            rules:,
+            now:,
+            facts:,
+            item2_id:,
+            count: 1,
+            logged_as: "a talk gives the gathering tool Item2 "
+              <> int.to_string(item2_id.value),
+          )
       }
     }
     [character.Taking(loot_id:), ..rest] ->
