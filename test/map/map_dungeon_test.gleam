@@ -6,6 +6,10 @@
 //// - bezgelor keeps what is killed in an instance dead until the instance resets, and
 ////   resets an empty one after 10 minutes: 600,000 ms, a marked guess, counted here from the
 ////   last player's leave.
+//// - Kel Voreth's doors: Creature2 32778 (Grond's Gate) opens on objective 445, the Blood Pit;
+////   32779 (to the second act) on 444, Grond; 54221 (the force field) on 446, Drokk; and
+////   34155 (the walls around Drokk and Trogun) stands open. The pairing is bezgelor's.
+////   Stand state 3 is closed and 4 open (`genesis_prime/shared/creature/static_object`).
 //// - The server's test maps: a creature that crashed waits 60 s, and a creature no player
 ////   sees for 60 s is told to retire.
 
@@ -20,9 +24,14 @@ import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEvent, ServiceTimerFired, Started, TimerId, WatchId,
 }
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
+import genesis_prime/shared/creature/static_object.{
+  type DoorStand, type StaticObject, DoorOpen,
+}
 import genesis_prime/shared/public_event/news.{
   type News, Ended, ObjectiveChanged,
 }
+import genesis_prime/shared/unit/unit_fields
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import map/map_support
@@ -234,7 +243,13 @@ fn bosses() -> List(Spawn) {
 
 /// The copy with its bosses, started and with nobody in it.
 fn bosses_copy() -> State {
-  let state = map_support.in_map(map: copy, spawns: bosses())
+  bosses_copy_with(objects: [])
+}
+
+/// As `bosses_copy`, with these static objects in it too.
+fn bosses_copy_with(objects objects: List(StaticObject)) -> State {
+  let state =
+    map_support.in_map_with_objects(map: copy, spawns: bosses(), objects:)
   spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started)).0
 }
 
@@ -419,4 +434,176 @@ pub fn the_end_reaches_each_player_in_the_dungeon_once_dead_or_alive_test() -> N
     },
   )
   Nil
+}
+
+/// Kel Voreth's doors, each as the object's number and the creature it is drawn from.
+const doors = [#(101, 32_778), #(102, 32_779), #(103, 54_221), #(104, 34_155)]
+
+/// The bosses' copy with the four doors beside them, started and with nobody in it.
+fn doors_copy() -> State {
+  bosses_copy_with(
+    objects: list.map(doors, fn(door) {
+      spawn_support.door(
+        number: door.0,
+        creature_id: door.1,
+        place: spawns.at(int.to_float(door.0)),
+      )
+    }),
+  )
+}
+
+/// Each door a step creates for a player: the door's creature, the unit id it is told
+/// under and its stat 12, ordered by the creature.
+fn doors_created(
+  taken: QuietServiceStep(map_message.Outgoing),
+) -> List(#(Int, Int, Result(Int, Nil))) {
+  list.flat_map(spawns.sends(taken), fn(sent) {
+    case sent.1 {
+      map_message.Noticed(notice: map_message.ObjectsSeen(units:)) ->
+        list.map(units, fn(unit) {
+          let assert static_object.CreatedDoor(message) = unit.1
+            as "every object of the copy is a door"
+          #(
+            message.creature_id,
+            message.unit_id,
+            unit_fields.stat(tail: message.tail, stat_id: 12),
+          )
+        })
+      _ -> []
+    }
+  })
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+}
+
+/// The creature and stat 12 of each door a step creates.
+fn stands_created(
+  taken: QuietServiceStep(map_message.Outgoing),
+) -> List(#(Int, Result(Int, Nil))) {
+  list.map(doors_created(taken), fn(door) { #(door.0, door.2) })
+}
+
+/// The doors a step tells have changed: the connection, the door's creature and its stand.
+fn door_changes(
+  taken: QuietServiceStep(map_message.Outgoing),
+  state: State,
+  creatures: Dict(Int, Int),
+) -> List(#(Int, Int, DoorStand)) {
+  let connections: Dict(step.Address, Int) =
+    dict.from_list(
+      list.map([1, 2], fn(connection) {
+        #(step.Unit(map_support.unit(state:, connection:)), connection)
+      }),
+    )
+  list.filter_map(spawns.sends(taken), fn(sent) {
+    case sent {
+      #(
+        to,
+        map_message.Noticed(notice: map_message.DoorStands(unit_id:, stand:)),
+      ) -> {
+        let assert Ok(connection) = dict.get(connections, to)
+          as "only a player that was shown the door is told of it"
+        let assert Ok(creature) = dict.get(creatures, unit_id)
+          as "a change names a door's unit"
+        Ok(#(connection, creature, stand))
+      }
+      _ -> Error(Nil)
+    }
+  })
+  |> list.sort(fn(first, second) {
+    int.compare(first.1 * 10 + first.0, second.1 * 10 + second.0)
+  })
+}
+
+pub fn a_door_opens_for_each_viewer_when_its_objective_succeeds_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, joined) =
+    spawns.join(state: doors_copy(), at_ms: 6000, connection: 1, x: 95.0)
+  let units =
+    dict.from_list(
+      list.map(doors_created(joined), fn(door) { #(door.1, door.0) }),
+    )
+  assert stands_created(joined)
+    == [
+      #(32_778, Ok(3)),
+      #(32_779, Ok(3)),
+      #(34_155, Ok(4)),
+      #(54_221, Ok(3)),
+    ]
+    as "before the run every door but the walls is closed"
+  let #(state, _) = spawns.ready(state:, at_ms: 6000, connection: 1)
+  let #(state, _) = arrive(state:, at_ms: 6000, connection: 2)
+  // Connection 3 is out of sight of every door, so no change is told to it.
+  let #(state, _) =
+    spawns.join(state:, at_ms: 6000, connection: 3, x: spawns.far)
+
+  // Drokk dies first: the pit does not count him, and 446 stays closed until 444 is done.
+  let #(state, first) = slay(state:, at_ms: 7000, spawn: 1)
+  let #(state, second) = slay(state:, at_ms: 7000, spawn: 2)
+  let #(state, boss) = slay(state:, at_ms: 7000, spawn: 4)
+  assert door_changes(first, state, units) == []
+    && door_changes(second, state, units) == []
+    && door_changes(boss, state, units) == []
+    as "two of the pit's three kills and a boss's death open nothing"
+
+  let #(state, pit) = slay(state:, at_ms: 7000, spawn: 6)
+  assert door_changes(pit, state, units)
+    == [#(1, 32_778, DoorOpen), #(2, 32_778, DoorOpen)]
+    as "the Blood Pit's end opens Grond's gate alone"
+
+  let #(state, grond) = slay(state:, at_ms: 7000, spawn: 3)
+  assert door_changes(grond, state, units)
+    == [
+      #(1, 32_779, DoorOpen),
+      #(2, 32_779, DoorOpen),
+      #(1, 54_221, DoorOpen),
+      #(2, 54_221, DoorOpen),
+    ]
+    as "Grond's death completes 444 and with it 446, whose creature died before"
+
+  let #(state, again) = slay(state:, at_ms: 7000, spawn: 3)
+  assert door_changes(again, state, units) == []
+    as "a kill told twice changes no door"
+}
+
+pub fn a_player_who_meets_a_door_later_sees_it_as_it_stands_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, _) = arrive(state: doors_copy(), at_ms: 6000, connection: 1)
+  let #(state, _) =
+    spawns.join(state:, at_ms: 6000, connection: 2, x: spawns.far)
+  let #(state, _) = slay(state:, at_ms: 7000, spawn: 1)
+  let #(state, _) = slay(state:, at_ms: 7000, spawn: 2)
+  let #(state, _) = slay(state:, at_ms: 7000, spawn: 6)
+  let after_the_pit = [
+    #(32_778, Ok(4)),
+    #(32_779, Ok(3)),
+    #(34_155, Ok(4)),
+    #(54_221, Ok(3)),
+  ]
+
+  let #(_, joined) = spawns.join(state:, at_ms: 8000, connection: 3, x: 95.0)
+  assert stands_created(joined) == after_the_pit as "a player who joins"
+  let #(_, moved) = spawns.move(state:, at_ms: 8000, connection: 2, x: 95.0)
+  assert stands_created(moved) == after_the_pit as "a player who walks up"
+  let #(away, _) =
+    spawns.move(state:, at_ms: 8000, connection: 1, x: spawns.far)
+  let #(_, back) = spawns.move(state: away, at_ms: 8500, connection: 1, x: 95.0)
+  assert stands_created(back) == after_the_pit
+    as "a player who goes out of sight and comes back"
+
+  let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 1)
+  let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 2)
+  let #(_, again) =
+    spawns.join(state:, at_ms: 9000 + reset_ms - 1, connection: 1, x: 95.0)
+  assert stands_created(again) == after_the_pit
+    as "a player who comes back before the empty copy resets"
+  let #(_, fresh) =
+    spawns.join(state:, at_ms: 9000 + reset_ms, connection: 1, x: 95.0)
+  assert stands_created(fresh)
+    == [
+      #(32_778, Ok(3)),
+      #(32_779, Ok(3)),
+      #(34_155, Ok(4)),
+      #(54_221, Ok(3)),
+    ]
+    as "a fresh copy's doors are closed again"
 }

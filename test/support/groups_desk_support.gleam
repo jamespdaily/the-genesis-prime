@@ -69,7 +69,8 @@ pub fn open(groups: Groups) -> Desk {
   Desk(groups:, players: dict.new(), watches: dict.new())
 }
 
-fn character_of(number: Int) -> store.Character {
+/// Player 1, the tests' character, or player 2, "Cd Ef" (43).
+pub fn character_of(number: Int) -> store.Character {
   let first = support.world_character()
   case number {
     1 -> first
@@ -83,7 +84,7 @@ fn character_of(number: Int) -> store.Character {
 }
 
 /// The connection of this number, accepted and in character select.
-fn selecting(number: Int) -> game_connection.State {
+pub fn selecting(number: Int) -> game_connection.State {
   // `accepted` also gives the unit its settings, which the hand-made accept needs.
   let #(first, _) = support.accepted(support.settings())
   case number {

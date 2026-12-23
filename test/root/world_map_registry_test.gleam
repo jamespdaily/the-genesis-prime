@@ -194,7 +194,8 @@ fn locate(scope: Registry(Nil), address: Address) -> Result(Pid, Nil) {
     | step.RealmChannel(..)
     | step.WhoIndex
     | step.WhoTable
-    | step.Groups -> Error(Nil)
+    | step.Groups
+    | step.Trades -> Error(Nil)
   }
 }
 

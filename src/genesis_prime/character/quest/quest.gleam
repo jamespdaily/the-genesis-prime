@@ -1581,7 +1581,7 @@ fn any_talkable(
     case fact {
       unit_facts.Creature(talkable:) | unit_facts.Object(talkable:) ->
         holds(talkable)
-      unit_facts.AnotherPlayer -> False
+      unit_facts.AnotherPlayer(..) -> False
     }
   })
 }

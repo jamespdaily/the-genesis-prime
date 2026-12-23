@@ -166,7 +166,8 @@ fn started(
               | step.RealmChannel(..)
               | step.WhoIndex
               | step.WhoTable
-              | step.Groups -> reach.send(to, outgoing)
+              | step.Groups
+              | step.Trades -> reach.send(to, outgoing)
             }
           },
           start_unit: fn(outgoing) {
@@ -253,7 +254,8 @@ fn locate(
     | step.RealmChannel(..)
     | step.WhoIndex
     | step.WhoTable
-    | step.Groups -> Error(Nil)
+    | step.Groups
+    | step.Trades -> Error(Nil)
   }
 }
 

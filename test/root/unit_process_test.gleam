@@ -1845,7 +1845,7 @@ pub fn every_kind_of_mail_a_map_sends_a_unit_unstamped_writes_one_line_test() ->
 
 pub fn a_tell_of_the_connection_to_its_own_unit_is_stamped_and_writes_no_line_for_every_host_tell_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Rows: one `HostTold` of each variant (unit/message.gleam), through `server.tell_own_unit`,
+  // Rows: one `HostTold` of each variant (unit/message.gleam), through `server.tell_a_unit`,
   // which sends it stamped (`unit_registry.tell_stamped`), and the host's Begin, which the unit
   // answers to its host as its start. A notice after it, which writes its line, shows the writer
   // takes the unit's lines.
@@ -1895,7 +1895,7 @@ pub fn a_tell_of_the_connection_to_its_own_unit_is_stamped_and_writes_no_line_fo
       let RecordedUnit(world:, launch:, pid:, path:, ..) =
         recorded_unit(folder:)
       let assert Ok(Nil) =
-        server.tell_own_unit(
+        server.tell_a_unit(
           units: world.registry,
           address: launch.placement.address,
           request: connection_exchange.AskGame(exchange.TellUnit(

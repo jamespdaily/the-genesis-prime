@@ -5,7 +5,7 @@
 ////
 //// ```
 //// 0x23C, 0x240, 0x23F, 0x23E, 0x23D, 0x241 ─▶ take ─▶ Ok(Nil), nothing logged, nothing sent
-//// 0x12B, 0x180, 0x3ED, 0x3EC, 0x269, 0x18F ─▶ take ─▶ Ok(Nil), nothing logged, nothing sent
+//// 0x12B, 0x180, 0x3ED, 0x3EC, 0x269        ─▶ take ─▶ Ok(Nil), nothing logged, nothing sent
 //// a body the client's reader refuses, or a value its senders never write ─▶ Error(Refusal)
 //// ```
 ////
@@ -16,7 +16,7 @@
 //// - **0x241** is the client's activity signal on its realm-select and
 ////   character-select connection, which has no reader for an answer
 ////   (`opcode.0x241`).
-//// - **The requests** 0x180, 0x3ED, 0x3EC, 0x269 and 0x18F are taken
+//// - **The requests** 0x180, 0x3ED, 0x3EC and 0x269 are taken
 ////   without the reply they ask for: the coverage measure's messages checklist lists
 ////   the reply each waits for.
 //// - **0x23D's event text** is refused when it has more UTF-16 units than GameFormula
@@ -45,7 +45,6 @@ import genesis_prime/data/message/own_commodity_orders_request
 import genesis_prime/data/message/pre_game_activity
 import genesis_prime/data/message/scanbot_request
 import genesis_prime/data/message/statistic_event
-import genesis_prime/data/message/trade_cancel
 import genesis_prime/data/message/watchdog_report
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{GameFormulaId}
@@ -77,7 +76,6 @@ pub type Report {
     request: own_commodity_orders_request.OwnCommodityOrdersRequest,
   )
   CreddExchange(request: credd_exchange_request.CreddExchangeRequest)
-  Trade(cancel: trade_cancel.TradeCancel)
 }
 
 /// Why a message is refused: the client's own code never sends it. The
@@ -121,8 +119,7 @@ pub fn take(
     | Scanbot(..)
     | OwnAuctions(..)
     | OwnCommodityOrders(..)
-    | CreddExchange(..)
-    | Trade(..) -> Ok(Nil)
+    | CreddExchange(..) -> Ok(Nil)
   }
 }
 

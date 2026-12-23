@@ -20,6 +20,7 @@ import root/ask_support
 import support/driven_time
 import support/groups_rule_support as rule
 import support/login_support
+import support/stand_in_support
 import support/supervisor_children
 import tools/open_wait
 
@@ -59,39 +60,17 @@ pub fn supervisor_pid(groups: Groups) -> Pid {
 
 /// Starts the stand-in connection of this number and gives its process.
 pub fn connect(groups groups: Groups, connection number: Int) -> Pid {
-  let ready = process.new_subject()
-  let registry = groups.settings.registry
-  let deliveries = groups.deliveries
-  let pid =
-    process.spawn_unlinked(fn() {
-      registry.join(registry:, connection: ConnectionId(number))
-      process.send(ready, Nil)
-      pass_on(registry:, number:, deliveries:)
-    })
-  open_wait.received(
-    from: ready,
-    what: "the stand-in connection to join the registry",
+  stand_in_support.connect(
+    registry: groups.settings.registry,
+    number:,
+    deliveries: groups.deliveries,
+    kept: fn(message) {
+      case message {
+        exchange.SentByGroups(addressed:) -> Ok(addressed)
+        _ -> Error(Nil)
+      }
+    },
   )
-  pid
-}
-
-fn pass_on(
-  registry registry: registry.Registry(exchange.Message),
-  number number: Int,
-  deliveries deliveries: Subject(#(Int, Addressed)),
-) -> Nil {
-  let selector =
-    registry.select_delivered(
-      registry:,
-      selector: process.new_selector(),
-      mapping: fn(message) { message },
-    )
-  case process.selector_receive_forever(selector) {
-    exchange.SentByGroups(addressed:) ->
-      process.send(deliveries, #(number, addressed))
-    _ -> Nil
-  }
-  pass_on(registry:, number:, deliveries:)
 }
 
 /// Tells the service what the connection of this number would.

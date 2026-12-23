@@ -430,6 +430,7 @@ fn is_pull(out: character_rule.Out) -> Bool {
     | character_rule.StartsDailyLoginTimer(..)
     | character_rule.Invited(..)
     | character_rule.Grouped(..)
+    | character_rule.Traded(..)
     | character_rule.Listed(..)
     | character_rule.MovesDeadline(..)
     | character_rule.Chatted(..)

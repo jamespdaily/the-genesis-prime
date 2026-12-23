@@ -1,6 +1,6 @@
-//// The spawn rows of the Ruins of Kel Voreth (world 1336), which migration 0102
-//// (`priv/migrations/0102_kel_voreth_spawns.sql`) inserts, as the content load
-//// starts them. Expected values come from these places.
+//// The spawn rows of the Ruins of Kel Voreth (world 1336), which migrations 0102
+//// (`priv/migrations/0102_kel_voreth_spawns.sql`) and 0107 (its doors) insert, as the
+//// content load starts them. Expected values come from these places.
 //// - WorldLocation2 25145, 25324 and 25325: the anchors of Grond (Creature2 32534),
 ////   Drokk (32536) and Trogun (32531). That each boss stands on its anchor is a
 ////   guess.
@@ -99,8 +99,8 @@ pub fn the_kel_voreth_rows_name_their_source_and_hold_a_height_test() -> Nil {
       sql: "select count(*) from spawn where world_id = 1336 and " <> condition,
     )
   }
-  assert creatures_of("client") == "32531,32534,32536"
-    as "the three bosses, and no other creature, are placed from the client's anchors"
+  assert creatures_of("client") == "32531,32534,32536,32778,32779,34155,54221"
+    as "the three bosses, placed from the client's anchors, and the four doors, placed from the client's props"
   assert creatures_of("server_choice") == "37119,37121,37123,37125,37127"
     as "the server chose the places of the Blood Pit slaves"
   assert rows_where("source = 'retail_record'") > 0

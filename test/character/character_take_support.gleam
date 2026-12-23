@@ -127,6 +127,7 @@ pub fn reversed(state state: State) -> State {
 pub fn dead_facts() -> unit_facts.Facts {
   shown.facts(
     picture: dict.new(),
+    addresses: dict.new(),
     life: player_life_support.dead(),
     control: facts_support.free(),
     place: game_connection_support.entry_place(),
