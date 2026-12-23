@@ -25,9 +25,11 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option
+import gleam/result
 import gleam/string
 import support/character_tables
 import support/client_tables
+import support/fixture_tables
 import tools/owned_test
 import unitest
 
@@ -162,6 +164,32 @@ pub fn only_armor_and_weapons_are_given_version_1_and_rune_slots_test() -> Nil {
     ).random_stats
     == rolled
     as "a word the item was made with is sent as it is"
+}
+
+pub fn the_load_fails_when_an_armors_or_weapons_quality_has_no_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Item2 1139 is armor of quality 3, whose row gives its slot counts (`0x14040efb0`).
+  let assert Ok(rows) =
+    fixture_tables.remove(
+      rows: fixture_tables.rows(),
+      table: "ItemQuality",
+      id: 3,
+    )
+    as "the client's table holds the row"
+  assert fixture_tables.edited(
+      rows:,
+      entries: [game_formula.entry(), item2.entry(), item_quality.entry()],
+      requirements: sent_words.requirements(),
+      derivations: [],
+    )
+    |> result.replace(Nil)
+    == Error(table_store.RowMissing(
+      from_table: "Item2",
+      column: "itemQualityId",
+      to_table: "ItemQuality",
+      id: 3,
+    ))
+    as "a load without the row fails, so no item is sent against a guess"
 }
 
 /// The slots the client counts for the row (`0x14040efb0`), from the row's and the tables'
