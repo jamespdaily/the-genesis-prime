@@ -444,7 +444,7 @@ pub fn planted() -> String {
 // (`jabbithole_location.position`): the one place these numbers live, so a change of that choice
 // is a change here and in `position`. The quests with a creature giver and no giver with a stored
 // row are the sum of the counts, 1,538. Two of the standing quests (9735 and 9736) are in
-// World 1336, whose ground the load reads for the rows of migration 0101.
+// World 1336, whose ground the load reads for the rows of migration 0102.
 
 /// The quests of each outcome: how many stand and how many are left out for each reason.
 pub const first_position_counts =
