@@ -18,7 +18,7 @@ import genesis_prime/platform/trades/trades_rule.{
 import gleam/list
 import gleam/set
 import support/trade_desk_support.{
-  type Desk, Came, Gone, Person, Purse, Refused, Result, StoreAsk,
+  type Desk, Came, Gained, Gone, Person, Purse, Refused, Result, StoreAsk,
 } as desk
 import support/worn_item_support
 import tools/owned_test
@@ -392,6 +392,7 @@ pub fn every_ending_frees_the_offered_items_test() -> Nil {
       Gone(21, 23),
       Came(11, 23),
       Purse(1100),
+      Gained(100),
       Result(11, 1),
     ])
   assert guids(swapped, ann) == set.from_list([12, 21])

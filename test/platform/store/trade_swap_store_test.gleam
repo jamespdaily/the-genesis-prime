@@ -9,6 +9,7 @@ import genesis_prime/platform/store/store.{
   type HeldItem, type TradeSide, type TradeSwap, ForItems, GivenStack, Items,
   ItemsNotSaved, ItemsSaved, SwapTrade, TradeSide, TradeSwap,
 }
+import genesis_prime/shared/item/item_refund
 import gleam/erlang/process
 import gleam/int
 import gleam/list
@@ -316,6 +317,36 @@ pub fn a_swap_against_a_moved_item_a_spent_coin_or_a_newer_login_changes_nothing
     )
     == ItemsNotSaved
   assert stored(store, ann) == #([#(0, guid(a, 0))], 1000)
+  account_store_support.stop(store)
+}
+
+/// A connection marks a stack whose refund window ended (flags bit 3) in memory alone, so the
+/// stored flags lack the bit (`item_refund.marked_at_load`).
+pub fn a_stack_marked_as_past_its_refund_is_swapped_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(2)
+  let ann =
+    trade_store_support.character(store:, name: "Ann Trader", indexes: [0])
+  let bo = trade_store_support.character(store:, name: "Bo Trader", indexes: [])
+  let #(a, b) = #(
+    trade_store_support.holding(store:, who: ann),
+    trade_store_support.holding(store:, who: bo),
+  )
+  let inviter = side(a, credits: 0, moves: [#(0, 1)])
+  let assert [given] = inviter.gives
+  let words =
+    store.ItemWords(
+      ..given.item.words,
+      item_flags: int.bitwise_or(
+        given.item.words.item_flags,
+        item_refund.no_refund_bit,
+      ),
+    )
+  let item = store.HeldItem(..given.item, words:)
+  let inviter = TradeSide(..inviter, gives: [GivenStack(..given, item:)])
+  let offered = TradeSwap(inviter:, invited: side(b, credits: 0, moves: []))
+  assert swap(store, offered) == ItemsSaved
+  assert stored(store, bo) == #([#(1, guid(a, 0))], 1000)
   account_store_support.stop(store)
 }
 

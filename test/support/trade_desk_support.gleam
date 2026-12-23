@@ -22,6 +22,7 @@
 import genesis_prime/character/item/currency
 import genesis_prime/character/trade/trade
 import genesis_prime/data/message/currency_changed
+import genesis_prime/data/message/currency_gained
 import genesis_prime/data/message/item_action_failed
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_removed
@@ -113,6 +114,8 @@ pub type Written {
   Came(item_guid: Int, reason: Int)
   Refused(guid: Int, code: Int)
   Purse(total: Int)
+  /// 0x00DD.
+  Gained(amount: Int)
 }
 
 /// The store ask a player's connection has out.
@@ -539,6 +542,9 @@ fn written_of(frame: Frame) -> Written {
     read(frame, currency_changed.message_id, currency_changed.decode, fn(purse) {
       assert purse.kind == currency.credits_type - 1
       Purse(purse.total)
+    }),
+    read(frame, currency_gained.message_id, currency_gained.decode, fn(gain) {
+      Gained(gain.amount)
     }),
   ]
   let assert [written] = list.filter_map(found, fn(one) { one })

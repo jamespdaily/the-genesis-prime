@@ -28,14 +28,16 @@
 ////                                       │     ├─▶ ItemsNotSaved, SaveRefused ──▶ tell Done(SwapNotSaved)
 ////                                       │     └─▶ no answer ─────▶ tell Done(SwapUnknown), then ends
 ////                                       ├─▶ Swapped, the invited ──▶ items and purse as stored,
-////                                       │     then 0x148, 0x111, 0x919, 0x196 FinishedSuccess
+////                                       │     then 0x148, 0x111, 0x919 (0xDD), 0x196
 ////                                       └─▶ Unknown, no answer ──▶ ends
 //// ```
 ////
 //// - **The offered stack is locked** from the tell that offers it until this side takes it back or
 ////   the record ends: every flow that moves, splits, deletes, sells, banks or uses a stack asks
-////   `offered` first. The lock is for the player. What keeps the swap right is that `Ready` and the
-////   store both name the stack as held.
+////   `offered` first. A flow that takes or adds items by count (a craft, a turn-in, a stack that
+////   joins) does not ask, and the stack it changed is taken back from the offer. The lock is for
+////   the player. What keeps the swap right is that `Ready` and the store both name the stack as
+////   held.
 //// - **Settle** is taken only by a character in the world whose record is the trade's; any other
 ////   lets the service's time run out.
 //// - **Ends** closes the connection and saves no item and no purse, which only their own
@@ -648,12 +650,13 @@ fn swapped(
       ))
     })
   let purse = case credits != holdings.credits {
-    True -> [
-      Send(currency.changed_frame(
+    True ->
+      currency.total_frames(
         currency_type_id: currency.credits_type,
+        before: holdings.credits,
         total: credits,
-      )),
-    ]
+      )
+      |> list.map(Send)
     False -> []
   }
   #(

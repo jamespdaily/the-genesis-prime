@@ -8,8 +8,9 @@
 -- It changes only when both characters are still held by the logins that ask, each holds exactly
 -- the credits named (a missing row being 0) and at least what it gives, no side that gets credits
 -- passes its most, and every stack is in the giver's inventory (location 1) as named; otherwise
--- it changes nothing. What a side holds after is worked out here from the two amounts given, so
--- the sum of the two purses cannot change. A stack keeps its guid and loses its refund.
+-- it changes nothing. Bit 3 of the flags is not compared: a login sets it in memory alone when
+-- the refund of a stack ends. What a side holds after is worked out here from the two amounts
+-- given, so the sum of the two purses cannot change. A stack keeps its guid and loses its refund.
 --
 -- The stacks change owner and slot in one update under the deferrable unique key
 -- `character_item_one_per_slot`, which is checked at the statement's end, so a slot a stack leaves
@@ -66,7 +67,7 @@ matched as (
     and held.bag_index = stack.from_index
     and held.item2_id = stack.item2_id
     and held.stack_count = stack.stack_count
-    and held.item_flags = stack.item_flags
+    and (held.item_flags | 8) = (stack.item_flags | 8)
     and held.random_stats = stack.random_stats
 ),
 allowed as (
