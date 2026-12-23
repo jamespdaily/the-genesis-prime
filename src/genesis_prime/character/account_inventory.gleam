@@ -45,7 +45,7 @@ import gleam/set
 import gleam/string
 
 /// The operation of 0x0970 that answers a take (`AccountItemLib.CodeEnumAccountOperationResult`).
-pub const operation_take_item = 3
+const operation_take_item = 3
 
 /// The result of a take of an entry the account does not hold (`lua.AccountInventory.result_texts`).
 pub const result_invalid_account_item = 8
@@ -201,6 +201,11 @@ pub fn result_code(refusal refusal: Refusal) -> Int {
   }
 }
 
+/// The 0x0970 that answers a take with `result`.
+pub fn result_frame(result result: Int) -> Frame {
+  daily_login.result_frame(operation: operation_take_item, result:)
+}
+
 /// What the log says of a refused take.
 pub fn refusal_text(refusal refusal: Refusal) -> String {
   case refusal {
@@ -303,8 +308,8 @@ pub fn dropped_text(dropped dropped: List(store.HeldAccountItem)) -> String {
   |> string.join("; ")
 }
 
-/// The currencies the entries name whose totals the client takes from the server, each once, in
-/// ascending id. An entry with no AccountItem row names none.
+/// The currencies the entries name whose totals the client takes from the server, each once. An
+/// entry with no AccountItem row names none.
 fn named_currencies(
   tables tables: table_store.Tables,
   held held: List(store.HeldAccountItem),
@@ -318,7 +323,6 @@ fn named_currencies(
     }
   })
   |> list.unique
-  |> list.sort(int.compare)
 }
 
 /// The 0x0966 with the total of each currency the entries name, none when they name none.

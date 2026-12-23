@@ -94,6 +94,7 @@ import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/bool
 import gleam/dict
+import gleam/function
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -853,9 +854,7 @@ pub fn prerequisite_read(
   prerequisite_id prerequisite_id: Int,
   asker asker: Asker,
 ) -> Result(Nil, PrerequisiteFailure) {
-  prerequisite_told(tables:, prerequisite_id:, asker:, told: fn(subject) {
-    subject
-  })
+  prerequisite_told(tables:, prerequisite_id:, asker:, told: function.identity)
 }
 
 /// `prerequisite_read` for a caller that knows more of the player than the asker holds: `told`

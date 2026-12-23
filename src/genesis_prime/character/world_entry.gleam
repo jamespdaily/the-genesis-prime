@@ -1374,53 +1374,41 @@ fn joining_a_play(
             Ok(#(state, effects)) ->
               Join(
                 state:,
-                effects: list.append(
-                  list.append(
-                    lost_spawns_warned(
-                      character_id: character_number(character),
-                      lost:,
-                    ),
-                    list.append(
-                      dropped_rows_warned(
-                        character:,
-                        holds: "stored recipes",
-                        dropped: schematics.dropped,
-                        named: fn(dropped) {
-                          schematic_book.dropped_text(dropped:)
-                        },
-                      ),
-                      list.append(
-                        dropped_rows_warned(
-                          character:,
-                          holds: "stored reward tracks the tables do not allow, which it drops",
-                          dropped: reward_tracks.dropped,
-                          named: fn(dropped) {
-                            contract_track.dropped_text(dropped:)
-                          },
-                        ),
-                        dropped_rows_warned(
-                          character:,
-                          holds: "stored account items the tables do not allow, which it drops",
-                          dropped: held_account_items.dropped,
-                          named: fn(dropped) {
-                            account_inventory.dropped_text(dropped:)
-                          },
-                        )
-                          |> list.append(
-                            dropped_rows_warned(
-                              character:,
-                              holds: "a stored bind point the tables do not allow, which it drops",
-                              dropped: bind_point.dropped,
-                              named: fn(dropped) {
-                                bind_point_held.dropped_text(dropped:)
-                              },
-                            ),
-                          ),
-                      ),
-                    ),
+                effects: list.flatten([
+                  lost_spawns_warned(
+                    character_id: character_number(character),
+                    lost:,
+                  ),
+                  dropped_rows_warned(
+                    character:,
+                    holds: "stored recipes",
+                    dropped: schematics.dropped,
+                    named: fn(dropped) { schematic_book.dropped_text(dropped:) },
+                  ),
+                  dropped_rows_warned(
+                    character:,
+                    holds: "stored reward tracks the tables do not allow, which it drops",
+                    dropped: reward_tracks.dropped,
+                    named: fn(dropped) { contract_track.dropped_text(dropped:) },
+                  ),
+                  dropped_rows_warned(
+                    character:,
+                    holds: "stored account items the tables do not allow, which it drops",
+                    dropped: held_account_items.dropped,
+                    named: fn(dropped) {
+                      account_inventory.dropped_text(dropped:)
+                    },
+                  ),
+                  dropped_rows_warned(
+                    character:,
+                    holds: "a stored bind point the tables do not allow, which it drops",
+                    dropped: bind_point.dropped,
+                    named: fn(dropped) {
+                      bind_point_held.dropped_text(dropped:)
+                    },
                   ),
                   effects,
-                ),
+                ]),
               )
           }
         }

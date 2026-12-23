@@ -7175,7 +7175,7 @@ fn account_item_take_requested(
   facts facts: unit_facts.Facts,
   entry_id entry_id: Int,
 ) -> #(State, List(Out)) {
-  let named = "the take of account inventory entry " <> int.to_string(entry_id)
+  let named = take_named(entry_id:)
   case
     account_inventory.take(
       tables: rules.tables,
@@ -7206,10 +7206,9 @@ fn account_item_take_requested(
           ),
         ],
         frames: [
-          daily_login.result_frame(
-            operation: account_inventory.operation_take_item,
-            result: account_inventory.result_code(refusal:),
-          ),
+          account_inventory.result_frame(result: account_inventory.result_code(
+            refusal:,
+          )),
           ..removed
         ],
         told: quiet,
@@ -7255,6 +7254,11 @@ fn account_item_take_requested(
   }
 }
 
+/// What the log calls the take of an entry.
+fn take_named(entry_id entry_id: Int) -> String {
+  "the take of account inventory entry " <> int.to_string(entry_id)
+}
+
 /// The store answered a take. Taken: the entry leaves the list unless it can be taken again, the
 /// result Ok is told, then the item joins the bags or the currency's total rises. The client's
 /// window starts waiting for the bag only once Ok arrives, so Ok goes before the item. A
@@ -7278,14 +7282,25 @@ fn account_item_take_answered(
       }),
     )
   }
-  let named = "the take of account inventory entry " <> int.to_string(entry_id)
-  let result = fn(code) {
-    daily_login.result_frame(
-      operation: account_inventory.operation_take_item,
-      result: code,
+  // The state with a currency's total as the store answered it, and the 0x0966 of one total.
+  let holding = fn(state: State, account_currency_type_id, amount) {
+    State(
+      ..state,
+      account_currencies: account_currency.saved_total(
+        account_currencies: state.account_currencies,
+        account_currency_type_id:,
+        amount:,
+      ),
     )
   }
-  let ends = fn(level, why) { #(state, [Ends(level:, text: named <> why)]) }
+  let listed = fn(account_currency_type_id, amount) {
+    account_currency_frame.list_frame(totals: [
+      store.HeldAccountCurrency(account_currency_type_id:, amount:),
+    ])
+  }
+  let ends = fn(level, why) {
+    #(state, [Ends(level:, text: take_named(entry_id:) <> why)])
+  }
   case answer {
     store.AccountItemTaken(made:, total:) -> {
       let #(state, removed) = case keeps_entry {
@@ -7294,7 +7309,10 @@ fn account_item_take_answered(
           account_inventory.removed_frame(entry_id:),
         ])
       }
-      let ok = list.append(removed, [result(daily_login.result_ok)])
+      let ok =
+        list.append(removed, [
+          account_inventory.result_frame(result: daily_login.result_ok),
+        ])
       case grant, total {
         store.GrantedItem(placed:), _ ->
           claim_saved(
@@ -7315,31 +7333,17 @@ fn account_item_take_answered(
           )
         store.GrantedCurrency(account_currency_type_id:, amount:), Some(total)
         -> {
-          let state =
-            State(
-              ..state,
-              account_currencies: account_currency.saved_total(
-                account_currencies: state.account_currencies,
-                account_currency_type_id:,
-                amount: total,
-              ),
-            )
           let frames =
             list.flatten([
               removed,
               [
-                account_currency_frame.list_frame(totals: [
-                  store.HeldAccountCurrency(
-                    account_currency_type_id:,
-                    amount: total - amount,
-                  ),
-                ]),
+                listed(account_currency_type_id, total - amount),
                 account_currency.total_frame(account_currency_type_id:, total:),
-                result(daily_login.result_ok),
+                account_inventory.result_frame(result: daily_login.result_ok),
               ],
             ])
           intent_settled(
-            state:,
+            state: holding(state, account_currency_type_id, total),
             seq:,
             before: [],
             frames:,
@@ -7354,19 +7358,8 @@ fn account_item_take_answered(
     store.AccountItemGone(total:) -> {
       let #(state, totals) = case grant, total {
         store.GrantedCurrency(account_currency_type_id:, ..), Some(amount) -> #(
-          State(
-            ..state,
-            account_currencies: account_currency.saved_total(
-              account_currencies: state.account_currencies,
-              account_currency_type_id:,
-              amount:,
-            ),
-          ),
-          [
-            account_currency_frame.list_frame(totals: [
-              store.HeldAccountCurrency(account_currency_type_id:, amount:),
-            ]),
-          ],
+          holding(state, account_currency_type_id, amount),
+          [listed(account_currency_type_id, amount)],
         )
         store.GrantedCurrency(..), None | store.GrantedItem(..), _ -> #(
           state,
@@ -7378,7 +7371,9 @@ fn account_item_take_answered(
         seq:,
         before: [],
         frames: [
-          result(account_inventory.result_invalid_account_item),
+          account_inventory.result_frame(
+            result: account_inventory.result_invalid_account_item,
+          ),
           account_inventory.removed_frame(entry_id:),
           ..totals
         ],
@@ -7504,7 +7499,7 @@ fn reward_track_claim_requested(
         contract_track.refusal_text(refusal: why),
       )
     Ok(claim) -> {
-      let asked = fn(state, reward, grow) {
+      let asked = fn(reward, grow) {
         asks_store(
           state:,
           request: store.Items(store.ClaimRewardTrack(
@@ -7522,7 +7517,7 @@ fn reward_track_claim_requested(
       }
       case claim.choice {
         contract_track.ChosenAccountItem(account_item_id:) ->
-          asked(state, store.TrackAccountItem(account_item_id:), [])
+          asked(store.TrackAccountItem(account_item_id:), [])
         contract_track.ChosenItem(item2_id:, amount:) ->
           placed_item(
             state:,
@@ -7532,9 +7527,7 @@ fn reward_track_claim_requested(
             item2_id: Item2Id(item2_id),
             amount:,
             named: "the reward track claim",
-            then: fn(placed) {
-              asked(state, store.TrackItem(placed:), placed.grow)
-            },
+            then: fn(placed) { asked(store.TrackItem(placed:), placed.grow) },
           )
       }
     }
@@ -7622,8 +7615,9 @@ fn with_reward_track(
 
 /// The store answered a reward track claim. Saved: the item joins the bags, or the entry the
 /// account's inventory, the credits and the track's row are held as saved, and the client is told
-/// the item or the entry, the credits when they rose and the track's state. A bit another sitting stored first leaves the bags and the credits alone: the
-/// stored row is held and sent. A claim the store did not save ends the connection, the state kept.
+/// the item or the entry, the credits when they rose and the track's state. A bit another sitting
+/// stored first leaves the bags and the credits alone: the stored row is held and sent. A claim the
+/// store did not save ends the connection, the state kept.
 fn reward_track_claim_answered(
   state state: State,
   rules rules: Rules,

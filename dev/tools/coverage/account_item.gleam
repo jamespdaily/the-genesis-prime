@@ -7,7 +7,6 @@ import genesis_prime/data/table/loader/store
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
 import gleam/string
 
 /// The measure over the loaded tables, as the lines the coverage measure prints.
@@ -20,17 +19,9 @@ pub fn report(tables tables: store.Tables) -> String {
         account_inventory.GrantsCurrency(..) -> False
       }
     })
-  let by_reason =
-    list.fold(measured.refused, dict.new(), fn(reasons, one) {
-      dict.upsert(reasons, account_inventory.describe(why: one.1), fn(ids) {
-        case ids {
-          Some(ids) -> [one.0, ..ids]
-          None -> [one.0]
-        }
-      })
-    })
   let refused =
-    by_reason
+    measured.refused
+    |> list.group(fn(one) { account_inventory.describe(why: one.1) })
     |> dict.to_list
     |> list.sort(fn(a, b) { string.compare(a.0, b.0) })
     |> list.map(fn(line) {
@@ -39,7 +30,12 @@ pub fn report(tables tables: store.Tables) -> String {
       <> ": "
       <> int.to_string(list.length(line.1))
       <> " rows, "
-      <> string.join(list.map(list.reverse(line.1), int.to_string), ", ")
+      <> {
+        list.map(line.1, fn(one) { one.0 })
+        |> list.sort(int.compare)
+        |> list.map(int.to_string)
+        |> string.join(", ")
+      }
     })
   string.join(
     [
