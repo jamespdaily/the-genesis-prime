@@ -532,13 +532,10 @@ pub fn days_of_one_item_are_saved_as_one_stack_change_test() -> Nil {
   let stack_of = fn(count) {
     [vendor_support.in_bag(guid: 500, item2_id: of_a_hundred, index: 0, count:)]
   }
-  let thirties = fn(last) {
-    list.map(
-      int.range(from: 1, to: last + 1, with: [], run: list.prepend)
-        |> list.reverse,
-      fn(day) { #(day, of_thirty) },
-    )
-  }
+  let thirty_one_days =
+    list.index_map(list.repeat(of_thirty, 31), fn(item2, at) {
+      #(at + 1, item2)
+    })
   let cases = [
     #("not held", two_days, [], 16, [#(of_a_hundred, [], [2])], []),
     #(
@@ -580,7 +577,7 @@ pub fn days_of_one_item_are_saved_as_one_stack_change_test() -> Nil {
     ),
     #(
       "31 days of a stack of 30",
-      thirties(31),
+      thirty_one_days,
       [],
       16,
       [#(of_thirty, [], [30, 1])],
