@@ -2570,15 +2570,17 @@ pub fn watch_ended(
   watch watch: step.WatchId,
   end end: step.EndKind,
 ) -> Result(#(State, List(Out)), Nil) {
-  let grouped = group.watch_ended(group: state.group, watch:, end:)
-  case grouped, friend_invite.watch_ended(invites: state.invites, watch:) {
-    Ok(decided), _ -> Ok(group_decided(state:, decided:))
-    Error(Nil), Ok(#(invites, effects)) ->
-      Ok(invite_decided(state:, invites:, effects:))
-    Error(Nil), Error(Nil) ->
-      case chat.watch_ended(chat: state.chat, watch:) {
-        Ok(#(chat, effects)) -> Ok(chat_decided(state:, chat:, effects:))
-        Error(Nil) -> Error(Nil)
+  case group.watch_ended(group: state.group, watch:, end:) {
+    Ok(decided) -> Ok(group_decided(state:, decided:))
+    Error(Nil) ->
+      case friend_invite.watch_ended(invites: state.invites, watch:) {
+        Ok(#(invites, effects)) ->
+          Ok(invite_decided(state:, invites:, effects:))
+        Error(Nil) ->
+          case chat.watch_ended(chat: state.chat, watch:) {
+            Ok(#(chat, effects)) -> Ok(chat_decided(state:, chat:, effects:))
+            Error(Nil) -> Error(Nil)
+          }
       }
   }
 }

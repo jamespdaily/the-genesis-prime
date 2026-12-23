@@ -897,10 +897,11 @@ pub fn family_rows() -> List(Row) {
       type_name: "timer_due",
       variants: [
         "save_timer",
-        "quest_reset_timer",
-        "daily_login_timer",
         "save_retry_timer",
         "end_deadline_timer",
+        "quest_reset_timer",
+        "daily_login_timer",
+        "group_retry_timer",
         "connection_world.deadline_due",
       ],
       cover: Independent(not_a_relation_fact),
