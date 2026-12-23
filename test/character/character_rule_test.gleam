@@ -162,6 +162,7 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       gear:,
       path: 0,
       title: 0,
+      guild: 0,
       tradeskills: 0,
     )
   }
@@ -332,6 +333,7 @@ pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test
         gear: 0,
         path: 0,
         title: 0,
+        guild: 0,
         tradeskills: 0,
       )),
       unconfirmed: [spend],
@@ -424,6 +426,7 @@ fn fresh() -> Barrier {
     gear: 0,
     path: 0,
     title: 0,
+    guild: 0,
     tradeskills: 0,
   ))
 }
@@ -519,6 +522,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           gear: 0,
           path: 0,
           title: 0,
+          guild: 0,
           tradeskills: 0,
         )),
       ],
@@ -538,6 +542,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           gear: 0,
           path: 0,
           title: 0,
+          guild: 0,
           tradeskills: 0,
         )),
         Apply(BarsKind, 1),
@@ -576,6 +581,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           gear: 0,
           path: 1,
           title: 0,
+          guild: 0,
           tradeskills: 0,
         )),
       ],
@@ -618,6 +624,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           gear: 1,
           path: 0,
           title: 0,
+          guild: 0,
           tradeskills: 0,
         )),
       ],
@@ -648,6 +655,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       gear: 1,
       path: 0,
       title: 0,
+      guild: 0,
       tradeskills: 0,
     )
     as "the other kinds' revisions do not move"
@@ -668,6 +676,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       gear: 0,
       path: 1,
       title: 0,
+      guild: 0,
       tradeskills: 0,
     )
     as "the other kinds' revisions do not move"

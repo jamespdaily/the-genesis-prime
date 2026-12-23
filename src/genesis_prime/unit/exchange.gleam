@@ -13,6 +13,7 @@ import genesis_prime/platform/account_session
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
@@ -98,6 +99,9 @@ pub type GameAsk {
   /// What a `Tell` effect sends the groups service (genesis_prime/platform/step/step `Groups`).
   /// Never asked.
   TellGroups(message: groups_rule.Message)
+  /// What a `Tell` effect sends the guilds service (genesis_prime/platform/step/step `Guilds`).
+  /// Never asked.
+  TellGuilds(message: guilds_rule.Message)
   /// What a `Tell` effect sends the trades service (genesis_prime/platform/step/step `Trades`).
   /// Never asked.
   TellTrades(message: trades_rule.Message)
@@ -170,6 +174,8 @@ pub type Message {
   SentByFriend(tell: FriendTell)
   /// What the groups service tells this connection's player.
   SentByGroups(addressed: groups_rule.Addressed)
+  /// What the guilds service tells this connection's player.
+  SentByGuilds(addressed: guilds_rule.Addressed)
   /// What the trades service tells this connection's player.
   SentByTrades(delivery: trades_rule.Delivery)
   /// What another connection tells this one about an invite or a join request.

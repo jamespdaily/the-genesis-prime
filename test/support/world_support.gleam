@@ -164,9 +164,11 @@ fn started(
               | step.CharacterNamed(..)
               | step.ZoneChannel(..)
               | step.RealmChannel(..)
+              | step.GuildChannel(..)
               | step.WhoIndex
               | step.WhoTable
               | step.Groups
+              | step.Guilds
               | step.Trades -> reach.send(to, outgoing)
             }
           },
@@ -252,9 +254,11 @@ fn locate(
     | step.CharacterNamed(..)
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
+    | step.GuildChannel(..)
     | step.WhoIndex
     | step.WhoTable
     | step.Groups
+    | step.Guilds
     | step.Trades -> Error(Nil)
   }
 }

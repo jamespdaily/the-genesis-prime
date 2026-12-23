@@ -6,6 +6,7 @@
 //// reaches: a save that never reaches the store fails by it, naming what did not happen.
 
 import bots/game_client
+import genesis_prime/data/message/guild_list
 import gleam/bool
 import gleam/erlang/atom
 import gleam/erlang/process
@@ -76,6 +77,24 @@ fn walked(
   game_wire_support.send_move(game: player.game, position:, rotation: turned_to)
   let #(_frames, have) =
     game_wire_support.read_settled(time:, game: player.game, have: player.have)
+  Player(..player, have:)
+}
+
+/// The guild settle of the player's entry is over. The settle starts at a timer of the clock
+/// `time` and reads the character table outside it, so a test that goes on to lock the table
+/// waits here for the guild list (0x0497) the answer writes: without this, a later advance
+/// starts the read under the lock, and it is counted as a statement that waits.
+pub fn guild_listed(
+  player player: Player,
+  time time: driven_time.Time,
+) -> Player {
+  driven_time.advance(time:, ms: 1)
+  let #(_list, have) =
+    game_client.read_message(
+      game: player.game,
+      have: player.have,
+      message_id: guild_list.message_id,
+    )
   Player(..player, have:)
 }
 

@@ -326,13 +326,13 @@ pub fn no_unit_module_builds_a_map_ask_test() -> Nil {
 /// (`unit/exchange` `GameAsk`), by name: a request to the map is one variant, `TellMap`, so a
 /// new tell of the map is a variant of the map's `Told`, never a new one here. The groups
 /// service is no map and holds no connection's state, so its tell and the group tell between
-/// two connections are variants of their own. So are the trades service's tell, the trade tell
-/// to another player's unit, the tell of the who index and the read of the who table: none goes
-/// to a map.
+/// two connections are variants of their own. So are the tells of the guilds and the trades
+/// service, the trade tell to another player's unit, the tell of the who index and the read of
+/// the who table: none goes to a map.
 const game_asks = [
   "AskMap", "AskMapRun", "AskPresence", "TellMap", "TellMove", "TellChat",
   "TellFriend", "TellUnit", "TellGroups", "TellGroupPeer", "TellTrades",
-  "TellTrader", "TellWhoIndex", "ReadWho",
+  "TellTrader", "TellWhoIndex", "ReadWho", "TellGuilds",
 ]
 
 /// The variants of `GameAsk` that are not in the fixed list, and those of it that are missing.
@@ -358,7 +358,7 @@ pub fn the_exchange_variants_equal_the_fixed_list_test() -> Nil {
     == [
       "TellBroadcast", "AskMapRun", "AskPresence", "TellMove", "TellChat",
       "TellFriend", "TellUnit", "TellGroups", "TellGroupPeer", "TellTrades",
-      "TellTrader", "TellWhoIndex", "ReadWho",
+      "TellTrader", "TellWhoIndex", "ReadWho", "TellGuilds",
     ]
     as "a request built like a map tell is off the list, and each missing one is reported"
   let exchange =
@@ -367,5 +367,5 @@ pub fn the_exchange_variants_equal_the_fixed_list_test() -> Nil {
       text: source.read("src/genesis_prime/unit/exchange.gleam"),
     )
   assert game_asks_off_the_list(file: exchange) == []
-    as "GameAsk holds the asks of a map, its run and the registry, the tell of a map, the chat, friend, unit, move, group and trade tells, and the who list's tell and read"
+    as "GameAsk holds the asks of a map, its run and the registry, the tell of a map, the chat, friend, unit, move, group, guild and trade tells, and the who list's tell and read"
 }
