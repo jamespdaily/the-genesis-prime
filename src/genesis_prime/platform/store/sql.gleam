@@ -3733,12 +3733,21 @@ pub type LoadCharacterRow {
     shown_title_id: Int,
     input_key_set: Int,
     active_action_set: Int,
+    return_world_id: Option(Int),
+    return_world_zone_id: Option(Int),
+    return_position_x: Option(Float),
+    return_position_y: Option(Float),
+    return_position_z: Option(Float),
+    return_rotation_yaw: Option(Float),
+    return_rotation_pitch: Option(Float),
+    return_rotation_roll: Option(Float),
     saved_at_unix_ms: Int,
   )
 }
 
 /// The account's character with this id, as the world's entry needs it: the
-/// same columns as the list, with the saved place and the saved health and
+/// same columns as the list, with the saved place, the place it left for a plot
+/// (all eight columns NULL for a character that has left for none) and the saved health and
 /// experience (NULL when none was saved) and the bind point (0 when none was set, migration
 /// 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
 /// (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095) and the time of the last save in Unix milliseconds
@@ -3798,7 +3807,15 @@ pub fn load_character(
     use shown_title_id <- decode.field(31, decode.int)
     use input_key_set <- decode.field(32, decode.int)
     use active_action_set <- decode.field(33, decode.int)
-    use saved_at_unix_ms <- decode.field(34, decode.int)
+    use return_world_id <- decode.field(34, decode.optional(decode.int))
+    use return_world_zone_id <- decode.field(35, decode.optional(decode.int))
+    use return_position_x <- decode.field(36, decode.optional(decode.float))
+    use return_position_y <- decode.field(37, decode.optional(decode.float))
+    use return_position_z <- decode.field(38, decode.optional(decode.float))
+    use return_rotation_yaw <- decode.field(39, decode.optional(decode.float))
+    use return_rotation_pitch <- decode.field(40, decode.optional(decode.float))
+    use return_rotation_roll <- decode.field(41, decode.optional(decode.float))
+    use saved_at_unix_ms <- decode.field(42, decode.int)
     decode.success(LoadCharacterRow(
       character_id:,
       session_epoch:,
@@ -3834,12 +3851,21 @@ pub fn load_character(
       shown_title_id:,
       input_key_set:,
       active_action_set:,
+      return_world_id:,
+      return_world_zone_id:,
+      return_position_x:,
+      return_position_y:,
+      return_position_z:,
+      return_rotation_yaw:,
+      return_rotation_pitch:,
+      return_rotation_roll:,
       saved_at_unix_ms:,
     ))
   }
 
   "-- The account's character with this id, as the world's entry needs it: the
--- same columns as the list, with the saved place and the saved health and
+-- same columns as the list, with the saved place, the place it left for a plot
+-- (all eight columns NULL for a character that has left for none) and the saved health and
 -- experience (NULL when none was saved) and the bind point (0 when none was set, migration
 -- 0061), the rested pool, the experience on each of the four paths (migration 0076), the unlocked paths (migration 0077), the time of the last path change in Unix milliseconds
 -- (`path_changed_at`, NULL for a character that never changed its path, migration 0078), the title it shows (`shown_title_id`, 0 for none, migration 0085), the key set it uses (`input_key_set`, 3 or 4, migration 0095) and the time of the last save in Unix milliseconds
@@ -3893,6 +3919,14 @@ returning
   shown_title_id,
   input_key_set,
   active_action_set,
+  return_world_id,
+  return_world_zone_id,
+  return_position_x,
+  return_position_y,
+  return_position_z,
+  return_rotation_yaw,
+  return_rotation_pitch,
+  return_rotation_roll,
   floor(extract(epoch from last_saved_at) * 1000)::bigint as saved_at_unix_ms;
 "
   |> pog.query
@@ -7909,7 +7943,8 @@ pub type SavePlaceRow {
   SavePlaceRow(character_id: Int)
 }
 
-/// Saves where a character stands: its world, zone, position and facing, and the
+/// Saves where a character stands: its world, zone, position and facing, the place
+/// it left for a plot, and the
 /// health, experience and level it has, its rested pool and its quest log, in one
 /// statement, so they are saved together or not at all; the experience is $15 and
 /// the level it makes $16. The rested pool is $21 (the experience a kill adds to
@@ -7922,7 +7957,10 @@ pub type SavePlaceRow {
 /// 0076). A path's total is never lowered: the larger of the stored one and the
 /// save's is kept, because the path mission save writes the totals too and a place
 /// save made before it may arrive after it; a value below 0 is still written, so that
-/// the check refuses it. The action set the character plays is $27. The
+/// the check refuses it. The action set the character plays is $27. The place the
+/// player left for a plot is $29 to $36 when $28 is true, and NULL (it has left for
+/// none) when it is false: the world, zone, position and facing of one place, written
+/// here so that the two places are one save's. The
 /// time is added to the epoch as a text interval, so it is whole-number arithmetic
 /// with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 /// next entry is alive at full health) when it is false, since
@@ -8020,13 +8058,23 @@ pub fn save_place(
   arg_25: Int,
   arg_26: Int,
   arg_27: Int,
+  arg_28: Bool,
+  arg_29: Int,
+  arg_30: Int,
+  arg_31: Float,
+  arg_32: Float,
+  arg_33: Float,
+  arg_34: Float,
+  arg_35: Float,
+  arg_36: Float,
 ) -> Result(pog.Returned(SavePlaceRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
     decode.success(SavePlaceRow(character_id:))
   }
 
-  "-- Saves where a character stands: its world, zone, position and facing, and the
+  "-- Saves where a character stands: its world, zone, position and facing, the place
+-- it left for a plot, and the
 -- health, experience and level it has, its rested pool and its quest log, in one
 -- statement, so they are saved together or not at all; the experience is $15 and
 -- the level it makes $16. The rested pool is $21 (the experience a kill adds to
@@ -8039,7 +8087,10 @@ pub fn save_place(
 -- 0076). A path's total is never lowered: the larger of the stored one and the
 -- save's is kept, because the path mission save writes the totals too and a place
 -- save made before it may arrive after it; a value below 0 is still written, so that
--- the check refuses it. The action set the character plays is $27. The
+-- the check refuses it. The action set the character plays is $27. The place the
+-- player left for a plot is $29 to $36 when $28 is true, and NULL (it has left for
+-- none) when it is false: the world, zone, position and facing of one place, written
+-- here so that the two places are one save's. The
 -- time is added to the epoch as a text interval, so it is whole-number arithmetic
 -- with no float. The health is $13 when $14 is true, and NULL (nothing saved: the
 -- next entry is alive at full health) when it is false, since
@@ -8129,6 +8180,14 @@ with saved as (
     explorer_experience = case when $26::bigint < 0 then $26::bigint
       else greatest(explorer_experience, $26::bigint) end,
     active_action_set = $27::int,
+    return_world_id = case when $28 then $29::int end,
+    return_world_zone_id = case when $28 then $30::int end,
+    return_position_x = case when $28 then $31::real end,
+    return_position_y = case when $28 then $32::real end,
+    return_position_z = case when $28 then $33::real end,
+    return_rotation_yaw = case when $28 then $34::real end,
+    return_rotation_pitch = case when $28 then $35::real end,
+    return_rotation_roll = case when $28 then $36::real end,
     last_saved_at = 'epoch'::timestamptz + ($22::bigint::text || ' milliseconds')::interval
   where character_id = $1 and account_id = $2 and session_epoch = $3
     and save_sequence < $12
@@ -8369,6 +8428,15 @@ select character_id from saved;
   |> pog.parameter(pog.int(arg_25))
   |> pog.parameter(pog.int(arg_26))
   |> pog.parameter(pog.int(arg_27))
+  |> pog.parameter(pog.bool(arg_28))
+  |> pog.parameter(pog.int(arg_29))
+  |> pog.parameter(pog.int(arg_30))
+  |> pog.parameter(pog.float(arg_31))
+  |> pog.parameter(pog.float(arg_32))
+  |> pog.parameter(pog.float(arg_33))
+  |> pog.parameter(pog.float(arg_34))
+  |> pog.parameter(pog.float(arg_35))
+  |> pog.parameter(pog.float(arg_36))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

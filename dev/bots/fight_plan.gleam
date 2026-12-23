@@ -247,8 +247,8 @@ const farthest_metres = 40.0
 const beyond_the_ring_metres = 0.5
 
 /// The plan for the bag (bag index, Spell4Base), or why there is none. The Recall Ability item
-/// (Spell4Base 7575) and the House item (22919) are left out of the choice and of the bag a
-/// refusal names: a press of either is no fight.
+/// (Spell4Base 7575), the House item (22919) and the Escape House item (25520) are left out of
+/// the choice and of the bag a refusal names: a press of any is no fight.
 pub fn plan(
   bag bag: List(#(Int, Int)),
   rows rows: Rows,
@@ -283,17 +283,16 @@ pub fn planned(
   })
 }
 
-/// The bag in slot order without the Recall Ability and House items, and the plan of each slot's
-/// spell.
+/// The bag in slot order without the Recall Ability, House and Escape House items, and the plan
+/// of each slot's spell.
 fn held_in(
   bag bag: List(#(Int, Int)),
   rows rows: Rows,
 ) -> Result(#(List(#(Int, Int)), List(#(#(Int, Int), Spell))), PlanError) {
-  // The two items are in the bag for the recall buttons; neither is a combat ability.
+  // The three items are in the bag for buttons; none is a combat ability.
   let ordered =
     list.filter(bag, fn(entry) {
-      entry.1 != recall_spells.recall_item_base
-      && entry.1 != recall_spells.house_item_base
+      !list.contains(recall_spells.item_bases, entry.1)
     })
     |> list.sort(fn(left, right) { int.compare(left.0, right.0) })
   list.try_map(ordered, fn(entry) {

@@ -22,6 +22,9 @@
 ////   the first item of Spell4Base 22919 (GameFormula 778's Spell4 38408). The client holds no
 ////   rule for who gets it either: every character gets it, right after the Recall Ability item
 ////   (guess: the server's own choice, so a home settled in play moves no bag slot).
+//// - `0x14077faa0`: the housing bar's Escape button walks the bag the same way for the first
+////   item of Spell4Base 25520 (GameFormula 801's Spell4 41323); every character gets it, right
+////   after the House item (guess: the server's own choice).
 
 import genesis_prime/data/table/class
 import genesis_prime/data/table/id.{type Spell4BaseId}
@@ -107,10 +110,11 @@ pub fn the_bag_at_a_level_is_the_bar_the_innate_then_the_rows_up_to_the_level_te
         innate_of(class_id: case_.class_id),
         7575,
         22_919,
+        25_520,
         ..case_.after_the_item
       ]
       as case_.why
-    assert list.length(bag) == 6 + list.length(case_.after_the_item)
+    assert list.length(bag) == 7 + list.length(case_.after_the_item)
       as case_.why
   })
 }
@@ -129,8 +133,9 @@ pub fn a_row_with_a_prerequisite_or_above_the_level_is_never_in_the_bag_test() -
   let set = support.loadout_of(tables:, class_id: 1)
   assert values(bases: ability_book.bag(loadout: set, level: 50))
     == [
-      18_309, 37_968, 38_017, 30_828, 7575, 22_919, 18_359, 19_778, 37_245,
-      39_339, 18_578, 36_860, 23_169, 18_547, 35_146, 21_806, 18_572, 30_896,
+      18_309, 37_968, 38_017, 30_828, 7575, 22_919, 25_520, 18_359, 19_778,
+      37_245, 39_339, 18_578, 36_860, 23_169, 18_547, 35_146, 21_806, 18_572,
+      30_896,
     ]
     as "the Warrior's bag at level 50 holds 37245 once, from SpellLevel 929, and nothing from the row whose prerequisite is no AMP condition; the fixture's SpellLevel 948 (level 9, Spell4 57248, base 36860, no prerequisite), 938 (level 10, Spell4 38787, base 23169, no prerequisite), 931 (level 14, Spell4 32320, base 18547, no prerequisite), 928, 932 and 937 (level 16, each gated by a type 227 AMP condition, Prerequisite 24580, 24539 and 24564) and 922 (level 24, Spell4 46935, base 30896, no prerequisite) are the last rows the Warrior's bag holds"
   assert values(bases: ability_book.granted(
@@ -141,7 +146,7 @@ pub fn a_row_with_a_prerequisite_or_above_the_level_is_never_in_the_bag_test() -
     == [18_359]
     as "the rise to level 4 grants 921 only: the planted row is at level 4 but has a prerequisite, and 934 is at level 5, above the level"
   assert values(bases: ability_book.bag(loadout: set, level: 4))
-    == [18_309, 37_968, 38_017, 30_828, 7575, 22_919, 18_359]
+    == [18_309, 37_968, 38_017, 30_828, 7575, 22_919, 25_520, 18_359]
     as "a Warrior at level 4 holds no ability of level 5 or above (0x1403bb040 gates a row by its characterLevel)"
 }
 
@@ -194,14 +199,15 @@ pub fn a_character_of_any_class_at_level_50_holds_29_bag_entries_and_the_abiliti
   let tables = client_tables.shared()
   // SpellLevel.spell4Id.no_prerequisite: each class has 3 rows at level 1 and 24 above it,
   // none naming the class's innate base, and no two sharing a base; the bag adds the Recall
-  // Ability item (Spell4Base 7575, `0x1405c9900`) and the House item (Spell4Base 22919).
+  // Ability item (Spell4Base 7575, `0x1405c9900`), the House item (Spell4Base 22919) and
+  // the Escape House item (Spell4Base 25520).
   list.each([1, 2, 3, 4, 5, 7], fn(class_id) {
     let held = support.loadout_of(tables:, class_id:)
     let bag = values(bases: ability_book.bag(loadout: held, level: 50))
     let gated = spell_tables.gated_rows_of(tables:, class_id:, level: 50)
-    assert list.length(bag) == 30 + gated
-      as "3 level-1 abilities, the innate, the Recall Ability item, the House item, 24 abilities above level 1 and the abilities a type 227 AMP condition gates"
-    assert list.length(list.unique(bag)) == 30 + gated
+    assert list.length(bag) == 31 + gated
+      as "3 level-1 abilities, the innate, the Recall Ability item, the House and Escape House items, 24 abilities above level 1 and the abilities a type 227 AMP condition gates"
+    assert list.length(list.unique(bag)) == 31 + gated
       as "no two bag items share a base, which the client finds the spell by (0x14077dfa0)"
     assert option.map(held.innate, fn(innate) { innate.active_base.value })
       == option.from_result(list.first(list.drop(bag, 3)))
@@ -310,6 +316,7 @@ pub fn every_bag_holds_the_house_item_after_the_recall_item_test() -> Nil {
         innate_of(class_id: case_.class_id),
         7575,
         22_919,
+        25_520,
         ..case_.after_the_item
       ]
       as case_.why

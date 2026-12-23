@@ -9,6 +9,7 @@
 
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/shared/quest/objective_event
@@ -38,6 +39,9 @@ pub type UnitSettings {
     /// Where each of the training simulation's projectors puts a player
     /// (genesis_prime/unit/movement/projector).
     projector_landings: projector.Landings,
+    /// Where a player arrives on a plot of the Skyplot, and where Escape House puts them back:
+    /// the property's own arrival place (genesis_prime/character/residence/skyplot_property).
+    plot_arrival: Place,
     /// The Proxies the server plants into the client's ability trees
     /// (genesis_prime/shared/spell/server_proxy).
     server_proxies: ServerProxies,
@@ -96,10 +100,9 @@ pub fn held_plans(
   )
 }
 
-/// The plans with the Recall Ability item's spell and the House item's under their Spell4Bases:
-/// the Recall Ability item is in every bag and the House item in a residence owner's
-/// (genesis_prime/shared/spell/ability_book), and their Spell4s are planned among the activate
-/// spells, not the ability trees.
+/// The plans with the spells of the Recall Ability, House and Escape House items under their
+/// Spell4Bases: every bag holds the three (genesis_prime/shared/spell/ability_book), and their
+/// Spell4s are planned among the activate spells, not the ability trees.
 fn with_item_spells(
   plans plans: spell_plan.Plans,
   activations activations: activate.Activations,
@@ -118,6 +121,10 @@ fn with_item_spells(
   |> with(
     recall_spells.house_item_base,
     activate.house_item_spell(activations:),
+  )
+  |> with(
+    recall_spells.escape_item_base,
+    activate.escape_item_spell(activations:),
   )
 }
 

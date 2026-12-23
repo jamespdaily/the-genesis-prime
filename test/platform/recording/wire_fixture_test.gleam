@@ -92,6 +92,11 @@ fn insert_rows(pool: pog.Connection) -> Nil {
     pool,
     "insert into character (character_id, account_id, session_epoch, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, look_labels, look_values, bones, needs_rename, unlocked_paths) overriding system value values (6, 4, 0, 'Oneil Entry', 0, 1, 1, 167, 1, 0, 3460, 6009, 29.1285991668701, -853.87158203125, -560.18798828125, '{2,4,7}', '{1,2,10}', '{0,1065353216}', true, 1)",
   )
+  // The first character left for a plot: the others keep no such place.
+  run(
+    pool,
+    "update character set return_world_id = 51, return_world_zone_id = 6, return_position_x = 128.5, return_position_y = -16.25, return_position_z = 2048, return_rotation_yaw = 1.5, return_rotation_pitch = 0, return_rotation_roll = -0.5 where character_id = 1",
+  )
   run(
     pool,
     "insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count) overriding system value values (7, 1, 81359, 0, 0, 1), (11, 1, 8534, 0, 15, 2), (12, 2, 81344, 0, 1, 1), (20, 6, 81346, 0, 16, 1)",
@@ -109,7 +114,7 @@ fn rows(pool: pog.Connection) -> List(String) {
   let characters =
     query_texts(
       pool,
-      "select concat_ws('|', character_id, account_id, session_epoch, save_sequence, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x::text, position_y::text, position_z::text, rotation_yaw::text, rotation_pitch::text, rotation_roll::text, look_labels::text, look_values::text, bones::text, needs_rename::text, coalesce(health::text, 'null'), coalesce(experience::text, 'null'), bind_point_id, rest_experience, soldier_experience, settler_experience, scientist_experience, explorer_experience, unlocked_paths, active_action_set) from character order by character_id",
+      "select concat_ws('|', character_id, account_id, session_epoch, save_sequence, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x::text, position_y::text, position_z::text, rotation_yaw::text, rotation_pitch::text, rotation_roll::text, look_labels::text, look_values::text, bones::text, needs_rename::text, coalesce(health::text, 'null'), coalesce(experience::text, 'null'), bind_point_id, rest_experience, soldier_experience, settler_experience, scientist_experience, explorer_experience, unlocked_paths, active_action_set, coalesce(return_world_id::text, 'null'), coalesce(return_world_zone_id::text, 'null'), coalesce(return_position_x::text, 'null'), coalesce(return_position_y::text, 'null'), coalesce(return_position_z::text, 'null'), coalesce(return_rotation_yaw::text, 'null'), coalesce(return_rotation_pitch::text, 'null'), coalesce(return_rotation_roll::text, 'null')) from character order by character_id",
     )
   let items =
     query_texts(
@@ -146,9 +151,9 @@ pub fn the_rows_of_the_named_accounts_written_and_applied_to_a_new_database_are_
     == [
       "1|genesis|00005c27ff|0a0d5c|01234567-89ab-cdef-0123-456789abcdef",
       "4|o'brien|01|02|fedcba98-7654-3210-fedc-ba9876543210",
-      "1|1|3|4|Tess Renamed|1|1|1|167|3|0|426|648|4110.71|-658.6249|-5145.48|1.5|-0.25|0.5|{}|{}|{}|false|512|2000|25|300|1111|22222|333333|4444444|11|2",
-      "2|1|0|0|Nova Entry|0|1|1|167|1|0|3460|6009|29.1286|-853.8716|-560.188|0|0|0|{2,4,7}|{1,2,10}|{0,1065353216}|true|null|null|0|0|0|0|0|0|1|0",
-      "6|4|0|0|Oneil Entry|0|1|1|167|1|0|3460|6009|29.1286|-853.8716|-560.188|0|0|0|{2,4,7}|{1,2,10}|{0,1065353216}|true|null|null|0|0|0|0|0|0|1|0",
+      "1|1|3|4|Tess Renamed|1|1|1|167|3|0|426|648|4110.71|-658.6249|-5145.48|1.5|-0.25|0.5|{}|{}|{}|false|512|2000|25|300|1111|22222|333333|4444444|11|2|51|6|128.5|-16.25|2048|1.5|0|-0.5",
+      "2|1|0|0|Nova Entry|0|1|1|167|1|0|3460|6009|29.1286|-853.8716|-560.188|0|0|0|{2,4,7}|{1,2,10}|{0,1065353216}|true|null|null|0|0|0|0|0|0|1|0|null|null|null|null|null|null|null|null",
+      "6|4|0|0|Oneil Entry|0|1|1|167|1|0|3460|6009|29.1286|-853.8716|-560.188|0|0|0|{2,4,7}|{1,2,10}|{0,1065353216}|true|null|null|0|0|0|0|0|0|1|0|null|null|null|null|null|null|null|null",
       "7|1|81359|0|0|1",
       "11|1|8534|0|15|2",
       "12|2|81344|0|1|1",
@@ -355,8 +360,8 @@ pub fn the_fixture_holds_only_the_named_accounts_and_their_characters_test() -> 
   assert rows(target)
     == [
       "1|genesis|00005c27ff|0a0d5c|01234567-89ab-cdef-0123-456789abcdef",
-      "1|1|3|4|Tess Renamed|1|1|1|167|3|0|426|648|4110.71|-658.6249|-5145.48|1.5|-0.25|0.5|{}|{}|{}|false|512|2000|25|300|1111|22222|333333|4444444|11|2",
-      "2|1|0|0|Nova Entry|0|1|1|167|1|0|3460|6009|29.1286|-853.8716|-560.188|0|0|0|{2,4,7}|{1,2,10}|{0,1065353216}|true|null|null|0|0|0|0|0|0|1|0",
+      "1|1|3|4|Tess Renamed|1|1|1|167|3|0|426|648|4110.71|-658.6249|-5145.48|1.5|-0.25|0.5|{}|{}|{}|false|512|2000|25|300|1111|22222|333333|4444444|11|2|51|6|128.5|-16.25|2048|1.5|0|-0.5",
+      "2|1|0|0|Nova Entry|0|1|1|167|1|0|3460|6009|29.1286|-853.8716|-560.188|0|0|0|{2,4,7}|{1,2,10}|{0,1065353216}|true|null|null|0|0|0|0|0|0|1|0|null|null|null|null|null|null|null|null",
       "7|1|81359|0|0|1",
       "11|1|8534|0|15|2",
       "12|2|81344|0|1|1",
@@ -580,7 +585,7 @@ pub fn the_sequences_of_other_accounts_rows_still_count_after_the_fixture_test()
   assert rows(target)
     == [
       "1|genesis|01|02|01234567-89ab-cdef-0123-456789abcdef",
-      "1|1|0|0|Mine Ab|0|1|1|167|1|0|0|0|0|0|0|0|0|0|{}|{}|{}|false|null|null|0|0|0|0|0|0|1|0",
+      "1|1|0|0|Mine Ab|0|1|1|167|1|0|0|0|0|0|0|0|0|0|{}|{}|{}|false|null|null|0|0|0|0|0|0|1|0|null|null|null|null|null|null|null|null",
     ]
     as "only the named account's rows"
   assert next_character_id(target) == "3"

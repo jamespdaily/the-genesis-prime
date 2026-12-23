@@ -178,6 +178,7 @@ import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/contract_track.{
@@ -686,6 +687,7 @@ fn sent_by(
     | character_message.Learn(from:, ..)
     | character_message.Bind(from:, ..)
     | character_message.Recall(from:, ..)
+    | character_message.LeavePlot(from:, ..)
     | character_message.RapidTransport(from:, ..)
     | character_message.Craft(from:, ..)
     | character_message.Applied(from:, ..)
@@ -829,11 +831,33 @@ fn taken(
         False -> dropped(state:, what: "a bind")
         True -> bind_taken(state:, rules:, bind_point_id:)
       }
-    character_message.Recall(from:, action:, source:, health:, alive:, map:) ->
+    character_message.Recall(
+      from:,
+      action:,
+      source:,
+      health:,
+      alive:,
+      map:,
+      place:,
+    ) ->
       case from == state.unit {
         False -> dropped(state:, what: "a recall")
         True ->
-          recall_taken(state:, rules:, action:, source:, health:, alive:, map:)
+          recall_taken(
+            state:,
+            rules:,
+            action:,
+            source:,
+            health:,
+            alive:,
+            map:,
+            from: place,
+          )
+      }
+    character_message.LeavePlot(from:, health:, alive:, map:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "an ask to leave a plot")
+        True -> leave_plot_taken(state:, rules:, health:, alive:, map:)
       }
     character_message.RapidTransport(
       from:,
@@ -1250,6 +1274,23 @@ fn move_taken(
   }
 }
 
+/// The move the server itself orders, to `place` with the health the player has.
+fn ordered_to(
+  state state: State,
+  place place: Place,
+  health health: Int,
+) -> #(State, List(Out)) {
+  move_taken(
+    state:,
+    move: character_message.Move(
+      place:,
+      health: Some(health),
+      told: None,
+      kind: character_message.Ordered,
+    ),
+  )
+}
+
 /// The unit ran a recall cast out (`opcode.0x831`, the Stuck window's buttons), from the map
 /// `map`. The bind recall (1) moves a living player who holds a bind point to its bind place
 /// with the health it has; with no bind point held the client's own window offers no such button
@@ -1274,6 +1315,7 @@ fn recall_taken(
   health health: Int,
   alive alive: Bool,
   map map: MapId,
+  from from: Place,
 ) -> #(State, List(Out)) {
   let refused = fn(text) { #(state, [Log(level: LogWarning, text:)]) }
   case action {
@@ -1292,16 +1334,7 @@ fn recall_taken(
             <> int.to_string(id)
             <> " has no bind place",
           )
-        _, Ok(place) ->
-          move_taken(
-            state:,
-            move: character_message.Move(
-              place:,
-              health: Some(health),
-              told: None,
-              kind: character_message.Ordered,
-            ),
-          )
+        _, Ok(place) -> ordered_to(state:, place:, health:)
       }
     recall_action.RecallHouse -> {
       let entry = skyplot_property.skyplot(tables: rules.tables).entry
@@ -1330,16 +1363,18 @@ fn recall_taken(
             text: "a house recall moved nobody: the player is already in its own instance of the Skyplot",
           ),
         ])
-        True, residence_map.Leaves ->
-          move_taken(
-            state:,
-            move: character_message.Move(
-              place: entry,
-              health: Some(health),
-              told: None,
-              kind: character_message.Ordered,
-            ),
-          )
+        True, residence_map.Leaves -> {
+          // Kept before the move, so that a move handed back to the unit keeps it too.
+          let saves =
+            character.Saves(
+              ..state.saves,
+              return_place: plot_exit.kept(
+                held: state.saves.return_place,
+                from:,
+              ),
+            )
+          ordered_to(state: State(..state, saves:), place: entry, health:)
+        }
       }
     }
     recall_action.RecallDeath ->
@@ -1352,6 +1387,35 @@ fn recall_taken(
         <> int.to_string(number)
         <> " moved nobody: the client sends none",
       )
+  }
+}
+
+/// The unit asked to leave the plot it is on: the player goes where `plot_exit` says, as any
+/// move to another place goes, or stays and one line says why.
+fn leave_plot_taken(
+  state state: State,
+  rules rules: Rules,
+  health health: Int,
+  alive alive: Bool,
+  map map: MapId,
+) -> #(State, List(Out)) {
+  case
+    plot_exit.destination(
+      map:,
+      alive:,
+      held: state.saves.return_place,
+      bind_point_id: state.bind_point_id,
+      faction_id: state.loaded.faction_id,
+      bind_places: rules.bind_places,
+    )
+  {
+    Error(refusal) -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "a leave of a plot was refused: " <> plot_exit.why(refusal:),
+      ),
+    ])
+    Ok(place) -> ordered_to(state:, place:, health:)
   }
 }
 
@@ -6620,16 +6684,7 @@ fn fare_paid_answered(
           ]),
         )
         character_ask.RapidTransport(place:, health:) -> {
-          let #(state, moved) =
-            move_taken(
-              state:,
-              move: character_message.Move(
-                place:,
-                health: Some(health),
-                told: None,
-                kind: character_message.Ordered,
-              ),
-            )
+          let #(state, moved) = ordered_to(state:, place:, health:)
           #(state, list.append(written, moved))
         }
       }
@@ -6719,6 +6774,7 @@ fn ask_turn_in(
       save_sequence:,
       saved_at_unix_ms: step.unix_milliseconds(now:),
       place: facts.place,
+      return_place: saves.return_place,
       health:,
       path_experience: state.path_experience,
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),
