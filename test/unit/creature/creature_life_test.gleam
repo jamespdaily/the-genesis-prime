@@ -50,6 +50,7 @@ import tools/owned_test
 fn beast() -> creature_life.Body {
   Body(
     max_health: 52,
+    wounded_health: None,
     max_shield: 0,
     regeneration: shield.Regeneration(percent: 0.0, reboot_ms: 0, tick_ms: 0),
     combat: spawn_support.beast_combat(),
@@ -834,6 +835,24 @@ pub fn a_leash_restores_the_shield_with_the_health_and_cancels_the_clock_test() 
   let bare = creature_life.restored(life: hurt_beast(), body: beast())
   assert bare.news == [] && bare.shield_timer == []
     as "a creature with no shield has none to tell or cancel"
+}
+
+pub fn a_wounded_creature_stands_and_leashes_back_to_its_wounded_health_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The marked guess of genesis_prime/shared/creature/spawn: a creature captured wounded
+  // stands below its maximum in every life.
+  let body = Body(..beast(), wounded_health: Some(20))
+  let first = creature_life.new(body:)
+  assert creature_life.health(first) == 20
+    as "a life starts at the wounded health"
+  let #(hurt, _) = after_blows(body:, damages: [15])
+  assert creature_life.health(hurt) == 5 as "a blow counts from it"
+  assert creature_life.health(creature_life.restored(life: hurt, body:).life)
+    == 20
+    as "a leash restores it, not the maximum"
+  let lowered = Body(..body, max_health: 10)
+  assert creature_life.health(creature_life.new(body: lowered)) == 10
+    as "and never above a lowered maximum"
 }
 
 fn hurt_beast() -> Life {

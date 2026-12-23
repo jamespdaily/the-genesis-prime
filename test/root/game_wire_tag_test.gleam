@@ -39,6 +39,7 @@ pub fn a_player_strikes_a_hard_creature_first_and_a_second_player_is_told_it_is_
       ..beast,
       creature_id: id.Creature2Id(36_754),
       health: 100_000,
+      max_health: 100_000,
     )
   let time = driven_time.new()
   let started = world_with_spawns(spawns: [hard], tables:, time:)
