@@ -52,6 +52,7 @@ import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/io
 import gleam/list
+import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import load/load_judged.{type Condition, Condition, Judged}
@@ -81,7 +82,14 @@ const mailbox_bound = 100
 const age_limit_ms = 5000
 
 /// The first held ask ends at the store's limit, about 4500 ms; the second is held to the release.
+/// The pool ends a transaction 5000 ms after its checkout, so two locks make the hold: the
+/// second leaver's is taken `second_lock_ms` into it, the first leaver's let go at
+/// `first_unlock_ms`.
 const hold_ms = 8000
+
+const second_lock_ms = 4000
+
+const first_unlock_ms = 4700
 
 /// What the mailbox is back under after a hold, and within how long of the release.
 const mailbox_recovered = 10
@@ -243,10 +251,12 @@ pub fn main() -> Nil {
       load_queue.registered(kind: "guilds service", name: settings.guilds)
     })
   let events = process.new_subject()
-  list.index_map(accounts, fn(account, player) {
-    process.spawn(fn() { play(account:, player:, ports:, events:) })
-    process.sleep(20)
-  })
+  let players =
+    list.index_map(accounts, fn(account, player) {
+      let pid = process.spawn(fn() { play(account:, player:, ports:, events:) })
+      process.sleep(20)
+      pid
+    })
   let entered = entries(events:, left: list.length(accounts), taken: dict.new())
   write_guilds(pool: started.data, entered:, first:)
   let killed_ms = runtime.monotonic_ms()
@@ -302,6 +312,9 @@ pub fn main() -> Nil {
       }
     }
   }
+  // The server's stop closes every player's socket, which ends the player and must not end the
+  // run before its verdict.
+  list.each(players, process.unlink)
   load_run.stop_peer(peer)
   judge()
 }
@@ -452,37 +465,39 @@ fn write_guilds(
   let ranks =
     founding.ranks(leader: "Leader", council: "Council", member: "Member")
   list.each(indices(guilds), fn(guild) {
-    let inserted =
-      written(sql.insert_guild(
-        pool,
-        "Load " <> int.to_string(first) <> " " <> int.to_string(guild),
-      ))
-    let guild_id =
-      load_wait_lock.expect(list.first(inserted), "the guild has an id").guild_id
-    let _ranks =
-      written(sql.insert_guild_ranks(
-        pool,
-        guild_id,
-        list.map(ranks, fn(rank) { rank.rank_index }),
-        list.map(ranks, fn(rank) { rank.name }),
-        list.map(ranks, fn(rank) { rank.permissions }),
-      ))
-    list.each(indices(members_per_guild), fn(place) {
-      let character_id =
-        ready(entered, guild * members_per_guild + place).character_id
-      let rank_index = case place {
-        0 -> 0
-        _ -> guild_change.joining_rank
-      }
-      let _member =
-        written(sql.insert_guild_member(
-          pool,
-          guild_id,
-          character_id,
-          rank_index,
+    // One transaction, since no guild commits without its leader.
+    let written =
+      pog.transaction(pool, fn(connection) {
+        use inserted <- result.try(sql.insert_guild(
+          connection,
+          "Load " <> int.to_string(first) <> " " <> int.to_string(guild),
         ))
-      Nil
-    })
+        let guild_id =
+          load_wait_lock.expect(
+            list.first(inserted.rows),
+            "the guild has an id",
+          ).guild_id
+        use _ <- result.try(sql.insert_guild_ranks(
+          connection,
+          guild_id,
+          list.map(ranks, fn(rank) { rank.rank_index }),
+          list.map(ranks, fn(rank) { rank.name }),
+          list.map(ranks, fn(rank) { rank.permissions }),
+        ))
+        list.try_each(indices(members_per_guild), fn(place) {
+          let rank_index = case place {
+            0 -> 0
+            _ -> guild_change.joining_rank
+          }
+          sql.insert_guild_member(
+            connection,
+            guild_id,
+            ready(entered, guild * members_per_guild + place).character_id,
+            rank_index,
+          )
+        })
+      })
+    load_wait_lock.expect(written, "the guild was written")
   })
 }
 
@@ -497,11 +512,6 @@ fn member_of(load: Load, player: Int) -> Member {
 /// The numbers from 0 to `count - 1`.
 fn indices(count: Int) -> List(Int) {
   int.range(from: count - 1, to: -1, with: [], run: list.prepend)
-}
-
-/// The rows a write gave; the run stops when the database refused it.
-fn written(result: Result(pog.Returned(row), pog.QueryError)) -> List(row) {
-  load_wait_lock.expect(result, "the guilds were written").rows
 }
 
 /// Waits for every player to be sent its guild, and gives the members and how long after the
@@ -603,12 +613,14 @@ fn step(load load: Load, run run: Run) -> #(Load, Int) {
     }
     _ if now >= run.hold_at_ms -> {
       let first = free(load, load.next_leaver)
-      let leavers = [first, free(load, first + members_per_guild)]
+      let second = free(load, first + members_per_guild)
+      let leavers = [first, second]
       let members = list.map(leavers, member_of(load, _))
       let release =
-        load_wait_lock.hold(
+        hold_in_turn(
           pool: run.pool,
-          character_ids: list.map(members, fn(member) { member.character_id }),
+          first: member_of(load, first).character_id,
+          second: member_of(load, second).character_id,
         )
       // These leaves are the asks the lock holds, so their answers are not judged.
       list.each(members, operate(_, guild_operation.Leave, ""))
@@ -645,6 +657,30 @@ fn step(load load: Load, run run: Run) -> #(Load, Int) {
       step(load:, run:)
     }
   }
+}
+
+/// Locks the row of `first`, then that of `second`, so one of them is locked for all of
+/// `hold_ms`. Returns once the first is locked, with the wait for the end of the hold.
+fn hold_in_turn(
+  pool pool: pog.Connection,
+  first first: Int,
+  second second: Int,
+) -> fn() -> Nil {
+  let locked = process.new_subject()
+  let ended = process.new_subject()
+  process.spawn(fn() {
+    let unlock_first = load_wait_lock.hold(pool:, character_ids: [first])
+    process.send(locked, Nil)
+    process.sleep(second_lock_ms)
+    let unlock_second = load_wait_lock.hold(pool:, character_ids: [second])
+    process.sleep(first_unlock_ms - second_lock_ms)
+    unlock_first()
+    process.sleep(hold_ms - first_unlock_ms)
+    unlock_second()
+    process.send(ended, Nil)
+  })
+  process.receive_forever(locked)
+  fn() { process.receive_forever(ended) }
 }
 
 fn operate(
