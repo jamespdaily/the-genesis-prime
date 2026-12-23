@@ -60,6 +60,10 @@ pub type Event {
   AddsAnswered
   /// A group a pair of players formed and left (`load/load_groups`).
   GroupsFormed
+  /// A player sent its guild in time after the guilds service's restart (`load/load_guilds`).
+  GuildStandingsHeld
+  /// A change or roster request of a guild's member that was answered.
+  GuildRequestsAnswered
 }
 
 /// Every event.
@@ -79,6 +83,8 @@ pub fn all() -> List(Event) {
     BuysHeld,
     AddsAnswered,
     GroupsFormed,
+    GuildStandingsHeld,
+    GuildRequestsAnswered,
   ]
 }
 
@@ -99,6 +105,8 @@ pub fn name(event: Event) -> String {
     BuysHeld -> "buys held by the store"
     AddsAnswered -> "adds answered"
     GroupsFormed -> "groups formed"
+    GuildStandingsHeld -> "guild standings held"
+    GuildRequestsAnswered -> "guild requests answered"
   }
 }
 
