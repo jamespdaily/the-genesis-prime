@@ -169,8 +169,9 @@
 ////                                 StartServiceTimer(the spawn's number, its kind's respawn time); u is given up
 //// the spawn's timer fires      ─▶ players see the spawn now: a new unit id, a creature as for a dormant spawn
 ////                                 none: dormant
-//// CreatureNotStarted(w)        ─▶ error line; the spawn stays empty for the run (after a respawn's
-////                                 removal too: the viewers saw it removed and see no new unit)
+//// CreatureNotStarted(w)        ─▶ error line; the spawn stays empty for the run, or until a dungeon's
+////                                 copy is fresh (after a respawn's removal too: the viewers saw it
+////                                 removed and see no new unit)
 //// Slain(u, w) of the creature that runs (a dungeon's copy only, genesis_prime/map/dungeon_copy)
 ////                              ─▶ no start above happens for the spawn until the copy has stood
 ////                                 empty for its reset time; the events are told the copy's dead
