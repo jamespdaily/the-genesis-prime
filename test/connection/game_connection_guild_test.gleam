@@ -137,7 +137,11 @@ pub fn game_connection_guild_bad_bytes_test() -> Nil {
     assert rule_support.effects_of(ended) == [step.Stop]
     let #(_, whole) = read(body)
     assert rule_support.logs_of(step: whole, level: LogError) == []
+      && rule_support.logs_of(step: whole, level: step.LogWarning) == []
       && !rule_support.stops(whole)
       as { how <> ": the whole body is taken" }
+    // With no registrar window open and no service heard from, both are answered by a refusal.
+    assert rule_support.writes(whole) != []
+      as { how <> ": the character's rule answers it" }
   })
 }

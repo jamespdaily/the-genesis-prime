@@ -91,6 +91,8 @@ import genesis_prime/data/message/group_leave
 import genesis_prime/data/message/group_promote
 import genesis_prime/data/message/group_request_answer
 import genesis_prime/data/message/group_request_join
+import genesis_prime/data/message/guild_operation_request
+import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/impact_severity
 import genesis_prime/data/message/innate_index_chosen
 import genesis_prime/data/message/input_key_set
@@ -315,6 +317,9 @@ pub type Feature {
   /// The client's seven group requests, 0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446 and
   /// 0x0453 (genesis_prime/character/group/group).
   Group
+  /// The founding of a guild at a registrar, 0x0481, and the guild operations, 0x04B1
+  /// (genesis_prime/character/guild/guild).
+  Guild
   /// The /who search.
   Who
   /// A report or request taken and dropped (genesis_prime/link/dropped).
@@ -1199,10 +1204,19 @@ const table = [
     [],
     [AtWorld],
   ),
+  Row(who_request.message_id, InsideWorldMessage, Who, Character, [], [AtWorld]),
   Row(
-    who_request.message_id,
+    guild_register.message_id,
     InsideWorldMessage,
-    Who,
+    Guild,
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    guild_operation_request.message_id,
+    InsideWorldMessage,
+    Guild,
     Character,
     [],
     [AtWorld],
