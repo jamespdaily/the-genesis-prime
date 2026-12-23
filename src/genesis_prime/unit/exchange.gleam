@@ -7,6 +7,7 @@
 //// `MessageModule`).
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/account_session
 import genesis_prime/platform/address/map_id.{type MapId}
@@ -15,15 +16,18 @@ import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/platform/who_index
 import genesis_prime/shared/chat/chat_tell.{
   type Said as ChatSaid, type Tell as ChatTell,
 }
+import genesis_prime/shared/chat/who
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/combat/player_change.{type PlayerChange}
 import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
   type PlayerStrike, type Pushed,
 }
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/shared/group/group_tell.{type Tell as GroupTell}
 import genesis_prime/shared/unit/move_stamp
@@ -77,6 +81,18 @@ pub type GameAsk {
   /// character's name: a friend invite or a reply to one (genesis_prime/shared/friendship/friend_tell).
   /// Never asked, and never told to a map.
   TellFriend(tell: FriendTell)
+  /// What a `Tell` effect sends the who index (genesis_prime/platform/step/step `WhoIndex`): the
+  /// connection's player entered the world or left it. Never asked.
+  TellWhoIndex(message: who_index.Message(who.WhoPlayer))
+  /// What a `Tell` effect sends the who table (genesis_prime/platform/step/step `WhoTable`): the
+  /// connection reads the players a /who `request` of the row `asker` may match, those that meet
+  /// the conditions of one of the groups, in its own process, and takes them as `SentByWho`.
+  /// Never asked.
+  ReadWho(
+    asker: who.WhoPlayer,
+    request: WhoRequest,
+    conditions: List(List(who_index.Condition)),
+  )
   /// What a `Tell` effect sends the groups service (genesis_prime/platform/step/step `Groups`).
   /// Never asked.
   TellGroups(message: groups_rule.Message)
@@ -147,6 +163,13 @@ pub type Message {
   SentByGroups(addressed: groups_rule.Addressed)
   /// What another connection tells this one about an invite or a join request.
   SentByGroupPeer(tell: GroupTell)
+  /// What the connection read from the who table for its /who `request` of the row `asker`
+  /// (`ReadWho`), or `Error(Nil)` when there was no table.
+  SentByWho(
+    asker: who.WhoPlayer,
+    request: WhoRequest,
+    found: Result(List(who.WhoPlayer), Nil),
+  )
 }
 
 /// What the link takes from a unit.
@@ -197,6 +220,12 @@ pub type StaySent {
   /// the credit for the kill, told in the stay of the strike that killed it, which
   /// the experience rule turns into experience (genesis_prime/character/experience).
   SentByKill(credit: Credit)
+  /// What a harvest node that this connection's player broke sends it, told in the stay of the
+  /// strike that broke it, which the character turns into the node's items and experience
+  /// (genesis_prime/character/tradeskill/gather).
+  /// Not a re-wrap: it carries the stay the strike was told in, which the unit judges before the
+  /// character is told; neither the map's payload nor the character's event is told in a stay.
+  SentByGather(gathered: harvest_node.Gathered)
   /// What a creature's ledger tells this connection's player: casts of the player it replaced,
   /// whose nodes on the creature end (genesis_prime/unit/cast/cast `pushed_off`).
   SentByPushOff(pushed: Pushed)

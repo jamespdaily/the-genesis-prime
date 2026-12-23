@@ -18,6 +18,7 @@ import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/unit/copy.{type Bars, type Quests, type Revisions}
+import gleam/dict.{type Dict}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
@@ -92,6 +93,9 @@ pub type UnitStart {
     /// The character's path (0 to 3) as the store holds it at the start: the unit's own copy of it
     /// follows a change in the path window (`PathKind`).
     path: Int,
+    /// The tier of each active tradeskill by tradeskill id as the character holds them at the
+    /// start: the unit's own copy of them follows each tradeskills copy.
+    tradeskill_tiers: Dict(Int, Int),
     revisions: Revisions,
     /// The counters of the connection's life the unit goes on from: the move sequence
     /// number, the number of its last report, the movement kinds already logged as not

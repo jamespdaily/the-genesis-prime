@@ -48,6 +48,7 @@ import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
@@ -57,7 +58,9 @@ import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell.{type Tell}
+import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/player/after_save.{type AfterSave}
@@ -362,6 +365,19 @@ pub type Message {
   /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, realm: Int, online: Bool)
+  /// The player is in the world: the who index is told its row.
+  WhoEntered
+  /// The client's /who (0x959).
+  /// Not a re-wrap: the character takes an intent only as `Forwarded`, with the facts the unit
+  /// read, and this is the request the connection gives it without the unit.
+  WhoAsked(request: WhoRequest)
+  /// What the who table gave for the /who `request` of the row `asker`, or `Error(Nil)` when
+  /// there was no table.
+  WhoFound(
+    asker: WhoPlayer,
+    request: WhoRequest,
+    found: Result(List(WhoPlayer), Nil),
+  )
 }
 
 /// What the unit tells the character happened, in the order the unit made it.
@@ -369,6 +385,9 @@ pub type Event {
   /// A creature the player's blow killed gave `credit` (a kill's experience, and the
   /// objectives that count it).
   Killed(credit: Credit)
+  /// The player's blow broke a harvest node: the node's items and experience are owed
+  /// (genesis_prime/character/tradeskill/gather).
+  Gathered(gathered: harvest_node.Gathered)
   /// The player's use of a creature or object, or a cast at a unit, as the unit judged it from
   /// its picture (`objective_event.Event`): counted for the objectives that name it.
   Counted(event: objective_event.Event)
@@ -409,6 +428,8 @@ pub type Timer {
   InviteTimer(invite: Int)
   /// The wait after the groups service was lost is over.
   GroupRetryTimer
+  /// The timer that tells the who index the row again fired.
+  WhoResendTimer
   /// The time limit of the challenge the player is playing.
   ChallengeTimer
 }

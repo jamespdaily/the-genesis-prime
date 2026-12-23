@@ -7,41 +7,29 @@
 //// connection id, as the connection shell does, and the index is told as a connection tells it.
 
 import genesis_prime/platform/service/service.{TellCall}
+import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/platform/socket/registry
-import genesis_prime/platform/step/step.{ConnectionId}
+import genesis_prime/platform/step/step.{
+  type ConnectionStep, ConnectionId, TimerId,
+}
 import genesis_prime/platform/who_index.{type WhoRow, Enter, Exit, WhoRow}
-import genesis_prime/platform/who_table
 import genesis_prime/root/server
-import genesis_prime/shared/chat/who.{type WhoPlayer, WhoPlayer}
+import genesis_prime/shared/chat/who.{type WhoPlayer}
+import genesis_prime/unit/exchange.{type Request, TellWhoIndex}
 import gleam/erlang/process.{type Pid}
-import gleam/int
 import gleam/list
-import gleam/option.{None}
 import gleam/otp/static_supervisor as supervisor
 import root/ask_support
 import support/driven_time
 import support/event_wait
+import support/game_connection_support
 import support/login_support
+import support/mailbox_support
 import support/supervisor_children
+import support/who_support
 import tools/dashboard/dashboard_coverage_support
 import tools/open_wait
 import tools/owned_test
-
-fn player(character character: Int, name name: String) -> WhoPlayer {
-  WhoPlayer(
-    character_id: character,
-    name:,
-    realm_name: "Test",
-    guild_name: None,
-    level: 10,
-    race_id: 1,
-    class_id: 1,
-    sex: 0,
-    faction_id: 166,
-    path: 0,
-    world_zone_id: 1,
-  )
-}
 
 fn row(
   character character: Int,
@@ -51,14 +39,19 @@ fn row(
   WhoRow(
     character_id: character,
     connection: ConnectionId(connection),
-    player: player(character:, name:),
+    player: who_support.player(character:, name:),
   )
 }
 
 /// The server's settings, and a tree that holds the connection registry and then the who
 /// supervisor, as the server's tree orders them, ended with the test. The tree's pid is given.
 fn started() -> #(server.Settings, Pid) {
-  let settings = login_support.servers_settings_on(time: driven_time.new())
+  started_on(driven_time.new())
+}
+
+/// `started`, on a clock the test drives.
+fn started_on(time: driven_time.Time) -> #(server.Settings, Pid) {
+  let settings = login_support.servers_settings_on(time:)
   let assert Ok(tree) =
     supervisor.new(supervisor.OneForOne)
     |> supervisor.restart_tolerance(intensity: 10, period: 5)
@@ -97,21 +90,6 @@ fn tell(
   Nil
 }
 
-/// The rows the table holds, in character order.
-fn read(
-  settings settings: server.Settings,
-) -> Result(List(WhoRow(WhoPlayer)), who_table.TableGone) {
-  case who_table.read_all(settings.who.table) {
-    Ok(rows) ->
-      Ok(
-        list.sort(rows, by: fn(a, b) {
-          int.compare(a.character_id, b.character_id)
-        }),
-      )
-    Error(gone) -> Error(gone)
-  }
-}
-
 pub fn a_crash_of_who_index_loses_no_rows_test() -> Nil {
   use <- owned_test.run(15_000)
   let #(settings, _) = started()
@@ -122,17 +100,17 @@ pub fn a_crash_of_who_index_loses_no_rows_test() -> Nil {
   tell(settings:, message: Enter(anna))
   tell(settings:, message: Enter(ben))
   event_wait.until("the table to hold both rows", fn() {
-    read(settings:) == Ok([anna, ben])
+    who_support.rows(settings.who.table) == Ok([anna, ben])
   })
   let old = dashboard_coverage_support.holder(settings.who.index)
   process.kill(old)
   let _new = ask_support.await_new_pid(name: settings.who.index, not: old)
-  assert read(settings:) == Ok([anna, ben])
+  assert who_support.rows(settings.who.table) == Ok([anna, ben])
     as "the table, which the index does not own, kept both rows"
   // The restarted index holds the rows it took back: an exit of Ben's connection removes his.
   tell(settings:, message: Exit(character_id: 8, connection: ConnectionId(2)))
   event_wait.until("the restarted index to remove Ben's row", fn() {
-    read(settings:) == Ok([anna])
+    who_support.rows(settings.who.table) == Ok([anna])
   })
 }
 
@@ -146,7 +124,7 @@ pub fn a_restarted_index_watches_the_rows_it_took_test() -> Nil {
   tell(settings:, message: Enter(anna))
   tell(settings:, message: Enter(ben))
   event_wait.until("the table to hold both rows", fn() {
-    read(settings:) == Ok([anna, ben])
+    who_support.rows(settings.who.table) == Ok([anna, ben])
   })
   let old = dashboard_coverage_support.holder(settings.who.index)
   process.kill(old)
@@ -155,7 +133,7 @@ pub fn a_restarted_index_watches_the_rows_it_took_test() -> Nil {
   process.kill(first)
   event_wait.until(
     "the restarted index to remove the row of the ended connection",
-    fn() { read(settings:) == Ok([ben]) },
+    fn() { who_support.rows(settings.who.table) == Ok([ben]) },
   )
 }
 
@@ -166,7 +144,7 @@ pub fn a_crash_of_who_table_restarts_the_index_with_no_rows_test() -> Nil {
   let anna = row(character: 7, connection: 1, name: "Anna")
   tell(settings:, message: Enter(anna))
   event_wait.until("the table to hold the row", fn() {
-    read(settings:) == Ok([anna])
+    who_support.rows(settings.who.table) == Ok([anna])
   })
   let old_table = dashboard_coverage_support.holder(settings.who.table)
   let old_index = dashboard_coverage_support.holder(settings.who.index)
@@ -175,14 +153,14 @@ pub fn a_crash_of_who_table_restarts_the_index_with_no_rows_test() -> Nil {
     ask_support.await_new_pid(name: settings.who.table, not: old_table)
   let _index =
     ask_support.await_new_pid(name: settings.who.index, not: old_index)
-  assert read(settings:) == Ok([])
+  assert who_support.rows(settings.who.table) == Ok([])
     as "the rows were the table's, and the table was lost"
   // The restarted pair serves: a new login is put and read.
   let _second = connection(settings:, id: 2)
   let ben = row(character: 8, connection: 2, name: "Ben")
   tell(settings:, message: Enter(ben))
   event_wait.until("the restarted table to hold the new row", fn() {
-    read(settings:) == Ok([ben])
+    who_support.rows(settings.who.table) == Ok([ben])
   })
 }
 
@@ -234,4 +212,88 @@ pub fn the_locate_finds_the_who_index_and_the_who_table_test() -> Nil {
     as "the table is found by its name"
   assert server.locate(settings)(step.WhoIndex) == Ok(index)
     as "the index is found by its name"
+}
+
+/// The step's tells to the who index, sent as the connection's shell sends them.
+fn delivered(
+  settings settings: server.Settings,
+  taken taken: ConnectionStep(Request),
+) -> Nil {
+  list.each(who_support.index_tells(taken), fn(message) {
+    let assert Ok(Nil) =
+      server.tell_the_who_index(
+        settings.who.index,
+        AskGame(TellWhoIndex(message:)),
+      )
+      as "the who index is running"
+    Nil
+  })
+}
+
+/// The zone of each row the table holds.
+fn zones(settings settings: server.Settings) -> List(Int) {
+  let assert Ok(rows) = who_support.rows(settings.who.table)
+    as "the table is running"
+  list.map(rows, fn(row) { row.player.world_zone_id })
+}
+
+pub fn an_index_killed_between_two_changes_is_right_within_one_period_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(settings, _) = started()
+  let _player = connection(settings:, id: 1)
+  let #(state, entry) = game_connection_support.entered()
+  let assert [_] = who_support.index_tells(entry) as "the entry tells the row"
+  delivered(settings:, taken: entry)
+  event_wait.until("the table to hold the entry's zone", fn() {
+    zones(settings:) == [6009]
+  })
+  // The index dies with the next change in its mailbox, so the change is lost.
+  let old = dashboard_coverage_support.holder(settings.who.index)
+  assert ask_support.suspend_process(old)
+  let #(state, changed) =
+    game_connection_support.read(
+      state:,
+      bytes: game_connection_support.zone_changed_message(old: 6009, new: 4961),
+    )
+  let assert [_] = who_support.index_tells(changed) as "the change is told"
+  delivered(settings:, taken: changed)
+  process.kill(old)
+  let _new = ask_support.await_new_pid(name: settings.who.index, not: old)
+  assert zones(settings:) == [6009] as "the change was lost with the index"
+  // The next resend holds the newest row.
+  let #(_, resent) =
+    game_connection_support.fired_at(state:, timer: TimerId(23), ms: 61_000)
+  delivered(settings:, taken: resent)
+  event_wait.until("the table to hold the newest zone", fn() {
+    zones(settings:) == [4961]
+  })
+}
+
+pub fn a_camp_lost_with_the_index_is_off_the_list_after_the_wait_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let time = driven_time.new()
+  let #(settings, _) = started_on(time)
+  let _player = connection(settings:, id: 1)
+  let anna = row(character: 7, connection: 1, name: "Anna")
+  tell(settings:, message: Enter(anna))
+  event_wait.until("the table to hold the row", fn() {
+    who_support.rows(settings.who.table) == Ok([anna])
+  })
+  // The index dies with the camp's `Exit` in its mailbox, and its connection lives on.
+  let old = dashboard_coverage_support.holder(settings.who.index)
+  assert ask_support.suspend_process(old)
+  tell(settings:, message: Exit(character_id: 7, connection: ConnectionId(1)))
+  process.kill(old)
+  let new = ask_support.await_new_pid(name: settings.who.index, not: old)
+  // The new index has taken `Started`, so its wait runs on the clock.
+  let _started = mailbox_support.settled(new)
+  assert who_support.rows(settings.who.table) == Ok([anna])
+    as "the camp was lost with the index, so the row is still there"
+  driven_time.advance(time:, ms: 120_000)
+  let _written =
+    mailbox_support.settled(dashboard_coverage_support.holder(
+      settings.who.table,
+    ))
+  assert who_support.rows(settings.who.table) == Ok([])
+    as "nobody told the row again, so it is gone"
 }

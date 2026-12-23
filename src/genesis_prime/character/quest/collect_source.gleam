@@ -286,7 +286,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Collect objectives",
-      missing: "an item for an objective that no creature is linked to and no reward pane lists a creature of: no client table names a holder, so a harvest node, a salvage result, another quest's reward, a creature only a retail record names or no source at all gives it to no one (the coverage measure counts each)",
+      missing: "an item for an objective that no creature is linked to and no reward pane lists a creature of: no client table names a holder, so a salvage result, another quest's reward, a creature only a retail record names or no source at all gives it to no one (the coverage measure counts each)",
     ),
   ]
 }

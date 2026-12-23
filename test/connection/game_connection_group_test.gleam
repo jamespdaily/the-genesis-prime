@@ -29,7 +29,8 @@ import genesis_prime/data/message/group_result
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/exchange.{FromGame}
-import genesis_prime/platform/step/step.{LogError, WatchId}
+import genesis_prime/platform/step/step.{ConnectionId, LogError, WatchId}
+import genesis_prime/platform/who_index
 import genesis_prime/unit/exchange as unit_exchange
 import gleam/bit_array
 import gleam/int
@@ -41,6 +42,7 @@ import support/game_connection_support as support
 import support/groups_desk_support as desk_support
 import support/groups_service_support as service
 import support/message_support
+import support/who_support
 import tools/coverage/sent_message
 import tools/owned_test
 
@@ -412,6 +414,9 @@ pub fn game_connection_group_a_refused_rejoin_leaves_the_groups_test() -> Nil {
     as "the service is told the character left the world"
   assert list.contains(effects, step.Unwatch(support.groups_watch))
     as "and is watched no more"
+  assert who_support.index_tells(refused)
+    == [who_index.Exit(character_id: 42, connection: ConnectionId(1))]
+    as "and the who index is told the character left"
   let #(state, _) =
     support.entered_again_from(
       in_character_select: state,

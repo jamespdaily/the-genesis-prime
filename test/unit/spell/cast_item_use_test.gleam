@@ -184,6 +184,7 @@ fn used_with(
     },
     activations: activate.activations(tables:),
     shortcuts: shortcut_spell.shortcuts(tables:),
+    tables:,
     item_cast_of: fn(item) {
       cast_state.Item(
         item_level: passed_in_value.level_of_item(tables:, item2_id: item),

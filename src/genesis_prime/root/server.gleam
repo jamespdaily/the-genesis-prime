@@ -183,6 +183,7 @@ import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/unit/creature/creature
@@ -190,11 +191,11 @@ import genesis_prime/unit/creature/creature_registry.{type CreatureRegistry}
 import genesis_prime/unit/creature/creature_supervisor
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
-  AskPresence, FromMap, FromPresence, SentByChat, SentByFoe, SentByFriend,
-  SentByGroupPeer, SentByGroups, SentByKill, SentByLine, SentByMap, SentByPeer,
-  SentByPlayer, SentByPushOff, SentBySessions, SentByTarget, SentToCharacter,
-  SentToLink, TellChat, TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove,
-  TellUnit,
+  AskPresence, FromMap, FromPresence, ReadWho, SentByChat, SentByFoe,
+  SentByFriend, SentByGather, SentByGroupPeer, SentByGroups, SentByKill,
+  SentByLine, SentByMap, SentByPeer, SentByPlayer, SentByPushOff, SentBySessions,
+  SentByTarget, SentByWho, SentToCharacter, SentToLink, TellChat, TellFriend,
+  TellGroupPeer, TellGroups, TellMap, TellMove, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -204,6 +205,7 @@ import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/dict
 import gleam/erlang/process.{type Name, type Pid, type Subject}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
@@ -516,7 +518,9 @@ pub fn directory(settings: Settings) -> Directory {
       | AskGame(TellFriend(..))
       | AskGame(TellGroups(..))
       | AskGame(TellGroupPeer(..))
-      | AskGame(TellUnit(..)) -> Error(Nil)
+      | AskGame(TellUnit(..))
+      | AskGame(TellWhoIndex(..))
+      | AskGame(ReadWho(..)) -> Error(Nil)
     }
   }
 }
@@ -640,6 +644,8 @@ fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
     tell_route.GroupsTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
+    | tell_route.WhoIndexTellKind(..)
+    | tell_route.WhoReadKind(..)
     | tell_route.OtherKind ->
       runtime.log(
         LogError,
@@ -667,6 +673,8 @@ pub fn tell_groups(
     | tell_route.GroupPeerTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
+    | tell_route.WhoIndexTellKind(..)
+    | tell_route.WhoReadKind(..)
     | tell_route.OtherKind ->
       runtime.log(
         LogError,
@@ -702,7 +710,9 @@ pub fn tell_the_run(
 /// a `ZoneChannel`): a player's move (`TellMove`) goes through the
 /// registry as `SentByMove` to the viewer's `Unit`, and a chat tell
 /// between characters (`TellChat`) as `SentByChat`, by the
-/// same reach the services' sends take (`connection_reach`). Any other request is no
+/// same reach the services' sends take (`connection_reach`). The who list's index is sent its
+/// tell and its table is read for the connection that asks (`tell_the_who_index`,
+/// `read_who_table`). Any other request is no
 /// tell to a connection: a rule that sends one has a bug, logged as an error, and nothing
 /// is sent. A creature is told by its map alone (`map_reach`).
 fn connection_deliver(
@@ -712,6 +722,10 @@ fn connection_deliver(
     case to {
       step.Unit(address:) ->
         tell_own_unit(units: settings.world.units, address:, request:)
+      step.WhoIndex -> tell_the_who_index(settings.who.index, request)
+      step.WhoTable ->
+        read_who_table(settings.who.table, request)
+        |> result.map(registry.deliver_to(process.self(), _))
       step.Connection(..)
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
@@ -722,10 +736,74 @@ fn connection_deliver(
       | step.Map(..)
       | step.Creature(..)
       | step.CharacterNamed(..)
-      | step.WhoIndex
-      | step.WhoTable
       | step.Groups ->
         tell_a_connection(registry: settings.registry, to:, request:)
+    }
+  }
+}
+
+/// Carries out one `Tell` of a connection's rule to the who index: a send by its name with no
+/// watch, so a tell that finds no index is dropped (genesis_prime/platform/who_index says what
+/// heals it).
+/// `Error(Nil)` for that and for a request that is no tell of the index (an error line).
+pub fn tell_the_who_index(
+  index index: Name(
+    Call(who_index.Message(WhoPlayer), who_index.Outgoing(WhoPlayer)),
+  ),
+  request request: Request,
+) -> Result(Nil, Nil) {
+  case tell_route.kind_of(request:) {
+    tell_route.WhoIndexTellKind(message:) ->
+      service.send_by_name(name: index, message: TellCall(message:))
+      |> result.replace(Nil)
+    tell_route.ChatTellKind(..)
+    | tell_route.FriendTellKind(..)
+    | tell_route.GroupPeerTellKind(..)
+    | tell_route.GroupsTellKind(..)
+    | tell_route.UnitTellKind(..)
+    | tell_route.MapJoinKind(..)
+    | tell_route.WhoReadKind(..)
+    | tell_route.OtherKind -> {
+      runtime.log(
+        LogError,
+        "a rule told the who index something that is no tell of it",
+        step.no_one,
+      )
+      Error(Nil)
+    }
+  }
+}
+
+/// Carries out a connection's `ReadWho` in the calling process, straight from the table, so that
+/// a /who waits on no other process: the message the connection takes, which holds
+/// `Error(Nil)` when there is no table. `Error(Nil)` for a request that is no read of the table
+/// (an error line).
+pub fn read_who_table(
+  table table: Name(who_table.Command(WhoPlayer)),
+  request request: Request,
+) -> Result(Message, Nil) {
+  case tell_route.kind_of(request:) {
+    tell_route.WhoReadKind(asker:, request:, conditions:) ->
+      Ok(SentByWho(
+        asker:,
+        request:,
+        found: who_table.select(table, conditions)
+          |> result.replace_error(Nil),
+      ))
+    tell_route.ChatTellKind(..)
+    | tell_route.FriendTellKind(..)
+    | tell_route.GroupPeerTellKind(..)
+    | tell_route.GroupsTellKind(..)
+    | tell_route.UnitTellKind(..)
+    | tell_route.MapJoinKind(..)
+    | tell_route.WhoIndexTellKind(..)
+    | tell_route.OtherKind -> {
+      runtime.log(
+        LogError,
+        "a rule told the who table something that is no read of it",
+        step.no_one,
+      )
+      Error(Nil)
     }
   }
 }
@@ -866,7 +944,8 @@ pub fn stay_sent(
 /// What a unit takes what a creature or a player told it through the map as: the news of a unit as
 /// `SentByPeer`, a local chat line as `SentByLine`, what another player landed on it as
 /// `SentByPlayer`, the creature's threat, release or strike as `SentByFoe`, the answer to its
-/// strike as `SentByTarget`, the credit for its death as `SentByKill`, and the casts of its that a creature's
+/// strike as `SentByTarget`, the credit for its death as `SentByKill`, a node it broke as
+/// `SentByGather`, and the casts of its that a creature's
 /// ledger replaced as `SentByPushOff`.
 pub fn relayed_sent(delivered delivered: map_message.Delivered) -> StaySent {
   case delivered {
@@ -878,6 +957,8 @@ pub fn relayed_sent(delivered delivered: map_message.Delivered) -> StaySent {
       SentByTarget(answered)
     map_message.Tell(payload: map_message.KillCredit(credit:)) ->
       SentByKill(credit)
+    map_message.Tell(payload: map_message.Gathered(gathered:)) ->
+      SentByGather(gathered)
     map_message.Tell(payload: map_message.Fight(told:)) -> SentByFoe(told)
     map_message.Tell(payload: map_message.PushedOff(pushed:)) ->
       SentByPushOff(pushed)
@@ -1408,9 +1489,14 @@ fn start_creature_process(
         rule: creature.rule(
           creature: wanted,
           spawn: found,
-          kind: creature_kind.kind_of(
-            kinds: content_creature_kind.kinds(world.spawns),
-            creature2_id: { found.creature_id }.value,
+          kind: harvest_node.kind_of_life(
+            unit_type: found.unit_type,
+            kind: creature_kind.kind_of(
+              kinds: content_creature_kind.kinds(world.spawns),
+              creature2_id: { found.creature_id }.value,
+            ),
+            // Each life of a node draws its own time away.
+            draw: int.random(harvest_node.return_spread_ms + 1),
           ),
           numbers: content_game_number.numbers(world.spawns),
           route: route_of_start(world:, wanted:),
@@ -1592,6 +1678,8 @@ fn recorded_join(request request: Request, writer writer: Writer) -> Request {
     | tell_route.GroupPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
     | tell_route.UnitTellKind(..)
+    | tell_route.WhoIndexTellKind(..)
+    | tell_route.WhoReadKind(..)
     | tell_route.OtherKind -> request
   }
 }
@@ -1606,7 +1694,8 @@ fn stamped_by_the_unit(message message: Message) -> Option(Now) {
     | SentByChat(..)
     | SentByFriend(..)
     | SentByGroups(..)
-    | SentByGroupPeer(..) -> None
+    | SentByGroupPeer(..)
+    | SentByWho(..) -> None
   }
 }
 

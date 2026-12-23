@@ -527,6 +527,7 @@ pub fn a_pending_shield_heal_is_dropped_when_the_caster_dies_or_its_node_is_take
       cast: state,
       caster: cast_state.Caster(..fighting, in_combat: False),
       now: support.at(ms: 1100),
+      place_of: fn(_) { Error(Nil) },
     )
   assert heals(effects: ended) == []
   assert list.all(started_by(first), fn(started) {

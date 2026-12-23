@@ -126,6 +126,7 @@ import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/sprint as sprint_rule
+import genesis_prime/shared/tradeskill/harvest_yield
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_carried
@@ -188,6 +189,7 @@ pub fn settings() -> game_connection.Settings {
     vendors: vendor.none(),
     drops: creature_drop.none(),
     bag_contents: loot_bag_content.none(),
+    harvest: harvest_yield.none(),
     creature_sets: creature_set.none(),
     numbers: spawn_support.numbers,
     visibility: dict.new(),
@@ -2120,6 +2122,8 @@ pub fn mapped_logging(
     | AskGame(exchange.TellFriend(..))
     | AskGame(exchange.TellGroups(..))
     | AskGame(exchange.TellGroupPeer(..))
+    | AskGame(exchange.TellWhoIndex(..))
+    | AskGame(exchange.ReadWho(..))
     | connection_exchange.AskGame(exchange.AskPresence(..)) ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, the registry's presence ask, or a tell, is none"
   }

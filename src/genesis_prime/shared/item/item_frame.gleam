@@ -186,6 +186,29 @@ pub fn placed_frames(
   )
 }
 
+/// The frames of a saved write that grows before it makes: the 0x17F of each stack that grew,
+/// then the 0x111 of each made.
+pub fn grown_then_made_frames(
+  tables tables: table_store.Tables,
+  grow grow: List(store.StackGrowth),
+  made made: List(store.HeldItem),
+  now_unix_ms now_unix_ms: Int,
+  reason reason: Int,
+) -> List(Frame) {
+  list.append(
+    list.map(grow, fn(growth) {
+      count_changed_frame(
+        guid: growth.item_guid,
+        count: growth.new_count,
+        reason:,
+      )
+    }),
+    list.map(made, fn(stack) {
+      held_item_frame(tables:, item: stack, now_unix_ms:, reason:)
+    }),
+  )
+}
+
 /// The 0xCA that gives a held item's charges their new count (`opcode.0xca`); the client
 /// raises no event for it.
 pub fn charges_changed_frame(guid guid: Int, charges charges: Int) -> Frame {
