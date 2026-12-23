@@ -580,9 +580,18 @@ pub fn a_player_who_meets_a_door_later_sees_it_as_it_stands_test() -> Nil {
   assert stands_created(joined) == after_the_pit as "a player who joins"
   let #(_, moved) = spawns.move(state:, at_ms: 8000, connection: 2, x: 95.0)
   assert stands_created(moved) == after_the_pit as "a player who walks up"
+  let #(away, _) =
+    spawns.move(state:, at_ms: 8000, connection: 1, x: spawns.far)
+  let #(_, back) = spawns.move(state: away, at_ms: 8500, connection: 1, x: 95.0)
+  assert stands_created(back) == after_the_pit
+    as "a player who goes out of sight and comes back"
 
   let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 1)
   let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 2)
+  let #(_, again) =
+    spawns.join(state:, at_ms: 9000 + reset_ms - 1, connection: 1, x: 95.0)
+  assert stands_created(again) == after_the_pit
+    as "a player who comes back before the empty copy resets"
   let #(_, fresh) =
     spawns.join(state:, at_ms: 9000 + reset_ms, connection: 1, x: 95.0)
   assert stands_created(fresh)
