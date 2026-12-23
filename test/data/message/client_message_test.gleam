@@ -174,8 +174,12 @@ import genesis_prime/data/message/title_show_request.{TitleShowRequest}
 import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
 import genesis_prime/data/message/trade_accept.{TradeAccept}
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
+import genesis_prime/data/message/trade_commit.{TradeCommit}
 import genesis_prime/data/message/trade_decline.{TradeDecline}
 import genesis_prime/data/message/trade_invite.{TradeInvite}
+import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
+import genesis_prime/data/message/trade_item_remove.{TradeItemRemove}
+import genesis_prime/data/message/trade_money_set.{TradeMoneySet}
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
@@ -1139,6 +1143,25 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.CreddExchangeRequest(message: CreddExchangeRequest),
     ),
     #(0x018F, client_message.TradeCancel(message: TradeCancel)),
+    #(
+      0x018D,
+      client_message.TradeItemAdd(message: TradeItemAdd(
+        item_guid: 0x0102_0304_0506,
+      )),
+    ),
+    #(0x0190, client_message.TradeCommit(message: TradeCommit)),
+    #(
+      0x0194,
+      client_message.TradeItemRemove(message: TradeItemRemove(
+        item_guid: 0x0102_0304_0506,
+      )),
+    ),
+    #(
+      0x0197,
+      client_message.TradeMoneySet(message: TradeMoneySet(
+        amount: 0x0102_0304_0506,
+      )),
+    ),
     #(0x018C, client_message.TradeAccept(message: TradeAccept)),
     #(0x0191, client_message.TradeDecline(message: TradeDecline)),
     #(

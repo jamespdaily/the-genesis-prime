@@ -904,19 +904,13 @@ fn ready(
         })
       }
       let #(gives, kept) = list.partition(holdings.items, is_offered)
-      let assert Some(most_credits) =
-        currency.cap(
-          tables: holdings.tables,
-          currency_type_id: currency.credits_type,
-        )
-        as "credits have a cap"
       let trader =
         trades_rule.Trader(
           account_id: holdings.account_id,
           character_id: holdings.character_id,
           session_epoch: holdings.session_epoch,
           credits: holdings.credits,
-          most_credits:,
+          most_credits: currency.credits_cap(tables: holdings.tables),
           gives:,
           free: inventory.empty_slots(
             items: kept,

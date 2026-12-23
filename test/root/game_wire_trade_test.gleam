@@ -140,9 +140,17 @@ pub fn two_players_open_and_cancel_a_trade_test() -> Nil {
   login_support.stop(entered.started)
 }
 
+fn send(
+  game: game_client.Game,
+  message_id: Int,
+  encoded: Result(BitArray, error),
+) -> Nil {
+  game_client.send_encoded(game:, message_id:, encoded:)
+}
+
 // Whole server: a trade from the invite to the next login of each: no layer below holds the sockets, both connections, the service, the store's transaction and the relog together
 pub fn two_players_swap_an_item_for_credits_and_keep_them_over_a_relog_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = login_support.start(time:)
   let pool = pog.named_connection(started.settings.pool.pool_name)
@@ -159,10 +167,6 @@ pub fn two_players_swap_an_item_for_credits_and_keep_them_over_a_relog_test() ->
   let second_unit = unit_of(entered.seen_second)
   let assert [stack] = rations_in(entered.first_burst)
     as "the first enters with the stack of rations"
-  let send = fn(game, message_id, encoded) {
-    game_client.send_encoded(game:, message_id:, encoded:)
-  }
-
   send(
     entered.first,
     trade_invite.message_id,

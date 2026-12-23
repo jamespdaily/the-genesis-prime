@@ -15,7 +15,7 @@ import gleam/list
 import gleam/order
 import platform/store/account_store_support.{type Store}
 import qcheck
-import support/trade_store_support.{type Holding, type Who, character, holding}
+import support/trade_store_support.{type Holding, type Who}
 import tools/open_wait
 import tools/owned_test
 
@@ -75,7 +75,7 @@ fn at_once(store: Store, swaps: List(TradeSwap)) -> List(store.ItemsAnswer) {
 
 /// The guid at each inventory index, and the credits.
 fn stored(store: Store, who: Who) -> #(List(#(Int, Int)), Int) {
-  let held = holding(store:, who:)
+  let held = trade_store_support.holding(store:, who:)
   #(
     list.map(held.items, fn(item) { #(item.bag_index, item.item_guid) }),
     held.credits,
@@ -89,8 +89,10 @@ fn guid(held: Holding, index: Int) -> Int {
 pub fn a_swap_moves_every_item_and_coin_or_none_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(2)
-  let ann = character(store:, name: "Ann Trader", indexes: [0, 1])
-  let bo = character(store:, name: "Bo Trader", indexes: [0])
+  let ann =
+    trade_store_support.character(store:, name: "Ann Trader", indexes: [0, 1])
+  let bo =
+    trade_store_support.character(store:, name: "Bo Trader", indexes: [0])
   let trade = fn(a: Holding, b: Holding) {
     TradeSwap(
       inviter: side(a, credits: 100, moves: [#(0, 3), #(1, 4)]),
@@ -98,7 +100,10 @@ pub fn a_swap_moves_every_item_and_coin_or_none_test() -> Nil {
     )
   }
   // The other side's one stack is not as it was read: nothing of either side moves.
-  let #(a, b) = #(holding(store:, who: ann), holding(store:, who: bo))
+  let #(a, b) = #(
+    trade_store_support.holding(store:, who: ann),
+    trade_store_support.holding(store:, who: bo),
+  )
   let whole = trade(a, b)
   let assert [given] = whole.invited.gives
   let grown =
@@ -117,7 +122,10 @@ pub fn a_swap_moves_every_item_and_coin_or_none_test() -> Nil {
   assert stored(store, ann) == #([#(0, guid(a, 0)), #(1, guid(a, 1))], 1000)
   assert stored(store, bo) == #([#(0, guid(b, 0))], 1000)
 
-  let #(a, b) = #(holding(store:, who: ann), holding(store:, who: bo))
+  let #(a, b) = #(
+    trade_store_support.holding(store:, who: ann),
+    trade_store_support.holding(store:, who: bo),
+  )
   assert swap(store, trade(a, b)) == ItemsSaved
   assert stored(store, ann) == #([#(0, guid(b, 0))], 900)
   assert stored(store, bo) == #([#(3, guid(a, 0)), #(4, guid(a, 1))], 1100)
@@ -127,16 +135,22 @@ pub fn a_swap_moves_every_item_and_coin_or_none_test() -> Nil {
 /// Over random offers, one after another, the two characters hold 2,000 credits between them
 /// and every stack is held by exactly one of them.
 pub fn a_swap_keeps_the_sum_of_items_and_credits_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let store = account_store_support.start_store(2)
-  let ann = character(store:, name: "Ann Trader", indexes: [0, 1, 2])
-  let bo = character(store:, name: "Bo Trader", indexes: [0, 1])
+  let ann =
+    trade_store_support.character(store:, name: "Ann Trader", indexes: [0, 1, 2])
+  let bo =
+    trade_store_support.character(store:, name: "Bo Trader", indexes: [0, 1])
   let guids = fn(a: Holding, b: Holding) {
     list.append(a.items, b.items)
     |> list.map(fn(item) { item.item_guid })
     |> list.sort(int.compare)
   }
-  let first = guids(holding(store:, who: ann), holding(store:, who: bo))
+  let first =
+    guids(
+      trade_store_support.holding(store:, who: ann),
+      trade_store_support.holding(store:, who: bo),
+    )
   let offer =
     qcheck.tuple2(
       qcheck.bounded_int(from: 0, to: 31),
@@ -147,7 +161,10 @@ pub fn a_swap_keeps_the_sum_of_items_and_credits_test() -> Nil {
     qcheck.tuple2(offer, offer),
     fn(drawn) {
       let #(from_ann, from_bo) = drawn
-      let #(a, b) = #(holding(store:, who: ann), holding(store:, who: bo))
+      let #(a, b) = #(
+        trade_store_support.holding(store:, who: ann),
+        trade_store_support.holding(store:, who: bo),
+      )
       // Bit n of the offer's mask gives the n-th stack held, into the slots past 10 that the
       // other side's own stacks have not taken.
       let chosen = fn(held: Holding, mask: Int, other: Holding) {
@@ -178,7 +195,10 @@ pub fn a_swap_keeps_the_sum_of_items_and_credits_test() -> Nil {
           ),
         )
       assert swap(store, offered) == ItemsSaved
-      let #(a, b) = #(holding(store:, who: ann), holding(store:, who: bo))
+      let #(a, b) = #(
+        trade_store_support.holding(store:, who: ann),
+        trade_store_support.holding(store:, who: bo),
+      )
       assert a.credits + b.credits == 2000
       assert guids(a, b) == first
     },
@@ -189,9 +209,14 @@ pub fn a_swap_keeps_the_sum_of_items_and_credits_test() -> Nil {
 pub fn a_swap_run_twice_at_once_happens_once_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(2)
-  let ann = character(store:, name: "Ann Trader", indexes: [0])
-  let bo = character(store:, name: "Bo Trader", indexes: [0])
-  let #(a, b) = #(holding(store:, who: ann), holding(store:, who: bo))
+  let ann =
+    trade_store_support.character(store:, name: "Ann Trader", indexes: [0])
+  let bo =
+    trade_store_support.character(store:, name: "Bo Trader", indexes: [0])
+  let #(a, b) = #(
+    trade_store_support.holding(store:, who: ann),
+    trade_store_support.holding(store:, who: bo),
+  )
   let once =
     TradeSwap(
       inviter: side(a, credits: 100, moves: [#(0, 1)]),
@@ -206,13 +231,18 @@ pub fn a_swap_run_twice_at_once_happens_once_test() -> Nil {
 }
 
 pub fn two_opposite_swaps_do_not_deadlock_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let store = account_store_support.start_store(2)
-  let ann = character(store:, name: "Ann Trader", indexes: [0])
-  let bo = character(store:, name: "Bo Trader", indexes: [0])
+  let ann =
+    trade_store_support.character(store:, name: "Ann Trader", indexes: [0])
+  let bo =
+    trade_store_support.character(store:, name: "Bo Trader", indexes: [0])
   // Each names the two characters in the other order.
   list.each(from_to(1, 10), fn(_) {
-    let #(a, b) = #(holding(store:, who: ann), holding(store:, who: bo))
+    let #(a, b) = #(
+      trade_store_support.holding(store:, who: ann),
+      trade_store_support.holding(store:, who: bo),
+    )
     let one_way = side(a, credits: 10, moves: [])
     let other_way = side(b, credits: 5, moves: [])
     let answers =
@@ -236,8 +266,10 @@ pub fn two_opposite_swaps_do_not_deadlock_test() -> Nil {
 pub fn a_swap_against_a_moved_item_a_spent_coin_or_a_newer_login_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(2)
-  let ann = character(store:, name: "Ann Trader", indexes: [0])
-  let bo = character(store:, name: "Bo Trader", indexes: [0])
+  let ann =
+    trade_store_support.character(store:, name: "Ann Trader", indexes: [0])
+  let bo =
+    trade_store_support.character(store:, name: "Bo Trader", indexes: [0])
   let cases = [
     #("the stack was moved", fn(side: TradeSide) {
       let assert [given] = side.gives
@@ -258,7 +290,10 @@ pub fn a_swap_against_a_moved_item_a_spent_coin_or_a_newer_login_changes_nothing
   list.each(cases, fn(tampered) {
     let #(what, tamper) = tampered
     list.each([True, False], fn(inviter_is_stale) {
-      let #(a, b) = #(holding(store:, who: ann), holding(store:, who: bo))
+      let #(a, b) = #(
+        trade_store_support.holding(store:, who: ann),
+        trade_store_support.holding(store:, who: bo),
+      )
       let inviter = side(a, credits: 100, moves: [#(0, 1)])
       let invited = side(b, credits: 50, moves: [#(0, 2)])
       let offered = case inviter_is_stale {
@@ -271,7 +306,7 @@ pub fn a_swap_against_a_moved_item_a_spent_coin_or_a_newer_login_changes_nothing
     })
   })
   // A character cannot trade with itself.
-  let a = holding(store:, who: ann)
+  let a = trade_store_support.holding(store:, who: ann)
   assert swap(
       store,
       TradeSwap(
@@ -288,9 +323,22 @@ pub fn full_bags_can_trade_item_for_item_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(2)
   let every_slot = from_to(0, 15)
-  let ann = character(store:, name: "Ann Trader", indexes: every_slot)
-  let bo = character(store:, name: "Bo Trader", indexes: every_slot)
-  let #(a, b) = #(holding(store:, who: ann), holding(store:, who: bo))
+  let ann =
+    trade_store_support.character(
+      store:,
+      name: "Ann Trader",
+      indexes: every_slot,
+    )
+  let bo =
+    trade_store_support.character(
+      store:,
+      name: "Bo Trader",
+      indexes: every_slot,
+    )
+  let #(a, b) = #(
+    trade_store_support.holding(store:, who: ann),
+    trade_store_support.holding(store:, who: bo),
+  )
   assert swap(
       store,
       TradeSwap(
@@ -299,29 +347,36 @@ pub fn full_bags_can_trade_item_for_item_test() -> Nil {
       ),
     )
     == ItemsSaved
-  let after = holding(store:, who: ann)
+  let after = trade_store_support.holding(store:, who: ann)
   assert guid(after, 3) == guid(b, 5)
   assert list.length(after.items) == 16
-  assert guid(holding(store:, who: bo), 5) == guid(a, 3)
+  assert guid(trade_store_support.holding(store:, who: bo), 5) == guid(a, 3)
   account_store_support.stop(store)
 }
 
 pub fn a_swap_past_the_credit_cap_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(2)
-  let ann = character(store:, name: "Ann Trader", indexes: [0])
-  let bo = character(store:, name: "Bo Trader", indexes: [])
+  let ann =
+    trade_store_support.character(store:, name: "Ann Trader", indexes: [0])
+  let bo = trade_store_support.character(store:, name: "Bo Trader", indexes: [])
   let with_cap = fn(a: Holding, b: Holding, most_credits: Int) {
     TradeSwap(
       inviter: side(a, credits: 100, moves: [#(0, 0)]),
       invited: TradeSide(..side(b, credits: 0, moves: []), most_credits:),
     )
   }
-  let #(a, b) = #(holding(store:, who: ann), holding(store:, who: bo))
+  let #(a, b) = #(
+    trade_store_support.holding(store:, who: ann),
+    trade_store_support.holding(store:, who: bo),
+  )
   assert swap(store, with_cap(a, b, 1099)) == ItemsNotSaved
   assert stored(store, ann) == #([#(0, guid(a, 0))], 1000)
   assert stored(store, bo) == #([], 1000)
-  let #(a, b) = #(holding(store:, who: ann), holding(store:, who: bo))
+  let #(a, b) = #(
+    trade_store_support.holding(store:, who: ann),
+    trade_store_support.holding(store:, who: bo),
+  )
   assert swap(store, with_cap(a, b, 1100)) == ItemsSaved
   assert stored(store, bo) == #([#(0, guid(a, 0))], 1100)
   account_store_support.stop(store)
