@@ -327,7 +327,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest walk",
-      missing: "the fight bot learns that a unit is dead from 0x88c alone, so it presses a creature whose 0x262 creates it dead (health 0) as if it lived: the press strikes no unit and the quest stops at the bot's own check, as quest 4714 does when quest 4713 has just killed a creature 20905 in the same world; quest 10541 stops at such a press on a unit of creature 73465 and completes when walked alone, and whether a corpse is its cause is open",
+      missing: "the fight bot learns that a unit is dead from 0x88c alone, so it presses a creature whose 0x262 creates it dead (health 0) as if it lived: the press hits nothing and the quest stops at the bot's own check, as quest 4714 does when quest 4713 has just killed a creature 20905 in the same world; quest 10541 stops at such a press on a unit of creature 73465 and completes when walked alone, and whether a corpse is its cause is open",
     ),
     gap.Entry(
       area: "Quest walk",
