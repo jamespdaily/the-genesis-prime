@@ -163,6 +163,13 @@ pub fn a_player_with_a_pickaxe_gathers_an_iron_node_and_it_returns_test() -> Nil
       level: 10,
     )
   place(breaker, 2.0)
+  // The breaker faces the node, along -x: the tool's channel holds only while the node is in
+  // the 90 degrees ahead (Prerequisite 7295, type 108, PositionalRequirement 1).
+  run(
+    pool:,
+    sql: "update character set rotation_yaw = 1.5707964 where character_id = $1",
+    params: [breaker],
+  )
   run(
     pool:,
     sql: "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 0, 6, 1, 0)",
@@ -234,16 +241,23 @@ pub fn a_player_with_a_pickaxe_gathers_an_iron_node_and_it_returns_test() -> Nil
         #(have, watched)
       },
     )
+  // Two connections: the holder's, and the one that watches for the statement that waits.
   let locks =
     content_support.connect_with(
       config: pog.Config(
         ..started.settings.pool,
         pool_name: process.new_name("gather_lock_pool"),
-        pool_size: 1,
+        pool_size: 2,
       ),
     )
   let release = load_wait_lock.hold(pool: locks, character_ids: [breaker])
-  driven_time.advance(time:, ms: 1000)
+  // The breaker's connection is held in its save until the release, and an advance returns only
+  // once every participant of the clock has answered, so the clock moves in a process of its own.
+  let advanced = process.new_subject()
+  process.spawn(fn() {
+    driven_time.advance(time:, ms: 1000)
+    process.send(advanced, Nil)
+  })
   let #(seen, watched) =
     game_client.read_until(game: watcher, have: watched, found: removed(_, node))
   assert told_of(frames: seen, node:) == [health_told, death_told, removed_told]
@@ -252,6 +266,7 @@ pub fn a_player_with_a_pickaxe_gathers_an_iron_node_and_it_returns_test() -> Nil
     load_wait_lock.waiting(pool: locks) == 1
   })
   release()
+  process.receive_forever(advanced)
   let #(gained, have) =
     game_client.read_until(game:, have:, found: removed(_, node))
   assert breaking(frames: gained, node:)
