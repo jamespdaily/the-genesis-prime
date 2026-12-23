@@ -3048,3 +3048,10 @@ Creature2	59471	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	71324	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	71447	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	75889	realm bank flag 0x10000000 (Account Depositron 90-Q)	interaction_bank_test
+Creature2	18563	Iron Node	harvest_node_test (the harvest nodes and gathering tools)
+Creature2	24518	Iron Node	harvest_node_test (the harvest nodes and gathering tools)
+Creature2	24861	a tree of the Survivalist	harvest_node_test (the harvest nodes and gathering tools)
+Creature2	26369	a relic node	harvest_node_test (the harvest nodes and gathering tools)
+Item2	16051	Novice Chainsaw	harvest_node_test (the harvest nodes and gathering tools)
+Item2	17978	Novice Relic Blaster	harvest_node_test (the harvest nodes and gathering tools)
+Quest2	9031	a first mining quest	harvest_tool_grant_test

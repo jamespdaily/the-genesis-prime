@@ -1,0 +1,152 @@
+//// Harvest nodes as spawns (genesis_prime/shared/creature/harvest_node,
+//// genesis_prime/shared/creature/spawn). Expected values come from these places.
+//// - Creature2 18563 and 24518 (Iron Node, faction 876), 24861 (a tree, faction
+////   995) and 26369 (a relic node, faction 996) are CreationTypeEnum 5 and name
+////   TradeskillHarvestingInfo rows 1, 2, 9 and 17, whose tiers are of
+////   tradeskills 13, 15 and 18.
+//// - A creature of health 0 is created dead by the client (`opcode.0x262.creature`).
+//// - The reasons a node is not served: no harvesting info, no tier row, the
+////   tradeskills 20 (Farmer) and 19 (Fishing), and no health.
+//// Loads the client's committed rows, so it runs in CI, but for the whole sweep.
+
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/creature/harvest_node
+import genesis_prime/shared/creature/spawn.{type Row, type Selection}
+import gleam/dict
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/set
+import shared/combat/rating_support
+import shared/creature/spawn_support
+import support/character_tables
+import support/client_tables
+import tools/owned_test
+import unitest
+
+fn selected(rows rows: List(Row), tables tables: store.Tables) -> Selection {
+  spawn.select(
+    kills: set.new(),
+    rows:,
+    tables:,
+    formulas: rating_support.formulas(),
+    kinds: spawn_support.kinds(),
+    vendor_creatures: set.new(),
+    factions: creature_faction.none(),
+  )
+}
+
+fn node_row(
+  number number: Int,
+  creature_id creature_id: Int,
+  display display: Int,
+  faction faction: Int,
+  health health: Option(Float),
+) -> Row {
+  spawn.Row(
+    ..spawn_support.beast_row(number:),
+    entity_type: 5,
+    creature_id:,
+    display_info_id: display,
+    faction_id: faction,
+    base_faction_id: faction,
+    health:,
+    level: None,
+  )
+}
+
+fn unserved(
+  selection selection: Selection,
+  why why: harvest_node.Unserved,
+) -> Int {
+  list.flat_map(selection.coverage, fn(world) { world.left_out })
+  |> list.filter(fn(entry) { entry.0 == spawn.UnservedNode(why:) })
+  |> list.fold(0, fn(sum, entry) { sum + entry.1 })
+}
+
+pub fn a_mining_wood_or_relic_spawn_starts_as_a_harvest_node_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let selection =
+    selected(tables: character_tables.content_tables(), rows: [
+      node_row(1, 18_563, 27_356, 876, Some(7700.0)),
+      node_row(2, 24_861, 24_914, 995, Some(498.0)),
+      node_row(3, 26_369, 25_967, 996, Some(616.0)),
+      node_row(4, 24_518, 27_356, 876, Some(0.0)),
+    ])
+  let spawns =
+    dict.values(selection.worlds)
+    |> list.flat_map(fn(world) { dict.values(world.by_id) })
+    |> list.sort(fn(a, b) { int.compare(a.health, b.health) })
+  assert list.map(spawns, fn(one) { #(one.id, one.unit_type, one.health) })
+    == [
+      #(SpawnId(2), creature_unit_type.Harvest, 498),
+      #(SpawnId(3), creature_unit_type.Harvest, 616),
+      #(SpawnId(1), creature_unit_type.Harvest, 7700),
+    ]
+    as "the three nodes start with their rows' health and the row of health 0 does not"
+  assert list.all(spawns, fn(one) {
+    !one.combat.fights && !one.combat.area_pickable
+  })
+    as "a node never fights and an area ability passes over it"
+  assert unserved(selection:, why: harvest_node.NoHealth) == 1
+}
+
+pub fn every_harvest_spawn_starts_or_is_left_out_with_its_reason_test() -> Nil {
+  use <- owned_test.run(300_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.every_table()
+  let looks = spawn.looks(tables:)
+  let nodes =
+    creature2.all(tables)
+    |> list.filter(fn(row) {
+      creature_unit_type.of_creation_type(row.creation_type_enum)
+      == creature_unit_type.Harvest
+    })
+  let rows =
+    list.index_map(nodes, fn(creature, index) {
+      node_row(
+        number: index + 1,
+        creature_id: creature.id,
+        display: spawn.first_display(
+          looks:,
+          group: creature.creature2_display_group_id,
+        )
+          |> result.unwrap(0),
+        faction: creature.faction_id,
+        health: Some(100.0),
+      )
+    })
+  let selection = selected(tables:, rows:)
+  let started =
+    dict.values(selection.worlds)
+    |> list.fold(0, fn(sum, world) { sum + dict.size(world.by_id) })
+  let served =
+    list.count(nodes, fn(creature) {
+      result.is_ok(harvest_node.of_creature(tables:, creature:))
+    })
+  assert selection.refusals == [] as "no node row fails the load"
+  assert started == served as "every node of a served tradeskill starts"
+  list.each(
+    [
+      harvest_node.NoHarvestingInfo,
+      harvest_node.NoTradeskillTier,
+      harvest_node.Farming,
+      harvest_node.Fishing,
+    ],
+    fn(why) {
+      assert unserved(selection:, why:)
+        == list.count(nodes, fn(creature) {
+          harvest_node.of_creature(tables:, creature:) == Error(why)
+        })
+        as "each other node is counted under its reason"
+    },
+  )
+  assert unserved(selection:, why: harvest_node.OtherTradeskill) == 0
+    as "no node names a tradeskill the design does not list"
+}

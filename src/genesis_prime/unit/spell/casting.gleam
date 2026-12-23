@@ -86,8 +86,6 @@ import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit_radius
-import genesis_prime/shared/creature/creature_unit_type
-import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_lookup
@@ -108,6 +106,7 @@ import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/cast/tool_press
 import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/heal_split
@@ -544,10 +543,10 @@ fn world_cast(
         state: entered.cast,
         caster:,
       ),
-      barred_of: barred_of(
+      barred_of: tool_press.barred_of(
         tables:,
         activations: unit_settings.activations(unit_settings:),
-        state: entered.cast,
+        cast: entered.cast,
         caster:,
       ),
     ),
@@ -723,37 +722,6 @@ fn link_of(
       row:,
       checklist_index:,
     )
-  }
-}
-
-/// Whether the unit `unit_id` of a creature is a harvest node the caster may not gather: its
-/// tradeskill is not one the caster holds, or the node's prerequisite does not hold.
-fn barred_of(
-  tables tables: table_store.Tables,
-  activations activations: activate.Activations,
-  state state: cast_state.State,
-  caster caster: cast_state.Caster,
-) -> fn(Int, creature2.Creature2, Int) -> Bool {
-  fn(unit_id, row: creature2.Creature2, checklist_index) {
-    case
-      creature_unit_type.of_creation_type(row.creation_type_enum),
-      harvest_node.of_creature(tables:, creature: row)
-    {
-      creature_unit_type.Harvest, Ok(node) ->
-        !dict.has_key(caster.checker.tradeskill_tiers, node.tier.trade_skill_id)
-        || node.prerequisite_id != 0
-        && activate.checker(
-          activations:,
-          subject: cast_press.subject_for_use(
-            cast: state,
-            caster:,
-            unit_id:,
-            checklist_index:,
-          ),
-        )(node.prerequisite_id)
-        != prerequisite.Passes
-      _, _ -> False
-    }
   }
 }
 

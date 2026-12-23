@@ -505,6 +505,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 16034	0	0	0	1	0	0	25	94	283	0	0	0	0	0	60	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	247875	247876		IconSprites:Icon_ItemMisc_EldenTransformer	0
 16035	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	6222	0	0	0	0	0	0	0	50	9	1	0	0	0	0	0	0	0	0	0	0x00000000	247938	247939		ClientSprites:Icon_ItemMisc_AirEnergyBall	0
 16037	0	0	0	2	0	0	24	82	169	0	0	0	0	0	32	0	0	0	0	1	0	0	6166	0	0	0	0	0	0	0	50	9	1	0	0	0	0	0	0	0	0	0	0x00000000	248045	248046		ClientSprites:Icon_ItemMisc_DynamicOmniplasm	0
+16051	0	0	0	2	4862	0	28	116	272	3161	0	0	0	0	10	0	0	40034	0	1	0	0	0	0	-1	0	0	0	0	0	0	8	1	1	0	99	0	1	0	0	0	0	0x00000000	251525	251526		ClientSprites:Icon_ItemMisc_LaserChainsaw	0
 16053	23	79	0	4	0	0	15	7	299	0	0	0	0	0	78	50	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	7	0	60	0	0	0xbf800000	251625	251784		IconSprites:Icon_ItemMisc_Support_System_05	0
 16078	6	71	0	4	0	0	1	2	11	4366	0	0	0	0	78	50	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	7	0	60	0	0	0xbf800000	251661	251662		IconSprites:Icon_ItemArmor_Medium_Armor_Shoulders_04	0
 16109	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	5601	0	0	0	0	0	0	0	34	9	1	0	0	0	0	0	0	0	0	0	0x00000000	252947	252948		Icon_ItemMisc_gadget_0001	0
@@ -563,6 +564,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 17831	3	5	0	4	0	0	1	1	1	94	77	0	0	0	7	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	284929	284930		Icon_ItemArmorChest_shirt_0003	0
 17924	3	8	0	4	0	3	2	108	204	3406	0	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	286585	286586		IconSprites:Icon_ItemWeapon_Launcher_05	0
 17936	5	50	0	4	0	0	2	22	46	3553	77	0	0	0	44	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	286609	286610		IconSprites:Icon_ItemWeapon_Psyblade_01	0
+17978	0	0	0	2	4927	0	28	117	273	3138	0	0	0	0	10	0	0	40044	0	1	0	0	0	0	-1	0	0	0	0	0	0	8	1	1	0	99	0	1	0	0	0	0	0x00000000	286871	286872		ClientSprites:Icon_ItemMisc_RelicBlaster	0
 18005	0	0	0	2	0	0	27	110	208	0	0	0	0	0	15	0	0	0	0	250	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	289809	328385		ClientSprites:Icon_ItemMisc_Tough_meat	0
 18006	0	0	0	2	0	0	27	110	208	0	0	0	0	0	25	0	0	0	0	250	0	0	0	0	-1	0	0	0	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	289812	328390		ClientSprites:Icon_ItemMisc_Tender_Meat	0
 18061	0	0	0	3	0	0	25	105	199	0	0	0	0	0	25	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	293839	293840		Icon_MedKit	0

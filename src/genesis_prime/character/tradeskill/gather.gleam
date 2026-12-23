@@ -244,6 +244,7 @@ pub fn gaps() -> List(gap.Entry) {
       "a Farmer or Fishing harvest node, which no spawn serves",
       "a group's share of a gather: the player whose strike breaks the node gets every item",
       "the housing plot owner's rule for a node on a plot (GameFormula 869)",
+      "the count of an ore or relic node with no health step row, which gives 2 to 4",
     ],
     gap.Entry(area: "Gathering", missing: _),
   )

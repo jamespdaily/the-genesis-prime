@@ -12,6 +12,10 @@
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan.{type Spell}
@@ -20,6 +24,7 @@ import genesis_prime/unit/cast/state.{
   type Caster, type State, OnCaster, OnNamedCreature, OnPlayer,
 }
 import genesis_prime/unit/cast/tick as cast_tick
+import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -32,6 +37,38 @@ pub type Refused {
   NotInToolSlot
   /// The client's own refusal of the press.
   Answered(result: cast_result.CastResult)
+}
+
+/// Whether the unit `unit_id` of a creature is a harvest node the caster may not gather: its
+/// tradeskill is not one the caster holds, or the node's prerequisite does not hold. The
+/// client refuses every cast of the player's at such a node (`0x140466b90`).
+pub fn barred_of(
+  tables tables: table_store.Tables,
+  activations activations: activate.Activations,
+  cast cast: State,
+  caster caster: Caster,
+) -> fn(Int, creature2.Creature2, Int) -> Bool {
+  fn(unit_id, row: creature2.Creature2, checklist_index) {
+    case
+      creature_unit_type.of_creation_type(row.creation_type_enum),
+      harvest_node.of_creature(tables:, creature: row)
+    {
+      creature_unit_type.Harvest, Ok(node) ->
+        !dict.has_key(caster.checker.tradeskill_tiers, node.tier.trade_skill_id)
+        || node.prerequisite_id != 0
+        && activate.checker(
+          activations:,
+          subject: cast_press.subject_for_use(
+            cast:,
+            caster:,
+            unit_id:,
+            checklist_index:,
+          ),
+        )(node.prerequisite_id)
+        != prerequisite.Passes
+      _, _ -> False
+    }
+  }
 }
 
 /// What the spell's target conditions read of the unit, when the use passes the checks of
