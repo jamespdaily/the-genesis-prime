@@ -178,15 +178,23 @@ pub fn only_an_event_the_server_can_finish_starts_test() -> Nil {
   use <- owned_test.run(5000)
   let event = zombie_invasion()
   let here = [zombie()]
-  // A dungeon's event (PublicEvent 161) starts only with each step's creatures stored.
+  // A dungeon's event (PublicEvent 161) starts only with as many creatures stored for each
+  // step as the step needs: the Blood Pit's (445) needs 3.
   let dungeon = news_of.kel_voreth()
   let boss = news_of.kel_voreth_unit
   let pit = boss(51_068, 184)
-  let without_trogun = [pit, boss(32_534, 278), boss(32_536, 184)]
+  let grond_and_drokk = [boss(32_534, 278), boss(32_536, 184)]
+  let without_trogun = [pit, pit, pit, ..grond_and_drokk]
   list.each(
     [
       #("event 161", dungeon, [boss(32_531, 184), ..without_trogun], True),
       #("event 161 with no Trogun stored", dungeon, without_trogun, False),
+      #(
+        "event 161 with only two pit creatures stored",
+        dungeon,
+        [boss(32_531, 184), pit, pit, ..grond_and_drokk],
+        False,
+      ),
       #("event 401", event, here, True),
       #("type 11", Event(..event, event_type: SubEvent), here, True),
       #(
