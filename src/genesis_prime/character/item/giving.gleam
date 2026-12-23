@@ -1,11 +1,12 @@
 //// Whether the client lets a player give a held item to another holder (`CanGiveItemTo`,
-//// 0x14056a2b0): the one test of the realm bank and of a trade's offer. In the client's order:
+//// 0x14056a2b0), as the realm bank asks it. In the client's order:
 //// nothing without the Trading reward property, no worn bag and no item whose own flags hold
 //// bit 7; a holder of the same account takes an item bound to the account; of the rest none
 //// that is soulbound, and no crafting material without TradeskillMatTrading. The client's
 //// further exception, a soulbound item whose trade time still runs, is never met: the server
 //// writes no item with such a time.
 
+import genesis_prime/character/item/item_flags
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/table/loader/store as table_store
@@ -13,9 +14,6 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/reward_property.{type ItemAllowances}
 import gleam/int
 import gleam/result
-
-/// Bit 0 of an item's own flags: soulbound.
-const soulbound = 1
 
 /// Bit 6 of an item's own flags: bound to the account.
 const bound_to_account = 64
@@ -51,7 +49,7 @@ pub fn may_give(
     same_account
     && { account_bound || holds(bound_to_account) }
     || !bound_by_row
-    && !holds(soulbound)
+    && !item_flags.is_soulbound(item_flags:)
     && { allowed.material_trading || !material }
   }
 }

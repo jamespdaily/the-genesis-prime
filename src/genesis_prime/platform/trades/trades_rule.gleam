@@ -23,8 +23,8 @@
 ////
 //// What fails, and what a client sees:
 //// - **An invite not answered in 30 s** ends with PlayerCanceled for each side the service
-////   knows (the inviter, and the invited once shown). The time is a guess the server takes from
-////   another server's rule. It also frees an invite that never reached the invited player.
+////   knows (the inviter, and the invited once shown). The time is bezgelor's value, a marked
+////   guess. It also frees an invite that never reached the invited player.
 //// - **A connection ends** (its watch here ends, for any reason): the partner gets
 ////   PlayerLoggedOut.
 //// - **The service restarts**, every trade lost: each connection's watch on it ends, and each
@@ -87,6 +87,23 @@ pub fn code(result result: TradeResult) -> Int {
   }
 }
 
+/// Whether a 0x196 with `result` ends the invite or trade: its end flag, at which the client
+/// frees its record (`0x1403a6fa0`).
+pub fn ends(result result: TradeResult) -> Bool {
+  case result {
+    PlayerAcceptedInvite -> False
+    ErrorInitiating
+    | PlayerLoggedOut
+    | PlayerCanceled
+    | PlayerDeclinedInvite
+    | MissingPlayer
+    | DbFailed
+    | TargetBusy
+    | TargetNotAllowedToTrade
+    | InviteFailedNoTrading -> True
+  }
+}
+
 /// What a connection tells the service. A tell carries no sender, so the teller names its
 /// connection.
 pub type Message {
@@ -117,8 +134,8 @@ pub type Command {
 pub type Delivery {
   /// 0x193, for the player whose unit is `to`; a connection now playing another unit drops it.
   Show(invite: InviteRef, to: UnitAddress, inviter_unit_id: Int)
-  /// 0x196 with `result`; `ended` is its end flag.
-  Resulted(invite: InviteRef, result: TradeResult, ended: Bool)
+  /// 0x196 with `result`, whose end flag is `ends`.
+  Resulted(invite: InviteRef, result: TradeResult)
   /// The service holds the inviter's `Inviting`: the inviter's connection may tell the invited
   /// player, whose answer then finds the invite.
   Registered(invite: InviteRef)
@@ -245,9 +262,7 @@ fn offered(
         removed(state, ref, invite, [])
       })
       use <- bool.lazy_guard(busy(state, teller), fn() {
-        removed(state, ref, invite, [
-          resulted(inviter, ref, TargetBusy, True),
-        ])
+        removed(state, ref, invite, [resulted(inviter, ref, TargetBusy)])
       })
       let watch = WatchId(state.next)
       let shown = Invite(..invite, stage: Shown(Side(teller, watch), timer))
@@ -272,7 +287,7 @@ fn offered(
 fn refused(state: State, ref: InviteRef, result: TradeResult) -> Done {
   case dict.get(state.invites, ref) {
     Ok(Invite(inviter:, stage: Sent(..)) as invite) ->
-      removed(state, ref, invite, [resulted(inviter, ref, result, True)])
+      removed(state, ref, invite, [resulted(inviter, ref, result)])
     Ok(Invite(stage: Shown(..), ..))
     | Ok(Invite(stage: Open(..), ..))
     | Error(Nil) -> #(state, [])
@@ -287,8 +302,8 @@ fn accepted(state: State, teller: ConnectionId, ref: InviteRef) -> Done {
       let open = Invite(..invite, stage: Open(invited))
       #(State(..state, invites: dict.insert(state.invites, ref, open)), [
         OwnEffect(CancelServiceTimer(timer:)),
-        resulted(inviter, ref, PlayerAcceptedInvite, False),
-        resulted(invited, ref, PlayerAcceptedInvite, False),
+        resulted(inviter, ref, PlayerAcceptedInvite),
+        resulted(invited, ref, PlayerAcceptedInvite),
       ])
     }
     Ok(_) | Error(Nil) -> #(state, [])
@@ -301,8 +316,8 @@ fn declined(state: State, teller: ConnectionId, ref: InviteRef) -> Done {
       if invited.connection == teller
     ->
       removed(state, ref, invite, [
-        resulted(inviter, ref, PlayerDeclinedInvite, True),
-        resulted(invited, ref, InviteFailedNoTrading, True),
+        resulted(inviter, ref, PlayerDeclinedInvite),
+        resulted(invited, ref, InviteFailedNoTrading),
       ])
     Ok(_) | Error(Nil) -> #(state, [])
   }
@@ -336,12 +351,7 @@ fn ended_for_all(
   invite: Invite,
   result: TradeResult,
 ) -> Done {
-  removed(
-    state,
-    ref,
-    invite,
-    list.map(sides(invite), resulted(_, ref, result, True)),
-  )
+  removed(state, ref, invite, list.map(sides(invite), resulted(_, ref, result)))
 }
 
 fn timed_out(state: State, timer: TimerId) -> Done {
@@ -375,7 +385,7 @@ fn dropped_where(state: State, is_gone: fn(Side) -> Bool) -> Done {
         ref,
         invite,
         list.filter(known, fn(side) { !is_gone(side) })
-          |> list.map(resulted(_, ref, PlayerLoggedOut, True)),
+          |> list.map(resulted(_, ref, PlayerLoggedOut)),
       )
     #(state, list.append(done.1, effects))
   })
@@ -420,7 +430,6 @@ fn resulted(
   side: Side,
   ref: InviteRef,
   result: TradeResult,
-  ended: Bool,
 ) -> Effect(ServiceEffect(Delivery)) {
-  send(side.connection, Resulted(invite: ref, result:, ended:))
+  send(side.connection, Resulted(invite: ref, result:))
 }

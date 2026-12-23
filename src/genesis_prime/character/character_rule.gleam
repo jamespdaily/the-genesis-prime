@@ -2783,24 +2783,26 @@ pub fn watch_ended(
   watch watch: step.WatchId,
   end end: step.EndKind,
 ) -> Result(#(State, List(Out)), Nil) {
-  case trade.watch_ended(trade: state.trade, watch:, end:) {
-    Ok(decided) -> Ok(trade_decided(state:, decided:))
-    Error(Nil) ->
-      case group.watch_ended(group: state.group, watch:, end:) {
-        Ok(decided) -> Ok(group_decided(state:, decided:))
-        Error(Nil) ->
-          case friend_invite.watch_ended(invites: state.invites, watch:) {
-            Ok(#(invites, effects)) ->
-              Ok(invite_decided(state:, invites:, effects:))
-            Error(Nil) ->
-              case chat.watch_ended(chat: state.chat, watch:) {
-                Ok(#(chat, effects)) ->
-                  Ok(chat_decided(state:, chat:, effects:))
-                Error(Nil) -> Error(Nil)
-              }
-          }
-      }
-  }
+  trade.watch_ended(trade: state.trade, watch:)
+  |> result.map(trade_decided(state:, decided: _))
+  |> result.lazy_or(fn() {
+    group.watch_ended(group: state.group, watch:, end:)
+    |> result.map(group_decided(state:, decided: _))
+  })
+  |> result.lazy_or(fn() {
+    use #(invites, effects) <- result.map(friend_invite.watch_ended(
+      invites: state.invites,
+      watch:,
+    ))
+    invite_decided(state:, invites:, effects:)
+  })
+  |> result.lazy_or(fn() {
+    use #(chat, effects) <- result.map(chat.watch_ended(
+      chat: state.chat,
+      watch:,
+    ))
+    chat_decided(state:, chat:, effects:)
+  })
 }
 
 /// The card the group feature shows of this character, with the realm's name and the characters

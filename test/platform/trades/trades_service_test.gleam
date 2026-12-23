@@ -5,7 +5,6 @@
 //// - `P2PTrading.P2PTradeResultCode`: 1 PlayerLogOut, 3 PlayerAcceptedInvite, 13 DbFailed; and
 ////   the end flag (`opcode.0x196`). [client]
 
-import genesis_prime/data/message/trade_invited
 import genesis_prime/data/message/trade_result
 import genesis_prime/platform/step/step
 import genesis_prime/root/server
@@ -25,27 +24,10 @@ fn results(seated: Table, number: Int) -> List(#(Int, Int)) {
   |> list.map(fn(sent) { #(sent.result, sent.ended) })
 }
 
-/// Player 1's invite to player 2, shown to player 2.
-fn invited() -> Table {
-  table.seated()
-  |> table.send(number: 1, message_id: 0x0192, body: <<
-    table.unit_id(2):32-little,
-  >>)
-  |> table.until(what: "the invite to player 2", done: fn(seated) {
-    table.frames(
-      seated,
-      number: 2,
-      id: trade_invited.message_id,
-      decode: trade_invited.decode,
-    )
-    != []
-  })
-}
-
 pub fn a_connection_that_crashes_ends_the_trade_for_the_partner_test() -> Nil {
   use <- owned_test.run(30_000)
   let seated =
-    invited()
+    table.invited()
     |> table.crash(number: 1)
     |> table.until(what: "the end of the trade for player 2", done: fn(seated) {
       results(seated, 2) != []
@@ -56,7 +38,7 @@ pub fn a_connection_that_crashes_ends_the_trade_for_the_partner_test() -> Nil {
 pub fn a_restart_of_the_service_ends_every_trade_on_both_sides_test() -> Nil {
   use <- owned_test.run(30_000)
   let seated =
-    invited()
+    table.invited()
     |> table.send(number: 2, message_id: 0x018C, body: <<>>)
     |> table.until(what: "both sides told of the accept", done: fn(seated) {
       results(seated, 1) == [#(3, 0)] && results(seated, 2) == [#(3, 0)]

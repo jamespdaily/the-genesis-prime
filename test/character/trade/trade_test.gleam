@@ -18,8 +18,6 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
 import genesis_prime/data/message/trade_result
-import genesis_prime/data/world/start_place
-import genesis_prime/link/message as link_message
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/unit/unit_facts
@@ -70,19 +68,7 @@ pub fn an_invite_to_a_unit_that_is_no_player_in_sight_ends_with_missing_player_t
 
 /// Bo moved to `metres` from Ann between the centres of their hit circles.
 fn apart(metres: Float) -> fn(Person) -> Person {
-  fn(person) {
-    let origin = place_support.live_character_place()
-    Person(
-      ..person,
-      place: place_support.at(
-        world_id: 3460,
-        world_zone_id: 6009,
-        x: start_place.x(origin) +. metres,
-        y: start_place.y(origin),
-        z: start_place.z(origin),
-      ),
-    )
-  }
+  fn(person) { Person(..person, place: place_support.east_of_live(metres)) }
 }
 
 pub fn an_invite_past_six_metres_between_the_hit_circles_is_refused_test() -> Nil {
@@ -439,15 +425,8 @@ fn inviting() -> #(character.State, character_rule.Rules) {
 
 /// The result code and end flag of each 0x196 among what the rule wrote.
 fn written_results(outs: List(character_rule.Out)) -> List(#(Int, Int)) {
-  let frames =
-    list.flat_map(outs, fn(out) {
-      case out {
-        character_rule.ToLink(link_message.Frames(frames:)) -> frames
-        _ -> []
-      }
-    })
   game_connection_support.decoded(
-    frames,
+    driver.link_frames(outs:),
     trade_result.message_id,
     trade_result.decode,
   )

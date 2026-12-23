@@ -34,8 +34,7 @@ import genesis_prime/data/message/trade_result.{TradeResult as ResultMessage}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
-  type ConnectionId, type EndKind, type LogLevel, type WatchId, LogWarning,
-  WatchId,
+  type ConnectionId, type LogLevel, type WatchId, LogWarning, WatchId,
 }
 import genesis_prime/platform/trades/trades_rule.{
   type Command, type Delivery, type InviteRef, type TradeResult, Accept, Cancel,
@@ -43,7 +42,8 @@ import genesis_prime/platform/trades/trades_rule.{
   MissingPlayer, Offer, PlayerLoggedOut, Refuse, Registered, Resulted, Show,
   TargetNotAllowedToTrade,
 }
-import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/trade/trade_tell.{Invite}
 import genesis_prime/shared/unit/unit_facts.{type Facts, AnotherPlayer}
 import gleam/bool
@@ -51,9 +51,9 @@ import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
-/// How far apart two players may be, less both hit radii, to trade (`0x1403ada10`, the float at
-/// 0x140b7a00c).
-const trade_range = 6.0
+/// How far apart two players may be, edge to edge, to trade (`0x1403ada10`, the float at
+/// 0x140b7a00c). No height of its own is tested.
+const trade_limits = spell_plan.Limits(min: 0.0, max: 6.0, vertical: -1.0)
 
 /// The one watch the feature holds on the trades service. The other watch ids of a connection
 /// are below it (chat, mail) or from 500,000,000 (groups and friend invites).
@@ -171,15 +171,20 @@ fn invites(
   )
   let number = trade.next_number
   let ref = InviteRef(inviter: player.unit, number:)
-  let refused = fn(result) { #(trade, [result_frame(result, True)]) }
+  let refused = fn(result) { #(trade, [result_frame(result)]) }
   use <- bool.lazy_guard(barred(player), fn() { refused(ErrorInitiating) })
   case dict.get(player.facts.units, partner_unit_id) {
     Ok(AnotherPlayer(address: Some(address), place: Some(place), hit_radius:)) -> {
-      let apart =
-        creature_path.distance(from: player.facts.place, to: place)
-        -. player.hit_radius
-        -. hit_radius
-      use <- bool.lazy_guard(apart >. trade_range, fn() {
+      let range =
+        activate.range_of(
+          limits: trade_limits,
+          caster: activate.Body(
+            place: player.facts.place,
+            radius: player.hit_radius,
+          ),
+          target: activate.Body(place:, radius: hit_radius),
+        )
+      use <- bool.lazy_guard(range != activate.Within, fn() {
         refused(ErrorInitiating)
       })
       let #(trade, watch) = watching(trade, player.connection)
@@ -252,16 +257,16 @@ pub fn delivered(
         ),
       ],
     )
-    Resulted(invite:, result:, ended:) ->
+    Resulted(invite:, result:) ->
       case
         option.map(trade.record, fn(record) { record.invite }) == Some(invite)
       {
         True -> #(
-          State(..trade, record: case ended {
+          State(..trade, record: case trades_rule.ends(result:) {
             True -> None
             False -> trade.record
           }),
-          [result_frame(result, ended)],
+          [result_frame(result)],
         )
         False -> #(trade, [])
       }
@@ -282,7 +287,6 @@ pub fn delivered(
 pub fn watch_ended(
   trade trade: State,
   watch watch: WatchId,
-  end _end: EndKind,
 ) -> Result(#(State, List(Effect)), Nil) {
   use <- bool.guard(watch != trades_watch || trade.watched == None, Error(Nil))
   Ok(#(State(..trade, watched: None, record: None), freed(trade, DbFailed)))
@@ -306,7 +310,7 @@ pub fn left(trade trade: State) -> #(State, List(Effect)) {
 /// The 0x196 that frees the client's record, when it holds one.
 fn freed(trade: State, result: TradeResult) -> List(Effect) {
   case trade.record {
-    Some(_) -> [result_frame(result, True)]
+    Some(_) -> [result_frame(result)]
     None -> []
   }
 }
@@ -325,13 +329,16 @@ fn tell_trades(connection: ConnectionId, command: Command) -> Effect {
   Shell(TellTrades(watch: trades_watch, message: Message(connection:, command:)))
 }
 
-fn result_frame(result: TradeResult, ended: Bool) -> Effect {
+fn result_frame(result: TradeResult) -> Effect {
   written(
     trade_result.message_id,
-    ResultMessage(result: trades_rule.code(result:), ended: case ended {
-      True -> 1
-      False -> 0
-    }),
+    ResultMessage(
+      result: trades_rule.code(result:),
+      ended: case trades_rule.ends(result:) {
+        True -> 1
+        False -> 0
+      },
+    ),
     trade_result.encode,
   )
 }

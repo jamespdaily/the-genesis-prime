@@ -10,13 +10,16 @@
 
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/trade_invited
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/exchange.{AskGame, FromGame} as _
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/socket/registry
 import genesis_prime/platform/step/step.{
-  type ConnectionEvent, type ConnectionStep, type Event, ConnectionId, OwnEffect,
-  OwnEvent, Unwatch, Watch, WatchEnded, WatchId, Woken,
+  type ConnectionEvent, type ConnectionStep, type Event, OwnEffect, OwnEvent,
+  Unwatch, Watch, WatchEnded, WatchId, Woken,
 }
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/root/server
@@ -42,6 +45,7 @@ import support/game_connection_support as support
 import support/groups_desk_support
 import support/login_support
 import support/player_state_support
+import support/stand_in_support
 import support/unit_driver
 import tools/open_wait
 
@@ -98,25 +102,39 @@ pub fn seated() -> Table {
   |> sees(2, other: 1)
 }
 
+/// Player 1's invite to player 2, shown to player 2.
+pub fn invited() -> Table {
+  seated()
+  |> send(number: 1, message_id: 0x0192, body: <<unit_id(2):32-little>>)
+  |> until(what: "the invite to player 2", done: fn(table) {
+    frames(
+      table,
+      number: 2,
+      id: trade_invited.message_id,
+      decode: trade_invited.decode,
+    )
+    != []
+  })
+}
+
 /// The settings the running tree was started with.
 pub fn settings(table: Table) -> server.Settings {
   table.settings
 }
 
 fn entered(table: Table, number: Int) -> Table {
-  let ready = process.new_subject()
-  let registry = table.settings.registry
-  let deliveries = table.deliveries
   let pid =
-    process.spawn_unlinked(fn() {
-      registry.join(registry:, connection: ConnectionId(number))
-      process.send(ready, Nil)
-      pass_on(registry:, number:, deliveries:)
-    })
-  open_wait.received(
-    from: ready,
-    what: "the stand-in connection to join the registry",
-  )
+    stand_in_support.connect(
+      registry: table.settings.registry,
+      number:,
+      deliveries: table.deliveries,
+      kept: fn(message) {
+        case message {
+          exchange.SentByTrades(delivery:) -> Ok(delivery)
+          _ -> Error(Nil)
+        }
+      },
+    )
   let #(state, taken) = in_world(number)
   Table(
     ..table,
@@ -177,25 +195,6 @@ fn unit_of(table: Table, number: Int) -> unit_state.State {
   unit
 }
 
-fn pass_on(
-  registry registry: registry.Registry(Message),
-  number number: Int,
-  deliveries deliveries: Subject(#(Int, trades_rule.Delivery)),
-) -> Nil {
-  let selector =
-    registry.select_delivered(
-      registry:,
-      selector: process.new_selector(),
-      mapping: fn(message) { message },
-    )
-  case process.selector_receive_forever(selector) {
-    exchange.SentByTrades(delivery:) ->
-      process.send(deliveries, #(number, delivery))
-    _ -> Nil
-  }
-  pass_on(registry:, number:, deliveries:)
-}
-
 /// The unit of player `number` with the unit id `100 + number`, and player `other` in its
 /// picture and among its viewers, at the place it stands itself.
 fn sees(table: Table, number: Int, other other: Int) -> Table {
@@ -231,7 +230,10 @@ fn sees(table: Table, number: Int, other other: Int) -> Table {
   )
 }
 
-fn at_place(state, place) {
+fn at_place(
+  state: player_state.PlayerState,
+  place: Place,
+) -> player_state.PlayerState {
   player_state.PlayerState(..state, place: Some(place))
 }
 
@@ -273,7 +275,11 @@ fn carry(
   })
 }
 
-fn watch_service(table table: Table, number number: Int, watch watch: Int) {
+fn watch_service(
+  table table: Table,
+  number number: Int,
+  watch watch: Int,
+) -> Table {
   let assert Ok(pid) = server.locate(table.settings)(step.Trades)
     as "the trades service is running"
   Table(
@@ -296,7 +302,11 @@ fn unwatched(
 
 /// Hands the unit at `address`, one of the players the others see, what another connection told
 /// it of a trade.
-fn tell_unit(table table: Table, address address, request request: Request) {
+fn tell_unit(
+  table table: Table,
+  address address: UnitAddress,
+  request request: Request,
+) -> Table {
   let assert AskGame(exchange.TellTrader(tell:)) = request
     as "a connection tells another player's unit a trade tell"
   let assert Ok(number) =

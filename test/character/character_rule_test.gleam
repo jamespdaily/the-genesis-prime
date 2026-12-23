@@ -155,15 +155,15 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
   // holds after: Ok(copies) when applied, Error(held revision of the kind) when not.
   let held_at = fn(bars, level, quests, items, gear) {
     Revisions(
-    bars:,
-    level:,
-    quests:,
-    items:,
-    gear:,
-    path: 0,
-    title: 0,
-    tradeskills: 0,
-  )
+      bars:,
+      level:,
+      quests:,
+      items:,
+      gear:,
+      path: 0,
+      title: 0,
+      tradeskills: 0,
+    )
   }
   let path_at = fn(path) { Revisions(..held_at(0, 0, 0, 0, 0), path:) }
   let rows = [
@@ -3834,6 +3834,7 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
   let facts =
     shown.facts(
       picture: entered.unit.shown,
+      addresses: dict.new(),
       life: entered.unit.life,
       control: unit_state.own_control(entered: entered.unit),
       place: movement.place(state: entered.unit.movement),

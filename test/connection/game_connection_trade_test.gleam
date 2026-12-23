@@ -11,16 +11,7 @@ import tools/owned_test
 
 pub fn an_invite_reaches_the_invited_player_and_shows_the_inviters_unit_test() -> Nil {
   use <- owned_test.run(30_000)
-  let seated =
-    table.seated()
-    |> table.send(number: 1, message_id: 0x0192, body: <<
-      table.unit_id(2):32-little,
-    >>)
-
-  let seated =
-    table.until(seated, what: "the invite to player 2", done: fn(seated) {
-      shown(seated, 2) != []
-    })
+  let seated = table.invited()
 
   assert shown(seated, 2) == [table.unit_id(1)]
   assert shown(seated, 1) == []

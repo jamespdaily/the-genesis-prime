@@ -195,9 +195,9 @@ import genesis_prime/unit/exchange.{
   AskPresence, FromMap, FromPresence, ReadWho, SentByChat, SentByFoe,
   SentByFriend, SentByGather, SentByGroupPeer, SentByGroups, SentByKill,
   SentByLine, SentByMap, SentByPeer, SentByPlayer, SentByPushOff, SentBySessions,
-  SentByTarget, SentByTrader, SentByTrades, SentByWho, SentToCharacter,
-  SentToLink, TellChat, TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove,
-  TellTrader, TellTrades, TellUnit, TellWhoIndex,
+  SentByTarget, SentByTrades, SentByWho, SentToCharacter, SentToLink, TellChat,
+  TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove, TellTrader,
+  TellTrades, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -684,10 +684,8 @@ pub fn tell_groups(
   name name: Name(Call(groups_rule.Message, groups_rule.Addressed)),
   request request: Request,
 ) -> Nil {
-  case tell_route.kind_of(request:) {
-    tell_route.GroupsTellKind(message:) -> {
-      service.send_to_holder(holder:, name:, message: TellCall(message:))
-    }
+  let told = case tell_route.kind_of(request:) {
+    tell_route.GroupsTellKind(message:) -> Ok(message)
     tell_route.ChatTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
@@ -697,13 +695,9 @@ pub fn tell_groups(
     | tell_route.MapJoinKind(..)
     | tell_route.WhoIndexTellKind(..)
     | tell_route.WhoReadKind(..)
-    | tell_route.OtherKind ->
-      runtime.log(
-        LogError,
-        "a rule told the groups service something that is no groups message",
-        step.no_one,
-      )
+    | tell_route.OtherKind -> Error(Nil)
   }
+  tell_service(holder:, name:, told:, of: "groups")
 }
 
 /// Tells the trades service that a watch found what a connection's `TellTrades` says, as
@@ -713,10 +707,8 @@ pub fn tell_trades(
   name name: Name(Call(trades_rule.Message, trades_rule.Delivery)),
   request request: Request,
 ) -> Nil {
-  case tell_route.kind_of(request:) {
-    tell_route.TradesTellKind(message:) -> {
-      service.send_to_holder(holder:, name:, message: TellCall(message:))
-    }
+  let told = case tell_route.kind_of(request:) {
+    tell_route.TradesTellKind(message:) -> Ok(message)
     tell_route.ChatTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
@@ -726,10 +718,30 @@ pub fn tell_trades(
     | tell_route.MapJoinKind(..)
     | tell_route.WhoIndexTellKind(..)
     | tell_route.WhoReadKind(..)
-    | tell_route.OtherKind ->
+    | tell_route.OtherKind -> Error(Nil)
+  }
+  tell_service(holder:, name:, told:, of: "trades")
+}
+
+/// Sends the service named `name` what a rule told it; `Error(Nil)` for a request that is no
+/// message of that service.
+fn tell_service(
+  holder holder: process.Pid,
+  name name: Name(Call(message, delivery)),
+  told told: Result(message, Nil),
+  of kind: String,
+) -> Nil {
+  case told {
+    Ok(message) ->
+      service.send_to_holder(holder:, name:, message: TellCall(message:))
+    Error(Nil) ->
       runtime.log(
         LogError,
-        "a rule told the trades service something that is no trades message",
+        "a rule told the "
+          <> kind
+          <> " service something that is no "
+          <> kind
+          <> " message",
         step.no_one,
       )
   }
@@ -772,7 +784,7 @@ fn connection_deliver(
   fn(to: step.Address, request: Request) {
     case to {
       step.Unit(address:) ->
-        tell_own_unit(units: settings.world.units, address:, request:)
+        tell_a_unit(units: settings.world.units, address:, request:)
       step.WhoIndex -> tell_the_who_index(settings.who.index, request)
       step.WhoTable ->
         read_who_table(settings.who.table, request)
@@ -864,29 +876,22 @@ pub fn read_who_table(
   }
 }
 
-/// Carries out one `Tell` of a connection's rule to its own player's unit through the unit
-/// registry (`unit_registry.tell_stamped`), with the time of the input that made it: `Error(Nil)`
-/// for a request that is no tell to a unit (an error line, nothing sent) and for a unit that is
-/// not running (a tell to a gone process is dropped).
-pub fn tell_own_unit(
+/// Carries out one `Tell` of a connection's rule to a unit through the unit registry
+/// (`tell_route.told_to_a_unit`): `Error(Nil)` for a request that is no tell to a unit (an error
+/// line, nothing sent) and for a unit that is not running (a tell to a gone process is dropped).
+pub fn tell_a_unit(
   units units: UnitRegistry,
   address address: UnitAddress,
   request request: Request,
 ) -> Result(Nil, Nil) {
-  case tell_route.kind_of(request:), tell_route.told_to_a_unit(request:) {
-    // Another player's unit: it takes the tell as a peer's, with no time of this input.
-    tell_route.TraderTellKind(tell:), _ ->
-      unit_registry.tell(
-        units,
-        address,
-        unit_mail.StaySent(SentByTrader(tell:)),
-      )
-    _, Ok(#(mail, stamp)) ->
+  case tell_route.told_to_a_unit(request:) {
+    Ok(#(mail, Some(stamp))) ->
       unit_registry.tell_stamped(units, address, mail, stamp)
-    _, Error(Nil) -> {
+    Ok(#(mail, None)) -> unit_registry.tell(units, address, mail)
+    Error(Nil) -> {
       runtime.log(
         LogError,
-        "a rule told a unit something other than what its player's host tells it",
+        "a rule told a unit something that is no tell to a unit",
         step.no_one,
       )
       Error(Nil)

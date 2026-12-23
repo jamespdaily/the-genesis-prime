@@ -15,6 +15,7 @@ import genesis_prime/character/trade/trade
 import genesis_prime/data/message/trade_invited
 import genesis_prime/data/message/trade_result
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type TimerId, type WatchId, ConnectionId, OwnEffect,
@@ -83,16 +84,9 @@ pub opaque type Desk {
 
 /// Three players who have asked nothing, and a service that holds nothing.
 pub fn desk() -> Desk {
-  let origin = place_support.live_character_place()
   let person = fn(east: Float) {
     Person(
-      place: place_support.at(
-        world_id: 3460,
-        world_zone_id: 6009,
-        x: start_place.x(origin) +. east,
-        y: start_place.y(origin),
-        z: start_place.z(origin),
-      ),
+      place: place_support.east_of_live(east),
       dead: False,
       in_combat: False,
       riding: False,
@@ -229,7 +223,7 @@ fn apply(
   })
 }
 
-fn player_at(address) -> Int {
+fn player_at(address: UnitAddress) -> Int {
   let assert Ok(found) =
     list.find([ann, bo, cy], fn(number) {
       map_support.address(number:) == address
@@ -390,11 +384,7 @@ pub fn service_restarts(desk: Desk) -> Desk {
   list.fold(dict.to_list(desk.watching), restarted, fn(desk, entry) {
     let #(number, watch) = entry
     let assert Ok(decided) =
-      trade.watch_ended(
-        trade: trade_of(desk, number),
-        watch:,
-        end: step.Crashed,
-      )
+      trade.watch_ended(trade: trade_of(desk, number), watch:)
       as "the watch is the feature's"
     apply(desk, number, decided)
   })
