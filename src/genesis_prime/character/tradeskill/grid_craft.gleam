@@ -132,15 +132,15 @@ pub fn save_text(save: Save) -> String {
   case save {
     SavingStart(start:, ..) ->
       "the start of a grid craft of " <> craft.named(start.schematic_id)
-    SavingAdditive(craft:, ..) ->
+    SavingAdditive(craft: held, ..) ->
       "the additive to the grid craft of "
-      <> craft.named(craft.tradeskill_schematic2_id)
-    SavingFinish(craft:, ..) ->
+      <> craft.named(held.tradeskill_schematic2_id)
+    SavingFinish(craft: held, ..) ->
       "the finish of the grid craft of "
-      <> craft.named(craft.tradeskill_schematic2_id)
-    SavingAbandon(craft:, ..) ->
+      <> craft.named(held.tradeskill_schematic2_id)
+    SavingAbandon(craft: held, ..) ->
       "the abandon of the grid craft of "
-      <> craft.named(craft.tradeskill_schematic2_id)
+      <> craft.named(held.tradeskill_schematic2_id)
   }
 }
 
