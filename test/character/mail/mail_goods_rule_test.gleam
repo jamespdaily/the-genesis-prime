@@ -518,6 +518,7 @@ pub fn a_sent_item_leaves_the_bags_and_the_purse_pays_price_and_gift_test() -> N
     == [#(501, mail_reason)]
     as "0x0148 takes the item from the client"
   assert support.credit_totals_of(outs:) == [3889]
+  assert support.credit_gains_of(outs:) == [] as "a spend is no gain"
   assert support.results_of(outs:) == []
   assert driver.seen(outs).chatted
     == [
@@ -987,6 +988,8 @@ pub fn a_take_names_only_what_was_committed_test() -> Nil {
     commits(asking, rules, store.MailCreditsTaken(credits: 110))
   assert items == [] && money == [#(taken_action, 1, 0)]
   assert support.credit_totals_of(outs:) == [110]
+  assert support.credit_gains_of(outs:) == [10]
+    as "the gain is told with the total, as every total that rose"
   assert support.credits(state:) == 110
   let #(asking, _) = take_item(state:, rules:, position: 0)
   let #(state, items, _, _) = commits(asking, rules, store.MailItemTaken)

@@ -9,11 +9,20 @@
 ////   was sent.
 //// - The server's rules: a mail with goods runs out 30 days after it is made, and a deleted
 ////   recipient's goods go back to the sender at its next listing.
+//// - `item_refund`: the end of a refund window sets bit 3 of an item's flags in memory alone, by
+////   the item timer and by a load after the end, and the stored row keeps the bit clear. The
+////   client shows a refund only for an item sent with a window left (`0x140569d30`).
 
+import character/world_entry_support
+import genesis_prime/character/character
+import genesis_prime/character/character_rule
+import genesis_prime/character/mail/mail
+import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id
 import genesis_prime/platform/service/service.{ToWorker}
 import genesis_prime/platform/store/store
 import genesis_prime/platform/store/worker
+import genesis_prime/shared/item/item_refund
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
@@ -24,9 +33,12 @@ import platform/store/account_store_support.{type Store}
 import pog
 import qcheck
 import support/already_there
+import support/character_rule_driver_support as driver
 import support/database_support
 import support/event_wait
+import support/facts_support
 import support/mail_store_support as db
+import support/mail_support
 import support/table_lock_support
 import tools/open_wait
 import tools/owned_test
@@ -568,6 +580,145 @@ pub fn two_takes_of_one_item_at_once_give_it_once_test() -> Nil {
   assert list.length(db.bags_of(store:, character_id: theirs)) == 1
   assert db.mailed_items(store:) == []
   account_store_support.stop(store)
+}
+
+// ---- a refund that ended ----
+
+/// The items with the refund windows that ended closed, as the item timer's firing leaves them.
+fn closed_by_the_timer(
+  state: character.State,
+  rules: character_rule.Rules,
+) -> character.State {
+  driver.steps(state:, rules:, messages: [
+    character_message.Expiring(facts: facts_support.none()),
+  ]).0
+}
+
+/// The items with the refund windows that ended closed, as world entry holds the loaded ones.
+fn closed_by_a_load(
+  state: character.State,
+  _rules: character_rule.Rules,
+) -> character.State {
+  let now_unix_ms = world_entry_support.saved_at_entry()
+  character.State(
+    ..state,
+    items: item_refund.marked_at_load(items: state.items, now_unix_ms:),
+  )
+}
+
+pub fn a_bought_item_is_mailed_whatever_became_of_its_refund_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let now_unix_ms = world_entry_support.saved_at_entry()
+  // The end of the refund from now, what the connection made of it, and whether it holds bit 3.
+  let rows = [
+    #("ended, by the timer", -1000, closed_by_the_timer, True),
+    #("ended, by a load", -1000, closed_by_a_load, True),
+    #("still open", 3_600_000, closed_by_a_load, False),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, ends_in_ms, closed, marked) = row
+    let cast = cast()
+    let Cast(store:, account:, mine:, theirs:, epoch:, their_epoch:) = cast
+    let assert store.ForItems(store.Bought(made: [bought], ..)) =
+      account_store_support.ask(
+        store:,
+        request: store.Items(store.BuyFromVendor(
+          account_id: account,
+          character_id: store.character_id(mine),
+          session_epoch: epoch,
+          currency_type_id: 1,
+          held: credits,
+          cost: 0,
+          grow: [],
+          make: [
+            store.NewStack(
+              location: 1,
+              bag_index: 0,
+              stack_count: 5,
+              words: store.ItemWords(
+                ..store.plain_words,
+                refund: Some(store.Refund(
+                  until_unix_ms: now_unix_ms + ends_in_ms,
+                  unit_price: 67,
+                  currency_type_id: 1,
+                )),
+              ),
+            ),
+          ],
+          satchel: [],
+          item2_id: id.Item2Id(tonic),
+          reuse_item_guid: None,
+        )),
+      )
+      as why
+    // The item is mailed by the character's rule, whose ask the store answers.
+    let #(state, rules) = mail_support.a_player(credits:)
+    let state =
+      closed(
+        character.State(
+          ..state,
+          character_id: store.character_id(mine),
+          items: [bought],
+          saves: character.Saves(..state.saves, session_epoch: epoch),
+        ),
+        rules,
+      )
+    let assert [held] = state.items as why
+    assert item_refund.forfeited(words: held.words) == marked as why
+    let rules = character_rule.Rules(..rules, account_id: account)
+    let #(state, _) =
+      mail_support.taken_seeing(
+        state:,
+        rules:,
+        facts: mail_support.at_mailbox(),
+        asked: mail.Sends(message: mail_support.goods(
+          gift: 0,
+          guids: [bought.item_guid],
+          mailbox: mail_support.mailbox_unit,
+        )),
+      )
+    let #(_, outs) =
+      mail_support.found_answered(
+        state:,
+        rules:,
+        answer: mail_support.found(number: theirs),
+      )
+    let assert [character_rule.Ask(request:, ..)] = outs as why
+    let assert store.ForMail(store.MailSent(mail_id:, ..)) =
+      account_store_support.ask(store:, request:)
+      as { why <> ": the item is mailed" }
+    // The receiver holds the stack with no refund, now and after its next login.
+    let assert [listed] =
+      db.settle(store:, account:, character_id: theirs, epoch: their_epoch)
+      as why
+    let assert [attached] = listed.items as why
+    assert attached.words.refund == None as why
+    assert db.ask(
+        store:,
+        request: db.take_item_request(
+          account:,
+          character_id: theirs,
+          epoch: their_epoch,
+          mail_id:,
+          item_guid: bought.item_guid,
+          bag_index: 0,
+        ),
+      )
+      == store.MailItemTaken
+      as why
+    let #(_, items) =
+      account_store_support.login(
+        store:,
+        account:,
+        character_id: store.character_id(theirs),
+      )
+    let given = account_store_support.item_in_bag(items:, index: 0)
+    assert given.item_guid == bought.item_guid && given.stack_count == 5 as why
+    assert item_refund.offer(words: given.words, now_unix_ms:) == None
+      as { why <> ": the receiver is offered no refund" }
+    assert item_refund.ends_at(words: given.words) == None as why
+    account_store_support.stop(store)
+  })
 }
 
 // ---- a take by an older login ----

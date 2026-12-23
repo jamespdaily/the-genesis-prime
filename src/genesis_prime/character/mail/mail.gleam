@@ -772,11 +772,14 @@ pub fn found(
         when: character_id == player.character_id,
         return: fn() { refuse(CannotMailSelf) },
       )
-      // Goods stay in the sender's faction, a mail of text passes (a marked guess, listed in
-      // `gaps`: the client's code holds no rule on it).
+      // A mail of text passes between factions (listed in `gaps`).
       let carries_goods = draft.items != [] || draft.gift_credits > 0
       use <- bool.lazy_guard(
-        when: carries_goods && faction_id != player.faction_id,
+        when: carries_goods
+          && !giving.goods_may_pass(
+          from_faction_id: player.faction_id,
+          to_faction_id: faction_id,
+        ),
         return: fn() { refuse(CannotSendAttachments) },
       )
       let given =
@@ -993,15 +996,20 @@ pub fn taken(
     store.MailCreditsTaken(credits:) ->
       case take {
         CreditsTake(mail_id:, ..) ->
-          Ok(
-            Moved(
-              state: with_mail(state:, mail_id:, changed: fn(mail) {
-                Held(..mail, gift_credits: 0)
-              }),
-              items:,
-              credits:,
-              effects: [
-                credits_frame(total: credits),
+          Ok(Moved(
+            state: with_mail(state:, mail_id:, changed: fn(mail) {
+              Held(..mail, gift_credits: 0)
+            }),
+            items:,
+            credits:,
+            effects: list.append(
+              currency.total_frames(
+                currency_type_id: currency.credits_type,
+                before: credits_held,
+                total: credits,
+              )
+                |> list.map(Send),
+              [
                 Send(frame: result_frame(
                   action: take_credits_action,
                   mail_id:,
@@ -1009,7 +1017,7 @@ pub fn taken(
                 )),
               ],
             ),
-          )
+          ))
         ItemTake(..) -> Error(Nil)
       }
     store.MailNotHeld -> {

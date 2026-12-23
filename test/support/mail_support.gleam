@@ -18,6 +18,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/currency_changed
+import genesis_prime/data/message/currency_gained
 import genesis_prime/data/message/mail_deleted
 import genesis_prime/data/message/mail_entry.{type MailEntry, MailEntry}
 import genesis_prime/data/message/mail_inbox
@@ -480,6 +481,18 @@ pub fn credit_totals_in(frames frames: List(Frame)) -> List(Int) {
 /// The total of each 0x0919 the outs write for the credits, in order.
 pub fn credit_totals_of(outs outs: List(Out)) -> List(Int) {
   credit_totals_in(frames: written(outs:))
+}
+
+/// The amount of each 0x00DD the outs write, in order.
+pub fn credit_gains_of(outs outs: List(Out)) -> List(Int) {
+  list.map(
+    bot_frames.decoded(
+      written(outs:),
+      currency_gained.message_id,
+      currency_gained.decode,
+    ),
+    fn(sent) { sent.amount },
+  )
 }
 
 /// A stored mail of the character `sender`, as the store lists it.

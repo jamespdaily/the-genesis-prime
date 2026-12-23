@@ -6575,8 +6575,10 @@ pub type MoveItemsToMailRow {
 /// same position (its guid, bag index, Item2, count and flags byte) that is still in the bags as
 /// named and has no moment it runs out leaves the character's rows and becomes a row of the mail
 /// under its guid, with its own random-stat word and charges, at the list's position counted from 0.
-/// A refund is not kept. It returns the guid of each item moved: fewer than were named means one was
-/// not as the request holds it, and the transaction is then rolled back.
+/// A refund is not kept. Bit 3 of the flags is not compared: the end of a refund sets it in
+/// memory alone (item_refund `closed_at`), and the row moves with the flags it has. It returns the
+/// guid of each item moved: fewer than were named means one was not as the request holds it, and the
+/// transaction is then rolled back.
 ///
 /// It runs after send_mail.sql in the send's transaction, under the character's row lock, which
 /// every write of its items takes.
@@ -6603,8 +6605,10 @@ pub fn move_items_to_mail(
 -- same position (its guid, bag index, Item2, count and flags byte) that is still in the bags as
 -- named and has no moment it runs out leaves the character's rows and becomes a row of the mail
 -- under its guid, with its own random-stat word and charges, at the list's position counted from 0.
--- A refund is not kept. It returns the guid of each item moved: fewer than were named means one was
--- not as the request holds it, and the transaction is then rolled back.
+-- A refund is not kept. Bit 3 of the flags is not compared: the end of a refund sets it in
+-- memory alone (item_refund `closed_at`), and the row moves with the flags it has. It returns the
+-- guid of each item moved: fewer than were named means one was not as the request holds it, and the
+-- transaction is then rolled back.
 --
 -- It runs after send_mail.sql in the send's transaction, under the character's row lock, which
 -- every write of its items takes.
@@ -6623,7 +6627,7 @@ left_bags as (
     and held.bag_index = named.bag_index
     and held.item2_id = named.item2_id
     and held.stack_count = named.stack_count
-    and held.item_flags = named.item_flags
+    and (held.item_flags | 8) = (named.item_flags | 8)
     and held.expires_at_unix_ms is null
   returning held.item_guid, held.item2_id, held.stack_count, held.random_stats, held.charges,
     held.item_flags, named.position
