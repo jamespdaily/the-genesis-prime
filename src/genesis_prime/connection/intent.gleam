@@ -305,6 +305,8 @@ fn taken(message message: ClientMessage) -> Taken {
       )
     client_message.CharacterInfoRequest(message: asked) ->
       ByCharacter(character.Info(asked:))
+    client_message.WhoRequest(message: request) ->
+      ByCharacter(character.Who(request:))
     client_message.RewardRotationRequest(message: asked) ->
       ByCharacter(character.RewardRotationAsked(
         content_type: asked.content_type,
@@ -395,7 +397,6 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.TakeMeHomeRequest(..)
     | client_message.GuildRegister(..)
     | client_message.GuildInviteResponse(..)
-    | client_message.GuildOperationRequest(..)
-    | client_message.WhoRequest(..) -> Outside
+    | client_message.GuildOperationRequest(..) -> Outside
   }
 }

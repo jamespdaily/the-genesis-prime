@@ -37,6 +37,7 @@ import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/roll/roll
 import genesis_prime/character/seat
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/who_list
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -138,6 +139,9 @@ pub type State {
     /// The group the client shows and the watch on the groups service, as a map change keeps
     /// them and a camp clears them (genesis_prime/character/group/group).
     group: group.State,
+    /// The count of /who requests and the row the who index was last told
+    /// (genesis_prime/character/who_list).
+    who: who_list.State,
     /// The reward track rows the character holds that the tables allow, as the store held them at
     /// login and as a claim saved them since: the claim of a milestone judges against them
     /// (genesis_prime/character/reward/contract_track).

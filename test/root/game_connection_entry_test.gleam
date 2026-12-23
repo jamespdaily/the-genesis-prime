@@ -55,6 +55,7 @@ import support/character_support
 import support/connection_rule_support as support
 import support/game_connection_support
 import support/join_support
+import support/who_support
 import tools/owned_test
 
 // ---- entering the world ----
@@ -191,9 +192,16 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
     && card.identity == game_connection_support.groups_identity()
     && card.details.name == "Ab Cd"
     as "the character is here, with its card"
+  let assert [row_told] = who_support.index_tells(taken)
+    as "the who index is told the character's row"
   assert list.reverse(before)
     == [
       Watch(WatchId(2), step.Unit(game_connection_support.own_address())),
+      OwnEffect(step.Tell(
+        to: step.WhoIndex,
+        request: AskGame(exchange.TellWhoIndex(message: row_told)),
+      )),
+      OwnEffect(StartTimer(TimerId(23), 60_000)),
       OwnEffect(step.JoinGroup(step.CharacterNamed("ab cd"))),
       OwnEffect(step.JoinGroup(game_connection_support.zone_group(4961))),
       OwnEffect(step.JoinGroup(step.RealmChannel(33))),
@@ -202,7 +210,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       OwnEffect(StartTimer(TimerId(18), 12_800_000)),
       Watch(game_connection_support.groups_watch, step.Groups),
     ]
-    as "the connection watches the unit of its player before it tells the unit to begin, joins its groups, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry, and last it watches the groups service and tells it the character is here"
+    as "the connection watches the unit of its player before it tells the unit to begin, joins its groups, the who index is told its row and the who list's resend timer starts, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry, and last it watches the groups service and tells it the character is here"
   assert support.asked(taken) == None
   assert !support.stops(taken)
 }
@@ -548,7 +556,7 @@ pub fn a_watch_the_rule_did_not_open_ending_in_the_world_is_a_bug_with_an_error_
   assert list.length(support.logs_of(step: taken, level: LogError)) == 1
 }
 
-// Kept: the pause cancels the stay's six timers, which is the host's (`connection/world.paused`).
+// Kept: the pause cancels the stay's timers, which is the host's (`connection/world.paused`).
 pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_player_back_in_the_world_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, taken) =
@@ -566,8 +574,9 @@ pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_play
       OwnEffect(CancelTimer(TimerId(17))),
       OwnEffect(CancelTimer(TimerId(21))),
       OwnEffect(CancelTimer(TimerId(18))),
+      OwnEffect(CancelTimer(TimerId(23))),
     ]
-    as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry, loot holder, challenge and daily login timers are cancelled meanwhile"
+    as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login and who list timers are cancelled meanwhile"
   assert support.writes(taken) == [] as "the client sees nothing"
   let #(state, taken) =
     game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(1))))

@@ -192,6 +192,14 @@ pub fn new(speaker speaker: Speaker, next_whisper next_whisper: Int) -> Chat {
   )
 }
 
+/// The WorldZone the player was last said to stand in, 0 for none.
+pub fn world_zone_id(chat chat: Chat) -> Int {
+  case chat.zone {
+    InZone(world_zone_id:, ..) -> world_zone_id
+    NoZone -> 0
+  }
+}
+
 /// The number of the connection's next whisper, which the connection keeps when
 /// the player leaves the world so the next stay's numbers go on from it.
 pub fn next_whisper(chat chat: Chat) -> Int {
