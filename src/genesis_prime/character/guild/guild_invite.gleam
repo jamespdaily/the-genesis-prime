@@ -208,7 +208,7 @@ pub fn replied(
     )
     guild_tell.Expired(inviter:, invitee:, guild:) if inviter == own -> #(
       invites,
-      [Said(guild:, name: invitee, result: guild_result.Busy)],
+      [Said(guild:, name: invitee, result: guild_result.PendingInviteExpired)],
     )
     guild_tell.Invite(..)
     | guild_tell.Held(..)

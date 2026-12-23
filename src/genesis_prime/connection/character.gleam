@@ -281,25 +281,30 @@ pub fn guild_told(
 }
 
 /// A character the map refused to take back, which no rule steps: its guild feature leaves
-/// here. The effects are the shell's.
+/// here. The effects are the shell's, and the session keeps the next invite's number.
 pub fn guild_left(
   session session: Session,
   held held: guild.State,
   character_id character_id: store.CharacterId,
-) -> List(step.Effect(step.ConnectionEffect(exchange.Request))) {
-  let #(_, effects) =
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  let #(left, effects) =
     guild.left(
       state: held,
       connection: client_connection.connection(session.link),
       character_id:,
     )
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      guild.Shell(effect:) -> Ok(guild_effect(effect:))
-      // `left` only asks the shell.
-      guild.Send(..) | guild.Log(..) | guild.Shows(..) -> Error(Nil)
-    }
-  })
+  let shell =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        guild.Shell(effect:) -> Ok(guild_effect(effect:))
+        // `left` only asks the shell.
+        guild.Send(..) | guild.Log(..) | guild.Shows(..) -> Error(Nil)
+      }
+    })
+  #(
+    Session(..session, next_guild_invite: guild.next_invite(state: left)),
+    shell,
+  )
 }
 
 /// What the trades service sent this connection: the character takes it with the player in the

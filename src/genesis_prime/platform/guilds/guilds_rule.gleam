@@ -706,7 +706,12 @@ fn doubt(
   let doubted = list.unique([actor, ..online_members(state, guild)])
   let state = list.fold(doubted, state, without_guild)
   let state =
-    State(..state, owed: list.unique(list.append(doubted, state.owed)))
+    State(
+      ..state,
+      owed: list.unique(list.append(doubted, state.owed)),
+      // The settle asked here answers for those the timer was to settle.
+      settle_due: None,
+    )
   ask(
     state:,
     effects: [

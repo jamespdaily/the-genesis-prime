@@ -444,7 +444,8 @@ fn invite(
         })
       case may, guild.member_count >= guild_change.member_cap, busy(state) {
         False, _, _ -> refused("", guild_result.RankLacksSufficientPermissions)
-        True, True, _ -> refused(guild.name, guild_result.CannotInviteGuildFull)
+        True, True, _ ->
+          refused(request.name, guild_result.CannotInviteGuildFull)
         True, False, True -> refused("", guild_result.UnableToProcess)
         True, False, False ->
           inviting(
@@ -583,7 +584,7 @@ pub fn delivered(
                 state.realm_id,
                 guild_id: number(guild),
                 rank_index: 0,
-                name:,
+                name: subject(player, code, name),
                 result: code,
               ),
             ]
@@ -598,6 +599,16 @@ pub fn delivered(
       }
     }
     Up(..) | Down | Unwatched -> #(state, [])
+  }
+}
+
+/// The name the client's text of a request's end is about: the player that could not join for
+/// the two results that name it (LocalizedText rows 470405 and 470457), else `name`.
+fn subject(player: Player, result: GuildResult, name: String) -> String {
+  case result {
+    guild_result.CharacterCannotJoinMoreGuilds
+    | guild_result.CannotInviteGuildFull -> player.name
+    _ -> name
   }
 }
 

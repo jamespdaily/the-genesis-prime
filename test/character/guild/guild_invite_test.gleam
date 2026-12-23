@@ -363,7 +363,8 @@ pub fn guild_character_invite_refusals_test() -> Nil {
       #(
         "full",
         in_guild_7(rank: 0, members: 500),
-        #(guild_result.CannotInviteGuildFull, "Guild7"),
+        // LocalizedText row 470457: "Can't invite $1n. The $2n has too many members."
+        #(guild_result.CannotInviteGuildFull, "Abe Cd"),
       ),
       #(
         "no right",
@@ -451,6 +452,32 @@ pub fn guild_character_invite_refusals_test() -> Nil {
     == Error(Nil)
 }
 
+/// The name each refusal of an accept is about, by the client's text of the result:
+/// LocalizedText rows 470405 "$1n can't join another $2n.", 470457 "Can't invite $1n. The $2n
+/// has too many members." and 470417 "Your pending invite to $1n has expired.".
+pub fn guild_character_refused_accept_names_who_the_text_is_about_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let accepted = answers(holding(), True).0
+  list.each(
+    [
+      #(guild_result.CharacterCannotJoinMoreGuilds, "Abe Cd"),
+      #(guild_result.CannotInviteGuildFull, "Abe Cd"),
+      #(guild_result.PendingInviteExpired, "Guild7"),
+    ],
+    fn(row) {
+      let #(result, name) = row
+      let refused =
+        Done(
+          ends: ChangeRequest,
+          guild: GuildId(7),
+          name: "Guild7",
+          result: Some(result),
+        )
+      assert results(given(accepted, invitee(), refused).1) == [#(result, name)]
+    },
+  )
+}
+
 pub fn guild_character_invite_expiry_closes_the_window_test() -> Nil {
   use <- owned_test.run(10_000)
   let assert [guild_invite.StartsTimer(invite: number, ..), ..] =
@@ -462,7 +489,8 @@ pub fn guild_character_invite_expiry_closes_the_window_test() -> Nil {
   let #(after, effects) = guild.invite_due(state: holding(), number:)
   assert results(effects) == [#(guild_result.PendingInviteExpired, "Guild7")]
   let #(_, effects_back) = back(leader(), effects)
-  assert results(effects_back) == [#(guild_result.Busy, "Abe Cd")]
+  assert results(effects_back)
+    == [#(guild_result.PendingInviteExpired, "Abe Cd")]
   // An accept after it does nothing.
   assert answers(after, True) == #(after, [])
 
@@ -505,7 +533,8 @@ pub fn guild_character_camp_ends_the_invites_test() -> Nil {
   let assert [guild_invite.CancelsTimer(..), guild_invite.Tell(..)] =
     asked_of_shell(effects)
   let #(_, effects_back) = back(leader(), effects)
-  assert results(effects_back) == [#(guild_result.Busy, "Abe Cd")]
+  assert results(effects_back)
+    == [#(guild_result.PendingInviteExpired, "Abe Cd")]
 
   let #(sent, effects) = invites(leader())
   let assert [guild_invite.Watch(watch:, ..), ..] = asked_of_shell(effects)

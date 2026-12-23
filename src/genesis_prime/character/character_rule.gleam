@@ -1065,21 +1065,17 @@ fn taken(
           ignores: ignored_characters(state:),
         ),
       )
+    // Taken from a leaving player too: it needs no unit, and the client has closed its window.
     character_message.GuildInviteAnswered(accepted:) ->
-      case state.leaving {
-        Some(_) ->
-          dropped(state:, what: "a guild invite answer of a leaving player")
-        None ->
-          guild_decided(
-            state:,
-            decided: guild.invite_answered(
-              state: state.guild,
-              player: guild_player(state:, rules:),
-              accepted:,
-              now_ms: now.monotonic_ms,
-            ),
-          )
-      }
+      guild_decided(
+        state:,
+        decided: guild.invite_answered(
+          state: state.guild,
+          player: guild_player(state:, rules:),
+          accepted:,
+          now_ms: now.monotonic_ms,
+        ),
+      )
     character_message.TradeDelivered(delivery:) ->
       trade_decided(
         state:,

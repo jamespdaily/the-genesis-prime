@@ -1,6 +1,6 @@
 //// The guilds service under 500 members in 10 guilds (the numbers are this project's guess):
-//// its restart, a steady rate of changes and roster requests, and the same rate while one of
-//// its store asks is held.
+//// its restart, a steady rate of changes and roster requests, and the same rate while its
+//// store asks are held.
 ////
 //// ```
 //// gleam run -m load/load_guilds -- restart        the accounts are `load-0` up to `load-499`
@@ -24,8 +24,9 @@
 ////   member leaves, its leader invites it again, it accepts). None is refused, the 99th
 ////   percentile of the answers is under `latency_limit_ms` and the service's mailbox never
 ////   holds over `mailbox_bound`.
-//// - `held`: the same rate, and halfway through a lock holds one change's store ask for
-////   `hold_ms`. A request that waited past `hold_ms` is refused, and the mailbox is under
+//// - `held`: the same rate, and halfway through a lock holds the store asks of two changes, one
+////   after the other, for `hold_ms`: one held ask ends before a request behind it is too old. A
+////   request that waited past `age_limit_ms` is refused, and the mailbox is under
 ////   `mailbox_recovered` within `recovered_within_ms` of the release.
 
 import argv
@@ -76,7 +77,11 @@ const latency_limit_ms = 1000
 /// The most messages the service's mailbox may hold.
 const mailbox_bound = 100
 
-const hold_ms = 5000
+/// The age at which the service refuses a request (`guilds_rule.rule`).
+const age_limit_ms = 5000
+
+/// The first held ask ends at the store's limit, about 4500 ms; the second is held to the release.
+const hold_ms = 8000
 
 /// What the mailbox is back under after a hold, and within how long of the release.
 const mailbox_recovered = 10
@@ -537,7 +542,7 @@ fn standings(
   }
 }
 
-/// Asks at the rate for the window, holding one change's store ask halfway in the `held` row,
+/// Asks at the rate for the window, holding two changes' store asks halfway in the `held` row,
 /// and takes the answers until `drain_ms` after. Gives what was read and when the hold was
 /// released, on the server's clock, 0 with no hold.
 fn drive(
@@ -597,14 +602,18 @@ fn step(load load: Load, run run: Run) -> #(Load, Int) {
       )
     }
     _ if now >= run.hold_at_ms -> {
-      let #(load, leaver) = next_leaver(load)
-      let member = member_of(load, leaver)
+      let first = free(load, load.next_leaver)
+      let leavers = [first, free(load, first + members_per_guild)]
+      let members = list.map(leavers, member_of(load, _))
       let release =
-        load_wait_lock.hold(pool: run.pool, character_ids: [member.character_id])
-      // This leave is the ask the lock holds, so its answer is not judged.
-      operate(member, guild_operation.Leave, "")
+        load_wait_lock.hold(
+          pool: run.pool,
+          character_ids: list.map(members, fn(member) { member.character_id }),
+        )
+      // These leaves are the asks the lock holds, so their answers are not judged.
+      list.each(members, operate(_, guild_operation.Leave, ""))
       step(
-        load: Load(..load, away: set.insert(load.away, leaver)),
+        load: Load(..load, away: list.fold(leavers, load.away, set.insert)),
         run: Run(
           ..run,
           release:,
@@ -833,17 +842,21 @@ fn judged_requests(
       judged_mailbox(series:, bound: mailbox_bound),
     ]
     Held -> {
-      // A request taken just inside `hold_ms` is answered a little after it.
+      // A request taken just inside the limit is answered a little after it.
       let late =
         list.count(load.answers, fn(answer) {
-          !answer.refused && answer.ms > hold_ms + latency_limit_ms
+          !answer.refused && answer.ms > age_limit_ms + latency_limit_ms
+        })
+      let refused_for_age =
+        list.count(load.answers, fn(answer) {
+          answer.refused && answer.ms > age_limit_ms
         })
       [
         Condition(
-          held: late == 0 && refused > 0,
+          held: late == 0 && refused_for_age > 0,
           said: int.to_string(late)
-            <> " requests that waited past the hold were carried out, "
-            <> int.to_string(refused)
+            <> " requests past the age limit were carried out, "
+            <> int.to_string(refused_for_age)
             <> " refused",
         ),
         judged_recovery(

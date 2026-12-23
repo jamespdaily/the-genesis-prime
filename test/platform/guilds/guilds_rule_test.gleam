@@ -1145,6 +1145,43 @@ pub fn guild_rule_unknown_commit_owes_the_actor_and_online_members_test() -> Nil
   })
 }
 
+pub fn guild_rule_failed_settle_after_doubt_leaves_only_the_retry_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Character 3 levels, so the timer of 0 ms runs behind a change already in the mailbox.
+  let levelled =
+    support.at(
+      state: two_and_one(),
+      ms: 10,
+      event: support.from(
+        on: 3,
+        number: 3,
+        command: guilds_rule.Enter(level: 13, arrived: False, enter_number: 2),
+      ),
+    )
+  let assert [#(due, 0)] = support.timers(levelled)
+  let asked =
+    asks(
+      state: levelled.state,
+      number: 2,
+      change: store.Leave(guild: GuildId(guild)),
+      sent_ms: 10,
+      ms: 10,
+    )
+  let unanswered = fn(stepped: support.Stepped) {
+    support.answered(
+      state: stepped.state,
+      ms: 11,
+      ask: support.ask_id(stepped),
+      outcome: step.NoAnswerInTime,
+    )
+  }
+  let failed = unanswered(unanswered(asked))
+  let assert [#(_, 5000)] = support.timers(failed) as "the retry timer"
+  let fired = support.fired(state: failed.state, ms: 12, timer: due)
+  assert fired.ask == None && support.sent(fired) == []
+    as "only the retry timer asks the store again"
+}
+
 pub fn guild_rule_settle_after_doubt_sends_each_member_one_standing_test() -> Nil {
   use <- owned_test.run(30_000)
   let numbers =

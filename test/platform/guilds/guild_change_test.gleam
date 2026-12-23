@@ -86,7 +86,8 @@ pub fn guild_decide_join_rechecks_inviter_and_room_test() -> Nil {
       "the inviter lost the right",
       facts(None, 2, Some(of(ours, 1, 9))),
       join,
-      Error(guild_result.RankLacksSufficientPermissions),
+      // The joiner reads it, and has no rank to lack a right.
+      Error(guild_result.PendingInviteExpired),
     ),
     #("the 500th member", facts(None, 499, leader), join, joins),
     #(

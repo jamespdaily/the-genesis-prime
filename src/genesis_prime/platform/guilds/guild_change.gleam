@@ -121,9 +121,10 @@ fn joined(facts: Facts, guild: GuildId) -> Result(Write, GuildResult) {
   )
   case facts.other {
     Some(inviter) if inviter.guild == guild -> {
+      // The joiner reads the result, and the right it lacks is its inviter's.
       use <- bool.guard(
         !may_invite(permissions: inviter.permissions),
-        Error(guild_result.RankLacksSufficientPermissions),
+        Error(guild_result.PendingInviteExpired),
       )
       use <- bool.guard(
         facts.member_count >= member_cap,

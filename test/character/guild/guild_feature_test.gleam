@@ -43,6 +43,7 @@ import genesis_prime/platform/guilds/guilds_rule.{
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{GuildId}
+import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/unit/copy.{type Nameplate, GuildChanged, Nameplate}
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/message as unit_message
@@ -834,6 +835,35 @@ pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
     )
   let #(after, outs) = asked(leaving)
   assert !sends(outs) && written(outs) == [] && after == leaving
+
+  // The answer to a held invite needs no unit, and the client has closed its window.
+  let none = Standing(guild: None, online_count: 0, enter_number: 1)
+  let invitation =
+    guild_tell.Invitation(
+      from: ConnectionId(9),
+      watch: 4,
+      inviter: guilds.character(5),
+      inviter_name: "Zed Qu",
+      guild: GuildId(7),
+      guild_name: "Guild7",
+      faction_id: exile,
+    )
+  let #(invited, _) =
+    guild.told(
+      state: given(entered(), none).0,
+      player: told,
+      tell: guild_tell.Invite(invitation:, invitee: told.name),
+      ignores: [],
+    )
+  let #(after, outs) =
+    character_rule.step(
+      state: State(..leaving, guild: invited),
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.GuildInviteAnswered(accepted: False),
+    )
+  assert sends(outs) && after.guild.invites.held == None
+    as "a player on its way to another map declines"
 }
 
 pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil {
