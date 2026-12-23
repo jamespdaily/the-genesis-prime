@@ -24,12 +24,12 @@ pub type AccountItemEntry {
     /// 0.
     /// Safe by `0x140006000`: the client's code gives this field no use the
     /// server needs, and that fact shows its value is safe.
-    unread_3: Int,
+    field_3: Int,
     /// Open: What does the flag of a held account item stand for? The client
     /// reads it and keeps nothing of it (0x140006000); the server sends 0.
     /// Safe by `0x140006000`: the client's code gives this field no use the
     /// server needs, and that fact shows its value is safe.
-    unread_4: Int,
+    field_4: Int,
     /// Open: Which realm does a held account item name? The client reads it and
     /// keeps nothing of it (0x140006000); the server sends 0.
     /// Safe by `0x140006000`: the client's code gives this field no use the
@@ -48,8 +48,8 @@ pub fn write(writer writer: Writer, record record: AccountItemEntry) -> Writer {
   writer
   |> bit_stream.write_unsigned("entry_id", record.entry_id, 64)
   |> bit_stream.write_unsigned("account_item_id", record.account_item_id, 32)
-  |> bit_stream.write_unsigned("unread_3", record.unread_3, 5)
-  |> bit_stream.write_unsigned("unread_4", record.unread_4, 1)
+  |> bit_stream.write_unsigned("field_3", record.field_3, 5)
+  |> bit_stream.write_unsigned("field_4", record.field_4, 1)
   |> bit_stream.write_unsigned("realm_id", record.realm_id, 14)
   |> bit_stream.write_unsigned("character_id", record.character_id, 64)
 }
@@ -63,16 +63,16 @@ pub fn read(
     reader,
     32,
   ))
-  use #(unread_3, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
-  use #(unread_4, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(field_3, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
+  use #(field_4, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
   use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   Ok(#(
     AccountItemEntry(
       entry_id:,
       account_item_id:,
-      unread_3:,
-      unread_4:,
+      field_3:,
+      field_4:,
       realm_id:,
       character_id:,
     ),

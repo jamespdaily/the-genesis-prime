@@ -43,7 +43,6 @@
 //// - The game connection holds the client's frames while an ask is out (`waiting`).
 //// - Costumes and item colour sets stay unsent in the list; `gaps` lists them.
 
-import genesis_prime/character/account_currency
 import genesis_prime/data/gap
 import genesis_prime/data/message/account_entitlements.{AccountEntitlements}
 import genesis_prime/data/message/bit_stream
@@ -78,6 +77,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/worn_visual
+import genesis_prime/shared/player/account_currency_frame
 import genesis_prime/shared/player/character_creation
 import gleam/int
 import gleam/list
@@ -451,7 +451,7 @@ fn slot_effects(character_slots character_slots: Int) -> List(Effect) {
 fn account_currency_effects(
   account_currencies account_currencies: List(store.HeldAccountCurrency),
 ) -> List(Effect) {
-  [Send(frame: account_currency.list_frame(totals: account_currencies))]
+  [Send(frame: account_currency_frame.list_frame(totals: account_currencies))]
 }
 
 /// 0x0036 with the highest level and 0x0117 with the list.

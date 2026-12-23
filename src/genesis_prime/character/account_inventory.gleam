@@ -30,13 +30,12 @@ import genesis_prime/data/message/account_item_list.{AccountItemList}
 import genesis_prime/data/message/account_item_removed.{AccountItemRemoved}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/table/account_item.{type AccountItem}
-import genesis_prime/data/table/id.{
-  type Item2Id, AccountItemId, Item2Id, PrerequisiteId,
-}
+import genesis_prime/data/table/id.{type Item2Id, AccountItemId, Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/player/account_currency_frame
 import genesis_prime/shared/quest/prerequisite
 import gleam/int
 import gleam/list
@@ -224,15 +223,11 @@ fn unread_types(
   case row.prerequisite_id {
     0 -> []
     named ->
-      case
-        prerequisite.load(
-          id: PrerequisiteId(named),
-          lookups: prerequisite.lookups_of(tables:),
-        )
-      {
-        Ok(loaded) -> prerequisite.unread_types(prerequisite: loaded)
-        Error(_) -> []
-      }
+      quest.loaded_prerequisite(tables:, prerequisite_id: named)
+      |> result.map(fn(loaded) {
+        prerequisite.unread_types(prerequisite: loaded)
+      })
+      |> result.unwrap([])
   }
 }
 
@@ -335,7 +330,7 @@ fn totals_frames(
   case named_currencies(tables:, held:) {
     [] -> []
     named -> [
-      account_currency.list_frame(
+      account_currency_frame.list_frame(
         totals: list.map(named, fn(account_currency_type_id) {
           store.HeldAccountCurrency(
             account_currency_type_id:,
@@ -410,8 +405,8 @@ fn entry(held: store.HeldAccountItem) -> AccountItemEntry {
   AccountItemEntry(
     entry_id: held.entry_id,
     account_item_id: held.account_item_id,
-    unread_3: 0,
-    unread_4: 0,
+    field_3: 0,
+    field_4: 0,
     realm_id: 0,
     character_id: 0,
   )

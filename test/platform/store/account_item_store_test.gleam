@@ -15,15 +15,16 @@ import genesis_prime/platform/store/store.{
   GrantedCurrency, GrantedItem, HeldAccountItem, Placed, StackGrowth,
   TakeAccountItem,
 }
-import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/order
+import gleam/result
 import gleam/string
 import load/load_wait_lock
 import platform/store/account_store_support.{type Store}
 import pog
+import support/account_race_support
 import support/database_support
 import support/event_wait
 import tools/open_wait
@@ -32,27 +33,6 @@ import tools/owned_test
 const reward_item = 90_844
 
 const protobucks = 14
-
-/// What the account holds of each account currency, in type order.
-fn totals_of(
-  store store: Store,
-  account account: AccountId,
-) -> List(#(Int, Int)) {
-  let AccountId(account_id) = account
-  let assert Ok(returned) =
-    pog.query(
-      "select account_currency_type_id, amount from account_currency where account_id = $1 order by 1",
-    )
-    |> pog.parameter(pog.int(account_id))
-    |> pog.returning({
-      use currency <- decode.field(0, decode.int)
-      use amount <- decode.field(1, decode.int)
-      decode.success(#(currency, amount))
-    })
-    |> pog.execute(store.pool)
-    as "the account currency rows were read"
-  returned.rows
-}
 
 fn added(
   store store: Store,
@@ -161,7 +141,7 @@ pub fn a_take_deletes_the_entry_and_grants_in_one_transaction_test() -> Nil {
     == AccountItemTaken(made: [], total: Some(5))
     as "a take of a currency item answers the total after it"
   assert account_store_support.account_items_of(store:, account:) == []
-  assert totals_of(store:, account:) == [#(protobucks, 5)]
+  assert account_race_support.totals_of(store:, account:) == [#(protobucks, 5)]
 
   let multi = added(store:, account:, account_item_id: 28)
   let assert AccountItemTaken(made: [mine_stack], total: None) =
@@ -218,7 +198,7 @@ pub fn a_take_deletes_the_entry_and_grants_in_one_transaction_test() -> Nil {
     as "every entry is still held"
   assert stacks_of(store:, character_id: mine) == [1]
   assert stacks_of(store:, character_id: theirs) == [1]
-  assert totals_of(store:, account:) == [#(protobucks, 5)]
+  assert account_race_support.totals_of(store:, account:) == [#(protobucks, 5)]
   account_store_support.stop(store)
 }
 
@@ -288,10 +268,7 @@ pub fn a_take_and_a_first_currency_grant_of_the_account_both_commit_test() -> Ni
             )
           sql.add_account_currency(connection, account_id, [protobucks], [5])
         })
-      process.send(granted, case outcome {
-        Ok(_) -> True
-        Error(_) -> False
-      })
+      process.send(granted, result.is_ok(outcome))
     })
   let release = open_wait.received(from: locked, what: "the grant's lock")
   let taken = process.new_subject()
@@ -319,7 +296,7 @@ pub fn a_take_and_a_first_currency_grant_of_the_account_both_commit_test() -> Ni
   assert open_wait.received(from: taken, what: "the take's answer")
     == AccountItemTaken(made: [], total: Some(10))
     as "and the take added to it"
-  assert totals_of(store:, account:) == [#(protobucks, 10)]
+  assert account_race_support.totals_of(store:, account:) == [#(protobucks, 10)]
   account_store_support.stop(store)
 }
 
@@ -355,7 +332,7 @@ pub fn a_take_of_an_entry_taken_after_the_list_was_loaded_answers_gone_test() ->
     )
     == AccountItemGone(total: None)
     as "a gone item entry has no total"
-  assert totals_of(store:, account:) == [#(protobucks, 5)]
+  assert account_race_support.totals_of(store:, account:) == [#(protobucks, 5)]
     as "nothing more was given"
   assert stacks_of(store:, character_id: mine) == []
   account_store_support.stop(store)

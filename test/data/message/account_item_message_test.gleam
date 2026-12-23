@@ -58,8 +58,8 @@ fn full_entry() -> account_item_entry.AccountItemEntry {
   AccountItemEntry(
     entry_id: large_entry_id,
     account_item_id: 2485,
-    unread_3: 0x15,
-    unread_4: 1,
+    field_3: 0x15,
+    field_4: 1,
     realm_id: 7,
     character_id: 153,
   )
@@ -80,8 +80,8 @@ pub fn the_account_item_messages_match_the_clients_layout_test() -> Nil {
       AccountItemEntry(
         entry_id: 2,
         account_item_id: 0x11223344,
-        unread_3: 0,
-        unread_4: 0,
+        field_3: 0,
+        field_4: 0,
         realm_id: 0,
         character_id: 0,
       ),
@@ -118,6 +118,6 @@ pub fn the_account_item_messages_match_the_clients_layout_test() -> Nil {
         False -> Error(Nil)
       }
     })
-    == ["unread_3", "unread_4", "realm_id", "character_id"]
+    == ["field_3", "field_4", "realm_id", "character_id"]
     as "the fields the client drops are marked open with their questions"
 }

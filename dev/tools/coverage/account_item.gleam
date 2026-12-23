@@ -39,7 +39,7 @@ pub fn report(tables tables: store.Tables) -> String {
       <> ": "
       <> int.to_string(list.length(line.1))
       <> " rows, "
-      <> string.inspect(list.reverse(line.1))
+      <> string.join(list.map(list.reverse(line.1), int.to_string), ", ")
     })
   string.join(
     [

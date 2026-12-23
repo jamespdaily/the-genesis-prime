@@ -164,6 +164,11 @@ fn frames(outs outs: List(Out)) -> List(Frame) {
   driver.link_frames(outs:)
 }
 
+/// The frames a take settles with: the client's next frame waits for them.
+fn settled(outs outs: List(Out)) -> List(Frame) {
+  driver.settled_frames(outs:)
+}
+
 fn frame_ids(frames frames: List(Frame)) -> List(Int) {
   list.map(frames, fn(frame) { frame.message_id })
 }
@@ -195,8 +200,8 @@ fn listed(entry_id entry_id: Int, account_item_id id: Int) -> AccountItemEntry {
   AccountItemEntry(
     entry_id:,
     account_item_id: id,
-    unread_3: 0,
-    unread_4: 0,
+    field_3: 0,
+    field_4: 0,
     realm_id: 0,
     character_id: 0,
   )
@@ -309,7 +314,8 @@ pub fn a_take_of_an_item_removes_the_entry_and_answers_ok_before_the_item_test()
     assert placed.item2_id == Item2Id(item2_id)
     assert placed.grow == []
     let assert [new] = placed.make as "one new stack"
-    assert frames(outs:) == [] as "nothing is told before the store answers"
+    assert frames(outs:) == [] && settled(outs:) == []
+      as "nothing is told before the store answers"
     let made = [
       store.HeldItem(
         item_guid: 9001,
@@ -326,9 +332,12 @@ pub fn a_take_of_an_item_removes_the_entry_and_answers_ok_before_the_item_test()
         rules:,
         answer: store.AccountItemTaken(made:, total: option.None),
       )
-    assert driver.written_ids(outs:) == ids
-    assert results(frames(outs:)) == [result(result_ok)]
-    assert removed(frames(outs:))
+    assert settled(outs:) == []
+      as "the client's next frame waits for the unit to hold the item"
+    let #(after, outs) = driver.applied_each(state: after, rules:, outs:)
+    assert frame_ids(settled(outs:)) == ids
+    assert results(settled(outs:)) == [result(result_ok)]
+    assert removed(settled(outs:))
       == case keeps {
         True -> []
         False -> [entry]
@@ -368,10 +377,10 @@ pub fn a_take_of_a_currency_item_sends_the_old_total_before_the_new_one_test() -
       rules:,
       answer: store.AccountItemTaken(made: [], total: option.Some(205)),
     )
-  assert driver.written_ids(outs:) == ids
-  assert currency_lists(frames(outs:)) == [[#(14, 200)]]
+  assert frame_ids(settled(outs:)) == ids
+  assert currency_lists(settled(outs:)) == [[#(14, 200)]]
   assert list.contains(
-    frames(outs:),
+    settled(outs:),
     account_currency.total_frame(account_currency_type_id: 14, total: 205),
   )
   assert after.account_items == [second]
@@ -393,7 +402,7 @@ pub fn a_take_of_a_currency_item_sends_the_old_total_before_the_new_one_test() -
       rules:,
       answer: store.AccountItemTaken(made: [], total: option.Some(212)),
     )
-  assert currency_lists(frames(outs:)) == [[#(14, 205)]]
+  assert currency_lists(settled(outs:)) == [[#(14, 205)]]
   assert account_currency.held(
       account_currencies: after.account_currencies,
       account_currency_type_id: 14,
@@ -431,7 +440,7 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
     let #(after, outs) = stepped(state:, rules:, message: take(entry_id, facts))
     assert friendship_support.asks_of(outs:) == []
       as "a refused take asks the store nothing"
-    #(after, frames(outs:))
+    #(after, settled(outs:))
   }
 
   // An entry the account does not hold: the result, then the client drops the row it showed.
@@ -466,22 +475,17 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
   assert sent
     == [character_frame.generic_error_frame(code: item_inventory_full)]
 
-  // An unlock item whose whole set the account holds is refused; with one entry missing it
-  // is taken.
-  use planted <- fixture_tables.changed(
-    table: "GenericUnlockSet",
-    id: 112,
-    with: [#("genericUnlockEntryId01", Integer(12))],
-  )
-  let planted_rules = Rules(..rules, tables: planted)
-  let #(_, sent) = refused(planted_rules, 591, entry, [12, 112], alive)
+  // An unlock item whose whole set the account holds is refused; with another entry held it
+  // is taken. Set 112 holds the one entry 112, and a set of more fails the load
+  // (`generic_unlock`), so no set is partly held.
+  let #(_, sent) = refused(rules, 591, entry, [112], alive)
   assert results(sent) == [result(result_generic_fail)]
   let coins = [HeldAccountItem(entry_id: entry, account_item_id: 591)]
   let #(free, free_rules) = holding(items: coins, currencies: [])
   let #(_, outs) =
     stepped(
-      state: State(..free, generic_unlocks: [112]),
-      rules: Rules(..free_rules, tables: planted),
+      state: State(..free, generic_unlocks: [12]),
+      rules: free_rules,
       message: take(entry, alive),
     )
   let assert store.TakeAccountItem(..) = asked_take(outs:)
@@ -511,7 +515,7 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
   let #(_, outs) =
     stepped(state: free, rules: free_rules, message: take(entry, alive))
   assert friendship_support.asks_of(outs:) == []
-  assert results(frames(outs:)) == [result(result_prerequisite)]
+  assert results(settled(outs:)) == [result(result_prerequisite)]
 }
 
 pub fn a_refused_take_answer_from_the_store_changes_nothing_but_a_gone_entry_test() -> Nil {
@@ -521,7 +525,7 @@ pub fn a_refused_take_answer_from_the_store_changes_nothing_but_a_gone_entry_tes
     let #(state, rules) = holding(items: [item], currencies: [])
     let #(asked, outs) =
       stepped(state:, rules:, message: take(entry, facts_support.none()))
-    let _ = asked_take(outs:)
+    let assert store.TakeAccountItem(..) = asked_take(outs:)
     #(asked, rules)
   }
 
@@ -533,9 +537,9 @@ pub fn a_refused_take_answer_from_the_store_changes_nothing_but_a_gone_entry_tes
       rules:,
       answer: store.AccountItemGone(total: option.None),
     )
-  assert driver.written_ids(outs:) == [id_result, id_removed]
-  assert results(frames(outs:)) == [result(result_invalid_account_item)]
-  assert removed(frames(outs:)) == [entry]
+  assert frame_ids(settled(outs:)) == [id_result, id_removed]
+  assert results(settled(outs:)) == [result(result_invalid_account_item)]
+  assert removed(settled(outs:)) == [entry]
   assert after.account_items == []
   assert after.items == asked.items
 
@@ -547,8 +551,8 @@ pub fn a_refused_take_answer_from_the_store_changes_nothing_but_a_gone_entry_tes
       rules:,
       answer: store.AccountItemGone(total: option.Some(100)),
     )
-  assert driver.written_ids(outs:) == [id_result, id_removed, id_currency_list]
-  assert currency_lists(frames(outs:)) == [[#(14, 100)]]
+  assert frame_ids(settled(outs:)) == [id_result, id_removed, id_currency_list]
+  assert currency_lists(settled(outs:)) == [[#(14, 100)]]
   assert account_currency.held(
       account_currencies: after.account_currencies,
       account_currency_type_id: 14,
@@ -565,7 +569,7 @@ pub fn a_refused_take_answer_from_the_store_changes_nothing_but_a_gone_entry_tes
     let #(asked, rules) = asked_for(1)
     let #(_, outs) = answered(state: asked, rules:, answer:)
     assert driver.ends(outs:)
-    assert frames(outs:) == []
+    assert frames(outs:) == [] && settled(outs:) == []
   })
 }
 

@@ -7,6 +7,9 @@
 ////   bits (opcode.0x592).
 
 import genesis_prime/data/message/ability_hold.{AbilityHold}
+import genesis_prime/data/message/account_item_take_request.{
+  AccountItemTakeRequest,
+}
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
 import genesis_prime/data/message/action_set_switch_request.{
   ActionSetSwitchRequest,
@@ -634,6 +637,12 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.ChallengeChoice(message: ChallengeChoice(
         challenge_id: 220,
         choice: 1,
+      )),
+    ),
+    #(
+      0x0839,
+      client_message.AccountItemTakeRequest(message: AccountItemTakeRequest(
+        entry_id: 0x0123_4567_89AB_CDEF,
       )),
     ),
     #(

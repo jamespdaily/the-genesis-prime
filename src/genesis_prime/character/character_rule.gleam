@@ -267,6 +267,7 @@ import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/item/reward_property
+import genesis_prime/shared/player/account_currency_frame
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/map_answer
@@ -1296,6 +1297,7 @@ fn read_store(
         answer:,
       )
     character_ask.ReadTakingAccountItem(
+      seq:,
       entry_id:,
       keeps_entry:,
       grant:,
@@ -1304,6 +1306,7 @@ fn read_store(
       account_item_take_answered(
         state:,
         now:,
+        seq:,
         entry_id:,
         keeps_entry:,
         grant:,
@@ -2739,6 +2742,7 @@ fn forwarded(
         state:,
         rules:,
         now:,
+        seq:,
         facts:,
         entry_id: request.entry_id,
       )
@@ -6826,6 +6830,7 @@ fn daily_login_answered(
       claim_saved(
         state:,
         now:,
+        seq: None,
         grow: list.flat_map(placed, fn(one) { one.grow }),
         made:,
         frames: daily_login.claimed_frames(
@@ -6899,6 +6904,7 @@ fn account_item_take_requested(
   state state: State,
   rules rules: Rules,
   now now: Now,
+  seq seq: Int,
   facts facts: unit_facts.Facts,
   entry_id entry_id: Int,
 ) -> #(State, List(Out)) {
@@ -6923,23 +6929,25 @@ fn account_item_take_requested(
         | account_inventory.PrerequisiteNotMet(..)
         | account_inventory.UnlockAlreadyHeld -> []
       }
-      let #(state, told) =
-        event_outs(
-          state:,
-          told: Told(..quiet, frames: [
-            daily_login.result_frame(
-              operation: account_inventory.operation_take_item,
-              result: account_inventory.result_code(refusal:),
-            ),
-            ..removed
-          ]),
-        )
-      let log =
-        Log(
-          level: LogWarning,
-          text: named <> ": " <> account_inventory.refusal_text(refusal:),
-        )
-      #(state, [log, ..told])
+      intent_settled(
+        state:,
+        seq:,
+        before: [
+          Log(
+            level: LogWarning,
+            text: named <> ": " <> account_inventory.refusal_text(refusal:),
+          ),
+        ],
+        frames: [
+          daily_login.result_frame(
+            operation: account_inventory.operation_take_item,
+            result: account_inventory.result_code(refusal:),
+          ),
+          ..removed
+        ],
+        told: quiet,
+        copied: [],
+      )
     }
     Ok(account_inventory.Take(entry_id:, keeps_entry:, grant:)) -> {
       let asked = fn(grant) {
@@ -6953,7 +6961,12 @@ fn account_item_take_requested(
             keeps_entry:,
             grant:,
           )),
-          kind: character_ask.TakingAccountItem(entry_id:, keeps_entry:, grant:),
+          kind: character_ask.TakingAccountItem(
+            seq:,
+            entry_id:,
+            keeps_entry:,
+            grant:,
+          ),
         )
       }
       case grant {
@@ -6964,6 +6977,7 @@ fn account_item_take_requested(
             state:,
             rules:,
             now:,
+            seq: Some(seq),
             item2_id:,
             amount: 1,
             named:,
@@ -6983,6 +6997,7 @@ fn account_item_take_requested(
 fn account_item_take_answered(
   state state: State,
   now now: Now,
+  seq seq: Int,
   entry_id entry_id: Int,
   keeps_entry keeps_entry: Bool,
   grant grant: store.AccountItemGrant,
@@ -7018,6 +7033,7 @@ fn account_item_take_answered(
           claim_saved(
             state:,
             now:,
+            seq: Some(seq),
             grow: placed.grow,
             made:,
             frames: list.append(
@@ -7045,7 +7061,7 @@ fn account_item_take_answered(
             list.flatten([
               removed,
               [
-                account_currency.list_frame(totals: [
+                account_currency_frame.list_frame(totals: [
                   store.HeldAccountCurrency(
                     account_currency_type_id:,
                     amount: total - amount,
@@ -7055,7 +7071,14 @@ fn account_item_take_answered(
                 result(daily_login.result_ok),
               ],
             ])
-          event_outs(state:, told: Told(..quiet, frames:))
+          intent_settled(
+            state:,
+            seq:,
+            before: [],
+            frames:,
+            told: quiet,
+            copied: [],
+          )
         }
         store.GrantedCurrency(..), None ->
           panic as "a take of a currency is answered with its total"
@@ -7073,7 +7096,7 @@ fn account_item_take_answered(
             ),
           ),
           [
-            account_currency.list_frame(totals: [
+            account_currency_frame.list_frame(totals: [
               store.HeldAccountCurrency(account_currency_type_id:, amount:),
             ]),
           ],
@@ -7083,13 +7106,17 @@ fn account_item_take_answered(
           [],
         )
       }
-      event_outs(
+      intent_settled(
         state: without_entry(state),
-        told: Told(..quiet, frames: [
+        seq:,
+        before: [],
+        frames: [
           result(account_inventory.result_invalid_account_item),
           account_inventory.removed_frame(entry_id:),
           ..totals
-        ]),
+        ],
+        told: quiet,
+        copied: [],
       )
     }
     store.AccountItemNotSaved ->
@@ -7135,10 +7162,12 @@ fn account_item_given(
 
 /// A claim of items the store saved: the stacks that grew and the stacks made join the bags, the
 /// client's copy of them is made, `frames` are told and the items' timer is set for what the bags
-/// now hold.
+/// now hold. The intent `seq`, when one asked, is settled with `frames` once the unit holds
+/// the new items.
 fn claim_saved(
   state state: State,
   now now: Now,
+  seq seq: Option(Int),
   grow grow: List(store.StackGrowth),
   made made: List(store.HeldItem),
   frames frames: List(Frame),
@@ -7146,18 +7175,20 @@ fn claim_saved(
   let before = state.items
   let items = list.append(inventory.grown(items: before, grow:), made)
   let state = State(..state, items:)
-  let #(state, copied) = case items != before {
-    True -> {
-      let #(state, out, _) = items_copied(state:, items:, before: [])
-      #(state, out)
-    }
-    False -> #(state, [])
+  let #(state, copied, waits) = case items != before {
+    True -> items_copied(state:, items:, before: [])
+    False -> #(state, [], [])
   }
-  let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
-  #(
-    state,
-    list.flatten([copied, told, items_timer(before:, after: items, now:)]),
-  )
+  let #(state, told) =
+    settled_or_written(
+      state:,
+      seq:,
+      before: copied,
+      frames:,
+      told: quiet,
+      copied: waits,
+    )
+  #(state, list.append(told, items_timer(before:, after: items, now:)))
 }
 
 /// The client's 0x7CE: the claim of a reward track milestone. `contract_track.claim` holds the
@@ -7230,6 +7261,7 @@ fn reward_track_claim_requested(
             state:,
             rules:,
             now:,
+            seq: None,
             item2_id: Item2Id(item2_id),
             amount:,
             named: "the reward track claim",
@@ -7250,6 +7282,7 @@ fn placed_item(
   state state: State,
   rules rules: Rules,
   now now: Now,
+  seq seq: Option(Int),
   item2_id item2_id: Item2Id,
   amount amount: Int,
   named named: String,
@@ -7276,20 +7309,32 @@ fn placed_item(
         )
       {
         Error(item_placement.NoRoom) ->
-          event_outs(
+          settled_or_written(
             state:,
-            told: Told(..quiet, frames: [
+            seq:,
+            before: [],
+            frames: [
               character_frame.generic_error_frame(
                 code: inventory.inventory_full,
               ),
-            ]),
+            ],
+            told: quiet,
+            copied: [],
           )
-        Error(item_placement.Unread(text:)) -> #(state, [
-          Log(
-            level: LogError,
-            text: named <> ": the item is not read: " <> text,
-          ),
-        ])
+        Error(item_placement.Unread(text:)) ->
+          settled_or_written(
+            state:,
+            seq:,
+            before: [
+              Log(
+                level: LogError,
+                text: named <> ": the item is not read: " <> text,
+              ),
+            ],
+            frames: [],
+            told: quiet,
+            copied: [],
+          )
         Ok(#(placed, _)) -> then(placed)
       }
   }
@@ -7351,6 +7396,7 @@ fn reward_track_claim_answered(
       claim_saved(
         state:,
         now:,
+        seq: None,
         grow:,
         made:,
         frames: contract_track.claimed_frames(

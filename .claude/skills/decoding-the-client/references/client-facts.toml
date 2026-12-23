@@ -27339,10 +27339,10 @@ grade = "sure"
 
 ["vector.opcode.0x975.body"]
 statement = "Message 0x975's body read by the client: one entry with no count, the entry id 0x0123456789ABCDEF, AccountItem 2485, the 5-bit number 0x15, the flag 1, realm 7 and character 153, is the bytes efcdab89 67452301 b5090000 f5019009 00000000 000000 (23 bytes, 180 bits), which the reader takes back whole."
-proof = "The client's own reader, scripts/client_oracle.py check 0x975 on these bytes (2026-12-22): result 'ACCEPTED whole', bits_read 180, total_bits 184. The bytes are the values packed in the widths of record 0x1400a9c20; test/data/message/account_item_message_test.gleam asserts them."
+proof = "The client's own reader, scripts/client_oracle.py check 0x975 on these bytes (2026-12-22): result 'ACCEPTED whole', bits_read 180, total_bits 184. The bytes are the values packed in the widths of record 0x1400a9c20, which the reader of 0x975 reaches by 0x14008062b jmp 0x1400a9c20; test/data/message/account_item_message_test.gleam asserts them."
 grade = "sure"
 
 ["vector.opcode.0x97c.body"]
 statement = "Message 0x97C's body read by the client for the entry id 0x0123456789ABCDEF: the 8 bytes efcdab89 67452301, which the reader takes back whole."
-proof = "The client's own reader, scripts/client_oracle.py check 0x97c on these bytes (2026-12-22): result 'ACCEPTED whole', bits_read 64, total_bits 64."
+proof = "The client's own reader, scripts/client_oracle.py check 0x97c on these bytes (2026-12-22): result 'ACCEPTED whole', bits_read 64, total_bits 64. The reader is ReadUint64Body, and the handler compares the number it read at 0x140004c83 cmp qword ptr [rax], rdx."
 grade = "sure"

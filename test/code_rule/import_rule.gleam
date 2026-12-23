@@ -628,6 +628,7 @@ pub const unit_fact_features = [
   #("character/generic_unlock", [0x0400]),
   #("character/loot_bag", [0x015E]),
   #("character/challenge/challenge", [0x00C5]),
+  #("character/account_inventory", [0x0839]),
 ]
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it

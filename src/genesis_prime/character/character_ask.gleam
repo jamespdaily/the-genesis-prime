@@ -333,6 +333,7 @@ pub type Kind {
   /// is what it gives and `keeps_entry` whether the entry stays. The frames, the bags, the
   /// total and the entry wait for the store's answer.
   TakingAccountItem(
+    seq: Int,
     entry_id: Int,
     keeps_entry: Bool,
     grant: store.AccountItemGrant,
@@ -555,6 +556,7 @@ pub type Reading {
   )
   /// The answer of the account inventory to a take of an entry.
   ReadTakingAccountItem(
+    seq: Int,
     entry_id: Int,
     keeps_entry: Bool,
     grant: store.AccountItemGrant,
@@ -1027,9 +1029,9 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) {
         ReadClaimingRewardTrack(grow:, credits_held:, answer:)
       })
-    TakingAccountItem(entry_id:, keeps_entry:, grant:) ->
+    TakingAccountItem(seq:, entry_id:, keeps_entry:, grant:) ->
       ExpectsAccountItems(fn(answer) {
-        ReadTakingAccountItem(entry_id:, keeps_entry:, grant:, answer:)
+        ReadTakingAccountItem(seq:, entry_id:, keeps_entry:, grant:, answer:)
       })
     GivingAccountItem ->
       ExpectsAccountItems(fn(answer) { ReadGivingAccountItem(answer:) })

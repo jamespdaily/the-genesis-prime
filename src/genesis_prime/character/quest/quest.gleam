@@ -806,7 +806,7 @@ fn prerequisite_item(
 }
 
 /// The prerequisite an id names, loaded with the rows it nests.
-fn loaded_prerequisite(
+pub fn loaded_prerequisite(
   tables tables: table_store.Tables,
   prerequisite_id prerequisite_id: Int,
 ) -> Result(prerequisite.Prerequisite, prerequisite.LoadError) {
