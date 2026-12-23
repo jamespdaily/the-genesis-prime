@@ -526,7 +526,6 @@ pub fn step(
       decided: guild.changed(
         state: after.guild,
         player: guild_player(state: after, rules:),
-        now_ms: now.monotonic_ms,
       ),
     )
   #(
@@ -1005,7 +1004,6 @@ fn taken(
           state: state.guild,
           player: guild_player(state:, rules:),
           realm_id: own_realm,
-          now_ms: now.monotonic_ms,
         ),
       )
     character_message.GuildAsked(request:, own_realm:) ->
@@ -2835,7 +2833,6 @@ fn ended_without_a_save(
 pub fn watch_ended(
   state state: State,
   rules rules: Rules,
-  now now: Now,
   watch watch: step.WatchId,
   end end: step.EndKind,
 ) -> Result(#(State, List(Out)), Nil) {
@@ -2845,7 +2842,6 @@ pub fn watch_ended(
       player: guild_player(state:, rules:),
       watch:,
       end:,
-      now_ms: now.monotonic_ms,
     )
   {
     Ok(decided) -> Ok(guild_decided(state:, decided:))
@@ -2959,6 +2955,7 @@ fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
     connection: rules.connection,
     character_id: state.character_id,
     level: state.loaded.level,
+    path: state.loaded.path,
   )
 }
 
@@ -3125,7 +3122,6 @@ fn guild_founded(
             state: state.guild,
             player: guild_player(state:, rules:),
             guild:,
-            now_ms: now.monotonic_ms,
             now_unix_ms:,
           ),
         )
@@ -10293,7 +10289,6 @@ fn timer_fired(
         decided: guild.retry_due(
           state: state.guild,
           player: guild_player(state:, rules:),
-          now_ms: now.monotonic_ms,
         ),
       )
     character_message.LootHolderTimer -> {

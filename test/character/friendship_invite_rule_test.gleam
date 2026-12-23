@@ -444,7 +444,6 @@ pub fn friendship_rule_invite_watch_ended_gives_player_offline_test() -> Nil {
     character_rule.watch_ended(
       state:,
       rules:,
-      now: world_entry_support.now(),
       watch: WatchId(invites_support.first_watch),
       end: step.Crashed,
     )
@@ -553,7 +552,6 @@ pub fn friendship_rule_reply_without_pending_invite_is_dropped_test() -> Nil {
     character_rule.watch_ended(
       state: bare,
       rules:,
-      now: world_entry_support.now(),
       watch: WatchId(invites_support.first_watch),
       end: step.Crashed,
     )

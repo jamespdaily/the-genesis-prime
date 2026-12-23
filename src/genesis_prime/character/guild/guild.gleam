@@ -2,9 +2,9 @@
 //// its watch on the guilds service (genesis_prime/platform/guilds/guilds_rule).
 ////
 //// ```
-//// enter the world ──▶ watch Guilds, tell Enter
-//// level changed   ──▶ tell Enter
-//// Standing        ──▶ the guild's channel, the view, the nameplate, then
+//// enter the world       ──▶ watch Guilds, tell Enter
+//// level or path changed ──▶ tell Enter
+//// Standing of the last Enter ──▶ the guild's channel, the view, the nameplate, then
 ////                     0x497 (the first since the entry) or 0x493 / 0x495 (a change)
 //// the watch ends Crashed ──▶ view unsettled, watch again, tell Enter
 ////   and that watch ends before any delivery ──▶ retry timer (5 s) ──▶ watch, tell Enter
@@ -109,12 +109,21 @@ pub type State {
     realm_id: Int,
     /// The level the service was last told.
     level: Int,
+    /// The path the service was last told.
+    path: Int,
+    /// The number of the last Enter sent.
+    enter_number: Int,
   )
 }
 
 /// What the feature reads of the character and its connection.
 pub type Player {
-  Player(connection: ConnectionId, character_id: CharacterId, level: Int)
+  Player(
+    connection: ConnectionId,
+    character_id: CharacterId,
+    level: Int,
+    path: Int,
+  )
 }
 
 /// What the connection carries out for the guild feature.
@@ -148,6 +157,8 @@ pub fn new() -> State {
     roster_out: False,
     realm_id: 0,
     level: 0,
+    path: 0,
+    enter_number: 0,
   )
 }
 
@@ -156,11 +167,10 @@ pub fn entered(
   state state: State,
   player player: Player,
   realm_id realm_id: Int,
-  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let state = State(..state, realm_id:)
   case state.service {
-    Unwatched -> watching(state:, player:, again: False, now_ms:)
+    Unwatched -> watching(state:, player:, again: False)
     Up(..) | Down -> #(state, [])
   }
 }
@@ -170,18 +180,19 @@ fn watching(
   state state: State,
   player player: Player,
   again again: Bool,
-  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let #(state, told) =
-    entering(State(..state, service: Up(again:)), player, now_ms)
+    entering(State(..state, service: Up(again:)), player, !again)
   #(state, [Shell(Watch(watch: service_watch, target: step.Guilds)), told])
 }
 
-/// The service told that the character is in the world, at its level of now.
-fn entering(state: State, player: Player, now_ms: Int) -> #(State, Effect) {
+/// The service told that the character is in the world, at its level of now, in an Enter of
+/// the next number.
+fn entering(state: State, player: Player, arrived: Bool) -> #(State, Effect) {
+  let enter_number = state.enter_number + 1
   #(
-    State(..state, level: player.level),
-    tell(player, Enter(level: player.level, sent_ms: now_ms)),
+    State(..state, level: player.level, path: player.path, enter_number:),
+    tell(player, Enter(level: player.level, arrived:, enter_number:)),
   )
 }
 
@@ -196,15 +207,15 @@ fn tell(player: Player, command: Command) -> Effect {
   ))
 }
 
-/// Tells the service of the character's level when it is not the one last told.
+/// Tells the service of the character's level and path when either is not the one last
+/// told.
 pub fn changed(
   state state: State,
   player player: Player,
-  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   case state.service {
-    Up(..) if state.level != player.level -> {
-      let #(state, told) = entering(state, player, now_ms)
+    Up(..) if state.level != player.level || state.path != player.path -> {
+      let #(state, told) = entering(state, player, False)
       #(state, [told])
     }
     Up(..) | Unwatched | Down -> #(state, [])
@@ -308,8 +319,13 @@ pub fn delivered(
     Up(..) if addressed.to == player.character_id -> {
       let state = State(..state, service: Up(again: False))
       case addressed.delivery {
-        Standing(guild:, online_count:) ->
-          standing(state:, guild:, online_count:, now_unix_ms:)
+        // One that answers an earlier Enter was read before what the last one tells of, a
+        // founding say.
+        Standing(guild:, online_count:, enter_number:) ->
+          case enter_number == state.enter_number {
+            True -> standing(state:, guild:, online_count:, now_unix_ms:)
+            False -> #(state, [])
+          }
         Unsettled -> empty_list(State(..state, settled: False))
         MemberChanged(guild:, member:, member_count:, online_count:) ->
           noticed(state, guild, [
@@ -396,7 +412,6 @@ pub fn founded(
   state state: State,
   player player: Player,
   guild guild: GuildStanding,
-  now_ms now_ms: Int,
   now_unix_ms now_unix_ms: Int,
 ) -> #(State, List(Effect)) {
   let #(state, taken) =
@@ -411,7 +426,7 @@ pub fn founded(
     )
   let #(state, entered) = case state.service {
     Up(..) -> {
-      let #(state, entered) = entering(state, player, now_ms)
+      let #(state, entered) = entering(state, player, False)
       #(state, [entered])
     }
     Unwatched | Down -> #(state, [])
@@ -550,7 +565,6 @@ pub fn watch_ended(
   player player: Player,
   watch watch: WatchId,
   end end: EndKind,
-  now_ms now_ms: Int,
 ) -> Result(#(State, List(Effect)), Nil) {
   case state.service, watch == service_watch {
     Up(again:), True ->
@@ -558,7 +572,7 @@ pub fn watch_ended(
         step.Stopped, _ -> Ok(#(state, []))
         step.Crashed, False -> {
           let state = State(..state, settled: False, roster_out: False)
-          Ok(watching(state:, player:, again: True, now_ms:))
+          Ok(watching(state:, player:, again: True))
         }
         step.Crashed, True -> {
           let #(state, effects) =
@@ -577,10 +591,9 @@ pub fn watch_ended(
 pub fn retry_due(
   state state: State,
   player player: Player,
-  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   case state.service {
-    Down -> watching(state:, player:, again: True, now_ms:)
+    Down -> watching(state:, player:, again: True)
     Up(..) | Unwatched -> #(state, [])
   }
 }

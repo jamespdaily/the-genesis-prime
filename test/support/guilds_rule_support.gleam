@@ -85,13 +85,13 @@ pub fn from(
   )
 }
 
-/// The character `number`, on its own connection, entering at level 12 as told at `ms`, as
+/// The character `number`, on its own connection, coming into the world at level 12, as
 /// `enter_on` does.
 pub fn enter(state state: State, ms ms: Int, number number: Int) -> Stepped {
   enter_on(state:, ms:, on: number, number:)
 }
 
-/// The character `number` entering on the connection `on`, then the firing of the settle's
+/// The character `number` coming into the world on the connection `on`, then the firing of the settle's
 /// timer when the entry started one: the effects of both steps, the state and the ask of the
 /// last.
 pub fn enter_on(
@@ -100,7 +100,8 @@ pub fn enter_on(
   on on: Int,
   number number: Int,
 ) -> Stepped {
-  let told = at(state:, ms:, event: from(on:, number:, command: Enter(12, ms)))
+  let command = Enter(level: 12, arrived: True, enter_number: 1)
+  let told = at(state:, ms:, event: from(on:, number:, command:))
   case list.find(timers(told), fn(timer) { timer.1 == 0 }) {
     Ok(#(timer, _)) -> {
       let settling = fired(state: told.state, ms:, timer:)

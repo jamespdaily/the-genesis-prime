@@ -122,9 +122,9 @@ pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {
       connection: rules.connection,
       character_id: held.character_id,
       level: 3,
+      path: held.loaded.path,
     )
-  let entered =
-    guild.entered(state: held.guild, player:, realm_id: 1, now_ms: 0).0
+  let entered = guild.entered(state: held.guild, player:, realm_id: 1).0
   let #(member, _) =
     guild.delivered(
       state: entered,
@@ -134,6 +134,7 @@ pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {
         delivery: guilds_rule.Standing(
           guild: Some(guilds.standing(1, guild: 7, rank: 9, members: 2)),
           online_count: 1,
+          enter_number: entered.enter_number,
         ),
       ),
       now_unix_ms: 0,

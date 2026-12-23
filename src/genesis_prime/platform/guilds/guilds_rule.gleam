@@ -16,7 +16,8 @@
 //// ```
 //// enter:   conn ── Enter ──▶ guilds ── timer 0 ms ──▶ guilds
 ////          guilds ── SettleGuilds(owed) ──▶ store ── GuildsSettled ──▶ guilds ── Standing ──▶ each owed
-////                 ── MemberChanged, Notice(MemberOnline) ──▶ the guild's other members online
+////                 ── MemberChanged ──▶ the members online that were known before the settle
+////                 ── Notice(MemberOnline) ──▶ the same, for a character that arrived
 //// roster:  conn ── Roster ──▶ guilds ── ReadGuildRoster ──▶ store
 ////          guilds ── RosterPart ... RosterPart(done) ──▶ conn; Done(None) ──▶ conn
 //// camp:    conn ── Absent ──▶ guilds ── MemberChanged, Notice(MemberOffline) ──▶ the others
@@ -39,7 +40,8 @@
 //// - **A message from a connection that is not the character's present one** is dropped.
 ////   An `Enter` from a newer connection, one with a higher number, takes the place.
 //// - **The service crashes:** its supervisor restarts it holding nothing. Each connection's
-////   watch ends, so each enters again and is sent its standing.
+////   watch ends, so each enters again and is sent its standing. No such Enter is an arrival,
+////   so nobody is told that a member came online.
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/platform/step/step.{
@@ -85,9 +87,11 @@ pub type Message {
 
 /// What a character's connection tells. `sent_ms` is the sender's monotonic clock.
 pub type Command {
-  /// The character is in the world at `level`: at its entry, at a level up and after a new
-  /// watch.
-  Enter(level: Int, sent_ms: Int)
+  /// The character is in the world at `level`: at its entry, at a level or path change, at a
+  /// founding and after a new watch. `arrived` is True only for a character that comes into
+  /// the world. `enter_number` counts the Enters the connection has sent, this one included;
+  /// the standing that answers it carries it.
+  Enter(level: Int, arrived: Bool, enter_number: Int)
   /// The character left the world for character select.
   Absent
   /// 0x4B1, operation 11: the members of the character's guild.
@@ -108,7 +112,7 @@ pub type Member {
 /// What one of a connection's characters is sent.
 pub type Delivery {
   /// The character's guild as it is, or `None` for a character in none.
-  Standing(guild: Option(GuildStanding), online_count: Int)
+  Standing(guild: Option(GuildStanding), online_count: Int, enter_number: Int)
   /// The service cannot say what the character's guild is now.
   Unsettled
   /// 0x4A3: a member's record.
@@ -133,13 +137,16 @@ pub type Delivery {
   Done(result: Option(GuildResult))
 }
 
-/// Where a character in the world is reached, its level and, once a settle answered for it,
-/// its guild and member record.
+/// Where a character in the world is reached, its level, the number of its last Enter,
+/// whether it came into the world since a settle last answered for it and, once one did, its
+/// guild and member record.
 type Presence {
   Presence(
     connection: ConnectionId,
     watch: WatchId,
     level: Int,
+    enter_number: Int,
+    arrived: Bool,
     member: Option(#(GuildId, GuildMemberRow)),
   )
 }
@@ -288,8 +295,19 @@ fn told(
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
   case message {
     CharacterGone(guild:, character:) -> gone(state:, guild:, character:, now:)
-    FromCharacter(connection:, character:, command: Enter(level:, ..)) ->
-      done(enter(state:, connection:, character:, level:))
+    FromCharacter(
+      connection:,
+      character:,
+      command: Enter(level:, arrived:, enter_number:),
+    ) ->
+      done(enter(
+        state:,
+        connection:,
+        character:,
+        level:,
+        arrived:,
+        enter_number:,
+      ))
     FromCharacter(connection:, character:, command:) ->
       case dict.get(state.online, character) {
         Ok(presence) if presence.connection == connection ->
@@ -325,12 +343,23 @@ fn enter(
   connection connection: ConnectionId,
   character character: CharacterId,
   level level: Int,
+  arrived arrived: Bool,
+  enter_number enter_number: Int,
 ) -> Done {
   let ConnectionId(number) = connection
   case dict.get(state.online, character) {
     Ok(Presence(connection: ConnectionId(present), ..)) if present > number ->
       dropped(state)
-    held -> taken_in(state:, connection:, character:, level:, held:)
+    held ->
+      taken_in(
+        state:,
+        connection:,
+        character:,
+        level:,
+        arrived:,
+        enter_number:,
+        held:,
+      )
   }
 }
 
@@ -339,22 +368,28 @@ fn taken_in(
   connection connection: ConnectionId,
   character character: CharacterId,
   level level: Int,
+  arrived arrived: Bool,
+  enter_number enter_number: Int,
   held held: Result(Presence, Nil),
 ) -> Done {
   let #(state, presence, effects) = case held {
     Ok(held) if held.connection == connection -> #(
       state,
-      Presence(..held, level:),
+      Presence(..held, level:, enter_number:, arrived: held.arrived || arrived),
       [],
     )
     held -> {
       let #(state, number) = numbered(state)
       let watch = WatchId(number)
-      let #(member, unwatched) = case held {
-        Ok(held) -> #(held.member, [Unwatch(held.watch)])
-        Error(Nil) -> #(None, [])
+      let #(member, arrived, unwatched) = case held {
+        Ok(held) -> #(held.member, held.arrived || arrived, [
+          Unwatch(held.watch),
+        ])
+        Error(Nil) -> #(None, arrived, [])
       }
-      #(state, Presence(connection:, watch:, level:, member:), [
+      let presence =
+        Presence(connection:, watch:, level:, enter_number:, arrived:, member:)
+      #(state, presence, [
         Watch(watch:, target: Connection(connection)),
         ..unwatched
       ])
@@ -462,74 +497,101 @@ fn settle_failed(state: State) -> Done {
   )
 }
 
-/// Takes what the settle read, tells each character it was read for its standing, and then
-/// the other members online of each guild of its record.
+/// Takes what the settle read, tells each character it was read for its standing, and then,
+/// of each that is in a guild, the guild's members online who are told of it.
 fn settled(
-  state state: State,
+  state before: State,
   standings standings: List(store.CharacterStanding),
 ) -> Done {
-  // Each character's standing, with whether the service did not know it as a member before.
+  // Each character's standing, with its presence as it was before this settle.
   let present =
     list.filter_map(standings, fn(standing) {
-      use presence <- result.map(dict.get(state.online, standing.character_id))
+      use presence <- result.map(dict.get(before.online, standing.character_id))
       #(standing, presence)
     })
   let state =
-    list.fold(present, State(..state, owed: [], retrying: None), fn(state, one) {
-      let #(store.CharacterStanding(character_id:, standing:), presence) = one
-      let #(member, member_counts) = case standing {
-        Some(standing) -> #(
-          Some(#(standing.guild_id, standing.member)),
-          dict.insert(
-            state.member_counts,
-            standing.guild_id,
-            standing.member_count,
+    list.fold(
+      present,
+      State(..before, owed: [], retrying: None),
+      fn(state, one) {
+        let #(store.CharacterStanding(character_id:, standing:), presence) = one
+        let #(member, member_counts) = case standing {
+          Some(standing) -> #(
+            Some(#(standing.guild_id, standing.member)),
+            dict.insert(
+              state.member_counts,
+              standing.guild_id,
+              standing.member_count,
+            ),
+          )
+          None -> #(None, state.member_counts)
+        }
+        State(
+          ..state,
+          online: dict.insert(
+            state.online,
+            character_id,
+            Presence(..presence, arrived: False, member:),
           ),
+          member_counts:,
         )
-        None -> #(None, state.member_counts)
-      }
-      State(
-        ..state,
-        online: dict.insert(
-          state.online,
-          character_id,
-          Presence(..presence, member:),
-        ),
-        member_counts:,
-      )
+      },
+    )
+  // One walk of everyone in the world for the whole settle.
+  let online = online_by_guild(state)
+  // Records and notices go to the members the service knew as members before this settle. One
+  // first answered here needs none: its standing carries the counts, and the 0x497 or 0x493 it
+  // causes marks the client's roster as not received.
+  let told =
+    dict.map_values(online, fn(guild, members) {
+      list.filter(members, known_member(before, _, guild))
     })
   let standing_effects =
     list.flat_map(present, fn(one) {
-      let #(store.CharacterStanding(character_id:, standing:), _) = one
+      let #(store.CharacterStanding(character_id:, standing:), presence) = one
+      let enter_number = presence.enter_number
       let delivery = case standing {
         Some(standing) ->
           Standing(
             guild: Some(at_level(state, standing)),
-            online_count: online_count(state, standing.guild_id),
+            online_count: list.length(members_of(online, standing.guild_id)),
+            enter_number:,
           )
-        None -> Standing(guild: None, online_count: 0)
+        None -> Standing(guild: None, online_count: 0, enter_number:)
       }
       send(state, character_id, delivery)
     })
   let record_effects =
     list.flat_map(present, fn(one) {
-      let #(store.CharacterStanding(character_id:, standing:), before) = one
-      let new = before.member == None
+      let #(store.CharacterStanding(standing:, ..), presence) = one
       case standing {
         Some(standing) -> {
           let guild = standing.guild_id
-          let record = in_world(state, standing.member)
-          let changed = member_changed(state, guild, record)
-          let notice = case new {
+          let changed =
+            member_changed(
+              state,
+              guild,
+              in_world(state, standing.member),
+              online_count: list.length(members_of(online, guild)),
+            )
+          let notice = case presence.arrived && presence.member == None {
             True -> [notice(guild, guild_result.MemberOnline, standing.member)]
             False -> []
           }
-          to_others(state, guild, character_id, [changed, ..notice])
+          to_each(state, members_of(told, guild), [changed, ..notice])
         }
         None -> []
       }
     })
   #(state, list.append(standing_effects, record_effects))
+}
+
+/// Whether the service knows the character, in the world, as a member of the guild.
+fn known_member(state: State, character: CharacterId, guild: GuildId) -> Bool {
+  case dict.get(state.online, character) {
+    Ok(Presence(member: Some(#(own, _)), ..)) -> own == guild
+    _ -> False
+  }
 }
 
 /// The standing with the character's level as its connection told it, which a save may not
@@ -658,10 +720,16 @@ fn offline(
           row: GuildMemberRow(..row, level:),
           last_online_days: offline_days(last_saved_ms: now_ms, now_ms:),
         )
+      let members = online_members(state, guild)
       #(
         state,
-        to_others(state, guild, character, [
-          member_changed(state, guild, record),
+        to_each(state, members, [
+          member_changed(
+            state,
+            guild,
+            record,
+            online_count: list.length(members),
+          ),
           notice(guild, guild_result.MemberOffline, row),
         ]),
       )
@@ -707,43 +775,55 @@ fn removed(
       ..state,
       member_counts: dict.insert(state.member_counts, guild, member_count),
     )
+  let members = online_members(state, guild)
   let gone =
     MemberGone(
       guild:,
       member: character,
       member_count:,
-      online_count: online_count(state, guild),
+      online_count: list.length(members),
     )
-  #(state, to_others(state, guild, character, [gone]))
+  #(state, to_each(state, members, [gone]))
 }
 
-/// The characters in the world that the service knows as members of the guild.
-fn online_members(state: State, guild: GuildId) -> List(CharacterId) {
-  dict.to_list(state.online)
-  |> list.filter_map(fn(entry) {
-    case { entry.1 }.member {
-      Some(#(own, _)) if own == guild -> Ok(entry.0)
-      _ -> Error(Nil)
+/// The characters in the world that the service knows as members, by their guild.
+fn online_by_guild(state: State) -> Dict(GuildId, List(CharacterId)) {
+  dict.fold(state.online, dict.new(), fn(guilds, character, presence) {
+    case presence.member {
+      Some(#(guild, _)) ->
+        dict.upsert(guilds, guild, fn(members) {
+          [character, ..option.unwrap(members, [])]
+        })
+      None -> guilds
     }
   })
 }
 
-fn online_count(state: State, guild: GuildId) -> Int {
-  list.length(online_members(state, guild))
+/// The guild's members of `guilds`, none for a guild it does not hold.
+fn members_of(
+  guilds: Dict(GuildId, List(CharacterId)),
+  guild: GuildId,
+) -> List(CharacterId) {
+  dict.get(guilds, guild) |> result.unwrap([])
 }
 
-fn member_changed(state: State, guild: GuildId, member: Member) -> Delivery {
+/// The characters in the world that the service knows as members of the guild.
+fn online_members(state: State, guild: GuildId) -> List(CharacterId) {
+  members_of(online_by_guild(state), guild)
+}
+
+fn member_changed(
+  state: State,
+  guild: GuildId,
+  member: Member,
+  online_count online_count: Int,
+) -> Delivery {
   let member_count = case dict.get(state.member_counts, guild) {
     Ok(member_count) -> member_count
     Error(Nil) ->
       panic as "a standing counted the guild before a record of it is sent"
   }
-  MemberChanged(
-    guild:,
-    member:,
-    member_count:,
-    online_count: online_count(state, guild),
-  )
+  MemberChanged(guild:, member:, member_count:, online_count:)
 }
 
 fn notice(
@@ -754,16 +834,13 @@ fn notice(
   Notice(guild:, result:, name: row.name, rank_index: row.rank_index)
 }
 
-/// The deliveries to each member online of the guild but `character`, in order.
-fn to_others(
+/// The deliveries to each of the members, in order.
+fn to_each(
   state: State,
-  guild: GuildId,
-  character: CharacterId,
+  members: List(CharacterId),
   deliveries: List(Delivery),
 ) -> List(Out) {
-  online_members(state, guild)
-  |> list.filter(fn(member) { member != character })
-  |> list.flat_map(fn(member) {
+  list.flat_map(members, fn(member) {
     list.flat_map(deliveries, send(state, member, _))
   })
 }

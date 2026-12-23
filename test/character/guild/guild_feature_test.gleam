@@ -11,6 +11,7 @@ import genesis_prime/character/character_ask.{Answered, StoppedWaiting}
 import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Ends, Guilded, ToLink, ToUnit,
 }
+import genesis_prime/character/experience.{Credited, LevelRose, Progress}
 import genesis_prime/character/guild/guild.{
   type Effect, type Player, type ShellEffect, type State as Feature,
   CancelsRetry, JoinChannel, LeaveChannel, Player, Send, Shell, Shows,
@@ -51,6 +52,8 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/guilds_rule_support as guilds
+import support/path_change_support
+import support/path_unlock_support
 import support/trainer_support as trainers
 import tools/owned_test
 
@@ -76,7 +79,12 @@ const exile = 167
 const now_unix_ms = 1_700_000_000_000
 
 fn player_at(level level: Int) -> Player {
-  Player(connection: ConnectionId(1), character_id: guilds.character(1), level:)
+  Player(
+    connection: ConnectionId(1),
+    character_id: guilds.character(1),
+    level:,
+    path: 1,
+  )
 }
 
 fn player() -> Player {
@@ -133,15 +141,19 @@ fn listed(frames: List(Frame)) -> List(Int) {
 
 /// The feature of a character that entered the world.
 fn entered() -> Feature {
-  guild.entered(
-    state: guild.new(),
-    player: player(),
-    realm_id: realm,
-    now_ms: 0,
-  ).0
+  guild.entered(state: guild.new(), player: player(), realm_id: realm).0
 }
 
+/// The delivery as the service sends it now: a standing answers the feature's last Enter.
 fn given(state: Feature, delivery: Delivery) -> #(Feature, List(Effect)) {
+  delivered(state, case delivery {
+    Standing(guild:, online_count:, ..) ->
+      Standing(guild:, online_count:, enter_number: state.enter_number)
+    _ -> delivery
+  })
+}
+
+fn delivered(state: Feature, delivery: Delivery) -> #(Feature, List(Effect)) {
   guild.delivered(
     state:,
     player: player(),
@@ -155,10 +167,11 @@ fn of_guild_7() -> Delivery {
   Standing(
     guild: Some(guilds.standing(1, guild: 7, rank: 0, members: 2)),
     online_count: 1,
+    enter_number: 1,
   )
 }
 
-const of_none = Standing(guild: None, online_count: 0)
+const of_none = Standing(guild: None, online_count: 0, enter_number: 1)
 
 /// The feature of a member of the guild 7 that was sent its list.
 fn a_member() -> Feature {
@@ -203,32 +216,26 @@ fn ended(state: Feature, end: step.EndKind) -> #(Feature, List(Effect)) {
       player: player(),
       watch: guild.service_watch,
       end:,
-      now_ms: 0,
     )
     as "the watch is the feature's"
   taken
 }
 
 fn map_changed(state: Feature) -> #(Feature, List(Effect)) {
-  guild.entered(state:, player: player(), realm_id: realm, now_ms: 0)
+  guild.entered(state:, player: player(), realm_id: realm)
 }
 
 pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, effects) =
-    guild.entered(
-      state: guild.new(),
-      player: player(),
-      realm_id: realm,
-      now_ms: 0,
-    )
+    guild.entered(state: guild.new(), player: player(), realm_id: realm)
   let assert [
     Watch(watch:, target: step.Guilds),
     TellGuilds(watch: through, ..),
   ] = shell(effects)
     as "the watch, then the tell through it"
   assert watch == guild.service_watch && through == watch
-  assert told(effects) == [Enter(level: 12, sent_ms: 0)]
+  assert told(effects) == [Enter(level: 12, arrived: True, enter_number: 1)]
   assert frames(effects) == [] as "nothing is sent before the standing"
 
   // In a guild.
@@ -254,8 +261,8 @@ pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
   let #(down, effects) = ended(again, step.Crashed)
   assert listed(frames(effects)) == [0]
   assert shell(effects) == [StartsRetry(after_ms: retry_ms)]
-  let #(_, effects) = guild.retry_due(state: down, player: player(), now_ms: 9)
-  assert told(effects) == [Enter(level: 12, sent_ms: 9)]
+  let #(_, effects) = guild.retry_due(state: down, player: player())
+  assert told(effects) == [Enter(level: 12, arrived: False, enter_number: 3)]
 
   // A map change.
   let #(moved, effects) = map_changed(member)
@@ -299,7 +306,8 @@ pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {
   let asked = roster_asked(a_member()).0
   let #(again, effects) = ended(asked, step.Crashed)
   let assert [Watch(..), TellGuilds(..)] = shell(effects)
-  assert told(effects) == [Enter(level: 12, sent_ms: 0)]
+  assert told(effects) == [Enter(level: 12, arrived: False, enter_number: 2)]
+    as "a watch opened again is no arrival"
   assert results(frames(roster_asked(again).1))
     == [guild_result.UnableToProcess]
   // The roster request that was out is free again.
@@ -313,7 +321,7 @@ pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {
   let #(down, effects) = ended(again, step.Crashed)
   assert shell(effects) == [StartsRetry(after_ms: retry_ms)]
   assert frames(effects) == [] as "the list went already"
-  let #(_, effects) = guild.retry_due(state: down, player: player(), now_ms: 0)
+  let #(_, effects) = guild.retry_due(state: down, player: player())
   let assert [Watch(..), TellGuilds(..)] = shell(effects)
 
   // A camp while it is down cancels the timer and tells nothing.
@@ -329,7 +337,6 @@ pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {
       player: player(),
       watch: step.WatchId(1),
       end: step.Crashed,
-      now_ms: 0,
     )
     == Error(Nil)
     as "another watch is not the feature's"
@@ -366,15 +373,41 @@ pub fn guild_character_drops_a_delivery_that_is_stale_or_for_another_test() -> N
     == [guild_member_change.message_id]
 }
 
-pub fn guild_character_level_up_enters_again_test() -> Nil {
+pub fn guild_character_level_or_path_change_enters_again_test() -> Nil {
   use <- owned_test.run(10_000)
-  let changed = fn(state, level) {
-    guild.changed(state:, player: player_at(level:), now_ms: 4)
+  let changed = fn(state, level, path) {
+    guild.changed(state:, player: Player(..player_at(level:), path:))
   }
-  let #(state, effects) = changed(a_member(), 13)
-  assert told(effects) == [Enter(level: 13, sent_ms: 4)]
-  assert changed(state, 13).1 == []
-  assert changed(guild.new(), 13).1 == [] as "outside the world nothing is told"
+  let #(state, effects) = changed(a_member(), 13, 1)
+  assert told(effects) == [Enter(level: 13, arrived: False, enter_number: 2)]
+  assert changed(state, 13, 1).1 == []
+  let #(state, effects) = changed(state, 13, 2)
+  assert told(effects) == [Enter(level: 13, arrived: False, enter_number: 3)]
+    as "the roster shows the path too"
+  assert changed(state, 13, 2).1 == []
+  assert changed(guild.new(), 13, 2).1 == []
+    as "outside the world nothing is told"
+}
+
+pub fn guild_character_drops_a_standing_asked_before_the_founding_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Enter 1 is out when the founding is answered, which sends Enter 2.
+  let #(state, effects) =
+    guild.founded(
+      state: entered(),
+      player: player(),
+      guild: guilds.standing(1, guild: 7, rank: 0, members: 1),
+      now_unix_ms:,
+    )
+  assert told(effects) == [Enter(level: 12, arrived: False, enter_number: 2)]
+  let none = fn(enter_number) {
+    Standing(guild: None, online_count: 0, enter_number:)
+  }
+  let #(after, effects) = delivered(state, none(1))
+  assert effects == [] && after.guild == state.guild
+    as "a standing read before the founding does not take the guild away"
+  assert ids(delivered(after, none(2)).1) == [guild_removed.message_id]
+    as "the standing of the last Enter is taken"
 }
 
 pub fn guild_character_notice_during_a_map_change_is_kept_test() -> Nil {
@@ -462,6 +495,20 @@ fn registered(
       facts: facts_support.at(picture:, now_ms: 0),
     ),
   )
+}
+
+/// The feature of the character of `state` as it came into the world.
+fn entered_as(state: State, rules: Rules) -> Feature {
+  guild.entered(
+    state: guild.new(),
+    player: Player(
+      connection: rules.connection,
+      character_id: state.character_id,
+      level: state.loaded.level,
+      path: state.loaded.path,
+    ),
+    realm_id: realm,
+  ).0
 }
 
 /// Every frame the outs write, whichever way.
@@ -680,23 +727,7 @@ pub fn guild_character_create_sends_data_result_currency_and_enters_test() -> Ni
   assert written(outs) == [] as "nothing is told before the store answers"
 
   // The character entered the world before it founded.
-  let state =
-    State(
-      ..state,
-      guild: given(
-        guild.entered(
-          state: guild.new(),
-          player: Player(
-            connection: rules.connection,
-            character_id: state.character_id,
-            level: founding_level,
-          ),
-          realm_id: realm,
-          now_ms: 0,
-        ).0,
-        of_none,
-      ).0,
-    )
+  let state = State(..state, guild: given(entered_as(state, rules), of_none).0)
   let #(state, outs) =
     answered(
       state,
@@ -723,7 +754,10 @@ pub fn guild_character_create_sends_data_result_currency_and_enters_test() -> Ni
     })
   let assert [
     JoinChannel(GuildId(7)),
-    TellGuilds(message: FromCharacter(command: Enter(..), ..), ..),
+    TellGuilds(
+      message: FromCharacter(command: Enter(arrived: False, ..), ..),
+      ..,
+    ),
   ] = shell
   assert guild.nameplate(state.guild) == Some(Nameplate(7, "The Dawn Guard"))
 }
@@ -795,4 +829,63 @@ pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil
       assert shell(effects) == []
     },
   )
+}
+
+/// The commands the character's outs tell the guilds service, in order.
+fn told_by(outs: List(Out)) -> List(Command) {
+  told(
+    list.filter_map(outs, fn(out) {
+      case out {
+        Guilded(effect:) -> Ok(Shell(effect:))
+        _ -> Error(Nil)
+      }
+    }),
+  )
+}
+
+pub fn guild_character_rule_tells_a_level_up_and_a_path_change_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(medic, rules) = driver.a_medic_at(level: 3)
+  let held = medic.character
+  // A player of path 3 that holds paths 0, 2 and 3 and has made no change, so it is free.
+  let held =
+    State(
+      ..held,
+      loaded: store.Character(..held.loaded, path: 3),
+      unlocked_paths: 0b1101,
+      path_changed_at: None,
+    )
+  let state = State(..held, guild: entered_as(held, rules))
+  let gain =
+    Credited(
+      progress: Progress(experience: 3000, level: 4, rest_experience: 0),
+      effects: [LevelRose(level: 4)],
+    )
+  let #(state, outs) =
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Credited(credited: gain),
+    )
+  assert told_by(outs) == [Enter(level: 4, arrived: False, enter_number: 2)]
+  let #(state, asking) =
+    path_change_support.requested(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      seq: 1,
+      path: 0,
+      pays: False,
+      in_combat: False,
+      place: path_change_support.zone_of_episodes(),
+    )
+  assert told_by(asking) == [] as "the path is not stored yet"
+  let #(_, saved) =
+    path_unlock_support.answered_and_applied(
+      state:,
+      rules:,
+      answer: store.ItemsSaved,
+    )
+  assert told_by(saved) == [Enter(level: 4, arrived: False, enter_number: 3)]
 }

@@ -153,7 +153,6 @@ pub fn character_watch_ended(
         character_rule.watch_ended(
           state: character,
           rules: connection_state.character_rules(session:, holder:, character:),
-          now:,
           watch:,
           end:,
         )
@@ -271,8 +270,9 @@ pub fn guild_left(
     guild.Player(
       connection: client_connection.connection(session.link),
       character_id:,
-      // A character that leaves tells no level.
+      // A character that leaves tells no level and no path.
       level: 0,
+      path: 0,
     )
   let #(_, effects) = guild.left(state: held, player:)
   list.filter_map(effects, fn(effect) {
