@@ -3091,6 +3091,7 @@ Creature2	59471	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	71324	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	71447	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	75889	realm bank flag 0x10000000 (Account Depositron 90-Q)	interaction_bank_test
+Creature2	31736	Thayd - Guild Registrar Elwick (activationFlags 256)	guild_feature_test
 PublicEvent	401	Zombie Invasion	public_event_test
 PublicEventObjective	1665	Zombie Invasion kill objective	public_event_test
 PublicEventObjective	1666	Zombie Invasion timed objective	public_event_test
