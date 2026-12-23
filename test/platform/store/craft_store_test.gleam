@@ -309,15 +309,6 @@ fn giving(
   ))
 }
 
-fn new_stack(bag_index bag_index: Int, count count: Int) -> store.NewStack {
-  NewStack(
-    location: 1,
-    bag_index:,
-    stack_count: count,
-    words: store.plain_words,
-  )
-}
-
 /// The made stacks as their Item2, bag index and count.
 fn shown(made made: List(HeldItem)) -> List(#(Int, Int, Int)) {
   list.map(made, fn(item) {
@@ -345,10 +336,10 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
         ],
         placed: [
           Placed(item2_id: Item2Id(output_item), grow: [], make: [
-            new_stack(bag_index: 2, count: 3),
+            character_support.plain_stack(index: 2, count: 3),
           ]),
           Placed(item2_id: Item2Id(cloth_item), grow: [], make: [
-            new_stack(bag_index: 0, count: 4),
+            character_support.plain_stack(index: 0, count: 4),
           ]),
         ],
       ),
@@ -372,10 +363,10 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
         ],
         placed: [
           Placed(item2_id: Item2Id(output_item), grow: [], make: [
-            new_stack(bag_index: 2, count: 3),
+            character_support.plain_stack(index: 2, count: 3),
           ]),
           Placed(item2_id: Item2Id(cloth_item), grow: [], make: [
-            new_stack(bag_index: 3, count: 4),
+            character_support.plain_stack(index: 3, count: 4),
           ]),
         ],
       ),
@@ -415,7 +406,7 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
             make: [],
           ),
           Placed(item2_id: Item2Id(metal_item), grow: [], make: [
-            new_stack(bag_index: 4, count: 2),
+            character_support.plain_stack(index: 4, count: 2),
           ]),
         ],
       ),
