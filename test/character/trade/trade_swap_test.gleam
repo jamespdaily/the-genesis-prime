@@ -18,7 +18,7 @@ import genesis_prime/platform/trades/trades_rule.{
 import gleam/list
 import gleam/set
 import support/trade_desk_support.{
-  type Desk, type Written, Came, Gone, Person, Purse, Refused, Result, StoreAsk,
+  type Desk, Came, Gone, Person, Purse, Refused, Result, StoreAsk,
 } as desk
 import support/worn_item_support
 import tools/owned_test
@@ -27,41 +27,26 @@ const ann = desk.ann
 
 const bo = desk.bo
 
-/// Ann and Bo in a trade Bo accepted, with what was written forgotten.
-fn open() -> Desk {
-  desk.desk()
-  |> desk.invite(from: ann, to: bo)
-  |> desk.deliver
-  |> desk.ask(number: bo, asked: trade.Accepts)
-  |> desk.deliver
-  |> desk.forget
-}
-
-/// The player's client sends `asked`, and every message is delivered.
-fn does(played: Desk, number: Int, asked: trade.Asked) -> Desk {
-  played |> desk.ask(number:, asked:) |> desk.deliver
-}
-
 /// Ann offers its stack 11 and 100 credits and Bo its stack 21, with the time for a commit
 /// after it passed.
 fn offered() -> Desk {
-  open()
-  |> does(ann, trade.AddsItem(11))
-  |> does(ann, trade.SetsMoney(100))
-  |> does(bo, trade.AddsItem(21))
+  desk.opened()
+  |> desk.does(ann, trade.AddsItem(11))
+  |> desk.does(ann, trade.SetsMoney(100))
+  |> desk.does(bo, trade.AddsItem(21))
   |> desk.after(ms: 1000)
   |> desk.forget
 }
 
 /// Both commit: the `Settle` of each is delivered, and whatever follows it.
 fn committed(played: Desk) -> Desk {
-  played |> does(ann, trade.Commits) |> does(bo, trade.Commits)
+  played |> desk.does(ann, trade.Commits) |> desk.does(bo, trade.Commits)
 }
 
 /// The messages of both commits delivered but those for `held`, whose `Settle` waits.
 fn committed_except(played: Desk, held: Int) -> Desk {
   played
-  |> does(ann, trade.Commits)
+  |> desk.does(ann, trade.Commits)
   |> desk.ask(number: bo, asked: trade.Commits)
   |> desk.deliver_except(held:)
 }
@@ -75,11 +60,6 @@ fn guids(played: Desk, number: Int) -> set.Set(Int) {
   desk.person(played, number:).items
   |> list.map(fn(item) { item.item_guid })
   |> set.from_list
-}
-
-/// The result codes and end flags written to Ann and to Bo.
-fn written(played: Desk) -> #(List(Written), List(Written)) {
-  #(desk.written(played, ann), desk.written(played, bo))
 }
 
 const commits_and_their_end = [
@@ -135,10 +115,10 @@ pub fn a_ready_that_differs_from_the_shown_offer_is_not_swapped_test() -> Nil {
     let #(what, number, change) = row
     let played =
       offered()
-      |> does(ann, trade.Commits)
+      |> desk.does(ann, trade.Commits)
       |> desk.with_person(number:, change:)
-      |> does(bo, trade.Commits)
-    assert written(played) == #(commits_and_their_end, commits_and_their_end)
+      |> desk.does(bo, trade.Commits)
+    assert desk.both(played) == #(commits_and_their_end, commits_and_their_end)
       as what
     assert desk.replies(played, ann) == [NotSwapped] as what
     assert desk.replies(played, bo) == [NotSwapped] as what
@@ -197,9 +177,9 @@ fn with_full_bags(played: Desk) -> Desk {
 pub fn a_swap_that_does_not_fit_leaves_the_trade_open_test() -> Nil {
   use <- owned_test.run(10_000)
   let full =
-    open()
+    desk.opened()
     |> with_full_bags
-    |> does(ann, trade.AddsItem(11))
+    |> desk.does(ann, trade.AddsItem(11))
     |> desk.after(ms: 1000)
     |> desk.forget
     |> committed
@@ -211,7 +191,7 @@ pub fn a_swap_that_does_not_fit_leaves_the_trade_open_test() -> Nil {
       !list.contains(commits_and_their_end, frame)
     })
   // The trade is open, and takes another offer.
-  let again = full |> desk.forget |> does(bo, trade.AddsItem(21))
+  let again = full |> desk.forget |> desk.does(bo, trade.AddsItem(21))
   let assert [desk.Added(item_guid: 21, ..)] = desk.written(again, ann)
   // Item for item, full bags have room: the slot of the stack given is free.
   let swapped = again |> desk.after(ms: 1000) |> committed
@@ -250,7 +230,7 @@ pub fn an_uncertain_swap_is_never_asked_again_test() -> Nil {
     |> desk.forget
     |> desk.store_answers(number: ann, outcome: SwapNotSaved)
     |> desk.deliver
-  assert written(refused) == #([Result(13, 1)], [Result(13, 1)])
+  assert desk.both(refused) == #([Result(13, 1)], [Result(13, 1)])
   assert !desk.gone(refused, ann) && !desk.gone(refused, bo)
 }
 
@@ -367,8 +347,8 @@ pub fn every_ending_answers_each_waiting_connection_once_test() -> Nil {
 pub fn every_ending_frees_the_offered_items_test() -> Nil {
   use <- owned_test.run(20_000)
   let cases = [
-    #("Ann cancels", fn(played) { does(played, ann, trade.Cancels) }),
-    #("Bo cancels", fn(played) { does(played, bo, trade.Cancels) }),
+    #("Ann cancels", fn(played) { desk.does(played, ann, trade.Cancels) }),
+    #("Bo cancels", fn(played) { desk.does(played, bo, trade.Cancels) }),
     #("Ann leaves the world", fn(played) {
       desk.leaves_world(played, number: ann) |> desk.deliver
     }),
@@ -407,7 +387,7 @@ pub fn every_ending_frees_the_offered_items_test() -> Nil {
     |> desk.forget
     |> desk.store_answers(number: ann, outcome: SwapSaved)
     |> desk.deliver
-  assert written(swapped)
+  assert desk.both(swapped)
     == #([Gone(11, 23), Came(21, 23), Purse(900), Result(11, 1)], [
       Gone(21, 23),
       Came(11, 23),

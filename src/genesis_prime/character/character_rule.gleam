@@ -3510,25 +3510,9 @@ fn unless_offered(
   }
 }
 
-fn busy(state state: State, guid guid: Int) -> #(State, List(Out)) {
-  writing(state:, frames: [
-    inventory.failed(guid:, code: inventory.player_busy),
-  ])
-}
-
-fn intent_busy(
-  state state: State,
-  seq seq: Int,
-  guid guid: Int,
-) -> #(State, List(Out)) {
-  intent_settled(
-    state:,
-    seq:,
-    before: [],
-    frames: [inventory.failed(guid:, code: inventory.player_busy)],
-    told: quiet,
-    copied: [],
-  )
+/// The item error of a stack that is offered in the open trade.
+fn busy_frame(guid: Int) -> Frame {
+  inventory.failed(guid:, code: inventory.player_busy)
 }
 
 /// The characters this one ignores.
@@ -7147,11 +7131,9 @@ fn moved(
     inventory.DeleteRequested(request:) -> guid_at(state:, place: request.place)
     inventory.BankMoveRequested(request:) -> [request.item_guid]
   }
-  use <- unless_offered(state:, guids: named, refused: intent_busy(
-    state:,
-    seq:,
-    guid: _,
-  ))
+  use <- unless_offered(state:, guids: named, refused: fn(guid) {
+    intent_refused(state:, seq:, frame: busy_frame(guid))
+  })
   case
     inventory.take(
       items: state.items,
@@ -7209,11 +7191,9 @@ fn satchel_moved(
     satchel_move.MoveInAsked(request:) -> [request.item_guid]
     satchel_move.MoveOutAsked(..) -> []
   }
-  use <- unless_offered(state:, guids: named, refused: intent_busy(
-    state:,
-    seq:,
-    guid: _,
-  ))
+  use <- unless_offered(state:, guids: named, refused: fn(guid) {
+    intent_refused(state:, seq:, frame: busy_frame(guid))
+  })
   case
     satchel_move.take(
       items: state.items,
@@ -7439,11 +7419,9 @@ fn sold(
       )
     }
   }
-  use <- unless_offered(state:, guids: named, refused: intent_busy(
-    state:,
-    seq:,
-    guid: _,
-  ))
+  use <- unless_offered(state:, guids: named, refused: fn(guid) {
+    intent_refused(state:, seq:, frame: busy_frame(guid))
+  })
   case
     vendor_sale.take(
       asked:,
@@ -7811,9 +7789,9 @@ fn intent_dropped(
   )
 }
 
-/// A path request the window refuses: the intent settles at once with `frame`, the one frame
-/// that carries the code.
-fn path_request_refused(
+/// A request refused with a code: the intent settles at once with `frame`, the one frame that
+/// carries it.
+fn intent_refused(
   state state: State,
   seq seq: Int,
   frame frame: Frame,
@@ -7877,7 +7855,7 @@ fn path_unlock_decided(
   case decision {
     path_window.Ignored(text:) -> intent_dropped(state:, seq:, text:)
     path_window.Refused(code:) ->
-      path_request_refused(
+      intent_refused(
         state:,
         seq:,
         frame: path_window.result_frame(
@@ -8943,7 +8921,7 @@ fn path_change_decided(
   case decision {
     path_window.ChangeIgnored(text:) -> intent_dropped(state:, seq:, text:)
     path_window.ChangeRefused(code:) ->
-      path_request_refused(
+      intent_refused(
         state:,
         seq:,
         frame: path_window.change_result_frame(result: code),
@@ -11430,7 +11408,7 @@ fn loot_bag_requested(
   use <- unless_offered(
     state:,
     guids: [request.item_guid, ..guid_at(state:, place:)],
-    refused: busy(state:, guid: _),
+    refused: fn(guid) { writing(state:, frames: [busy_frame(guid)]) },
   )
   case
     loot_bag.decide(
@@ -12173,10 +12151,11 @@ fn generic_unlock_requested(
 ) -> #(State, List(Out)) {
   let place = request.place
   let answered = generic_unlock_result_told(state:, result: _)
-  use <- unless_offered(state:, guids: guid_at(state:, place:), refused: busy(
+  use <- unless_offered(
     state:,
-    guid: _,
-  ))
+    guids: guid_at(state:, place:),
+    refused: fn(guid) { writing(state:, frames: [busy_frame(guid)]) },
+  )
   case
     generic_unlock.decide(
       tables: rules.tables,

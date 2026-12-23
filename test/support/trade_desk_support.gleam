@@ -789,3 +789,23 @@ pub fn forget(desk: Desk) -> Desk {
 pub fn quiet(desk: Desk) -> Bool {
   desk.mail == []
 }
+
+/// Ann and Bo in a trade Bo accepted, with what was written forgotten.
+pub fn opened() -> Desk {
+  desk()
+  |> invite(from: ann, to: bo)
+  |> deliver
+  |> ask(number: bo, asked: trade.Accepts)
+  |> deliver
+  |> forget
+}
+
+/// The player's client sends `asked`, and every message is delivered.
+pub fn does(played: Desk, number: Int, asked: trade.Asked) -> Desk {
+  played |> ask(number:, asked:) |> deliver
+}
+
+/// What Ann's client and Bo's client were written since the last `forget`.
+pub fn both(played: Desk) -> #(List(Written), List(Written)) {
+  #(written(played, ann), written(played, bo))
+}
