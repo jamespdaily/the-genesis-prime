@@ -184,10 +184,10 @@ import genesis_prime/character/character_frame
 import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
 import genesis_prime/character/experience
-import genesis_prime/character/group/group
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
+import genesis_prime/character/group/group
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/path_mission
@@ -751,6 +751,15 @@ pub fn take(
   )
 }
 
+/// The group feature's state of the character the map is asked to take; `Error(Nil)` while
+/// the store is asked, when none is held yet.
+pub fn group_held(entry entry: State) -> Result(group.State, Nil) {
+  case entry {
+    Joining(group:, ..) -> Ok(group)
+    Loading(..) | Filling(..) -> Error(Nil)
+  }
+}
+
 /// Whose answer is awaited.
 pub fn awaiting(state state: State) -> Awaiting {
   case state {
@@ -783,6 +792,7 @@ pub fn loaded(
   visibility visibility: Dict(Int, List(Prerequisite)),
   spawns spawns: LoadedSpawns,
   invite_numbers invite_numbers: friend_invite.Numbers,
+  next_group_watch next_group_watch: Int,
   origin origin: Origin,
   now now: Now,
 ) -> Result(Loaded, Nil) {
@@ -898,6 +908,7 @@ pub fn loaded(
                     tables:,
                     visibility:,
                     invite_numbers:,
+                    next_group_watch:,
                     origin:,
                   )
                 _ ->
@@ -1011,6 +1022,7 @@ pub fn loaded(
             tables:,
             visibility:,
             invite_numbers:,
+            next_group_watch:,
             origin:,
           )
         store.ItemsNotSaved ->
@@ -1244,6 +1256,7 @@ fn joining_a_play(
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
   invite_numbers invite_numbers: friend_invite.Numbers,
+  next_group_watch next_group_watch: Int,
   origin origin: Origin,
 ) -> Loaded {
   let schematics = schematic_book.judged(tables:, stored: stored_schematics)
@@ -1341,7 +1354,7 @@ fn joining_a_play(
               materials:,
               friendships:,
               invites: friend_invite.starting(numbers: invite_numbers),
-              group: group.new(),
+              group: group.starting(next_watch: next_group_watch),
               reward_tracks: reward_tracks.kept,
               daily_login:,
               generic_unlocks:,

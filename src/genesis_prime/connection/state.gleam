@@ -238,6 +238,10 @@ pub type Session {
     /// connection's life, so a reply to an invite of an earlier play never meets a new invite
     /// (genesis_prime/character/friendship/friend_invite).
     invite_numbers: friend_invite.Numbers,
+    /// The number of the next watch of the connection's group features, which counts for the
+    /// connection's life, so a late reply to a tell of an earlier play never names a new one
+    /// (genesis_prime/character/group/group).
+    next_group_watch: Int,
     /// What the connection's life carries from one unit to the next: the counters the unit
     /// holds while it is in the world (`Carried`).
     carried: Carried,

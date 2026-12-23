@@ -16,7 +16,9 @@
 ////   player holds the name (0x41d or 0x456, PlayerNotFound).
 //// - The client shows one invite; its 0x41a answers it and 0x453's last bit is 1 for a join
 ////   request, 0 for a referral, which the server never sends (`opcode.0x453`).
-//// - A tell or a delivery for a character the connection no longer plays is dropped.
+//// - A tell or a delivery for a character the connection no longer plays is dropped. A tell
+////   to a connection that does not watch the service is answered NotDelivered.
+//// - A lost service also expires the join request the player waits on and the one shown.
 
 import genesis_prime/character/character_name
 import genesis_prime/data/gap
@@ -102,7 +104,8 @@ pub type PeerTell {
 }
 
 /// The group the client shows, the invite it shows, the watch on the service, the tells to
-/// other connections and the number of the next watch.
+/// other connections, the number of the next watch, the member whose group the player waits
+/// to join and the requester whose join request the client shows.
 pub type State {
   State(
     service: ServiceWatch,
@@ -110,6 +113,8 @@ pub type State {
     invite: Option(OpenInvite),
     told: List(PeerTell),
     next_watch: Int,
+    asked_to_join: Option(String),
+    request_shown: Option(String),
   )
 }
 
@@ -171,7 +176,15 @@ pub fn new() -> State {
     invite: None,
     told: [],
     next_watch: first_watch,
+    asked_to_join: None,
+    request_shown: None,
   )
+}
+
+/// `new`, numbering its watches from `next_watch`: a character entering on a connection that
+/// has watched before.
+pub fn starting(next_watch next_watch: Int) -> State {
+  State(..new(), next_watch:)
 }
 
 /// The character of `card` entered the world: the service is watched and told, unless it was
@@ -208,7 +221,7 @@ pub fn left(
     Unwatched -> []
   }
   let told = list.map(group.told, fn(peer) { Shell(Unwatch(peer.watch)) })
-  #(State(..new(), next_watch: group.next_watch), list.append(service, told))
+  #(starting(next_watch: group.next_watch), list.append(service, told))
 }
 
 /// The client asked something of its group.
@@ -274,7 +287,8 @@ pub fn asked(
             "an answer to a member's referral, which the server never sends",
           ),
         ])
-        _ ->
+        _ -> {
+          let group = State(..group, request_shown: None)
           to_service(group:, player:, command: fn(me) {
             groups_rule.Reply(
               from: me,
@@ -282,6 +296,7 @@ pub fn asked(
               accept: answer.accepted == 1,
             )
           })
+        }
       }
   }
 }
@@ -428,7 +443,8 @@ fn numbered(group group: State) -> #(WatchId, State) {
 }
 
 /// The service crashed and every group with it: the client is out of its group, its invite
-/// window closes and the service is watched again after `retry_ms`.
+/// window closes, the join requests waiting expire and the service is watched again after
+/// `retry_ms`.
 fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
   let out = case group.group {
     Some(id) -> [
@@ -442,9 +458,32 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
     ]
     None -> []
   }
+  let expired =
+    option.values([
+      option.map(group.asked_to_join, fn(name) {
+        request_result(name:, result: group_result.ExpiredInviter)
+      }),
+      option.map(group.request_shown, fn(name) {
+        request_result(name:, result: group_result.ExpiredInvitee)
+      }),
+    ])
+  let group =
+    State(
+      ..group,
+      service: Down(me:),
+      group: None,
+      invite: None,
+      asked_to_join: None,
+      request_shown: None,
+    )
   #(
-    State(..group, service: Down(me:), group: None, invite: None),
-    list.flatten([out, closed, [Shell(StartsRetry(after_ms: retry_ms))]]),
+    group,
+    list.flatten([
+      out,
+      closed,
+      expired,
+      [Shell(StartsRetry(after_ms: retry_ms))],
+    ]),
   )
 }
 
@@ -571,7 +610,8 @@ fn to_service(
 }
 
 /// An invite or a join request for the character `named` from `sender`'s connection: dropped
-/// for another character, refused to the sender if ignored, else told to the service.
+/// for another character, else told to the service. The sender is answered NotDelivered if it
+/// is ignored or the service is not watched.
 fn offered(
   group group: State,
   player player: Player,
@@ -586,16 +626,22 @@ fn offered(
   let ignored =
     sender.identity.realm_id == player.card.identity.realm_id
     && list.contains(player.ignored, sender.identity.character_id)
+  let not_delivered =
+    Shell(TellConnection(
+      to: from,
+      tell: group_tell.NotDelivered(watch:, sender: sender.identity),
+    ))
   case named == own, ignored {
     False, _ -> #(group, [])
-    True, True -> #(group, [
-      Shell(TellConnection(
-        to: from,
-        tell: group_tell.NotDelivered(watch:, sender: sender.identity),
-      )),
-    ])
-    True, False ->
-      to_service(group:, player:, command: fn(_me) { command(player.card) })
+    True, True -> #(group, [not_delivered])
+    True, False -> {
+      let #(group, told) =
+        to_service(group:, player:, command: fn(_me) { command(player.card) })
+      case group.service {
+        Up(..) -> #(group, told)
+        Down(..) | Unwatched -> #(group, list.append(told, [not_delivered]))
+      }
+    }
   }
 }
 
@@ -684,7 +730,8 @@ fn deliver(
     }
     groups_rule.JoinRequested(token:, requester:) -> {
       let groups_rule.Token(number) = token
-      #(group, [
+      let request_shown = Some(requester.details.name)
+      #(State(..group, request_shown:), [
         sent(
           group_join_request.message_id,
           GroupJoinRequest(
@@ -699,6 +746,7 @@ fn deliver(
       ])
     }
     groups_rule.RequestResult(name:, result:) -> {
+      let group = waiting_after(group:, name:, result:)
       let #(group, unwatched) = heard(group:, asking: AskingToJoin, name:)
       #(group, [request_result(name:, result:), ..unwatched])
     }
@@ -821,6 +869,27 @@ fn deliver(
       ])
     }
   }
+}
+
+/// The join requests still waiting after the service's `result` about `name`: the player's
+/// own waits from SentToLeader to the next result for that name, and ExpiredInvitee closes
+/// the one shown.
+fn waiting_after(
+  group group: State,
+  name name: String,
+  result result: GroupResult,
+) -> State {
+  let sent = result == group_result.SentToLeader
+  let asked_to_join = case sent, group.asked_to_join == Some(name) {
+    True, _ -> Some(name)
+    False, True -> None
+    False, False -> group.asked_to_join
+  }
+  let request_shown = case result == group_result.ExpiredInvitee {
+    True -> None
+    False -> group.request_shown
+  }
+  State(..group, asked_to_join:, request_shown:)
 }
 
 /// A member as 0x424, 0x427 and 0x405 carry it; `order` is its place in the group, which the

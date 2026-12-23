@@ -899,9 +899,28 @@ fn without_a_unit(
   }
 }
 
-/// The session with the chat's next whisper number and the friend invites' numbers, which count
-/// for the connection's life, copied from the character that leaves, so a reply to a whisper or
-/// an invite of this stay never meets a new one.
+/// A character the map refused to take back, which no rule steps: its group feature leaves
+/// here. The effects are the shell's, and the session keeps the next watch's number.
+pub fn groups_left(
+  session session: Session,
+  held held: group.State,
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  let connection = client_connection.connection(session.link)
+  let #(left, effects) = group.left(group: held, connection:)
+  let shell =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        group.Shell(effect:) -> Ok(group_effect(effect:))
+        // `left` only asks the shell.
+        group.Send(..) | group.Log(..) -> Error(Nil)
+      }
+    })
+  #(Session(..session, next_group_watch: left.next_watch), shell)
+}
+
+/// The session with the chat's next whisper number, the friend invites' numbers and the group's
+/// next watch number, which count for the connection's life, copied from the character that
+/// leaves, so a reply to a whisper, an invite or a tell of this stay never meets a new one.
 fn numbers_kept(session session: Session) -> Session {
   case connection_state.character_of(session.status) {
     Some(character) ->
@@ -909,6 +928,7 @@ fn numbers_kept(session session: Session) -> Session {
         ..session,
         next_whisper: chat.next_whisper(chat: character.chat),
         invite_numbers: friend_invite.numbers_of(invites: character.invites),
+        next_group_watch: character.group.next_watch,
       )
     None -> session
   }
