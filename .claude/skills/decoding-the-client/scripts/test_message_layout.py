@@ -17,7 +17,7 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
 import check_support as cs  # noqa: E402
-from message_layout import SCHEMA, Schema, built_body  # noqa: E402
+from message_layout import SCHEMA, Differs, Event, Events, Schema, built_body  # noqa: E402
 
 TOOL = SCRIPTS / "message_layout.py"
 # The messages the tool cannot compare, {id: why}. A message is added only with its reason, and never one whose layout
@@ -101,18 +101,33 @@ def number_row(name: str, width) -> str:
     return '  { name = "%s", %s },\n' % (name, kind)
 
 
+def redirected(old: str, new: str):
+    """A change of a message's direction."""
+    return lambda rows: [row.replace('direction = "%s"' % old, 'direction = "%s"' % new) for row in rows]
+
+
+def planted_message(message_id: int, name: str, *rows: str) -> str:
+    """The text of one server_to_client message, to add to the schema."""
+    return '\n[[message]]\nid = 0x%04X\nname = "%s"\ndirection = "server_to_client"\nfields = [\n%s]\n' % (
+        message_id, name, "".join(rows))
+
+
 def with_decor(entry) -> str:
     """The schema with message 0x4de added: a count, the messages remaining, then count entries (opcode.0x4de)."""
     return SCHEMA.read_text(encoding="utf-8") + (
         '\n[[record]]\nname = "planted_decor"\nfields = [\n' + "".join(number_row(*f) for f in entry) + "]\n"
-        '\n[[message]]\nid = 0x04DE\nname = "planted_residence_decor"\ndirection = "server_to_client"\nfields = [\n'
-        + number_row("decor_count", 32) + number_row("messages_remaining", 32)
-        + '  { name = "decor", kind = "array", count_field = "decor_count", element = "planted_decor" },\n]\n'
+    ) + planted_message(
+        0x04DE, "planted_residence_decor", number_row("decor_count", 32), number_row("messages_remaining", 32),
+        '  { name = "decor", kind = "array", count_field = "decor_count", element = "planted_decor" },\n',
     )
 
 
-class BuiltBodyTest(unittest.TestCase):
+class NoClientTest(unittest.TestCase):
     """The parts no client message reaches, so they are tested without the client."""
+
+    def test_a_text_of_another_length_differs(self):
+        with self.assertRaisesRegex(Differs, "field name: .* a text of 24 bits"):
+            Events([Event(0, 24, "text")]).take("name", "text", 8)
 
     def test_each_count_field_gets_its_own_count(self):
         # with one count for both, two arrays whose counts were exchanged would build the same body
@@ -160,6 +175,45 @@ class MessageLayoutTest(unittest.TestCase):
                     "field %s:" % field, "%d bits" % (old + 1), "%d bits" % old,
                 )
 
+    def test_each_altered_row_is_reported(self):
+        frame = appended("planted_frame", 'kind = "whole_frame"')
+        schema = altered("chat_format_item_id", widened("item_id", 18, 19))
+        # the /who search's kind 5, the guild, which the client's writer 0x140c1ed80 writes
+        schema = altered("who_term", lambda rows: [row for row in rows if "tag = 5," not in row], schema)
+        # all but kind 0 gone: every part the schema names is seen before the search has set a kind byte
+        schema = altered("movement_command", lambda rows: [r for r in rows if "tag = " not in r or "tag = 0," in r], schema)
+        # opcode.0x252: three 32-bit values read as 12 raw bytes; one bit moved between two keeps the total
+        schema = altered(0x0252, lambda rows: widened("pve_quest_id", 32, 31)(widened("pvp_quest_id", 32, 33)(rows)), schema)
+        schema = altered(0x07DD, frame, schema)  # opcode.0x7dd: a 64-bit id, so no write has a frame after it
+        schema = altered(0x0003, frame, schema)
+        schema = altered(0x00C5, redirected("client_to_server", "server_to_client"), schema)
+        schema = altered(0x0817, redirected("server_to_client", "both"), schema)
+        # opcode.0x4de without its array: the client reads an entry only because the built count is 1, not 0
+        schema += planted_message(
+            0x04DE, "planted_numbers", number_row("decor_count", 32), number_row("messages_remaining", 32))
+        schema += planted_message(0x0FFF, "planted_unregistered", number_row("value", 8))
+        rows = (
+            # a chat format of type 4, not the union's first variant (record 0x140085ca0: an 18-bit item id)
+            ("DIFFERS 0x01C8", "a variant of a message the client reads", ".item_id:", "19 bits", "18 bits"),
+            ("DIFFERS 0x01C3", "a variant of a message the client writes", ".item_id:"),
+            ("DIFFERS 0x0959", "a kind the schema has no variant for", "field terms[0]:", "kind 5", "who_term"),
+            ("DIFFERS 0x0637", "a union with one variant left", "writes kind", "movement_command"),
+            ("DIFFERS 0x0252", "a field inside a block off a byte", "field pvp_quest_id:", "33 bits", "a block"),
+            ("NOT COMPARED 0x07DD", "a whole frame no write shows", "whole frame planted_frame"),
+            ("NOT COMPARED 0x0003", "a whole frame in a message the client reads", "field planted_frame:"),
+            ("DIFFERS 0x04DE", "a number the schema does not know to be a count", "after the last field"),
+            ("DIFFERS 0x00C5", "no reader", "the client has no reader"),
+            ("DIFFERS 0x0817", "both ways, with no writer", "the client has no writer"),
+            ("DIFFERS 0x0FFF", "an id the client does not register", "registers no message"),
+        )
+        code, lines, summary = check(*(int(row[0].split()[-1], 16) for row in rows), schema=schema)
+        self.assertEqual((code, len(lines)), (1, len(rows)), lines or summary)
+        for start, rule, *words in rows:
+            with self.subTest(rule):
+                line = next((line for line in lines if line.startswith(start + " ")), "")
+                for word in [start, *words]:
+                    self.assertIn(word, line, lines)
+
     def test_two_swapped_fields_are_reported(self):
         # opcode.0x3: a 16-bit value, then a 5-bit one; opcode.0xc5: a 14-bit id, then a 5-bit choice
         self.assert_differs(0x0003, altered(0x0003, swapped("unread_6", "unread_7")), "field unread_7:", "5 bits", "16 bits")
@@ -190,11 +244,6 @@ class MessageLayoutTest(unittest.TestCase):
         self.assert_matches(0x0252)
         self.assert_differs(0x0252, altered(0x0252, widened("pve_quest_id", 32, 24)), "after the last field", "8 bits more")
 
-    def test_a_field_inside_a_block_starts_and_ends_on_a_byte(self):
-        # opcode.0x252: three 32-bit values read as 12 raw bytes; one bit moved between two keeps the total
-        moved = altered(0x0252, lambda rows: widened("pve_quest_id", 32, 31)(widened("pvp_quest_id", 32, 33)(rows)))
-        self.assert_differs(0x0252, moved, "field pvp_quest_id:", "33 bits", "a block")
-
     def test_draft_prints_the_rows_of_an_unbuilt_message(self):
         with self.subTest("a written message: opcode.0x149, a location in 9 bits and a bag index in 32"):
             text, rows = draft(0x0149)
@@ -211,26 +260,6 @@ class MessageLayoutTest(unittest.TestCase):
             text, rows = draft(0x050B)
             entries, flags = rows["fields"][-2:]
             self.assertEqual((entries["kind"], flags["counted_by"], flags["element_bits"]), ("array", entries["name"], 1), text)
-
-    def test_a_whole_frame_no_write_shows_is_not_a_match(self):
-        # opcode.0xc5 ends with its 32-bit value, so no write of the client has a frame after it
-        schema = altered(0x00C5, appended("planted_frame", 'kind = "whole_frame"'))
-        code, lines, summary = check(0x00C5, schema=schema)
-        self.assertEqual(len(lines), 1, summary)
-        self.assertIn("NOT COMPARED 0x00C5", lines[0])
-        self.assertIn("whole frame planted_frame", lines[0])
-
-    def test_a_whole_frame_in_a_read_message_is_reported_by_name(self):
-        schema = altered(0x0817, appended("planted_frame", 'kind = "whole_frame"'))
-        code, lines, summary = check(0x0817, schema=schema)
-        self.assertEqual(len(lines), 1, summary)
-        self.assertIn("NOT COMPARED 0x0817 spell_threshold_index", lines[0])
-        self.assertIn("field planted_frame:", lines[0])
-
-    def test_a_union_kind_the_schema_lacks_is_reported(self):
-        # the /who search's kind 5, the guild: the client's writer 0x140c1ed80 writes it
-        without = altered("who_term", lambda rows: [row for row in rows if "tag = 5," not in row])
-        self.assert_differs(0x0959, without, "field terms[0]:", "kind 5", "who_term")
 
     def test_draft_takes_a_layout_that_changes_at_its_first_number(self):
         # the readers of 0x76, 0x3dc and 0x775 take 32 bits where that number is 0, and another layout where it is 1
@@ -252,7 +281,7 @@ sys.exit(message_layout.main(["message_layout.py", "draft", "0x0817"]))
         for words in ("drafting message 0x0817 failed", "Traceback", "KeyError"):
             self.assertIn(words, done.stderr)
 
-    def test_a_reader_that_faults_fails_the_check(self):
+    def test_a_reader_that_faults_or_refuses_fails_the_check(self):
         done = run_planted("""
 class Planted(message_layout.Reading):
     def __init__(self, image):
@@ -261,13 +290,17 @@ class Planted(message_layout.Reading):
             raise client_oracle.Fault("planted")
         self.oracle.machine.hook(self.oracle.table[0x0817].reader, fail)
 
+    def run(self, message_id, body):
+        answer, events = super().run(message_id, body)
+        return dict(answer, result="REFUSED"), events
+
 message_layout.Reading = Planted
 sys.exit(message_layout.main(["message_layout.py", "check", "0x0817", "0x0252"]))
 """)
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr[-2000:])
-        self.assertIn("FAULT 0x0817", done.stdout)
-        self.assertIn("planted", done.stdout)
-        self.assertIn("2 messages, 0 differ, 1 faulted, 0 not compared", done.stdout)
+        for words in ("FAULT 0x0817", "planted", "DIFFERS 0x0252", "REFUSED"):
+            self.assertIn(words, done.stdout)
+        self.assertIn("2 messages, 1 differ, 1 faulted, 0 not compared", done.stdout)
 
 
 if __name__ == "__main__":
