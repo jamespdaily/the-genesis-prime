@@ -194,38 +194,34 @@ fn first(
 ) -> store.Request {
   let assert [#(metal, _, _, _), #(cloth, _, _, _)] = stacks
     as "the seeded bags hold the metal and the cloth"
-  store.Items(
-    store.CraftItem(
-      account_id: stored.account,
-      character_id: stored.character_id,
-      session_epoch: epoch,
-      tradeskill_id: tradeskill,
-      experience: 0,
-      experience_after: 10,
-      taken: [
-        SoldStack(
-          item_guid: metal,
+  giving(
+    stored:,
+    epoch:,
+    experience: 0,
+    experience_after: 10,
+    taken: [
+      SoldStack(
+        item_guid: metal,
+        location: 1,
+        held_count: metal_held,
+        sold_count: 4,
+      ),
+      SoldStack(item_guid: cloth, location: 1, held_count: 2, sold_count: 2),
+    ],
+    satchel: [
+      MaterialChange(material_id: metal_material, held: 6, after: 0),
+      MaterialChange(material_id: cloth_material, held: 2, after: 0),
+    ],
+    placed: [
+      Placed(item2_id: Item2Id(output_item), grow: [], make: [
+        NewStack(
           location: 1,
-          held_count: metal_held,
-          sold_count: 4,
+          bag_index: 1,
+          stack_count: 5,
+          words: store.plain_words,
         ),
-        SoldStack(item_guid: cloth, location: 1, held_count: 2, sold_count: 2),
-      ],
-      satchel: [
-        MaterialChange(material_id: metal_material, held: 6, after: 0),
-        MaterialChange(material_id: cloth_material, held: 2, after: 0),
-      ],
-      placed: [
-        Placed(item2_id: Item2Id(output_item), grow: [], make: [
-          NewStack(
-            location: 1,
-            bag_index: 1,
-            stack_count: 5,
-            words: store.plain_words,
-          ),
-        ]),
-      ],
-    ),
+      ]),
+    ],
   )
 }
 
@@ -243,43 +239,31 @@ fn second(
   experience experience: Int,
   make make: List(store.NewStack),
 ) -> store.Request {
-  store.Items(
-    store.CraftItem(
-      account_id: stored.account,
-      character_id: stored.character_id,
-      session_epoch: epoch,
-      tradeskill_id: tradeskill,
-      experience:,
-      experience_after: 20,
-      taken: [
-        SoldStack(
-          item_guid: metal,
-          location: 1,
-          held_count: metal_held,
-          sold_count: 2,
-        ),
-      ],
-      satchel: [
-        MaterialChange(
-          material_id: metal_material,
-          held: satchel_held,
-          after: 0,
-        ),
-      ],
-      placed: [
-        Placed(
-          item2_id: Item2Id(output_item),
-          grow: [
-            StackGrowth(
-              item_guid: output,
-              held_count: output_held,
-              new_count: 10,
-            ),
-          ],
-          make:,
-        ),
-      ],
-    ),
+  giving(
+    stored:,
+    epoch:,
+    experience:,
+    experience_after: 20,
+    taken: [
+      SoldStack(
+        item_guid: metal,
+        location: 1,
+        held_count: metal_held,
+        sold_count: 2,
+      ),
+    ],
+    satchel: [
+      MaterialChange(material_id: metal_material, held: satchel_held, after: 0),
+    ],
+    placed: [
+      Placed(
+        item2_id: Item2Id(output_item),
+        grow: [
+          StackGrowth(item_guid: output, held_count: output_held, new_count: 10),
+        ],
+        make:,
+      ),
+    ],
   )
 }
 
@@ -287,12 +271,14 @@ fn ask(stored stored: Stored, request request: store.Request) -> store.Answer {
   account_store_support.ask(store: stored.store, request:)
 }
 
-/// A request over the seeded character, under `epoch`, that gives `placed` and earns 10
-/// experience from `experience`, with the satchel's changes and no stack taken.
+/// A craft request of the seeded character's tradeskill under `epoch`, from `experience` to
+/// `experience_after`.
 fn giving(
   stored stored: Stored,
   epoch epoch: store.SessionEpoch,
   experience experience: Int,
+  experience_after experience_after: Int,
+  taken taken: List(store.SoldStack),
   satchel satchel: List(store.MaterialChange),
   placed placed: List(store.Placed),
 ) -> store.Request {
@@ -302,8 +288,8 @@ fn giving(
     session_epoch: epoch,
     tradeskill_id: tradeskill,
     experience:,
-    experience_after: experience + 10,
-    taken: [],
+    experience_after:,
+    taken:,
     satchel:,
     placed:,
   ))
@@ -330,6 +316,8 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
         stored:,
         epoch: before.epoch,
         experience: 0,
+        experience_after: 10,
+        taken: [],
         satchel: [
           MaterialChange(material_id: metal_material, held: 6, after: 1),
           MaterialChange(material_id: cloth_material, held: 2, after: 0),
@@ -357,6 +345,8 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
         stored:,
         epoch: refused.epoch,
         experience: 0,
+        experience_after: 10,
+        taken: [],
         satchel: [
           MaterialChange(material_id: metal_material, held: 6, after: 1),
           MaterialChange(material_id: cloth_material, held: 2, after: 0),
@@ -398,6 +388,8 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
         stored:,
         epoch: two.epoch,
         experience: 10,
+        experience_after: 20,
+        taken: [],
         satchel: [],
         placed: [
           Placed(
@@ -432,6 +424,8 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
         stored:,
         epoch: grown.epoch,
         experience: 20,
+        experience_after: 30,
+        taken: [],
         satchel: [
           MaterialChange(material_id: metal_material, held: 1, after: 9),
         ],
