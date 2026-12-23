@@ -39,6 +39,7 @@ import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_count_changed
 import genesis_prime/data/message/supply_satchel_update
 import genesis_prime/data/message/tradeskill_additive_add.{
   type TradeskillAdditiveAdd, TradeskillAdditiveAdd,
@@ -53,6 +54,7 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/platform/store/store.{type CurrentCraft, CurrentCraft}
+import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/unit/sight/shown
 import gleam/int
@@ -103,6 +105,8 @@ const opcode_craft_result = 0x0853
 
 const opcode_item_added = 0x0111
 
+const opcode_item_count_changed = 0x017F
+
 const opcode_satchel_update = 0x0199
 
 const opcode_tradeskill_update = 0x0860
@@ -115,6 +119,8 @@ type Told {
   Current(schematic: Int, crafts: Int, additives: Int, x: Float, y: Float)
   Satchel(material: Int, count: Int)
   Added(item2: Int, count: Int)
+  /// A bag stack lowered to `count`.
+  Counted(guid: Int, count: Int, reason: Int)
   Credits(total: Int)
   Skill(tradeskill: Int, experience: Int)
   Result(pass: Int, schematic: Int, item2: Int, experience: Int)
@@ -153,6 +159,14 @@ fn frames(outs outs: List(Out)) -> List(Told) {
         let assert Ok(message) = item_added.decode(frame.body)
         let item = message.held_item.item
         Ok(Added(item2: item.item_id, count: item.stack_count))
+      }
+      id if id == opcode_item_count_changed -> {
+        let assert Ok(message) = item_count_changed.decode(frame.body)
+        Ok(Counted(
+          guid: message.item_guid,
+          count: message.count,
+          reason: message.reason,
+        ))
       }
       id if id == opcode_currency_changed -> {
         let assert Ok(message) = currency_changed.decode(frame.body)
@@ -489,6 +503,59 @@ pub fn a_grid_craft_start_takes_the_materials_and_tells_the_craft_at_the_origin_
       store.HeldMaterial(material_id: paste_id, count: 0),
     ]
     as "and holds none of the materials"
+  // The satchel holds all the metal and one of the four paste, and a bag stack of five the
+  // rest of it (guid 9001).
+  let bench =
+    on_the_fixture(
+      Setup(
+        ..setup(),
+        satchel: [
+          store.HeldMaterial(material_id: metal_id, count: 4),
+          store.HeldMaterial(material_id: paste_id, count: 1),
+        ],
+        bags: [#(14_974, 5)],
+      ),
+    )
+  let #(asking, outs) =
+    step(
+      state: bench.state,
+      bench:,
+      message: asked(bench:, asked: grid_craft.Starts(start(schematic: base))),
+    )
+  let assert store.StartCraft(taken:, satchel_out:, ..) = the_ask(outs:)
+    as "a start"
+  assert taken
+    == [
+      store.SoldStack(
+        item_guid: 9001,
+        location: 1,
+        held_count: 5,
+        sold_count: 3,
+      ),
+    ]
+    as "the bag gives the three the satchel is short of"
+  assert list.sort(satchel_out, fn(a, b) {
+      int.compare(a.material_id, b.material_id)
+    })
+    == [
+      store.MaterialChange(material_id: metal_id, held: 4, after: 0),
+      store.MaterialChange(material_id: paste_id, held: 1, after: 0),
+    ]
+    as "and the satchel all it holds"
+  let #(after, told) =
+    saved(state: asking, bench:, answer: store.CraftStarted(craft_id:))
+  assert frames(outs: told)
+    == [
+      Counted(guid: 9001, count: 2, reason: item_frame.crafting),
+      Satchel(material: metal_id, count: 0),
+      Satchel(material: paste_id, count: 0),
+      Current(schematic: base, crafts: 1, additives: 0, x: 0.0, y: 0.0),
+    ]
+    as "the bag stack, the satchel and then the craft"
+  let assert [stack] =
+    list.filter(after.items, fn(item) { item.item_guid == 9001 })
+    as "the bag stack stays"
+  assert stack.stack_count == 2 as "and holds what was not taken"
 }
 
 /// Asserts a request the server refuses: nothing asked, nothing drawn, the client told the craft

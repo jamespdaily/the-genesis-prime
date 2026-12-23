@@ -7,9 +7,16 @@
 //// - `0x1405a0050`: the recipe the client shows is the first variant the player knows whose
 ////   centre (the row's vectorX and vectorY) is within its radius of the marker, a distance equal
 ////   to the radius being a hit, and the base recipe otherwise.
+//// - `0x1405be260`: the client's list of a recipe's variants is in the order of the records of
+////   TradeskillSchematic2's file, which is not id order. The file holds variant 1280 of recipe
+////   1277 as record 1964 and variant 1278 as record 1992. Their circles, (-5.5, 3.5) and
+////   (-5.0, 2.5) with radius 1.0, overlap.
 
 import genesis_prime/character/tradeskill/grid_craft
-import genesis_prime/data/table/id.{TradeskillAdditiveId, TradeskillId}
+import genesis_prime/data/table/id.{
+  TradeskillAdditiveId, TradeskillId, TradeskillSchematic2Id,
+}
+import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_additive
 import genesis_prime/data/table/tradeskill_schematic2
@@ -21,6 +28,8 @@ import gleam/set
 import qcheck
 import support/character_tables
 import support/client_tables
+import support/fixture_tables
+import support/planted_table.{Integer}
 import tools/owned_test
 import unitest
 
@@ -166,4 +175,67 @@ pub fn every_taught_variant_is_made_at_its_centre_by_a_player_who_knows_it_test(
     })
   assert list.map(missed, fn(pair) { { pair.1 }.id }) == []
     as "a marker at a variant's centre makes that variant"
+}
+
+/// The tables with the recipe `schematic_id` taken out and added again, so that its record is
+/// the last of the file.
+fn put_last(
+  tables tables: store.Tables,
+  schematic_id schematic_id: Int,
+) -> store.Tables {
+  let entry = tradeskill_schematic2.entry()
+  let schema = tradeskill_schematic2.schema
+  let assert [_] as row =
+    list.filter(fixture_tables.committed_rows(schema), fn(row) {
+      let assert [Integer(id), ..] = row as "a row holds its id first"
+      id == schematic_id
+    })
+    as "the fixture holds the recipe"
+  let assert Ok(edited) =
+    store.edit(
+      tables:,
+      with: [
+        store.remove_rows(entry, ids: [schematic_id]),
+        store.put_rows(entry, planted_table.file(schema:, rows: row).1),
+      ],
+      requirements: [],
+      derivations: [],
+    )
+    as "the recipe moves to the end of the file"
+  edited
+}
+
+pub fn where_two_circles_overlap_the_variant_first_in_the_tables_file_is_made_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The committed rows are in id order, so the unedited tables hold 1278 first.
+  let by_id = character_tables.shared()
+  let as_the_client_holds_them = put_last(tables: by_id, schematic_id: 1278)
+  let rows = [
+    #("1278 first in the file", by_id, 1278),
+    #("1280 first in the file", as_the_client_holds_them, 1280),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, tables, expected) = row
+    let assert Ok(base) =
+      tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(1277))
+      as "the fixture holds recipe 1277"
+    let made =
+      grid_craft.made(
+        tables:,
+        base:,
+        marker: grid_point.new(x: -5.25, y: 3.0),
+        known: set.from_list([1278, 1280]),
+      )
+    assert made.id == expected as name
+  })
+}
+
+pub fn the_clients_file_holds_variant_1280_before_variant_1278_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("client_rows")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let place = store.place(entry: tradeskill_schematic2.entry(), tables:, id: _)
+  assert #(place(1280), place(1278)) == #(Ok(1964), Ok(1992))
+    as "the two variants' records in the client's file"
 }

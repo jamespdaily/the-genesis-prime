@@ -407,6 +407,9 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 14893	0	0	0	2	5198	0	16	48	361	0	0	0	0	0	16	10	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	229019	229020		ClientSprites:Icon_ItemMisc_UI_Item_Bomb	0
 14912	0	0	0	2	5231	0	16	48	361	0	0	0	0	0	36	25	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	229596	0		ClientSprites:Icon_ItemMisc_Gas_Mask	0
 14914	0	0	0	2	5484	0	16	48	361	0	0	0	0	0	39	25	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	229598	229639		ClientSprites:Icon_ItemMisc_Eldan_Detonator	0
+14935	0	0	0	3	8134	0	15	7	215	0	0	0	0	0	33	31	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0x00000000	229619	229667		ClientSprites:Icon_ItemMisc_Gadget_03	0
+14936	0	0	0	3	6283	0	15	7	215	0	0	0	0	0	35	35	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0x00000000	229620	229670		ClientSprites:Icon_ItemMisc_brewing_set	0
+14938	0	0	0	3	6242	0	15	7	215	0	0	0	0	0	36	34	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0x00000000	229622	0		ClientSprites:Icon_ItemMisc_SurvivalSupplyStash	0
 14960	0	0	0	3	5211	0	16	48	329	0	0	0	0	0	30	20	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	229720	0		ClientSprites:Icon_ItemMisc_potion_0001	0
 14961	0	0	0	3	5183	0	16	48	329	0	0	0	0	0	30	20	0	0	0	50	1	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	229721	0		ClientSprites:Icon_ItemMisc_potion_0002	0
 14974	0	0	0	2	0	0	27	109	391	0	0	0	0	0	10	5	0	0	0	250	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	1	0	178	0	0	0x00000000	229735	625883		ClientSprites:Icon_ItemMisc_Bottle_01	0

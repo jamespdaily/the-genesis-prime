@@ -264,6 +264,20 @@ pub fn entry(
   )
 }
 
+/// STUB
+pub fn keeping_file_order(entry: Entry) -> Entry {
+  entry
+}
+
+/// STUB
+pub fn place(
+  entry _entry: Entry,
+  tables _tables: Tables,
+  id _id: Int,
+) -> Result(Int, Nil) {
+  Error(Nil)
+}
+
 /// A change that puts the rows of a table file into the table of the entry,
 /// each replacing the row of its id or adding one; a table the load lacks
 /// becomes the rows of the file. The file is checked as a load checks it.
