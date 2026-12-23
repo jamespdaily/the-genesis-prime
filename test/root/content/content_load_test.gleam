@@ -1464,7 +1464,7 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
   assert set.size(content_spawn.loaded_spawns(key:).ids) == 80_787
     as "the stored and placed spawns of every world: 79,896 before the Dominion places, the one more is the Xenobreeder, the 6 more are the placed Dominion creatures, the 15 more are the creatures of the collect objectives a creature row links that no stored row serves, in a world that holds a stored row, the one fewer is Pyrius Octavian's click row, which the kill row of the same quest serves, the 252 more are the receivers placed at their circles outside World 3460, one for each world, creature and circle, but none at a circle that lies within one circle's radius of another the creature stands at, and the 618 more are the talk, use and choice stands at the circles beyond World 3460, with the same rule and none where a stored row of the creature is in the circle's world"
   assert set.size(content_spawn.reused_unit_objectives(key:)) == 902
-    as "the objectives whose unit counts again: 872 of the unit objectives (types 5, 32, 12 and 23, and the cast types 11, 35 and 36), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
+    as "the objectives whose unit counts again: 872 of the unit objectives (types 5, 32, 12 and 23, and the cast types 11, 35 and 36, among them QuestObjective 12639 and 14497 of type 35 and 15042 of type 36), and the 30 collect objectives of a count above 1 whose linked creatures are stored or placed fewer times than the count"
   let Manifest(spawn_sha256:, spawn_rows:, ..) = content.manifest
   assert spawn_sha256 == world_content_support.pinned_spawn_sha256
     && spawn_rows == 77_794
