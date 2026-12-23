@@ -20,7 +20,7 @@ import genesis_prime/data/message/character_info_request
 import gleam/list
 import support/character_info_support as info_support
 import support/driven_time
-import support/game_wire_support.{new_player_at_level, send_play}
+import support/game_wire_support.{new_player_at_level, plays}
 import support/login_support
 import support/mail_support
 import tools/owned_test
@@ -53,14 +53,7 @@ fn sender_plays(
     |> pog.parameter(pog.int(credits_before))
     |> pog.execute(pool)
     as "the sender holds credits"
-  plays(game:, character:)
-}
-
-/// The character plays: the bytes read beyond the entry's burst.
-fn plays(game game: game_client.Game, character character: Int) -> BitArray {
-  send_play(game:, character_id: character)
-  let #(_burst, have) = game_client.read_entry_kept(game:, have: <<>>)
-  have
+  plays(game:, character_id: character)
 }
 
 // Whole server: plain mail: no layer below holds the sockets, the registry's watch that tells the recipient in the world, and the store's rows kept across the recipient's login together
@@ -92,7 +85,7 @@ pub fn whole_server_mail_bots_send_read_delete_test() -> Nil {
       class_id: 4,
       level: 1,
     )
-  let online_have = plays(game: online, character: online_id)
+  let online_have = plays(game: online, character_id: online_id)
   let have = sender_plays(started:, game: sender, character: sender_id)
   // The sender writes to the character in the world and to the one that is away.
   let #(to_online, have) =
@@ -161,7 +154,7 @@ pub fn whole_server_mail_bots_send_read_delete_test() -> Nil {
   assert deleted.deleted == [arrived.mail_id] && deleted.results == []
     as "opcode.0x5a7: the delete is told by one 0x05A7 with the mail id"
   // The recipient that was away finds its mail in the entry of its login, flag clear.
-  let have = plays(game: away, character: away_id)
+  let have = plays(game: away, character_id: away_id)
   let #(entry, have) = mail_bot.read_answer(game: away, have:)
   let assert [listing] = entry.inboxes
     as "opcode.0x5a3: the login lists the stored mail by one 0x05A3"

@@ -231,6 +231,8 @@ pub fn main() -> Nil {
         ),
       ),
       sessions_shutdown_ms: 3000,
+      groups: process.new_name("groups"),
+      groups_shutdown_ms: 3000,
       tree_restarts: case mode {
         GivesUp -> gives_up_restarts
         Serving

@@ -499,6 +499,9 @@ pub type Address {
   /// The process that owns the who list's table and is the only one that writes it
   /// (genesis_prime/platform/who_table): the index sends it each change of a row.
   WhoTable
+  /// The service that holds every group (genesis_prime/platform/groups/groups_rule): a
+  /// connection watches it and tells it what its player does about a group.
+  Groups
 }
 
 /// One connection, unique for the node's life; the shell picks it when it

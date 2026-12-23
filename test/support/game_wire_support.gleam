@@ -199,6 +199,16 @@ pub fn send_play(
   game_client.send(game:, message_id: 0x07DD, body:)
 }
 
+/// The character plays; gives the bytes read beyond its entry burst.
+pub fn plays(
+  game game: game_client.Game,
+  character_id character_id: Int,
+) -> BitArray {
+  send_play(game:, character_id:)
+  let #(_burst, have) = game_client.read_entry_kept(game:, have: <<>>)
+  have
+}
+
 /// Asks for the list again, as the client does when it opens character select,
 /// and gives its entries.
 pub fn listed_entries(

@@ -6,6 +6,9 @@
 ////   the client's readers, which `wire_client_message_test` reads against the
 ////   bytes the client sent in the recordings and `bit_stream_test` round-trips),
 ////   and the expected intent holds the record that was written.
+//// - The bodies of the seven group requests, the widths of the client's writers in order
+////   (`opcode.0x416`, `opcode.0x422`, `opcode.0x41a`, `opcode.0x42b`, `opcode.0x428`,
+////   `opcode.0x446`, `opcode.0x453`), as `game_connection_group_test` builds them.
 //// - The reader of the client stops with 0x80070026 when a body ends inside a
 ////   field (`character_message_vector_test`), so a body cut short is refused,
 ////   except where the body is empty (a row says so).
@@ -15,6 +18,7 @@
 import connection/intent_support
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/group
 import genesis_prime/character/intent/character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
@@ -61,6 +65,13 @@ import genesis_prime/data/message/friendship_remove_by_name.{
 }
 import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
+import genesis_prime/data/message/group_invite.{GroupInvite}
+import genesis_prime/data/message/group_invite_response.{GroupInviteResponse}
+import genesis_prime/data/message/group_kick.{GroupKick}
+import genesis_prime/data/message/group_leave.{GroupLeave}
+import genesis_prime/data/message/group_promote.{GroupPromote}
+import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
+import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
 import genesis_prime/data/message/input_key_set.{InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
@@ -740,7 +751,99 @@ fn rows() -> List(Row) {
       Refused,
       "0x0400, the unlock request of the item at the first bag's fifth slot",
     ),
+    Row(
+      0x0416,
+      packed_text_pair("Zed Qu", "Aurin"),
+      character.Group(
+        group.Invites(GroupInvite(name: "Zed Qu", realm_name: "Aurin")),
+      ),
+      Refused,
+      "the writer of opcode.0x416: a name and a realm name",
+    ),
+    Row(
+      0x0422,
+      packed_text_pair("Zed Qu", "Aurin"),
+      character.Group(
+        group.AsksToJoin(GroupRequestJoin(name: "Zed Qu", realm_name: "Aurin")),
+      ),
+      Refused,
+      "the writer of opcode.0x422: a name and a realm name",
+    ),
+    Row(
+      0x041A,
+      message_support.packed([#(64, 0x1234), #(1, 1), #(32, 3)]),
+      character.Group(
+        group.AnswersInvite(GroupInviteResponse(
+          invite_id: 0x1234,
+          accepted: 1,
+          roles: 3,
+        )),
+      ),
+      Refused,
+      "the writer of opcode.0x41a: an invite id, one bit and a 32-bit roles word",
+    ),
+    Row(
+      0x042B,
+      message_support.packed([#(64, 0xABCDEF), #(1, 1)]),
+      character.Group(group.Leaves(GroupLeave(group_id: 0xABCDEF, disband: 1))),
+      Refused,
+      "the writer of opcode.0x42b: a group id and one bit",
+    ),
+    Row(
+      0x0428,
+      message_support.packed([#(64, 0xABCDEF), #(14, 7), #(64, 0x99)]),
+      character.Group(
+        group.Kicks(GroupKick(
+          group_id: 0xABCDEF,
+          realm_id: 7,
+          character_id: 0x99,
+        )),
+      ),
+      Refused,
+      "the writer of opcode.0x428: a group id, a realm id and a character id",
+    ),
+    Row(
+      0x0446,
+      message_support.packed([#(64, 0xABCDEF), #(14, 7), #(64, 0x99)]),
+      character.Group(
+        group.Promotes(GroupPromote(
+          group_id: 0xABCDEF,
+          realm_id: 7,
+          character_id: 0x99,
+        )),
+      ),
+      Refused,
+      "the writer of opcode.0x446: a group id, a realm id and a character id",
+    ),
+    Row(
+      0x0453,
+      message_support.packed(
+        list.flatten([
+          [#(64, 0x77), #(1, 1)],
+          text_bits("Bo"),
+          [#(1, 1)],
+        ]),
+      ),
+      character.Group(
+        group.AnswersRequest(GroupRequestAnswer(
+          request_token: 0x77,
+          accepted: 1,
+          requester_name: "Bo",
+          answers_request: 1,
+        )),
+      ),
+      Refused,
+      "the writer of opcode.0x453: a token, one bit, a name and one bit",
+    ),
   ]
+}
+
+fn text_bits(text text: String) -> List(#(Int, Int)) {
+  message_support.wide_text_bits(units: message_support.basic_units(text))
+}
+
+fn packed_text_pair(first: String, second: String) -> BitArray {
+  message_support.packed(list.flatten([text_bits(first), text_bits(second)]))
 }
 
 pub fn every_row_of_the_routing_table_the_character_owns_decodes_to_its_intent_or_is_refused_by_its_own_id_test() -> Nil {
