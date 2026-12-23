@@ -1,8 +1,9 @@
 //// Players and the trades service, stepped by a test with no process: each player's trade
 //// feature (`character/trade/trade`), the service's rule (`platform/trades/trades_rule`) and the
 //// messages between them, delivered in the order they were sent unless a test holds back those
-//// for one player, or one player's tells to the service. Player `n` is on the connection `n`, is the character `n`, has the unit at the address of
-//// number `n` and unit id `100 + n`, and sees every other player at the place it stands.
+//// for one player, or one player's tells to the service. Player `n` is on the connection `n`, is
+//// the character `n`, has the unit at the address of number `n` and unit id `100 + n`, and sees
+//// every other player at the place it stands.
 //// Players 1, 2 and 3 are Ann, Bo and Cy, 1 m apart, alive and out of combat.
 ////
 //// ```

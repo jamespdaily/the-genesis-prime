@@ -53,7 +53,7 @@ import genesis_prime/platform/groups/groups_rule.{
   type Addressed, type Card, type Command, type GroupId, type Identity,
   type InviteId,
 }
-import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type EndKind, type LogLevel, type WatchId, LogInfo,
   LogWarning, WatchId,
@@ -949,5 +949,5 @@ fn sent(
   message: a,
   encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
 ) -> Effect {
-  Send(frame.of_message(message_id:, message:, encode:))
+  Send(Frame(message_id:, body: bit_stream.must(message, encode)))
 }
