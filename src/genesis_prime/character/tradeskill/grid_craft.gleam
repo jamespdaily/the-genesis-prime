@@ -380,16 +380,6 @@ pub fn made(
   marker marker: GridPoint,
   known known: Set(Int),
 ) -> TradeskillSchematic2 {
-  let place = fn(variant: TradeskillSchematic2) {
-    let assert Ok(place) =
-      table_store.place(
-        entry: tradeskill_schematic2.entry(),
-        tables:,
-        id: variant.id,
-      )
-      as "a recipe read from the table has a place in its file"
-    place
-  }
   tradeskill_schematic2.all(tables)
   |> list.filter(fn(variant) {
     variant.tradeskill_schematic2_id_parent == base.id
@@ -401,8 +391,18 @@ pub fn made(
     )
     <=. float32.rounded(value: variant.radius)
   })
-  |> list.sort(fn(a, b) { int.compare(place(a), place(b)) })
+  // The client's list is of the file's records, so it is read by each one's place there.
+  |> list.filter_map(fn(variant) {
+    table_store.place(
+      entry: tradeskill_schematic2.entry(),
+      tables:,
+      id: variant.id,
+    )
+    |> result.map(fn(place) { #(place, variant) })
+  })
+  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
   |> list.first
+  |> result.map(fn(first) { first.1 })
   |> result.unwrap(base)
 }
 
