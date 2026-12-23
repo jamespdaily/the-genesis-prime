@@ -112,6 +112,8 @@ pub fn chat_effects(
         ])
         chat.RunCommand(..) ->
           panic as "a command is handed back by chat_message, which ends the step with it"
+        chat.SaysToParty(..) ->
+          panic as "the character takes a party line to its group, never as a chat effect"
         chat.UnknownZone(world_zone_id:) ->
           case set.contains(session.unknown_zones_logged, world_zone_id) {
             True -> #(session, written)

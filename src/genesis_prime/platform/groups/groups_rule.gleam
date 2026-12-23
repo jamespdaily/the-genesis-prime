@@ -4,7 +4,8 @@
 //// (`step.Groups`), tells it a `Message` and turns each `Delivery` into the client's frames.
 ////
 //// A tell goes to the process the connection's watch found, never to whatever holds the name,
-//// so none from before a restart reaches the new service, whose numbers start at 1 again. Each
+//// so none from before a restart reaches the new service, whose invite and request numbers
+//// start at 1 again; a group's number is never used again (`group_id`). Each
 //// `Message` names its connection, and the service drops one whose connection is not the
 //// character's present one. Each delivery names its character (`Addressed`): a camp keeps the
 //// connection, which drops what is for a character it no longer plays.
@@ -15,6 +16,7 @@
 ////          (the invitee ignores the inviter: NotDelivered ──▶ inviter, nothing reaches groups)
 //// accept:  Answer ──▶ groups ── Joined ──▶ the joiner, and the inviter if it had no group
 ////                            ── Added ──▶ other members; InviteResult(Accepted) ──▶ inviter
+//// say:     Said ──▶ groups ── SayAnswered ──▶ speaker; Heard ──▶ the other members
 //// expiry:  timer ──▶ InviteResult(ExpiredInviter) ──▶ inviter; (ExpiredInvitee) ──▶ invitee
 //// join:    Request ──▶ groups ── JoinRequested ──▶ leader; leader's Reply ──▶ groups
 //// leave:   Leave ──▶ Left(Left) ──▶ leaver; Removed ──▶ the others
@@ -39,10 +41,12 @@
 //// - **An answer to no invite** is logged and ignored.
 //// - **Every member of a group is out of the world:** the group is dropped.
 
+import genesis_prime/data/message/chat_format.{type ChatFormat}
 import genesis_prime/data/message/group_action_result.{type GroupActionResult}
 import genesis_prime/data/message/group_character.{type GroupCharacter}
 import genesis_prime/data/message/group_remove_reason.{type GroupRemoveReason}
 import genesis_prime/data/message/group_result.{type GroupResult}
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type QuietServiceInput,
   type QuietServiceStep, type TimerId, type WatchId, CancelServiceTimer,
@@ -85,6 +89,9 @@ pub const disconnected: Flags = 8
 /// The leader's flags, `can_invite` and `can_kick`: a guess that only the leader holds them.
 const leader_flags: Flags = 6
 
+/// How many groups one start of the service has ids for (`group_id`): 2^24.
+const groups_a_start = 16_777_216
+
 /// One invite, numbered by the service; 0x41f carries it and 0x41a answers it.
 pub type InviteId {
   InviteId(Int)
@@ -112,9 +119,26 @@ pub type Roster {
 }
 
 /// How long an invite or a join request waits, a guess the server makes (the client's 30 s
-/// countdown is for display only), and the most members a group holds (`GroupDisplay.sizes`).
+/// countdown is for display only), the most members a group holds (`GroupDisplay.sizes`), and the
+/// number of this start of the service, higher than every earlier start's in the node.
 pub type Settings {
-  Settings(invite_ms: Int, max_size: Int)
+  Settings(invite_ms: Int, max_size: Int, start: Int)
+}
+
+/// A party line and what it shows of its speaker, whose identity the command and the delivery
+/// carry beside it: the speaker's unit and the map run it is in, and the line's text with the
+/// formats its readers are told. The chat's own `Speaker` and `Line` are in `shared`, which
+/// `code_rule/import_rule` bars a platform module from.
+pub type Spoken {
+  Spoken(
+    name: String,
+    faction_id: Int,
+    unit_id: Int,
+    map: MapId,
+    incarnation: Int,
+    text: List(Int),
+    formats: List(ChatFormat),
+  )
 }
 
 /// What a connection tells the service. A tell carries no sender, so the teller names its
@@ -148,6 +172,9 @@ pub type Command {
   Kick(from: Identity, group: GroupId, member: Identity)
   /// 0x446.
   Promote(from: Identity, group: GroupId, member: Identity)
+  /// A party line (0x1c3, type 7) for the group `group`, numbered `request` by its connection,
+  /// which `SayAnswered` names.
+  Said(from: Identity, group: GroupId, request: Int, spoken: Spoken)
 }
 
 /// What the service sends a connection: a `Delivery` for the character `to`.
@@ -190,6 +217,11 @@ pub type Delivery {
     flags: Flags,
     from_promotion: Bool,
   )
+  /// The answer to the receiver's `Said` of the number `request`: whether the members were
+  /// sent the line.
+  SayAnswered(request: Int, accepted: Bool)
+  /// Another member's party line, said to the group `group`.
+  Heard(group: GroupId, from: Identity, spoken: Spoken)
 }
 
 /// Where a character in the world is reached, and the watch on that connection.
@@ -211,8 +243,8 @@ pub type JoinRequest {
 }
 
 /// Who is in the world, the groups and who is in each, the invites by number and by invitee
-/// (one each), the join requests, and the next number for a group, an invite, a request or a
-/// watch.
+/// (one each), the join requests, the next number for an invite, a request or a watch, and the
+/// groups made since the start.
 pub opaque type State {
   State(
     settings: Settings,
@@ -223,14 +255,17 @@ pub opaque type State {
     invite_of_target: Dict(Identity, InviteId),
     requests: Dict(Token, JoinRequest),
     next_number: Int,
+    groups_made: Int,
   )
 }
 
-/// The rule as its service shell runs it.
-pub fn rule() -> step.QuietServiceRule(Settings, State, Message, Addressed) {
+/// The rule as its service shell runs it, for the start numbered `start`.
+pub fn rule(
+  start start: Int,
+) -> step.QuietServiceRule(Settings, State, Message, Addressed) {
   Rule(
     name: rule_name,
-    settings: Settings(invite_ms: 30_000, max_size: 5),
+    settings: Settings(invite_ms: 30_000, max_size: 5, start:),
     new:,
     step:,
   )
@@ -247,6 +282,7 @@ pub fn new(settings: Settings) -> State {
     invite_of_target: dict.new(),
     requests: dict.new(),
     next_number: 1,
+    groups_made: 0,
   )
 }
 
@@ -337,6 +373,8 @@ fn told(state state: State, message message: Message) -> Done {
       from_present(from, fn() { kick(state:, from:, group:, member:) })
     Promote(from:, group:, member:) ->
       from_present(from, fn() { promote(state:, from:, group:, member:) })
+    Said(from:, group:, request:, spoken:) ->
+      from_present(from, fn() { said(state:, from:, group:, request:, spoken:) })
   }
 }
 
@@ -352,6 +390,7 @@ fn command_name(command command: Command) -> String {
     Disband(..) -> "Disband"
     Kick(..) -> "Kick"
     Promote(..) -> "Promote"
+    Said(..) -> "Said"
   }
 }
 
@@ -456,10 +495,7 @@ fn rejoin(state: State, card: Card) -> Done {
           )
         })
       let state = put_group(state:, roster:)
-      let others =
-        list.filter(roster.members, fn(member) {
-          member.card.identity != identity
-        })
+      let others = others_than(roster, identity)
       let cleared = case was_offline {
         True ->
           to_members(
@@ -933,10 +969,10 @@ fn create_group(
   leader leader: Card,
   second second: Card,
 ) -> Done {
-  let #(state, number) = numbered(state)
+  let state = State(..state, groups_made: state.groups_made + 1)
   let roster =
     Roster(
-      group: GroupId(number),
+      group: group_id(state),
       leader: leader.identity,
       max_size: state.settings.max_size,
       members: [
@@ -982,8 +1018,7 @@ fn remove_member(
   reason reason: GroupRemoveReason,
 ) -> Done {
   let group = roster.group
-  let remaining =
-    list.filter(roster.members, fn(member) { member.card.identity != identity })
+  let remaining = others_than(roster, identity)
   let state = State(..state, member_of: dict.delete(state.member_of, identity))
   let gone = send(state:, to: identity, delivery: Left(group:, reason:))
   let #(state, rest) = case remaining {
@@ -1188,6 +1223,31 @@ fn promote(
   }
 }
 
+/// A party line: to each other member in the world, if the speaker is in the group it names.
+fn said(
+  state state: State,
+  from from: Identity,
+  group group: GroupId,
+  request request: Int,
+  spoken spoken: Spoken,
+) -> Done {
+  let answer = fn(accepted) {
+    send(state:, to: from, delivery: SayAnswered(request:, accepted:))
+  }
+  case group_of(state:, identity: from) {
+    Ok(roster) if roster.group == group -> {
+      let heard =
+        to_members(
+          state:,
+          members: others_than(roster, from),
+          delivery: Heard(group:, from:, spoken:),
+        )
+      #(state, list.append(answer(True), heard))
+    }
+    _ -> #(state, answer(False))
+  }
+}
+
 fn refuse(
   state state: State,
   from from: Identity,
@@ -1217,6 +1277,14 @@ fn put_group(state state: State, roster roster: Roster) -> State {
   State(..state, groups: dict.insert(state.groups, roster.group, roster))
 }
 
+/// The id of the last group made: the start's number in the high 40 bits, the groups made since in
+/// the low 24. So no id is used again after a restart of the service, and a late line or copy
+/// never reaches another group; the end of the node ends every holder of an id. A clock would not
+/// do for the start: the system time of Erlang 29 may step back (`multi_time_warp`).
+fn group_id(state: State) -> GroupId {
+  GroupId(state.settings.start * groups_a_start + state.groups_made)
+}
+
 fn numbered(state: State) -> #(State, Int) {
   #(State(..state, next_number: state.next_number + 1), state.next_number)
 }
@@ -1227,6 +1295,11 @@ fn full(roster: Roster) -> Bool {
 
 fn is_member(roster: Roster, identity: Identity) -> Bool {
   list.any(roster.members, fn(member) { member.card.identity == identity })
+}
+
+/// Every member of the roster but `identity`, in the roster's order.
+fn others_than(roster: Roster, identity: Identity) -> List(Member) {
+  list.filter(roster.members, fn(member) { member.card.identity != identity })
 }
 
 /// The member's place in the roster, which is its place in the list the message carries.
