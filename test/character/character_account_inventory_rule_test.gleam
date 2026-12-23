@@ -1052,3 +1052,46 @@ pub fn an_account_item_line_adds_a_held_item_or_refuses_an_unknown_id_test() -> 
   assert asked_take(outs:)
     == store.AddAccountItem(account_id: rules.account_id, account_item_id: 180)
 }
+
+/// An item taken from the account inventory is soulbound (item flags bit 0), and joins no
+/// unbound stack of its Item2: AccountItem 28 is Item2 7964.
+pub fn an_item_taken_from_the_account_inventory_is_soulbound_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let item = HeldAccountItem(entry_id: entry, account_item_id: 28)
+  let #(state, rules) = holding(items: [item], currencies: [])
+  let held = fn(item_flags) {
+    store.HeldItem(
+      item_guid: 9002,
+      item2_id: Item2Id(7964),
+      location: 1,
+      bag_index: 0,
+      stack_count: 1,
+      words: store.ItemWords(..store.plain_words, item_flags:),
+    )
+  }
+  let placed = fn(items) {
+    let #(_, outs) =
+      stepped(
+        state: State(..state, items:),
+        rules:,
+        message: take(entry, facts_support.none()),
+      )
+    let assert store.TakeAccountItem(grant: store.GrantedItem(placed:), ..) =
+      asked_take(outs:)
+      as "an item take asks for the item"
+    placed
+  }
+
+  let assert [new] = placed([]).make as "one new stack"
+  assert new.words.item_flags == 1
+  // Beside an unbound stack with room, a stack of its own.
+  let beside = placed([held(0)])
+  assert beside.grow == []
+  let assert [new] = beside.make as "one new stack"
+  assert new.words.item_flags == 1
+  // Beside a bound stack with room, into that stack.
+  let onto = placed([held(1)])
+  assert onto.make == []
+  let assert [_] = onto.grow as "the bound stack grows"
+  Nil
+}

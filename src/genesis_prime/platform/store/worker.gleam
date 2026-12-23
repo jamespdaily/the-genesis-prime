@@ -2754,7 +2754,8 @@ fn swap_trade(
   pool _pool: Pool,
   swap _swap: store.TradeSwap,
 ) -> Result(ItemsAnswer, Nil) {
-  todo as "locked, then swap_trade.sql through attempt_transaction and items_answer"
+  // A stand-in: nothing is asked of the database.
+  Error(Nil)
 }
 
 /// The start of a transaction that writes the place with other writes: the character's row lock

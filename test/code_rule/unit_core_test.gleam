@@ -330,9 +330,9 @@ pub fn no_unit_module_builds_a_map_ask_test() -> Nil {
 /// service, the trade tell to another player's unit, the tell of the who index and the read of
 /// the who table: none goes to a map.
 const game_asks = [
-  "AskMap", "AskMapRun", "AskPresence", "TellMap", "TellMove", "TellChat",
-  "TellFriend", "TellUnit", "TellGroups", "TellGroupPeer", "TellTrades",
-  "TellTrader", "TellWhoIndex", "ReadWho", "TellGuilds",
+  "AskMap", "AskMapRun", "AskPresence", "AskTrades", "TellMap", "TellMove",
+  "TellChat", "TellFriend", "TellUnit", "TellGroups", "TellGroupPeer",
+  "TellTrades", "TellTrader", "TellWhoIndex", "ReadWho", "TellGuilds",
 ]
 
 /// The variants of `GameAsk` that are not in the fixed list, and those of it that are missing.
@@ -356,9 +356,9 @@ pub fn the_exchange_variants_equal_the_fixed_list_test() -> Nil {
     ])
   assert game_asks_off_the_list(file: planted_file)
     == [
-      "TellBroadcast", "AskMapRun", "AskPresence", "TellMove", "TellChat",
-      "TellFriend", "TellUnit", "TellGroups", "TellGroupPeer", "TellTrades",
-      "TellTrader", "TellWhoIndex", "ReadWho", "TellGuilds",
+      "TellBroadcast", "AskMapRun", "AskPresence", "AskTrades", "TellMove",
+      "TellChat", "TellFriend", "TellUnit", "TellGroups", "TellGroupPeer",
+      "TellTrades", "TellTrader", "TellWhoIndex", "ReadWho", "TellGuilds",
     ]
     as "a request built like a map tell is off the list, and each missing one is reported"
   let exchange =

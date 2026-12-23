@@ -105,6 +105,8 @@ pub type GameAsk {
   /// What a `Tell` effect sends the trades service (genesis_prime/platform/step/step `Trades`).
   /// Never asked.
   TellTrades(message: trades_rule.Message)
+  /// Asks the trades service what it answers (`Ready`), never told to a map.
+  AskTrades(message: trades_rule.Message)
   /// What a `Tell` effect sends the unit of another player about a trade
   /// (genesis_prime/shared/trade/trade_tell); the unit hands it to its connection with the facts
   /// of the player. Never asked, and never told to a map.
@@ -148,6 +150,8 @@ pub type GameAnswer {
   FromMap(answer: map_message.Outgoing)
   /// The registry's answer to an `AskPresence`: whether a connection holds the name now.
   FromPresence(online: Bool)
+  /// The trades service's answer to an `AskTrades`.
+  FromTrades(delivery: trades_rule.Delivery)
 }
 
 /// What another process sends a connection rule, by the process that sent

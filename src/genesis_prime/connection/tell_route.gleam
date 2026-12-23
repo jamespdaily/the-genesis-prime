@@ -21,9 +21,10 @@ import genesis_prime/shared/group/group_tell.{type Tell as GroupTell}
 import genesis_prime/shared/trade/trade_tell
 import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun,
-  AskPresence, Change, Event, ReadWho, SentByChat, SentByFriend, SentByGroupPeer,
-  SentByTrader, Strike, TellChat, TellFriend, TellGroupPeer, TellGroups,
-  TellGuilds, TellMap, TellMove, TellTrader, TellTrades, TellUnit, TellWhoIndex,
+  AskPresence, AskTrades, Change, Event, ReadWho, SentByChat, SentByFriend,
+  SentByGroupPeer, SentByTrader, Strike, TellChat, TellFriend, TellGroupPeer,
+  TellGroups, TellGuilds, TellMap, TellMove, TellTrader, TellTrades, TellUnit,
+  TellWhoIndex,
 }
 import genesis_prime/unit/mail.{type Mail}
 import genesis_prime/unit/message.{type HostTold}
@@ -70,6 +71,7 @@ pub fn kind_of(request request: Request) -> RequestKind {
     AskGame(AskMap(..))
     | AskGame(AskMapRun(..))
     | AskGame(AskPresence(..))
+    | AskGame(AskTrades(..))
     | AskGame(TellMap(..))
     | AskGame(TellMove(..))
     | AskStore(..)

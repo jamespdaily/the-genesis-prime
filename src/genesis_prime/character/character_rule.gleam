@@ -1057,6 +1057,8 @@ fn taken(
         decided: trade.delivered(
           trade: state.trade,
           unit: state.unit,
+          holdings: trade_holdings(state:, rules:),
+          now:,
           delivery:,
         ),
       )
@@ -3229,6 +3231,20 @@ fn trade_player(
       race_id: state.loaded.race_id,
     ),
     ignored: ignored_characters(state:),
+    faction_id: state.loaded.faction_id,
+  )
+}
+
+/// What the trade feature reads of what the character holds.
+fn trade_holdings(state state: State, rules rules: Rules) -> trade.Holdings {
+  trade.Holdings(
+    account_id: rules.account_id,
+    character_id: state.character_id,
+    session_epoch: state.saves.session_epoch,
+    items: state.items,
+    credits: currency.credits(currencies: state.currencies),
+    tables: rules.tables,
+    allowed: allowances_of(state:, rules:),
   )
 }
 
@@ -3248,6 +3264,7 @@ fn trade_decided(
 fn trade_asked(
   state state: State,
   rules rules: Rules,
+  now now: Now,
   seq seq: Int,
   facts facts: unit_facts.Facts,
   asked asked: trade.Asked,
@@ -3256,7 +3273,9 @@ fn trade_asked(
     trade.asked(
       trade: state.trade,
       player: trade_player(state:, rules:, facts:),
+      holdings: trade_holdings(state:, rules:),
       asked:,
+      now:,
     )
   let #(logs, frames, carried) = trade_outs(effects:)
   intent_settled(
@@ -3278,6 +3297,10 @@ fn trade_outs(
       trade.Log(level:, text:) -> AsLine(level:, text:)
       trade.Send(frame:) -> AsFrame(frame:)
       trade.Shell(effect:) -> AsCarried(Traded(effect:))
+      trade.AskReady(..)
+      | trade.AskSwap(..)
+      | trade.Holds(..)
+      | trade.Ends(..) -> todo as "the swap's asks and what it leaves held"
     }
   })
 }
@@ -3540,7 +3563,7 @@ fn forwarded(
         entry_id: request.entry_id,
       )
     intent_character.Trade(asked:) ->
-      trade_asked(state:, rules:, seq:, facts:, asked:)
+      trade_asked(state:, rules:, now:, seq:, facts:, asked:)
   }
 }
 
@@ -9540,6 +9563,7 @@ fn items_copied(
         answered: state.spend_answered,
         schematics: state.schematics,
         generic_unlocks: set.from_list(state.generic_unlocks),
+        offered: set.new(),
       ),
       before:,
     )

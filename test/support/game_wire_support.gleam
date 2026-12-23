@@ -534,6 +534,7 @@ pub fn two_players_enter_saved_each(
     first_acts:,
     reads_the_sprint: True,
     around_second: no_around,
+    seed: no_seed,
   )
 }
 
@@ -554,6 +555,7 @@ pub fn two_players_enter_with_late_sends(
     first_acts: fn(_, have) { #([], have) },
     reads_the_sprint: False,
     around_second: no_around,
+    seed: no_seed,
   )
 }
 
@@ -591,6 +593,30 @@ pub fn two_players_enter_around_second(
     first_acts: fn(_, have) { #([], have) },
     reads_the_sprint: True,
     around_second:,
+    seed: no_seed,
+  )
+}
+
+fn no_seed(_first_character: Int, _second_character: Int) -> Nil {
+  Nil
+}
+
+/// As `two_players_enter`, for two level-1 characters whose rows `seed` changes, given their
+/// character ids, before either plays.
+pub fn two_players_enter_seeded(
+  started started: login_support.Started,
+  seed seed: fn(Int, Int) -> Nil,
+) -> TwoEntered {
+  two_players_enter_reading(
+    started:,
+    first_class: 4,
+    level: 1,
+    first_health: None,
+    second_health: None,
+    first_acts: fn(_, have) { #([], have) },
+    reads_the_sprint: True,
+    around_second: no_around,
+    seed:,
   )
 }
 
@@ -604,6 +630,7 @@ fn two_players_enter_reading(
     #(List(Frame), BitArray),
   reads_the_sprint reads_the_sprint: Bool,
   around_second around_second: Around,
+  seed seed: fn(Int, Int) -> Nil,
 ) -> TwoEntered {
   let #(first, first_character) =
     new_player_at_level(
@@ -641,6 +668,7 @@ fn two_players_enter_reading(
       }
     },
   )
+  seed(first_character, second_character)
   send_play(game: first, character_id: first_character)
   let #(first_burst, first_have) =
     game_client.read_entry_kept(game: first, have: <<>>)

@@ -42,11 +42,12 @@ pub type Fact {
   Object(talkable: Talkable)
   /// Another player's unit: a unit that is no creature or object. `address` is its unit's
   /// address, which a trade tells, `None` while no viewer of this player shows it; `place` is
-  /// `None` until its first position command.
+  /// `None` until its first position command. `faction_id` is its character's Faction2 id.
   AnotherPlayer(
     address: Option(UnitAddress),
     place: Option(Place),
     hit_radius: Float,
+    faction_id: Int,
   )
 }
 

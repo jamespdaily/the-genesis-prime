@@ -61,17 +61,23 @@
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/trade_invited.{TradeInvited}
 import genesis_prime/data/message/trade_result.{TradeResult as ResultMessage}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
-  type ConnectionId, type LogLevel, type WatchId, LogWarning, WatchId,
+  type ConnectionId, type LogLevel, type Now, type WatchId, LogWarning, WatchId,
+}
+import genesis_prime/platform/store/store.{
+  type AccountId, type CharacterId, type HeldItem, type SessionEpoch,
+  type TradeSwap,
 }
 import genesis_prime/platform/trades/trades_rule.{
-  type Command, type Delivery, type InviteRef, type TradeResult, Accept, Cancel,
-  DbFailed, Decline, ErrorInitiating, InviteRef, Inviting, Leave, Message,
-  MissingPlayer, Offer, PlayerLoggedOut, Refuse, Registered, Resulted, Show,
-  TargetNotAllowedToTrade,
+  type Command, type Delivery, type InviteRef, type TradeResult, type Trader,
+  Accept, Cancel, DbFailed, Decline, ErrorInitiating, InviteRef, Inviting, Leave,
+  Message, MissingPlayer, Offer, PlayerLoggedOut, Refuse, Registered, Resulted,
+  Show, TargetNotAllowedToTrade,
 }
+import genesis_prime/shared/item/reward_property.{type ItemAllowances}
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/trade/trade_tell.{Invite}
@@ -80,6 +86,7 @@ import gleam/bool
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/set.{type Set}
 
 /// How far apart two players may be, edge to edge, to trade (`0x1403ada10`, the float at
 /// 0x140b7a00c). No height of its own is tested.
@@ -119,6 +126,14 @@ pub type Asked {
   Declines
   /// 0x18f.
   Cancels
+  /// 0x18d.
+  AddsItem(item_guid: Int)
+  /// 0x194.
+  RemovesItem(item_guid: Int)
+  /// 0x197: the credits this side offers in all.
+  SetsMoney(amount: Int)
+  /// 0x190, which commits or takes the commit back.
+  Commits
 }
 
 /// What the feature reads of the character, its connection and its unit: `facts` as the unit
@@ -133,6 +148,21 @@ pub type Player {
     riding: Bool,
     hit_radius: Float,
     ignored: List(Int),
+    faction_id: Int,
+  )
+}
+
+/// What the character holds, as its trade reads it: `credits` the whole purse, and `allowed`
+/// what the values the client was sent in 0x92C allow.
+pub type Holdings {
+  Holdings(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    items: List(HeldItem),
+    credits: Int,
+    tables: table_store.Tables,
+    allowed: ItemAllowances,
   )
 }
 
@@ -151,6 +181,14 @@ pub type Effect {
   Log(level: LogLevel, text: String)
   Send(frame: Frame)
   Shell(effect: ShellEffect)
+  /// Ask the service `Ready` for the attempt, and take nothing more until it is answered.
+  AskReady(invite: InviteRef, attempt: Int, trader: Trader)
+  /// Ask the store for the swap, by the monotonic time `by_ms`.
+  AskSwap(invite: InviteRef, attempt: Int, swap: TradeSwap, by_ms: Int)
+  /// The character holds these from here; the frames before this say what changed.
+  Holds(items: List(HeldItem), credits: Int)
+  /// The connection ends: what a swap left is not known.
+  Ends(level: LogLevel, text: String)
 }
 
 /// A stay's start: no record, and nothing watched.
@@ -158,11 +196,13 @@ pub fn new() -> State {
   InWorld(Trade(watched: None, record: None, next_number: 1))
 }
 
-/// The client's 0x192, 0x18c, 0x191 or 0x18f.
+/// One of the client's trade messages, taken at `now`.
 pub fn asked(
   trade state: State,
   player player: Player,
+  holdings holdings: Holdings,
   asked asked: Asked,
+  now now: Now,
 ) -> #(State, List(Effect)) {
   case state {
     InWorld(..) -> in_world(state, asked_in_world(_, player, asked))
@@ -170,7 +210,13 @@ pub fn asked(
       case asked {
         // The client made a record as it sent this, and only the end flag frees it.
         Invites(..) -> #(Left, [result_frame(PlayerLoggedOut)])
-        Accepts | Declines | Cancels -> #(Left, [])
+        Accepts
+        | Declines
+        | Cancels
+        | AddsItem(..)
+        | RemovesItem(..)
+        | SetsMoney(..)
+        | Commits -> #(Left, [])
       }
   }
 }
@@ -203,6 +249,8 @@ fn asked_in_world(
       let record = option.map(trade.record, fn(record) { Held(record.invite) })
       #(Trade(..trade, record:), told)
     }
+    AddsItem(..) | RemovesItem(..) | SetsMoney(..) | Commits ->
+      todo as "an offer or a commit of the open trade"
   }
 }
 
@@ -242,7 +290,12 @@ fn invites(
   let refused = fn(result) { #(trade, [result_frame(result)]) }
   use <- bool.lazy_guard(barred(player), fn() { refused(ErrorInitiating) })
   case dict.get(player.facts.units, partner_unit_id) {
-    Ok(AnotherPlayer(address: Some(address), place: Some(place), hit_radius:)) -> {
+    Ok(AnotherPlayer(
+      address: Some(address),
+      place: Some(place),
+      hit_radius:,
+      ..,
+    )) -> {
       let range =
         activate.range_of(
           limits: trade_limits,
@@ -316,13 +369,43 @@ fn sees(facts: Facts, unit_id: Int, address: UnitAddress) -> Bool {
   }
 }
 
-/// The service sent a delivery to the connection that plays the unit `unit`.
+/// The service sent a delivery to the connection that plays the unit `unit`, or answered
+/// its `Ready`.
 pub fn delivered(
   trade state: State,
   unit unit: UnitAddress,
+  holdings holdings: Holdings,
   delivery delivery: Delivery,
+  now now: Now,
 ) -> #(State, List(Effect)) {
   in_world(state, delivered_in_world(_, unit, delivery))
+}
+
+/// The store ask of the swap ended with `outcome`.
+pub fn swap_stored(
+  trade state: State,
+  holdings holdings: Holdings,
+  invite invite: InviteRef,
+  attempt attempt: Int,
+  swap swap: TradeSwap,
+  outcome outcome: trades_rule.Outcome,
+) -> #(State, List(Effect)) {
+  todo as "the end of the store ask"
+}
+
+/// The guids of the stacks offered in the open trade, which no other flow may move, split,
+/// delete, sell, bank or use.
+pub fn offered(trade state: State) -> Set(Int) {
+  set.new()
+}
+
+/// Another flow may have changed what the character holds.
+pub fn changed(
+  trade state: State,
+  holdings holdings: Holdings,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  #(state, [])
 }
 
 fn delivered_in_world(

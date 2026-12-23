@@ -131,6 +131,11 @@ pub fn entering(
   )
 }
 
+/// The held items a use may take: those not offered in the open trade.
+pub fn usable(copies copies: Copies) -> List(HeldItem) {
+  copies.items
+}
+
 /// One use of `item` predicted, numbered by a `ref` above every unconfirmed one and the last
 /// answered: the item lowered in the unit's items (`item_charge.spend` against the row's
 /// `stack_limit` and `max_charges`), the spend kept in `unconfirmed`, and the frame of it.
@@ -192,7 +197,7 @@ pub fn take(
             ),
             change:,
           )
-        ItemsChanged(items:, answered:, schematics:, generic_unlocks:) ->
+        ItemsChanged(items:, answered:, schematics:, generic_unlocks:, ..) ->
           items_taken(
             copies: Copies(..copies, schematics:, generic_unlocks:, revisions:),
             items:,
@@ -274,6 +279,7 @@ fn items_taken(
       answered:,
       schematics: copies.schematics,
       generic_unlocks: copies.generic_unlocks,
+      offered: set.new(),
     ),
     corrections:,
   )

@@ -51,6 +51,8 @@ pub type PlayerState {
     disposition: Disposition,
     pvp_flagged: Bool,
     group_id: Int,
+    /// The Faction2 id of its character.
+    faction_id: Int,
   )
 }
 

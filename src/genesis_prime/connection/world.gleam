@@ -126,7 +126,7 @@ import genesis_prime/shared/player/after_save.{
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
-  type Answer, type Request, FromMap, FromPresence,
+  type Answer, type Request, FromMap, FromPresence, FromTrades,
 }
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/start as unit_start
@@ -1094,6 +1094,7 @@ pub fn entry_answered(
     | step.Answer(FromHandOff(..))
     | step.Answer(FromSessions(..))
     | step.Answer(FromGame(FromPresence(..)))
+    | step.Answer(FromGame(FromTrades(..)))
     | step.NotRunning
     | step.NoAnswerInTime
     | step.EndedBeforeAnswer

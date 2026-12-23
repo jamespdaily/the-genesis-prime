@@ -476,6 +476,7 @@ pub fn ask_outcome(
     step.Answer(connection_exchange.FromGame(exchange.FromMap(answer))) ->
       character_ask.Mapped(answer:)
     step.Answer(connection_exchange.FromGame(exchange.FromPresence(..)))
+    | step.Answer(connection_exchange.FromGame(exchange.FromTrades(..)))
     | step.Answer(connection_exchange.FromHandOff(..))
     | step.Answer(connection_exchange.FromSessions(..)) ->
       character_ask.Misdirected
