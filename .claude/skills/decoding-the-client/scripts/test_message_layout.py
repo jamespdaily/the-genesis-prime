@@ -17,7 +17,7 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
 import check_support as cs  # noqa: E402
-from message_layout import SCHEMA  # noqa: E402
+from message_layout import SCHEMA, Schema, built_body  # noqa: E402
 
 TOOL = SCRIPTS / "message_layout.py"
 # The messages the tool cannot compare, {id: why}. A message is added only with its reason, and never one whose layout
@@ -95,18 +95,35 @@ DECOR = (
 )
 
 
+def number_row(name: str, width) -> str:
+    """One field row of a planted layout: a width in bits, or float32."""
+    kind = 'kind = "float32"' if width == "float32" else 'kind = "unsigned", bits = %d' % width
+    return '  { name = "%s", %s },\n' % (name, kind)
+
+
 def with_decor(entry) -> str:
     """The schema with message 0x4de added: a count, the messages remaining, then count entries (opcode.0x4de)."""
-    def row(name, width):
-        kind = 'kind = "float32"' if width == "float32" else 'kind = "unsigned", bits = %d' % width
-        return '  { name = "%s", %s },\n' % (name, kind)
-
     return SCHEMA.read_text(encoding="utf-8") + (
-        '\n[[record]]\nname = "planted_decor"\nfields = [\n' + "".join(row(*f) for f in entry) + "]\n"
+        '\n[[record]]\nname = "planted_decor"\nfields = [\n' + "".join(number_row(*f) for f in entry) + "]\n"
         '\n[[message]]\nid = 0x04DE\nname = "planted_residence_decor"\ndirection = "server_to_client"\nfields = [\n'
-        + row("decor_count", 32) + row("messages_remaining", 32)
+        + number_row("decor_count", 32) + number_row("messages_remaining", 32)
         + '  { name = "decor", kind = "array", count_field = "decor_count", element = "planted_decor" },\n]\n'
     )
+
+
+class BuiltBodyTest(unittest.TestCase):
+    """The parts no client message reaches, so they are tested without the client."""
+
+    def test_each_count_field_gets_its_own_count(self):
+        # with one count for both, two arrays whose counts were exchanged would build the same body
+        fields = [{"name": name, "kind": "unsigned", "bits": 8} for name in ("first_count", "second_count")] + [
+            {"name": name, "kind": "array", "count_field": name[:-1] + "_count", "element": "unsigned", "element_bits": 4}
+            for name in ("firsts", "seconds")
+        ]
+        body, plan = built_body(Schema([], {}, {}), fields, 2, 0)
+        self.assertNotEqual(body[0], body[1])
+        for index, name in enumerate(("firsts", "seconds")):
+            self.assertEqual(sum(path.startswith(name + "[") for path, _, _ in plan), body[index], plan)
 
 
 @cs.needs_client

@@ -6,8 +6,8 @@ Use: WILDSTAR_CLIENT_EXE names the client; run under the oracle venv's python ($
     $GENESIS_ORACLE_PYTHON -I message_layout.py draft ID
 
 check compares field order, widths, counted parts and total size. A message the client receives (server_to_client) is
-checked against its reader: a body is built from the schema (arrays of 0 and 2 entries, each union variant, every other
-number 1, so that a count or flag the schema misses makes the client read on) and every read is compared. A message the
+checked against its reader: a body is built from the schema (arrays of no entries, then of 2, more where a message holds a
+second count field; each union variant; every other number 1, so that a count or flag the schema misses makes the client read on) and every read is compared. A message the
 client sends is checked against its writer: the writer runs on a zeroed record, then with single bytes of the record set
 to 1 or to a union's kind, with address 0 mapped so that a null array or text pointer reads as zeros; every run's output
 must read back under the schema, and every array, whole frame and union variant must be written by some run. Each byte is
@@ -391,9 +391,10 @@ def built_value(role, field, entries, turn):
 
 
 def built_body(schema, fields, entries, turn):
-    """A body of the schema's own shape, and the fields in it, as (path, kind, width): arrays of `entries` entries,
-    union variants and named values taken in turn from the turn-th."""
-    value, size, plan, turns = 0, 0, [], {}
+    """A body of the schema's own shape, and the fields in it, as (path, kind, width): arrays of `entries` entries, or
+    none, union variants and named values taken in turn from the turn-th. Each count that stands apart from its entries
+    (count_field) says one entry more than the one before, so that two the schema exchanges build different bodies."""
+    value, size, plan, turns, counts = 0, 0, [], {}, {}
 
     def variant(union, _path):
         nth = turns.get(union["name"], turn)
@@ -412,7 +413,9 @@ def built_body(schema, fields, entries, turn):
         elif kind == "blob":
             raw = int.from_bytes(b"\x01" * (width // 8), "little")
         else:
-            raw = answer = built_value(role, field, entries, turn)
+            apart = role == "count" and "count_bits" not in field  # an inline count is its array's own row
+            more = counts.setdefault(id(field), len(counts)) if apart and entries else 0
+            raw = answer = built_value(role, field, entries + more, turn)
         plan.append((path, kind, width))
         value |= bits(raw, width) << size
         size += width
