@@ -62,27 +62,30 @@ pub fn checked(
   founder founder: Founder,
 ) -> Result(Founding, GuildResult) {
   let cost = formula(tables, cost_formula)
-  use Nil <- result.try(refused(
-    request.guild_type != guild_kind.guild,
-    guild_result.UnableToProcess,
-  ))
-  use Nil <- result.try(refused(
-    !founder.registrar,
-    guild_result.VendorOutOfRange,
-  ))
-  use Nil <- result.try(refused(
-    founder.level < formula(tables, level_formula),
-    guild_result.NotHighEnoughLevel,
-  ))
-  use Nil <- result.try(refused(founder.member, guild_result.AtMaxGuildCount))
-  use Nil <- result.try(refused(
-    founder.credits < cost,
-    guild_result.NotEnoughCredits,
-  ))
-  use Nil <- result.try(refused(
-    !name_follows_rule_2(request.name),
-    guild_result.InvalidGuildName,
-  ))
+  use <- bool.guard(
+    when: request.guild_type != guild_kind.guild,
+    return: Error(guild_result.UnableToProcess),
+  )
+  use <- bool.guard(
+    when: !founder.registrar,
+    return: Error(guild_result.VendorOutOfRange),
+  )
+  use <- bool.guard(
+    when: founder.level < formula(tables, level_formula),
+    return: Error(guild_result.NotHighEnoughLevel),
+  )
+  use <- bool.guard(
+    when: founder.member,
+    return: Error(guild_result.AtMaxGuildCount),
+  )
+  use <- bool.guard(
+    when: founder.credits < cost,
+    return: Error(guild_result.NotEnoughCredits),
+  )
+  use <- bool.guard(
+    when: !name_follows_rule_2(request.name),
+    return: Error(guild_result.InvalidGuildName),
+  )
   let ranks = [
     store.GuildRank(
       rank_index: 0,
@@ -101,29 +104,24 @@ pub fn checked(
     ),
   ]
   let names = list.map(ranks, fn(rank) { rank.name })
-  use Nil <- result.try(refused(
-    !list.all(names, rank_name_follows_rule_4),
-    guild_result.InvalidRankName,
-  ))
-  use Nil <- result.try(refused(
-    list.length(list.unique(list.map(names, string.lowercase)))
+  use <- bool.guard(
+    when: !list.all(names, rank_name_follows_rule_4),
+    return: Error(guild_result.InvalidRankName),
+  )
+  use <- bool.guard(
+    when: list.length(list.unique(list.map(names, string.lowercase)))
       != list.length(names),
-    guild_result.DuplicateRankName,
-  ))
-  use Nil <- result.try(refused(
-    !standard_is_of_the_tables(tables, request),
-    guild_result.InvalidStandard,
-  ))
-  use Nil <- result.try(refused(
-    request.alternate_cost != 0,
-    guild_result.UnableToProcess,
-  ))
+    return: Error(guild_result.DuplicateRankName),
+  )
+  use <- bool.guard(
+    when: !standard_is_of_the_tables(tables, request),
+    return: Error(guild_result.InvalidStandard),
+  )
+  use <- bool.guard(
+    when: request.alternate_cost != 0,
+    return: Error(guild_result.UnableToProcess),
+  )
   Ok(Founding(name: request.name, ranks:, cost:))
-}
-
-fn refused(when: Bool, with: GuildResult) -> Result(Nil, GuildResult) {
-  use <- bool.guard(when:, return: Error(with))
-  Ok(Nil)
 }
 
 /// 3 to 25 letters of the client's text rules and digits, with single spaces between words.

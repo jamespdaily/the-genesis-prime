@@ -2398,8 +2398,7 @@ pub type CreateAnswer {
 pub type DeleteAnswer {
   /// The character was deleted.
   CharacterDeleted
-  /// The character was deleted and with it its membership of `guild_id`, which has
-  /// `member_count` members left.
+  /// The character was deleted and with it its membership of `guild_id`.
   CharacterDeletedFromGuild(guild_id: GuildId)
   /// The character leads a guild, so nothing was deleted.
   GuildLeaderRefused

@@ -245,8 +245,12 @@ pub fn offline_days(
   last_saved_ms last_saved_ms: Int,
   now_ms now_ms: Int,
 ) -> Float {
-  let since = int.max(now_ms - last_saved_ms, 1000)
-  0.0 -. int.to_float(since) /. int.to_float(ms_a_day)
+  days_ago(int.max(now_ms - last_saved_ms, 1000))
+}
+
+/// A time `age_ms` in the past as the client reads it: in days, below 0.0.
+pub fn days_ago(age_ms: Int) -> Float {
+  0.0 -. int.to_float(age_ms) /. int.to_float(ms_a_day)
 }
 
 fn done(done: Done) -> #(State, ServiceStep(store.Request, Addressed)) {
@@ -473,18 +477,16 @@ fn settled(
   let state =
     list.fold(present, State(..state, owed: [], retrying: None), fn(state, one) {
       let #(store.CharacterStanding(character_id:, standing:), presence) = one
-      let member = case standing {
-        Some(standing) -> Some(#(standing.guild_id, standing.member))
-        None -> None
-      }
-      let member_counts = case standing {
-        Some(standing) ->
+      let #(member, member_counts) = case standing {
+        Some(standing) -> #(
+          Some(#(standing.guild_id, standing.member)),
           dict.insert(
             state.member_counts,
             standing.guild_id,
             standing.member_count,
-          )
-        None -> state.member_counts
+          ),
+        )
+        None -> #(None, state.member_counts)
       }
       State(
         ..state,
@@ -646,16 +648,14 @@ fn offline(
   character character: CharacterId,
   now now: Now,
 ) -> Done {
-  let member =
-    dict.get(state.online, character)
-    |> result.map(fn(presence) { #(presence, presence.member) })
+  let held = dict.get(state.online, character)
   let state = forget(state, character)
-  case member {
-    Ok(#(presence, Some(#(guild, row)))) -> {
+  case held {
+    Ok(Presence(level:, member: Some(#(guild, row)), ..)) -> {
       let now_ms = step.unix_milliseconds(now:)
       let record =
         Member(
-          row: GuildMemberRow(..row, level: presence.level),
+          row: GuildMemberRow(..row, level:),
           last_online_days: offline_days(last_saved_ms: now_ms, now_ms:),
         )
       #(
@@ -725,9 +725,6 @@ fn online_members(state: State, guild: GuildId) -> List(CharacterId) {
       Some(#(own, _)) if own == guild -> Ok(entry.0)
       _ -> Error(Nil)
     }
-  })
-  |> list.sort(fn(a, b) {
-    int.compare(store.character_id_number(a), store.character_id_number(b))
   })
 }
 

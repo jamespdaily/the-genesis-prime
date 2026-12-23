@@ -68,6 +68,7 @@ import genesis_prime/platform/store/store.{
   type CharacterId, type GuildId, type GuildMemberRow, type GuildStanding,
   GuildId,
 }
+import genesis_prime/shared/unit/copy.{type Nameplate, Nameplate}
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -83,8 +84,6 @@ const retry_ms = 5000
 /// The permission word of a rank slot no rank holds: bit 0, the rank is not valid
 /// (`permission.bits`).
 const no_rank = 1
-
-const ms_a_day = 86_400_000
 
 /// The watch on the service: none outside the world, open, or lost while the retry timer runs.
 /// `again` marks a watch opened after the service was lost that has delivered nothing.
@@ -136,7 +135,7 @@ pub type Effect {
   Send(frame: Frame)
   Shell(effect: ShellEffect)
   /// The unit shows this guild's id and name to the players who see it, or none.
-  Shows(guild: Option(#(GuildId, String)))
+  Shows(guild: Option(Nameplate))
 }
 
 /// A character that has not entered the world.
@@ -462,10 +461,8 @@ fn standing(
   {
     one, other if one == other -> []
     one, other ->
-      list.append(
-        one |> option.map(LeaveChannel) |> option_list,
-        other |> option.map(JoinChannel) |> option_list,
-      )
+      [option.map(one, LeaveChannel), option.map(other, JoinChannel)]
+      |> option.values
       |> list.map(Shell)
   }
   let shows = case nameplate_of(old) == nameplate_of(guild) {
@@ -521,13 +518,6 @@ fn standing(
   )
 }
 
-fn option_list(value: Option(a)) -> List(a) {
-  case value {
-    Some(value) -> [value]
-    None -> []
-  }
-}
-
 /// Whether the client shows `old` as it would show `guild`.
 fn shown_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
   case old {
@@ -542,13 +532,15 @@ fn shown_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
   }
 }
 
-fn nameplate_of(guild: Option(GuildStanding)) -> Option(#(GuildId, String)) {
-  option.map(guild, fn(guild) { #(guild.guild_id, guild.name) })
+fn nameplate_of(guild: Option(GuildStanding)) -> Option(Nameplate) {
+  option.map(guild, fn(guild) {
+    Nameplate(guild_id: number(guild.guild_id), name: guild.name)
+  })
 }
 
 /// The id and name of the guild the character's unit shows, for a unit made after the standing
 /// came.
-pub fn nameplate(state state: State) -> Option(#(GuildId, String)) {
+pub fn nameplate(state state: State) -> Option(Nameplate) {
   nameplate_of(state.guild)
 }
 
@@ -649,7 +641,6 @@ fn data(
   now_unix_ms: Int,
 ) -> GuildData {
   let slot = fn(index) { rank_slot(guild, index) }
-  let age = int.max(now_unix_ms - guild.created_ms, 0)
   GuildData(
     guild_id: number(guild.guild_id),
     name: guild.name,
@@ -698,7 +689,7 @@ fn data(
     pvp_rating: 0,
     field_42: <<0:size(64)>>,
     creation_date_days: float32.to_bits(
-      0.0 -. int.to_float(age) /. int.to_float(ms_a_day),
+      guilds_rule.days_ago(int.max(now_unix_ms - guild.created_ms, 0)),
     ),
   )
 }

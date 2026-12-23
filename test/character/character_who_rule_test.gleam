@@ -108,8 +108,8 @@ pub fn a_level_zone_or_path_change_tells_one_enter_test() -> Nil {
 
 pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {
   use <- owned_test.run(20_000)
-  let #(player, rules) = driver.a_medic_at(level: 3)
-  let held = player.character
+  let #(medic, rules) = driver.a_medic_at(level: 3)
+  let held = medic.character
   let entry = fn(state) {
     let #(_, outs) =
       taken(state:, rules:, message: character_message.WhoEntered)
@@ -117,25 +117,18 @@ pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {
     row.guild_name
   }
   assert entry(held) == None
+  let player =
+    guild.Player(
+      connection: rules.connection,
+      character_id: held.character_id,
+      level: 3,
+    )
   let entered =
-    guild.entered(
-      state: held.guild,
-      player: guild.Player(
-        connection: rules.connection,
-        character_id: held.character_id,
-        level: 3,
-      ),
-      realm_id: 1,
-      now_ms: 0,
-    ).0
+    guild.entered(state: held.guild, player:, realm_id: 1, now_ms: 0).0
   let #(member, _) =
     guild.delivered(
       state: entered,
-      player: guild.Player(
-        connection: rules.connection,
-        character_id: held.character_id,
-        level: 3,
-      ),
+      player:,
       addressed: guilds_rule.Addressed(
         to: held.character_id,
         delivery: guilds_rule.Standing(

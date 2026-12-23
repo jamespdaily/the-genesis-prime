@@ -571,29 +571,18 @@ fn banker_checked(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Result(Nil, Declined) {
-  click_check(
+  flagged_checked(
     click: BankClick,
+    flag: case kind {
+      bank.CharacterBank -> bank_flag
+      bank.RealmBank -> realm_bank_flag
+    },
+    refusal: NotABanker(unit_id:, creature_id: _, kind:),
     unit_id:,
     player:,
     facts:,
     tables:,
-    reach: CheckReach,
-    own: fn(talkable) {
-      let creature_id = talkable.creature_id
-      let flag = case kind {
-        bank.CharacterBank -> bank_flag
-        bank.RealmBank -> realm_bank_flag
-      }
-      let flags = spawn.row_of_spawned(tables:, creature_id:).activation_flags
-      use <- bool.guard(
-        when: int.bitwise_and(flags, flag) == 0,
-        return: Error(NotABanker(unit_id:, creature_id:, kind:)),
-      )
-      Ok(Nil)
-    },
   )
-  |> result.map(fn(_) { Nil })
-  |> result.map_error(declined_by(refused: _, unit_id:))
 }
 
 /// Whether the unit is a guild registrar the player may use now: shown, alive, not Hostile to
@@ -604,8 +593,30 @@ fn registrar_checked(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Result(Nil, Declined) {
-  click_check(
+  flagged_checked(
     click: RegistrarClick,
+    flag: registrar_flag,
+    refusal: NotARegistrar(unit_id:, creature_id: _),
+    unit_id:,
+    player:,
+    facts:,
+    tables:,
+  )
+}
+
+/// The click's check with reach, then that the unit's Creature2 row has the activationFlags
+/// bit `flag`; `refusal` names a row without it.
+fn flagged_checked(
+  click click: Click,
+  flag flag: Int,
+  refusal refusal: fn(Creature2Id) -> Declined,
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(Nil, Declined) {
+  click_check(
+    click:,
     unit_id:,
     player:,
     facts:,
@@ -615,8 +626,8 @@ fn registrar_checked(
       let creature_id = talkable.creature_id
       let flags = spawn.row_of_spawned(tables:, creature_id:).activation_flags
       use <- bool.guard(
-        when: int.bitwise_and(flags, registrar_flag) == 0,
-        return: Error(NotARegistrar(unit_id:, creature_id:)),
+        when: int.bitwise_and(flags, flag) == 0,
+        return: Error(refusal(creature_id)),
       )
       Ok(Nil)
     },

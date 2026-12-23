@@ -565,7 +565,9 @@ fn who_row(state state: State, rules rules: Rules) -> who.WhoPlayer {
     character_id: store.character_id_number(id: state.character_id),
     name: state.loaded.name,
     realm_name: rules.realm_name,
-    guild_name: option.map(guild.nameplate(state.guild), fn(shown) { shown.1 }),
+    guild_name: option.map(guild.nameplate(state.guild), fn(shown) {
+      shown.name
+    }),
     level: state.loaded.level,
     race_id: state.loaded.race_id.value,
     class_id: state.loaded.class_id.value,
@@ -1163,7 +1165,7 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
   // A new unit shows no guild until it is told.
   case guild.nameplate(state.guild) {
     Some(shown) -> {
-      let #(state, out) = guild_shown(state:, guild: Some(shown))
+      let #(state, out) = guild_shown(state:, nameplate: Some(shown))
       #(state, list.append(released, [out]))
     }
     None -> #(state, released)
@@ -2826,45 +2828,43 @@ fn ended_without_a_save(
   }
 }
 
-/// The end of the watch a whisper's target is found through: the speaker is answered 0x1d9 and
-/// the whisper forgotten. `Error(Nil)` when the watch is none of the chat's.
+/// The end of one of the character's watches: the guilds service's, which is watched again;
+/// the groups service's; a friend invite's; or the one a whisper's target is found through,
+/// where the speaker is answered 0x1d9 and the whisper forgotten. `Error(Nil)` when the watch
+/// is none of theirs.
 pub fn watch_ended(
-  state state: State,
-  watch watch: step.WatchId,
-  end end: step.EndKind,
-) -> Result(#(State, List(Out)), Nil) {
-  case group.watch_ended(group: state.group, watch:, end:) {
-    Ok(decided) -> Ok(group_decided(state:, decided:))
-    Error(Nil) ->
-      case friend_invite.watch_ended(invites: state.invites, watch:) {
-        Ok(#(invites, effects)) ->
-          Ok(invite_decided(state:, invites:, effects:))
-        Error(Nil) ->
-          case chat.watch_ended(chat: state.chat, watch:) {
-            Ok(#(chat, effects)) -> Ok(chat_decided(state:, chat:, effects:))
-            Error(Nil) -> Error(Nil)
-          }
-      }
-  }
-}
-
-/// The end of the watch on the guilds service, which is watched again; `Error(Nil)` when the
-/// watch is another's.
-pub fn guild_watch_ended(
   state state: State,
   rules rules: Rules,
   now now: Now,
   watch watch: step.WatchId,
   end end: step.EndKind,
 ) -> Result(#(State, List(Out)), Nil) {
-  guild.watch_ended(
-    state: state.guild,
-    player: guild_player(state:, rules:),
-    watch:,
-    end:,
-    now_ms: now.monotonic_ms,
-  )
-  |> result.map(guild_decided(state, _))
+  case
+    guild.watch_ended(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      watch:,
+      end:,
+      now_ms: now.monotonic_ms,
+    )
+  {
+    Ok(decided) -> Ok(guild_decided(state:, decided:))
+    Error(Nil) ->
+      case group.watch_ended(group: state.group, watch:, end:) {
+        Ok(decided) -> Ok(group_decided(state:, decided:))
+        Error(Nil) ->
+          case friend_invite.watch_ended(invites: state.invites, watch:) {
+            Ok(#(invites, effects)) ->
+              Ok(invite_decided(state:, invites:, effects:))
+            Error(Nil) ->
+              case chat.watch_ended(chat: state.chat, watch:) {
+                Ok(#(chat, effects)) ->
+                  Ok(chat_decided(state:, chat:, effects:))
+                Error(Nil) -> Error(Nil)
+              }
+          }
+      }
+  }
 }
 
 /// The card the group feature shows of this character, with the realm's name and the characters
@@ -2965,13 +2965,8 @@ fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
 /// The unit is copied the guild its nameplate shows.
 fn guild_shown(
   state state: State,
-  guild guild: Option(#(store.GuildId, String)),
+  nameplate nameplate: Option(copy.Nameplate),
 ) -> #(State, Out) {
-  let nameplate =
-    option.map(guild, fn(shown) {
-      let store.GuildId(guild_id) = shown.0
-      copy.Nameplate(guild_id:, name: shown.1)
-    })
   let #(state, out, _) =
     copy_sent(state:, change: GuildChanged(nameplate:), before: [])
   #(state, out)
@@ -2994,29 +2989,21 @@ fn guild_parts(
   decided decided: #(guild.State, List(guild.Effect)),
 ) -> #(State, List(Out), List(Frame), List(Out)) {
   let #(guild, effects) = decided
-  let state = State(..state, guild:)
-  let #(state, logs, frames, carried) =
-    list.fold(effects, #(state, [], [], []), fn(parts, effect) {
-      let #(state, logs, frames, carried) = parts
+  // A nameplate's copy is counted in the state, so it is made before the effects are sorted.
+  let #(state, parts) =
+    list.map_fold(effects, State(..state, guild:), fn(state, effect) {
       case effect {
-        guild.Log(level:, text:) -> #(
-          state,
-          [Log(level:, text:), ..logs],
-          frames,
-          carried,
-        )
-        guild.Send(frame:) -> #(state, logs, [frame, ..frames], carried)
-        guild.Shell(effect:) -> #(state, logs, frames, [
-          Guilded(effect:),
-          ..carried
-        ])
+        guild.Log(level:, text:) -> #(state, AsLine(level:, text:))
+        guild.Send(frame:) -> #(state, AsFrame(frame:))
+        guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
         guild.Shows(guild: shown) -> {
-          let #(state, out) = guild_shown(state:, guild: shown)
-          #(state, logs, frames, [out, ..carried])
+          let #(state, out) = guild_shown(state:, nameplate: shown)
+          #(state, AsCarried(out))
         }
       }
     })
-  #(state, list.reverse(logs), list.reverse(frames), list.reverse(carried))
+  let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
+  #(state, logs, frames, carried)
 }
 
 /// The client's 0x0481: a refusal is answered at once, an accepted founding asks the store, and

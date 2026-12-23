@@ -16,19 +16,16 @@ import genesis_prime/platform/guilds/guilds_rule.{type Addressed}
 import genesis_prime/platform/service/service.{TellCall}
 import genesis_prime/platform/socket/registry
 import genesis_prime/platform/step/step.{ConnectionId}
-import genesis_prime/platform/store/store.{
-  type AccountId, type CharacterId, GuildId, GuildRank,
-}
+import genesis_prime/platform/store/store.{type CharacterId, GuildId}
 import genesis_prime/root/server
 import genesis_prime/unit/exchange
 import gleam/erlang/process.{type Subject}
-import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/otp/static_supervisor as supervisor
 import gleam/string
 import platform/store/account_store_support.{type Store}
-import pog
+import platform/store/guild_store_support
 import root/ask_support
 import support/driven_time
 import support/login_support
@@ -39,67 +36,17 @@ const realm = 1
 
 const now_unix_ms = 1_700_000_000_000
 
-/// The character `number` of the account, holding 150,000 credits under its current login.
-fn paying(
-  store store: Store,
-  account account: AccountId,
-  character character: CharacterId,
-) -> store.SessionEpoch {
-  let #(epoch, _) =
-    account_store_support.login(store:, account:, character_id: character)
-  let assert Ok(epoch) = store.session_epoch(epoch)
-  let _saved =
-    account_store_support.ask(
-      store:,
-      request: store.Items(store.SetCurrency(
-        account_id: account,
-        character_id: character,
-        session_epoch: epoch,
-        currency_type_id: 1,
-        held: 0,
-        after: 150_000,
-      )),
-    )
-  epoch
-}
-
 /// A guild of two members, the first its leader: the ids of the two characters and of the
 /// guild.
 fn a_guild_of_two(store store: Store) -> #(CharacterId, CharacterId, Int) {
   let #(account, first, second) =
     account_store_support.two_characters(store:, class_id: 4)
-  let leader = store.character_id(first)
-  let member = store.character_id(second)
-  let epoch = paying(store:, account:, character: leader)
-  let assert store.ForGuilds(store.GuildFounded(guild_id: GuildId(guild))) =
-    account_store_support.ask(
-      store:,
-      request: store.Guilds(store.FoundGuild(
-        account_id: account,
-        character_id: leader,
-        session_epoch: epoch,
-        name: "Iron Oak",
-        ranks: [
-          GuildRank(rank_index: 0, name: "Leader", permissions: 0x28003ffc),
-          GuildRank(rank_index: 9, name: "Member", permissions: 0x800),
-        ],
-        currency_type_id: 1,
-        held: 150_000,
-        cost: 100_000,
-      )),
-    )
-    as "the guild is founded"
-  let assert Ok(_) =
-    pog.query(
-      "insert into guild_member (character_id, guild_type, guild_id, rank_index) values ("
-      <> int.to_string(second)
-      <> ", 1, "
-      <> int.to_string(guild)
-      <> ", 9)",
-    )
-    |> pog.execute(store.pool)
-    as "the second member joins"
-  #(leader, member, guild)
+  let leader = guild_store_support.founder(store:, account:, number: first)
+  let guild =
+    guild_store_support.founded(store:, founder: leader, name: "Iron Oak")
+  guild_store_support.joins(store:, number: second, guild:)
+  let GuildId(number) = guild
+  #(leader.character, store.character_id(second), number)
 }
 
 /// Starts a stand-in connection of this number, which passes on what the service sends it.

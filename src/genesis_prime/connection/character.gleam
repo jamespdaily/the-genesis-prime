@@ -73,7 +73,6 @@ import genesis_prime/unit/exchange.{
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/result
 
 /// A message of the client or the link told to the unit of the player in the world, which takes
 /// it from there: a client intent the unit decides itself, or one it reads the facts for and
@@ -137,32 +136,28 @@ pub fn chatted(
   step_message(session:, now:, message: character_message.Chatted(asked:))
 }
 
-/// The end of a watch the character opened for a whisper, carried out; `Error(Nil)` when the
-/// watch is none of the character's.
-pub fn whisper_watch_ended(
+/// The end of a watch the character opened, carried out; `Error(Nil)` when the watch is none
+/// of the character's.
+pub fn character_watch_ended(
   session session: Session,
   now now: Now,
   watch watch: WatchId,
   end end: step.EndKind,
 ) -> Result(Handled(Session), Nil) {
-  case connection_state.character_of(session.status) {
-    None -> Error(Nil)
-    Some(character) -> {
-      use holder <- result.try(
-        connection_state.holder_of(session.status) |> option.to_result(Nil),
-      )
-      let ended =
-        character_rule.guild_watch_ended(
+  case
+    connection_state.character_of(session.status),
+    connection_state.holder_of(session.status)
+  {
+    Some(character), Some(holder) ->
+      case
+        character_rule.watch_ended(
           state: character,
           rules: connection_state.character_rules(session:, holder:, character:),
           now:,
           watch:,
           end:,
         )
-        |> result.lazy_or(fn() {
-          character_rule.watch_ended(state: character, watch:, end:)
-        })
-      case ended {
+      {
         Error(Nil) -> Error(Nil)
         Ok(#(state, outs)) ->
           Ok(
@@ -177,7 +172,7 @@ pub fn whisper_watch_ended(
             ),
           )
       }
-    }
+    Some(_), None | None, Some(_) | None, None -> Error(Nil)
   }
 }
 

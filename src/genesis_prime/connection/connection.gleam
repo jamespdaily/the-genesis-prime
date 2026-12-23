@@ -1109,7 +1109,7 @@ fn watch_ended(
   {
     True, InWorld(..) ->
       case
-        connection_character.whisper_watch_ended(session:, now:, watch:, end:)
+        connection_character.character_watch_ended(session:, now:, watch:, end:)
       {
         Ok(handled) -> handled
         Error(Nil) -> connection_world.unit_watch_ended(session:, now:, watch:)

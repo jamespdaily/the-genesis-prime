@@ -23,7 +23,9 @@ import genesis_prime/data/message/guild_joined
 import genesis_prime/data/message/guild_list
 import genesis_prime/data/message/guild_member_change
 import genesis_prime/data/message/guild_operation
-import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_operation_request.{
+  type GuildOperationRequest, GuildOperationRequest,
+}
 import genesis_prime/data/message/guild_register.{
   type GuildRegister, GuildRegister,
 }
@@ -40,6 +42,7 @@ import genesis_prime/platform/guilds/guilds_rule.{
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{GuildId}
+import genesis_prime/shared/unit/copy.{Nameplate}
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
@@ -162,21 +165,35 @@ fn a_member() -> Feature {
   given(entered(), of_guild_7()).0
 }
 
-fn roster_asked(state: Feature) -> #(Feature, List(Effect)) {
+/// The client's 0x4B1 about the guild 7.
+fn an_operation(
+  operation: guild_operation.GuildOperation,
+) -> GuildOperationRequest {
+  GuildOperationRequest(
+    realm_id: realm,
+    guild_id: 7,
+    rank: 0,
+    name: "",
+    data: 0,
+    operation:,
+  )
+}
+
+fn operated(
+  state: Feature,
+  operation: guild_operation.GuildOperation,
+) -> #(Feature, List(Effect)) {
   guild.operated(
     state:,
     player: player(),
-    request: GuildOperationRequest(
-      realm_id: realm,
-      guild_id: 7,
-      rank: 0,
-      name: "",
-      data: 0,
-      operation: guild_operation.RequestRoster,
-    ),
+    request: an_operation(operation),
     realm_id: realm,
     now_ms: 0,
   )
+}
+
+fn roster_asked(state: Feature) -> #(Feature, List(Effect)) {
+  operated(state, guild_operation.RequestRoster)
 }
 
 fn ended(state: Feature, end: step.EndKind) -> #(Feature, List(Effect)) {
@@ -219,7 +236,7 @@ pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
   assert listed(frames(effects)) == [1]
     && ids(effects) == [guild_list.message_id]
   assert shell(effects) == [JoinChannel(GuildId(7))]
-  assert list.contains(effects, Shows(Some(#(GuildId(7), "Guild7"))))
+  assert list.contains(effects, Shows(Some(Nameplate(7, "Guild7"))))
   assert frames(given(member, of_guild_7()).1) == [] as "the list goes once"
 
   // In none.
@@ -318,9 +335,10 @@ pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {
     as "another watch is not the feature's"
 }
 
-fn a_change() -> Delivery {
+/// A change of the member 2 of the guild `guild`.
+fn a_change_of(guild: Int) -> Delivery {
   MemberChanged(
-    guild: GuildId(7),
+    guild: GuildId(guild),
     member: Member(row: guilds.member(2, rank: 9), last_online_days: 0.0),
     member_count: 2,
     online_count: 2,
@@ -342,16 +360,9 @@ pub fn guild_character_drops_a_delivery_that_is_stale_or_for_another_test() -> N
     == #(state, [])
   // A member's change while the view is unsettled, or about another guild.
   let unsettled = given(a_member(), Unsettled).0
-  assert given(unsettled, a_change()).1 == []
-  let of_guild_8 =
-    MemberChanged(
-      guild: GuildId(8),
-      member: Member(row: guilds.member(2, rank: 9), last_online_days: 0.0),
-      member_count: 2,
-      online_count: 2,
-    )
-  assert given(a_member(), of_guild_8).1 == []
-  assert ids(given(a_member(), a_change()).1)
+  assert given(unsettled, a_change_of(7)).1 == []
+  assert given(a_member(), a_change_of(8)).1 == []
+  assert ids(given(a_member(), a_change_of(7)).1)
     == [guild_member_change.message_id]
 }
 
@@ -372,7 +383,7 @@ pub fn guild_character_notice_during_a_map_change_is_kept_test() -> Nil {
   // the new world entry: the view it is read against is the one kept.
   let #(state, effects) = map_changed(a_member())
   assert effects == []
-  assert ids(given(state, a_change()).1) == [guild_member_change.message_id]
+  assert ids(given(state, a_change_of(7)).1) == [guild_member_change.message_id]
   assert ids(given(state, Done(result: Some(guild_result.UnableToProcess))).1)
     == [guild_result_notice.message_id]
 }
@@ -714,7 +725,7 @@ pub fn guild_character_create_sends_data_result_currency_and_enters_test() -> Ni
     JoinChannel(GuildId(7)),
     TellGuilds(message: FromCharacter(command: Enter(..), ..), ..),
   ] = shell
-  assert guild.nameplate(state.guild) == Some(#(GuildId(7), "The Dawn Guard"))
+  assert guild.nameplate(state.guild) == Some(Nameplate(7, "The Dawn Guard"))
 }
 
 pub fn guild_character_create_with_no_certain_answer_ends_the_connection_test() -> Nil {
@@ -738,15 +749,7 @@ pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(player, rules) = driver.a_medic_at(level: 12)
   let state = State(..player.character, guild: a_member())
-  let request =
-    GuildOperationRequest(
-      realm_id: realm,
-      guild_id: 7,
-      rank: 0,
-      name: "",
-      data: 0,
-      operation: guild_operation.RequestRoster,
-    )
+  let request = an_operation(guild_operation.RequestRoster)
   let asked = fn(state) {
     character_rule.step(
       state:,
@@ -787,21 +790,7 @@ pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil
       guild_operation.Disband,
     ],
     fn(operation) {
-      let #(_, effects) =
-        guild.operated(
-          state: a_member(),
-          player: player(),
-          request: GuildOperationRequest(
-            realm_id: realm,
-            guild_id: 7,
-            rank: 0,
-            name: "",
-            data: 0,
-            operation:,
-          ),
-          realm_id: realm,
-          now_ms: 0,
-        )
+      let #(_, effects) = operated(a_member(), operation)
       assert results(frames(effects)) == [guild_result.UnableToProcess]
       assert shell(effects) == []
     },

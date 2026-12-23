@@ -439,10 +439,12 @@ pub fn friendship_rule_invite_refused_by_the_other_gives_its_result_test() -> Ni
 
 pub fn friendship_rule_invite_watch_ended_gives_player_offline_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, _, _) = sending()
+  let #(state, rules, _) = sending()
   let assert Ok(#(done, outs)) =
     character_rule.watch_ended(
       state:,
+      rules:,
+      now: world_entry_support.now(),
       watch: WatchId(invites_support.first_watch),
       end: step.Crashed,
     )
@@ -550,6 +552,8 @@ pub fn friendship_rule_reply_without_pending_invite_is_dropped_test() -> Nil {
   let assert Ok(#(done, outs)) =
     character_rule.watch_ended(
       state: bare,
+      rules:,
+      now: world_entry_support.now(),
       watch: WatchId(invites_support.first_watch),
       end: step.Crashed,
     )

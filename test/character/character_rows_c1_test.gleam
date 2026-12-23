@@ -495,6 +495,8 @@ fn a_camp_and_a_watch_that_ends_answer_each_pending_whisper() -> Nil {
   let assert Ok(#(ended, outs)) =
     character_rule.watch_ended(
       state: one,
+      rules:,
+      now: world_entry_support.now(),
       watch: step.WatchId(101),
       end: step.Crashed,
     )
@@ -503,6 +505,8 @@ fn a_camp_and_a_watch_that_ends_answer_each_pending_whisper() -> Nil {
   failed(frame, "Cd Ef")
   assert character_rule.watch_ended(
       state: ended,
+      rules:,
+      now: world_entry_support.now(),
       watch: step.WatchId(101),
       end: step.Crashed,
     )
