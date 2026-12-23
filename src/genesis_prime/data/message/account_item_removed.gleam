@@ -23,14 +23,14 @@ pub type AccountItemRemoved {
 /// written.
 pub fn encode(message: AccountItemRemoved) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("entry_id", message.entry_id, 32)
+  |> bit_stream.write_unsigned("entry_id", message.entry_id, 64)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(AccountItemRemoved, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(entry_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(entry_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(AccountItemRemoved(entry_id:))
 }

@@ -13,9 +13,9 @@
 ////   number modulo the count of candidates.
 
 import genesis_prime/character/reward/contract_track.{
-  type TrackOwner, AlreadyClaimed, ChoiceNotRead, Claim, CostBelowThePrevious,
-  CostNotReached, MoreThanTenCosts, NoFirstCost, NoSuchChoice, NoSuchReward,
-  NotSentToThisCharacter, TrackOwner,
+  type TrackOwner, AlreadyClaimed, ChoiceNotRead, ChosenItem, Claim,
+  CostBelowThePrevious, CostNotReached, MoreThanTenCosts, NoFirstCost,
+  NoSuchChoice, NoSuchReward, NotSentToThisCharacter, TrackOwner,
 }
 import genesis_prime/data/gap
 import genesis_prime/data/message/reward_track_entry.{
@@ -511,8 +511,7 @@ pub fn a_claim_with_the_cost_reached_gives_the_chosen_item_and_sets_the_bit_test
           points: cost,
           claimed_mask: int.bitwise_shift_left(1, milestone),
         ),
-        item2_id:,
-        amount: 1,
+        choice: ChosenItem(item2_id:, amount: 1),
         credits_after: 500_000,
       ))
       as why
@@ -557,10 +556,12 @@ pub fn a_claim_sets_only_the_bit_of_its_milestone_and_keeps_the_points_test() ->
       as "the row keeps the points and gains the one bit of the milestone"
     assert claim.expected_mask == claimed_mask
       as "the store saves only over the mask this claim read"
-    assert claim.item2_id == reward.reward_choice_id01
-      as "choice 1 gives the Item2 of the second slot"
-    assert claim.amount == reward.reward_choice_count01
-      as "the amount is the count of the slot"
+    assert claim.choice
+      == ChosenItem(
+        item2_id: reward.reward_choice_id01,
+        amount: reward.reward_choice_count01,
+      )
+      as "choice 1 gives the Item2 of the second slot, as many as its count"
     assert claim.credits_after == 7 as "a row with no currency pays no credits"
   })
 }
@@ -713,11 +714,12 @@ pub fn a_claim_the_client_would_not_send_is_refused_and_writes_nothing_test() ->
       == Error(refusal)
       as why
   })
-  // The slot kind 1 is an AccountItem, which the server does not give.
+  // Slot kinds 0 (Item2) and 1 (AccountItem) are given. The planted kind is 2, not 1, since
+  // an AccountItem choice now goes to the account's inventory.
   fixture_tables.changed(
     table: "RewardTrackRewards",
     id: 69,
-    with: [#("rewardTrackRewardTypeEnum02", Integer(1))],
+    with: [#("rewardTrackRewardTypeEnum02", Integer(2))],
     body: fn(tables) {
       assert contract_track.claim(
           tables:,
@@ -727,8 +729,8 @@ pub fn a_claim_the_client_would_not_send_is_refused_and_writes_nothing_test() ->
           choice_index: 2,
           credits_held: 0,
         )
-        == Error(ChoiceNotRead(kind: 1))
-        as "an AccountItem choice is refused"
+        == Error(ChoiceNotRead(kind: 2))
+        as "a choice of a kind the server does not give is refused"
     },
   )
 }
@@ -851,10 +853,7 @@ pub fn reward_track_gaps_name_what_is_unsent_test() -> Nil {
       int.to_string(count_of_type(4)) <> " Zone",
       "the Zone track, counted from the table",
     ),
-    #(
-      "0x14048a2b0",
-      "the accept follows the client's contracts manager",
-    ),
+    #("0x14048a2b0", "the accept follows the client's contracts manager"),
     #(
       "reward property 37",
       "the slot limit is reward property 37, a marked guess for a held Good contract",
@@ -866,7 +865,6 @@ pub fn reward_track_gaps_name_what_is_unsent_test() -> Nil {
     #("0x7CD", "the value of a child track"),
     #("0x7D5", "the value of a child track"),
     #("0x7D0", "the single-id message"),
-    #("AccountItem", "the choice of an account item is refused"),
     #(
       "a contract with no periodic group adds 0 points",
       "the marked guess for the 4 contracts that have no group",
@@ -887,7 +885,10 @@ pub fn reward_track_gaps_name_what_is_unsent_test() -> Nil {
       as { "contract_track.gaps() names " <> words <> ": " <> why }
   })
   assert !string.contains(text, "Excellent and Superb")
-    && !string.contains(text, "does not refuse the accept of a contract outside the roll")
+    && !string.contains(
+      text,
+      "does not refuse the accept of a contract outside the roll",
+    )
     as "contract_track.gaps() no longer says the accept is not refused outside the roll"
   // The points of a turned-in contract are built, so the gaps no longer say they are not.
   assert !string.contains(text, "adds no points")

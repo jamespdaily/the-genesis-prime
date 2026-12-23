@@ -2061,13 +2061,6 @@ fn info(
 /// each answers `ItemsNotSaved` when it changed nothing and `SaveRefused` when a
 /// check or the unique key of the character_item table refused a place;
 /// `Error(Nil)` when the database is away.
-fn account_items(
-  _pool: Pool,
-  _request: store.AccountItemsRequest,
-) -> Result(store.AccountItemsAnswer, Nil) {
-  Ok(store.AccountItemNotSaved)
-}
-
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
     store.ResetAmps(place_save:, credits_held:, credits_after:) ->
@@ -2799,7 +2792,10 @@ type RolledBack {
 /// account's row, or, when it changed nothing, the row the account holds now (none for an
 /// account with no row).
 type ClaimOutcome {
-  ClaimMade(rows: List(sql.ClaimDailyLoginRow))
+  ClaimMade(
+    rows: List(sql.ClaimDailyLoginRow),
+    currencies: List(sql.LoadAccountCurrenciesRow),
+  )
   ClaimRefused(stored: Option(sql.LoadAccountDailyLoginRow))
 }
 
@@ -2860,8 +2856,15 @@ fn claim_daily_login(
       list.map(held_days, fn(day) { day.account_item_id }),
     ))
     case claimed.rows {
-      [_, ..] ->
-        Ok(pog.Returned(count: 1, rows: [ClaimMade(rows: claimed.rows)]))
+      [_, ..] -> {
+        use currencies <- result.map(sql.load_account_currencies(
+          connection,
+          account_id,
+        ))
+        pog.Returned(count: 1, rows: [
+          ClaimMade(rows: claimed.rows, currencies: currencies.rows),
+        ])
+      }
       [] -> {
         use stored <- result.map(sql.load_account_daily_login(
           connection,
@@ -2875,7 +2878,7 @@ fn claim_daily_login(
   })
   |> items_answer(saved: fn(outcomes) {
     case outcomes {
-      [ClaimMade(rows: [first, ..] as rows)] ->
+      [ClaimMade(rows: [first, ..] as rows, currencies:)] ->
         store.DailyLoginClaimed(
           made: list.filter_map(rows, fn(row) {
             made_item(
@@ -2896,8 +2899,12 @@ fn claim_daily_login(
             last_login_day: first.last_login_day,
             claimed_through: first.claimed_through,
           ),
-          held_items: [],
-          account_currencies: [],
+          held_items: list.map2(
+            first.entry_ids,
+            first.entry_account_item_ids,
+            store.HeldAccountItem,
+          ),
+          account_currencies: list.map(currencies, held_account_currency),
         )
       [ClaimRefused(stored: Some(row))]
         if row.claimed_through != expected_claimed_through
@@ -2917,20 +2924,36 @@ fn claim_daily_login(
 /// changed the track's row, or, when it changed nothing, whether the login is the character's
 /// current one and the row the character holds now (none for a track with no row).
 type TrackClaimOutcome {
-  TrackClaimMade(rows: List(sql.ClaimRewardTrackRow))
+  TrackClaimMade(
+    rows: List(sql.ClaimRewardTrackRow),
+    currencies: List(sql.LoadAccountCurrenciesRow),
+  )
   TrackClaimRefused(
     login_is_current: Bool,
     stored: Option(sql.LoadCharacterRewardTracksRow),
   )
 }
 
-fn placed_of(
-  reward: store.TrackReward,
-  claim: fn(store.Placed) -> Result(ItemsAnswer, Nil),
-) -> Result(ItemsAnswer, Nil) {
+/// What claim_reward_track.sql is given for a reward: the Item2 of the stacks, the stacks to
+/// raise and to make, and the AccountItem id of the entry to add, 0 for none.
+type TrackGrant {
+  TrackGrant(
+    item2_number: Int,
+    grow: List(store.StackGrowth),
+    make: List(store.NewStack),
+    account_item_id: Int,
+  )
+}
+
+fn track_grant(reward: store.TrackReward) -> TrackGrant {
   case reward {
-    store.TrackItem(placed:) -> claim(placed)
-    store.TrackAccountItem(..) -> Ok(ItemsNotSaved)
+    store.TrackItem(placed: store.Placed(
+      item2_id: Item2Id(number),
+      grow:,
+      make:,
+    )) -> TrackGrant(item2_number: number, grow:, make:, account_item_id: 0)
+    store.TrackAccountItem(account_item_id:) ->
+      TrackGrant(item2_number: 0, grow: [], make: [], account_item_id:)
   }
 }
 
@@ -2954,9 +2977,9 @@ fn claim_reward_track(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  use placed <- placed_of(reward)
-  let Item2Id(item2_number) = placed.item2_id
-  let made_words = word_lists(list.map(placed.make, fn(stack) { stack.words }))
+  let TrackGrant(item2_number:, grow:, make:, account_item_id:) =
+    track_grant(reward)
+  let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
   // The bits the claim adds to the mask it expected.
   let added_bits =
     int.bitwise_exclusive_or(row.claimed_mask, expected_claimed_mask)
@@ -2972,22 +2995,30 @@ fn claim_reward_track(
       row.claimed_mask,
       credits_held,
       credits_after,
-      list.map(placed.grow, fn(growth) { growth.item_guid }),
-      list.map(placed.grow, fn(_) { item2_number }),
-      list.map(placed.grow, fn(growth) { growth.held_count }),
-      list.map(placed.grow, fn(growth) { growth.new_count }),
-      list.map(placed.make, fn(_) { item2_number }),
-      list.map(placed.make, fn(stack) { stack.location }),
-      list.map(placed.make, fn(stack) { stack.bag_index }),
-      list.map(placed.make, fn(stack) { stack.stack_count }),
+      list.map(grow, fn(growth) { growth.item_guid }),
+      list.map(grow, fn(_) { item2_number }),
+      list.map(grow, fn(growth) { growth.held_count }),
+      list.map(grow, fn(growth) { growth.new_count }),
+      list.map(make, fn(_) { item2_number }),
+      list.map(make, fn(stack) { stack.location }),
+      list.map(make, fn(stack) { stack.bag_index }),
+      list.map(make, fn(stack) { stack.stack_count }),
       made_words.random_stats,
       made_words.charges,
       made_words.item_flags,
       made_words.expires_at_unix_ms,
+      account_item_id,
     ))
     case claimed.rows {
-      [_, ..] ->
-        Ok(pog.Returned(count: 1, rows: [TrackClaimMade(rows: claimed.rows)]))
+      [_, ..] -> {
+        use currencies <- result.map(sql.load_account_currencies(
+          connection,
+          account_id,
+        ))
+        pog.Returned(count: 1, rows: [
+          TrackClaimMade(rows: claimed.rows, currencies: currencies.rows),
+        ])
+      }
       [] -> {
         use epoch <- result.try(sql.read_character_epoch(
           connection,
@@ -3015,7 +3046,7 @@ fn claim_reward_track(
   })
   |> items_answer(saved: fn(outcomes) {
     case outcomes {
-      [TrackClaimMade(rows: [first, ..] as rows)] ->
+      [TrackClaimMade(rows: [first, ..] as rows, currencies:)] ->
         store.RewardTrackClaimed(
           made: list.filter_map(rows, fn(made) {
             made_item(
@@ -3036,8 +3067,11 @@ fn claim_reward_track(
             points: first.points,
             claimed_mask: first.claimed_mask,
           ),
-          held_items: [],
-          account_currencies: [],
+          held_items: list.map(first.entry_ids, store.HeldAccountItem(
+            _,
+            account_item_id,
+          )),
+          account_currencies: list.map(currencies, held_account_currency),
         )
       [TrackClaimRefused(login_is_current: True, stored: Some(stored))] ->
         case int.bitwise_and(stored.claimed_mask, added_bits) {
@@ -3052,6 +3086,196 @@ fn claim_reward_track(
       _ -> ItemsNotSaved
     }
   })
+}
+
+/// Runs one of the account inventory's requests.
+fn account_items(
+  pool: Pool,
+  request: store.AccountItemsRequest,
+) -> Result(store.AccountItemsAnswer, Nil) {
+  case request {
+    store.AddAccountItem(account_id:, account_item_id:) ->
+      add_account_item(pool:, account_id:, account_item_id:)
+    store.TakeAccountItem(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      entry_id:,
+      keeps_entry:,
+      grant:,
+    ) ->
+      take_account_item(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        entry_id:,
+        keeps_entry:,
+        grant:,
+      )
+  }
+}
+
+/// A new entry: add_account_item.sql, then load_account_currencies.sql in the same
+/// transaction for the totals the answer carries.
+fn add_account_item(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  account_item_id account_item_id: Int,
+) -> Result(store.AccountItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  attempt(fn() {
+    in_transaction(pool, fn(connection) {
+      use added <- result.try(sql.add_account_item(
+        connection,
+        account_id,
+        account_item_id,
+      ))
+      use currencies <- result.map(sql.load_account_currencies(
+        connection,
+        account_id,
+      ))
+      pog.Returned(
+        count: added.count,
+        rows: list.map(added.rows, fn(row) {
+          store.AccountItemAdded(
+            held: store.HeldAccountItem(
+              entry_id: row.account_item_row_id,
+              account_item_id:,
+            ),
+            account_currencies: list.map(currencies.rows, held_account_currency),
+          )
+        }),
+      )
+    })
+  })
+  |> one_row_answer(
+    answer: fn(added) { added },
+    refused: store.AccountItemSaveRefused,
+  )
+}
+
+/// What a take's transaction leaves: the rows of take_account_item.sql when it took the
+/// entry, or, when it changed nothing, whether the account still holds the entry and what it
+/// holds of the currency the take would have added to (`None` for items).
+type TakeOutcome {
+  Took(rows: List(sql.TakeAccountItemRow))
+  TakeRefused(entry_held: Bool, total: Option(Int))
+}
+
+/// A take: in the character's row lock, lock_account_for_take.sql, then
+/// take_account_item.sql. When it changed nothing, load_account_items.sql and
+/// load_account_currencies.sql read in the same transaction whether the entry is gone.
+fn take_account_item(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  entry_id entry_id: Int,
+  keeps_entry keeps_entry: Bool,
+  grant grant: store.AccountItemGrant,
+) -> Result(store.AccountItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let #(currency_type_id, amount, item2_number, grow, make) = case grant {
+    store.GrantedCurrency(account_currency_type_id:, amount:) -> #(
+      account_currency_type_id,
+      amount,
+      0,
+      [],
+      [],
+    )
+    store.GrantedItem(placed: store.Placed(
+      item2_id: Item2Id(number),
+      grow:,
+      make:,
+    )) -> #(0, 0, number, grow, make)
+  }
+  let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
+  let outcome =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      use _ <- result.try(sql.lock_account_for_take(connection, account_id))
+      use taken <- result.try(sql.take_account_item(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        entry_id,
+        keeps_entry,
+        currency_type_id,
+        amount,
+        list.map(grow, fn(growth) { growth.item_guid }),
+        list.map(grow, fn(_) { item2_number }),
+        list.map(grow, fn(growth) { growth.held_count }),
+        list.map(grow, fn(growth) { growth.new_count }),
+        list.map(make, fn(_) { item2_number }),
+        list.map(make, fn(stack) { stack.location }),
+        list.map(make, fn(stack) { stack.bag_index }),
+        list.map(make, fn(stack) { stack.stack_count }),
+        made_words.random_stats,
+        made_words.charges,
+        made_words.item_flags,
+        made_words.expires_at_unix_ms,
+      ))
+      case taken.rows {
+        [_, ..] -> Ok(pog.Returned(count: 1, rows: [Took(rows: taken.rows)]))
+        [] -> {
+          use entries <- result.try(sql.load_account_items(
+            connection,
+            account_id,
+          ))
+          use currencies <- result.map(sql.load_account_currencies(
+            connection,
+            account_id,
+          ))
+          let total = case grant {
+            store.GrantedItem(..) -> None
+            store.GrantedCurrency(..) ->
+              Some(
+                list.find(currencies.rows, fn(row) {
+                  row.account_currency_type_id == currency_type_id
+                })
+                |> result.map(fn(row) { row.amount })
+                |> result.unwrap(0),
+              )
+          }
+          pog.Returned(count: 1, rows: [
+            TakeRefused(
+              entry_held: list.any(entries.rows, fn(row) {
+                row.account_item_row_id == entry_id
+              }),
+              total:,
+            ),
+          ])
+        }
+      }
+    })
+  case outcome {
+    Ok([Took(rows: [first, ..] as rows)]) ->
+      Ok(store.AccountItemTaken(
+        made: list.filter_map(rows, fn(row) {
+          made_item(
+            item_guid: row.item_guid,
+            item2_id: row.item2_id,
+            location: row.location,
+            bag_index: row.bag_index,
+            stack_count: row.stack_count,
+            random_stats: row.random_stats,
+            charges: row.charges,
+            item_flags: row.item_flags,
+            expires_at_unix_ms: row.expires_at_unix_ms,
+          )
+        }),
+        total: first.total,
+      ))
+    Ok([TakeRefused(entry_held: False, total:)]) ->
+      Ok(store.AccountItemGone(total:))
+    Ok(_) -> Ok(store.AccountItemNotSaved)
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) ->
+      Ok(store.AccountItemSaveRefused(constraint:))
+    Error(Unexpected(error:)) -> exit_with(error)
+  }
 }
 
 /// A sale: sell_to_vendor.sql, answered with `Sold` and the amount held of the currency
@@ -4352,9 +4576,14 @@ fn load_character(
           sql.load_account_daily_login(connection, account_id)
         }),
       )
-      use generic_unlock_rows <- result.map(
+      use generic_unlock_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_generic_unlocks(connection, account_id)
+        }),
+      )
+      use account_item_rows <- result.map(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_account_items(connection, account_id)
         }),
       )
       pog.Returned(
@@ -4382,6 +4611,7 @@ fn load_character(
             account_currencies: account_currency_rows.rows,
             daily_logins: daily_login_rows.rows,
             generic_unlocks: generic_unlock_rows.rows,
+            account_items: account_item_rows.rows,
           )
         }),
       )
@@ -4410,6 +4640,7 @@ fn load_character(
         friendships: friendship_rows,
         residences: residence_rows,
         account_currencies: account_currency_rows,
+        account_items: account_item_rows,
         daily_logins: daily_login_rows,
         generic_unlocks: generic_unlock_rows,
       ),
@@ -4456,7 +4687,12 @@ fn load_character(
           _ ->
             panic as "an account's daily login row is unique, so a read returns at most one"
         },
-        account_items: [],
+        account_items: list.map(account_item_rows, fn(row) {
+          store.HeldAccountItem(
+            entry_id: row.account_item_row_id,
+            account_item_id: row.account_item_id,
+          )
+        }),
         generic_unlocks: list.map(generic_unlock_rows, fn(row) {
           row.generic_unlock_entry_id
         }),
@@ -4558,7 +4794,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries, residence and the account's currency totals.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries, residence and the account's currency totals and inventory entries.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -4582,6 +4818,7 @@ type LoadRow {
     account_currencies: List(sql.LoadAccountCurrenciesRow),
     daily_logins: List(sql.LoadAccountDailyLoginRow),
     generic_unlocks: List(sql.LoadAccountGenericUnlocksRow),
+    account_items: List(sql.LoadAccountItemsRow),
   )
 }
 

@@ -46,7 +46,7 @@ pub type AccountItemEntry {
 /// Writes the record's fields to the stream.
 pub fn write(writer writer: Writer, record record: AccountItemEntry) -> Writer {
   writer
-  |> bit_stream.write_unsigned("entry_id", record.entry_id, 32)
+  |> bit_stream.write_unsigned("entry_id", record.entry_id, 64)
   |> bit_stream.write_unsigned("account_item_id", record.account_item_id, 32)
   |> bit_stream.write_unsigned("unread_3", record.unread_3, 5)
   |> bit_stream.write_unsigned("unread_4", record.unread_4, 1)
@@ -58,7 +58,7 @@ pub fn write(writer writer: Writer, record record: AccountItemEntry) -> Writer {
 pub fn read(
   reader: Reader,
 ) -> Result(#(AccountItemEntry, Reader), DecodeError) {
-  use #(entry_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(entry_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(account_item_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     32,

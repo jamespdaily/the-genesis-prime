@@ -5099,7 +5099,7 @@ name = "account_item_entry"
 evidence = "0x1400a9c20"
 summary = "one item of the account inventory: the id of the held entry, which the client's take names, and the AccountItem row it is, then four values the client reads and drops"
 fields = [
-  { name = "entry_id", kind = "unsigned", bits = 32, evidence = "0x1400a9c20", named_by = "0x140006d00" },
+  { name = "entry_id", kind = "unsigned", bits = 64, evidence = "0x1400a9c20", named_by = "0x140006d00" },
   { name = "account_item_id", kind = "unsigned", bits = 32, evidence = "0x1400a9c20", named_by = "0x140006000" },
   { name = "unread_3", kind = "unsigned", bits = 5, evidence = "0x1400a9c20", open = "What does the 5-bit number of a held account item stand for? The client reads it and keeps nothing of it (0x140006000); the server sends 0.", safe_by = "0x140006000" },
   { name = "unread_4", kind = "unsigned", bits = 1, evidence = "0x1400a9c20", open = "What does the flag of a held account item stand for? The client reads it and keeps nothing of it (0x140006000); the server sends 0.", safe_by = "0x140006000" },
@@ -5134,7 +5134,7 @@ direction = "server_to_client"
 evidence = "opcode.0x97c"
 summary = "one item left the account inventory: the client drops the entry with this id and ignores an id it does not hold"
 fields = [
-  { name = "entry_id", kind = "unsigned", bits = 32, evidence = "0x1400806f0", named_by = "opcode.0x97c" },
+  { name = "entry_id", kind = "unsigned", bits = 64, evidence = "0x1400806f0", named_by = "opcode.0x97c" },
 ]
 
 [[message]]

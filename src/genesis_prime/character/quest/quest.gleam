@@ -853,6 +853,19 @@ pub fn prerequisite_read(
   prerequisite_id prerequisite_id: Int,
   asker asker: Asker,
 ) -> Result(Nil, PrerequisiteFailure) {
+  prerequisite_told(tables:, prerequisite_id:, asker:, told: fn(subject) {
+    subject
+  })
+}
+
+/// `prerequisite_read` for a caller that knows more of the player than the asker holds: `told`
+/// adds it to the subject before the check.
+pub fn prerequisite_told(
+  tables tables: table_store.Tables,
+  prerequisite_id prerequisite_id: Int,
+  asker asker: Asker,
+  told told: fn(prerequisite.Subject) -> prerequisite.Subject,
+) -> Result(Nil, PrerequisiteFailure) {
   use <- bool.guard(when: prerequisite_id == 0, return: Ok(Nil))
   case loaded_prerequisite(tables:, prerequisite_id:) {
     Error(error) ->
@@ -872,7 +885,7 @@ pub fn prerequisite_read(
           ),
           quests: Some(quests_of(asker:)),
         )
-      case prerequisite.check(prerequisite: loaded, subject:) {
+      case prerequisite.check(prerequisite: loaded, subject: told(subject)) {
         prerequisite.Passes -> Ok(Nil)
         prerequisite.Fails -> Error(PrerequisiteUnmet)
         prerequisite.NotRead(prerequisite_type:) ->

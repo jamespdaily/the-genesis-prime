@@ -41,10 +41,6 @@ pub const key_status_disabled = 5
 /// The client's operation 16, RequestDailyLoginRewards.
 pub const operation_request_rewards = 16
 
-/// The reason the claim's items are shown for: Item.CodeEnumItemUpdateReason 10, Script. A marked
-/// guess; the client's list of reasons has none for a daily login.
-const item_reason = 10
-
 /// The client's result 0, Ok.
 pub const result_ok = 0
 
@@ -294,11 +290,13 @@ pub fn result_frame(operation operation: Int, result result: Int) -> Frame {
 }
 
 /// The frames a saved claim writes, in order: each stack made (0x111) and each stack that grew
-/// (0x17F), the update of the row after the claim, and the result Ok.
+/// (0x17F), `added` (the entries the account's inventory gained), the update of the row after
+/// the claim, and the result Ok.
 pub fn claimed_frames(
   placed placed: List(store.Placed),
   made made: List(store.HeldItem),
   held held: store.HeldDailyLogin,
+  added added: List(Frame),
   unix_ms unix_ms: Int,
 ) -> List(Frame) {
   list.flatten([
@@ -306,8 +304,9 @@ pub fn claimed_frames(
       made:,
       grow: list.flat_map(placed, fn(one) { one.grow }),
       now_unix_ms: unix_ms,
-      reason: item_reason,
+      reason: item_frame.script,
     ),
+    added,
     [
       update_frame(update: update(held:, unix_ms:)),
       result_frame(operation: operation_request_rewards, result: result_ok),
@@ -319,10 +318,6 @@ pub fn claimed_frames(
 /// for the daily login window.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Daily login",
-      missing: "the account inventory: a milestone day (an AccountItem with the multiRedeem flag) is saved for the account when it is claimed, and the client's list of the account's items and its take (0x96D, 0x975) are not built, so the player cannot see or take what the account keeps",
-    ),
     gap.Entry(
       area: "Daily login",
       missing: "a plain day's item goes to the bags as one item, a marked guess: the client's code does not show where the claim's items go, and no count column is read; a claim that finds the bags full keeps the day in the account inventory",

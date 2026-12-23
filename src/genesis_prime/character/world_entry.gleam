@@ -172,6 +172,7 @@ import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency.{type AccountCurrencies}
+import genesis_prime/character/account_inventory
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/bind_point_held
@@ -1252,6 +1253,8 @@ fn joining_a_play(
 ) -> Loaded {
   let schematics = schematic_book.judged(tables:, stored: stored_schematics)
   let reward_tracks = contract_track.judged(tables:, held: held_reward_tracks)
+  let held_account_items =
+    account_inventory.judged(tables:, held: account_items)
   let bind_point = bind_point_held.judged(tables:, stored: stored_bind_point_id)
   let place =
     departures.recovered(
@@ -1347,7 +1350,7 @@ fn joining_a_play(
               reward_tracks: reward_tracks.kept,
               daily_login:,
               generic_unlocks:,
-              account_items:,
+              account_items: held_account_items.kept,
               taxi_nodes:,
               residence:,
               bind_point_id: bind_point.held,
@@ -1393,12 +1396,22 @@ fn joining_a_play(
                         ),
                         dropped_rows_warned(
                           character:,
-                          holds: "a stored bind point the tables do not allow, which it drops",
-                          dropped: bind_point.dropped,
+                          holds: "stored account items the tables do not allow, which it drops",
+                          dropped: held_account_items.dropped,
                           named: fn(dropped) {
-                            bind_point_held.dropped_text(dropped:)
+                            account_inventory.dropped_text(dropped:)
                           },
-                        ),
+                        )
+                          |> list.append(
+                            dropped_rows_warned(
+                              character:,
+                              holds: "a stored bind point the tables do not allow, which it drops",
+                              dropped: bind_point.dropped,
+                              named: fn(dropped) {
+                                bind_point_held.dropped_text(dropped:)
+                              },
+                            ),
+                          ),
                       ),
                     ),
                   ),
@@ -1627,6 +1640,12 @@ pub fn joined(
                 now_unix_seconds: step.unix_seconds_of(now:),
               ),
               generic_unlocks_sent(entry:, entries: generic_unlocks),
+              account_items_sent(
+                entry:,
+                tables:,
+                held: account_items,
+                account_currencies:,
+              ),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
@@ -2241,6 +2260,19 @@ fn generic_unlocks_sent(
     [] -> []
     _ -> [Send(generic_unlock.list_frame(entries:))]
   }
+}
+
+/// The account's items for a play (`account_inventory.entry_frames`), and nothing for a join
+/// from inside the world.
+fn account_items_sent(
+  entry entry: Entry,
+  tables tables: table_store.Tables,
+  held held: List(store.HeldAccountItem),
+  account_currencies account_currencies: AccountCurrencies,
+) -> List(Effect) {
+  use <- at_a_play(entry)
+  account_inventory.entry_frames(tables:, held:, account_currencies:)
+  |> list.map(Send)
 }
 
 /// 0x0188 for a play, the whole set of flight path nodes the character has unlocked

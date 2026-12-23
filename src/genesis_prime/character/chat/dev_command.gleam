@@ -59,12 +59,13 @@
 import genesis_prime/character/item/currency
 import genesis_prime/data/gap
 import genesis_prime/data/table/account_currency_type
+import genesis_prime/data/table/account_item
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/id.{
   type AccountCurrencyTypeId, type AccountItemId, type Creature2Id,
   type CurrencyTypeId, type Item2Id, type Quest2Id, AccountCurrencyTypeId,
-  Creature2Id, CurrencyTypeId, Item2Id, Quest2Id, WorldId, WorldLocation2Id,
-  WorldZoneId, XpPerLevelId,
+  AccountItemId, Creature2Id, CurrencyTypeId, Item2Id, Quest2Id, WorldId,
+  WorldLocation2Id, WorldZoneId, XpPerLevelId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
@@ -386,6 +387,16 @@ pub fn parse(text text: List(Int)) -> Result(Command, Refusal) {
           |> result.replace_error(TitleTakesAWholeNumber)
         [] | [_, _, ..] -> Error(TitleTakesAWholeNumber)
       }
+    [command, ..arguments] if command == account_item_word ->
+      case arguments {
+        [id] ->
+          decimal(units: id)
+          |> result.map(fn(number) {
+            AddAccountItem(account_item_id: AccountItemId(number))
+          })
+          |> result.replace_error(AccountItemTakesAWholeNumber)
+        [] | [_, _, ..] -> Error(AccountItemTakesAWholeNumber)
+      }
     [_, ..] | [] -> Error(UnknownCommand)
   }
 }
@@ -455,7 +466,11 @@ pub fn checked(
     Settle -> Ok(command)
     PathExperience(..) -> Ok(command)
     Title(..) | RevokeTitle(..) -> Ok(command)
-    AddAccountItem(..) -> Ok(command)
+    AddAccountItem(account_item_id:) ->
+      case account_item.get(tables:, id: account_item_id) {
+        Ok(_) -> Ok(command)
+        Error(Nil) -> Error(NoAccountItemRow(account_item_id:))
+      }
   }
 }
 
@@ -685,6 +700,11 @@ const column_limit = 9_223_372_036_854_775_807
 
 /// `!go` as the UTF-16 units the client sends.
 const go_word = [0x21, 0x67, 0x6F]
+
+/// `!account-item` as the UTF-16 units the client sends.
+const account_item_word = [
+  0x21, 0x61, 0x63, 0x63, 0x6F, 0x75, 0x6E, 0x74, 0x2D, 0x69, 0x74, 0x65, 0x6D,
+]
 
 /// `!item` as the UTF-16 units the client sends.
 const item_word = [0x21, 0x69, 0x74, 0x65, 0x6D]

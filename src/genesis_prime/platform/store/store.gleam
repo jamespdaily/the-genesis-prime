@@ -534,8 +534,8 @@ pub const no_daily_login =
     claimed_through: 0,
   )
 
-/// One login day's reward that stays in the account inventory (`account_daily_login_held`): the
-/// login day and the AccountItem id the day's row names.
+/// One login day's reward that goes to the account inventory (`account_item`): the login day
+/// and the AccountItem id the day's row names.
 pub type HeldDailyDay {
   HeldDailyDay(login_day: Int, account_item_id: Int)
 }
@@ -1181,7 +1181,7 @@ pub type AccountItemsRequest {
     keeps_entry: Bool,
     grant: AccountItemGrant,
   )
-  /// A new entry of `account_item_id` in the account's inventory: one statement. Answered by
+  /// A new entry of `account_item_id` in the account's inventory. Answered by
   /// `AccountItemAdded`.
   AddAccountItem(account_id: AccountId, account_item_id: Int)
 }
@@ -1575,8 +1575,8 @@ pub type ItemsRequest {
   /// row lock: only while the login is the character's current one and the account's
   /// `claimed_through` is exactly `expected_claimed_through` (a missing row reads as 0), the
   /// account's daily login row is set to `daily_login`, each stack of `placed` is raised and
-  /// made as `BuyFromVendor` does it, and each day of `held_days` is kept in the account
-  /// inventory. Answered by `DailyLoginClaimed` with the rows made and the row stored, by
+  /// made as `BuyFromVendor` does it, and each day of `held_days` adds an entry to the account
+  /// inventory, the earliest day first. Answered by `DailyLoginClaimed` with the rows made and the row stored, by
   /// `DailyLoginAlreadyClaimed` with the stored row when another claim moved `claimed_through`
   /// first (nothing is changed), and by `ItemsNotSaved` when the login is no longer current.
   ClaimDailyLogin(
