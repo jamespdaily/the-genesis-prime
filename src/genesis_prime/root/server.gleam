@@ -793,7 +793,8 @@ fn connection_deliver(
 }
 
 /// Carries out one `Tell` of a connection's rule to the who index: a send by its name with no
-/// watch, so a tell that finds no index is dropped, and the row told again later heals it.
+/// watch, so a tell that finds no index is dropped (genesis_prime/platform/who_index says what
+/// heals it).
 /// `Error(Nil)` for that and for a request that is no tell of the index (an error line).
 pub fn tell_the_who_index(
   index index: Name(
@@ -834,8 +835,9 @@ pub fn read_who_table(
   request request: Request,
 ) -> Result(Message, Nil) {
   case tell_route.kind_of(request:) {
-    tell_route.WhoReadKind(request:, conditions:) ->
+    tell_route.WhoReadKind(asker:, request:, conditions:) ->
       Ok(SentByWho(
+        asker:,
         request:,
         found: who_table.select(table, conditions)
           |> result.replace_error(Nil),
@@ -1022,15 +1024,24 @@ pub fn relayed_sent(delivered delivered: map_message.Delivered) -> StaySent {
   }
 }
 
-/// The groups subtree: the service under a supervisor of its own, temporary, so a service that
-/// keeps failing ends it and leaves the server's restart budget alone. Its limit is a choice:
-/// three in a minute, since each restart loses every group.
-pub fn groups(
-  settings: Settings,
+/// A service under a supervisor of its own, temporary, so one that keeps failing ends it and
+/// leaves the server's restart budget alone. The limit is a choice: three in a minute, since
+/// each restart loses all the service holds.
+fn alone(
+  child child: supervision.ChildSpecification(a),
 ) -> supervision.ChildSpecification(supervisor.Supervisor) {
   supervisor.new(supervisor.OneForOne)
   |> supervisor.restart_tolerance(intensity: 3, period: 60)
-  |> supervisor.add(service_shell.supervised(
+  |> supervisor.add(child)
+  |> supervisor.supervised
+  |> supervision.restart(supervision.Temporary)
+}
+
+/// The groups subtree (`alone`): a restart loses every group.
+pub fn groups(
+  settings: Settings,
+) -> supervision.ChildSpecification(supervisor.Supervisor) {
+  alone(service_shell.supervised(
     name: settings.groups,
     settings: service_shell.Settings(
       rule: groups_rule.rule(),
@@ -1043,18 +1054,13 @@ pub fn groups(
       time: settings.service_time,
     ),
   ))
-  |> supervisor.supervised
-  |> supervision.restart(supervision.Temporary)
 }
 
-/// The trades subtree: the service under a supervisor of its own, temporary, as the groups
-/// service's is and with the same limit: a restart ends every trade, which the players see.
+/// The trades subtree (`alone`): a restart ends every trade, which the players see.
 pub fn trades(
   settings: Settings,
 ) -> supervision.ChildSpecification(supervisor.Supervisor) {
-  supervisor.new(supervisor.OneForOne)
-  |> supervisor.restart_tolerance(intensity: 3, period: 60)
-  |> supervisor.add(service_shell.supervised(
+  alone(service_shell.supervised(
     name: settings.trades,
     settings: service_shell.Settings(
       rule: trades_rule.rule(),
@@ -1067,8 +1073,6 @@ pub fn trades(
       time: settings.service_time,
     ),
   ))
-  |> supervisor.supervised
-  |> supervision.restart(supervision.Temporary)
 }
 
 /// The who list's subtree: the table's actor, then the index, under a `rest_for_one` supervisor of

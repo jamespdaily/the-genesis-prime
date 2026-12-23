@@ -1,6 +1,8 @@
 //// What the who list's tests share: the rows of the table in a fixed order, a player of a row,
-//// and what a connection's step tells the who index.
+//// a /who term for a name, and what a connection's step tells the who index.
 
+import genesis_prime/data/message/who_term.{type WhoTerm}
+import genesis_prime/data/message/who_term_player
 import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEffect}
 import genesis_prime/platform/who_index.{type WhoRow}
@@ -41,6 +43,11 @@ pub fn player(character character: Int, name name: String) -> WhoPlayer {
     path: 0,
     world_zone_id: 1,
   )
+}
+
+/// The /who term that asks for the players whose name holds `text`.
+pub fn player_named(text: String) -> WhoTerm {
+  who_term.Player(who_term_player.WhoTermPlayer(text:))
 }
 
 /// What the step tells the who index, in order.

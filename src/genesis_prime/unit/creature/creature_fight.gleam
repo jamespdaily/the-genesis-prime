@@ -4217,10 +4217,6 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature fights",
-      missing: "a ridge or a hollow that is narrower than a unit, between two places a unit apart that are alike in height and not beside a steep one, is not read: the walk can leave the ground there by more than the 2 at which the client lifts a unit to it",
-    ),
-    gap.Entry(
-      area: "Creature fights",
       missing: "a patroller whose route has no meeting place within a minute walks to its spawn point and stands there; it does not take up its route again",
     ),
   ]

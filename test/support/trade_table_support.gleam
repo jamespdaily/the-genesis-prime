@@ -18,7 +18,6 @@ import genesis_prime/platform/step/step.{
   type ConnectionEvent, type ConnectionStep, type Event, ConnectionId, OwnEffect,
   OwnEvent, Unwatch, Watch, WatchEnded, WatchId, Woken,
 }
-import genesis_prime/platform/store/store
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/root/server
 import genesis_prime/unit/exchange.{
@@ -40,6 +39,7 @@ import root/ask_support
 import support/connection_rule_support as rule_support
 import support/driven_time
 import support/game_connection_support as support
+import support/groups_desk_support
 import support/login_support
 import support/player_state_support
 import support/unit_driver
@@ -71,40 +71,6 @@ type Arrived {
 /// The unit id of player `number`.
 pub fn unit_id(number: Int) -> Int {
   100 + number
-}
-
-fn character_of(number: Int) -> store.Character {
-  let first = support.world_character()
-  case number {
-    1 -> first
-    _ ->
-      store.Character(
-        ..first,
-        character_id: store.character_id(43),
-        name: "Cd Ef",
-      )
-  }
-}
-
-fn selecting(number: Int) -> game_connection.State {
-  // `accepted` also gives the unit its settings, which the hand-made accept needs.
-  let #(first, _) = support.accepted(support.settings())
-  case number {
-    1 -> support.in_select_from(first)
-    _ -> {
-      let #(fresh, _) =
-        support.feed(
-          state: game_connection.new(support.settings()),
-          event: OwnEvent(step.Accepted(
-            ConnectionId(number),
-            rule_support.peer,
-            rule_support.seed(1),
-            1,
-          )),
-        )
-      support.in_select_from(fresh)
-    }
-  }
 }
 
 /// Players 1 and 2 in the world, seeing each other, with the registry and the trades supervisor
@@ -163,13 +129,19 @@ fn entered(table: Table, number: Int) -> Table {
 /// The connection of this number in the world. The tests' map gives every connection's player
 /// the same unit address, so player 2's join is answered with one of its own.
 fn in_world(number: Int) -> #(game_connection.State, ConnectionStep(Request)) {
-  let character = character_of(number)
+  let character = groups_desk_support.character_of(number)
   case number {
     1 ->
-      support.entered_from(in_character_select: selecting(number), character:)
+      support.entered_from(
+        in_character_select: groups_desk_support.selecting(number),
+        character:,
+      )
     _ -> {
       let #(state, taken) =
-        support.joining_from(in_character_select: selecting(number), character:)
+        support.joining_from(
+          in_character_select: groups_desk_support.selecting(number),
+          character:,
+        )
       let assert map_message.Joined(
         unit:,
         loadout:,

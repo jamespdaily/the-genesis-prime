@@ -17,7 +17,6 @@ import genesis_prime/data/message/who_request.{WhoRequest}
 import genesis_prime/data/message/who_response.{type WhoResponse}
 import genesis_prime/data/message/who_term.{type WhoTerm}
 import genesis_prime/data/message/who_term_level
-import genesis_prime/data/message/who_term_player
 import genesis_prime/data/message/who_term_word
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -265,11 +264,13 @@ fn given(
   taken taken: ConnectionStep(Request),
   players players: List(WhoPlayer),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  let assert [AskGame(ReadWho(request:, ..))] = reads(taken)
+  let assert [AskGame(ReadWho(asker:, request:, ..))] = reads(taken)
     as "the request reads the who table once"
   game_connection_support.feed(
     state:,
-    event: OwnEvent(Woken(message: SentByWho(request:, found: Ok(players)))),
+    event: OwnEvent(
+      Woken(message: SentByWho(asker:, request:, found: Ok(players))),
+    ),
   )
 }
 
@@ -287,12 +288,34 @@ fn listed_names(
   #(list.map(answer.entries, fn(entry) { entry.name }), answer.result)
 }
 
-fn level(lowest: Int, top: Int) -> WhoTerm {
-  who_term.Level(who_term_level.WhoTermLevel(lowest:, top:))
+pub fn a_bare_who_answers_for_the_zone_it_was_asked_in_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(state, taken) =
+    asked(
+      state: game_connection_support.in_world(),
+      ms: 1000,
+      terms: [],
+      groups: [],
+    )
+  // WorldZone rows: 6009 is under the top zone 4961, and 1304 is a top zone of its own.
+  let #(state, _) =
+    game_connection_support.read(
+      state:,
+      bytes: game_connection_support.zone_changed_message(old: 6009, new: 1304),
+    )
+  // The table filtered its rows by the zone of the request, so these are what it gives.
+  let players = [
+    WhoPlayer(..own_row(), character_id: 1, name: "Anna"),
+    WhoPlayer(..own_row(), character_id: 2, name: "Bert", world_zone_id: 4961),
+  ]
+  let #(_, answered) = given(state:, taken:, players:)
+  let assert [answer] = answers(answered) as "one 0x95A"
+  assert list.map(answer.entries, fn(entry) { entry.name }) == ["Anna", "Bert"]
+    as "the players of the zone the asker was in when it asked"
 }
 
-fn player_named(text: String) -> WhoTerm {
-  who_term.Player(who_term_player.WhoTermPlayer(text:))
+fn level(lowest: Int, top: Int) -> WhoTerm {
+  who_term.Level(who_term_level.WhoTermLevel(lowest:, top:))
 }
 
 fn word(text: String, race_id race_id: Int) -> WhoTerm {
@@ -327,14 +350,18 @@ pub fn who_terms_give_the_matching_rows_test() -> Nil {
     == #(["Anna", "Bert"], 0)
   // The terms of a group must all match.
   assert listed_names(
-      terms: [player_named("r"), level(10, 20)],
+      terms: [who_support.player_named("r"), level(10, 20)],
       groups: [],
       players:,
     )
     == #(["Bert"], 0)
   // A player of any one group is listed: ("ann" and 10-19) or the word "cor".
   assert listed_names(
-      terms: [player_named("ann"), level(10, 20), word("cor", race_id: 0)],
+      terms: [
+        who_support.player_named("ann"),
+        level(10, 20),
+        word("cor", race_id: 0),
+      ],
       groups: [2],
       players:,
     )

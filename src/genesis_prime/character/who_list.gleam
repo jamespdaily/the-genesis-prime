@@ -11,10 +11,12 @@
 //// the table's players    ─▶ 0x95A
 //// ```
 ////
-//// The index is only told, so an `Enter` lost between a tell and its write (the index ended with
-//// it unread, or the table with the index) is never written. The resend alone heals it, so the
-//// list is right again within `resend_ms`. A connection that ends tells nothing: the index's
-//// watch removes its row.
+//// The index is only told, so a tell can be lost: the index ended with it unread, no index ran,
+//// or the table ended with the index. The resend alone heals a lost `Enter`, so a listed player
+//// is right again within `who_index.resend_ms`. A player who has left resends nothing, so after
+//// a lost `Exit` the row stays until the index, two periods after it starts again, drops it
+//// (genesis_prime/platform/who_index). A connection that ends tells nothing: the index's watch
+//// removes its row.
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/who_entry.{WhoEntry}
@@ -30,10 +32,6 @@ import genesis_prime/shared/chat/who.{type WhoPlayer}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
-/// How often the row is told again, in milliseconds. Guess: it bounds how long a lost tell
-/// leaves the list wrong, and the client says nothing of it.
-pub const resend_ms = 60_000
-
 /// The asker's count of /who requests, and the row the who index was last told, none while the
 /// character is not listed.
 pub type State {
@@ -44,9 +42,14 @@ pub type State {
 pub type ShellEffect {
   /// Tell the who index.
   TellIndex(message: who_index.Message(WhoPlayer))
-  /// Read the who table for the request, whose players come back as a message.
-  ReadTable(request: WhoRequest, conditions: List(List(who_index.Condition)))
-  /// Start the timer that tells the row again, after `resend_ms`.
+  /// Read the who table for the request of the player whose row is `asker`; both come back with
+  /// the players, so that the answer is for the row the table was filtered by.
+  ReadTable(
+    asker: WhoPlayer,
+    request: WhoRequest,
+    conditions: List(List(who_index.Condition)),
+  )
+  /// Start the timer that tells the row again, after `who_index.resend_ms`.
   StartResend
 }
 
@@ -126,12 +129,18 @@ pub fn left(
 ) -> #(State, List(Effect)) {
   case state.listed {
     Some(row) -> #(State(..state, listed: None), [
-      Shell(
-        TellIndex(who_index.Exit(character_id: row.character_id, connection:)),
-      ),
+      Shell(exit(character_id: row.character_id, connection:)),
     ])
     None -> #(state, [])
   }
+}
+
+/// The tell that takes the character off the list of the index.
+pub fn exit(
+  character_id character_id: Int,
+  connection connection: ConnectionId,
+) -> ShellEffect {
+  TellIndex(who_index.Exit(character_id:, connection:))
 }
 
 /// The client's /who at `now_ms` from the player of the row `asker`: counted against the
@@ -159,6 +168,7 @@ pub fn asked(
       answered(answer)
     Ok(who.Answer(..)) ->
       Shell(ReadTable(
+        asker:,
         request:,
         conditions: who.conditions(tables:, asker:, request:),
       ))
@@ -168,7 +178,8 @@ pub fn asked(
 }
 
 /// The players the table gave for `request`, or `Error(Nil)` when there was no table: the
-/// answer is then Partial with no row, which is a guess.
+/// answer is then Partial with no row, which is a guess. `asker` is the row the request was made
+/// with, so a change of the asker's zone since then changes nothing of the answer.
 pub fn found(
   state state: State,
   tables tables: Tables,

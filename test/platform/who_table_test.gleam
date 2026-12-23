@@ -303,13 +303,12 @@ pub fn a_numeric_who_term_filters_inside_the_table_test() -> Nil {
   )
 }
 
-/// A caller of `rows` while the table is suspended, so that its call waits in the table's
-/// mailbox: the table, the caller, the helper that makes the call for it and what the caller
-/// is given.
-fn waiting_call(
+/// A caller of `rows` while the table is suspended, so that the table answers nothing: the
+/// table, the caller and what the caller is given.
+fn suspended_call(
   table table: Name(Command(String)),
   within_ms within_ms: Int,
-) -> #(Pid, Pid, Pid, Subject(Result(List(WhoRow(String)), RowsFailed))) {
+) -> #(Pid, Pid, Subject(Result(List(WhoRow(String)), RowsFailed))) {
   let holder = dashboard_coverage_support.holder(table)
   assert ask_support.suspend_process(holder)
   let answered = process.new_subject()
@@ -318,6 +317,16 @@ fn waiting_call(
       process.send(answered, who_table.rows(table, within_ms:))
       process.sleep_forever()
     })
+  #(holder, caller, answered)
+}
+
+/// A `suspended_call` that has waited until its call is in the table's mailbox, with the
+/// helper that makes the call for the caller. The call's own limit must not run out here.
+fn waiting_call(
+  table table: Name(Command(String)),
+  within_ms within_ms: Int,
+) -> #(Pid, Pid, Pid, Subject(Result(List(WhoRow(String)), RowsFailed))) {
+  let #(holder, caller, answered) = suspended_call(table:, within_ms:)
   event_wait.until("the call to wait in the table's mailbox", fn() {
     mailbox_support.rows_callers(holder) != []
   })
@@ -328,7 +337,8 @@ fn waiting_call(
 pub fn a_table_that_dies_during_a_rows_call_ends_it_at_once_test() -> Nil {
   use <- owned_test.run(30_000)
   let #(table, _) = started()
-  let #(holder, caller, _, answered) = waiting_call(table:, within_ms: 5000)
+  let #(holder, caller, _, answered) =
+    waiting_call(table:, within_ms: ask_support.beyond_the_test_ms)
   process.kill(holder)
   assert open_wait.received(from: answered, what: "the call to end")
     == Error(TableNotRunning)
@@ -400,12 +410,16 @@ pub fn a_killed_who_caller_leaves_no_helper_test() -> Nil {
   assert process.is_alive(holder)
   assert ask_support.resume_process(holder)
   // A call that runs out of time: its helper is ended, and a late answer reaches no one.
-  let #(holder, caller, helper, answered) = waiting_call(table:, within_ms: 50)
+  // The limit may run out before the helper has sent, so the answer is taken first.
+  let #(holder, caller, answered) = suspended_call(table:, within_ms: 50)
   assert open_wait.received(from: answered, what: "the call to time out")
     == Error(NoRowsInTime)
-  let gone = process.monitor(helper)
-  let _reason =
-    ask_support.ended(watched: gone, what: "the timed out call's helper to end")
+  list.each(mailbox_support.rows_callers(holder), fn(helper) {
+    ask_support.ended(
+      watched: process.monitor(helper),
+      what: "the timed out call's helper to end",
+    )
+  })
   assert ask_support.resume_process(holder)
   // The table has taken what it was sent once it answers, and nothing of it waits for the caller.
   let _settled = mailbox_support.settled(holder)
