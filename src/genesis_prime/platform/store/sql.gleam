@@ -2643,6 +2643,45 @@ where lower(name collate \"und-x-icu\") = $1;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `find_guild_of_character` query
+/// defined in `./src/genesis_prime/platform/store/sql/find_guild_of_character.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type FindGuildOfCharacterRow {
+  FindGuildOfCharacterRow(guild_id: Int, rank_index: Int)
+}
+
+/// The guild the character `$1` of the account `$2` is in and its rank there.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn find_guild_of_character(
+  db: pog.Connection,
+  member_character_id: Int,
+  arg_2: Int,
+) -> Result(pog.Returned(FindGuildOfCharacterRow), pog.QueryError) {
+  let decoder = {
+    use guild_id <- decode.field(0, decode.int)
+    use rank_index <- decode.field(1, decode.int)
+    decode.success(FindGuildOfCharacterRow(guild_id:, rank_index:))
+  }
+
+  "-- The guild the character `$1` of the account `$2` is in and its rank there.
+select member.guild_id, member.rank_index
+from \"character\".guild_member as member
+join character on character.character_id = member.character_id
+where member.character_id = $1 and character.account_id = $2;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(member_character_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `find_guild_of_founder` query
 /// defined in `./src/genesis_prime/platform/store/sql/find_guild_of_founder.sql`.
 ///
@@ -5472,7 +5511,7 @@ from (
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type LockGuildOfCharacterRow {
-  LockGuildOfCharacterRow(guild_id: Int, rank_index: Int)
+  LockGuildOfCharacterRow(guild_id: Int)
 }
 
 /// Takes the row lock of the guild the character `$1` of the account `$2` is in, until the
@@ -5488,13 +5527,12 @@ pub fn lock_guild_of_character(
 ) -> Result(pog.Returned(LockGuildOfCharacterRow), pog.QueryError) {
   let decoder = {
     use guild_id <- decode.field(0, decode.int)
-    use rank_index <- decode.field(1, decode.int)
-    decode.success(LockGuildOfCharacterRow(guild_id:, rank_index:))
+    decode.success(LockGuildOfCharacterRow(guild_id:))
   }
 
   "-- Takes the row lock of the guild the character `$1` of the account `$2` is in, until the
 -- transaction ends, so no change of the guild's members runs beside its delete.
-select guild.guild_id, member.rank_index
+select guild.guild_id
 from \"character\".guild_member as member
 join \"character\".guild as guild on guild.guild_id = member.guild_id
 join character on character.character_id = member.character_id

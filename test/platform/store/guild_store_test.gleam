@@ -16,6 +16,7 @@ import genesis_prime/platform/store/worker
 import genesis_prime/shared/text_rule
 import gleam/dynamic/decode
 import gleam/erlang/process
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -486,6 +487,71 @@ pub fn guild_store_rank_names_only_the_database_finds_alike_are_told_apart_test(
   assert guild_store_support.held_credits(store:, number: first.number)
     == guild_store_support.credits
     as "nothing was taken"
+  account_store_support.stop(store)
+}
+
+pub fn guild_store_delete_reads_the_rank_under_the_guilds_lock_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 4)
+  let #(first, second) = two_founders(store:)
+  let guild_id =
+    guild_store_support.founded(store:, founder: first, name: "Iron Oak")
+  guild_store_support.joins(store:, number: second.number, guild: guild_id)
+  // A write that holds the guild's row and passes the leadership to the second member, as a
+  // change of ranks does.
+  let held = process.new_subject()
+  let _writer =
+    process.spawn(fn() {
+      let release = process.new_subject()
+      let assert Ok(_) =
+        pog.transaction(store.pool, fn(connection) {
+          let run = fn(statement) {
+            let assert Ok(_) = pog.query(statement) |> pog.execute(connection)
+              as statement
+            Nil
+          }
+          run("select 1 from guild for update")
+          process.send(held, release)
+          open_wait.selected(
+            selector: process.new_selector() |> process.select(release),
+            what: "the test to let the write go on",
+          )
+          run("update guild_member set rank_index = 9 where rank_index = 0")
+          run(
+            "update guild_member set rank_index = 0 where character_id = "
+            <> int.to_string(second.number),
+          )
+          Ok(Nil)
+        })
+    })
+  let release =
+    open_wait.selected(
+      selector: process.new_selector() |> process.select(held),
+      what: "the writer to hold the guild's row",
+    )
+  let answers = process.new_subject()
+  let assert Ok(_) =
+    worker.ask(
+      store.name,
+      store.Select(store.DeleteCharacter(second.account, second.character)),
+      account_store_support.ends_in(within_ms: 30_000),
+      fn(answer) { process.send(answers, answer) },
+    )
+    as "the store started a worker"
+  event_wait.until("the delete to wait for the guild's row", fn() {
+    guild_store_support.count(
+      store:,
+      query: "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> pg_backend_pid()",
+    )
+    > 0
+  })
+  process.send(release, Nil)
+  assert open_wait.selected(
+      selector: process.new_selector() |> process.select(answers),
+      what: "the delete's answer",
+    )
+    == store.ForSelect(store.Deleted(store.GuildLeaderRefused))
+    as "the member that leads by the time the lock is taken is not deleted"
   account_store_support.stop(store)
 }
 

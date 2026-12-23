@@ -5649,9 +5649,9 @@ type CreateRow {
 /// that is in flight ends first), the row locks of its custom chat channels
 /// (lock_character_chat_channels.sql): the delete removes member rows, and the table's trigger
 /// that keeps a channel whole must decide on rows no leave, kick, pass or join is changing,
-/// and the row lock of its guild (lock_guild_of_character.sql). The leader of a guild is not
-/// deleted; another member's row goes with the character. `Error(Nil)` when the database is
-/// away.
+/// and the row lock of its guild (lock_guild_of_character.sql). The guild and the rank are
+/// read after that lock (find_guild_of_character.sql): the leader of a guild is not deleted,
+/// another member's row goes with the character. `Error(Nil)` when the database is away.
 fn delete_character(
   pool pool: Pool,
   account_id account_id: AccountId,
@@ -5672,13 +5672,18 @@ fn delete_character(
           character_id,
           account_id,
         ))
-        use guild <- result.try(sql.lock_guild_of_character(
+        use _ <- result.try(sql.lock_guild_of_character(
+          connection,
+          character_id,
+          account_id,
+        ))
+        use guild <- result.try(sql.find_guild_of_character(
           connection,
           character_id,
           account_id,
         ))
         case guild.rows {
-          [sql.LockGuildOfCharacterRow(rank_index: 0, ..)] ->
+          [sql.FindGuildOfCharacterRow(rank_index: 0, ..)] ->
             Ok(one(GuildLeaderRefused))
           rows -> {
             use deleted <- result.try(sql.delete_character(
@@ -5689,7 +5694,7 @@ fn delete_character(
             case deleted.rows, rows {
               [], _ -> Ok(one(NoSuchCharacter))
               [_], [] -> Ok(one(CharacterDeleted))
-              [_], [sql.LockGuildOfCharacterRow(guild_id:, ..)] ->
+              [_], [sql.FindGuildOfCharacterRow(guild_id:, ..)] ->
                 Ok(
                   one(
                     CharacterDeletedFromGuild(guild_id: store.GuildId(guild_id)),
