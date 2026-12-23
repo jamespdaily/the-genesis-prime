@@ -2,6 +2,7 @@
 //// (`genesis_prime/data/world/dungeon_event`), checked against those rows. Expected values
 //// come from the PublicEventObjective rows of event 161: 24 of them, of which 445, 444, 446
 //// and 449 are the steps, 3202 the timer bonus, 1695 has a count of -1 and 18 are not run.
+//// PublicEvent 401 is another event.
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
@@ -14,7 +15,10 @@ import genesis_prime/data/world/dungeon_event.{
 }
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import support/client_tables
+import support/fixture_tables
+import support/planted_table
 import tools/owned_test
 import unitest
 
@@ -93,4 +97,52 @@ pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_c
       447, 448, 450, 451, 453, 456, 457, 459, 461, 845, 846, 847, 869, 975, 976,
       977, 5178, 5344,
     ]
+}
+
+/// The fixture's rows as edited, loaded with the dungeon events' requirements.
+fn loaded(
+  rows: Result(fixture_tables.Rows, fixture_tables.Refusal),
+) -> Result(store.Tables, store.LoadError) {
+  let assert Ok(rows) = rows as "the edited row is the fixture's"
+  fixture_tables.edited(
+    rows:,
+    entries: [public_event_objective.entry()],
+    requirements: dungeon_event.requirements(),
+    derivations: [],
+  )
+}
+
+pub fn a_dungeon_event_row_that_is_missing_or_another_events_fails_the_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rows = fixture_tables.rows()
+  let table = "PublicEventObjective"
+  let removed = fn(id) { fixture_tables.remove(rows:, table:, id:) }
+  let moved =
+    fixture_tables.change(rows:, table:, id: 444, with: [
+      #("publicEventId", planted_table.Integer(401)),
+    ])
+  list.each(
+    [
+      #("the committed rows load", Ok(rows), None),
+      #("a step's row is missing", removed(445), Some(445)),
+      #("the timer bonus's row is missing", removed(3202), Some(3202)),
+      #("a row that is not run is missing", removed(447), Some(447)),
+      #("a step's row is another event's", moved, Some(444)),
+    ],
+    fn(row) {
+      let #(reason, edited, refused) = row
+      case refused {
+        None -> {
+          let assert Ok(_) = loaded(edited) as reason
+          Nil
+        }
+        Some(id) -> {
+          let assert Error(store.RowMissing(to_table:, id: named, ..)) =
+            loaded(edited)
+            as reason
+          assert to_table == table && named == id as reason
+        }
+      }
+    },
+  )
 }

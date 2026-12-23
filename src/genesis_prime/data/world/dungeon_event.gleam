@@ -8,20 +8,26 @@
 //// - **The order** 445 (the Blood Pit), 444 (Grond), 446 (Drokk), 449 (Trogun) is retail
 ////   guides' and bezgelor's. No row gives it: none has a parent or a display order. The
 ////   text of 445 says the Blood Pit is fought through first.
+//// - **445** counts by its row's TargetGroup, a group of races (184 and 278) that holds the
+////   three bosses too; bezgelor counts four creatures of the pit instead and keeps Grond
+////   passive until it is done.
 //// - **449** is a script objective with no count. Creature2 32531 and 32533 are described
 ////   "e449 - Forgemaster Trogun - Normal / Veteran", so the death of either completes it.
-//// - **3202** reads "within 40 minutes". That the limit itself is too late is a guess.
+//// - **3202** reads "within 40 minutes". That the limit itself is too late is a guess;
+////   bezgelor still gives the bonus at exactly 40 minutes.
 //// - **A row with a count of -1** (1695) never completes, so it is in no list.
 //// - **The rows not run** stay out of the tracker, so it shows no goal that cannot be
 ////   finished: a guess of what a player should see.
 //// - **The medals' points** are bezgelor's guess. With none, the client shows each medal
-////   as reached.
+////   as reached (DungeonMedals.lua, `nPoints >= nBronze`).
 
 import genesis_prime/data/gap
 import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId, Creature2Id,
   PublicEventId, PublicEventObjectiveId,
 }
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/public_event_objective
 import gleam/int
 import gleam/list
 import gleam/result
@@ -110,15 +116,45 @@ pub fn medals(event_id: PublicEventId) -> Medals {
   |> result.unwrap(Medals(bronze: 0, silver: 0, gold: 0))
 }
 
+/// Each row a record names must be an objective of its event.
+pub fn requirements() -> List(table_store.Requirement) {
+  [
+    table_store.Requirement(
+      from_table: "dungeon events",
+      column: "PublicEventObjective id of the event",
+      to_table: "PublicEventObjective",
+      missing: fn(tables) {
+        use record <- list.flat_map(all())
+        named(record)
+        |> list.filter(fn(id) {
+          case public_event_objective.get(tables:, id:) {
+            Ok(row) -> row.public_event_id != record.event_id.value
+            Error(Nil) -> True
+          }
+        })
+        |> list.map(fn(id) { id.value })
+      },
+    ),
+  ]
+}
+
+/// Every row the record names: its steps', its timer bonus's and those that are not run.
+fn named(record: DungeonEvent) -> List(PublicEventObjectiveId) {
+  list.flatten([
+    list.map(record.steps, fn(step) { step.objective }),
+    [record.timer.objective],
+    record.unrun,
+  ])
+}
+
 /// What a dungeon's event does not do.
 pub fn gaps() -> List(gap.Entry) {
-  let unrun =
-    list.fold(all(), 0, fn(total, record) { total + list.length(record.unrun) })
   list.map(
     [
-      int.to_string(unrun)
+      int.to_string(list.length(kel_voreth.unrun))
         <> " goals of Kel Voreth's event are not run, so its tracker shows none of them, which is a guess of what a player should see",
-      "the points of Kel Voreth's medals are another server's guess, and no medal points are counted",
+      "the points of Kel Voreth's medals are another server's guess",
+      "Kel Voreth's Blood Pit counts any dead creature of its group's races in the dungeon, the three bosses too, and nothing holds Grond until it is done, so the event can finish with no kill in the pit",
       "the doors of a dungeon are not opened or shut by its event",
     ],
     fn(missing) { gap.Entry(area: "Dungeons", missing:) },

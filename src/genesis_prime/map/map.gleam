@@ -293,7 +293,8 @@
 ////   sent nothing (`tell_live`) and keeps the gate in `inside`. The start of a `Respawning` spawn sends
 ////   `RingAtStart` (`ring_of`), so no `Approached` follows it; the start of a `Retiring` or a waiting-for-restart
 ////   spawn (a retired or a crashed life) sends an empty ring and then one `Approached` to each ready player in the
-////   gate. `Failed` never restarts. The creature's own distance rule picks whom it aggroes.
+////   gate. `Failed` restarts only when a dungeon's copy is fresh. The creature's own distance rule picks whom
+////   it aggroes.
 //// - **A stale life**: `tell_creature` addresses the life the spawn holds, so an `Approached` for a creature
 ////   that died before it arrives is dropped (as for a point spawn, below) and never reaches the next life.
 //// - **A map that crashes** loses `inside` with its players: it restarts from storage and every unit in it
@@ -544,8 +545,9 @@
 ////   creature's address differs by its life: two members of one group would crash
 ////   the map's `find` (`group_registry`).
 //// - **A creature that does not start** (`CreatureNotStarted`) is an error line
-////   with the reason; its spawn stays empty for the rest of the run, with no
-////   later creature and no one told. The other spawns are not affected.
+////   with the reason; its spawn stays empty for the rest of the run, or until a
+////   dungeon's copy is fresh, with no later creature and no one told. The other
+////   spawns are not affected.
 //// - **A creature that ends** while live (its watch's `WatchEnded`, whatever the
 ////   reason) is removed, and every player in the map is sent `Gone` of its unit,
 ////   as for a player's end: the creature that ended sent nothing. Its spawn waits
@@ -659,7 +661,7 @@
 //// | the creature is killed after its `Removed` and before its `Expired` | `WatchEnded` of a `Live` spawn: the crash path, `Gone` to every player, the spawn waits the respawn time and the unit id is given up; the viewers wrote the 0x355 already (`a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_under_a_new_unit_id_if_seen_test`) |
 //// | the creature is killed after its `Expired` and before it stops | the same as the clean end: the spawn is `Respawning`, and the next life starts at once (`a_spawn_whose_creature_expired_is_respawning_and_each_later_event_has_one_result_for_each_state_test`) |
 //// | the next life is killed before its snapshot | `WatchEnded` of a `Live` spawn with an `AwaitingSnapshot` relation: the crash path; no viewer was shown a unit, and `Gone` is sent once (`a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_under_a_new_unit_id_if_seen_test`) |
-//// | the next life's start fails | `CreatureNotStarted`: the spawn is `Failed` for the run with one error line, and no player is told anything; the viewers saw `Removed` and no new unit (`a_respawn_that_does_not_start_leaves_the_spawn_failed_for_the_run_and_tells_no_player_anything_test`) |
+//// | the next life's start fails | `CreatureNotStarted`: the spawn is `Failed` for the run, or until a dungeon's copy is fresh, with one error line, and no player is told anything; the viewers saw `Removed` and no new unit (`a_respawn_that_does_not_start_leaves_the_spawn_failed_for_the_run_and_tells_no_player_anything_test`) |
 //// | a child starts and exits before the map's watch | `WatchEnded` as the step's next input: taken as a creature that ended while `Live` (`a_creature_that_exits_before_the_shell_watches_it_comes_back_as_watch_ended_test`, `a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_under_a_new_unit_id_if_seen_test`) |
 //// | `Expired` is taken twice, or of an earlier life or unit | the map ignores an `Expired` for a spawn that is not `Live` under that unit and life; the creature sends one and stops (`a_spawn_whose_creature_expired_is_respawning_and_each_later_event_has_one_result_for_each_state_test`) |
 //// | `Expired` is taken while the spawn is `Retiring` or `Releasing` | ignored: the creature's end restarts a retiring spawn, and a releasing one waits the release time (`a_spawn_whose_creature_expired_is_respawning_and_each_later_event_has_one_result_for_each_state_test`) |
@@ -2318,14 +2320,26 @@ fn killed(
     Ok(#(spawn, _)) -> {
       let state =
         State(..state, copy: dungeon_copy.killed(copy: state.copy, spawn:))
-      let dead = dead_units(state)
-      use <- bool.guard(when: dead == [], return: #(state, Effects([])))
-      let #(state, told) =
-        events_step(state:, input: public_event.Dead(units: dead), now_ms:)
+      let #(state, told) = dead_told(state:, now_ms:)
       #(state, Effects(told))
     }
     Error(Nil) -> #(state, Effects([]))
   }
+}
+
+/// Tell the map's events the copy's dead, when it holds any and some event can run: each
+/// event's progress is worked out from them.
+fn dead_told(
+  state state: State,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  use <- bool.guard(
+    when: public_event.is_empty(state.events),
+    return: #(state, []),
+  )
+  let dead = dead_units(state)
+  use <- bool.guard(when: dead == [], return: #(state, []))
+  events_step(state:, input: public_event.Dead(units: dead), now_ms:)
 }
 
 /// The unit of each stored spawn the dungeon's copy holds as killed. A run-only spawn is
@@ -2405,7 +2419,8 @@ fn unit_not_started(
 }
 
 /// A creature that did not start: an error line, and its spawn stays empty for
-/// the rest of the run, with no later creature and no one told.
+/// the rest of the run, or until a dungeon's copy is fresh, with no later
+/// creature and no one told.
 fn creature_not_started(
   state state: State,
   watch watch: WatchId,
@@ -3804,7 +3819,9 @@ fn ready(
           ),
           now_ms:,
         )
-      #(state, Effects(list.append(effects, told)))
+      // A run this player starts counts the kills made before it was ready.
+      let #(state, counted) = dead_told(state:, now_ms:)
+      #(state, Effects(list.flatten([effects, told, counted])))
     }
     Ok(Player(readiness: Loaded, ..)) | Error(Nil) -> #(state, Effects([]))
   }
