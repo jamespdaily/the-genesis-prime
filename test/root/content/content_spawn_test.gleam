@@ -169,8 +169,8 @@ pub fn the_live_spawn_rows_have_an_index_on_world_and_id_test() -> Nil {
       database:,
       query: "reindex index spawn_page",
     )
-    == "REINDEX"
-    as "the index was built again"
+    == ""
+    as "the index was built again, which psql's quiet mode prints nothing for"
   let plan =
     database_support.printed(
       shared:,
