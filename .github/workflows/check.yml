@@ -87,9 +87,10 @@ jobs:
   # On a pull request: whether the files it changes are all in the light set of ./check
   # (guidance and untested tools), which only the parts of ./check fast read, and whether they
   # are all bot-free (the light set and the test modules no bot test imports), which the two
-  # bot-measure parts do not read. The checkout is the merge commit of the head into the base, so its
+  # bot-measure parts do not read, and whether none of them can move the counts of the stored creatures,
+  # which the spawn-counts part alone reads. The checkout is the merge commit of the head into the base, so its
   # first parent is the base and the files changed against it are the pull request's. Any error here leaves
-  # `light` and `bot_free` empty, and every leg runs in full: a status other than 0 or 1 fails the job.
+  # `light`, `bot_free` and `spawn_free` empty, and every leg runs in full: a status other than 0 or 1 fails the job.
   scope:
     name: scope
     if: ${{ github.event_name == 'pull_request' }}
@@ -98,6 +99,7 @@ jobs:
     outputs:
       light: ${{ steps.scope.outputs.light }}
       bot_free: ${{ steps.scope.outputs.bot_free }}
+      spawn_free: ${{ steps.scope.outputs.spawn_free }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -119,6 +121,7 @@ jobs:
           }
           verdict light ./check scope HEAD^1
           verdict bot_free ./check bot-scope HEAD^1
+          verdict spawn_free ./check spawn-scope HEAD^1
 
   # One leg per part of ./check but world-data, which only the nightly runs (nightly.yml), each
   # on a runner of its own (`./check part NAME`; gleam-test in shards of the test modules,
@@ -127,7 +130,8 @@ jobs:
   # work, which costs no wall time. A change in the light set runs the `fast` legs only, and a
   # change no bot reads skips the legs marked `bots` (the two bot-measure parts, which the
   # nightly runs in full): the steps of the others are skipped, so their jobs end `success`
-  # and the gate never accepts a skipped job. A network step is run again once
+  # and the gate never accepts a skipped job. The leg marked `spawns` (spawn-counts, the two whole-data
+  # tests that count the stored creatures) is skipped the same way by a change that cannot move them. A network step is run again once
   # when it fails, and a second failure fails the leg. The build is saved by the gleam-build
   # leg only. A run of a push to main whose tree a passed pull request tested runs none.
   part:
@@ -153,6 +157,7 @@ jobs:
           - {name: real-start}
           - {name: bot-measure-exile, bots: true}
           - {name: bot-measure-dominion, bots: true}
+          - {name: spawn-counts, spawns: true}
           - {name: spell-sweep}
           - {name: vendor-sweep}
           - {name: item-sweep}
@@ -176,19 +181,19 @@ jobs:
       PGUSER: postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') }}
+        if: ${{ (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') && !(matrix.spawns && needs.scope.outputs.spawn_free == 'true') }}
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: ${{ (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') }}
+        if: ${{ (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') && !(matrix.spawns && needs.scope.outputs.spawn_free == 'true') }}
         with:
           python-version: "3.13"
       - id: toolchain
-        if: ${{ (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') }}
+        if: ${{ (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') && !(matrix.spawns && needs.scope.outputs.spawn_free == 'true') }}
         uses: ./.github/actions/toolchain
       # The database every part reads, the client's data and llvm-objdump (.github/actions/data-setup).
       - name: Set up the database and the client's data
-        if: ${{ (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') }}
+        if: ${{ (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') && !(matrix.spawns && needs.scope.outputs.spawn_free == 'true') }}
         uses: ./.github/actions/data-setup
         with:
           client: ${{ env.GENESIS_NO_CLIENT != '1' }}
@@ -197,7 +202,7 @@ jobs:
       # The client oracle's python, from the hash file; environment.sh names its python.
       - name: Build the oracle's Python venv
         id: oracle_venv
-        if: ${{ env.GENESIS_NO_CLIENT != '1' && matrix.name == 'client-suite' && (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') }}
+        if: ${{ env.GENESIS_NO_CLIENT != '1' && matrix.name == 'client-suite' && (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') && !(matrix.spawns && needs.scope.outputs.spawn_free == 'true') }}
         continue-on-error: true
         run: scripts/setup/oracle_venv.sh
       - name: Build the oracle's Python venv again
@@ -206,19 +211,19 @@ jobs:
       # Each test run of the part writes unitest's JSON report (the time of every test and the
       # timeout that ended one); ./check copies it to CHECK_REPORT_DIR, which is kept for a week.
       - name: Check the part
-        if: ${{ (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') }}
+        if: ${{ (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') && !(matrix.spawns && needs.scope.outputs.spawn_free == 'true') }}
         env:
           CHECK_REPORT_DIR: ${{ runner.temp }}/check-reports
         run: ./check part ${{ matrix.name }}
       - name: Print the database's slow statements, lock waits and disk syncs
-        if: ${{ always() && (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') }}
+        if: ${{ always() && (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') && !(matrix.spawns && needs.scope.outputs.spawn_free == 'true') }}
         run: docker logs postgres 2>&1 | grep -E 'duration:|still waiting|acquired|sync=([1-9]|0\.[1-9])' | cut -c1-400 | tail -100 || true
       - name: Name the part's reports
         id: reports
-        if: ${{ always() && (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') }}
+        if: ${{ always() && (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') && !(matrix.spawns && needs.scope.outputs.spawn_free == 'true') }}
         run: echo "name=reports-$(echo '${{ matrix.name }}' | tr ' /' '--')" >> "$GITHUB_OUTPUT"
       - name: Keep the part's reports
-        if: ${{ always() && (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') }}
+        if: ${{ always() && (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') && !(matrix.spawns && needs.scope.outputs.spawn_free == 'true') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.reports.outputs.name }}
