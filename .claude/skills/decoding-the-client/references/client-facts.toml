@@ -26081,6 +26081,41 @@ proof = "Saved C 0x1403f8070.c and 0x14068f2f0.c (both b94a1e3e5c2b3902): both g
 grade = "fairly sure"
 gap = "Read from the decompile, not run."
 
+["0x14007b490"]
+name = "ReadPublicEventObjectiveUpdate"
+statement = "Reads one public event objective update, the body of message 0x132 and each entry of message 0x112: objective id (15 bits); its state (ReadPublicEventObjectiveState); busy flag (1 bit); elapsed time in ms, notification mode (32 bits each); a 32-bit count and that many WorldLocation2 ids (32 bits each); a 32-bit count and that many pairs of WorldSocket id (14 bits) and WorldLocation2 id (17 bits)."
+proof = "Saved C 0x14007b490.c (8eb22adb6de47956) in read order; the pair reader is 0x14007b430."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x14007b620"]
+name = "ReadPublicEventJoin"
+statement = "Reads message 0x112: event id (14 bits); team (14 bits); elapsed time in ms (32 bits); busy flag (1 bit); a 32-bit count and that many objective updates (ReadPublicEventObjectiveUpdate); a 32-bit count and that many WorldLocation2 ids (32 bits each); reward type and three reward thresholds (32 bits each); a WorldSocket id (14 bits)."
+proof = "Saved C 0x14007b620.c (8eb22adb6de47956) in read order."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x14007a220"]
+name = "ReadPublicEventLeave"
+statement = "Reads message 0x113: event id (14 bits), then leave reason (32 bits)."
+proof = "Saved C 0x14007a220.c (8eb22adb6de47956) in read order."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x14007bb80"]
+name = "ReadPublicEventEnd"
+statement = "Reads message 0xd6: event id (14 bits); end reason and elapsed time in ms (32 bits each); the player's stats (ReadPublicEventStats); a 32-bit count of team entries, each a team (14 bits) and stats; a 32-bit count of participant entries, each a team (14 bits), unit id (32 bits), realm and character id, class and path (32 bits each) and stats; a 32-bit count of objectives, each an id (15 bits) and a status (32 bits); reward tier, reward type and three reward thresholds (32 bits each)."
+proof = "Saved C 0x14007bb80.c (8eb22adb6de47956) in read order; the team entry reader is 0x14007b9e0 and the participant entry reader 0x14007ba50."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x14068ef30"]
+name = "LuaPublicEventObjectiveGetRequiredCount"
+statement = "Lua PublicEventObjective:GetRequiredCount. Types 24, 25 and 30 give 0; types 27 and 32 give the required count (PublicEventObjectiveRequiredCount), read unsigned, times a constant. Any other type gives 100 when either of two tests of the objective holds or publicEventObjectiveFlags has bit 0x4000; else type 13 gives the failure time in seconds, read unsigned, and the rest give the required count as a signed int."
+proof = "Saved C 0x14068ef30.c (8eb22adb6de47956); name from the Lua method table 0x140c5cc80."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The two tests (method table slots 0x1d8 and 0x1e0) were not read."
+
 ["0x14007b930"]
 name = "ReadPublicEventStats"
 statement = "Reads a public event stats block, shared by messages 0xd6, 0x130 and 0x137: a 32-bit mask, a 5-bit number of values, then that many 32-bit values. A set bit of the mask means the stat is present, and the values follow in bit order. Stat ids 0 to 13 are bits 0 to 13, ids 100 to 103 are bits 14 to 17, and ids 200 to 205 are bits 18 to 23."

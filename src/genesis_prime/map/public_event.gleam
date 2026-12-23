@@ -11,7 +11,7 @@ import genesis_prime/data/message/public_event_objective_status.{
 }
 import genesis_prime/data/world/public_event.{
   type Anchor, type Event, type Objective, KillTargetGroup, OtherObjective,
-  TimedWin, public_team,
+  TimedWin,
 }
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -168,7 +168,7 @@ fn is_kill(objective: Objective) -> Bool {
 }
 
 fn runs(objective: Objective, stored: List(target_group.Unit)) -> Bool {
-  objective.team == public_team
+  objective.team == public_event.public_team
   && objective.parent == 0
   && objective.live_event == 0
   && case objective.objective_type {

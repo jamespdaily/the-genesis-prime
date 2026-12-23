@@ -15,7 +15,7 @@ import genesis_prime/data/message/public_event_objective_update.{
 }
 import genesis_prime/data/message/public_event_stats.{PublicEventStats}
 import genesis_prime/data/table/id.{type WorldLocation2Id}
-import genesis_prime/data/world/public_event.{public_team}
+import genesis_prime/data/world/public_event
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/public_event/news.{type News, type ObjectiveNews}
 import gleam/int
@@ -44,7 +44,7 @@ pub fn of(news: News) -> Frame {
         body: bit_stream.must(
           PublicEventJoin(
             event_id: snapshot.event_id.value,
-            team_id: public_team,
+            team_id: public_event.public_team,
             elapsed_ms: snapshot.elapsed_ms,
             busy: 0,
             objectives: list.map(snapshot.objectives, update),

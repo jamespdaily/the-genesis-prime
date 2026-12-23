@@ -359,6 +359,14 @@ fn notice_rows() -> List(Row) {
         "root/game_connection_viewers_test.chair_in_use_after_objects_seen_writes_0x755_after_0x262_test",
       ),
     ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
+      variants: ["PublicEvent"],
+      cover: Owner(
+        "unit/sight/public_event_news_test.the_viewer_writes_public_event_news_to_its_own_connection_test",
+      ),
+    ),
   ]
 }
 

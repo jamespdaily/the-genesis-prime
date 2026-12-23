@@ -131,13 +131,16 @@ fn anchor(
   tables tables: table_store.Tables,
   place place: WorldLocation2Id,
 ) -> Anchor {
-  let assert Ok(row) = world_location2.get(tables:, id: place)
-  Anchor(
-    world_location: place,
-    x: row.position0,
-    z: row.position2,
-    radius: row.radius,
-  )
+  case world_location2.get(tables:, id: place) {
+    Ok(row) ->
+      Anchor(
+        world_location: place,
+        x: row.position0,
+        z: row.position2,
+        radius: row.radius,
+      )
+    Error(Nil) -> panic as "the WorldLocation2 row an event names is there"
+  }
 }
 
 fn objective(
@@ -165,9 +168,14 @@ fn objective_type(
   case row.public_event_objective_type_enum {
     0 -> {
       let rows = target_group.rows_of(tables:)
-      let assert True = row.object_id == 0 || result.is_ok(rows(row.object_id))
-        as "the TargetGroup a kill objective names has a row"
-      KillTargetGroup(targets: target_group.load(group: row.object_id, rows:))
+      case row.object_id == 0 || result.is_ok(rows(row.object_id)) {
+        True ->
+          KillTargetGroup(targets: target_group.load(
+            group: row.object_id,
+            rows:,
+          ))
+        False -> panic as "the TargetGroup a kill objective names has a row"
+      }
     }
     13 -> TimedWin
     other -> OtherObjective(type_number: other)
