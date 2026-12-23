@@ -267,6 +267,38 @@ pub fn guild_character_kick_names_a_member_the_store_can_read_test() -> Nil {
   assert commands(effects) == []
 }
 
+pub fn guild_character_operation_of_another_realm_is_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // 0x4b1 names the guild by realm and id (`0x1400915f0`).
+  list.each(
+    [
+      guild_operation.Invite,
+      guild_operation.Leave,
+      guild_operation.Kick,
+      guild_operation.Disband,
+    ],
+    fn(operation) {
+      let #(_, effects) =
+        guild.operated(
+          state: leader(),
+          player: inviter(),
+          request: GuildOperationRequest(
+            realm_id: realm + 1,
+            guild_id: 7,
+            rank: 0,
+            name: "Abe Cd",
+            data: 0,
+            operation:,
+          ),
+          realm_id: realm,
+          now_ms: 0,
+        )
+      assert results(effects) == [#(guild_result.NotInThatGuild, "")]
+      assert commands(effects) == [] && tells(effects) == []
+    },
+  )
+}
+
 pub fn guild_character_invite_reaches_the_named_player_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(sent, effects) = invites(leader())
