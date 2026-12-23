@@ -1055,3 +1055,24 @@ pub fn stack_counts_of(
     as "the item rows were read"
   returned.rows
 }
+
+/// The entries of the account's inventory, in entry id order, read straight from the table.
+pub fn account_items_of(
+  store store: Store,
+  account account: AccountId,
+) -> List(store.HeldAccountItem) {
+  let AccountId(account_id) = account
+  let assert Ok(returned) =
+    pog.query(
+      "select account_item_row_id, account_item_id from account_item where account_id = $1 order by 1",
+    )
+    |> pog.parameter(pog.int(account_id))
+    |> pog.returning({
+      use entry_id <- decode.field(0, decode.int)
+      use account_item_id <- decode.field(1, decode.int)
+      decode.success(store.HeldAccountItem(entry_id:, account_item_id:))
+    })
+    |> pog.execute(store.pool)
+    as "the account item rows were read"
+  returned.rows
+}

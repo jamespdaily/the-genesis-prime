@@ -28,11 +28,11 @@ pub fn creature_route_coverage_counts_routes_and_walkers_test() -> Nil {
     #(13_800, 11, 100),
     #(16_645, 11, 100),
   ])
-  // The rows the migrations seeded (creature 73465, the Coldburrow Xenobreeder, 36884, and the
-  // plot's exit pad, 6153) are not part of the case.
+  // The rows the migrations seeded are not part of the case. The planted rows are in world 1,
+  // which holds none of them.
   content_support.change(
     database: measured,
-    sql: "delete from spawn where creature_id in (73465, 36884, 6153)",
+    sql: "delete from spawn where world_id <> 1",
   )
   let routed = fn(creatures: List(Int)) {
     content_support.change(

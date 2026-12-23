@@ -291,6 +291,45 @@ returning
   |> pog.execute(db)
 }
 
+/// A row you get from running the `add_account_item` query
+/// defined in `./src/genesis_prime/platform/store/sql/add_account_item.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type AddAccountItemRow {
+  AddAccountItemRow(account_item_row_id: Int)
+}
+
+/// A new entry of the AccountItem `$2` in the inventory of the account `$1`. It returns the
+/// entry's id.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn add_account_item(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: Int,
+) -> Result(pog.Returned(AddAccountItemRow), pog.QueryError) {
+  let decoder = {
+    use account_item_row_id <- decode.field(0, decode.int)
+    decode.success(AddAccountItemRow(account_item_row_id:))
+  }
+
+  "-- A new entry of the AccountItem `$2` in the inventory of the account `$1`. It returns the
+-- entry's id.
+insert into account_item (account_id, account_item_id)
+values ($1, $2)
+returning account_item_row_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `add_character_friendship` query
 /// defined in `./src/genesis_prime/platform/store/sql/add_character_friendship.sql`.
 ///
@@ -512,7 +551,7 @@ pub type BorrowRealmBankItemsRow {
 
 /// Moves the realm bank of the account `$2` into the items of its character `$1`, each at
 /// location 10 and its realm bank slot, and returns the guid of each. It runs in a transaction
-/// after lock_account_for_realm_bank.sql and before the item statements, so that each of them
+/// after lock_account_no_key.sql and before the item statements, so that each of them
 /// reads and writes both banks' items in one table; return_realm_bank_items.sql ends every
 /// such transaction and moves them back.
 ///
@@ -531,7 +570,7 @@ pub fn borrow_realm_bank_items(
 
   "-- Moves the realm bank of the account `$2` into the items of its character `$1`, each at
 -- location 10 and its realm bank slot, and returns the guid of each. It runs in a transaction
--- after lock_account_for_realm_bank.sql and before the item statements, so that each of them
+-- after lock_account_no_key.sql and before the item statements, so that each of them
 -- reads and writes both banks' items in one table; return_realm_bank_items.sql ends every
 -- such transaction and moves them back.
 with borrowed as (
@@ -600,6 +639,11 @@ pub type BuyFromVendorRow {
 /// the satchel's changes nothing. A count or a material the table's checks refuse breaks them at the
 /// statement's end and the statement changes nothing.
 ///
+/// `$24` is the item id the made stack takes, -1 for a new one from the table's sequence. A buy
+/// back of an item that does not stack names the id the item was sold under, because what the
+/// client is sent for an item is derived from that id. An id that a row still holds breaks
+/// `character_item_pkey`, and the statement changes nothing.
+///
 /// The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
 /// runs out and refund it was made with; one row with
 /// no stack when none is made. A place that holds an item breaks the table's
@@ -637,6 +681,7 @@ pub fn buy_from_vendor(
   arg_21: List(Int),
   arg_22: List(Int),
   arg_23: List(Int),
+  arg_24: Int,
 ) -> Result(pog.Returned(BuyFromVendorRow), pog.QueryError) {
   let decoder = {
     use amount <- decode.field(0, decode.int)
@@ -686,6 +731,11 @@ pub fn buy_from_vendor(
 -- count named for each of them (no row is 0), so a request made over a count that is no longer
 -- the satchel's changes nothing. A count or a material the table's checks refuse breaks them at the
 -- statement's end and the statement changes nothing.
+--
+-- `$24` is the item id the made stack takes, -1 for a new one from the table's sequence. A buy
+-- back of an item that does not stack names the id the item was sold under, because what the
+-- client is sent for an item is derived from that id. An id that a row still holds breaks
+-- `character_item_pkey`, and the statement changes nothing.
 --
 -- The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
 -- runs out and refund it was made with; one row with
@@ -765,8 +815,9 @@ satchel as (
   returning material_id
 ),
 made as (
-  insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id)
-  select $1, $7, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1), nullif(new_stack.refund_until_unix_ms, -1), nullif(new_stack.refund_unit_price, -1), nullif(new_stack.refund_currency_type_id, -1)
+  insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id)
+  overriding system value
+  select case when $24::bigint > 0 then $24 else nextval(pg_get_serial_sequence('character_item', 'item_guid')) end, $1, $7, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1), nullif(new_stack.refund_until_unix_ms, -1), nullif(new_stack.refund_unit_price, -1), nullif(new_stack.refund_currency_type_id, -1)
   from unnest($11::int[], $12::int[], $13::int[], $14::bigint[], $15::int[], $16::int[], $17::bigint[], $18::bigint[], $19::int[], $20::int[])
     as new_stack (location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id)
   where exists (select 1 from allowed)
@@ -813,6 +864,7 @@ order by made.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_21))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_22))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_23))
+  |> pog.parameter(pog.int(arg_24))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -1194,6 +1246,8 @@ pub type ClaimDailyLoginRow {
     charges: Option(Int),
     item_flags: Option(Int),
     expires_at_unix_ms: Option(Int),
+    entry_ids: List(Int),
+    entry_account_item_ids: List(Int),
   )
 }
 
@@ -1208,9 +1262,10 @@ pub type ClaimDailyLoginRow {
 /// held with, the count it holds after) is raised, a stack is inserted for each position of the
 /// lists `$13` to `$20` (an Item2, a location, a bag index, a count, the item's random-stat word,
 /// its charges, its flags byte and the Unix milliseconds it runs out, -1 for never), and each
-/// login day of the list `$21` is kept in the account inventory with the account item at the
-/// same position of the list `$22`. It returns one row with the row stored and no stack when none
-/// is made, and none when it changed nothing. A place that holds an item breaks the table's
+/// login day of the list `$21` adds an entry to the account inventory of the account item at the
+/// same position of the list `$22`, the earliest day first. It returns one row for each stack
+/// made, each with the row stored and the ids and account items of the entries added; one row
+/// with no stack when none is made; and none when it changed nothing. A place that holds an item breaks the table's
 /// `character_item_one_per_slot` at the statement's end and the statement changes nothing.
 ///
 /// It runs after lock_character_for_save.sql in one transaction, so it waits for a login that
@@ -1258,6 +1313,8 @@ pub fn claim_daily_login(
     use charges <- decode.field(10, decode.optional(decode.int))
     use item_flags <- decode.field(11, decode.optional(decode.int))
     use expires_at_unix_ms <- decode.field(12, decode.optional(decode.int))
+    use entry_ids <- decode.field(13, decode.list(decode.int))
+    use entry_account_item_ids <- decode.field(14, decode.list(decode.int))
     decode.success(ClaimDailyLoginRow(
       login_days:,
       streak:,
@@ -1272,6 +1329,8 @@ pub fn claim_daily_login(
       charges:,
       item_flags:,
       expires_at_unix_ms:,
+      entry_ids:,
+      entry_account_item_ids:,
     ))
   }
 
@@ -1286,9 +1345,10 @@ pub fn claim_daily_login(
 -- held with, the count it holds after) is raised, a stack is inserted for each position of the
 -- lists `$13` to `$20` (an Item2, a location, a bag index, a count, the item's random-stat word,
 -- its charges, its flags byte and the Unix milliseconds it runs out, -1 for never), and each
--- login day of the list `$21` is kept in the account inventory with the account item at the
--- same position of the list `$22`. It returns one row with the row stored and no stack when none
--- is made, and none when it changed nothing. A place that holds an item breaks the table's
+-- login day of the list `$21` adds an entry to the account inventory of the account item at the
+-- same position of the list `$22`, the earliest day first. It returns one row for each stack
+-- made, each with the row stored and the ids and account items of the entries added; one row
+-- with no stack when none is made; and none when it changed nothing. A place that holds an item breaks the table's
 -- `character_item_one_per_slot` at the statement's end and the statement changes nothing.
 --
 -- It runs after lock_character_for_save.sql in one transaction, so it waits for a login that
@@ -1343,12 +1403,12 @@ raised as (
   returning held.item_guid
 ),
 kept as (
-  insert into account_daily_login_held (account_id, login_day, account_item_id)
-  select $2, day.login_day, day.account_item_id
+  insert into account_item (account_id, account_item_id)
+  select $2, day.account_item_id
   from unnest($21::int[], $22::int[]) as day (login_day, account_item_id)
   where exists (select 1 from stored)
-  on conflict (account_id, login_day) do nothing
-  returning login_day
+  order by day.login_day
+  returning account_item_row_id, account_item_id
 ),
 made as (
   insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
@@ -1372,7 +1432,9 @@ select
   made.random_stats,
   made.charges,
   made.item_flags,
-  made.expires_at_unix_ms
+  made.expires_at_unix_ms,
+  coalesce((select array_agg(kept.account_item_row_id order by kept.account_item_row_id) from kept), '{}') as entry_ids,
+  coalesce((select array_agg(kept.account_item_id order by kept.account_item_row_id) from kept), '{}') as entry_account_item_ids
 from stored
 left join made on true
 order by made.item_guid;
@@ -1424,6 +1486,7 @@ pub type ClaimRewardTrackRow {
     charges: Option(Int),
     item_flags: Option(Int),
     expires_at_unix_ms: Option(Int),
+    entry_ids: List(Int),
   )
 }
 
@@ -1439,9 +1502,11 @@ pub type ClaimRewardTrackRow {
 /// to `$13` at the same position (an item's guid, its Item2, the count it is held with, the count
 /// it holds after) is raised, and a stack is inserted for each position of the lists `$14` to
 /// `$21` (an Item2, a location, a bag index, a count, the item's random-stat word, its charges,
-/// its flags byte and the Unix milliseconds it runs out, -1 for never). It returns one row for
+/// its flags byte and the Unix milliseconds it runs out, -1 for never). When the AccountItem id
+/// `$22` is not 0, an entry of it is added to the account's inventory. It returns one row for
 /// each stack made, each with the row the track now holds (its points and mask) and the credits
-/// held after; one row with no stack when none is made; and none when it changed nothing. A place
+/// held after and the id of the entry added, when one is; one row with no stack when none is
+/// made; and none when it changed nothing. A place
 /// that holds an item breaks the table's `character_item_one_per_slot` at the statement's end and
 /// the statement changes nothing. Whether a stack may hold its new count is the Item2's
 /// maxStackCount, which the rule checks.
@@ -1475,6 +1540,7 @@ pub fn claim_reward_track(
   arg_19: List(Int),
   arg_20: List(Int),
   arg_21: List(Int),
+  arg_22: Int,
 ) -> Result(pog.Returned(ClaimRewardTrackRow), pog.QueryError) {
   let decoder = {
     use points <- decode.field(0, decode.int)
@@ -1489,6 +1555,7 @@ pub fn claim_reward_track(
     use charges <- decode.field(9, decode.optional(decode.int))
     use item_flags <- decode.field(10, decode.optional(decode.int))
     use expires_at_unix_ms <- decode.field(11, decode.optional(decode.int))
+    use entry_ids <- decode.field(12, decode.list(decode.int))
     decode.success(ClaimRewardTrackRow(
       points:,
       claimed_mask:,
@@ -1502,6 +1569,7 @@ pub fn claim_reward_track(
       charges:,
       item_flags:,
       expires_at_unix_ms:,
+      entry_ids:,
     ))
   }
 
@@ -1517,9 +1585,11 @@ pub fn claim_reward_track(
 -- to `$13` at the same position (an item's guid, its Item2, the count it is held with, the count
 -- it holds after) is raised, and a stack is inserted for each position of the lists `$14` to
 -- `$21` (an Item2, a location, a bag index, a count, the item's random-stat word, its charges,
--- its flags byte and the Unix milliseconds it runs out, -1 for never). It returns one row for
+-- its flags byte and the Unix milliseconds it runs out, -1 for never). When the AccountItem id
+-- `$22` is not 0, an entry of it is added to the account's inventory. It returns one row for
 -- each stack made, each with the row the track now holds (its points and mask) and the credits
--- held after; one row with no stack when none is made; and none when it changed nothing. A place
+-- held after and the id of the entry added, when one is; one row with no stack when none is
+-- made; and none when it changed nothing. A place
 -- that holds an item breaks the table's `character_item_one_per_slot` at the statement's end and
 -- the statement changes nothing. Whether a stack may hold its new count is the Item2's
 -- maxStackCount, which the rule checks.
@@ -1585,6 +1655,13 @@ raised as (
     and exists (select 1 from stored)
   returning held.item_guid
 ),
+kept as (
+  insert into account_item (account_id, account_item_id)
+  select $2, $22
+  from stored
+  where $22::int <> 0
+  returning account_item_row_id
+),
 made as (
   insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
   select $1, new_stack.item2_id, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1)
@@ -1606,7 +1683,8 @@ select
   made.random_stats,
   made.charges,
   made.item_flags,
-  made.expires_at_unix_ms
+  made.expires_at_unix_ms,
+  coalesce((select array_agg(kept.account_item_row_id) from kept), '{}') as entry_ids
 from stored
 left join made on true
 order by made.item_guid;
@@ -1633,6 +1711,7 @@ order by made.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_19))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_20))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_21))
+  |> pog.parameter(pog.int(arg_22))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -3289,6 +3368,47 @@ order by generic_unlock_entry_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_account_items` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_account_items.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadAccountItemsRow {
+  LoadAccountItemsRow(account_item_row_id: Int, account_item_id: Int)
+}
+
+/// The entries of the account `$1`'s inventory, one row each, in entry id order. They belong to
+/// the account, so every character of it reads the same.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_account_items(
+  db: pog.Connection,
+  account_id: Int,
+) -> Result(pog.Returned(LoadAccountItemsRow), pog.QueryError) {
+  let decoder = {
+    use account_item_row_id <- decode.field(0, decode.int)
+    use account_item_id <- decode.field(1, decode.int)
+    decode.success(LoadAccountItemsRow(account_item_row_id:, account_item_id:))
+  }
+
+  "-- The entries of the account `$1`'s inventory, one row each, in entry id order. They belong to
+-- the account, so every character of it reads the same.
+select
+  account_item_row_id,
+  account_item_id
+from account_item
+where account_id = $1
+order by account_item_row_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_account_key_set` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_account_key_set.sql`.
 ///
@@ -4640,35 +4760,47 @@ for update;
   |> pog.execute(db)
 }
 
-/// A row you get from running the `lock_account_for_realm_bank` query
-/// defined in `./src/genesis_prime/platform/store/sql/lock_account_for_realm_bank.sql`.
+/// A row you get from running the `lock_account_no_key` query
+/// defined in `./src/genesis_prime/platform/store/sql/lock_account_no_key.sql`.
 ///
 /// > 🐿️ This type definition was generated automatically using v4.7.0 of the
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
-pub type LockAccountForRealmBankRow {
-  LockAccountForRealmBankRow(account_id: Int)
+pub type LockAccountNoKeyRow {
+  LockAccountNoKeyRow(account_id: Int)
 }
 
-/// Takes the account `$1`'s row lock until the transaction ends, before
-/// borrow_realm_bank_items.sql: another character of the account then reads its realm bank only
-/// before or after the whole of this transaction, never while the rows are borrowed.
+/// Takes the account `$1`'s row lock until the transaction ends, so what one character of the
+/// account does to the account's rows runs before or after the whole of another's, and each
+/// statement after it reads what the one before left. A take of an account item runs it after
+/// lock_character_for_save.sql and before take_account_item.sql. A realm bank save runs it before
+/// borrow_realm_bank_items.sql, so another character never reads the rows while they are borrowed.
+/// The lock is `no key update`, which another transaction's insert of a row that names the account
+/// does not wait for (its foreign key check takes `for key share`): with `for update`, a holder of
+/// the lock could wait on such an insert's row while that insert waited for it. No row means no
+/// such account.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
-pub fn lock_account_for_realm_bank(
+pub fn lock_account_no_key(
   db: pog.Connection,
   account_id: Int,
-) -> Result(pog.Returned(LockAccountForRealmBankRow), pog.QueryError) {
+) -> Result(pog.Returned(LockAccountNoKeyRow), pog.QueryError) {
   let decoder = {
     use account_id <- decode.field(0, decode.int)
-    decode.success(LockAccountForRealmBankRow(account_id:))
+    decode.success(LockAccountNoKeyRow(account_id:))
   }
 
-  "-- Takes the account `$1`'s row lock until the transaction ends, before
--- borrow_realm_bank_items.sql: another character of the account then reads its realm bank only
--- before or after the whole of this transaction, never while the rows are borrowed.
+  "-- Takes the account `$1`'s row lock until the transaction ends, so what one character of the
+-- account does to the account's rows runs before or after the whole of another's, and each
+-- statement after it reads what the one before left. A take of an account item runs it after
+-- lock_character_for_save.sql and before take_account_item.sql. A realm bank save runs it before
+-- borrow_realm_bank_items.sql, so another character never reads the rows while they are borrowed.
+-- The lock is `no key update`, which another transaction's insert of a row that names the account
+-- does not wait for (its foreign key check takes `for key share`): with `for update`, a holder of
+-- the lock could wait on such an insert's row while that insert waited for it. No row means no
+-- such account.
 select account_id
 from account
 where account_id = $1
@@ -8835,6 +8967,208 @@ returning item_guid;
   |> pog.parameter(pog.int(arg_8))
   |> pog.parameter(pog.int(arg_9))
   |> pog.parameter(pog.int(arg_10))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `take_account_item` query
+/// defined in `./src/genesis_prime/platform/store/sql/take_account_item.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type TakeAccountItemRow {
+  TakeAccountItemRow(
+    total: Option(Int),
+    item_guid: Option(Int),
+    item2_id: Option(Int),
+    location: Option(Int),
+    bag_index: Option(Int),
+    stack_count: Option(Int),
+    random_stats: Option(Int),
+    charges: Option(Int),
+    item_flags: Option(Int),
+    expires_at_unix_ms: Option(Int),
+  )
+}
+
+/// A take of the entry `$4` of the inventory of the account `$2` by its character `$1`, all or
+/// none, in one statement. Nothing is written unless the character is still held by the login
+/// that takes (its `session_epoch` is `$3`), the account holds the entry and each stack to raise
+/// is the character's, of its Item2, with the count it is held with. The entry is then deleted,
+/// or kept when `$5` is true. When the currency id `$6` is not 0, the amount `$7` is added to the
+/// account's total of it, which is made at that amount when the account has no row. Each stack of
+/// the lists `$8` to `$11` at the same position (an item's guid, its Item2, the count it is held
+/// with, the count it holds after) is raised, and a stack is inserted for each position of the
+/// lists `$12` to `$19` (an Item2, a location, a bag index, a count, the item's random-stat word,
+/// its charges, its flags byte and the Unix milliseconds it runs out, -1 for never). It returns
+/// one row for each stack made, each with the account's total of the currency after the take; one
+/// row with no stack when none is made; and none when it changed nothing. A place that holds an
+/// item breaks the table's `character_item_one_per_slot` at the statement's end and the
+/// statement changes nothing.
+///
+/// It runs after lock_character_for_save.sql and lock_account_no_key.sql in one transaction,
+/// so it reads the epoch and the entries that the statements it waited for left.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn take_account_item(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  entry_account_item_row_id: Int,
+  arg_5: Bool,
+  arg_6: Int,
+  arg_7: Int,
+  arg_8: List(Int),
+  arg_9: List(Int),
+  arg_10: List(Int),
+  arg_11: List(Int),
+  arg_12: List(Int),
+  arg_13: List(Int),
+  arg_14: List(Int),
+  arg_15: List(Int),
+  arg_16: List(Int),
+  arg_17: List(Int),
+  arg_18: List(Int),
+  arg_19: List(Int),
+) -> Result(pog.Returned(TakeAccountItemRow), pog.QueryError) {
+  let decoder = {
+    use total <- decode.field(0, decode.optional(decode.int))
+    use item_guid <- decode.field(1, decode.optional(decode.int))
+    use item2_id <- decode.field(2, decode.optional(decode.int))
+    use location <- decode.field(3, decode.optional(decode.int))
+    use bag_index <- decode.field(4, decode.optional(decode.int))
+    use stack_count <- decode.field(5, decode.optional(decode.int))
+    use random_stats <- decode.field(6, decode.optional(decode.int))
+    use charges <- decode.field(7, decode.optional(decode.int))
+    use item_flags <- decode.field(8, decode.optional(decode.int))
+    use expires_at_unix_ms <- decode.field(9, decode.optional(decode.int))
+    decode.success(TakeAccountItemRow(
+      total:,
+      item_guid:,
+      item2_id:,
+      location:,
+      bag_index:,
+      stack_count:,
+      random_stats:,
+      charges:,
+      item_flags:,
+      expires_at_unix_ms:,
+    ))
+  }
+
+  "-- A take of the entry `$4` of the inventory of the account `$2` by its character `$1`, all or
+-- none, in one statement. Nothing is written unless the character is still held by the login
+-- that takes (its `session_epoch` is `$3`), the account holds the entry and each stack to raise
+-- is the character's, of its Item2, with the count it is held with. The entry is then deleted,
+-- or kept when `$5` is true. When the currency id `$6` is not 0, the amount `$7` is added to the
+-- account's total of it, which is made at that amount when the account has no row. Each stack of
+-- the lists `$8` to `$11` at the same position (an item's guid, its Item2, the count it is held
+-- with, the count it holds after) is raised, and a stack is inserted for each position of the
+-- lists `$12` to `$19` (an Item2, a location, a bag index, a count, the item's random-stat word,
+-- its charges, its flags byte and the Unix milliseconds it runs out, -1 for never). It returns
+-- one row for each stack made, each with the account's total of the currency after the take; one
+-- row with no stack when none is made; and none when it changed nothing. A place that holds an
+-- item breaks the table's `character_item_one_per_slot` at the statement's end and the
+-- statement changes nothing.
+--
+-- It runs after lock_character_for_save.sql and lock_account_no_key.sql in one transaction,
+-- so it reads the epoch and the entries that the statements it waited for left.
+with grown as (
+  select grow.item_guid, grow.item2_id, grow.held_count, grow.new_count
+  from unnest($8::bigint[], $9::int[], $10::int[], $11::int[])
+    as grow (item_guid, item2_id, held_count, new_count)
+),
+allowed as (
+  select entry.account_item_row_id
+  from character
+  join account_item as entry on entry.account_id = character.account_id
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+    and entry.account_item_row_id = $4
+    and (
+      select count(*)
+      from grown
+      join character_item as held on held.item_guid = grown.item_guid
+      where held.character_id = $1
+        and held.item2_id = grown.item2_id
+        and held.stack_count = grown.held_count
+    ) = (select count(*) from grown)
+),
+taken as (
+  delete from account_item as entry
+  using allowed
+  where entry.account_item_row_id = allowed.account_item_row_id
+    and not $5::boolean
+  returning entry.account_item_row_id
+),
+granted as (
+  insert into account_currency (account_id, account_currency_type_id, amount)
+  select $2, $6::int, $7::bigint
+  from allowed
+  where $6::int <> 0
+  on conflict (account_id, account_currency_type_id) do update
+    set amount = account_currency.amount + excluded.amount
+  returning amount
+),
+raised as (
+  update character_item as held
+  set stack_count = grown.new_count
+  from grown
+  where held.item_guid = grown.item_guid
+    and held.character_id = $1
+    and exists (select 1 from allowed)
+  returning held.item_guid
+),
+made as (
+  insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
+  select $1, new_stack.item2_id, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1)
+  from unnest($12::int[], $13::int[], $14::int[], $15::int[], $16::bigint[], $17::int[], $18::int[], $19::bigint[])
+    with ordinality as new_stack (item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, position)
+  where exists (select 1 from allowed)
+  order by new_stack.position
+  returning item_guid, item2_id, location::int as location, bag_index, stack_count, random_stats, charges, item_flags::int as item_flags, expires_at_unix_ms
+)
+select
+  granted.amount as total,
+  made.item_guid,
+  made.item2_id,
+  made.location,
+  made.bag_index,
+  made.stack_count,
+  made.random_stats,
+  made.charges,
+  made.item_flags,
+  made.expires_at_unix_ms
+from allowed
+left join granted on true
+left join made on true
+order by made.item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(entry_account_item_row_id))
+  |> pog.parameter(pog.bool(arg_5))
+  |> pog.parameter(pog.int(arg_6))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_8))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_10))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_11))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_12))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_13))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_14))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_15))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_16))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_17))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_19))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

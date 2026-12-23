@@ -2,7 +2,7 @@
 //// bytes into typed values: chat and whispers, the fanfare of a level, the
 //// ability builder's save, the talk to a unit, the quest messages, the turn-in,
 //// the inventory messages, the moves of crafting material, the vendor's trade, the learn of a tradeskill, the info request and the
-//// add of an ignore or rival entry and the unlock of a path. The character's rules take
+//// add of an ignore or rival entry, the group requests and the unlock of a path. The character's rules take
 //// these values and never the bytes.
 ////
 //// The values are made by `genesis_prime/connection/intent`, which reads a message's
@@ -10,6 +10,7 @@
 
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/group
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
@@ -18,6 +19,9 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/account_item_take_request.{
+  type AccountItemTakeRequest,
+}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
@@ -83,6 +87,9 @@ pub type Intent {
   /// 0x03B4, the add of a character to the ignore or rival list by name, and 0x03C1 and 0x03C2,
   /// the removal of an entry by identity and by name.
   Friendship(asked: friendship.Asked)
+  /// One of the seven group requests (0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446,
+  /// 0x0453).
+  Group(asked: group.Asked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
   /// 0x0830, the bug report, 0x0833, the suggestion, and 0x06C5, the report of a player.
@@ -108,6 +115,8 @@ pub type Intent {
   /// 0x06B2, the change of the active path in the path window (the path is the message's 3 bits,
   /// and the flag is 1 when the player pays to skip the cooldown).
   PathChange(request: PathChangeRequest)
+  /// 0x0839, the take of one entry of the account inventory (the entry's id is the message's).
+  AccountItemTake(request: AccountItemTakeRequest)
   /// 0x07CC, the request for the reward rotation of one content type (0 to 6).
   RewardRotationAsked(content_type: Int)
   /// 0x071B, the random roll the slash commands random and roll ask for (the bounds are the

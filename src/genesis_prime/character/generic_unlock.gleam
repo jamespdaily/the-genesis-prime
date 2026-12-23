@@ -30,7 +30,7 @@ import genesis_prime/data/message/generic_unlock_result.{GenericUnlockResult}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/table/generic_unlock_entry
 import genesis_prime/data/table/generic_unlock_set.{type GenericUnlockSet}
-import genesis_prime/data/table/id.{GenericUnlockEntryId}
+import genesis_prime/data/table/id.{type Item2Id, GenericUnlockEntryId}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -170,14 +170,7 @@ fn decided(
   item item: HeldItem,
   held held: List(Int),
 ) -> Decision {
-  let entries = {
-    use row <- result.try(item2.get(tables:, id: item.item2_id))
-    dict.get(
-      table_store.derived(tables:, key: sets_key),
-      row.generic_unlock_set_id,
-    )
-  }
-  case entries {
+  case entries_of_item(tables:, item2_id: item.item2_id) {
     Error(Nil) -> Invalid
     Ok(entries) ->
       case list.all(entries, list.contains(held, _)) {
@@ -185,6 +178,19 @@ fn decided(
         False -> Grants(item:, entries:)
       }
   }
+}
+
+/// The GenericUnlockEntry ids of the unlock set the item names, an error for an item that names
+/// none.
+pub fn entries_of_item(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Item2Id,
+) -> Result(List(Int), Nil) {
+  use row <- result.try(item2.get(tables:, id: item2_id))
+  dict.get(
+    table_store.derived(tables:, key: sets_key),
+    row.generic_unlock_set_id,
+  )
 }
 
 /// The frames of a granted unlock: one 0x0982 for each entry, then 0x0985 with the result 1.

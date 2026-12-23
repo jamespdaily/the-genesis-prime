@@ -8,6 +8,7 @@ import character/quest/tutorial_support
 import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/group/group
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/connection/connection as game_connection
@@ -84,6 +85,7 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/game_settings.{GameSettings}
+import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/hand_off.{Holder, NoHolder, Taken}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/random
@@ -690,6 +692,26 @@ pub fn playing_from(
   read(state: in_character_select, bytes: play_message(character_id))
 }
 
+/// The watch the character's group feature opens on the groups service at its world entry.
+pub const groups_watch = WatchId(500_000_000)
+
+/// What the connection 1 tells the groups service through that watch.
+pub fn groups_told(
+  command command: groups_rule.Command,
+) -> step.Effect(step.ConnectionEffect(Request)) {
+  OwnEffect(step.TellWatched(
+    groups_watch,
+    connection_exchange.AskGame(
+      exchange.TellGroups(groups_rule.Message(ConnectionId(1), command)),
+    ),
+  ))
+}
+
+/// The character of `world_character` as the groups service knows it.
+pub fn groups_identity() -> groups_rule.Identity {
+  groups_rule.Identity(realm_id: settings().realm_id, character_id: 42)
+}
+
 /// A Dominion human male, class 2, who stands in World 3460 at the place of
 /// WorldLocation2 row 51596 (the Novice start): its body is the look of
 /// CharacterCustomization row 10 (labels 21 = 2 and 2 = 1, display 137 on slot
@@ -907,6 +929,7 @@ pub fn joining_holding_rested(
           daily_login: store.no_daily_login,
           taxi_nodes: [],
           generic_unlocks: [],
+          account_items: [],
           friendships:,
           residence:,
           rest_experience:,
@@ -1491,6 +1514,7 @@ pub fn entered_stocking_with_quests(
             daily_login: store.no_daily_login,
             taxi_nodes: [],
             generic_unlocks: [],
+            account_items: [],
             friendships: [],
             residence: None,
             rest_experience: 0,
@@ -2117,6 +2141,8 @@ pub fn mapped_logging(
     | connection_exchange.AskGame(exchange.TellUnit(..))
     | AskGame(TellChat(..))
     | AskGame(exchange.TellFriend(..))
+    | AskGame(exchange.TellGroups(..))
+    | AskGame(exchange.TellGroupPeer(..))
     | connection_exchange.AskGame(exchange.AskPresence(..)) ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, the registry's presence ask, or a tell, is none"
   }
@@ -2895,6 +2921,7 @@ pub fn entered_with_dev_commands(
             daily_login: store.no_daily_login,
             taxi_nodes: [],
             generic_unlocks: [],
+            account_items: [],
             friendships: [],
             residence: None,
             rest_experience: 0,
@@ -4690,6 +4717,7 @@ pub fn session_in(
     unknown_zones_logged: set.new(),
     next_whisper: 1,
     invite_numbers: friend_invite.first_numbers(),
+    next_group_watch: group.new().next_watch,
     carried: unit_carried.Carried(
       move_seq: 0,
       report_seq: 0,

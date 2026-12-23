@@ -173,6 +173,7 @@ import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency.{type AccountCurrencies}
+import genesis_prime/character/account_inventory
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/bind_point_held
@@ -187,6 +188,7 @@ import genesis_prime/character/experience
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
+import genesis_prime/character/group/group
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/path_mission
@@ -337,6 +339,7 @@ pub opaque type State {
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
     /// character keeps them and a play's 0x981 is built from them.
     generic_unlocks: List(Int),
+    account_items: List(store.HeldAccountItem),
     /// The TaxiNode ids the character has unlocked, as the store held them, in id order: the
     /// character keeps them and a play's 0x188 is built from them.
     taxi_nodes: List(Int),
@@ -409,6 +412,9 @@ pub opaque type State {
     /// The friend invites the character holds and has sent; a map change keeps them, a play
     /// starts with none.
     invites: Invites,
+    /// The group the client shows and the watch on the groups service; a map change keeps
+    /// them, a play starts with none.
+    group: group.State,
     /// The reward track rows the character holds that the tables allow, as the store held them at
     /// login and as a claim saved them since (`contract_track.judged`): the claim judges against
     /// them.
@@ -418,6 +424,7 @@ pub opaque type State {
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
     /// character keeps them and a play's 0x981 is built from them.
     generic_unlocks: List(Int),
+    account_items: List(store.HeldAccountItem),
     /// The TaxiNode ids the character has unlocked, as the store held them, in id order: the
     /// character keeps them and a play's 0x188 is built from them.
     taxi_nodes: List(Int),
@@ -749,6 +756,15 @@ pub fn take(
   )
 }
 
+/// The group feature's state of the character the map is asked to take; `Error(Nil)` while
+/// the store is asked, when none is held yet.
+pub fn group_held(entry entry: State) -> Result(group.State, Nil) {
+  case entry {
+    Joining(group:, ..) -> Ok(group)
+    Loading(..) | Filling(..) -> Error(Nil)
+  }
+}
+
 /// Whose answer is awaited.
 pub fn awaiting(state state: State) -> Awaiting {
   case state {
@@ -781,6 +797,7 @@ pub fn loaded(
   visibility visibility: Dict(Int, List(Prerequisite)),
   spawns spawns: LoadedSpawns,
   invite_numbers invite_numbers: friend_invite.Numbers,
+  next_group_watch next_group_watch: Int,
   origin origin: Origin,
   now now: Now,
 ) -> Result(Loaded, Nil) {
@@ -818,6 +835,7 @@ pub fn loaded(
         friendships:,
         daily_login:,
         generic_unlocks:,
+        account_items:,
         taxi_nodes:,
         residence:,
         rest_experience: saved_rest_experience,
@@ -891,6 +909,7 @@ pub fn loaded(
                     friendships:,
                     daily_login:,
                     generic_unlocks:,
+                    account_items:,
                     taxi_nodes:,
                     residence:,
                     bind_point_id:,
@@ -898,6 +917,7 @@ pub fn loaded(
                     tables:,
                     visibility:,
                     invite_numbers:,
+                    next_group_watch:,
                     origin:,
                   )
                 _ ->
@@ -933,6 +953,7 @@ pub fn loaded(
                     friendships:,
                     daily_login:,
                     generic_unlocks:,
+                    account_items:,
                     taxi_nodes:,
                     residence:,
                     bind_point_id:,
@@ -969,6 +990,7 @@ pub fn loaded(
       friendships:,
       daily_login:,
       generic_unlocks:,
+      account_items:,
       taxi_nodes:,
       residence:,
       bind_point_id:,
@@ -1007,6 +1029,7 @@ pub fn loaded(
             friendships:,
             daily_login:,
             generic_unlocks:,
+            account_items:,
             taxi_nodes:,
             residence:,
             bind_point_id:,
@@ -1014,6 +1037,7 @@ pub fn loaded(
             tables:,
             visibility:,
             invite_numbers:,
+            next_group_watch:,
             origin:,
           )
         store.ItemsNotSaved ->
@@ -1108,6 +1132,7 @@ fn charges_asked(
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  account_items account_items: List(store.HeldAccountItem),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
@@ -1156,6 +1181,7 @@ fn charges_asked(
           friendships:,
           daily_login:,
           generic_unlocks:,
+          account_items:,
           taxi_nodes:,
           residence:,
           bind_point_id:,
@@ -1244,6 +1270,7 @@ fn joining_a_play(
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  account_items account_items: List(store.HeldAccountItem),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id stored_bind_point_id: Int,
@@ -1251,10 +1278,13 @@ fn joining_a_play(
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
   invite_numbers invite_numbers: friend_invite.Numbers,
+  next_group_watch next_group_watch: Int,
   origin origin: Origin,
 ) -> Loaded {
   let schematics = schematic_book.judged(tables:, stored: stored_schematics)
   let reward_tracks = contract_track.judged(tables:, held: held_reward_tracks)
+  let held_account_items =
+    account_inventory.judged(tables:, held: account_items)
   let bind_point = bind_point_held.judged(tables:, stored: stored_bind_point_id)
   let place =
     departures.recovered(
@@ -1349,9 +1379,11 @@ fn joining_a_play(
               materials:,
               friendships:,
               invites: friend_invite.starting(numbers: invite_numbers),
+              group: group.starting(next_watch: next_group_watch),
               reward_tracks: reward_tracks.kept,
               daily_login:,
               generic_unlocks:,
+              account_items: held_account_items.kept,
               taxi_nodes:,
               residence:,
               bind_point_id: bind_point.held,
@@ -1371,43 +1403,41 @@ fn joining_a_play(
             Ok(#(state, effects)) ->
               Join(
                 state:,
-                effects: list.append(
-                  list.append(
-                    lost_spawns_warned(
-                      character_id: character_number(character),
-                      lost:,
-                    ),
-                    list.append(
-                      dropped_rows_warned(
-                        character:,
-                        holds: "stored recipes",
-                        dropped: schematics.dropped,
-                        named: fn(dropped) {
-                          schematic_book.dropped_text(dropped:)
-                        },
-                      ),
-                      list.append(
-                        dropped_rows_warned(
-                          character:,
-                          holds: "stored reward tracks the tables do not allow, which it drops",
-                          dropped: reward_tracks.dropped,
-                          named: fn(dropped) {
-                            contract_track.dropped_text(dropped:)
-                          },
-                        ),
-                        dropped_rows_warned(
-                          character:,
-                          holds: "a stored bind point the tables do not allow, which it drops",
-                          dropped: bind_point.dropped,
-                          named: fn(dropped) {
-                            bind_point_held.dropped_text(dropped:)
-                          },
-                        ),
-                      ),
-                    ),
+                effects: list.flatten([
+                  lost_spawns_warned(
+                    character_id: character_number(character),
+                    lost:,
+                  ),
+                  dropped_rows_warned(
+                    character:,
+                    holds: "stored recipes",
+                    dropped: schematics.dropped,
+                    named: fn(dropped) { schematic_book.dropped_text(dropped:) },
+                  ),
+                  dropped_rows_warned(
+                    character:,
+                    holds: "stored reward tracks the tables do not allow, which it drops",
+                    dropped: reward_tracks.dropped,
+                    named: fn(dropped) { contract_track.dropped_text(dropped:) },
+                  ),
+                  dropped_rows_warned(
+                    character:,
+                    holds: "stored account items the tables do not allow, which it drops",
+                    dropped: held_account_items.dropped,
+                    named: fn(dropped) {
+                      account_inventory.dropped_text(dropped:)
+                    },
+                  ),
+                  dropped_rows_warned(
+                    character:,
+                    holds: "a stored bind point the tables do not allow, which it drops",
+                    dropped: bind_point.dropped,
+                    named: fn(dropped) {
+                      bind_point_held.dropped_text(dropped:)
+                    },
                   ),
                   effects,
-                ),
+                ]),
               )
           }
         }
@@ -1461,9 +1491,11 @@ pub fn joined(
       materials:,
       friendships:,
       invites:,
+      group:,
       reward_tracks:,
       daily_login:,
       generic_unlocks:,
+      account_items:,
       taxi_nodes:,
       residence:,
       bind_point_id:,
@@ -1623,6 +1655,12 @@ pub fn joined(
                 now_unix_seconds: step.unix_seconds_of(now:),
               ),
               generic_unlocks_sent(entry:, entries: generic_unlocks),
+              account_items_sent(
+                entry:,
+                tables:,
+                held: account_items,
+                account_currencies:,
+              ),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
@@ -1634,7 +1672,11 @@ pub fn joined(
                 numbers:,
                 now:,
               ),
-              items_sent(items:, now_unix_ms: step.unix_milliseconds(now:)),
+              items_sent(
+                tables:,
+                items:,
+                now_unix_ms: step.unix_milliseconds(now:),
+              ),
               loadout_sent(
                 character_number: character_id_number,
                 loadout:,
@@ -1690,9 +1732,11 @@ pub fn joined(
               materials:,
               friendships:,
               invites:,
+              group:,
               reward_tracks:,
               daily_login:,
               generic_unlocks:,
+              account_items:,
               taxi_nodes:,
               daily_login_told: False,
               residence:,
@@ -2252,6 +2296,19 @@ fn generic_unlocks_sent(
   }
 }
 
+/// The account's items for a play (`account_inventory.entry_frames`), and nothing for a join
+/// from inside the world.
+fn account_items_sent(
+  entry entry: Entry,
+  tables tables: table_store.Tables,
+  held held: List(store.HeldAccountItem),
+  account_currencies account_currencies: AccountCurrencies,
+) -> List(Effect) {
+  use <- at_a_play(entry)
+  account_inventory.entry_frames(tables:, held:, account_currencies:)
+  |> list.map(Send)
+}
+
 /// 0x0188 for a play, the whole set of flight path nodes the character has unlocked
 /// (`opcode.0x188`): the client replaces its own set with it, and the client's code does not show
 /// that anything else clears it between two characters of one client run, so it is sent also when
@@ -2351,9 +2408,11 @@ pub fn rejoining(
     materials: character.materials,
     friendships: character.friendships,
     invites: character.invites,
+    group: character.group,
     reward_tracks: character.reward_tracks,
     daily_login: character.daily_login,
     generic_unlocks: character.generic_unlocks,
+    account_items: character.account_items,
     taxi_nodes: character.taxi_nodes,
     residence: character.residence,
     bind_point_id: character.bind_point_id,
@@ -2402,9 +2461,11 @@ fn joining(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   invites invites: Invites,
+  group group: group.State,
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  account_items account_items: List(store.HeldAccountItem),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
@@ -2462,9 +2523,11 @@ fn joining(
       materials:,
       friendships:,
       invites:,
+      group:,
       reward_tracks:,
       daily_login:,
       generic_unlocks:,
+      account_items:,
       taxi_nodes:,
       residence:,
       bind_point_id:,
@@ -2662,6 +2725,7 @@ const first_innate_slot = 0
 /// The 0x111 of each saved item, in location then bag index order, each with the time it has
 /// left to run out (`item_expiry.time_left_ms`).
 fn items_sent(
+  tables tables: table_store.Tables,
   items items: List(store.HeldItem),
   now_unix_ms now_unix_ms: Int,
 ) -> List(Effect) {
@@ -2669,6 +2733,7 @@ fn items_sent(
   |> in_sending_order
   |> list.map(fn(item) {
     Send(item_frame.held_item_frame(
+      tables:,
       item:,
       now_unix_ms:,
       reason: ability_book_frame.held_from_the_start,

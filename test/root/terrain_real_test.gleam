@@ -340,7 +340,10 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       row.world_id == world_id && has_no_file(row)
     })
   }
-  // The stands of a world no stored spawn is in: 252 receiver stands and 618 talk, use and
+  // Two of the rows stand in the Ruins of Kel Voreth (World 1336), which holds stored spawns, so
+  // the markers there are served: the quest receiver 47082 and 59545, whom objective 18148 has
+  // killed.
+  // The stands of a world no stored spawn is in: 253 receiver stands and 618 talk, use and
   // choice stands stand outside World 3460; the ones in a world with no stored spawn read no
   // ground at all.
   let in_no_stored_world =
@@ -359,7 +362,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.length(in_no_stored_world),
       list.count(in_no_stored_world, has_no_read),
     ]
-    == [2965, 511, 870, 356, 29, 4, 27, 0, 323, 323]
+    == [2967, 511, 871, 356, 29, 4, 27, 0, 323, 323]
     as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, and those in a world no stored spawn is in, with no read among them"
 }
 

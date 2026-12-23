@@ -600,6 +600,8 @@ pub fn settings(
     writer_answer_ms: 5000,
     sessions: process.new_name("sessions"),
     sessions_shutdown_ms: 5000,
+    groups: process.new_name("groups"),
+    groups_shutdown_ms: 5000,
     registry: registry.new(),
     service_time: service_shell.real_time(),
     who: who(),

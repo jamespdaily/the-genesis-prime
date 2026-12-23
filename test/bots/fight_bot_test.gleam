@@ -12,10 +12,13 @@ import bots/socket_read
 import exception
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/miss_reason
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/spell_go.{SpellGo}
+import genesis_prime/data/message/spell_miss.{SpellMiss}
+import genesis_prime/data/message/spell_missed.{SpellMissed}
 import genesis_prime/data/message/spell_position.{SpellPosition}
-import genesis_prime/data/message/spell_started.{SpellStarted}
+import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
 import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_health.{UnitHealth}
@@ -75,6 +78,29 @@ fn go_of_cast(cast_id cast_id: Int, units units: List(Int)) -> Frame {
     missiles: [],
     phase: 0,
   ))
+}
+
+/// A cast of Spell4 38765 that `caster` starts.
+fn started(cast_id cast_id: Int, caster caster: Int) -> SpellStarted {
+  SpellStarted(
+    cast_id:,
+    spell4_id: 38_765,
+    root_spell4_id: 38_765,
+    parent_spell4_id: 0,
+    caster_unit_id: caster,
+    caster_item_level: 0,
+    primary_target_unit_id: 0,
+    position: SpellPosition(x: 0, y: 0, z: 0),
+    yaw: 0,
+    initial_positions: [],
+    telegraph_positions: [],
+    own_cast: 1,
+    creature_activate: 0,
+  )
+}
+
+fn start_of_cast(cast_id cast_id: Int, caster caster: Int) -> Frame {
+  cast_frame.started_frame(start: started(cast_id:, caster:))
 }
 
 pub fn a_press_that_opened_a_threshold_and_struck_nothing_is_not_struck_test() -> Nil {
@@ -697,22 +723,7 @@ pub fn a_go_or_miss_read_before_a_press_was_sent_never_answers_it_under_open_or_
   // Guard: the go of a RapidTap press's damage is the Proxy child's, a cast with an id other
   // than the one the 0x7fd files the press under. A join on the root cast would stop every
   // RapidTap killer; a go on the target read after the press answers it.
-  let pressed_cast =
-    SpellStarted(
-      cast_id: 70,
-      spell4_id: 38_765,
-      root_spell4_id: 38_765,
-      parent_spell4_id: 0,
-      caster_unit_id: caster,
-      caster_item_level: 0,
-      primary_target_unit_id: 0,
-      position: SpellPosition(x: 0, y: 0, z: 0),
-      yaw: 0,
-      initial_positions: [],
-      telegraph_positions: [],
-      own_cast: 1,
-      creature_activate: 0,
-    )
+  let pressed_cast = started(cast_id: 70, caster:)
   let proxy_child = go_of_cast(cast_id: 71, units: [target])
   let guarded =
     fought(
@@ -930,4 +941,81 @@ pub fn at_zero_stops_on_the_players_own_death_and_under_final_when_nothing_more_
   let assert Went(seen:) = target_dies.ended
     as "the target's death in a read of the wait ends it"
   assert game_client.dead_in(frames: seen) == [target] && target_dies.reads == 3
+}
+
+/// Paralytic Surge's target, and five units beside it (`Spell4AoeTargetConstraints` 640
+/// lets an area strike 5 units).
+const beside = [0x2001, 0x2002, 0x2003, 0x2004, 0x2005]
+
+pub fn a_press_that_struck_its_full_count_of_others_is_no_failed_check_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert fight_bot.answers_the_press(
+    seen: [go_of_cast(cast_id: 5, units: beside)],
+    started: [start_of_cast(cast_id: 5, caster:)],
+    caster:,
+    target:,
+    strikes_most: 5,
+  )
+    as "a go that struck as many others as the area may is the press's answer"
+  let assert [deflected, ..struck] = beside
+  assert fight_bot.answers_the_press(
+    seen: [
+      go_of_cast(cast_id: 5, units: struck),
+      cast_frame.missed_frame(
+        missed: SpellMissed(cast_id: 5, misses: [
+          SpellMiss(unit_id: deflected, reason: miss_reason.Dodge, time_ms: 0),
+        ]),
+      ),
+    ],
+    started: [start_of_cast(cast_id: 5, caster:)],
+    caster:,
+    target:,
+    strikes_most: 5,
+  )
+    as "a deflected unit is one of the units the area took"
+  // The server confirms the caster's own press by a 0x7fd and sends it no 0x7ff of that cast.
+  assert fight_bot.answers_the_press(
+    seen: [go_of_cast(cast_id: 5, units: beside)],
+    started: [
+      cast_frame.confirmed_frame(
+        client_cast_id: 1,
+        start: started(cast_id: 5, caster:),
+      ),
+    ],
+    caster:,
+    target:,
+    strikes_most: 5,
+  )
+    as "the go of the pressed spell itself, known by its 0x7fd, is the press's answer"
+}
+
+pub fn a_full_go_of_another_caster_does_not_answer_the_press_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert !fight_bot.answers_the_press(
+    seen: [go_of_cast(cast_id: 5, units: beside)],
+    started: [
+      start_of_cast(cast_id: 4, caster:),
+      start_of_cast(cast_id: 5, caster: other),
+    ],
+    caster:,
+    target:,
+    strikes_most: 5,
+  )
+    as "a creature's own area strike says nothing of the bot's press"
+}
+
+pub fn a_standing_unit_in_reach_left_out_of_the_go_still_fails_the_check_test() -> Nil {
+  use <- owned_test.run(5000)
+  let answered = fn(units) {
+    fight_bot.answers_the_press(
+      seen: [go_of_cast(cast_id: 5, units:)],
+      started: [start_of_cast(cast_id: 5, caster:)],
+      caster:,
+      target:,
+      strikes_most: 5,
+    )
+  }
+  assert !answered([0x2001])
+    as "a go on one other unit of a possible five left the target out for no count"
+  assert answered([0x2001, target]) as "a go on the target answers the press"
 }

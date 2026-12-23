@@ -773,7 +773,8 @@ fn deliver(
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
     | step.WhoIndex
-    | step.WhoTable -> Nil
+    | step.WhoTable
+    | step.Groups -> Nil
   }
   let _delivered = running.settings.reach.send(to, message)
   running

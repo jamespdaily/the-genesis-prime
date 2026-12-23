@@ -234,7 +234,9 @@
 #                  accepted, stopped, refused, or unwalkable with its reason) is held to
 #                  test/fixture/quest_walk/baseline.tsv (a line that does worse fails; one that
 #                  does better prints the line to re-baseline). The summary prints the counts of
-#                  the words, the notes and the wall time the part's tests printed, on every run;
+#                  the words, the notes and the wall time the part's tests printed, on every run.
+#                  A second test walks five quests that creatures stopped, against the world
+#                  database's own spawns, their routes and the real ground;
 #                  skipped where GENESIS_NO_CLIENT=1 (the tests need the client's tables)
 #                                                       (after gleam-build)
 #   real-tables    the tests tagged real_tables, the tests that read the client's whole
@@ -323,7 +325,7 @@
 #   spell-sweep: 250 s, measured 250 s in run 50921849161, a bot casts every spell of each class on a fresh server and database, then buys tiers 2 to 9 and casts each (the part's own wall time was 199 s of it, the tiered run 121 s)
 #   vendor-sweep: 130 s, measured 129 s in run 49950808631, a bot buys and sells every stock row of seven vendors on a fresh server
 #   item-sweep: 150 s, measured 142 s in run 49950808631, a bot uses every item the client gives a spell on a fresh server
-#   quest-walk: 330 s, measured 329 s in run 50920246046, a bot walks every quest the client's tables let a player start on the fixture world (the walk alone took 167 s of that run's part wall time of 262 s, and takes 105 s on a laptop)
+#   quest-walk: 460 s, measured 453 s in run 51174049966, a bot walks every quest the client's tables let a player start on the fixture world (174 s of that run, and 105 s on a laptop), then five quests against spawned creatures (195 s of it, and 90 s on a laptop)
 #   real-tables: 150 s, measured 146 s in run 49950808631, the tests that read the client's whole tables, several minutes of test time
 #   squirrel: 100 s, measured 92 s in run 49950808631, the generated queries checked against a database the migrations made
 #   client-suite: 340 s, measured 337 s in run 49950808631, the client scripts' tests and the client rows test, which reads the client's tables
@@ -1252,6 +1254,7 @@ wait_for_status() {
 part_limits='bot-measure-exile 1197000 six_exile_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test runs six Exile bots one after the other on fresh servers: the part took 399 s on CI, its six rows 385.8 s (run 49694548436)
 bot-measure-dominion 1059000 six_dominion_bots_on_fresh_servers_match_the_baseline_and_the_medic_reaches_the_landing_test runs six Dominion bots one after the other on fresh servers: the part took 353 s on CI, its six rows 340.3 s (run 49694548436)
 vendor-sweep 267000 gate_part_runs_on_fresh_databases_test runs the vendor gate on fresh databases: 89 s on CI (run 49608692889)
+quest-walk 585000 the_walker_gets_past_the_creatures_that_stopped_it_test walks five quests against spawned creatures, their routes and the real ground: 195 s on CI (run 51174049966)
 client-suite 570000 the_committed_files_are_what_the_generator_makes_from_the_client_test reads the client for every table: 190 s on CI (run 49592353055)
 world-data 450000 no_started_trainer_fights_on_sight_test,the_coverage_run_lists_the_receiver_gaps_with_their_counts_test,the_coverage_measure_lists_what_the_placement_does_for_each_linked_collect_objective_test,the_coverage_run_states_no_service_link_leave_outs_and_names_the_portal_test,every_bind_place_names_a_world_row_test,every_creature2_row_summons_the_same_after_the_drop_test load the world content: the first two ended under 150 s on CI (run 49608692889), their own time not reported; the third took 73.9 s (run 49650860675); the fourth took 61.4 s (run 49659349226); the fifth took 61.4 s (run 49663773325); the sixth sweeps every Creature2 row and took 88 s (run 49593137589)'
 

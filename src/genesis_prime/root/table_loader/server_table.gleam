@@ -64,7 +64,9 @@ import genesis_prime/data/table/item_budget
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/item_display_source_entry
 import genesis_prime/data/table/item_proficiency
+import genesis_prime/data/table/item_quality
 import genesis_prime/data/table/item_random_stat
+import genesis_prime/data/table/item_rune_instance
 import genesis_prime/data/table/item_slot
 import genesis_prime/data/table/item_special
 import genesis_prime/data/table/item_stat
@@ -180,6 +182,8 @@ import genesis_prime/root/table_loader/requirement
 /// - ItemProficiency and ItemSpecial, with Item2 and Item2Category: whether a
 ///   character may wear an item (genesis_prime/shared/item/item_property and
 ///   genesis_prime/character/item/equip_requirement).
+/// - ItemQuality and ItemRuneInstance, with Item2 and GameFormula: the rune slots a held armor
+///   or weapon is sent with (genesis_prime/shared/item/sent_words).
 /// - ItemDisplay and ItemDisplaySourceEntry: what a worn item is drawn with
 ///   (genesis_prime/shared/item/worn_visual).
 /// - LootPinataInfo, with Creature2: the creature each loot chooses for its pickup unit
@@ -336,7 +340,9 @@ pub fn entries() -> List(store.Entry) {
     item_display.entry(),
     item_display_source_entry.entry(),
     item_proficiency.entry(),
+    item_quality.entry(),
     item_random_stat.entry(),
+    item_rune_instance.entry(),
     item_slot.entry(),
     item_special.entry(),
     item_stat.entry(),

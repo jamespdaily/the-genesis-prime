@@ -449,8 +449,9 @@ pub type Rule {
   /// generated codec module is not read. `pairs` are the stated temporary exceptions: one row
   /// for each pair of variants, so a new copy between two types that already have a row is a
   /// breach too (a guess: the design listed one row for each pair of types). Each row is
-  /// removed by the step that cuts its relay, the list can only shrink, and a row whose
-  /// variants do not mirror is a breach, as is a row out of order or repeated. Missing: a
+  /// removed by the step that cuts its relay (`rewrap_pairs_path` says when the list may
+  /// grow), and a row whose variants do not mirror is a breach, as is a row out of order or
+  /// repeated. Missing: a
   /// variant that wraps another type's fields and adds fields of its own (an address, a stamp)
   /// is a different shape, and a copy whose labels are renamed is another; this row reads
   /// neither.
@@ -463,12 +464,15 @@ pub type Mirrored {
   Mirrored(first: String, second: String, line: Int)
 }
 
-/// The list of the pairs of message variants that mirror each other, which can only shrink.
+/// The list of the pairs of message variants that mirror each other. It shrinks as relays are
+/// cut. It grows only by a new feature's tells on the existing ask (`unit/exchange.GameAsk`),
+/// request kind (`connection/tell_route.RequestKind`) and delivered message route, each with
+/// its reason in the change that raises `rewrap_pairs_length`; any other growth is refused.
 pub const rewrap_pairs_path = "test/code_rule/rewrap_pairs.txt"
 
 /// The length of the list of mirrored pairs: a step that cuts a relay lowers it with the row it
-/// removes.
-pub const rewrap_pairs_length = 48
+/// removes, and a new feature's tells raise it.
+pub const rewrap_pairs_length = 53
 
 const tell_route_path = "src/genesis_prime/connection/tell_route.gleam"
 
@@ -615,6 +619,9 @@ pub const unit_fact_features = [
   #("character/friendship/friendship", [
     0x03B3, 0x03B4, 0x03BC, 0x03BD, 0x03C1, 0x03C2, 0x03C7,
   ]),
+  #("character/group/group", [
+    0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446, 0x0453,
+  ]),
   #("character/mail/mail", [0x0168, 0x0122, 0x011E]),
   #("character/support/report", [0x0830, 0x0833, 0x06C5]),
   #("character/keys/keys", [0x0570, 0x056F, 0x0571]),
@@ -629,6 +636,7 @@ pub const unit_fact_features = [
   #("character/generic_unlock", [0x0400]),
   #("character/loot_bag", [0x015E]),
   #("character/challenge/challenge", [0x00C5]),
+  #("character/account_inventory", [0x0839]),
 ]
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it

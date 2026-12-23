@@ -25,6 +25,7 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.ItemsGiven(..)
     | message.CurrencySet(..)
     | message.AccountCurrencySet(..)
+    | message.AccountItemGiven(..)
     | message.Settle
     | message.DailyLoginEntered
     | message.DailyLoginRequested
@@ -70,6 +71,10 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.Friended(..)
     | message.Mailed(..)
     | message.MailEntered(..)
+    | message.GroupEntered(..)
+    | message.GroupAsked(..)
+    | message.GroupTold(..)
+    | message.GroupDelivered(..)
     | message.ReportAsked(..)
     | message.KeysAsked(..)
     | message.Presence(..) -> Error(Nil)
@@ -95,6 +100,7 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.ItemsGiven(..)
     | message.CurrencySet(..)
     | message.AccountCurrencySet(..)
+    | message.AccountItemGiven(..)
     | message.Settle
     | message.DailyLoginEntered
     | message.DailyLoginRequested
@@ -140,6 +146,10 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.Friended(..)
     | message.Mailed(..)
     | message.MailEntered(..)
+    | message.GroupEntered(..)
+    | message.GroupAsked(..)
+    | message.GroupTold(..)
+    | message.GroupDelivered(..)
     | message.ReportAsked(..)
     | message.KeysAsked(..)
     | message.Presence(..) -> Error(Nil)

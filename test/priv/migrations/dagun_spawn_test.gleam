@@ -23,7 +23,7 @@ import support/database_support
 import tools/import_world_data
 import tools/owned_test
 
-/// The x, y and z of each spawn of the source, in the order of the world
+/// The x, y and z of each spawn of the source in world 3460, in the order of the world
 /// database's row ids for the beasts and of the ids for the Daguns.
 fn points(
   database database: String,
@@ -31,9 +31,9 @@ fn points(
 ) -> List(#(Float, Float, Float)) {
   content_support.psql(
     database:,
-    sql: "select x || ' ' || y || ' ' || z from spawn where source = '"
+    sql: "select x || ' ' || y || ' ' || z from spawn where world_id = 3460 and source = '"
       <> source
-      <> "' and world_id = 3460 order by id",
+      <> "' order by id",
   )
   |> string.split("\n")
   |> list.map(fn(line) {

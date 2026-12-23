@@ -175,6 +175,7 @@ fn to_character(
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.AccountCurrencySet(..)
+    | character_message.AccountItemGiven(..)
     | character_message.Settle
     | character_message.DailyLoginEntered
     | character_message.DailyLoginRequested
@@ -223,6 +224,10 @@ fn to_character(
     | character_message.Friended(..)
     | character_message.Mailed(..)
     | character_message.MailEntered(..)
+    | character_message.GroupEntered(..)
+    | character_message.GroupAsked(..)
+    | character_message.GroupTold(..)
+    | character_message.GroupDelivered(..)
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
     | character_message.Presence(..) ->

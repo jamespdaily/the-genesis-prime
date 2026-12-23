@@ -43,6 +43,7 @@
 
 import genesis_prime/character/character_ask
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/character as connection_character
@@ -78,7 +79,8 @@ import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentByFriend, SentBySessions, SentToCharacter, SentToLink,
+  SentByFriend, SentByGroupPeer, SentByGroups, SentBySessions, SentToCharacter,
+  SentToLink,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -164,6 +166,7 @@ pub fn step(
               unknown_zones_logged: set.new(),
               next_whisper: 1,
               invite_numbers: friend_invite.first_numbers(),
+              next_group_watch: group.new().next_watch,
               carried: unit_carried.Carried(
                 move_seq: 0,
                 report_seq: 0,
@@ -222,8 +225,22 @@ fn connected(
         handled: connection_character.friend_told(session:, now:, tell:),
         now:,
       )
-    WatchEnded(watch:, ..) ->
-      settled(handled: watch_ended(session:, now:, watch:), now:)
+    OwnEvent(Woken(message: SentByGroups(addressed:))) ->
+      settled(
+        handled: connection_character.group_delivered(
+          session:,
+          now:,
+          addressed:,
+        ),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByGroupPeer(tell:))) ->
+      settled(
+        handled: connection_character.group_told(session:, now:, tell:),
+        now:,
+      )
+    WatchEnded(watch:, end:) ->
+      settled(handled: watch_ended(session:, now:, watch:, end:), now:)
     OwnEvent(TimerFired(timer:)) ->
       settled(handled: timer_fired(session:, now:, timer:), now:)
     OwnEvent(step.PeerClosed)
@@ -672,6 +689,7 @@ fn character_intent(
     | intent_character.QuestTurnedIn(..)
     | intent_character.PathUnlock(..)
     | intent_character.PathChange(..)
+    | intent_character.AccountItemTake(..)
     | intent_character.ChairSit(..) ->
       connection_link_host.taken(
         session:,
@@ -763,6 +781,15 @@ fn character_intent(
         now:,
         message: character_message.RollRequested(
           request:,
+          own_realm: session.settings.realm_id,
+        ),
+      )
+    intent_character.Group(asked:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.GroupAsked(
+          asked:,
           own_realm: session.settings.realm_id,
         ),
       )
@@ -961,6 +988,12 @@ fn timer_due(
       connection_world.quest_reset_due(session:, now:)
     _ if timer == connection_state.daily_login_timer ->
       connection_world.daily_login_due(session:, now:)
+    _ if timer == connection_state.group_retry_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.GroupRetryTimer),
+      )
     _ ->
       case connection_state.deadline_of(timer:) {
         Ok(deadline) -> connection_world.deadline_due(session:, now:, deadline:)
@@ -1020,13 +1053,16 @@ fn watch_ended(
   session session: Session,
   now now: Now,
   watch watch: WatchId,
+  end end: step.EndKind,
 ) -> exchange.Handled(Session) {
   case
     game_link.playing(session.linking) && watch != game_link.sessions_watch,
     session.status
   {
     True, InWorld(..) ->
-      case connection_character.whisper_watch_ended(session:, now:, watch:) {
+      case
+        connection_character.whisper_watch_ended(session:, now:, watch:, end:)
+      {
         Ok(handled) -> handled
         Error(Nil) -> connection_world.unit_watch_ended(session:, now:, watch:)
       }

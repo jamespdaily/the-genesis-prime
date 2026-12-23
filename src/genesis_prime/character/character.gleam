@@ -24,6 +24,7 @@ import genesis_prime/character/challenge/challenge.{type Book}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friend_invite.{type Invites}
+import genesis_prime/character/group/group
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Corpse, type Holder}
@@ -133,6 +134,9 @@ pub type State {
     /// The friend invites the character holds and has sent, as a map change keeps them and a
     /// camp closes them (genesis_prime/character/friendship/friend_invite).
     invites: Invites,
+    /// The group the client shows and the watch on the groups service, as a map change keeps
+    /// them and a camp clears them (genesis_prime/character/group/group).
+    group: group.State,
     /// The reward track rows the character holds that the tables allow, as the store held them at
     /// login and as a claim saved them since: the claim of a milestone judges against them
     /// (genesis_prime/character/reward/contract_track).
@@ -145,6 +149,9 @@ pub type State {
     /// and as an unlock saved them since; a play's 0x981 is built from them and an item whose set
     /// gives only entries listed here is already acquired (genesis_prime/character/generic_unlock).
     generic_unlocks: List(Int),
+    /// The entries of the account's inventory, in entry id order, as the store held them at
+    /// login and as a take or a new entry changed them since.
+    account_items: List(store.HeldAccountItem),
     /// The TaxiNode ids the character has unlocked, in id order, as the store held them at login
     /// and as a click on a flight path creature saved them since; a play's 0x188 is built from
     /// them and the kind of a click on a flight path creature reads them

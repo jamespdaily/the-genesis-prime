@@ -52,6 +52,7 @@ import gleam/option.{None}
 import gleam/set
 import gleam/string
 import support/character_support
+import support/character_tables
 import support/client_tables
 import support/fixture_tables
 import support/game_connection_support as connection_support
@@ -188,6 +189,7 @@ pub fn a_saved_turn_in_sets_each_account_total_from_the_store_answer_test() -> N
     support.asked(scene: support.scene(quest_id: 10_600), tables:)
   let saved = fn(held: List(#(Int, Int)), totals: List(#(Int, Int))) {
     quest_turn_in.answered(
+      tables: character_tables.shared(),
       turn_in:,
       items: [],
       currencies: support.credits(total: 0),
@@ -232,6 +234,7 @@ pub fn a_saved_turn_in_sets_each_account_total_from_the_store_answer_test() -> N
   let no_change = support.asked(scene: support.scene(quest_id: 10_520), tables:)
   let assert quest_turn_in.Saved(account_currencies: left, ..) =
     quest_turn_in.answered(
+      tables: character_tables.shared(),
       turn_in: no_change.0,
       items: [],
       currencies: support.credits(total: 0),
@@ -266,6 +269,7 @@ fn frames_after_saving(
   }
   let assert quest_turn_in.Saved(then:, ..) =
     quest_turn_in.answered(
+      tables: character_tables.shared(),
       turn_in:,
       items: [],
       currencies: support.held_currencies(scene:),

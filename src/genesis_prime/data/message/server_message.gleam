@@ -18,6 +18,9 @@ import genesis_prime/data/message/account_currency_list.{
 }
 import genesis_prime/data/message/account_currency_set.{type AccountCurrencySet}
 import genesis_prime/data/message/account_entitlements.{type AccountEntitlements}
+import genesis_prime/data/message/account_item_added.{type AccountItemAdded}
+import genesis_prime/data/message/account_item_list.{type AccountItemList}
+import genesis_prime/data/message/account_item_removed.{type AccountItemRemoved}
 import genesis_prime/data/message/account_operation_result.{
   type AccountOperationResult,
 }
@@ -458,6 +461,9 @@ pub type ServerMessage {
   UnitCreatePinata(message: UnitCreatePinata)
   DailyLoginUpdate(message: DailyLoginUpdate)
   AccountOperationResult(message: AccountOperationResult)
+  AccountItemList(message: AccountItemList)
+  AccountItemAdded(message: AccountItemAdded)
+  AccountItemRemoved(message: AccountItemRemoved)
   GenericUnlockList(message: GenericUnlockList)
   GenericUnlockAdded(message: GenericUnlockAdded)
   GenericUnlockResult(message: GenericUnlockResult)
@@ -952,6 +958,12 @@ pub fn decode(
         account_operation_result.decode,
         AccountOperationResult,
       )
+    0x096D ->
+      decoded(body, message_id, account_item_list.decode, AccountItemList)
+    0x0975 ->
+      decoded(body, message_id, account_item_added.decode, AccountItemAdded)
+    0x097C ->
+      decoded(body, message_id, account_item_removed.decode, AccountItemRemoved)
     0x0981 ->
       decoded(body, message_id, generic_unlock_list.decode, GenericUnlockList)
     0x0982 ->
@@ -1223,6 +1235,9 @@ pub fn name(message: ServerMessage) -> String {
     UnitCreatePinata(..) -> "unit_create_pinata"
     DailyLoginUpdate(..) -> "daily_login_update"
     AccountOperationResult(..) -> "account_operation_result"
+    AccountItemList(..) -> "account_item_list"
+    AccountItemAdded(..) -> "account_item_added"
+    AccountItemRemoved(..) -> "account_item_removed"
     GenericUnlockList(..) -> "generic_unlock_list"
     GenericUnlockAdded(..) -> "generic_unlock_added"
     GenericUnlockResult(..) -> "generic_unlock_result"

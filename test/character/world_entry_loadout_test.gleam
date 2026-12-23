@@ -68,6 +68,7 @@ import gleam/string
 import shared/item/item_charge_support
 import support/character_tables
 import support/client_tables
+import support/vendor_support
 import tools/owned_test
 import unit/cast/cast_support
 import unitest
@@ -1252,4 +1253,32 @@ pub fn entry_names_the_active_set_in_0x25e_and_gives_the_unit_its_bar_test() -> 
   assert limited_action_set_support.slot_ids(slots: unit.copies.bars.bar)
     == limited_action_set_support.ids_b
     as "the unit holds set 1's bar"
+}
+
+pub fn a_held_armor_with_no_stat_choice_is_sent_at_world_entry_as_version_1_with_its_rune_slot_typed_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Item2 1139 is armor of quality 3 and power level 25 with no rune instance row, so the
+  // client counts one rune slot for it (`0x14040efb0`).
+  let character =
+    world_entry_support.character(class: 2, faction: 166, level: 1)
+  let armor =
+    vendor_support.in_bag(guid: 900, item2_id: 1139, index: 0, count: 1)
+  let #(effects, _) =
+    world_entry_support.entry_holding(
+      tables: character_tables.shared(),
+      character:,
+      items: list.append(world_entry_support.novice_items(character:), [armor]),
+    )
+  let assert [sent] =
+    world_entry_support.frames_of(effects:)
+    |> world_entry_support.items_added
+    |> list.filter(fn(added) { added.held_item.item.item_guid == 900 })
+    as "the armor is sent once"
+  assert sent.held_item.item.random_stats == 0x0100000000000000
+    as "0x14040bd50: a word of version 0 is unpacked to no word, so version 1 with no choice is sent"
+  assert list.contains(
+    [128, 256, 384, 512, 640, 768],
+    sent.held_item.item.rune_slots,
+  )
+    as "opcode.0x111.rune_words: slot 0 holds an element, 1 to 6, at bits 7 to 9, and no other slot a type"
 }
