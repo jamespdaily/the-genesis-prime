@@ -2,7 +2,8 @@
 
 A planted copy of the repository's scripts holds a planted scripts/setup/environment.sh (it records that it
 was loaded) and a planted `gleam` first on the PATH (it records its working folder and arguments in
-PLANT_DIR/calls, stays while PLANT_DIR/hold exists, and exits with status 1 when it was given a test PLANT_FAILING_TESTS names).
+PLANT_DIR/calls, stays while PLANT_DIR/hold exists, writes the report it was given a path for, as unitest does when a
+run ends, and exits with status 1 when it was given a test PLANT_FAILING_TESTS names).
 A run names its tests from the files, so the planted repository holds test files of its own.
 
 Run: python3.13 -I -m unittest discover -s scripts/workflow -p 'test_run_tests.py'
@@ -24,14 +25,22 @@ REPOSITORY = HERE.parent.parent
 
 RUNNABLE = shutil.which("sh") is not None and shutil.which("git") is not None
 
+# The report's path is the argument after --json-report.
+REPORT_WRITTEN = """previous=
+for argument in "$@"; do
+  [ "$previous" != --json-report ] || echo '{}' >"$argument"
+  previous=$argument
+done"""
+
 GLEAM_STUB = """#!/bin/sh
 echo "$PWD|$*|loaded=${PLANT_ENVIRONMENT_LOADED:-no}" >>"$PLANT_DIR/calls"
 while [ -e "$PLANT_DIR/hold" ]; do sleep 0.05; done
+%s
 for failing in $PLANT_FAILING_TESTS; do
   case " $* " in *" $failing "*) exit 1 ;; esac
 done
 exit 0
-"""
+""" % REPORT_WRITTEN
 
 ENVIRONMENT_STUB = "PLANT_ENVIRONMENT_LOADED=yes\nexport PLANT_ENVIRONMENT_LOADED\n"
 
@@ -61,6 +70,8 @@ class RunTestsTest(unittest.TestCase):
             self.plant_tests("test/%s_test.gleam" % name, "%s_works_test" % name)
         self.dir = self.root / "state"
         self.dir.mkdir()
+        self.temporary = self.root / "temporary"
+        self.temporary.mkdir()
 
     def plant_tests(self, file: str, *names: str) -> None:
         path = self.repository / file
@@ -72,6 +83,7 @@ class RunTestsTest(unittest.TestCase):
         return {
             "PATH": "%s:%s:/usr/bin:/bin" % (self.root / "tools", Path(sys.executable).parent),
             "HOME": str(self.root),
+            "TMPDIR": str(self.temporary),
             "PLANT_DIR": str(self.dir),
             "PLANT_FAILING_TESTS": failing,
             "GENESIS_TEST_LOAD_LIMIT": "100000",
@@ -105,7 +117,8 @@ class RunTestsTest(unittest.TestCase):
 
     def calls(self) -> list[str]:
         log = self.dir / "calls"
-        return log.read_text().splitlines() if log.exists() else []
+        # The report's path is a new temporary name in every run.
+        return re.sub(r" --json-report [^|\s]+", "", log.read_text()).splitlines() if log.exists() else []
 
     def test_the_implementer_runs_a_chosen_file_by_the_names_of_its_tests(self):
         guidance = (REPOSITORY / ".claude" / "agents" / "implementer.md").read_text()
@@ -130,6 +143,13 @@ class RunTestsTest(unittest.TestCase):
             ["test -- --test b_test.b_works_test --test a_test.a_works_test"],
             "one start-up for the whole run",
         )
+
+    def test_a_run_whose_test_vm_died_fails_though_gleam_exits_0(self):
+        # `gleam test` (1.19.2) exits 0 when the VM it started aborts, so only the missing report tells.
+        executable(self.root / "tools" / "gleam", "#!/bin/sh\nexit 0\n")
+        done = self.run_script("test/a_test.gleam")
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("the test VM died before the run ended", done.stderr)
 
     def test_a_run_that_names_no_file_or_a_file_with_no_test_runs_nothing(self):
         self.assertEqual(self.run_script().returncode, 2, "no file named is a usage error")
@@ -171,10 +191,13 @@ class RunTestsTest(unittest.TestCase):
                 run.send_signal(number)
                 self.assertNotEqual(run.wait(timeout=30), 0)
                 # `hold` is still there, so the place is free only because the planted gleam was stopped.
-                self.start_held("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="5").send_signal(signal.SIGTERM)
+                next_run = self.start_held("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="5")
+                next_run.send_signal(signal.SIGTERM)
+                next_run.wait(timeout=30)
+                self.assertEqual(list(self.temporary.iterdir()), [], "a stopped run removes its report's folder")
 
     def test_a_daemon_a_finished_run_leaves_behind_does_not_hold_the_place(self):
-        executable(self.root / "tools" / "gleam", "#!/bin/sh\nsleep 5 >/dev/null 2>&1 &\nexit 0\n")
+        executable(self.root / "tools" / "gleam", "#!/bin/sh\nsleep 5 >/dev/null 2>&1 &\n%s\nexit 0\n" % REPORT_WRITTEN)
         for _ in range(2):
             done = self.run_script("test/a_test.gleam", GENESIS_TEST_WAIT_SECONDS="0")
             self.assertEqual(done.returncode, 0, done.stderr)
