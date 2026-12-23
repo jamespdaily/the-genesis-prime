@@ -27202,8 +27202,8 @@ gap = "Read from the decompile, not run."
 name = "PushCurrentGridCraft"
 
 ["0x1405be260"]
-statement = "Finds the list of variant schematics (rows whose parent is the given TradeskillSchematic2 id). It answers nothing when the schematic has no variant. It is not a count limit."
-proof = "Saved C 0x1405be260.c (8eb22adb6de47956): a sorted-map lookup by id. Callers use the list as variants: 0x1405a0050 and 0x1405e47c0."
+statement = "Finds the list of variant schematics (rows whose parent is the given TradeskillSchematic2 id). It answers nothing when the schematic has no variant. It is not a count limit. Each list holds its variants in the order of the records of the table's file, which is not id order."
+proof = "Saved C 0x1405be260.c (8eb22adb6de47956): a sorted-map lookup by id in DAT_140c65b90+0x90. Callers use the list as variants: 0x1405a0050 and 0x1405e47c0. The order: 0x1405bcf90, which builds that map (saved C 8eb22adb6de47956 lines 680 to 926); llvm-objdump: 0x1405bdb14 mov r13d, r12d (0, the record index); 0x1405bdb65 cmp r13d with the TradeskillSchematic2 record count; 0x1405bdb88 mov edx, r13d with the table name 0x140a6dd58, else 0x1405bdbb8 call [rax + 0x20] (GameTableRecordByIndex 0x1407c11b0); 0x1405bdd85 mov edx, [r14 + 0x4c] (tradeskillSchematic2IdParent, the key of the map at [rdi + 0x90]); 0x1405bdf69 call 0x140033260; 0x1405be013 and 0x1405be02b inc r13d. 0x140033260: 0x14003327a mov rsi, [rcx + 8] (the count), 0x14003329f mov [r14 + 8*rsi], rax (written after the last). `test/character/tradeskill/grid_craft_test.gleam` reads variant 1280 as record 1964 and variant 1278 as record 1992 of the client's file."
 grade = "sure"
 name = "FindSchematicVariants"
 

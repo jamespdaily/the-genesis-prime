@@ -372,15 +372,27 @@ pub fn landed(
 
 /// The recipe that a finish of `base` makes with its marker at `marker`, for a character that
 /// knows the recipes `known`: the first of its variants the character knows whose centre is
-/// within its radius of the marker, else `base` (`0x1405a0050`).
+/// within its radius of the marker, else `base` (`0x1405a0050`). First is in the order of the
+/// records of TradeskillSchematic2's file, which the client's list of variants keeps
+/// (`0x1405be260`) and which is not id order, so where two circles overlap the file decides.
 pub fn made(
   tables tables: table_store.Tables,
   base base: TradeskillSchematic2,
   marker marker: GridPoint,
   known known: Set(Int),
 ) -> TradeskillSchematic2 {
+  let place = fn(variant: TradeskillSchematic2) {
+    let assert Ok(place) =
+      table_store.place(
+        entry: tradeskill_schematic2.entry(),
+        tables:,
+        id: variant.id,
+      )
+      as "a recipe read from the table has a place in its file"
+    place
+  }
   tradeskill_schematic2.all(tables)
-  |> list.find(fn(variant) {
+  |> list.filter(fn(variant) {
     variant.tradeskill_schematic2_id_parent == base.id
     && int.bitwise_and(variant.flags, discovered_flag) == 0
     && set.contains(known, variant.id)
@@ -390,6 +402,8 @@ pub fn made(
     )
     <=. float32.rounded(value: variant.radius)
   })
+  |> list.sort(fn(a, b) { int.compare(place(a), place(b)) })
+  |> list.first
   |> result.unwrap(base)
 }
 
