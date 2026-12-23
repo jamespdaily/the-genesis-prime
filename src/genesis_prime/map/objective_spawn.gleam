@@ -51,7 +51,8 @@
 ////   the circle in the order of its markers taking the creature at its index modulo the
 ////   group's size. A creature stored in the circle's world, or already standing at that
 ////   marker or within its radius, adds none. Their rank block follows the receivers'.
-//// - Receiver stands, in every world that holds a stored spawn: the creature that receives a
+//// - Receiver stands, in every world that holds a stored spawn but the Skyplot
+////   (`served_worlds`): the creature that receives a
 ////   quest (Creature2 `questIdReceive`) stands once at the centre of the quest's Quest2
 ////   `WorldLocation2IdReceiver` circle, unless a stored row of any creature that receives the
 ////   quest, of any unit type, is in the circle's world. Its rank block follows the collects'.
@@ -144,7 +145,7 @@ pub fn collect_outcomes(
   tables tables: table_store.Tables,
   stored stored: List(Row),
 ) -> List(#(Int, CollectGroup)) {
-  let worlds = set.from_list(list.map(stored, fn(row) { row.world_id }))
+  let worlds = served_worlds(stored:)
   let #(linked, _) = linked_objectives(tables:, reading: Collecting)
   let wanted = collect_stands(tables:, worlds:, stored:)
   let standing =
@@ -238,7 +239,7 @@ pub fn receiver_outcomes(
   tables tables: table_store.Tables,
   stored stored: List(Row),
 ) -> List(ReceiverOutcome) {
-  let worlds = set.from_list(list.map(stored, fn(row) { row.world_id }))
+  let worlds = served_worlds(stored:)
   let held = stored_creatures(stored:)
   let receivers = receivers_by_quest(tables:)
   let pairs = receiver_pairs(tables:, stored: held, circle_in: fn(_) { True })
@@ -329,7 +330,7 @@ pub fn step_outcomes(
   tables tables: table_store.Tables,
   stored stored: List(Row),
 ) -> List(StepOutcome) {
-  let worlds = set.from_list(list.map(stored, fn(row) { row.world_id }))
+  let worlds = served_worlds(stored:)
   let held = stored_creatures(stored:)
   let #(training, training_no_rows) = objective_pairs(tables:)
   let #(beyond, beyond_no_rows) = beyond_pairs(tables:)
@@ -408,7 +409,7 @@ pub fn stand_circles(
   tables tables: table_store.Tables,
   stored stored: List(Row),
 ) -> List(#(Int, Float, Float)) {
-  let worlds = set.from_list(list.map(stored, fn(row) { row.world_id }))
+  let worlds = served_worlds(stored:)
   let held = stored_creatures(stored:)
   let receivers = receiver_stands(tables:, worlds:, stored: held)
   list.append(
@@ -457,7 +458,8 @@ pub type Why {
   NamesNoCreature(group_id: Int)
   /// The marker has no WorldLocation2 row.
   NoMarkerRow(marker_id: Int)
-  /// The marker is in a world the server holds no stored spawn for.
+  /// The marker is in a world the server holds no stored spawn for, or in the Skyplot
+  /// (`served_worlds`).
   NoSpawnsInWorld(marker_id: Int, world_id: Int)
   /// The creature's row makes it a turret (Creature2.creationTypeEnum 13) and the
   /// server has no creature_kind row for it, so it would stand as a static object.
@@ -509,7 +511,7 @@ pub fn place(
   clicks clicks: Set(Int),
   grounds grounds: Dict(Int, Ground),
 ) -> Placed {
-  let worlds = set.from_list(list.map(stored, fn(row) { row.world_id }))
+  let worlds = served_worlds(stored:)
   let planned = planned_jobs(tables:, kills:, worlds:, kinds: Some(kinds))
   let skipped =
     planned
@@ -874,7 +876,7 @@ pub fn named_creatures(
   clicks clicks: Set(Int),
   stored stored: List(Row),
 ) -> Set(Int) {
-  let worlds = set.from_list(list.map(stored, fn(row) { row.world_id }))
+  let worlds = served_worlds(stored:)
   let killed = combatant.kill_named(tables:, kills:)
   let clicked =
     list.append(click_pairs(tables:).0, pane_pairs(tables:, clicks:))
@@ -2042,8 +2044,17 @@ fn partitioned(results results: List(Result(a, e))) -> #(List(a), List(e)) {
   #(list.reverse(values), list.reverse(errors))
 }
 
-/// The marker, or why it cannot hold a creature: no row, or a world no stored
-/// spawn is in (a row in world 0 is none either, and no stored spawn is in it).
+/// The worlds an objective's creatures are placed in: those that hold a stored row, but for the
+/// Skyplot. Every plot is a map of that one world, and its markers belong to housing quests and to
+/// buildings a plot may not have, so a placement would stand them on every player's plot.
+fn served_worlds(stored stored: List(Row)) -> Set(Int) {
+  list.map(stored, fn(row) { row.world_id })
+  |> set.from_list
+  |> set.delete(start_place.skyplot_world)
+}
+
+/// The marker, or why it cannot hold a creature: no row, or a world that is not served
+/// (`served_worlds`; a row in world 0 is none either, and no stored spawn is in it).
 fn marker_of(
   tables tables: table_store.Tables,
   worlds worlds: Set(Int),
@@ -2311,7 +2322,10 @@ fn describe(noun noun: String, skipped skipped: Skipped) -> String {
       <> int.to_string(marker_id)
       <> " is in World "
       <> int.to_string(world_id)
-      <> ", where the server holds no stored spawn"
+      <> case world_id == start_place.skyplot_world {
+        True -> ", the Skyplot, where the server places no objective's creature"
+        False -> ", where the server holds no stored spawn"
+      }
     TurretHasNoKind(creature_id:) ->
       objective
       <> " names Creature2 "
@@ -2455,6 +2469,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Objective creature placement",
       missing: "the creatures of the steps of types 14, 18 and 10 (checklist steps): they place nothing: the client counts a unit for these steps when the step's target group holds it (`QuestObjectiveCountsUnit` tests `TargetGroupContainsUnit`), and the placement has no rule for which creature or place that is",
+    ),
+    gap.Entry(
+      area: "Objective creature placement",
+      missing: "the creatures a housing quest or a plot's building needs on a plot (World 1229, among them the trees of QuestObjective 13100, the squatters of 13821 and the four reset buttons of the Corrupted Laboratory, Creature2 63434 to 63443): the server knows neither which plot's quest nor which building is there, so it places none on any plot",
     ),
     gap.Entry(
       area: "Objective creature placement",

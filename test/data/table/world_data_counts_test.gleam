@@ -614,7 +614,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     == [
       171,
       4380 + 135 + 9 + 13,
-      17_904 + 71 + 1 + 6 + 14 + 312,
+      17_904 + 71 + 1 + 6 + 14 + 312 + 1,
       491 + 4,
       101,
       239 + 1,
@@ -622,7 +622,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       44,
       1178 + 23 + 2 + 8,
     ]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal the migrations seed (1 of type 14), by type"
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and the plot's exit pad the migrations seed (1 of type 14 and 1 of type 10), by type"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
     == [0, 0, 302 + 1, 0, 0, 0, 0, 0, 15 + 3 + 2]

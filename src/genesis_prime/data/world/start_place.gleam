@@ -410,3 +410,6 @@ pub fn requirement() -> table_store.Requirement {
 /// The world of the training simulation (World 3460, Map\NewPlayerExperience; fact
 /// `World.3460`), where a new character starts and the tutorial quests are given.
 pub const training_world = 3460
+
+/// The Skyplot's World, HousingMapInfo 1's world, whose maps are the players' plots.
+pub const skyplot_world = 1229
