@@ -178,14 +178,7 @@ pub fn decide(
   )
   use entry <- result.try(usable_entry(book:, tables:, schematic:))
   use award <- result.try(award_of(tables:, schematic:))
-  use paid <- result.try(paid(
-    tables:,
-    schematic:,
-    materials:,
-    items:,
-    count:,
-    schematic_id:,
-  ))
+  use paid <- result.try(paid(tables:, schematic:, materials:, items:, count:))
   use #(placed, satchel, logged) <- result.try(placed(
     tables:,
     schematic:,
@@ -196,7 +189,6 @@ pub fn decide(
     logged:,
     now_unix_ms:,
     count:,
-    schematic_id:,
   ))
   Ok(Crafted(
     schematic_id:,
@@ -352,7 +344,6 @@ pub fn paid(
   materials materials: List(HeldMaterial),
   items items: List(HeldItem),
   count count: Int,
-  schematic_id schematic_id: Int,
 ) -> Result(Paid, Refusal) {
   list.try_fold(
     needs(schematic:, count:),
@@ -378,7 +369,7 @@ pub fn paid(
         items:,
         item2_id:,
         wanted: wanted - from_satchel,
-        schematic_id:,
+        schematic_id: schematic.id,
       ))
       Ok(Paid(
         taken: list.append(paid.taken, stacks),
@@ -444,8 +435,8 @@ pub fn placed(
   logged logged: Set(String),
   now_unix_ms now_unix_ms: Int,
   count count: Int,
-  schematic_id schematic_id: Int,
 ) -> Result(#(store.Placed, List(store.MaterialChange), Set(String)), Refusal) {
+  let schematic_id = schematic.id
   use <- require(schematic.output_count > 0, MakesNothing(schematic_id:))
   let item2_id = Item2Id(schematic.item2_id_output)
   case

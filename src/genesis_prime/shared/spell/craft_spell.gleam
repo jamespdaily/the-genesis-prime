@@ -79,13 +79,12 @@ pub fn grid_verdict(
   tables tables: table_store.Tables,
   schematic_id schematic_id: Int,
 ) -> Verdict {
-  let named = "TradeskillSchematic2 " <> int.to_string(schematic_id)
   case row(tables:, schematic_id:) {
     Error(refused) -> refused
     Ok(schematic) ->
       case is_grid(tables:, schematic:) {
         True -> Buildable
-        False -> NotBuilt(why: named <> " is no grid recipe")
+        False -> NotBuilt(why: named(schematic_id) <> " is no grid recipe")
       }
   }
 }
@@ -97,10 +96,13 @@ fn row(
 ) -> Result(TradeskillSchematic2, Verdict) {
   tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(schematic_id))
   |> result.replace_error(NotBuilt(
-    why: "TradeskillSchematic2 "
-    <> int.to_string(schematic_id)
-    <> " is no row of the table",
+    why: named(schematic_id) <> " is no row of the table",
   ))
+}
+
+/// The recipe as a verdict names it: its table and its row.
+fn named(schematic_id: Int) -> String {
+  "TradeskillSchematic2 " <> int.to_string(schematic_id)
 }
 
 /// The verdict on a press of `schematic_id` for `count` crafts: only a recipe of the table that
@@ -110,16 +112,16 @@ pub fn verdict(
   schematic_id schematic_id: Int,
   count count: Int,
 ) -> Verdict {
-  let named = "TradeskillSchematic2 " <> int.to_string(schematic_id)
+  let recipe = named(schematic_id)
   case row(tables:, schematic_id:) {
     Error(refused) -> refused
     Ok(schematic) ->
       case is_plain(schematic:), count {
-        False, _ -> NotBuilt(why: named <> " is no plain recipe")
+        False, _ -> NotBuilt(why: recipe <> " is no plain recipe")
         True, 1 -> Buildable
         True, _ ->
           NotBuilt(
-            why: named <> " for " <> int.to_string(count) <> " crafts at once",
+            why: recipe <> " for " <> int.to_string(count) <> " crafts at once",
           )
       }
   }

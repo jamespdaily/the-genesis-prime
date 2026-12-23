@@ -261,14 +261,7 @@ pub fn start(
     craft.usable_entry(book:, tables:, schematic:) |> result.map_error(Shared),
   )
   use paid <- result.try(
-    craft.paid(
-      tables:,
-      schematic:,
-      materials:,
-      items:,
-      count: press.count,
-      schematic_id:,
-    )
+    craft.paid(tables:, schematic:, materials:, items:, count: press.count)
     |> result.map_error(Shared),
   )
   // The finish gives the item, so a recipe that could give none takes nothing now.
@@ -387,7 +380,7 @@ pub fn made(
   known known: Set(Int),
 ) -> TradeskillSchematic2 {
   tradeskill_schematic2.all(tables)
-  |> list.filter(fn(variant) {
+  |> list.find(fn(variant) {
     variant.tradeskill_schematic2_id_parent == base.id
     && int.bitwise_and(variant.flags, discovered_flag) == 0
     && set.contains(known, variant.id)
@@ -397,8 +390,6 @@ pub fn made(
     )
     <=. float32.rounded(value: variant.radius)
   })
-  |> list.sort(fn(a, b) { int.compare(a.id, b.id) })
-  |> list.first
   |> result.unwrap(base)
 }
 
@@ -446,7 +437,6 @@ pub fn finish(
       logged:,
       now_unix_ms:,
       count: held.craft_count,
-      schematic_id: variant.id,
     )
     |> result.map_error(Shared),
   )

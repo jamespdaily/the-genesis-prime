@@ -259,16 +259,7 @@ fn bench(setup setup: Setup, tables tables: table_store.Tables) -> Bench {
   let kept =
     list.filter(player.character.items, fn(item) { item.location != 1 })
   let planted =
-    list.index_map(setup.bags, fn(stack, index) {
-      item_charge_support.held(
-        guid: 9001 + index,
-        item2: stack.0,
-        location: 1,
-        bag_index: index,
-        count: stack.1,
-        charges: 0,
-      )
-    })
+    item_charge_support.bag_stacks(stacks: setup.bags, first_guid: 9001)
   Bench(
     state: State(
       ..player.character,

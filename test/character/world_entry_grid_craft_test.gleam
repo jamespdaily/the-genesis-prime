@@ -2,6 +2,7 @@
 //// - `opcode.0x854.resume`: after a new login the client holds no craft, and no message but 0x854
 ////   gives it one; the tradeskill list 0x856 does not touch it.
 
+import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/data/message/float32
@@ -17,21 +18,22 @@ import tools/owned_test
 const opcode_tradeskill_list = 0x0856
 
 fn crafts(frames frames: List(Frame)) -> List(#(Int, Int, Int, Int, Int)) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == tradeskill_current_craft.message_id {
-      False -> Error(Nil)
-      True -> {
-        let assert Ok(message) = tradeskill_current_craft.decode(frame.body)
-        Ok(#(
-          message.schematic_id,
-          message.craft_count,
-          message.additive_count,
-          message.marker_x,
-          message.marker_y,
-        ))
-      }
-    }
-  })
+  list.map(
+    bot_frames.decoded(
+      frames,
+      tradeskill_current_craft.message_id,
+      tradeskill_current_craft.decode,
+    ),
+    fn(message) {
+      #(
+        message.schematic_id,
+        message.craft_count,
+        message.additive_count,
+        message.marker_x,
+        message.marker_y,
+      )
+    },
+  )
 }
 
 /// Whether 0x854 follows 0x856 in the frames.

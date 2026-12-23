@@ -89,11 +89,7 @@ pub fn base(
     item2.get(tables:, id: item2_id)
     |> result.replace_error(MissingRow(table: "Item2", id: raw_id)),
   )
-  use <- bool.guard(
-    names_currency(number: item.currency_type_id0)
-      || names_currency(number: item.currency_type_id1),
-    Error(OtherCurrency(item2_id:)),
-  )
+  use _ <- result.try(credit_row(item:))
   use <- bool.guard(
     item.tradeskill_additive_id != 0,
     Error(TradeskillAdditive(
@@ -110,12 +106,18 @@ pub fn additive(
   tables tables: table_store.Tables,
   item item: item2.Item2,
 ) -> Result(Int, PriceError) {
-  use <- bool.guard(
-    names_currency(number: item.currency_type_id0)
-      || names_currency(number: item.currency_type_id1),
-    Error(OtherCurrency(item2_id: Item2Id(item.id))),
-  )
+  use _ <- result.try(credit_row(item:))
   computed_buy(tables:, item:)
+}
+
+/// A row whose buy columns name a currency has no buy price in credits.
+fn credit_row(item item: item2.Item2) -> Result(Nil, PriceError) {
+  bool.guard(
+    when: names_currency(number: item.currency_type_id0)
+      || names_currency(number: item.currency_type_id1),
+    return: Error(OtherCurrency(item2_id: Item2Id(item.id))),
+    otherwise: fn() { Ok(Nil) },
+  )
 }
 
 /// The price the client computes from the row's curve, quality and multipliers, whatever

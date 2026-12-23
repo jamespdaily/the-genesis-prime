@@ -28,10 +28,10 @@ import genesis_prime/data/message/tradeskill_grid_craft.{TradeskillGridCraft}
 import genesis_prime/data/message/tradeskill_grid_finish.{TradeskillGridFinish}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{HeldTradeskill}
-import gleam/dynamic/decode
 import gleam/float
 import gleam/list
 import platform/store/account_store_support
+import platform/store/craft_store_support
 import pog
 import support/character_support
 import support/character_tables
@@ -67,49 +67,18 @@ fn ids(frames frames: List(Frame)) -> List(Int) {
   cast_support.ids(frames:)
 }
 
-fn run(
-  pool pool: pog.Connection,
-  sql sql: String,
-  params params: List(Int),
-) -> Nil {
-  let assert Ok(_) =
-    list.fold(params, pog.query(sql), fn(query, param) {
-      pog.parameter(query, pog.int(param))
-    })
-    |> pog.execute(pool)
-    as "the seed row was stored"
-  Nil
-}
-
 /// The character's satchel counts, its bags' Item2 and counts, its credits and its craft rows.
 fn stored(
   pool pool: pog.Connection,
   character character: Int,
 ) -> #(List(#(Int, Int)), List(#(Int, Int)), Int, Int) {
-  let rows = fn(sql: String) {
-    let assert Ok(returned) =
-      pog.query(sql)
-      |> pog.parameter(pog.int(character))
-      |> pog.returning({
-        use first <- decode.field(0, decode.int)
-        use second <- decode.field(1, decode.int)
-        decode.success(#(first, second))
-      })
-      |> pog.execute(pool)
-      as "the rows were read"
-    returned.rows
-  }
-  let satchel =
-    rows(
-      "select material_id, count from character_supply_satchel where character_id = $1 and count > 0 order by 1",
-    )
-  let bags =
-    rows(
-      "select item2_id, stack_count from character_item where character_id = $1 and location = 1 order by bag_index",
-    )
+  let satchel = craft_store_support.satchel(pool:, character:)
+  let bags = craft_store_support.bags(pool:, character:)
   let assert [#(credits, crafts)] =
-    rows(
-      "select (select amount from character_currency where character_id = $1 and currency_type_id = 1)::int, (select count(*) from character_current_craft where character_id = $1)::int",
+    craft_store_support.pairs(
+      pool:,
+      character:,
+      sql: "select (select amount from character_currency where character_id = $1 and currency_type_id = 1)::int, (select count(*) from character_current_craft where character_id = $1)::int",
     )
   #(satchel, bags, credits, crafts)
 }
@@ -204,27 +173,27 @@ pub fn a_player_resumes_a_grid_craft_after_a_relog_and_abandons_another_on_the_w
     position: #(station_place.0 +. 3.0, station_place.1, station_place.2),
   )
   // The materials of two crafts, the recipe known, the tradeskill active and 100 credits.
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_supply_satchel (character_id, material_id, count) values ($1, 11, $2)",
     params: [character, 8],
   )
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_supply_satchel (character_id, material_id, count) values ($1, 100, $2)",
     params: [character, 8],
   )
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_schematic (character_id, tradeskill_schematic2_id) values ($1, $2)",
     params: [character, schematic],
   )
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_tradeskill (character_id, tradeskill_id, experience, active) values ($1, $2, 0, true)",
     params: [character, tradeskill],
   )
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, $2) on conflict (character_id, currency_type_id) do update set amount = excluded.amount",
     params: [character, 100],
