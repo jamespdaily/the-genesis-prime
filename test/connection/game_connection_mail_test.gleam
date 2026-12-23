@@ -1,9 +1,9 @@
-//// The plain mail through the game connection: the inbox read that ends the world entry, the
-//// send, open and delete of the client's three frames on the real store, and the bytes the
-//// client's own reader would refuse. Expected values come from these places.
+//// The plain mail through the game connection and its unit: the inbox read that ends the world
+//// entry, the send, open and delete of the client's frames on the real store, and the bytes of
+//// its mail frames the client's own reader would refuse. Expected values come from these places.
 //// - `0x1406b33f0.inbox_fields`: the client merges the mails of a 0x05A3 by id
-////   and ignores an id it holds, so a mail the read listed and the tell later carried is one
-////   mail in the client's inbox, whichever came first.
+////   and ignores an id it holds. A tell that a mail waits reads the inbox again and tells only
+////   what the client lacks, so a mail the entry's read listed is not told a second time.
 //// - `opcode.0x5a3`, `opcode.0x5a7`, `opcode.0x5a2`, `opcode.0x919`: the frames the server writes
 ////   to the client: the inbox, a deleted id, a result and the purse after a send.
 //// - `0x14062b0b0`, `opcode.0x122`: an open sets the read flag in the client and raises
@@ -22,12 +22,12 @@
 import connection/game_connection_dev_command_store_support as store_support
 import connection/intent_support
 import genesis_prime/character/character_name
-import genesis_prime/character/mail/mail
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/mail_delete.{MailDelete}
-import genesis_prime/data/message/mail_entry.{type MailEntry}
 import genesis_prime/data/message/mail_open.{MailOpen}
 import genesis_prime/data/message/mail_send
+import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
+import genesis_prime/data/message/mail_take_item.{MailTakeItem}
 import genesis_prime/platform/socket/exchange.{AskGame, AskStore}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
@@ -114,9 +114,10 @@ fn played(stored stored: Stored) -> #(game_connection.State, List(Frame)) {
       saved_health: None,
     )
   let #(state, entered) = support.map_joined(state:, taken: joining)
-  assert store_support.store_request(request: support.ask_request(entered))
-    == mail.inbox_request(character_id: stored.character_id)
+  let assert store.Mail(store.SettleMail(character_id:, ..)) =
+    store_support.store_request(request: support.ask_request(entered))
     as "the entry ends in the read of the character's due mail"
+  assert character_id == stored.character_id
   let #(state, listed) = answered_by_store(state:, stored:, taken: entered)
   assert rule_support.asked(listed) == None && !rule_support.stops(listed)
     as "the read is the entry's last ask, and the connection goes on"
@@ -216,15 +217,15 @@ fn heard(taken taken: ConnectionStep(_)) -> List(Frame) {
   support.heard(taken:, cipher: support.keyed())
 }
 
-/// The tells of an arrival among the step's effects, in order.
-fn arrivals(taken taken: ConnectionStep(_)) -> List(MailEntry) {
-  list.filter_map(rule_support.effects_of(taken), fn(effect) {
+/// The tells that a mail waits among the step's effects.
+fn waiting_tells(taken taken: ConnectionStep(_)) -> Int {
+  list.count(rule_support.effects_of(taken), fn(effect) {
     case effect {
       OwnEffect(step.TellWatched(
-        request: AskGame(unit_exchange.TellChat(chat_tell.MailArrived(mail:))),
+        request: AskGame(unit_exchange.TellChat(chat_tell.MailWaiting)),
         ..,
-      )) -> Ok(mail)
-      _ -> Error(Nil)
+      )) -> True
+      _ -> False
     }
   })
 }
@@ -238,11 +239,10 @@ pub fn mail_rule_inbox_ask_follows_the_join_test() -> Nil {
     OwnEffect(step.JoinGroup(step.CharacterNamed("ab cd"))),
   )
     as "the entry joins the character's name group"
-  assert support.ask_request(taken)
-    == AskStore(mail.inbox_request(
-      character_id: support.world_character().character_id,
-    ))
+  let assert AskStore(store.Mail(store.SettleMail(character_id:, ..))) =
+    support.ask_request(taken)
     as "the step ends in the read of the due mail, which the shell asks after the step's effects, so after the join"
+  assert character_id == support.world_character().character_id
   assert support.heard(taken:, cipher: support.keyed())
     |> mail_support.inboxes_in
     == []
@@ -265,29 +265,24 @@ pub fn game_connection_mail_login_between_write_and_tell_test() -> Nil {
   let assert [store.Friendships(store.FindCharacterByName(..)), store.Mail(_)] =
     asked
     as "a find of the name, then the one write"
-  let assert [told] = arrivals(taken: sent)
-    as "the saved send tells the recipient's name one arrival"
+  assert waiting_tells(taken: sent) == 1
+    as "the saved send tells the recipient's name that a mail waits"
   // The recipient plays after the commit and before the tell reaches the connection.
   let #(state, listed) = played(stored: recipient)
   let assert [inbox] = mail_support.inboxes_in(frames: listed)
     as "the play's read lists the mail in one 0x05A3"
   assert inbox.new_mail == 0 as "the read's frame holds no new-mail flag"
-  assert inbox.mails == [told]
-    as "the mail the read lists is the entry the tell carries, the id, the sender, the texts and the unread flag"
-  // The tell arrives: one more 0x05A3 with the flag set and the same mail, which the client's
-  // merge by id ignores.
-  let #(_, noticed) =
+  let assert [_] = inbox.mails
+  // The tell arrives: the inbox is read again, and the client holds every row of it.
+  let #(state, noticed) =
     support.feed(
       state:,
-      event: OwnEvent(
-        Woken(unit_exchange.SentByChat(chat_tell.MailArrived(mail: told))),
-      ),
+      event: OwnEvent(Woken(unit_exchange.SentByChat(chat_tell.MailWaiting))),
     )
-  let assert [notice] = mail_support.inboxes_in(frames: heard(taken: noticed))
-    as "the tell is one 0x05A3"
-  assert notice.new_mail == 1 && notice.mails == [told]
-    as "the tell adds the mail the client already holds, with the new-mail flag"
-  assert rule_support.asked(noticed) == None && !rule_support.stops(noticed)
+  let #(_, again) = answered_by_store(state:, stored: recipient, taken: noticed)
+  assert heard(taken: again) == []
+    as "a mail the client holds is not told again"
+  assert rule_support.asked(again) == None && !rule_support.stops(again)
   account_store_support.stop(sender.store)
 }
 
@@ -429,7 +424,27 @@ pub fn game_connection_mail_bad_bytes_test() -> Nil {
     as "the open encodes"
   let assert Ok(delete) = mail_delete.encode(MailDelete(mail_ids: [1, 2]))
     as "the delete encodes"
+  let assert Ok(take_item) =
+    mail_take_item.encode(MailTakeItem(
+      mail_id: 1,
+      position: 0,
+      mailbox_unit_id: 0,
+    ))
+    as "the take of an item encodes"
+  let assert Ok(take_credits) =
+    mail_take_credits.encode(MailTakeCredits(mail_id: 1, mailbox_unit_id: 0))
+    as "the take of the credits encodes"
   let rows = [
+    #(
+      "a take of an item without its last byte",
+      mail_take_item.message_id,
+      intent_support.cut_short(take_item),
+    ),
+    #(
+      "a take of the credits without its last byte",
+      mail_take_credits.message_id,
+      intent_support.cut_short(take_credits),
+    ),
     #("a send with an empty body", mail_send.message_id, <<>>),
     #("an open with an empty body", mail_open.message_id, <<>>),
     #("a delete with an empty body", mail_delete.message_id, <<>>),

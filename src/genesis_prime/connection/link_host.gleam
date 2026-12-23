@@ -222,7 +222,6 @@ fn to_character(
     | character_message.Emoted(..)
     | character_message.FlightPurchased(..)
     | character_message.Friended(..)
-    | character_message.Mailed(..)
     | character_message.MailEntered(..)
     | character_message.GroupEntered(..)
     | character_message.GroupAsked(..)

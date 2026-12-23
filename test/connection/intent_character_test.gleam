@@ -94,6 +94,8 @@ import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/mail_delete.{MailDelete}
 import genesis_prime/data/message/mail_open.{MailOpen}
 import genesis_prime/data/message/mail_send.{MailSend}
+import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
+import genesis_prime/data/message/mail_take_item.{MailTakeItem}
 import genesis_prime/data/message/path_change_request.{PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/data/message/player_report.{PlayerReport}
@@ -594,6 +596,37 @@ fn rows() -> List(Row) {
       character.Mail(asked: mail.Deletes(message: MailDelete(mail_ids: [7]))),
       Refused,
       "0x011E, the delete of mail 7",
+    ),
+    Row(
+      0x0126,
+      bit_stream.must(
+        MailTakeItem(mail_id: 7, position: 1, mailbox_unit_id: 9),
+        mail_take_item.encode,
+      ),
+      character.Mail(
+        asked: mail.TakesItem(message: MailTakeItem(
+          mail_id: 7,
+          position: 1,
+          mailbox_unit_id: 9,
+        )),
+      ),
+      Refused,
+      "0x0126, the take of the item at position 1 of mail 7",
+    ),
+    Row(
+      0x0127,
+      bit_stream.must(
+        MailTakeCredits(mail_id: 7, mailbox_unit_id: 9),
+        mail_take_credits.encode,
+      ),
+      character.Mail(
+        asked: mail.TakesCredits(message: MailTakeCredits(
+          mail_id: 7,
+          mailbox_unit_id: 9,
+        )),
+      ),
+      Refused,
+      "0x0127, the take of the credits of mail 7",
     ),
     Row(
       0x0830,
