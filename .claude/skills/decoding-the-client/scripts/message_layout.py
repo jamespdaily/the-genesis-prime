@@ -12,12 +12,12 @@ client sends is checked against its writer: the writer runs on a zeroed record, 
 to 1 or to a union's kind, with address 0 mapped so that a null array or text pointer reads as zeros; every run's output
 must read back under the schema, and every array, whole frame and union variant must be written by some run. Each byte is
 also set to every kind the union's bits hold and the schema has no variant for: a kind the writer then writes is a
-difference, and nothing else of those runs is judged. `both` is checked both ways.
+difference, and nothing else of those runs is judged. `both` is checked both ways. It prints a line for each message that
+differs (DIFFERS), that the machine could not run (FAULT) or that the search could not compare (NOT COMPARED), then a
+summary. Exit 1 for a DIFFERS or a FAULT, 2 for a missing client, venv or schema or an unknown id.
 
 Bytes the client moves as one block carry no field edges: each field in them must start and end on a byte, but whole bytes
-moved between neighbours, two fields merged into one and a field split at a byte are not seen. It prints a line for each message that differs (DIFFERS), that the machine could not run (FAULT)
-or that the search could not compare (NOT COMPARED), then a summary. Exit 1 for a DIFFERS or a FAULT, 2 for a
-missing client, venv or schema or an unknown id.
+moved between neighbours, two fields merged into one and a field split at a byte are not seen.
 
 draft prints the rows of one message as the client reads it, else as it writes it: widths, order, texts and counted
 parts. Where a number picks the layout (a union item's kind), it drafts that of 0 and says where 1 differs. It does not
