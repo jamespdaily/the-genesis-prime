@@ -78,16 +78,17 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{
   type CallerId, type ConnectionId, type Effect, type QuietServiceInput,
   type QuietServiceStep, type ServiceEffect, type TimerId, type WatchId,
-  CancelServiceTimer, Connection, Effects, OwnEffect, OwnEvent, Rule, Send,
-  ServiceTimerFired, StartServiceTimer, Stop, Stopping, TimerId, Told, Unwatch,
-  Watch, WatchEnded, WatchId,
+  CancelServiceTimer, Connection, Effects, OwnEffect, OwnEvent, Reply, Rule,
+  Send, ServiceTimerFired, StartServiceTimer, Stop, Stopping, TimerId, Told,
+  Unwatch, Watch, WatchEnded, WatchId,
 }
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type SessionEpoch,
-  type TradeSwap,
+  type TradeSide, type TradeSwap, GivenStack, TradeSide, TradeSwap,
 }
 import gleam/bool
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
@@ -338,8 +339,9 @@ type Phase {
     inviter: Option(Waiting),
     invited: Option(Waiting),
   )
-  /// `Go` was given: the store decides, and only `Done` or the inviter's end answers `invited`.
-  Swapping(attempt: Int, invited: CallerId, swap: TradeSwap)
+  /// `Go` was given: the store decides. `invited` is the caller still held, which `Done` or a
+  /// side's end answers.
+  Swapping(attempt: Int, invited: Option(CallerId), swap: TradeSwap)
 }
 
 type Waiting {
@@ -349,6 +351,17 @@ type Waiting {
 type Invite {
   Invite(inviter: Side, stage: Stage)
 }
+
+/// An open trade as one of its sides tells the service of it.
+type Dealt {
+  Dealt(invite: Invite, invited: Side, deal: Deal, party: Party)
+}
+
+/// The most stacks one side may offer (`PlayerTradingSlots`).
+const most_offered = 8
+
+/// The least time the store is asked with.
+const least_store_ms = 1000
 
 /// Every invite that waits and every open trade, and the number of the next watch or timer.
 pub opaque type State {
@@ -385,7 +398,8 @@ pub fn take(
     OwnEvent(ServiceTimerFired(timer:)) -> timed_out(state, timer)
     WatchEnded(watch:, ..) -> ended(state, watch)
     Stopping(..) -> #(state, [Stop])
-    OwnEvent(step.Asked(..)) -> todo as "a Ready, held or answered"
+    OwnEvent(step.Asked(caller:, message: Message(connection:, command:))) ->
+      asked(state, caller, connection, command, input.now.monotonic_ms)
     OwnEvent(step.Started)
     | OwnEvent(step.ServiceAnswered(..))
     | OwnEvent(step.CreatureNotStarted(..))
@@ -405,10 +419,473 @@ fn told(state: State, teller: ConnectionId, command: Command) -> Decided {
     Decline(invite:) -> declined(state, teller, invite)
     Cancel(invite:) -> cancelled(state, teller, invite)
     Leave -> left(state, teller)
-    OfferItem(..) | WithdrawItem(..) | OfferCredits(..) | Commit(..) ->
-      todo as "a change or a commit of an open trade"
+    OfferItem(invite:, item:) ->
+      changed(state, teller, invite, item_added(item))
+    WithdrawItem(invite:, item_guid:) ->
+      changed(state, teller, invite, item_taken(item_guid))
+    OfferCredits(invite:, amount:) ->
+      changed(state, teller, invite, credits_set(amount))
+    Commit(invite:, seen:) -> committed(state, teller, invite, seen)
     Ready(..) -> #(state, [])
-    Done(..) -> todo as "the end of the store ask"
+    Done(invite:, attempt:, outcome:) ->
+      done(state, teller, invite, attempt, outcome)
+  }
+}
+
+fn asked(
+  state: State,
+  caller: CallerId,
+  teller: ConnectionId,
+  command: Command,
+  now_ms: Int,
+) -> Decided {
+  case command {
+    Ready(invite:, attempt:, trader:, answer_by_ms:) -> {
+      let waiting = Waiting(caller:, trader:, answer_by_ms:)
+      ready(state, teller, invite, attempt, waiting, now_ms)
+    }
+    Inviting(..)
+    | Offer(..)
+    | Refuse(..)
+    | Accept(..)
+    | Decline(..)
+    | Cancel(..)
+    | Leave
+    | OfferItem(..)
+    | WithdrawItem(..)
+    | OfferCredits(..)
+    | Commit(..)
+    | Done(..) -> #(state, [answered(caller, NotSwapped)])
+  }
+}
+
+fn open_trade(
+  state: State,
+  ref: InviteRef,
+  teller: ConnectionId,
+) -> Result(Dealt, Nil) {
+  case dict.get(state.invites, ref) {
+    Ok(Invite(inviter:, stage: Open(invited:, deal:)) as invite) -> {
+      let dealt = fn(party) { Ok(Dealt(invite:, invited:, deal:, party:)) }
+      case inviter.connection == teller, invited.connection == teller {
+        True, _ -> dealt(Inviter)
+        False, True -> dealt(Invited)
+        False, False -> Error(Nil)
+      }
+    }
+    Ok(Invite(stage: Sent(..), ..))
+    | Ok(Invite(stage: Shown(..), ..))
+    | Error(Nil) -> Error(Nil)
+  }
+}
+
+/// The open trade with its offers and phase now `deal`.
+fn kept(state: State, ref: InviteRef, dealt: Dealt, deal: Deal) -> State {
+  let invite = Invite(..dealt.invite, stage: Open(dealt.invited, deal))
+  State(..state, invites: dict.insert(state.invites, ref, invite))
+}
+
+fn to_both(
+  invite: Invite,
+  delivery: Delivery,
+) -> List(Effect(ServiceEffect(Delivery))) {
+  list.map(sides(invite), fn(side) { send(side.connection, delivery) })
+}
+
+fn offer_of(deal: Deal, party: Party) -> Offered {
+  case party {
+    Inviter -> deal.inviter
+    Invited -> deal.invited
+  }
+}
+
+fn with_offer(deal: Deal, party: Party, offer: Offered) -> Deal {
+  case party {
+    Inviter -> Deal(..deal, inviter: offer)
+    Invited -> Deal(..deal, invited: offer)
+  }
+}
+
+fn uncommitted(deal: Deal) -> Deal {
+  Deal(
+    ..deal,
+    inviter: Offered(..deal.inviter, committed: False),
+    invited: Offered(..deal.invited, committed: False),
+  )
+}
+
+/// The deal with `item` offered too, unless it is offered or the side's slots are full.
+fn item_added(
+  item: HeldItem,
+) -> fn(Party, Deal) -> Result(#(Deal, Change), Nil) {
+  fn(party, deal: Deal) {
+    let offer = offer_of(deal, party)
+    let held =
+      list.any(offer.items, fn(other) { other.item_guid == item.item_guid })
+    use <- bool.guard(
+      held || list.length(offer.items) >= most_offered,
+      Error(Nil),
+    )
+    let offer = Offered(..offer, items: list.append(offer.items, [item]))
+    let deal = with_offer(deal, party, offer)
+    Ok(#(
+      Deal(..deal, next_entry: deal.next_entry + 1),
+      ItemOffered(by: party, entry_id: deal.next_entry, item:),
+    ))
+  }
+}
+
+fn item_taken(
+  item_guid: Int,
+) -> fn(Party, Deal) -> Result(#(Deal, Change), Nil) {
+  fn(party, deal) {
+    let offer = offer_of(deal, party)
+    let left =
+      list.filter(offer.items, fn(item) { item.item_guid != item_guid })
+    use <- bool.guard(left == offer.items, Error(Nil))
+    Ok(#(
+      with_offer(deal, party, Offered(..offer, items: left)),
+      ItemWithdrawn(by: party, item_guid:),
+    ))
+  }
+}
+
+fn credits_set(amount: Int) -> fn(Party, Deal) -> Result(#(Deal, Change), Nil) {
+  fn(party, deal) {
+    let offer = Offered(..offer_of(deal, party), credits: amount)
+    Ok(#(with_offer(deal, party, offer), CreditsOffered(by: party, amount:)))
+  }
+}
+
+/// A change of the offers ends any attempt, takes back both commits and is told to both.
+fn changed(
+  state: State,
+  teller: ConnectionId,
+  ref: InviteRef,
+  change: fn(Party, Deal) -> Result(#(Deal, Change), Nil),
+) -> Decided {
+  case open_trade(state, ref, teller) {
+    Error(Nil) -> #(state, [])
+    Ok(dealt) ->
+      case dealt.deal.phase, change(dealt.party, dealt.deal) {
+        Swapping(..), _ | _, Error(Nil) -> #(state, [])
+        Dealing, Ok(#(deal, change)) | Settling(..), Ok(#(deal, change)) -> {
+          let taken_back =
+            list.filter([Inviter, Invited], fn(party) {
+              offer_of(deal, party).committed
+            })
+          let #(deal, ended) = abandoned(deal)
+          let deal = uncommitted(Deal(..deal, version: deal.version + 1))
+          let version = deal.version
+          let told = Changed(invite: ref, version:, taken_back:, change: change)
+          #(
+            kept(state, ref, dealt, deal),
+            list.append(ended, to_both(dealt.invite, told)),
+          )
+        }
+      }
+  }
+}
+
+fn committed_code(party: Party) -> TradeResult {
+  case party {
+    Inviter -> InitiatorCommitted
+    Invited -> TargetCommitted
+  }
+}
+
+fn uncommitted_code(party: Party) -> TradeResult {
+  case party {
+    Inviter -> InitiatorUncommitted
+    Invited -> TargetUncommitted
+  }
+}
+
+fn committed(
+  state: State,
+  teller: ConnectionId,
+  ref: InviteRef,
+  seen: Int,
+) -> Decided {
+  case open_trade(state, ref, teller) {
+    Error(Nil) -> #(state, [])
+    Ok(Dealt(invite:, invited:, deal:, party:) as dealt) ->
+      case deal.phase {
+        Swapping(..) -> #(state, [])
+        Dealing | Settling(..) if seen != deal.version -> {
+          let side = case party {
+            Inviter -> invite.inviter
+            Invited -> invited
+          }
+          #(state, [resulted(side, ref, uncommitted_code(party))])
+        }
+        Dealing | Settling(..) -> {
+          let mine = offer_of(deal, party)
+          let nothing =
+            list.all([deal.inviter, deal.invited], fn(offer) {
+              offer.items == [] && offer.credits == 0
+            })
+          let tell = fn(result) { to_both(invite, Resulted(ref, result)) }
+          case mine.committed, nothing {
+            True, _ -> {
+              let #(deal, ended) = abandoned(deal)
+              let offer = Offered(..mine, committed: False)
+              #(
+                kept(state, ref, dealt, with_offer(deal, party, offer)),
+                list.append(ended, tell(uncommitted_code(party))),
+              )
+            }
+            False, True -> #(state, tell(NothingToTrade))
+            False, False -> {
+              let offer = Offered(..mine, committed: True)
+              let deal = with_offer(deal, party, offer)
+              let told = tell(committed_code(party))
+              case deal.inviter.committed && deal.invited.committed {
+                False -> #(kept(state, ref, dealt, deal), told)
+                True -> settling(state, ref, dealt, deal, told)
+              }
+            }
+          }
+        }
+      }
+  }
+}
+
+/// Both are committed: a new attempt, which each side is told to ask `Ready` for.
+fn settling(
+  state: State,
+  ref: InviteRef,
+  dealt: Dealt,
+  deal: Deal,
+  told: List(Effect(ServiceEffect(Delivery))),
+) -> Decided {
+  let #(attempt, timer) = #(state.next, TimerId(state.next))
+  let phase = Settling(attempt:, timer:, inviter: None, invited: None)
+  let state = State(..state, next: state.next + 1)
+  #(
+    kept(state, ref, dealt, Deal(..deal, phase:)),
+    list.flatten([
+      told,
+      [
+        OwnEffect(StartServiceTimer(timer:, after_ms: state.settings.settle_ms)),
+      ],
+      to_both(dealt.invite, Settle(invite: ref, attempt:)),
+    ]),
+  )
+}
+
+fn answered(
+  caller: CallerId,
+  answer: ReadyAnswer,
+) -> Effect(ServiceEffect(Delivery)) {
+  OwnEffect(Reply(caller:, answer: Answered(answer:)))
+}
+
+fn answered_if(
+  held: Option(CallerId),
+  answer: ReadyAnswer,
+) -> List(Effect(ServiceEffect(Delivery))) {
+  case held {
+    Some(caller) -> [answered(caller, answer)]
+    None -> []
+  }
+}
+
+/// The answer each caller held is owed when the attempt ends with no `Done`: nothing moved
+/// before `Go`, and nobody knows after it.
+fn held_answers(deal: Deal) -> List(Effect(ServiceEffect(Delivery))) {
+  case deal.phase {
+    Dealing -> []
+    Settling(inviter:, invited:, ..) ->
+      [inviter, invited]
+      |> option.values
+      |> list.map(fn(waiting) { answered(waiting.caller, NotSwapped) })
+    Swapping(invited:, ..) -> answered_if(invited, Unknown)
+  }
+}
+
+/// The deal with an attempt that has not reached `Go` ended.
+fn abandoned(deal: Deal) -> #(Deal, List(Effect(ServiceEffect(Delivery)))) {
+  case deal.phase {
+    Settling(timer:, ..) -> #(
+      Deal(..deal, phase: Dealing),
+      list.append(held_answers(deal), [
+        OwnEffect(CancelServiceTimer(timer:)),
+      ]),
+    )
+    Dealing | Swapping(..) -> #(deal, [])
+  }
+}
+
+/// The attempt failed with nothing moved: the trade stays open with both commits off.
+fn not_swapped(
+  state: State,
+  ref: InviteRef,
+  dealt: Dealt,
+  deal: Deal,
+  more: List(Effect(ServiceEffect(Delivery))),
+) -> Decided {
+  let #(deal, ended) = abandoned(deal)
+  let told =
+    list.flat_map([Inviter, Invited], fn(party) {
+      to_both(dealt.invite, Resulted(ref, uncommitted_code(party)))
+    })
+  #(
+    kept(state, ref, dealt, uncommitted(deal)),
+    list.flatten([ended, told, more]),
+  )
+}
+
+fn ready(
+  state: State,
+  teller: ConnectionId,
+  ref: InviteRef,
+  attempt: Int,
+  waiting: Waiting,
+  now_ms: Int,
+) -> Decided {
+  let not_taken = #(state, [answered(waiting.caller, NotSwapped)])
+  case open_trade(state, ref, teller) {
+    Error(Nil) -> not_taken
+    Ok(Dealt(deal:, party:, ..) as dealt) ->
+      case deal.phase {
+        Settling(attempt: current, timer:, inviter:, invited:)
+          if current == attempt
+        -> {
+          let held = fn(inviter, invited) {
+            let phase = Settling(attempt:, timer:, inviter:, invited:)
+            Deal(..deal, phase:)
+          }
+          case party, inviter, invited {
+            Inviter, None, None -> #(
+              kept(state, ref, dealt, held(Some(waiting), None)),
+              [],
+            )
+            Invited, None, None -> #(
+              kept(state, ref, dealt, held(None, Some(waiting))),
+              [],
+            )
+            Inviter, None, Some(other) -> {
+              let deal = held(Some(waiting), Some(other))
+              settle(state, ref, dealt, deal, waiting, other, now_ms)
+            }
+            Invited, Some(other), None -> {
+              let deal = held(Some(other), Some(waiting))
+              settle(state, ref, dealt, deal, other, waiting, now_ms)
+            }
+            Inviter, Some(_), _ | Invited, _, Some(_) -> not_taken
+          }
+        }
+        Settling(..) | Dealing | Swapping(..) -> not_taken
+      }
+  }
+}
+
+/// Whether the side holds what its offer showed.
+fn holds(trader: Trader, offer: Offered) -> Bool {
+  let by_guid = list.sort(_, fn(a: HeldItem, b: HeldItem) {
+    int.compare(a.item_guid, b.item_guid)
+  })
+  by_guid(trader.gives) == by_guid(offer.items)
+  && trader.credits >= offer.credits
+}
+
+/// Whether the credits the side gets leave its purse within its cap.
+fn under_cap(trader: Trader, given: Int, got: Int) -> Bool {
+  got == 0 || trader.credits - given + got <= trader.most_credits
+}
+
+/// What one side gives, each stack to the lowest of the other side's free slots.
+fn side(trader: Trader, offer: Offered, free: List(Int)) -> TradeSide {
+  TradeSide(
+    account_id: trader.account_id,
+    character_id: trader.character_id,
+    session_epoch: trader.session_epoch,
+    credits_held: trader.credits,
+    credits_given: offer.credits,
+    most_credits: trader.most_credits,
+    gives: list.map(list.zip(offer.items, free), fn(pair) {
+      GivenStack(item: pair.0, to_index: pair.1)
+    }),
+  )
+}
+
+/// Both callers are held: the swap is checked, and the inviter told to ask the store for it.
+fn settle(
+  state: State,
+  ref: InviteRef,
+  dealt: Dealt,
+  deal: Deal,
+  inviter: Waiting,
+  invited: Waiting,
+  now_ms: Int,
+) -> Decided {
+  let gives = deal.inviter
+  let gets = deal.invited
+  let as_shown =
+    holds(inviter.trader, gives)
+    && holds(invited.trader, gets)
+    && under_cap(inviter.trader, gives.credits, gets.credits)
+    && under_cap(invited.trader, gets.credits, gives.credits)
+  let full =
+    [
+      #(dealt.invite.inviter, inviter.trader, gets),
+      #(dealt.invited, invited.trader, gives),
+    ]
+    |> list.filter_map(fn(row) {
+      let #(side, trader, offer) = row
+      case list.length(trader.free) < list.length(offer.items) {
+        True -> Ok(send(side.connection, BagsFull(invite: ref)))
+        False -> Error(Nil)
+      }
+    })
+  let settle_by_ms = invited.answer_by_ms - state.settings.answer_ms
+  case as_shown, full, settle_by_ms - now_ms >= least_store_ms, deal.phase {
+    True, [], True, Settling(attempt:, timer:, ..) -> {
+      let swap =
+        TradeSwap(
+          inviter: side(inviter.trader, gives, invited.trader.free),
+          invited: side(invited.trader, gets, inviter.trader.free),
+        )
+      let phase = Swapping(attempt:, invited: Some(invited.caller), swap:)
+      #(kept(state, ref, dealt, Deal(..deal, phase:)), [
+        answered(inviter.caller, Go(swap:, settle_by_ms:)),
+        OwnEffect(CancelServiceTimer(timer:)),
+      ])
+    }
+    True, _, _, _ -> not_swapped(state, ref, dealt, deal, full)
+    False, _, _, _ -> not_swapped(state, ref, dealt, deal, [])
+  }
+}
+
+/// The inviter's store ask ended.
+fn done(
+  state: State,
+  teller: ConnectionId,
+  ref: InviteRef,
+  attempt: Int,
+  outcome: Outcome,
+) -> Decided {
+  case open_trade(state, ref, teller) {
+    Ok(Dealt(invite:, invited:, deal:, party: Inviter)) ->
+      case deal.phase {
+        Swapping(attempt: current, invited: held, swap:) if current == attempt -> {
+          let over =
+            Invite(..invite, stage: Open(invited, Deal(..deal, phase: Dealing)))
+          let effects = case outcome {
+            SwapSaved -> answered_if(held, Swapped(swap:))
+            SwapNotSaved ->
+              list.append(
+                answered_if(held, NotSwapped),
+                to_both(invite, Resulted(ref, DbFailed)),
+              )
+            SwapUnknown -> answered_if(held, Unknown)
+          }
+          removed(state, ref, over, effects)
+        }
+        Swapping(..) | Settling(..) | Dealing -> #(state, [])
+      }
+    Ok(Dealt(party: Invited, ..)) | Error(Nil) -> #(state, [])
   }
 }
 
@@ -550,12 +1027,21 @@ fn cancelled(state: State, teller: ConnectionId, ref: InviteRef) -> Decided {
     Ok(invite) -> {
       let known = sides(invite)
       use <- bool.guard(
-        !list.any(known, fn(side) { side.connection == teller }),
+        !list.any(known, fn(side) { side.connection == teller })
+          || swapping(invite),
         #(state, []),
       )
       ended_for_all(state, ref, invite, PlayerCanceled)
     }
     Error(Nil) -> #(state, [])
+  }
+}
+
+/// Whether the store has been allowed the swap, which only its outcome then ends.
+fn swapping(invite: Invite) -> Bool {
+  case invite.stage {
+    Open(deal: Deal(phase: Swapping(..), ..), ..) -> True
+    Sent(..) | Shown(..) | Open(..) -> False
   }
 }
 
@@ -574,7 +1060,16 @@ fn timed_out(state: State, timer: TimerId) -> Decided {
       timer_of(entry.1) == Some(timer)
     })
   case found {
-    Ok(#(ref, invite)) -> ended_for_all(state, ref, invite, PlayerCanceled)
+    Ok(#(ref, invite)) ->
+      case invite.stage {
+        // Only an attempt that waits for its `Ready`s has a timer once the trade is open.
+        Open(invited:, deal:) -> {
+          let dealt = Dealt(invite:, invited:, deal:, party: Inviter)
+          not_swapped(state, ref, dealt, deal, [])
+        }
+        Sent(..) | Shown(..) ->
+          ended_for_all(state, ref, invite, PlayerCanceled)
+      }
     Error(Nil) -> #(state, [])
   }
 }
@@ -588,15 +1083,40 @@ fn timer_of(invite: Invite) -> Option(TimerId) {
 }
 
 /// The invites whose sides meet `is_gone`, each ended with PlayerLoggedOut for the side that
-/// stays.
+/// stays. A swap the store was allowed outlives the invited side.
 fn dropped_where(state: State, is_gone: fn(Side) -> Bool) -> Decided {
-  removed_where(state, fn(ref, invite) {
+  list.fold(dict.to_list(state.invites), #(state, []), fn(done, entry) {
+    let #(ref, invite) = entry
     let known = sides(invite)
-    use <- bool.guard(!list.any(known, is_gone), Error(Nil))
-    list.filter(known, fn(side) { !is_gone(side) })
-    |> list.map(resulted(_, ref, PlayerLoggedOut))
-    |> Ok
+    use <- bool.guard(!list.any(known, is_gone), done)
+    let #(state, effects) = case invite.stage, is_gone(invite.inviter) {
+      Open(
+        invited:,
+        deal: Deal(phase: Swapping(attempt:, invited: held, swap:), ..) as deal,
+      ),
+        False
+      -> {
+        let phase = Swapping(attempt:, invited: None, swap:)
+        let dealt = Dealt(invite:, invited:, deal:, party: Invited)
+        let deal = Deal(..deal, phase:)
+        #(kept(done.0, ref, dealt, deal), answered_if(held, Unknown))
+      }
+      Sent(..), _ | Shown(..), _ | Open(..), _ ->
+        logged_out(done.0, ref, invite, is_gone)
+    }
+    #(state, list.append(done.1, effects))
   })
+}
+
+fn logged_out(
+  state: State,
+  ref: InviteRef,
+  invite: Invite,
+  is_gone: fn(Side) -> Bool,
+) -> Decided {
+  list.filter(sides(invite), fn(side) { !is_gone(side) })
+  |> list.map(resulted(_, ref, PlayerLoggedOut))
+  |> removed(state, ref, invite, _)
 }
 
 /// Forgets each invite `ending` gives effects for, carrying those out as it goes.
@@ -639,9 +1159,13 @@ fn removed(
     None -> []
   }
   let watches = list.map(sides(invite), fn(side) { Unwatch(watch: side.watch) })
+  let held = case invite.stage {
+    Open(deal:, ..) -> held_answers(deal)
+    Sent(..) | Shown(..) -> []
+  }
   #(
     State(..state, invites: dict.delete(state.invites, ref)),
-    list.flatten([effects, timer, watches]),
+    list.flatten([held, effects, timer, watches]),
   )
 }
 
