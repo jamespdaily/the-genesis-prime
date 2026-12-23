@@ -118,8 +118,7 @@ pub fn a_gated_ability_is_available_exactly_while_its_amp_is_in_the_saved_list_t
   list.each(gated_of_each_class, fn(gated) {
     let loadout =
       ability_book_support.loadout_of(tables:, class_id: gated.class_id)
-    let book =
-      ability_book.book(tables:, loadout:, level: 50, house_item: False)
+    let book = ability_book.book(tables:, loadout:, level: 50)
     let gates = ability_book.gates(loadout:, level: 50)
     let why = "class " <> list_class(gated)
     assert list.contains(
@@ -168,8 +167,7 @@ pub fn a_gated_ability_is_not_available_below_level_16_test() -> Nil {
     list.each(
       limited_action_set_support.levels(from: 1, to: gate_level - 1),
       fn(level) {
-        let book =
-          ability_book.book(tables:, loadout:, level:, house_item: False)
+        let book = ability_book.book(tables:, loadout:, level:)
         let gates = ability_book.gates(loadout:, level:)
         assert !list.contains(book, base_of(gated:))
           as "below level 16 the bag does not hold the ability"
@@ -199,15 +197,13 @@ pub fn the_bag_indexes_do_not_change_when_an_amp_is_picked_test() -> Nil {
   list.each(gated_of_each_class, fn(gated) {
     let loadout =
       ability_book_support.loadout_of(tables:, class_id: gated.class_id)
-    let bag_at = fn(level) {
-      ability_book.bag(loadout:, level:, house_item: False)
-    }
+    let bag_at = fn(level) { ability_book.bag(loadout:, level:) }
     let index_in = fn(bag) {
       list.index_map(bag, fn(base, index) { #(base, index) })
       |> list.find(fn(entry) { entry.0 == base_of(gated:) })
       |> result.map(fn(entry) { entry.1 })
     }
-    let before = ability_book.size(loadout:, level: 15, house_item: False)
+    let before = ability_book.size(loadout:, level: 15)
     let assert Ok(index) = index_in(bag_at(gate_level))
       as "the bag at level 16 holds the gated ability"
     assert index >= before
@@ -216,8 +212,7 @@ pub fn the_bag_indexes_do_not_change_when_an_amp_is_picked_test() -> Nil {
       as "the bag of level 16 starts with the bag of level 15"
     assert index_in(bag_at(50)) == Ok(index)
       as "the ability keeps its bag index as the level rises"
-    let book =
-      ability_book.book(tables:, loadout:, level: 50, house_item: False)
+    let book = ability_book.book(tables:, loadout:, level: 50)
     let gates = ability_book.gates(loadout:, level: 50)
     assert ability_book.available(
         book:,

@@ -1883,7 +1883,7 @@ pub fn activate_unit(
         }
         activate.Within, False ->
           declined(
-            "names a unit that is not offered: no open objective counts a use of it, or its bit is set",
+            "names a unit that is not offered: no open objective with its bit clear and no path mission counts a use of it",
           )
         activate.TooClose, _ | activate.TooFar, _ | activate.TooHigh, _ ->
           declined("names a unit out of the interaction range")

@@ -3014,3 +3014,59 @@ WorldLocation2	25145	the anchor of Grond's spawn	kel_voreth_spawn_test
 WorldLocation2	25324	the anchor of Drokk's spawn	kel_voreth_spawn_test
 WorldLocation2	25325	the anchor of Trogun's spawn	kel_voreth_spawn_test
 World	1336	OsunDungeon, the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Quest2	9160	Exile "Housing of the Future", taken and handed in by communicator	housing_quest_test, game_wire_home_test
+Quest2	9159	Dominion "Housing of the Future", taken and handed in by communicator	housing_quest_test
+Creature2	59724	giver and receiver of Quest2 9160	housing_quest_test, game_wire_home_test
+Creature2	57062	giver and receiver of Quest2 9159	housing_quest_test
+Creature2	26350	Housing Model, the hologram of activate spell 116	game_connection_home_test, game_wire_home_test
+Creature2	54400	a display of the checklist of Quest2 9160, TargetGroup 8966	game_wire_home_test
+Creature2	54401	a display of the checklist of Quest2 9160, TargetGroup 8966	game_wire_home_test
+Creature2	54403	a display of the checklist of Quest2 9160, TargetGroup 8966	game_wire_home_test
+Creature2	54404	a display of the checklist of Quest2 9160, TargetGroup 8966	game_wire_home_test
+PathMission	645	a SWAT mission of a target group with no beacon creature	path_mission_test
+PathMission	664	a use mission of type 6, a checklist	path_mission_test
+PathMission	665	a use mission of type 5 with activate mode 1, a checklist	path_mission_test
+PathMission	669	a Soldier kill mission of one creature, a beacon with an activate spell	path_mission_test
+PathMission	802	a use mission of type 5 with activate mode 2, a checklist that ends at its count	path_mission_test
+PathMission	835	a SWAT mission of a target group with no beacon creature	path_mission_test
+PathMission	1021	an Explorer activate mission	path_mission_test
+PathMission	1151	a use mission of type 5 with activate mode 0, one a use	path_mission_test
+PathMission	1790	a Soldier kill mission that shares its creature with mission 1792	path_mission_test
+PathMission	1792	a Soldier kill mission that shares its creature with mission 1790	path_mission_test
+PathMission	1965	a Soldier kill mission of a target group, beacons with no activate spell	path_mission_test
+PathMission	2424	a Dominion SWAT mission of one creature, a beacon with no activate spell	path_mission_test
+Creature2	18983	the beacon of mission 664	path_mission_test
+Creature2	18984	the beacon of mission 665	path_mission_test
+Creature2	18988	the beacon of mission 669	path_mission_test
+Creature2	19161	the target of mission 665	path_mission_test
+Creature2	19234	the target of mission 669	path_mission_test
+Creature2	19544	the target of mission 664	path_mission_test
+Creature2	21203	the beacon of mission 802	path_mission_test
+Creature2	21380	the target of mission 802	path_mission_test
+Creature2	23702	the target of mission 1021	path_mission_test
+Creature2	24855	the target of mission 1151	path_mission_test
+Creature2	24915	the beacon of mission 1151	path_mission_test
+Creature2	32807	the target of missions 1790 and 1792	path_mission_test
+Creature2	34808	a target of mission 1965	path_mission_test
+Creature2	35434	the beacon of mission 1965	path_mission_test
+Creature2	41143	the beacon of mission 2424	path_mission_test
+Creature2	41146	the target of mission 2424	path_mission_test
+Creature2	18838	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	26373	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	32536	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	34606	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	34607	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	35693	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	40530	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	42328	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	45021	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	45057	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59243	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59244	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59311	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59446	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59454	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	59471	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	71324	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	71447	bank flag 0x1 (a banker)	interaction_bank_test
+Creature2	75889	realm bank flag 0x10000000 (Account Depositron 90-Q)	interaction_bank_test

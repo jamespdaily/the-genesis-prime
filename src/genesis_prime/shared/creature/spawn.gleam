@@ -152,6 +152,7 @@ import genesis_prime/shared/creature/creature_unit_type.{
 import genesis_prime/shared/creature/spawn_cell.{type Cells}
 import genesis_prime/shared/creature/spawn_ground
 import genesis_prime/shared/creature/static_object.{type StaticObject}
+import genesis_prime/shared/player/path_target
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/crowd_control
@@ -204,8 +205,17 @@ pub type Row {
 /// The spawns of these rows, whether or not a row starts: the stored rows and the rows the
 /// server places for the objectives no stored row serves
 /// (genesis_prime/map/objective_spawn).
-pub fn loaded_spawns(rows rows: List(Row)) -> LoadedSpawns {
-  LoadedSpawns(ids: set.from_list(list.map(rows, fn(row) { row.id })))
+pub fn loaded_spawns(
+  tables tables: table_store.Tables,
+  rows rows: List(Row),
+) -> LoadedSpawns {
+  LoadedSpawns(
+    ids: set.from_list(list.map(rows, fn(row) { row.id })),
+    beaconed: path_target.beaconed(
+      tables:,
+      creature_ids: list.map(rows, fn(row) { row.creature_id }),
+    ),
+  )
 }
 
 /// The creature's combat values and maximum health from its current `properties`, by

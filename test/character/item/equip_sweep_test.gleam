@@ -54,6 +54,7 @@ import genesis_prime/shared/item/loadout
 import gleam/bool
 import gleam/int
 import gleam/list
+import support/bank_support
 import support/client_tables
 import support/database_support
 import support/fixture_tables
@@ -454,7 +455,7 @@ fn server_slot(tables tables: table_store.Tables) -> Asking {
       inventory.wearable_at(
         tables:,
         wearer:,
-        bag_slots:,
+        allowed: bank_support.allowed(bag_slots:),
         item:,
         to: ItemPlace(location: 0, bag_index: index),
       )

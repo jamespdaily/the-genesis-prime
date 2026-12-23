@@ -58,6 +58,10 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Recorded sessions",
       missing: "a replay's starting rows hold no opened action set (`character_action_set_unlock`) but keep the active one, so only set 0 is open in the replay, a switch to a set the player had opened is refused in it, and a character saved on set 1, 2 or 3 enters on a set that is not open and is sent no bar for it.",
     ),
+    gap.Entry(
+      area: "Recorded sessions",
+      missing: "a replay's starting rows hold no item of the account's realm bank (`realm_bank_item`), so the replay shows that bank empty and a move out of it is refused.",
+    ),
   ]
 }
 

@@ -487,6 +487,19 @@ pub type HeldAchievement {
   )
 }
 
+/// One path mission a character has progress on (`character_path_mission`): the PathMission id as
+/// the client's table numbers it, whether it is complete and the two 32-bit words the client's
+/// 0x6B5 and 0x6BB carry (the objective word, then the state word). A mission with no row has no
+/// progress.
+pub type HeldPathMission {
+  HeldPathMission(
+    path_mission_id: Int,
+    completed: Bool,
+    objective_word: Int,
+    state_word: Int,
+  )
+}
+
 /// One title a character owns (`character_title`): the CharacterTitle id, whether it was
 /// revoked and the moment it was received, in Unix seconds. The client holds a title with a
 /// lifetime only until its receive time plus the row's `lifeTimeSeconds` (`IsOwnedTitleHeld`
@@ -626,7 +639,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -637,6 +650,7 @@ pub type Request {
   TaxiNodes(request: TaxiNodesRequest)
   Tradeskills(request: TradeskillsRequest)
   Achievements(request: AchievementsRequest)
+  PathMissions(request: PathMissionsRequest)
   Titles(request: TitlesRequest)
   Bind(request: BindRequest)
   Friendships(request: FriendshipsRequest)
@@ -1087,6 +1101,22 @@ pub type AchievementsRequest {
   )
 }
 
+/// What the player's path missions ask the store.
+pub type PathMissionsRequest {
+  /// Stores the character's path mission rows `missions` (each written whole) and its experience
+  /// on each path as `path_experience` says: one statement, in the transaction that holds the
+  /// character's row lock, that changes both, all or none, only while the character's
+  /// `session_epoch` is still `session_epoch`, the one the login was told. A row and a total the
+  /// store already holds change nothing, so a retry is safe. Answered by `ForPathMissions`.
+  SavePathMissions(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    missions: List(HeldPathMission),
+    path_experience: PathExperience,
+  )
+}
+
 /// What the player's owned titles ask the store.
 pub type TitlesRequest {
   /// Stores that the character owns the CharacterTitle id `title_id`: one statement, in the
@@ -1237,7 +1267,8 @@ pub type MoveRequest {
   /// character's `path_experience` is its experience on each path, written by the same
   /// statement under the same fence; a value the table refuses, below 0 or above
   /// 2,147,483,647, is `PlaceRefused` with the check's name, and nothing of the save is
-  /// written.
+  /// written. A total below the stored one leaves the stored one: `SavePathMissions` writes
+  /// the totals too, and a place save made before it may arrive after it.
   SavePlace(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1256,8 +1287,13 @@ pub type MoveRequest {
   )
 }
 
+/// The location of the account's realm bank, one bank for every character of the account: a
+/// statement holds its rows as the character's only while it runs.
+pub const realm_bank_location = 10
+
 /// A place in the character's held items: the client's location (0 equipped, 1
-/// inventory, 2 bank) and the slot in it, as `HeldItem` keeps them.
+/// inventory, 2 bank, 10 the account's realm bank) and the slot in it, as `HeldItem` keeps
+/// them.
 pub type ItemPlace {
   ItemPlace(location: Int, bag_index: Int)
 }
@@ -1279,7 +1315,9 @@ pub type ItemsRequest {
   /// Moves the character's items, all or none, only when each item is at the
   /// place its move leaves, and sets each move's `flags_set` bits in its item's flags byte in
   /// the same statement. The statement is one UPDATE under the character_item table's
-  /// deferrable unique key, so the moves of a swap pass it together.
+  /// deferrable unique key, so the moves of a swap pass it together. An item of the realm bank
+  /// is named as one of the character's, at location 10; so it is for a split, a merge and a
+  /// delete.
   MoveItems(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1688,6 +1726,7 @@ pub type Answer {
   ForTaxiNodes(answer: TaxiNodesAnswer)
   ForTradeskills(answer: TradeskillsAnswer)
   ForAchievements(answer: AchievementsAnswer)
+  ForPathMissions(answer: PathMissionsAnswer)
   ForTitles(answer: TitlesAnswer)
   ForBind(answer: BindAnswer)
   ForFriendships(answer: FriendshipsAnswer)
@@ -1854,6 +1893,24 @@ pub type AchievementsAnswer {
   AchievementsRefused(constraint: String)
 }
 
+/// What the store answers a `SavePathMissions`.
+pub type PathMissionsAnswer {
+  /// The rows and the totals are stored: the character's `session_epoch` was the request's and at
+  /// least one row or total differed from what was held.
+  PathMissionsSaved
+  /// The character's `session_epoch` was the request's and everything already held its values, by
+  /// an earlier save whose answer was not seen.
+  PathMissionsAlreadyStored
+  /// Nothing was stored: a later login raised the character's `session_epoch` past the request's,
+  /// or the account has no such character.
+  PathMissionsNotHeld
+  /// The database refused a row for the check constraint of this name
+  /// (`character_path_mission_id_in_range`, `character_path_mission_objective_word_in_range` or
+  /// `character_path_mission_state_word_in_range`), which no row of the rule's breaks: a bug of
+  /// the server's, so nothing was stored.
+  PathMissionsRefused(constraint: String)
+}
+
 /// What the store answers a `SaveTitle`, a `RevokeTitle` or a `SaveShownTitle`.
 pub type TitlesAnswer {
   /// The title is stored: for a `SaveTitle`, the character's `session_epoch` was the request's and
@@ -1947,7 +2004,9 @@ pub type WorldAnswer {
   /// (`account_currencies`, by AccountCurrencyType id; none for an account that earned none)
   /// and the tradeskills it knows (`tradeskills`, by tradeskill id; none for a character
   /// that knows none) and the achievement entries it holds (`achievements`, by Achievement id,
-  /// a character's own only; none for a character with no row) and the titles it owns (`titles`,
+  /// a character's own only; none for a character with no row) and the path missions it has
+  /// progress on (`path_missions`, by PathMission id; none for a character with no row) and the
+  /// titles it owns (`titles`,
   /// by CharacterTitle id, a character's own only; none for a character with no row) and the
   /// crafting materials its supply satchel holds (`materials`, by TradeskillMaterial id; none
   /// for a satchel that holds none) and its ignore and rival entries
@@ -1984,6 +2043,7 @@ pub type WorldAnswer {
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
+    path_missions: List(HeldPathMission),
     titles: List(HeldTitle),
     materials: List(HeldMaterial),
     daily_login: HeldDailyLogin,

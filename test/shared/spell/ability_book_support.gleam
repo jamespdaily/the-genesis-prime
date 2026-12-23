@@ -5,6 +5,8 @@
 
 import character/experience_support
 import character/world_entry_support
+import genesis_prime/character/character
+import genesis_prime/character/character_rule.{ToUnit}
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/ability_tier.{type AbilityTier}
 import genesis_prime/data/message/ability_tiers
@@ -12,14 +14,18 @@ import genesis_prime/data/message/item_added
 import genesis_prime/data/table/id.{ClassId, XpPerLevelId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/xp_per_level
+import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/exchange.{FromGame} as _
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/unit/copy.{LevelChanged}
 import genesis_prime/unit/exchange.{type Request, FromMap}
+import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
+import support/character_rule_driver_support as driver
 import support/fixture_tables
 import support/game_connection_support as support
 import unit/cast/cast_support
@@ -194,4 +200,31 @@ pub fn pressed(
       )),
     ),
   ).1
+}
+
+/// The frames the level copy carries when a level 3 Medic's play, one point of experience short
+/// of level 4 (XpPerLevel 2860), is credited the kill that rises it.
+pub fn frames_of_a_medic_rise(
+  character character: character.State,
+  from from: unit_address.UnitAddress,
+) -> List(Frame) {
+  let #(_, rules) = driver.a_medic_at(level: 3)
+  let #(_, outs) =
+    driver.steps(
+      state: character.State(..character, experience: 2859),
+      rules:,
+      messages: [driver.a_kill_of(creature: killed_creature, from:)],
+    )
+  let assert Ok(after_stat) =
+    list.find_map(outs, fn(out) {
+      case out {
+        ToUnit(unit_message.Copy(
+          change: LevelChanged(level: 4, after_stat:, ..),
+          ..,
+        )) -> Ok(after_stat)
+        _ -> Error(Nil)
+      }
+    })
+    as "the kill rises the Medic to level 4 with one level copy"
+  after_stat
 }

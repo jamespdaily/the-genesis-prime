@@ -636,6 +636,7 @@ pub fn select_rows_3_test() -> Nil {
         account_currencies: [],
         tradeskills: [],
         achievements: [],
+        path_missions: [],
         titles: [],
         daily_login: store.no_daily_login,
         taxi_nodes: [],

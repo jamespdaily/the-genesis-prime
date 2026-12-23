@@ -193,8 +193,8 @@ fn level_10_esper(
 ) -> #(cast_state.Caster, Int) {
   let esper = 3
   let loadout = ability_book_support.loadout_of(tables:, class_id: esper)
-  let bag = ability_book.bag(loadout:, level: 10, house_item: False)
-  let book = ability_book.book(tables:, loadout:, level: 10, house_item: False)
+  let bag = ability_book.bag(loadout:, level: 10)
+  let book = ability_book.book(tables:, loadout:, level: 10)
   let resource = class_resource_support.resource_of(esper)
   let caster =
     cast_state.Caster(
@@ -252,8 +252,8 @@ pub fn a_press_of_telekinetic_storm_on_the_level_10_espers_bag_is_cast_and_its_d
   use tables <- fixture_tables.on_rows(rows:, reaching: [])
   let plans = spell_plan.plans_with_later(tables:)
   let #(caster, bag_index) = level_10_esper(tables:)
-  assert bag_index == 12
-    as "the bag puts Telekinetic Storm at bag index 12: one after the 11 an earlier recording of this server shows, since the Recall Ability item now sits after the innate"
+  assert bag_index == 13
+    as "the bag puts Telekinetic Storm at bag index 13: two after the 11 an earlier recording of this server shows, since the Recall Ability item and the House item now sit after the innate"
   let #(_, first) =
     support.pressed_raw_in(
       plans:,

@@ -336,6 +336,9 @@ const quest_item_family = 24
 /// Item2.flags 0x10000: the item cannot be destroyed (0x1403c1360).
 const undeletable_flag = 0x10000
 
+/// Item2.flags bit 18: bound to the account (`0x14056a2b0`).
+const account_bound_flag = 0x40000
+
 /// Item2.bindFlags bit 1: only one of the item may be equipped (0x1403ad100,
 /// `Item2.bindFlags`).
 const unique_equipped_flag = 2
@@ -633,6 +636,16 @@ pub fn is_unique_equipped(
 ) -> Result(Bool, ItemPropertyError) {
   use item <- result.map(item_row(tables:, item2_id:))
   int.bitwise_and(item.bind_flags, unique_equipped_flag) != 0
+}
+
+/// Whether the item's row binds it to the account: Item2.flags holds 0x40000
+/// (`0x14056a2b0`). Only a missing row is an error.
+pub fn is_account_bound(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+) -> Result(Bool, ItemPropertyError) {
+  use item <- result.map(item_row(tables:, item2_id:))
+  int.bitwise_and(item.flags, account_bound_flag) != 0
 }
 
 /// What the client's equip check reads of an item (CheckEquipRequirements

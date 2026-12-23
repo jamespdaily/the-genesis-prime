@@ -1,0 +1,12 @@
+test/fixture/world_data_home/spawn.tsv holds the header and rows 18882, 19750, 19751, 19752,
+19753 and 19987 of spawn.tsv of the wildstar-knowledge world-data
+(https://github.com/jamespdaily/wildstar-knowledge, path world-data/spawn.tsv), copied as
+they are, under that repository's licence, the GNU Affero General Public License, version 3
+(the same as this project's). They are the world database's own rows of what the Exile quest
+"Housing of the Future" (Quest2 9160) uses: its four displays (Creature2 54400, 54401, 54403
+and 54404), the Protostar housing hologram (Creature2 26350) and Creature2 59724.
+
+test/fixture/world_data_home/spawn_spline.tsv holds the header of spawn_spline.tsv of the same
+wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and no row: none of this
+fixture's spawns walks a route. The importer reads it beside spawn.tsv, so the folder is a
+whole importer input.

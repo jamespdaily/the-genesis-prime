@@ -79,7 +79,7 @@ pub fn game_settings() -> connection_state.Settings {
     tutorial_chain: tutorial_support.none(),
     projector_landings: projector_support.none(),
     reused_unit_objectives: set.new(),
-    loaded_spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    loaded_spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     bind_places: dict.new(),
     arrival_objectives: set.new(),
     held_objectives: set.new(),

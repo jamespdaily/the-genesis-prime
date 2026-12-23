@@ -27,14 +27,12 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Rules}
-import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{Gain}
 import genesis_prime/character/vendor/vendor_trade.{type Effect, Log, Send}
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/quest_accept
 import genesis_prime/data/message/reputation.{Reputation}
 import genesis_prime/data/message/reputation_changed
 import genesis_prime/data/table/faction2
@@ -801,25 +799,6 @@ fn a_dominion_holding(
   )
 }
 
-/// The client's 0x35B accept of this quest from the giver, as the unit forwards it.
-fn accepting(
-  quest_id quest_id: Int,
-  facts facts: unit_facts.Facts,
-) -> character_message.Message {
-  character_message.Forwarded(
-    seq: 1,
-    intent: intent_character.Quest(asked: character_intent_support.quest(
-      message_id: quest_accept.message_id,
-      body: quest_request_support.accept_body(
-        location: 300,
-        bag_index: 4_294_967_295,
-        quest_id:,
-      ),
-    )),
-    facts:,
-  )
-}
-
 /// The client's 0x35D turn-in of this quest to Dorian Walker, with no reward chosen.
 fn turning_in(
   quest_id quest_id: Int,
@@ -859,7 +838,9 @@ pub fn an_accept_reads_the_characters_saved_and_gained_standings_test() -> Nil {
       quests: [],
     )
   let #(after_saved, outs) =
-    driver.steps(state: saved, rules:, messages: [accepting(3721, facts:)])
+    driver.steps(state: saved, rules:, messages: [
+      quest_request_support.accepting(quest_id: 3721, facts:),
+    ])
   assert accepted(after_saved)
     as "a saved standing of 2500 with 609 is level 6: the accept is taken"
   assert driver.warnings(outs) == []
@@ -868,7 +849,9 @@ pub fn an_accept_reads_the_characters_saved_and_gained_standings_test() -> Nil {
   let #(none, rules, facts) =
     a_dominion_holding(tables:, reputations: [], quests: [])
   let #(after_none, outs) =
-    driver.steps(state: none, rules:, messages: [accepting(3721, facts:)])
+    driver.steps(state: none, rules:, messages: [
+      quest_request_support.accepting(quest_id: 3721, facts:),
+    ])
   assert !accepted(after_none)
     as "with no standing the Dominion's relationship level 5 is below 6: the accept is refused"
   let assert [line] = driver.warnings(outs)
@@ -904,7 +887,9 @@ pub fn an_accept_reads_the_characters_saved_and_gained_standings_test() -> Nil {
     == Ok(2500.0)
     as "the turn-in's gain is held"
   let #(after_gain, outs) =
-    driver.steps(state: turned, rules:, messages: [accepting(3721, facts:)])
+    driver.steps(state: turned, rules:, messages: [
+      quest_request_support.accepting(quest_id: 3721, facts:),
+    ])
   assert accepted(after_gain)
     as "after the turn-in gave 609 2500 the same accept is taken"
   assert driver.warnings(outs) == []

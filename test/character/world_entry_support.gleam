@@ -120,6 +120,7 @@ pub fn character_rules(
     connection: ConnectionId(1),
     dev_commands: False,
     bind_places: dict.new(),
+    beaconed_missions: set.new(),
     ending_by_ms: None,
   )
 }
@@ -216,7 +217,7 @@ pub fn loaded_seeing(
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     schematics: [],
     visibility:,
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
@@ -249,7 +250,7 @@ pub fn loaded_unlocking(
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     schematics: [],
     visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
@@ -468,7 +469,7 @@ fn loaded_with_unset_schematics_and_tradeskills(
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     schematics:,
     visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
@@ -501,7 +502,7 @@ pub fn loaded_with_action_sets(
     action_sets:,
     schematics: [],
     visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
@@ -633,6 +634,7 @@ fn loaded_after_rest(
         account_currencies:,
         tradeskills:,
         achievements:,
+        path_missions: [],
         titles:,
         materials:,
         friendships:,
@@ -685,7 +687,7 @@ pub fn answered(
     connection: ConnectionId(1),
     tables:,
     visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     invite_numbers: friend_invite.first_numbers(),
     origin: origin(),
     now: now(),
@@ -902,7 +904,7 @@ pub fn loaded_residing(
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     schematics: [],
     visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
@@ -1282,7 +1284,7 @@ fn loaded_after_pools(
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     schematics: [],
     visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
@@ -1524,7 +1526,7 @@ fn answered_holding_warned(
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       schematics: [],
       visibility: dict.new(),
-      spawns: spawn_id.LoadedSpawns(ids: set.new()),
+      spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
       reward_tracks:,
       bind_point_id:,
       account_currencies:,
@@ -1795,13 +1797,6 @@ fn decoded_frames(
       as { "a " <> what <> " decodes" }
     message
   })
-}
-
-/// The ids with the last of this id left out.
-pub fn without_the_last(ids ids: List(Int), of id: Int) -> List(Int) {
-  let #(after, before) =
-    list.reverse(ids) |> list.split_while(fn(held) { held != id })
-  list.reverse(list.append(after, list.drop(before, 1)))
 }
 
 /// The `item_added` (0x0111) messages among the frames, decoded, in order.

@@ -135,6 +135,7 @@ pub fn a_player_holding(
       quests:,
       spawns: spawn_id.LoadedSpawns(
         ids: set.from_list(list.map(spawns, spawn_id.SpawnId)),
+        beaconed: set.new(),
       ),
       unset: [],
     )
@@ -637,4 +638,19 @@ pub fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
     ),
     report: None,
   )
+}
+
+/// The settle a character asks of the store: its own account, character and login's epoch, on
+/// the property.
+pub fn settle_request(
+  rules rules: Rules,
+  state state: State,
+  property property: Int,
+) -> store.Request {
+  store.Residence(store.SettleCharacter(
+    account_id: rules.account_id,
+    character_id: state.character_id,
+    session_epoch: state.saves.session_epoch,
+    housing_property_info_id: property,
+  ))
 }
