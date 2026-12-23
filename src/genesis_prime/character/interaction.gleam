@@ -858,7 +858,7 @@ pub fn click_check(
     | unit_facts.Object(talkable:), BankClick
     | unit_facts.Object(talkable:), RegistrarClick
     -> Ok(talkable)
-    unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer, _ ->
+    unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer(..), _ ->
       Error(ClickNotACreature)
   })
   let alive = fn() {

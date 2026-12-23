@@ -25,6 +25,7 @@ import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
+import genesis_prime/character/trade/trade
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/client_message.{type ClientMessage}
 import genesis_prime/data/message/create_character_carrier.{
@@ -157,8 +158,18 @@ fn taken(message message: ClientMessage) -> Taken {
       ByLink(link.Dropped(dropped.OwnCommodityOrders(request:)))
     client_message.CreddExchangeRequest(message: request) ->
       ByLink(link.Dropped(dropped.CreddExchange(request:)))
-    client_message.TradeCancel(message: cancel) ->
-      ByLink(link.Dropped(dropped.Trade(cancel:)))
+    client_message.TradeInvite(message: invite) ->
+      ByCharacter(
+        character.Trade(asked: trade.Invites(
+          partner_unit_id: invite.partner_unit_id,
+        )),
+      )
+    client_message.TradeAccept(message: _) ->
+      ByCharacter(character.Trade(asked: trade.Accepts))
+    client_message.TradeDecline(message: _) ->
+      ByCharacter(character.Trade(asked: trade.Declines))
+    client_message.TradeCancel(message: _) ->
+      ByCharacter(character.Trade(asked: trade.Cancels))
     client_message.GroupInvite(message: invite) ->
       ByCharacter(character.Group(asked: group.Invites(invite:)))
     client_message.GroupRequestJoin(message: request) ->

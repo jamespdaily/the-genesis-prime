@@ -607,6 +607,8 @@ pub fn settings(
     groups_shutdown_ms: 5000,
     guilds_shutdown_ms: 5000,
     guilds_limits: guilds_rule.rule().settings,
+    trades: process.new_name("trades"),
+    trades_shutdown_ms: 5000,
     registry: registry.new(),
     service_time: service_shell.real_time(),
     who: who(),

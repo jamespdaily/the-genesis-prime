@@ -6,8 +6,10 @@
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/creature/creature_combat.{type Hostile}
 import gleam/dict.{type Dict}
+import gleam/option.{type Option}
 
 /// A unit a player may talk to, as the client's click reads it: what its 0x262 gave it
 /// and the body its reach and its disposition are judged on.
@@ -38,8 +40,14 @@ pub type Fact {
   Creature(talkable: Talkable)
   /// A shown static object, as a click on it reads it.
   Object(talkable: Talkable)
-  /// Another player's unit: a unit that is no creature or object.
-  AnotherPlayer
+  /// Another player's unit: a unit that is no creature or object. `address` is its unit's
+  /// address, which a trade tells, `None` while no viewer of this player shows it; `place` is
+  /// `None` until its first position command.
+  AnotherPlayer(
+    address: Option(UnitAddress),
+    place: Option(Place),
+    hit_radius: Float,
+  )
 }
 
 /// What the rules of the character read of the player's own life: whether it is dead,

@@ -32,6 +32,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/step/step.{LogDebug, LogWarning}
 import genesis_prime/platform/store/store.{ForTradeskills, TradeskillsSaved}
 import genesis_prime/unit/sight/shown
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -202,6 +203,7 @@ pub fn the_trainer_window_ends_with_the_clients_close_or_any_other_interaction_t
   let dead_facts =
     shown.facts(
       picture:,
+      addresses: dict.new(),
       life: player_life_support.dead(),
       control: facts_support.free(),
       place: connection_support.entry_place(),

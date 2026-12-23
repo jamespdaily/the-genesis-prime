@@ -40,13 +40,13 @@ import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/player/account_entitlement
-import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/server_proxy.{type ServerProxies}
+import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
@@ -965,6 +965,7 @@ fn carried_save(
         | character_rule.Invited(..)
         | character_rule.Grouped(..)
         | character_rule.Guilded(..)
+        | character_rule.Traded(..)
         | character_rule.Listed(..)
         | character_rule.MovesDeadline(..)
         | character_rule.Chatted(..)

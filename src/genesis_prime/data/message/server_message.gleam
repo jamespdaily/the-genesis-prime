@@ -256,6 +256,8 @@ import genesis_prime/data/message/supply_satchel_update.{
 }
 import genesis_prime/data/message/taxi_node_unlocked.{type TaxiNodeUnlocked}
 import genesis_prime/data/message/taxi_nodes_unlocked.{type TaxiNodesUnlocked}
+import genesis_prime/data/message/trade_invited.{type TradeInvited}
+import genesis_prime/data/message/trade_result.{type TradeResult}
 import genesis_prime/data/message/tradeskill_craft_result.{
   type TradeskillCraftResult,
 }
@@ -292,6 +294,7 @@ import genesis_prime/data/message/unit_properties_changed.{
   type UnitPropertiesChanged,
 }
 import genesis_prime/data/message/unit_seat_set.{type UnitSeatSet}
+import genesis_prime/data/message/unit_stand_state.{type UnitStandState}
 import genesis_prime/data/message/unit_stat_changed.{type UnitStatChanged}
 import genesis_prime/data/message/unit_stealth.{type UnitStealth}
 import genesis_prime/data/message/unit_tag.{type UnitTag}
@@ -419,6 +422,8 @@ pub type ServerMessage {
   UnitItemVisualsChanged(message: UnitItemVisualsChanged)
   ResurrectionWindow(message: ResurrectionWindow)
   CombatLog(message: CombatLog)
+  TradeInvited(message: TradeInvited)
+  TradeResult(message: TradeResult)
   InputKeySet(message: InputKeySet)
   UnitDialogOpen(message: UnitDialogOpen)
   VendorItems(message: VendorItems)
@@ -511,6 +516,7 @@ pub type ServerMessage {
   RandomRollResult(message: RandomRollResult)
   UnitSeatSet(message: UnitSeatSet)
   UnitInUseSet(message: UnitInUseSet)
+  UnitStandState(message: UnitStandState)
   InstanceSettingsShow(message: InstanceSettingsShow)
   InstanceSettingsHide(message: InstanceSettingsHide)
   PublicEventJoin(message: PublicEventJoin)
@@ -839,6 +845,8 @@ pub fn decode(
     0x01B3 ->
       decoded(body, message_id, resurrection_window.decode, ResurrectionWindow)
     0x0247 -> decoded(body, message_id, combat_log.decode, CombatLog)
+    0x0193 -> decoded(body, message_id, trade_invited.decode, TradeInvited)
+    0x0196 -> decoded(body, message_id, trade_result.decode, TradeResult)
     0x056F -> decoded(body, message_id, input_key_set.decode, InputKeySet)
     0x0357 -> decoded(body, message_id, unit_dialog_open.decode, UnitDialogOpen)
     0x090B -> decoded(body, message_id, vendor_items.decode, VendorItems)
@@ -1077,6 +1085,7 @@ pub fn decode(
       decoded(body, message_id, random_roll_result.decode, RandomRollResult)
     0x08CF -> decoded(body, message_id, unit_seat_set.decode, UnitSeatSet)
     0x0755 -> decoded(body, message_id, unit_in_use_set.decode, UnitInUseSet)
+    0x093C -> decoded(body, message_id, unit_stand_state.decode, UnitStandState)
     0x0164 ->
       decoded(
         body,
@@ -1220,6 +1229,8 @@ pub fn name(message: ServerMessage) -> String {
     UnitItemVisualsChanged(..) -> "unit_item_visuals_changed"
     ResurrectionWindow(..) -> "resurrection_window"
     CombatLog(..) -> "combat_log"
+    TradeInvited(..) -> "trade_invited"
+    TradeResult(..) -> "trade_result"
     InputKeySet(..) -> "input_key_set"
     UnitDialogOpen(..) -> "unit_dialog_open"
     VendorItems(..) -> "vendor_items"
@@ -1312,6 +1323,7 @@ pub fn name(message: ServerMessage) -> String {
     RandomRollResult(..) -> "random_roll_result"
     UnitSeatSet(..) -> "unit_seat_set"
     UnitInUseSet(..) -> "unit_in_use_set"
+    UnitStandState(..) -> "unit_stand_state"
     InstanceSettingsShow(..) -> "instance_settings_show"
     InstanceSettingsHide(..) -> "instance_settings_hide"
     PublicEventJoin(..) -> "public_event_join"

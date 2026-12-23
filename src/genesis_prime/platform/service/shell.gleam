@@ -776,7 +776,8 @@ fn deliver(
     | step.WhoIndex
     | step.WhoTable
     | step.Groups
-    | step.Guilds -> Nil
+    | step.Guilds
+    | step.Trades -> Nil
   }
   let _delivered = running.settings.reach.send(to, message)
   running

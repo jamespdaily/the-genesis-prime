@@ -338,7 +338,8 @@ pub fn player_sender(tell tell: Tell) -> Result(UnitAddress, Nil) {
     | step.WhoIndex
     | step.WhoTable
     | step.Groups
-    | step.Guilds -> Error(Nil)
+    | step.Guilds
+    | step.Trades -> Error(Nil)
   }
 }
 

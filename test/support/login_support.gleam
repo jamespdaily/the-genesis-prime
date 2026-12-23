@@ -167,6 +167,8 @@ pub fn settings_over(
       groups_shutdown_ms: 1500,
       guilds_shutdown_ms: 1500,
       guilds_limits: guilds_rule.rule().settings,
+      trades: process.new_name("trades"),
+      trades_shutdown_ms: 1500,
       registry: registry.new(),
       service_time:,
       who: server.Who(

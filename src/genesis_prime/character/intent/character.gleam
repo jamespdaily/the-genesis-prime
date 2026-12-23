@@ -18,6 +18,7 @@ import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
+import genesis_prime/character/trade/trade
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/account_item_take_request.{
   type AccountItemTakeRequest,
@@ -101,6 +102,8 @@ pub type Intent {
   GuildRegister(register: guild_register.GuildRegister)
   /// The client's guild operation request (0x04B1).
   GuildOperation(request: GuildOperationRequest)
+  /// The trade invite (0x192), accept (0x18C), decline (0x191) and cancel (0x18F).
+  Trade(asked: trade.Asked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
   /// 0x0830, the bug report, 0x0833, the suggestion, and 0x06C5, the report of a player.

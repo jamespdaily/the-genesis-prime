@@ -1964,7 +1964,8 @@ fn threatened_told(fighter fighter: Fighter) -> Told {
     | step.WhoIndex
     | step.WhoTable
     | step.Groups
-    | step.Guilds -> panic as "a creature's address is a Creature address"
+    | step.Guilds
+    | step.Trades -> panic as "a creature's address is a Creature address"
   }
 }
 

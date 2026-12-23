@@ -1651,7 +1651,8 @@ pub fn facts_hold_the_talkable_creatures_and_objects_as_of_the_units_now_test() 
     as "a static object is held as an object"
   assert object.alive as "a static object is never created dead"
   assert object.hit_radius == 0.5 as "the radius is its display's"
-  assert dict.get(facts.units, 4) == Ok(unit_facts.AnotherPlayer)
+  let assert Ok(unit_facts.AnotherPlayer(address: option.None, ..)) =
+    dict.get(facts.units, 4)
     as "another player is held as no creature or object"
   let assert Ok(unit_facts.Creature(talkable: foe)) = dict.get(facts.units, 5)
     as "a hostile creature is held"

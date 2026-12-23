@@ -102,7 +102,7 @@ fn stay_sent() -> List(Row) {
     Row(
       module: connection,
       type_name: "StaySent",
-      variants: ["SentByKill", "SentByPushOff", "SentByGather"],
+      variants: ["SentByKill", "SentByPushOff", "SentByGather", "SentByTrader"],
       cover: Independent(
         "the unit registry finds a process by the address alone and never reads the kind of send, so a send to an earlier address meets no unit whatever its kind (the lookup is checked in world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test)",
       ),
@@ -341,7 +341,7 @@ fn notice_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Notice",
-      variants: ["ObjectsSeen", "ObjectsUnseen"],
+      variants: ["ObjectsSeen", "ObjectsUnseen", "DoorStands"],
       cover: Independent(only_the_map),
     ),
     Row(
@@ -824,6 +824,14 @@ pub fn family_rows() -> List(Row) {
       variants: ["SentByGroups", "SentByGroupPeer", "SentByGuilds"],
       cover: Independent(
         "what the groups service, the guilds service or an inviter's connection sends, each from its one sender in the order sent and outside the map",
+      ),
+    ),
+    Row(
+      module: connection,
+      type_name: "Message",
+      variants: ["SentByTrades"],
+      cover: Independent(
+        "what the trades service sends, from that one sender in the order sent and outside the map",
       ),
     ),
     Row(

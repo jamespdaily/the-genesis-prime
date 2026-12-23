@@ -168,7 +168,8 @@ fn started(
               | step.WhoIndex
               | step.WhoTable
               | step.Groups
-              | step.Guilds -> reach.send(to, outgoing)
+              | step.Guilds
+              | step.Trades -> reach.send(to, outgoing)
             }
           },
           start_unit: fn(outgoing) {
@@ -257,7 +258,8 @@ fn locate(
     | step.WhoIndex
     | step.WhoTable
     | step.Groups
-    | step.Guilds -> Error(Nil)
+    | step.Guilds
+    | step.Trades -> Error(Nil)
   }
 }
 

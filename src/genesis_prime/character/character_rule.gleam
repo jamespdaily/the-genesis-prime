@@ -190,6 +190,7 @@ import genesis_prime/character/seat
 import genesis_prime/character/support/report
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
+import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/schematic_book
@@ -264,6 +265,7 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who
+import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/creature/creature_drop.{
   type Drop, type DropList, type DropLists,
@@ -463,6 +465,8 @@ pub type Out {
   /// A watch, unwatch, tell, channel change or retry timer of the guild feature that the host
   /// carries out.
   Guilded(effect: guild.ShellEffect)
+  /// What the trade feature has the connection carry out.
+  Traded(effect: trade.ShellEffect)
   /// A tell, table read or resend timer of the who list that the host carries out.
   Listed(effect: who_list.ShellEffect)
   /// A development command line the tables allow, to be run by the host after what came
@@ -699,6 +703,7 @@ fn sent_by(
     | character_message.GuildEntered(..)
     | character_message.GuildAsked(..)
     | character_message.GuildDelivered(..)
+    | character_message.TradeDelivered(..)
     | character_message.Informed(..)
     | character_message.RotationAsked(..)
     | character_message.RollRequested(..)
@@ -1032,6 +1037,15 @@ fn taken(
           now_unix_ms: step.unix_milliseconds(now:),
         ),
       )
+    character_message.TradeDelivered(delivery:) ->
+      trade_decided(
+        state:,
+        decided: trade.delivered(
+          trade: state.trade,
+          unit: state.unit,
+          delivery:,
+        ),
+      )
     character_message.Informed(asked:, own_realm:) ->
       info_asked(state:, asked:, own_realm:)
     character_message.RotationAsked(content_type:) ->
@@ -1344,6 +1358,8 @@ fn left_behind(
 ) -> #(State, List(Out)) {
   let #(state, chat_outs) =
     chat_decided(state:, chat: state.chat, effects: chat.left(state.chat))
+  let #(state, trade_outs) =
+    trade_decided(state:, decided: trade.left(trade: state.trade))
   // A periodic save's wait ends with the stay (its timer is not a stay timer, for an end's wait
   // must outlast a pause and a lost map); an end's wait goes on.
   let #(retry, cancelled_wait) = case state.retry, end_save_held(state:) {
@@ -1358,6 +1374,7 @@ fn left_behind(
     ),
     list.flatten([
       chat_outs,
+      trade_outs,
       case unit_told {
         True -> [
           ToUnit(unit_message.Leave(from: state.address)),
@@ -2828,40 +2845,44 @@ fn ended_without_a_save(
 }
 
 /// The end of one of the character's watches: the guilds service's, which is watched again;
-/// the groups service's; a friend invite's; or the one a whisper's target is found through,
-/// where the speaker is answered 0x1d9 and the whisper forgotten. `Error(Nil)` when the watch
-/// is none of theirs.
+/// the trades service's; the groups service's; a friend invite's; or the one a whisper's target
+/// is found through, where the speaker is answered 0x1d9 and the whisper forgotten. `Error(Nil)`
+/// when the watch is none of theirs.
 pub fn watch_ended(
   state state: State,
   rules rules: Rules,
   watch watch: step.WatchId,
   end end: step.EndKind,
 ) -> Result(#(State, List(Out)), Nil) {
-  case
-    guild.watch_ended(
-      state: state.guild,
-      player: guild_player(state:, rules:),
+  guild.watch_ended(
+    state: state.guild,
+    player: guild_player(state:, rules:),
+    watch:,
+    end:,
+  )
+  |> result.map(guild_decided(state:, decided: _))
+  |> result.lazy_or(fn() {
+    trade.watch_ended(trade: state.trade, watch:)
+    |> result.map(trade_decided(state:, decided: _))
+  })
+  |> result.lazy_or(fn() {
+    group.watch_ended(group: state.group, watch:, end:)
+    |> result.map(group_decided(state:, decided: _))
+  })
+  |> result.lazy_or(fn() {
+    use #(invites, effects) <- result.map(friend_invite.watch_ended(
+      invites: state.invites,
       watch:,
-      end:,
-    )
-  {
-    Ok(decided) -> Ok(guild_decided(state:, decided:))
-    Error(Nil) ->
-      case group.watch_ended(group: state.group, watch:, end:) {
-        Ok(decided) -> Ok(group_decided(state:, decided:))
-        Error(Nil) ->
-          case friend_invite.watch_ended(invites: state.invites, watch:) {
-            Ok(#(invites, effects)) ->
-              Ok(invite_decided(state:, invites:, effects:))
-            Error(Nil) ->
-              case chat.watch_ended(chat: state.chat, watch:) {
-                Ok(#(chat, effects)) ->
-                  Ok(chat_decided(state:, chat:, effects:))
-                Error(Nil) -> Error(Nil)
-              }
-          }
-      }
-  }
+    ))
+    invite_decided(state:, invites:, effects:)
+  })
+  |> result.lazy_or(fn() {
+    use #(chat, effects) <- result.map(chat.watch_ended(
+      chat: state.chat,
+      watch:,
+    ))
+    chat_decided(state:, chat:, effects:)
+  })
 }
 
 /// The card the group feature shows of this character, with the realm's name and the characters
@@ -2923,12 +2944,7 @@ fn group_player(
       ),
     ),
     realm_name: rules.realm_name,
-    ignored: list.filter_map(state.friendships, fn(entry) {
-      case friendship.is_ignored(entry:) {
-        True -> Ok(entry.other_character_id)
-        False -> Error(Nil)
-      }
-    }),
+    ignored: ignored_characters(state:),
   )
 }
 
@@ -3177,6 +3193,89 @@ fn guild_founded(
   }
 }
 
+/// What the trade feature reads of this character beside the facts the unit read: its unit, its
+/// character id, the size of its hit circle and the characters it ignores. No character of this
+/// server is ever on a taxi or a vehicle: the flight purchase states that gap
+/// (genesis_prime/character/flight_purchase), and a mount is not read.
+fn trade_player(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+) -> trade.Player {
+  trade.Player(
+    connection: rules.connection,
+    unit: state.unit,
+    character_id: store.character_id_number(id: state.character_id),
+    facts:,
+    riding: False,
+    hit_radius: hit_radius.of_playing(
+      tables: rules.tables,
+      race_id: state.loaded.race_id,
+    ),
+    ignored: ignored_characters(state:),
+  )
+}
+
+/// The trade feature's new state and what it decided, as outs in the order made.
+fn trade_decided(
+  state state: State,
+  decided decided: #(trade.State, List(trade.Effect)),
+) -> #(State, List(Out)) {
+  let #(trade, effects) = decided
+  let #(logs, frames, carried) = trade_outs(effects:)
+  let #(state, written) = writing(state: State(..state, trade:), frames:)
+  #(state, list.flatten([logs, written, carried]))
+}
+
+/// The client's trade message the unit forwarded: what the feature writes is the answer the
+/// link waits for.
+fn trade_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: trade.Asked,
+) -> #(State, List(Out)) {
+  let #(trade, effects) =
+    trade.asked(
+      trade: state.trade,
+      player: trade_player(state:, rules:, facts:),
+      asked:,
+    )
+  let #(logs, frames, carried) = trade_outs(effects:)
+  intent_settled(
+    state: State(..state, trade:),
+    seq:,
+    before: list.append(logs, carried),
+    frames:,
+    told: quiet,
+    copied: [],
+  )
+}
+
+/// The trade feature's effects as log lines, frames and what the connection carries out.
+fn trade_outs(
+  effects effects: List(trade.Effect),
+) -> #(List(Out), List(Frame), List(Out)) {
+  sorted(effects:, by: fn(effect) {
+    case effect {
+      trade.Log(level:, text:) -> AsLine(level:, text:)
+      trade.Send(frame:) -> AsFrame(frame:)
+      trade.Shell(effect:) -> AsCarried(Traded(effect:))
+    }
+  })
+}
+
+/// The characters this one ignores.
+fn ignored_characters(state state: State) -> List(Int) {
+  list.filter_map(state.friendships, fn(entry) {
+    case friendship.is_ignored(entry:) {
+      True -> Ok(entry.other_character_id)
+      False -> Error(Nil)
+    }
+  })
+}
+
 /// The chat's new state and what it decided, as outs in the order made: a write is the
 /// character's own frame, a line for the map goes to the unit, a command is the last out for the
 /// host to run, and the rest is the chat's effects for the host to carry out. While a level is
@@ -3423,6 +3522,8 @@ fn forwarded(
         facts:,
         entry_id: request.entry_id,
       )
+    intent_character.Trade(asked:) ->
+      trade_asked(state:, rules:, seq:, facts:, asked:)
   }
 }
 
@@ -4083,6 +4184,15 @@ fn event_taken(
   event event: character_message.Event,
 ) -> #(State, List(Out)) {
   case event {
+    character_message.TradeTold(tell:) ->
+      trade_decided(
+        state:,
+        decided: trade.told(
+          trade: state.trade,
+          player: trade_player(state:, rules:, facts:),
+          tell:,
+        ),
+      )
     character_message.Gathered(gathered:) ->
       gather_taken(state:, rules:, gathered:, facts:)
     character_message.Killed(credit:) -> {
@@ -4255,7 +4365,8 @@ fn event_taken(
 fn killed_index(facts facts: unit_facts.Facts, credit credit: Credit) -> Int {
   case dict.get(facts.units, credit.unit_id) {
     Ok(unit_facts.Creature(talkable:)) -> talkable.checklist_index
-    Ok(unit_facts.Object(..)) | Ok(unit_facts.AnotherPlayer) | Error(Nil) -> -1
+    Ok(unit_facts.Object(..)) | Ok(unit_facts.AnotherPlayer(..)) | Error(Nil) ->
+      -1
   }
 }
 
@@ -4715,7 +4826,7 @@ fn tools_owed(
         |> list.filter(fn(tool) { !list.contains(state.loot_owed, tool) })
       State(..state, loot_owed: list.append(state.loot_owed, owed))
     }
-    Ok(unit_facts.AnotherPlayer) | Error(Nil) -> state
+    Ok(unit_facts.AnotherPlayer(..)) | Error(Nil) -> state
   }
 }
 
@@ -5351,6 +5462,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Invited(..)
     | Grouped(..)
     | Guilded(..)
+    | Traded(..)
     | Listed(..)
     | RunCommand(..)
     | Goes(..)

@@ -440,18 +440,26 @@ pub fn map_sent(
       map_answered(entered:, unit_settings:, now:, answer:),
     ])
     // The client does nothing for a unit it does not hold (opcode.0x755).
-    map_message.ChairInUse(chair_unit_id:, in_use:) -> #(
-      entered,
-      case dict.has_key(entered.shown, chair_unit_id) {
-        True -> [
-          out.Write(unit_frame.unit_in_use_frame(
-            unit_id: chair_unit_id,
-            in_use:,
-          )),
-        ]
-        False -> []
-      },
-    )
+    map_message.ChairInUse(chair_unit_id:, in_use:) ->
+      shown_frame(
+        entered:,
+        shown: dict.has_key(entered.shown, chair_unit_id),
+        frame: fn() {
+          unit_frame.unit_in_use_frame(unit_id: chair_unit_id, in_use:)
+        },
+      )
+    // The client does nothing for a unit it does not hold (opcode.0x93c).
+    map_message.DoorStands(unit_id:, stand:) ->
+      shown_frame(
+        entered:,
+        shown: dict.has_key(entered.shown, unit_id),
+        frame: fn() {
+          unit_frame.stand_state_frame(
+            unit_id:,
+            stand_state: static_object.stand_state(stand),
+          )
+        },
+      )
     map_message.ObjectsUnseen(unit_ids:) -> {
       let #(refused, named) =
         list.partition(unit_ids, fn(unit_id) {
@@ -948,36 +956,35 @@ pub fn viewer_takes(
         )
       }
     unit_news.Targeting(target_unit_id:, threat:) ->
-      shown_frame(
-        entered:,
-        shown:,
-        message_id: unit_target.message_id,
-        body: fn() {
-          bit_stream.must(
+      shown_frame(entered:, shown:, frame: fn() {
+        Frame(
+          message_id: unit_target.message_id,
+          body: bit_stream.must(
             UnitTarget(unit_id:, target_unit_id:, threat:),
             unit_target.encode,
-          )
-        },
-      )
+          ),
+        )
+      })
     unit_news.Tagged(tagger_unit_id:) ->
-      shown_frame(entered:, shown:, message_id: unit_tag.message_id, body: fn() {
-        bit_stream.must(
-          UnitTag(unit_id:, tagger_unit_id:, group_id: 0),
-          unit_tag.encode,
+      shown_frame(entered:, shown:, frame: fn() {
+        Frame(
+          message_id: unit_tag.message_id,
+          body: bit_stream.must(
+            UnitTag(unit_id:, tagger_unit_id:, group_id: 0),
+            unit_tag.encode,
+          ),
         )
       })
     unit_news.Threat(other_unit_id:, threat:) ->
-      shown_frame(
-        entered:,
-        shown:,
-        message_id: unit_threat.message_id,
-        body: fn() {
-          bit_stream.must(
+      shown_frame(entered:, shown:, frame: fn() {
+        Frame(
+          message_id: unit_threat.message_id,
+          body: bit_stream.must(
             UnitThreat(unit_id:, other_unit_id:, threat:),
             unit_threat.encode,
-          )
-        },
-      )
+          ),
+        )
+      })
     unit_news.CombatState(in_combat:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       let entered =
@@ -1175,17 +1182,15 @@ fn object_shown(
   )
 }
 
-/// A frame of a message about a unit the client shows, written as it is (`body` encodes it, and
-/// runs only for a shown unit); a unit it does not show yet is written nothing, and the news is
-/// dropped.
+/// A frame about a unit the client shows, written as it is (`frame` encodes it, and runs only
+/// for a shown unit); a unit it does not show yet is written nothing, and the news is dropped.
 fn shown_frame(
   entered entered: unit_state.State,
   shown shown: Bool,
-  message_id message_id: Int,
-  body body: fn() -> BitArray,
+  frame frame: fn() -> Frame,
 ) -> #(unit_state.State, List(Out)) {
   use <- bool.guard(when: !shown, return: #(entered, []))
-  #(entered, [out.Write(Frame(message_id:, body: body()))])
+  #(entered, [out.Write(frame())])
 }
 
 /// The error line for a unit a 0x262 or 0x355 was refused for (`names_own_unit`).

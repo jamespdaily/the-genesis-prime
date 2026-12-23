@@ -25,6 +25,7 @@ import genesis_prime/shared/unit/unit_news.{type News, PeerNews}
 import genesis_prime/unit/exchange.{
   type StaySent, SentByFoe, SentByGather, SentByKill, SentByLine, SentByMap,
   SentByMove, SentByPeer, SentByPlayer, SentByPushOff, SentByTarget,
+  SentByTrader,
 }
 import gleam/dict.{type Dict}
 import gleam/int
@@ -97,6 +98,7 @@ fn of_sent(sent: StaySent) -> Told {
     | SentByPlayer(..)
     | SentByKill(..)
     | SentByPushOff(..)
+    | SentByTrader(..)
     | SentByLine(..)
     | SentByGather(..) -> Unrelated
   }
@@ -117,6 +119,7 @@ fn of_notice(notice: Notice) -> Told {
     map_message.SeenBy(..)
     | map_message.UnseenBy(..)
     | map_message.ChairInUse(..)
+    | map_message.DoorStands(..)
     | map_message.ForCharacter(..)
     | map_message.PublicEvent(..) -> Unrelated
   }

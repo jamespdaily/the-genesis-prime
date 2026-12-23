@@ -67,6 +67,23 @@ fn default_kinds() -> Kinds {
   )
 }
 
+/// As `in_map`, with these static objects in its world too.
+pub fn in_map_with_objects(
+  map map: MapId,
+  spawns spawns: List(Spawn),
+  objects objects: List(StaticObject),
+) -> State {
+  built(
+    map:,
+    incarnation: 1,
+    tables: character_tables.shared(),
+    spawns:,
+    objects:,
+    kinds: default_kinds(),
+    summons: spawn_support.summon_checks(),
+  )
+}
+
 /// The same map with the kinds the test chooses.
 pub fn standing_with(
   incarnation incarnation: Int,
@@ -130,15 +147,7 @@ pub fn with_summons(
 
 /// The same map as `map`, a world and an instance of it, with these spawns.
 pub fn in_map(map map: MapId, spawns spawns: List(Spawn)) -> State {
-  built(
-    map:,
-    incarnation: 1,
-    tables: character_tables.shared(),
-    spawns:,
-    objects: [],
-    kinds: default_kinds(),
-    summons: spawn_support.summon_checks(),
-  )
+  in_map_with_objects(map:, spawns:, objects: [])
 }
 
 fn built(

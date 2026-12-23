@@ -508,6 +508,9 @@ pub type Address {
   /// The connections whose players are in this guild: a group of the connections' registry,
   /// joined and left as `ZoneChannel` is, that spans every map and run.
   GuildChannel(guild_id: Int)
+  /// The one trades service, which holds every trade between players
+  /// (genesis_prime/platform/trades/trades_rule).
+  Trades
 }
 
 /// One connection, unique for the node's life; the shell picks it when it

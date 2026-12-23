@@ -237,6 +237,8 @@ pub fn main() -> Nil {
       groups_shutdown_ms: 3000,
       guilds_shutdown_ms: 3000,
       guilds_limits: guilds_rule.rule().settings,
+      trades: process.new_name("trades"),
+      trades_shutdown_ms: 3000,
       tree_restarts: case mode {
         GivesUp -> gives_up_restarts
         Serving

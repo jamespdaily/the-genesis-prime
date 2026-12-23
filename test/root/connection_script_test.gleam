@@ -489,6 +489,7 @@ fn start_signalling(
         | step.WhoTable
         | step.Groups
         | step.Guilds
+        | step.Trades
         | step.Connection(..) -> Error(Nil)
       }
     },

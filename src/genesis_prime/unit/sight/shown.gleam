@@ -57,6 +57,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group.{type Unit, Unit}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/combat/area.{
   type Candidate, type Point, type Pose, Candidate,
 }
@@ -235,9 +236,14 @@ pub fn in_group(
 /// unit is `AnotherPlayer`. A static object is alive and never in
 /// combat, which the client's click accepts (`0x14047a060`, `0x1403add00`): it checks
 /// the unit's life, disposition and range and not its unit type.
-fn fact_of(shown shown: Shown, now_ms now_ms: Int) -> Fact {
+fn fact_of(
+  shown shown: Shown,
+  address address: Option(UnitAddress),
+  now_ms now_ms: Int,
+) -> Fact {
   case shown {
-    ShownPlayer(..) -> AnotherPlayer
+    ShownPlayer(state:) ->
+      AnotherPlayer(address:, place: state.place, hit_radius: state.hit_radius)
     ShownObject(
       creature_id:,
       faction_id:,
@@ -279,9 +285,11 @@ fn fact_of(shown shown: Shown, now_ms now_ms: Int) -> Fact {
 }
 
 /// The facts of every unit of the picture at monotonic time `now_ms`, with the player's own
-/// `life`, `control`, `place` and `own_unit_id`.
+/// `life`, `control`, `place` and `own_unit_id`. `addresses` holds by unit id the address of
+/// each player in sight (genesis_prime/unit/sight/player_address `in_sight`).
 pub fn facts(
   picture picture: Picture,
+  addresses addresses: Dict(Int, UnitAddress),
   life life: Life,
   control control: OwnControl,
   place place: Place,
@@ -289,7 +297,10 @@ pub fn facts(
   now_ms now_ms: Int,
 ) -> Facts {
   Facts(
-    units: dict.map_values(picture, fn(_, shown) { fact_of(shown:, now_ms:) }),
+    units: dict.map_values(picture, fn(unit_id, shown) {
+      let address = option.from_result(dict.get(addresses, unit_id))
+      fact_of(shown:, address:, now_ms:)
+    }),
     life: player_life.own(life:),
     control:,
     place:,

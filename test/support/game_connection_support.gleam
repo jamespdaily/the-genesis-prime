@@ -2142,6 +2142,8 @@ pub fn mapped_logging(
     | AskGame(exchange.TellGroups(..))
     | AskGame(exchange.TellGuilds(..))
     | AskGame(exchange.TellGroupPeer(..))
+    | AskGame(exchange.TellTrades(..))
+    | AskGame(exchange.TellTrader(..))
     | AskGame(exchange.TellWhoIndex(..))
     | AskGame(exchange.ReadWho(..))
     | connection_exchange.AskGame(exchange.AskPresence(..)) ->

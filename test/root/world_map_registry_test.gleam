@@ -196,7 +196,8 @@ fn locate(scope: Registry(Nil), address: Address) -> Result(Pid, Nil) {
     | step.WhoIndex
     | step.WhoTable
     | step.Groups
-    | step.Guilds -> Error(Nil)
+    | step.Guilds
+    | step.Trades -> Error(Nil)
   }
 }
 

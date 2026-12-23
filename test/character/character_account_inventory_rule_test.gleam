@@ -547,6 +547,7 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
   let dead =
     shown.facts(
       picture: dict.new(),
+      addresses: dict.new(),
       life: player_life_support.dead(),
       control: facts_support.free(),
       place: game_connection_support.entry_place(),
