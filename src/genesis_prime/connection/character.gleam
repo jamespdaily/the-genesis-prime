@@ -1074,7 +1074,7 @@ fn group_effect(
 }
 
 /// The shell's effect for a tell, table read or timer of the who list.
-fn who_effect(
+pub fn who_effect(
   effect effect: who_list.ShellEffect,
 ) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
   case effect {

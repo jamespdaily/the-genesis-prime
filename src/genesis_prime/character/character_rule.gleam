@@ -124,7 +124,6 @@
 //// | a use of a creature gives a collect item | the bags are asked as for a purchase of no cost: no room is one info log line, `ItemsNotSaved` or `SaveRefused` one warning or error line, and a store that does not answer ends the connection |
 //// | the picked item's Item2 row is missing | cannot happen: the load refuses the list (`creature_drop.select`), and a row that went missing ends the connection as a purchase's does |
 
-import genesis_prime/character/who_list
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/amp_reset
@@ -197,6 +196,7 @@ import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
+import genesis_prime/character/who_list
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/action_set_switch_request.{
@@ -487,28 +487,21 @@ pub fn step(
     Some(_), _ | None, _ -> taken(state:, rules:, now:, message:)
   }
   let after = items_gained(before: state.items, state: after, rules:)
-  // A step that hands the client back to character select takes the player off the who list;
-  // any other tells whatever it changed of the row the list shows. Both go ahead of the step's
-  // outs, since an ask or a join ends them.
+  // A step tells whatever it changed of the row the who list shows, ahead of its outs, since
+  // an ask or a join ends them.
   let #(after, told) =
-    who_decided(state: after, decided: case list.contains(outs, to_select()) {
-      True -> who_list.left(state: after.who, connection: rules.connection)
-      False ->
-        who_list.changed(
-          state: after.who,
-          row: who_row(state: after, rules:),
-          connection: rules.connection,
-        )
-    })
+    who_decided(
+      state: after,
+      decided: who_list.changed(
+        state: after.who,
+        row: who_row(state: after, rules:),
+        connection: rules.connection,
+      ),
+    )
   #(
     after,
     list.append(told, calls_after_quest_state(state: after, rules:, outs:)),
   )
-}
-
-/// The out that hands the client back to character select, which only the camp's end gives.
-fn to_select() -> Out {
-  ToLink(link_message.ToSelect(frames: [character_frame.leave_world_frame()]))
 }
 
 /// What the who list shows of the player now.
@@ -868,6 +861,7 @@ fn taken(
                 Some(leaving) if leaving.unit == from ->
                   leave_progressed(
                     state:,
+                    rules:,
                     leaving: character.Leaving(..leaving, ended: True),
                   )
                 Some(_) | None ->
@@ -1298,11 +1292,15 @@ fn leave_asked(
 
 /// The map answered the leave (`Left`, not running, or ended): the character holds the leave
 /// (`State.leaving`) until the old unit's end, which the host delivers next (`UnitEnded`).
-fn left_answered(state state: State) -> #(State, List(Out)) {
+fn left_answered(
+  state state: State,
+  rules rules: Rules,
+) -> #(State, List(Out)) {
   case state.leaving {
     Some(leaving) ->
       leave_progressed(
         state:,
+        rules:,
         leaving: character.Leaving(..leaving, left: True),
       )
     None -> #(state, [
@@ -1314,24 +1312,42 @@ fn left_answered(state state: State) -> #(State, List(Out)) {
 /// A leave has had one more of its two answers: it goes on only when it has both.
 fn leave_progressed(
   state state: State,
+  rules rules: Rules,
   leaving leaving: character.Leaving,
 ) -> #(State, List(Out)) {
   case leaving.left && leaving.ended {
-    True -> unit_gone(state: State(..state, leaving: None), then: leaving.then)
+    True ->
+      unit_gone(
+        state: State(..state, leaving: None),
+        rules:,
+        then: leaving.then,
+      )
     False -> #(State(..state, leaving: Some(leaving)), [])
   }
 }
 
-/// The old unit ended after the map's `Left`: the camp ends with `ToSelect` and the map watch
-/// dropped, a map change goes on to `Joins`. An end of the unit before `Left` is answered waits
+/// The old unit ended after the map's `Left`: the camp takes the player off the who list and
+/// ends with `ToSelect` and the map watch dropped, a map change goes on to `Joins`. An end of the unit before `Left` is answered waits
 /// for the answer (the unit's end follows its last message, and the answer comes first); a unit
 /// that ends with no leave out is `final`'s unexpected end.
 fn unit_gone(
   state state: State,
+  rules rules: Rules,
   then then: character_ask.AfterLeave,
 ) -> #(State, List(Out)) {
   case then {
-    character_ask.ToCharacterSelect -> #(state, [to_select()])
+    character_ask.ToCharacterSelect -> {
+      let #(state, told) =
+        who_decided(
+          state:,
+          decided: who_list.left(state: state.who, connection: rules.connection),
+        )
+      let selected =
+        ToLink(
+          link_message.ToSelect(frames: [character_frame.leave_world_frame()]),
+        )
+      #(state, list.append(told, [selected]))
+    }
     character_ask.JoinAt(place:, health:, told:) -> #(state, [
       Joins(place:, health:, told:),
     ])
@@ -1355,8 +1371,9 @@ fn answered(
           read_store(state:, rules:, now:, reading:)
         character_ask.ReadWorld(..) ->
           panic as "not built: the character's load is the entry's own"
-        character_ask.ReadMap(answer:) -> read_map(state:, kind:, answer:)
-        character_ask.NoMapHolds -> left_answered(state:)
+        character_ask.ReadMap(answer:) ->
+          read_map(state:, rules:, kind:, answer:)
+        character_ask.NoMapHolds -> left_answered(state:, rules:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
@@ -2314,11 +2331,12 @@ fn not_summoned_text(reason reason: map_message.NotSummoned) -> String {
 /// system line, a leave's is `left_answered`.
 fn read_map(
   state state: State,
+  rules rules: Rules,
   kind kind: character_ask.Kind,
   answer answer: map_message.Outgoing,
 ) -> #(State, List(Out)) {
   case kind {
-    character_ask.LeavingMap(..) -> left_answered(state:)
+    character_ask.LeavingMap(..) -> left_answered(state:, rules:)
     character_ask.Summoning(..) ->
       case answer {
         map_message.NotSummoned(reason:) ->
@@ -9953,6 +9971,7 @@ fn map_lost(
     Some(leaving), _ if leaving.unit == from ->
       leave_progressed(
         state:,
+        rules:,
         leaving: character.Leaving(..leaving, ended: True),
       )
     _, Some(character.Pulling(then: after_save.Camped as then, ..))

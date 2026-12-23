@@ -126,12 +126,18 @@ pub fn left(
 ) -> #(State, List(Effect)) {
   case state.listed {
     Some(row) -> #(State(..state, listed: None), [
-      Shell(
-        TellIndex(who_index.Exit(character_id: row.character_id, connection:)),
-      ),
+      Shell(exit(character_id: row.character_id, connection:)),
     ])
     None -> #(state, [])
   }
+}
+
+/// The tell that takes the character off the list of the index.
+pub fn exit(
+  character_id character_id: Int,
+  connection connection: ConnectionId,
+) -> ShellEffect {
+  TellIndex(who_index.Exit(character_id:, connection:))
 }
 
 /// The client's /who at `now_ms` from the player of the row `asker`: counted against the

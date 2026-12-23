@@ -88,6 +88,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/who_list
 import genesis_prime/character/world_entry
 import genesis_prime/connection/character as connection_character
 import genesis_prime/connection/chat as connection_chat
@@ -108,15 +109,14 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/socket/exchange.{
-  AskGame, Continue, Done, FromGame, FromHandOff, FromSessions, FromStore,
+  Continue, Done, FromGame, FromHandOff, FromSessions, FromStore,
 } as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionEffect, type Effect, type Now, type Outcome, type WatchId,
-  LogWarning, OwnEffect,
+  LogWarning,
 }
 import genesis_prime/platform/store/store
-import genesis_prime/platform/who_index
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/player/after_save.{
@@ -125,7 +125,7 @@ import genesis_prime/shared/player/after_save.{
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
-  type Answer, type Request, FromMap, FromPresence, TellWhoIndex,
+  type Answer, type Request, FromMap, FromPresence,
 }
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/start as unit_start
@@ -1041,14 +1041,9 @@ pub fn entry_answered(
                 |> result.unwrap(#(session, []))
               // No map takes the player, so it is in the world no more.
               let unlisted =
-                OwnEffect(step.Tell(
-                  to: step.WhoIndex,
-                  request: AskGame(
-                    TellWhoIndex(message: who_index.Exit(
-                      character_id:,
-                      connection: client_connection.connection(session.link),
-                    )),
-                  ),
+                connection_character.who_effect(effect: who_list.exit(
+                  character_id:,
+                  connection: client_connection.connection(session.link),
                 ))
               in_character_select(session:, written: [
                 connection_state.log(session:, level: LogWarning, text: warning),
