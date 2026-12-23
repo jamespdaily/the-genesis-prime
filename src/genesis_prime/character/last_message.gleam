@@ -25,6 +25,7 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.ItemsGiven(..)
     | message.CurrencySet(..)
     | message.AccountCurrencySet(..)
+    | message.AccountItemGiven(..)
     | message.Settle
     | message.DailyLoginEntered
     | message.DailyLoginRequested
@@ -94,6 +95,7 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.ItemsGiven(..)
     | message.CurrencySet(..)
     | message.AccountCurrencySet(..)
+    | message.AccountItemGiven(..)
     | message.Settle
     | message.DailyLoginEntered
     | message.DailyLoginRequested

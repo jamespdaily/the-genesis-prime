@@ -35,6 +35,7 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/ability_hold
+import genesis_prime/data/message/account_item_take_request
 import genesis_prime/data/message/action_set_save
 import genesis_prime/data/message/action_set_switch_request
 import genesis_prime/data/message/amp_reset_request
@@ -284,6 +285,9 @@ pub type Feature {
   /// The client's request to change the active path in the path window, 0x06B2
   /// (genesis_prime/character/path_window).
   PathChange
+  /// The client's take of an entry of the account inventory, 0x0839
+  /// (genesis_prime/character/account_inventory).
+  AccountItemTake
   /// The client's request for the reward rotation of one content type, 0x07CC
   /// (genesis_prime/character/reward/reward_rotation).
   RewardRotation
@@ -718,6 +722,14 @@ const table = [
     path_change_request.message_id,
     InsideWorldMessage,
     PathChange,
+    CharacterAfterUnit,
+    [LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    account_item_take_request.message_id,
+    InsideWorldMessage,
+    AccountItemTake,
     CharacterAfterUnit,
     [LifeFact, PlaceFact],
     [AtWorld],

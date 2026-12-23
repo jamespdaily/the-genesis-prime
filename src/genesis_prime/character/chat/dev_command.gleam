@@ -61,10 +61,10 @@ import genesis_prime/data/gap
 import genesis_prime/data/table/account_currency_type
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/id.{
-  type AccountCurrencyTypeId, type Creature2Id, type CurrencyTypeId,
-  type Item2Id, type Quest2Id, AccountCurrencyTypeId, Creature2Id,
-  CurrencyTypeId, Item2Id, Quest2Id, WorldId, WorldLocation2Id, WorldZoneId,
-  XpPerLevelId,
+  type AccountCurrencyTypeId, type AccountItemId, type Creature2Id,
+  type CurrencyTypeId, type Item2Id, type Quest2Id, AccountCurrencyTypeId,
+  Creature2Id, CurrencyTypeId, Item2Id, Quest2Id, WorldId, WorldLocation2Id,
+  WorldZoneId, XpPerLevelId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
@@ -133,6 +133,9 @@ pub type Command {
   /// its saved row and sending the client the entry as revoked (`opcode.0x18a`). The id is any
   /// whole number; the revoke refuses one the character does not own.
   RevokeTitle(id: Int)
+  /// `!account-item <AccountItem id>`: add one entry of the item to the account's inventory,
+  /// saved at once, and send the client the new entry (`opcode.0x975`).
+  AddAccountItem(account_item_id: AccountItemId)
 }
 
 /// A `!currency` total asked of the store, kept while its answer is awaited: the
@@ -176,6 +179,10 @@ pub type Axis {
 pub type Refusal {
   /// The word after `!` is no command.
   UnknownCommand
+  /// The word is `account-item`, but what follows is not one whole number.
+  AccountItemTakesAWholeNumber
+  /// No AccountItem row has the number.
+  NoAccountItemRow(account_item_id: AccountItemId)
   /// The word is `summon`, but what follows is not a whole number for the
   /// Creature2 id, or one and a level, and nothing more.
   SummonTakesACreature2Id
@@ -448,6 +455,7 @@ pub fn checked(
     Settle -> Ok(command)
     PathExperience(..) -> Ok(command)
     Title(..) | RevokeTitle(..) -> Ok(command)
+    AddAccountItem(..) -> Ok(command)
   }
 }
 
@@ -794,6 +802,12 @@ fn ranges(ids ids: List(Int)) -> String {
 pub fn describe(refusal refusal: Refusal) -> String {
   case refusal {
     UnknownCommand -> "unknown command"
+    AccountItemTakesAWholeNumber ->
+      "!account-item takes one whole number, an AccountItem id, as !account-item 180"
+    NoAccountItemRow(account_item_id:) ->
+      "!account-item "
+      <> int.to_string(account_item_id.value)
+      <> " names no AccountItem row"
     SummonTakesACreature2Id ->
       "!summon takes a Creature2 id and an optional level, as !summon 75048 or !summon 75048 3"
     SummonLevelIsNotAWholeNumber ->

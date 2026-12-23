@@ -672,6 +672,7 @@ fn character_intent(
     | intent_character.QuestTurnedIn(..)
     | intent_character.PathUnlock(..)
     | intent_character.PathChange(..)
+    | intent_character.AccountItemTake(..)
     | intent_character.ChairSit(..) ->
       connection_link_host.taken(
         session:,

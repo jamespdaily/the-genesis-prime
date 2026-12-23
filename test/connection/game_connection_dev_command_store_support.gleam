@@ -244,6 +244,7 @@ pub fn through_the_store(
         store.SavePlayerReport(..report, character_id: stored.character_id),
       )
     store.Friendships(store.AcceptFriendship(..))
+    | store.AccountItems(..)
     | store.Chat(..)
     | store.KeySets(..)
     | store.Login(..)

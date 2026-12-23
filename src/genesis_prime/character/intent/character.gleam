@@ -18,6 +18,9 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/account_item_take_request.{
+  type AccountItemTakeRequest,
+}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
@@ -108,6 +111,8 @@ pub type Intent {
   /// 0x06B2, the change of the active path in the path window (the path is the message's 3 bits,
   /// and the flag is 1 when the player pays to skip the cooldown).
   PathChange(request: PathChangeRequest)
+  /// 0x0839, the take of one entry of the account inventory (the entry's id is the message's).
+  AccountItemTake(request: AccountItemTakeRequest)
   /// 0x07CC, the request for the reward rotation of one content type (0 to 6).
   RewardRotationAsked(content_type: Int)
   /// 0x071B, the random roll the slash commands random and roll ask for (the bounds are the

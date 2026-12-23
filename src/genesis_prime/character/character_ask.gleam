@@ -873,6 +873,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         store.ForKeySets(answer:), ExpectsKeySets(read:) ->
           ReadStore(reading: read(answer))
         store.ForItems(..), _
+        | store.ForAccountItems(..), _
         | store.ForMail(..), _
         | store.ForSupport(..), _
         | store.ForKeySets(..), _

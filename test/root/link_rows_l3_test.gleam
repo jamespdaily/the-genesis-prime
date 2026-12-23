@@ -640,6 +640,7 @@ pub fn select_rows_3_test() -> Nil {
         daily_login: store.no_daily_login,
         taxi_nodes: [],
         generic_unlocks: [],
+        account_items: [],
         friendships: [],
         residence: None,
         rest_experience: 0,

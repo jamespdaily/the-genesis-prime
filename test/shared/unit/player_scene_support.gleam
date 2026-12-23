@@ -1014,6 +1014,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Select(..)
     | store.World(..)
     | store.Items(..)
+    | store.AccountItems(..)
     | store.Schematics(..)
     | store.TaxiNodes(..)
     | store.Tradeskills(..)

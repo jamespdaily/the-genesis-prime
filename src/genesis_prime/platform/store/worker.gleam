@@ -620,6 +620,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Schematics(request:) ->
       schematics(pool, request)
       |> result.map(ForSchematics)
+    store.AccountItems(request:) ->
+      account_items(pool, request)
+      |> result.map(store.ForAccountItems)
     store.TaxiNodes(request:) ->
       taxi_nodes(pool, request)
       |> result.map(store.ForTaxiNodes)
@@ -2058,6 +2061,13 @@ fn info(
 /// each answers `ItemsNotSaved` when it changed nothing and `SaveRefused` when a
 /// check or the unique key of the character_item table refused a place;
 /// `Error(Nil)` when the database is away.
+fn account_items(
+  _pool: Pool,
+  _request: store.AccountItemsRequest,
+) -> Result(store.AccountItemsAnswer, Nil) {
+  Ok(store.AccountItemNotSaved)
+}
+
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
     store.ResetAmps(place_save:, credits_held:, credits_after:) ->
@@ -2087,7 +2097,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       session_epoch:,
       expected_claimed_mask:,
       row:,
-      placed:,
+      reward:,
       credits_held:,
       credits_after:,
     ) ->
@@ -2098,7 +2108,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         session_epoch:,
         expected_claimed_mask:,
         row:,
-        placed:,
+        reward:,
         credits_held:,
         credits_after:,
       )
@@ -2886,6 +2896,8 @@ fn claim_daily_login(
             last_login_day: first.last_login_day,
             claimed_through: first.claimed_through,
           ),
+          held_items: [],
+          account_currencies: [],
         )
       [ClaimRefused(stored: Some(row))]
         if row.claimed_through != expected_claimed_through
@@ -2912,6 +2924,16 @@ type TrackClaimOutcome {
   )
 }
 
+fn placed_of(
+  reward: store.TrackReward,
+  claim: fn(store.Placed) -> Result(ItemsAnswer, Nil),
+) -> Result(ItemsAnswer, Nil) {
+  case reward {
+    store.TrackItem(placed:) -> claim(placed)
+    store.TrackAccountItem(..) -> Ok(ItemsNotSaved)
+  }
+}
+
 /// A reward track claim: claim_reward_track.sql, in the character's row lock. When it changed
 /// nothing, read_character_epoch.sql and load_character_reward_tracks.sql read the character's
 /// epoch and rows in the same transaction: for the current login, a stored `claimed_mask` that
@@ -2926,12 +2948,13 @@ fn claim_reward_track(
   session_epoch session_epoch: store.SessionEpoch,
   expected_claimed_mask expected_claimed_mask: Int,
   row row: store.HeldRewardTrack,
-  placed placed: store.Placed,
+  reward reward: store.TrackReward,
   credits_held credits_held: Int,
   credits_after credits_after: Int,
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
+  use placed <- placed_of(reward)
   let Item2Id(item2_number) = placed.item2_id
   let made_words = word_lists(list.map(placed.make, fn(stack) { stack.words }))
   // The bits the claim adds to the mask it expected.
@@ -3013,6 +3036,8 @@ fn claim_reward_track(
             points: first.points,
             claimed_mask: first.claimed_mask,
           ),
+          held_items: [],
+          account_currencies: [],
         )
       [TrackClaimRefused(login_is_current: True, stored: Some(stored))] ->
         case int.bitwise_and(stored.claimed_mask, added_bits) {
@@ -4431,6 +4456,7 @@ fn load_character(
           _ ->
             panic as "an account's daily login row is unique, so a read returns at most one"
         },
+        account_items: [],
         generic_unlocks: list.map(generic_unlock_rows, fn(row) {
           row.generic_unlock_entry_id
         }),

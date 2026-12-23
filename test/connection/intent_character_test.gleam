@@ -25,6 +25,9 @@ import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
+import genesis_prime/data/message/account_item_take_request.{
+  AccountItemTakeRequest,
+}
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
 import genesis_prime/data/message/action_set_switch_request.{
   ActionSetSwitchRequest,
@@ -726,6 +729,16 @@ fn rows() -> List(Row) {
       character.GenericUnlock(request: GenericUnlockRequest(place:)),
       Refused,
       "0x0400, the unlock request of the item at the first bag's fifth slot",
+    ),
+    Row(
+      0x0839,
+      bit_stream.must(
+        AccountItemTakeRequest(entry_id: 41),
+        account_item_take_request.encode,
+      ),
+      character.AccountItemTake(request: AccountItemTakeRequest(entry_id: 41)),
+      Refused,
+      "0x0839, the take of the account inventory entry 41",
     ),
   ]
 }

@@ -541,6 +541,7 @@ fn sent_by(
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.AccountCurrencySet(..)
+    | character_message.AccountItemGiven(..)
     | character_message.Settle
     | character_message.DailyLoginEntered
     | character_message.DailyLoginRequested
@@ -601,6 +602,7 @@ fn taken(
       currency_chosen(state:, rules:, currency_type_id:, amount:)
     character_message.AccountCurrencySet(account_currency_type_id:, total:) ->
       account_currency_chosen(state:, rules:, account_currency_type_id:, total:)
+    character_message.AccountItemGiven(..) -> #(state, [])
     character_message.Settle -> settle_chosen(state:, rules:)
     character_message.PathExperienceAdd(amount:) ->
       path_gain_chosen(state:, rules:, amount:)
@@ -2698,6 +2700,7 @@ fn forwarded(
       path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
     intent_character.PathChange(request:) ->
       path_change_asked(state:, rules:, now:, seq:, facts:, request:)
+    intent_character.AccountItemTake(..) -> #(state, [])
   }
 }
 
@@ -6766,7 +6769,7 @@ fn daily_login_answered(
 ) -> #(State, List(Out)) {
   let unix_ms = step.unix_milliseconds(now:)
   case answer {
-    store.DailyLoginClaimed(made:, daily_login: held) ->
+    store.DailyLoginClaimed(made:, daily_login: held, ..) ->
       claim_saved(
         state: State(..state, daily_login: held),
         now:,
@@ -6913,7 +6916,7 @@ fn reward_track_claim_requested(
                   session_epoch: state.saves.session_epoch,
                   expected_claimed_mask: claim.expected_mask,
                   row: claim.row,
-                  placed:,
+                  reward: store.TrackItem(placed:),
                   credits_held:,
                   credits_after: claim.credits_after,
                 )),
@@ -6955,7 +6958,7 @@ fn reward_track_claim_answered(
     )
   }
   case answer {
-    store.RewardTrackClaimed(made:, credits:, row:) ->
+    store.RewardTrackClaimed(made:, credits:, row:, ..) ->
       claim_saved(
         state: State(
           ..with_row(state, row),

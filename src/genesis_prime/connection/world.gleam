@@ -1038,6 +1038,7 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForMove(..)))
     | step.Answer(FromStore(store.ForItems(..)))
     | step.Answer(FromStore(store.ForSchematics(..)))
+    | step.Answer(FromStore(store.ForAccountItems(..)))
     | step.Answer(FromStore(store.ForTaxiNodes(..)))
     | step.Answer(FromStore(store.ForTradeskills(..)))
     | step.Answer(FromStore(store.ForAchievements(..)))

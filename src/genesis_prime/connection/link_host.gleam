@@ -175,6 +175,7 @@ fn to_character(
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.AccountCurrencySet(..)
+    | character_message.AccountItemGiven(..)
     | character_message.Settle
     | character_message.DailyLoginEntered
     | character_message.DailyLoginRequested

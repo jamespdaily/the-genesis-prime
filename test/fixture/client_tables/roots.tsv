@@ -2987,3 +2987,16 @@ Spell4	55446	Reap tier 6, two health gates on the struck unit	spell_plan_apply_g
 Spell4	55447	Reap tier 7, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55448	Reap tier 8, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55449	Reap tier 9, two health gates on the struck unit	spell_plan_apply_gate_test
+AccountItem	1	account item of one bag item with prerequisite 22	character_account_inventory_rule_test
+AccountItem	2	account item of an entitlement	character_account_inventory_rule_test
+AccountItem	5	account item that runs an instant event	character_account_inventory_rule_test
+AccountItem	10	account item of a prerequisite type not read	character_account_inventory_rule_test
+AccountItem	22	account item of currency 1	character_account_inventory_rule_test
+AccountItem	28	account item claimable more than once	character_account_inventory_rule_test
+AccountItem	62	account item of an Item2 the tables do not hold	character_account_inventory_rule_test
+AccountItem	170	account item that grants nothing	character_account_inventory_rule_test
+AccountItem	591	account item of an unlock item	character_account_inventory_rule_test
+AccountItem	866	account item of prerequisite type 241	character_account_inventory_rule_test
+AccountItem	2485	account item of 5 of currency 14	character_account_inventory_rule_test
+AccountItem	2486	account item of 7 of currency 14	character_account_inventory_rule_test
+Prerequisite	40550	not on worlds 3460, 1537 or 1634	character_account_inventory_rule_test

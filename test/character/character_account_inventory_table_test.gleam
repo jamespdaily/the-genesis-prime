@@ -1,0 +1,91 @@
+//// Every row of the client's AccountItem table against what a take of it does. The counts were
+//// worked out from the table itself (2,219 rows): 55 rows name an entitlement; of the others 38
+//// name a Prerequisite of a type the server does not read (270 or 241), rows 22, 30 and 31 name
+//// account currencies 1 to 3, row 5 an instant event, row 170 nothing at all, and rows 62 and
+//// 378 an Item2 the client's own table does not hold. The remaining 2,081 give an item and 38 an
+//// account currency.
+
+import genesis_prime/character/account_inventory.{
+  CurrencyNotTakeable, EntitlementNotTaken, GrantsCurrency, GrantsItem,
+  GrantsNothing, InstantEventNotRun, ItemNotInTables, PrerequisiteNotRead,
+}
+import genesis_prime/data/table/account_item
+import gleam/int
+import gleam/list
+import support/client_tables
+import tools/owned_test
+import unitest
+
+pub fn every_account_item_row_is_taken_or_listed_as_a_gap_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let measured = account_inventory.measure(tables:)
+  let rows = account_item.all(tables)
+  assert measured.rows == 2219
+  assert list.length(rows) == 2219
+  let ids =
+    list.append(
+      list.map(measured.taken, fn(one) { one.0 }),
+      list.map(measured.refused, fn(one) { one.0 }),
+    )
+  assert list.sort(ids, int.compare)
+    == list.map(rows, fn(row) { row.id }) |> list.sort(int.compare)
+    as "each row is taken or refused, once"
+  assert list.count(measured.taken, fn(one) {
+      case one.1 {
+        GrantsItem(..) -> True
+        GrantsCurrency(..) -> False
+      }
+    })
+    == 2081
+  assert list.count(measured.taken, fn(one) {
+      case one.1 {
+        GrantsCurrency(..) -> True
+        GrantsItem(..) -> False
+      }
+    })
+    == 38
+  let refused_as = fn(kind) {
+    list.filter_map(measured.refused, fn(one) {
+      case kind(one.1) {
+        True -> Ok(one.0)
+        False -> Error(Nil)
+      }
+    })
+    |> list.sort(int.compare)
+  }
+  let entitlements =
+    list.filter(rows, fn(row) { row.entitlement_id != 0 })
+    |> list.map(fn(row) { row.id })
+    |> list.sort(int.compare)
+  assert list.length(entitlements) == 55
+  assert refused_as(fn(why) { why == EntitlementNotTaken }) == entitlements
+    as "every entitlement row is listed"
+  assert list.length(
+      refused_as(fn(why) {
+        case why {
+          PrerequisiteNotRead(..) -> True
+          _ -> False
+        }
+      }),
+    )
+    == 38
+  assert refused_as(fn(why) {
+      case why {
+        CurrencyNotTakeable(..) -> True
+        _ -> False
+      }
+    })
+    == [22, 30, 31]
+  assert refused_as(fn(why) { why == InstantEventNotRun }) == [5]
+  assert refused_as(fn(why) { why == GrantsNothing }) == [170]
+  assert refused_as(fn(why) {
+      case why {
+        ItemNotInTables(..) -> True
+        _ -> False
+      }
+    })
+    == [62, 378]
+}

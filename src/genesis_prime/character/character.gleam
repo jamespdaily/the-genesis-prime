@@ -143,6 +143,9 @@ pub type State {
     /// and as an unlock saved them since; a play's 0x981 is built from them and an item whose set
     /// gives only entries listed here is already acquired (genesis_prime/character/generic_unlock).
     generic_unlocks: List(Int),
+    /// The entries of the account's inventory, in entry id order, as the store held them at
+    /// login and as a take or a new entry changed them since.
+    account_items: List(store.HeldAccountItem),
     /// The TaxiNode ids the character has unlocked, in id order, as the store held them at login
     /// and as a click on a flight path creature saved them since; a play's 0x188 is built from
     /// them and the kind of a click on a flight path creature reads them

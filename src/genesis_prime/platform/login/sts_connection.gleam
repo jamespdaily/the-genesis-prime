@@ -88,8 +88,8 @@ import genesis_prime/platform/step/step.{
   Write,
 }
 import genesis_prime/platform/store/store.{
-  type Account, AccountFound, FindAccount, ForAchievements, ForBind,
-  ForFriendships, ForInfo, ForItems, ForLogin, ForMove, ForResidence,
+  type Account, AccountFound, FindAccount, ForAccountItems, ForAchievements,
+  ForBind, ForFriendships, ForInfo, ForItems, ForLogin, ForMove, ForResidence,
   ForSchematics, ForSelect, ForTaxiNodes, ForTitles, ForTradeskills, ForWorld,
   Login, NoSuchAccount, Unavailable,
 }
@@ -691,6 +691,11 @@ fn found(
       end_for(
         session,
         "the store answered the ask for the account with an answer for the player's recipes",
+      )
+    step.Answer(FromStore(ForAccountItems(..))) ->
+      end_for(
+        session,
+        "the store answered the ask for the account with an answer for the account's items",
       )
     step.Answer(FromStore(ForTaxiNodes(..))) ->
       end_for(

@@ -8,6 +8,9 @@
 //// message has is reported as unknown.
 
 import genesis_prime/data/message/ability_hold.{type AbilityHold}
+import genesis_prime/data/message/account_item_take_request.{
+  type AccountItemTakeRequest,
+}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
@@ -307,6 +310,7 @@ pub type ClientMessage {
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
+  AccountItemTakeRequest(message: AccountItemTakeRequest)
   DailyLoginRewardsRequest(message: DailyLoginRewardsRequest)
   PremiumLockboxKeyRequest(message: PremiumLockboxKeyRequest)
   GenericUnlockRequest(message: GenericUnlockRequest)
@@ -619,6 +623,13 @@ pub fn decode(
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
     0x01AD -> decoded(body, message_id, loot_vacuum.decode, LootVacuum)
+    0x0839 ->
+      decoded(
+        body,
+        message_id,
+        account_item_take_request.decode,
+        AccountItemTakeRequest,
+      )
     0x078F ->
       decoded(
         body,
@@ -817,6 +828,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
+    AccountItemTakeRequest(message:) ->
+      account_item_take_request.encode(message)
     DailyLoginRewardsRequest(message:) ->
       daily_login_rewards_request.encode(message)
     PremiumLockboxKeyRequest(message:) ->
@@ -956,6 +969,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
+    AccountItemTakeRequest(..) -> account_item_take_request.message_id
     DailyLoginRewardsRequest(..) -> daily_login_rewards_request.message_id
     PremiumLockboxKeyRequest(..) -> premium_lockbox_key_request.message_id
     GenericUnlockRequest(..) -> generic_unlock_request.message_id
@@ -1093,6 +1107,7 @@ pub fn name(message: ClientMessage) -> String {
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"
+    AccountItemTakeRequest(..) -> "account_item_take_request"
     DailyLoginRewardsRequest(..) -> "daily_login_rewards_request"
     PremiumLockboxKeyRequest(..) -> "premium_lockbox_key_request"
     GenericUnlockRequest(..) -> "generic_unlock_request"
