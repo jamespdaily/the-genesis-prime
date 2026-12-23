@@ -69,12 +69,12 @@ pub fn a_play_with_a_stored_craft_tells_0x854_after_0x856_test() -> Nil {
   assert played.grid_craft
     == grid_craft.State(current: Some(craft), finishing: None)
     as "the character holds it, with no finish cast"
-  assert crafts(frames: world_entry_support.rejoining_from(
-      character: played,
-      entered: unit,
-    ))
-    == held
-    as "and a rejoin of the stay tells it again"
+  let #(rejoined, _, again) =
+    world_entry_support.rejoined(character: played, entered: unit)
+  assert rejoined.grid_craft == played.grid_craft
+    as "a rejoin of the stay keeps the craft"
+  assert crafts(frames: world_entry_support.frames_of(effects: again)) == []
+    as "and is sent no 0x854, as it is sent no profession list: a stated gap"
   let #(none, _, _) =
     world_entry_support.entry_holding_a_craft(
       tables:,
