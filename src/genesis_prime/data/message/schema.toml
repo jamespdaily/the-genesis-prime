@@ -6116,6 +6116,59 @@ fields = [
   { name = "silent", kind = "unsigned", bits = 1, evidence = "0x140087270", named_by = "opcode.0x37e" },
 ]
 
+[[message]]
+id = 0x0164
+name = "instance_settings_show"
+direction = "server_to_client"
+evidence = "opcode.0x164"
+summary = "shows the instance settings dialog for a portal, whatever the portal's type; only for a type 1 portal does the client also start interaction 0x24"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x164", named_by = "opcode.0x164" },
+  { name = "allowed_difficulties", kind = "unsigned", bits = 2, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "flags", kind = "unsigned", bits = 11, evidence = "opcode.0x164", open = "What did the nine flag bits the client does not read mean? Bit 0 lets the player choose level scaling and bit 9 says the instance has prime levels (opcode.0x164)." },
+  { name = "existing_difficulty", kind = "unsigned", bits = 2, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "max_prime_level_world", kind = "unsigned", bits = 8, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "max_prime_level_group", kind = "unsigned", bits = 8, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "scaling_level", kind = "unsigned", bits = 8, evidence = "opcode.0x164", open = "What did retail put in the scaling level? The stock dialog does not use it (opcode.0x164)." },
+  { name = "existing_scaling", kind = "unsigned", bits = 1, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "existing_prime_level", kind = "unsigned", bits = 8, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "is_raid", kind = "unsigned", bits = 1, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "prime_allowed", kind = "unsigned", bits = 1, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+]
+
+[[message]]
+id = 0x0163
+name = "instance_settings_chosen"
+direction = "client_to_server"
+evidence = "opcode.0x163"
+summary = "the player pressed Enter in the instance settings dialog; the client checks only that the difficulty is 0 or 1, and can send a unit id of 0"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x163", named_by = "0x140701650" },
+  { name = "difficulty", kind = "unsigned", bits = 2, evidence = "opcode.0x163", named_by = "0x140701650" },
+  { name = "prime_level", kind = "unsigned", bits = 8, evidence = "opcode.0x163", named_by = "0x140701650" },
+  { name = "flags", kind = "unsigned", bits = 11, evidence = "opcode.0x163", named_by = "opcode.0x163" },
+]
+
+[[message]]
+id = 0x00D2
+name = "instance_settings_closed"
+direction = "client_to_server"
+evidence = "opcode.0xd2"
+summary = "the instance settings dialog was closed; after an Enter the client sends it too, with a unit id of 0"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0xd2", named_by = "opcode.0xd2" },
+]
+
+[[message]]
+id = 0x00D3
+name = "instance_settings_hide"
+direction = "server_to_client"
+evidence = "opcode.0xd3"
+summary = "hides the instance settings dialog; the client closes it by itself only for a type 1 portal"
+fields = [
+  { name = "unread_1", kind = "unsigned", bits = 32, evidence = "opcode.0xd3", named_by = "opcode.0xd3" },
+]
+
 [[record]]
 name = "public_event_socket"
 evidence = "0x14007b490"

@@ -102,7 +102,6 @@ pub fn wearer_of(
     world_id: start_place.training_world,
     zone: pinned_zone,
     items: [],
-    house_item: False,
     tradeskills: [],
     achievements: [],
     loadout: held_loadout,

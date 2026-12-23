@@ -138,6 +138,12 @@ import genesis_prime/data/message/housing_residences.{type HousingResidences}
 import genesis_prime/data/message/housing_result.{type HousingResult}
 import genesis_prime/data/message/innate_index_set.{type InnateIndexSet}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
+import genesis_prime/data/message/instance_settings_hide.{
+  type InstanceSettingsHide,
+}
+import genesis_prime/data/message/instance_settings_show.{
+  type InstanceSettingsShow,
+}
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
 import genesis_prime/data/message/item_charges_changed.{type ItemChargesChanged}
@@ -491,6 +497,8 @@ pub type ServerMessage {
   RandomRollResult(message: RandomRollResult)
   UnitSeatSet(message: UnitSeatSet)
   UnitInUseSet(message: UnitInUseSet)
+  InstanceSettingsShow(message: InstanceSettingsShow)
+  InstanceSettingsHide(message: InstanceSettingsHide)
   PublicEventJoin(message: PublicEventJoin)
   PublicEventLeave(message: PublicEventLeave)
   PublicEventObjective(message: PublicEventObjective)
@@ -1038,6 +1046,20 @@ pub fn decode(
       decoded(body, message_id, random_roll_result.decode, RandomRollResult)
     0x08CF -> decoded(body, message_id, unit_seat_set.decode, UnitSeatSet)
     0x0755 -> decoded(body, message_id, unit_in_use_set.decode, UnitInUseSet)
+    0x0164 ->
+      decoded(
+        body,
+        message_id,
+        instance_settings_show.decode,
+        InstanceSettingsShow,
+      )
+    0x00D3 ->
+      decoded(
+        body,
+        message_id,
+        instance_settings_hide.decode,
+        InstanceSettingsHide,
+      )
     0x0112 ->
       decoded(body, message_id, public_event_join.decode, PublicEventJoin)
     0x0113 ->
@@ -1253,6 +1275,8 @@ pub fn name(message: ServerMessage) -> String {
     RandomRollResult(..) -> "random_roll_result"
     UnitSeatSet(..) -> "unit_seat_set"
     UnitInUseSet(..) -> "unit_in_use_set"
+    InstanceSettingsShow(..) -> "instance_settings_show"
+    InstanceSettingsHide(..) -> "instance_settings_hide"
     PublicEventJoin(..) -> "public_event_join"
     PublicEventLeave(..) -> "public_event_leave"
     PublicEventObjective(..) -> "public_event_objective"

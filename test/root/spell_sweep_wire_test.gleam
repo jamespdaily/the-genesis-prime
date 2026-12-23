@@ -55,7 +55,8 @@ fn planned(row row: spell_sweep.Row) -> Bool {
 
 // Whole server: the sweep seats one character of each of six classes through real connections and reads each bag from the server's frames
 /// One character of each class the sweep seats (1, 2, 3, 4, 5 and 7) at level 50 reads a bag
-/// of 32 slots: the class's 28 abilities, the 3 abilities an AMP gates and the Recall item.
+/// of 33 slots: the class's 28 abilities, the 3 abilities an AMP gates and the Recall Ability and
+/// House items.
 pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -77,7 +78,7 @@ pub fn sweep_seats_six_classes_with_full_bag_test() -> Nil {
       as {
         "class "
         <> int.to_string(run.class_id)
-        <> " reads a bag of 32 slots: 28 abilities, 3 an AMP gates and Recall"
+        <> " reads a bag of 33 slots: 28 abilities, 3 an AMP gates, Recall and House"
       }
   })
 }

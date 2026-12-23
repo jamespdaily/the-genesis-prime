@@ -868,6 +868,7 @@ pub fn answered_within(
     )
     store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.TurnedIn(..)
     | store.CurrencySet(..)

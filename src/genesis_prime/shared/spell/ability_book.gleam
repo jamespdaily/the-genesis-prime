@@ -1,9 +1,8 @@
 //// The abilities a character holds at a level, as the ability bag the client's press names
 //// by index: the class's level-1 abilities, its innate, the Recall Ability item, the House
-//// item of a residence owner, then each ability the level has reached. The bag is a function
-//// of the class, the level and whether the character owns a residence, so a character that
-//// levels in a session and one that logs in at that level hold the same bag in the same
-//// order, and nothing about the bag is saved.
+//// item, then each ability the level has reached. The bag is a function of the class and the
+//// level, so a character that levels in a session and one that logs in at that level hold the
+//// same bag in the same order, and nothing about the bag is saved.
 ////
 //// ```
 //// Loadout (abilities, innate, later) + level ─▶ bag(level) ─▶ 0x0111 per slot, 0x01A0 of the book
@@ -19,11 +18,11 @@
 ////   has no rule for who holds it): the Recall frame's button walks the bag from index 0 for
 ////   the first item of Spell4Base 7575 (`0x1405c9900`), so the slot is the server's pick, a
 ////   guess: after the innate, so a rise's abilities keep the indexes `granted` gives them.
-//// - **The House item** is in the bag of a character that owns a residence, right after the
-////   Recall Ability item: the recall bar's House button walks the bag from index 0 for the
-////   first item of Spell4Base 22919 (`0x1405c9900`). The slot is the server's pick, a guess,
-////   and the item is sent with the bag at each join, so a residence settled in play gives
-////   it at the next join. A character without a residence has no such item.
+//// - **The House item** is in every character's bag, right after the Recall Ability item:
+////   the recall bar's House button walks the bag from index 0 for the first item of
+////   Spell4Base 22919 (`0x1405c9900`). The slot is the server's pick, a guess. A character
+////   with no home holds it too, so a home settled in play moves no bag slot: the client shows
+////   the House button to an owner only, and the server moves nobody for a press without a home.
 //// - **A rise grants** the later abilities above the old level and at or below the new one,
 ////   in the bag's order, so the bag at a level is the bag at a lower level followed by what
 ////   the rise between them grants.
@@ -53,23 +52,15 @@ import gleam/list
 import gleam/option.{None, Some}
 
 /// The ability bag at a level, as Spell4Base ids by bag index. A press names a bag index.
-/// `house_item` is whether the character owns a residence, which adds the House item.
-pub fn bag(
-  loadout loadout: Loadout,
-  level level: Int,
-  house_item house_item: Bool,
-) -> List(Spell4BaseId) {
+pub fn bag(loadout loadout: Loadout, level level: Int) -> List(Spell4BaseId) {
   let start = case loadout.innate {
     Some(held) -> list.append(loadout.abilities, [held.active_base])
     None -> loadout.abilities
   }
-  let items = case house_item {
-    True -> [
-      Spell4BaseId(recall_spells.recall_item_base),
-      Spell4BaseId(recall_spells.house_item_base),
-    ]
-    False -> [Spell4BaseId(recall_spells.recall_item_base)]
-  }
+  let items = [
+    Spell4BaseId(recall_spells.recall_item_base),
+    Spell4BaseId(recall_spells.house_item_base),
+  ]
   list.flatten([start, items, granted(loadout:, from_level: 1, to_level: level)])
 }
 
@@ -80,11 +71,10 @@ pub fn book(
   tables tables: table_store.Tables,
   loadout loadout: Loadout,
   level level: Int,
-  house_item house_item: Bool,
 ) -> List(Spell4BaseId) {
   spell_plan.book(
     plans: spell_plan.plans_with_later(tables:),
-    bag: bag(loadout:, level:, house_item:),
+    bag: bag(loadout:, level:),
   )
 }
 
@@ -103,12 +93,8 @@ pub fn granted(
 }
 
 /// How many items the bag holds at a level: the next free bag index.
-pub fn size(
-  loadout loadout: Loadout,
-  level level: Int,
-  house_item house_item: Bool,
-) -> Int {
-  list.length(bag(loadout:, level:, house_item:))
+pub fn size(loadout loadout: Loadout, level level: Int) -> Int {
+  list.length(bag(loadout:, level:))
 }
 
 /// A bag ability that is available only while an AMP is in the active set's list.

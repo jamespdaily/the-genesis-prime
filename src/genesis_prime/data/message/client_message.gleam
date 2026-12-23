@@ -120,6 +120,12 @@ import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{type InputKeySetSelect}
+import genesis_prime/data/message/instance_settings_chosen.{
+  type InstanceSettingsChosen,
+}
+import genesis_prime/data/message/instance_settings_closed.{
+  type InstanceSettingsClosed,
+}
 import genesis_prime/data/message/interaction_request.{type InteractionRequest}
 import genesis_prime/data/message/item_delete.{type ItemDelete}
 import genesis_prime/data/message/item_move.{type ItemMove}
@@ -333,6 +339,8 @@ pub type ClientMessage {
   RapidTransportRequest(message: RapidTransportRequest)
   ChairSitRequest(message: ChairSitRequest)
   EmoteRequest(message: EmoteRequest)
+  InstanceSettingsChosen(message: InstanceSettingsChosen)
+  InstanceSettingsClosed(message: InstanceSettingsClosed)
 }
 
 /// Why a body is not a message the client sends.
@@ -698,6 +706,20 @@ pub fn decode(
     0x014E ->
       decoded(body, message_id, chair_sit_request.decode, ChairSitRequest)
     0x037E -> decoded(body, message_id, emote_request.decode, EmoteRequest)
+    0x0163 ->
+      decoded(
+        body,
+        message_id,
+        instance_settings_chosen.decode,
+        InstanceSettingsChosen,
+      )
+    0x00D2 ->
+      decoded(
+        body,
+        message_id,
+        instance_settings_closed.decode,
+        InstanceSettingsClosed,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -847,6 +869,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     RapidTransportRequest(message:) -> rapid_transport_request.encode(message)
     ChairSitRequest(message:) -> chair_sit_request.encode(message)
     EmoteRequest(message:) -> emote_request.encode(message)
+    InstanceSettingsChosen(message:) -> instance_settings_chosen.encode(message)
+    InstanceSettingsClosed(message:) -> instance_settings_closed.encode(message)
   }
 }
 
@@ -985,6 +1009,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     RapidTransportRequest(..) -> rapid_transport_request.message_id
     ChairSitRequest(..) -> chair_sit_request.message_id
     EmoteRequest(..) -> emote_request.message_id
+    InstanceSettingsChosen(..) -> instance_settings_chosen.message_id
+    InstanceSettingsClosed(..) -> instance_settings_closed.message_id
   }
 }
 
@@ -1123,6 +1149,8 @@ pub fn name(message: ClientMessage) -> String {
     RapidTransportRequest(..) -> "rapid_transport_request"
     ChairSitRequest(..) -> "chair_sit_request"
     EmoteRequest(..) -> "emote_request"
+    InstanceSettingsChosen(..) -> "instance_settings_chosen"
+    InstanceSettingsClosed(..) -> "instance_settings_closed"
   }
 }
 
