@@ -210,9 +210,9 @@ jobs:
         env:
           CHECK_REPORT_DIR: ${{ runner.temp }}/check-reports
         run: ./check part ${{ matrix.name }}
-      - name: Print the database's slow statements and checkpoints
+      - name: Print the database's slow statements, lock waits and disk syncs
         if: ${{ always() && (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') }}
-        run: docker logs postgres 2>&1 | grep -E 'checkpoint|duration:|still waiting|acquired' | cut -c1-400 | tail -200 || true
+        run: docker logs postgres 2>&1 | grep -E 'duration:|still waiting|acquired|sync=([1-9]|0\.[1-9])' | cut -c1-400 | tail -100 || true
       - name: Name the part's reports
         id: reports
         if: ${{ always() && (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') }}
@@ -273,18 +273,6 @@ jobs:
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
     env:
       GENESIS_NO_CLIENT: "1"
       PGHOST: localhost
@@ -313,6 +301,11 @@ jobs:
           fi
       - if: steps.files.outputs.any == 'true'
         uses: ./.github/actions/toolchain
+      - name: Start the database
+        if: steps.files.outputs.any == 'true'
+        uses: ./.github/actions/data-setup
+        with:
+          client: "false"
       - name: Build the Gleam build
         if: steps.files.outputs.any == 'true'
         run: gleam build
