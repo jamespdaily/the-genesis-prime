@@ -2,9 +2,11 @@
 //// time in, what each player is told out. The event is the client's PublicEvent 161 (Kel
 //// Voreth, World 1336) as its rows give it. Expected values come from these places.
 ////
-//// - Objective 445 (the Blood Pit) needs 3 kills of TargetGroup 3972, any unit of UnitRace
-////   184 or 278. Grond (Creature2 32534, race 278), Drokk (32536) and Trogun (32531, 32533,
-////   race 184) are of those races too, so each boss's death counts there.
+//// - Objective 445 (the Blood Pit) needs 3 kills. Its row's TargetGroup 3972 is any unit
+////   of UnitRace 184 or 278, which Grond (Creature2 32534, race 278), Drokk (32536) and
+////   Trogun (32531, 32533, race 184) are too, so the server counts bezgelor's four pit
+////   creatures instead: Creature2 51068, 51069, 50991 and 50992, the gladiator and the
+////   necromancer, normal and veteran, all of race 184. No boss's death counts there.
 //// - Objectives 444 and 446 need one kill of Grond or of Drokk, and 449, a script objective,
 ////   the death of Trogun. Objective 3202 is "within 40 minutes": 2,400,000 ms.
 //// - The order 445, 444, 446, 449 is retail guides' and bezgelor's: no row gives it.
@@ -80,13 +82,10 @@ fn all_but_trogun() -> List(target_group.Unit) {
 }
 
 fn dungeon() -> State {
-  events.new(events: [news_of.kel_voreth()], stored: [
-    osun(),
-    grond(),
-    drokk(),
-    trogun(),
-    slave(),
-  ])
+  events.new(
+    events: [news_of.kel_voreth()],
+    stored: news_of.stored([trogun(), slave(), ..all_but_trogun()]),
+  )
 }
 
 fn told(news: List(#(UnitAddress, News)), number: Int) -> List(News) {
@@ -168,27 +167,32 @@ pub fn a_kill_made_before_its_objective_opens_counts_when_it_opens_test() -> Nil
   list.each(
     [
       #("Grond, then the pit", [
-        #([grond()], [changed(445, Active, 1, 1000)]),
-        #([grond(), osun()], [changed(445, Active, 2, 2000)]),
-        #([grond(), osun(), osun()], [
-          changed(445, Succeeded, 3, 3000),
+        #([grond()], []),
+        #([grond(), osun()], [changed(445, Active, 1, 2000)]),
+        #([grond(), osun(), osun()], [changed(445, Active, 2, 3000)]),
+        #([grond(), osun(), osun(), osun()], [
+          changed(445, Succeeded, 3, 4000),
           changed(444, Succeeded, 1, 0),
           changed(446, Active, 0, 0),
         ]),
       ]),
-      // The three bosses fill the Blood Pit's count, so the last of them ends the run.
       #("the bosses in reverse order, then the pit", [
-        #([trogun()], [changed(445, Active, 1, 1000)]),
-        #([trogun(), drokk()], [changed(445, Active, 2, 2000)]),
-        #([trogun(), drokk(), grond()], [
-          changed(445, Succeeded, 3, 3000),
+        #([trogun()], []),
+        #([trogun(), drokk()], []),
+        #([trogun(), drokk(), grond()], []),
+        #([trogun(), drokk(), grond(), osun()], [changed(445, Active, 1, 4000)]),
+        #([trogun(), drokk(), grond(), osun(), osun()], [
+          changed(445, Active, 2, 5000),
+        ]),
+        #([trogun(), drokk(), grond(), osun(), osun(), osun()], [
+          changed(445, Succeeded, 3, 6000),
           changed(444, Succeeded, 1, 0),
           changed(446, Succeeded, 1, 0),
           changed(449, Succeeded, 1, 0),
-          changed(3202, Succeeded, 1, 3000),
-          ended(3000, Succeeded),
+          changed(3202, Succeeded, 1, 6000),
+          ended(6000, Succeeded),
         ]),
-        #([trogun(), drokk(), grond(), osun()], []),
+        #([trogun(), drokk(), grond(), osun(), osun(), osun(), osun()], []),
       ]),
     ],
     fn(row) {
@@ -200,6 +204,26 @@ pub fn a_kill_made_before_its_objective_opens_counts_when_it_opens_test() -> Nil
         assert told(news, 1) == expected as reason
         state
       })
+    },
+  )
+}
+
+pub fn only_the_pits_own_creatures_count_for_the_blood_pit_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let counted = [changed(445, Active, 1, 1000)]
+  list.each(
+    [
+      #("the gladiator", 51_068, counted),
+      #("the veteran gladiator", 51_069, counted),
+      #("the necromancer", 50_991, counted),
+      #("the veteran necromancer", 50_992, counted),
+      #("a gladiator elsewhere in the dungeon, of race 184", 51_453, []),
+    ],
+    fn(row) {
+      let #(reason, creature_id, expected) = row
+      let unit = news_of.kel_voreth_unit(creature_id, race: 184)
+      let #(_, news) = news_of.run(started(), [#(2000, Dead([unit]))])
+      assert told(news, 1) == expected as reason
     },
   )
 }

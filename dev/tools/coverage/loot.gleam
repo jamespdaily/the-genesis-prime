@@ -76,9 +76,7 @@ pub fn row(
   use vendor_rows <- result.map(content_vendor.item_rows(db))
   let fighting =
     list.filter(returned.rows, fn(row) {
-      result.is_ok(creature_unit_type.of_entity_type(
-        entity_type: row.entity_type,
-      ))
+      creature_unit_type.is_fighting(entity_type: row.entity_type)
     })
     |> list.map(fn(row) { #(row.creature_id, #(row.has_list, row.has_guess)) })
     |> dict.from_list

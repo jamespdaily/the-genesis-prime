@@ -19,6 +19,8 @@
 ////   ─▶ `before` only (the path's own frames are the character's): `copies` holds the path
 //// Copy(revision, TitleChanged(id), before)
 ////   ─▶ `before`, 0x189 for the player, the news `TitleChanged` to each viewer; the unit's record holds id
+//// Copy(revision, TradeskillsChanged(tiers), before)
+////   ─▶ `before` only: `copies` holds the tiers
 //// ```
 ////
 //// - **The standing spells follow the unit's frames**: a copy that changes them says so
@@ -42,7 +44,7 @@ import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/copy.{
   type Bars, type Change, BarsChanged, GearChanged, ItemsChanged, LevelChanged,
-  PathChanged, QuestsChanged, TitleChanged,
+  PathChanged, QuestsChanged, TitleChanged, TradeskillsChanged,
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -107,8 +109,8 @@ pub fn applied(
         // what it reads (the spell gate) is read from `copies`, and the sight recheck that
         // follows every input (`take.settled`, `visibility_check.checked`) reads the path the
         // same way, so a creature a path gates is shown or hidden by the input that applied
-        // the copy.
-        QuestsChanged(..) | PathChanged(..) ->
+        // the copy. The tradeskill tiers are read by the next press.
+        QuestsChanged(..) | PathChanged(..) | TradeskillsChanged(..) ->
           Ok(Copied(state: held, outs: written, standing: False))
         // The title is the unit's record's own: the player's client is told 0x189, each viewer
         // is told by the news, and a viewer or ghost made later reads the record.

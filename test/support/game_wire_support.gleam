@@ -40,6 +40,7 @@ import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
 import genesis_prime/root/content/content
+import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/spawn as content_spawn
@@ -1101,7 +1102,7 @@ pub fn world_over_content_with(
 
 /// The change of the server's settings `world_over_content_with` passes through: the game
 /// connections take the game numbers `numbers` and the game settings `game` makes of the
-/// tests' own, and the tables `tables`; with `tutorial`, also the content the load put under
+/// tests' own, the tables `tables` and the load's gathering content; with `tutorial`, also the content the load put under
 /// the settings' spawn key (the tutorial's chain, its landings and the objectives' scripts).
 pub fn game_adjusted(
   tables tables: table_store.Tables,
@@ -1110,13 +1111,14 @@ pub fn game_adjusted(
   game game: fn(GameSettings) -> GameSettings,
 ) -> fn(server.Settings) -> server.Settings {
   fn(settings: server.Settings) {
+    let key = settings.world.spawns
     let held =
       connection_state.Settings(
         ..settings.game.settings,
         numbers: numbers(settings.game.settings.numbers),
         game: game(settings.game.settings.game),
+        harvest: content_harvest.content(key:),
       )
-    let key = settings.world.spawns
     server.Settings(
       ..settings,
       game: server.Served(..settings.game, settings: case tutorial {

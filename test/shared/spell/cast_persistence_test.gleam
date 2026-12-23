@@ -29,6 +29,7 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/table/id.{
   PrerequisiteId, Spell4BaseId, Spell4EffectsId, Spell4Id,
 }
+import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/step/step.{type TimerId, LogDebug}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/class_resource
@@ -67,7 +68,9 @@ fn persisted(
   caster caster: Caster,
   at ms: Int,
 ) -> #(State, List(Effect)) {
-  cast.persisted(cast: state, caster:, now: support.at(ms:))
+  cast.persisted(cast: state, caster:, now: support.at(ms:), place_of: fn(_) {
+    Error(Nil)
+  })
 }
 
 /// The Spell4 id and the cast id of each 0x7ff the effects write (a child's start; a
@@ -285,6 +288,65 @@ pub fn a_persistence_of_a_type_not_read_keeps_the_cast_with_one_debug_line_for_t
     0x07F4,
   )
     as "the cast's go still comes"
+}
+
+pub fn an_arc_persistence_of_a_cast_on_the_caster_reads_the_casters_own_pose_alone_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Prerequisite 7295: type 108, PositionalRequirement 1 (centre 0, range 90). The caster is
+  // both units, so the direction between them is atan2(-0.0, -0.0) = -pi, inside the arc only
+  // for a yaw within 45 degrees of pi (`0x14049d940`).
+  let assert Ok(arc) =
+    prerequisite.load(
+      id: PrerequisiteId(7295),
+      lookups: prerequisite.lookups_of(tables: fixture_tables.shared()),
+    )
+    as "the fixture holds Prerequisite 7295"
+  let caster = support.caster()
+  let #(state, _) =
+    support.press_by(
+      plans: support.plans_of([
+        casting_for_a_second(
+          caster_persistence: Some(arc),
+          target_persistence: None,
+        ),
+      ]),
+      state: cast_state.new(),
+      caster:,
+      bag: bag_of_base_3,
+      at: 1000,
+    )
+  // A place 5 m along -z of the caster: behind it at yaw pi, ahead of it at yaw 0.
+  let elsewhere =
+    start_place.moved(
+      place: caster.place,
+      x: start_place.x(caster.place),
+      y: start_place.y(caster.place),
+      z: start_place.z(caster.place) -. 5.0,
+    )
+  list.each(
+    [
+      #(3.1415927, [], "yaw pi passes, though the place is behind"),
+      #(0.0, [282], "yaw 0 fails, though the place is ahead"),
+    ],
+    fn(row) {
+      let #(yaw, results, why) = row
+      let turned =
+        start_place.turned(
+          place: caster.place,
+          facing: Facing(yaw:, pitch: 0.0, roll: 0.0),
+        )
+      let #(_, effects) =
+        cast.persisted(
+          cast: state,
+          caster: cast_state.Caster(..caster, place: turned),
+          now: support.at(ms: 1100),
+          place_of: fn(_) { Ok(elsewhere) },
+        )
+      assert list.map(support.failed(effects:), fn(failed) { failed.1 })
+        == results
+        as why
+    },
+  )
 }
 
 pub fn a_target_persistence_on_a_cast_whose_primary_target_is_a_creature_is_not_checked_test() -> Nil {

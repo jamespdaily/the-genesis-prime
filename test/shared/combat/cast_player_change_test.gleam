@@ -1041,6 +1041,7 @@ pub fn the_end_of_a_change_told_to_a_player_is_told_once_by_each_path_that_ends_
           cast: state,
           caster: cast_state.Caster(..fighting, in_combat: False),
           now: support.at(ms: 1100),
+          place_of: fn(_) { Error(Nil) },
         )
       },
       finishes: True,
@@ -1063,6 +1064,7 @@ pub fn the_end_of_a_change_told_to_a_player_is_told_once_by_each_path_that_ends_
           cast: state,
           caster: cast_state.Caster(..fighting, in_combat: False),
           now: support.at(ms: 1100),
+          place_of: fn(_) { Error(Nil) },
         )
       },
       finishes: True,

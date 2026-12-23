@@ -612,6 +612,7 @@ fn stopped(
         cast: run.state,
         caster: cast_state.Caster(..run.caster, in_combat: False),
         now:,
+        place_of: fn(_) { Error(Nil) },
       )
   }
 }

@@ -21,6 +21,7 @@ import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
@@ -52,6 +53,7 @@ import genesis_prime/shared/creature/static_object.{
 }
 import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/spell/telegraph_entries
+import genesis_prime/shared/tradeskill/harvest_yield
 import genesis_prime/shared/unit/unit_fields
 import gleam/dict
 import gleam/int
@@ -1064,6 +1066,7 @@ fn put_worlds(
   content_creature_drop.put(key:, lists: creature_drop.none())
   content_loot_bag_content.put(key:, contents: loot_bag_content.none())
   content_creature_set.put(key:, sets: creature_set.none())
+  content_harvest.put(key:, harvest: harvest_yield.none())
   content_creature_kind.put(
     key:,
     kinds: Kinds(..kinds(), default: Kind(..kinds().default, respawn_ms:)),

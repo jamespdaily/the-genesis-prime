@@ -358,6 +358,7 @@ pub fn a_drain_that_leaves_slot_0_under_25_ends_the_cast_by_persistence_38044_an
       cast: state,
       caster: holding(class_id: 1, energy: 25),
       now: support.at(ms: 1500),
+      place_of: fn(_) { Error(Nil) },
     )
   assert at_25 == #(state, [])
     as "Prerequisite 38044 (type 73, vital 5, AtLeast 25) holds at 25: nothing happens"
@@ -366,6 +367,7 @@ pub fn a_drain_that_leaves_slot_0_under_25_ends_the_cast_by_persistence_38044_an
       cast: state,
       caster: holding(class_id: 1, energy: 24),
       now: support.at(ms: 1500),
+      place_of: fn(_) { Error(Nil) },
     )
   assert support.failed(effects:) == [#(start.cast_id, 282, caster_unit, 0)]
     as "38044 fails at 24: 0x7f9 {the cast, 282 Prereq_CasterPersistence, the caster, 0}"
@@ -408,7 +410,12 @@ pub fn the_persistence_columns_stay_unread_test() -> Nil {
       at: 1000,
     )
   let assert [start] = support.started_in(effects:)
-  assert cast.persisted(cast: state, caster: still, now: support.at(ms: 1500))
+  assert cast.persisted(
+      cast: state,
+      caster: still,
+      now: support.at(ms: 1500),
+      place_of: fn(_) { Error(Nil) },
+    )
     == #(state, [])
     as "a caster whose word is 0 neither moves nor jumps: the cast stays"
   let ended_by = fn(flags: Int) {
@@ -417,6 +424,7 @@ pub fn the_persistence_columns_stay_unread_test() -> Nil {
         cast: state,
         caster: cast_state.Caster(..still, state_flags: flags),
         now: support.at(ms: 1500),
+        place_of: fn(_) { Error(Nil) },
       )
     support.failed(effects:)
   }
@@ -457,7 +465,12 @@ pub fn a_press_at_25_to_49_pays_and_the_cast_ends_at_its_first_persistence_check
     assert energy_of(caster: paid) <. 25.0
       as "which leaves 0 to 24 points, under the 25 that 38044 asks"
     let #(_, checked) =
-      cast.persisted(cast: state, caster: paid, now: support.at(ms: 1001))
+      cast.persisted(
+        cast: state,
+        caster: paid,
+        now: support.at(ms: 1001),
+        place_of: fn(_) { Error(Nil) },
+      )
     assert list.map(support.failed(effects: checked), fn(failure) { failure.1 })
       == [282]
       as "the first check ends the cast with 282"
@@ -469,6 +482,7 @@ pub fn a_press_at_25_to_49_pays_and_the_cast_ends_at_its_first_persistence_check
       cast: state,
       caster: after(caster:, effects:),
       now: support.at(ms: 1001),
+      place_of: fn(_) { Error(Nil) },
     )
   assert checked == []
     as "50 pays to 25, which 38044 still allows: the cast stands"

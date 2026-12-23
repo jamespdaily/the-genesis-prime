@@ -33,7 +33,7 @@
 ////   requirement, a required zone, an unread target condition bit or a target angle that a
 ////   movement flag of the caster can waive is refused as not built; line of sight and
 ////   terrain (166); invulnerable and immune states (96, 92), a taxi
-////   ride (120) and a duel; the creature word 0x18 of a tradeskill node target (181); and an
+////   ride (120) and a duel; a node on a housing plot (181, GameFormula 869); and an
 ////   unnamed game word at `0x7258` that can waive 323 for a PvP-flagged friendly target (read
 ////   as clear).
 

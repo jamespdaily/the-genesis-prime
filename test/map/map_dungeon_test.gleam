@@ -224,15 +224,19 @@ pub fn a_copy_empty_for_ten_minutes_starts_its_slain_spawns_again_test() -> Nil 
   assert started(taken) == [first]
 }
 
-/// Two gladiators of the Blood Pit (spawns 1 and 2), Grond, Drokk and Trogun (3, 4 and 5).
+/// Three gladiators of the Blood Pit (spawns 1, 2 and 6), Grond, Drokk and Trogun (3, 4
+/// and 5).
 fn bosses() -> List(Spawn) {
-  list.index_map([51_068, 51_068, 32_534, 32_536, 32_531], fn(creature_id, i) {
-    Spawn(
-      ..spawn_support.battle_beast(number: i + 1, x: 100.0 +. int.to_float(i)),
-      creature_id: Creature2Id(creature_id),
-      faction_id: 691,
-    )
-  })
+  list.index_map(
+    [51_068, 51_068, 32_534, 32_536, 32_531, 51_068],
+    fn(creature_id, i) {
+      Spawn(
+        ..spawn_support.battle_beast(number: i + 1, x: 100.0 +. int.to_float(i)),
+        creature_id: Creature2Id(creature_id),
+        faction_id: 691,
+      )
+    },
+  )
 }
 
 /// The copy with its bosses, started and with nobody in it.
@@ -409,14 +413,18 @@ pub fn the_end_reaches_each_player_in_the_dungeon_once_dead_or_alive_test() -> N
   let #(state, _) =
     spawns.life(state:, at_ms: 6200, connection: 2, alive: False)
 
-  // Trogun, Drokk and Grond, then a further kill.
-  list.fold([#(5, 0), #(4, 0), #(3, 1), #(1, 0)], state, fn(state, kill) {
-    let #(spawn, ends) = kill
-    let #(state, taken) = slay(state:, at_ms: 7000, spawn:)
-    assert ends_told(taken, state, 1) == ends as int.to_string(spawn)
-    assert ends_told(taken, state, 2) == ends as int.to_string(spawn)
-    state
-  })
+  // Trogun, Drokk and Grond, then the three of the Blood Pit, then a kill told again.
+  list.fold(
+    [#(5, 0), #(4, 0), #(3, 0), #(1, 0), #(2, 0), #(6, 1), #(6, 0)],
+    state,
+    fn(state, kill) {
+      let #(spawn, ends) = kill
+      let #(state, taken) = slay(state:, at_ms: 7000, spawn:)
+      assert ends_told(taken, state, 1) == ends as int.to_string(spawn)
+      assert ends_told(taken, state, 2) == ends as int.to_string(spawn)
+      state
+    },
+  )
   Nil
 }
 
@@ -524,14 +532,16 @@ pub fn a_door_opens_for_each_viewer_when_its_objective_succeeds_test() -> Nil {
   let #(state, _) =
     spawns.join(state:, at_ms: 6000, connection: 3, x: spawns.far)
 
+  // Drokk dies first: the pit does not count him, and 446 stays closed until 444 is done.
   let #(state, first) = slay(state:, at_ms: 7000, spawn: 1)
   let #(state, second) = slay(state:, at_ms: 7000, spawn: 2)
+  let #(state, boss) = slay(state:, at_ms: 7000, spawn: 4)
   assert door_changes(first, state, units) == []
     && door_changes(second, state, units) == []
-    as "two of the pit's three kills open nothing"
+    && door_changes(boss, state, units) == []
+    as "two of the pit's three kills and a boss's death open nothing"
 
-  // Drokk is the third kill the Blood Pit counts, and 446 stays closed until 444 is done.
-  let #(state, pit) = slay(state:, at_ms: 7000, spawn: 4)
+  let #(state, pit) = slay(state:, at_ms: 7000, spawn: 6)
   assert door_changes(pit, state, units)
     == [#(1, 32_778, DoorOpen), #(2, 32_778, DoorOpen)]
     as "the Blood Pit's end opens Grond's gate alone"
@@ -558,7 +568,7 @@ pub fn a_player_who_meets_a_door_later_sees_it_as_it_stands_test() -> Nil {
     spawns.join(state:, at_ms: 6000, connection: 2, x: spawns.far)
   let #(state, _) = slay(state:, at_ms: 7000, spawn: 1)
   let #(state, _) = slay(state:, at_ms: 7000, spawn: 2)
-  let #(state, _) = slay(state:, at_ms: 7000, spawn: 4)
+  let #(state, _) = slay(state:, at_ms: 7000, spawn: 6)
   let after_the_pit = [
     #(32_778, Ok(4)),
     #(32_779, Ok(3)),

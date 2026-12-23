@@ -8,9 +8,10 @@
 //// - **The order** 445 (the Blood Pit), 444 (Grond), 446 (Drokk), 449 (Trogun) is retail
 ////   guides' and bezgelor's. No row gives it: none has a parent or a display order. The
 ////   text of 445 says the Blood Pit is fought through first.
-//// - **445** counts by its row's TargetGroup, a group of races (184 and 278) that holds the
-////   three bosses too; bezgelor counts four creatures of the pit instead and keeps Grond
-////   passive until it is done.
+//// - **445**'s row names TargetGroup 3972, a group of races (184 and 278) that holds the
+////   three bosses too. The server counts bezgelor's four pit creatures instead (a guess,
+////   bezgelor's), since the row's own text says "You must fight your way through the Blood
+////   Pit before you can progress": counted by the group, the bosses' deaths would finish it.
 //// - **449** is a script objective with no count. Creature2 32531 and 32533 are described
 ////   "e449 - Forgemaster Trogun - Normal / Veteran", so the death of either completes it.
 //// - **3202** reads "within 40 minutes". That the limit itself is too late is a guess;
@@ -40,7 +41,8 @@ import gleam/result
 pub type Step {
   /// Its row counts the kills of its TargetGroup.
   Counted(objective: PublicEventObjectiveId)
-  /// The death of one of these creatures completes it.
+  /// The deaths of these creatures count for it: it needs as many as its row's count, and
+  /// one where the row has none.
   Named(objective: PublicEventObjectiveId, creatures: List(Creature2Id))
 }
 
@@ -83,7 +85,15 @@ const kel_voreth =
   DungeonEvent(
     event_id: PublicEventId(161),
     steps: [
-      Counted(PublicEventObjectiveId(445)),
+      Named(
+        PublicEventObjectiveId(445),
+        creatures: [
+          Creature2Id(51_068),
+          Creature2Id(51_069),
+          Creature2Id(50_991),
+          Creature2Id(50_992),
+        ],
+      ),
       Counted(PublicEventObjectiveId(444)),
       Counted(PublicEventObjectiveId(446)),
       Named(
@@ -176,11 +186,14 @@ pub fn gaps() -> List(gap.Entry) {
       int.to_string(list.length(kel_voreth.unrun))
         <> " goals of Kel Voreth's event are not run, so its tracker shows none of them, which is a guess of what a player should see",
       "the points of Kel Voreth's medals are another server's guess",
-      "Kel Voreth's Blood Pit counts any dead creature of its group's races in the dungeon, the three bosses too, and nothing holds Grond until it is done, so the event can finish with no kill in the pit",
+      "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
       "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since no boss fight shuts them",
       "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
       "that a door's stand state 3 is closed and 4 is open is another server's, not read in the client",
       "Kel Voreth's Blood Pit Gate (Creature2 32777) is not placed, since no prop of it is known",
+      // Read from the client's Lua (PublicEventStats.lua, `BuildDungeonMedalScreen`), not
+      // seen in the client.
+      "the medals button of the end window of Kel Voreth's event opens a list with no goals, because the goals it lists are among those not run",
     ],
     fn(missing) { gap.Entry(area: "Dungeons", missing:) },
   )

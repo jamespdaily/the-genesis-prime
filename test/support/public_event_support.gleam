@@ -248,6 +248,14 @@ pub fn kel_voreth_unit(
   )
 }
 
+/// Each of these units once, with how many of them are of it: what a map that stores one
+/// spawn for each holds.
+pub fn stored(units: List(target_group.Unit)) -> List(events.Stored) {
+  list.map(list.unique(units), fn(unit) {
+    events.Stored(unit:, spawns: list.count(units, fn(other) { other == unit }))
+  })
+}
+
 /// The rule's state after the inputs, each at its time, and what the last one told.
 pub fn run(
   state: events.State,

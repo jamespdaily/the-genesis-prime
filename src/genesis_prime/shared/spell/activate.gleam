@@ -61,6 +61,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_conditions
 import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
+import genesis_prime/data/table/tradeskill_harvesting_info
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/creature_path
@@ -438,10 +439,11 @@ fn build(tables tables: table_store.Tables) -> Result(Activations, BuildError) {
   )
   use anim_prerequisites <- result.try(
     list.try_fold(
-      list.append(
+      list.flatten([
         anim_prerequisite_ids(tables:),
         item_prerequisite_ids(tables:),
-      )
+        harvest_prerequisite_ids(tables:),
+      ])
         |> list.unique,
       [],
       fn(loaded, prerequisite_id) {
@@ -572,6 +574,13 @@ fn anim_prerequisite_ids(tables tables: table_store.Tables) -> List(Int) {
   |> list.map(fn(row) { row.prerequisite_id_anim_state })
   |> list.filter(fn(prerequisite_id) { prerequisite_id != 0 })
   |> list.unique
+}
+
+/// The prerequisites a gatherer must meet, one for each kind of harvest node that names one.
+fn harvest_prerequisite_ids(tables tables: table_store.Tables) -> List(Int) {
+  tradeskill_harvesting_info.all(tables)
+  |> list.map(fn(row) { row.prerequisite_id })
+  |> list.filter(fn(prerequisite_id) { prerequisite_id != 0 })
 }
 
 /// The ids of the Prerequisite rows the items name (`Item2.prerequisiteId`), which UseItem
@@ -1074,6 +1083,9 @@ pub type Target {
     /// (genesis_prime/shared/spell/unit_state), which a hostile or beneficial press is refused for.
     unit_states: List(Int),
     withheld: Option(Withheld),
+    /// Whether the creature is a harvest node the player may not gather, which refuses every
+    /// cast of the player's at it (`0x140466b90`).
+    barred: Bool,
   )
 }
 
