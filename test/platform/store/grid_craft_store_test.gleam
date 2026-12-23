@@ -87,16 +87,15 @@ fn rows(held held: Held) -> Held {
   Held(..held, epoch: character_support.epoch(1))
 }
 
-fn ask(stored stored: Stored, request request: store.Request) -> store.Answer {
-  account_store_support.ask(store: stored.store, request:)
-}
-
 fn craft(
   stored stored: Stored,
   request request: store.GridCraftRequest,
 ) -> store.GridCraftAnswer {
   let assert store.ForGridCraft(answer) =
-    ask(stored:, request: store.GridCraft(request:))
+    account_store_support.ask(
+      store: stored.store,
+      request: store.GridCraft(request:),
+    )
     as "a grid craft request is answered for the grid craft"
   answer
 }
@@ -144,8 +143,8 @@ fn seeded() -> Stored {
     )
   // The drop costs nothing and leaves the 100 credits as they are.
   let assert ForItems(store.Bought(..)) =
-    ask(
-      stored:,
+    account_store_support.ask(
+      store: stored.store,
       request: vendor_purchase.request(
         purchase:,
         account_id: stored.account,
@@ -154,8 +153,8 @@ fn seeded() -> Stored {
       ),
     )
     as "the satchel is filled"
-  assert ask(
-      stored:,
+  assert account_store_support.ask(
+      store: stored.store,
       request: store.Tradeskills(
         store.SaveTradeskills(
           account_id: stored.account,

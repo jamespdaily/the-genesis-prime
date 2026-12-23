@@ -812,8 +812,8 @@ pub fn a_grid_finish_takes_no_materials_and_gives_the_tiers_experience_test() ->
   assert after.grid_craft == grid_craft.State(current: None, finishing: None)
   assert after.tradeskills
     == [
-      store.HeldTradeskill(tradeskill_id: 16, experience: 10, active: True),
       skill(2),
+      store.HeldTradeskill(tradeskill_id: 16, experience: 10, active: True),
       skill(17),
     ]
   // Cooking's tier 1 gives no experience (craftXp 0), so no 0x860.

@@ -1007,7 +1007,11 @@ pub fn entry_holding_a_craft(
       reward_tracks: [],
       bind_point_id: 0,
       account_currencies: [],
-      tradeskills: [],
+      // The recipes of the crafts tested are of tradeskill 16, and a character that holds one
+      // holds that tradeskill, so the play sends its profession list.
+      tradeskills: [
+        store.HeldTradeskill(tradeskill_id: 16, experience: 0, active: True),
+      ],
       achievements: [],
       titles: [],
       materials: [],

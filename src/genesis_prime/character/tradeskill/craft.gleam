@@ -511,7 +511,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Crafting",
-      missing: "the circuit and rune crafts: the server answers their press with the cast's refusal and 0x853 pass 0, or logs their messages as unhandled",
+      missing: "the circuit and rune crafts: a rune craft's press is answered with the cast's refusal and 0x853 pass 0, and a circuit craft's 0x852, which carries no cast, is only logged",
     ),
     gap.Entry(
       area: "Crafting",
