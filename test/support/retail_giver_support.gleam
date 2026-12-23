@@ -443,26 +443,27 @@ pub fn planted() -> String {
 // What the join counts over the real record while a page's place is its first listed location
 // (`jabbithole_location.position`): the one place these numbers live, so a change of that choice
 // is a change here and in `position`. The quests with a creature giver and no giver with a stored
-// row are the sum of the counts, 1,538.
+// row are the sum of the counts, 1,538. Two of the standing quests (9735 and 9736) are in
+// World 1336, whose ground the load reads for the rows of migration 0101.
 
 /// The quests of each outcome: how many stand and how many are left out for each reason.
 pub const first_position_counts =
   retail_giver_spawn.Counts(
-    standing: 152,
+    standing: 154,
     no_zone_name: 362,
     no_page_on_the_map: 854,
     two_giver_creatures: 17,
     two_positions: 13,
     map_not_tied: 2,
-    no_ground_read: 138,
+    no_ground_read: 136,
   )
 
 /// The giver creatures of the standing quests.
-pub const first_position_creatures = 82
+pub const first_position_creatures = 84
 
 /// The places the standing creatures stand at: a creature that gives quests on two maps stands on
 /// each.
-pub const first_position_stands = 85
+pub const first_position_stands = 87
 
 /// The stands of the real record by world, in world order: the seven worlds the stored namesakes
 /// tied before the client's join, each of which the join ties the same maps to.
@@ -491,7 +492,7 @@ pub const newly_tied_quests_by_world = [
 /// Of those stands, the ones in an area square (a world and a 512-unit square) some stored row of
 /// the world database already stands in, which the load reads the ground of without them, and the
 /// ones in a square only they stand in.
-pub const first_position_stands_in_read_squares = 73
+pub const first_position_stands_in_read_squares = 75
 
 pub const first_position_stands_in_added_squares = 12
 
@@ -516,11 +517,11 @@ pub const first_position_same_name_quests = 51
 
 /// The places where this run writes two or more creatures of different names at one place, those
 /// creatures and the quests they give there.
-pub const first_position_other_name_places = 3
+pub const first_position_other_name_places = 4
 
-pub const first_position_other_name_creatures = 6
+pub const first_position_other_name_creatures = 8
 
-pub const first_position_other_name_quests = 6
+pub const first_position_other_name_quests = 8
 
 /// The creatures and quests of the vetting list: the stored namesakes and the same-name stacks,
 /// each counted once.
@@ -528,22 +529,22 @@ pub const first_position_vetting_creatures = 38
 
 pub const first_position_vetting_quests = 70
 
-/// Of the 152 standing quests, the ones whose stand is marked (a page that lists two or more
+/// Of the 154 standing quests, the ones whose stand is marked (a page that lists two or more
 /// locations) and the ones that are not (a page of one), the giver creatures of each (the
-/// creature 37872 stands at both kinds, so the two counts add to 83 for 82 creatures), and the
+/// creature 37872 stands at both kinds, so the two counts add to 85 for 84 creatures), and the
 /// least, the most and the median of the locations of the marked stands (the median of 58
 /// counts is the 29th and 30th, both 4).
 pub const first_position_marked_quests = 103
 
-pub const first_position_unmarked_quests = 49
+pub const first_position_unmarked_quests = 51
 
 pub const first_position_marked_creatures = 58
 
-pub const first_position_unmarked_creatures = 25
+pub const first_position_unmarked_creatures = 27
 
 pub const first_position_marked_stands = 58
 
-pub const first_position_unmarked_stands = 27
+pub const first_position_unmarked_stands = 29
 
 pub const first_position_least_locations = 2
 

@@ -28,7 +28,7 @@
 -- Blood Pit slaves 37119, 37121, 37123, 37125 and 37127 (`server_choice`): three by each
 -- gladiator. Their places are guesses, from bezgelor's data; y is the client's ground.
 --
--- Gap: the player meets no patrols, no packs of trash, and no doors or props.
+-- Gap: the player meets no Darkwitch Gurka (Creature2 33049), no patrols, no packs of trash, and no doors or props.
 insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess)
 values
   ('client', 0, 32534, 1336, 1662, 195.41, -899.36, 225.65, 0, 0, 0, 27715, 0, 691, 691, 0, 0, null, null, false),
