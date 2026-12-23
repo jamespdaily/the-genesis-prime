@@ -5,13 +5,17 @@
 The test runs of every worktree share one Postgres and one machine. A run first takes one of
 GENESIS_TEST_PLACES places (1 unless set), each an flock on a file under
 ~/.genesis-prime/locks, then waits until the one-minute load is under GENESIS_TEST_LOAD_LIMIT
-(6 unless set). The command inherits the lock, so when this process is killed the place stays taken
-until the whole run has ended; when the command ends by itself this process unlocks the place, so a
-daemon the command leaves behind cannot hold it. A signal that stops this process stops the command's
-whole process group. After GENESIS_TEST_WAIT_SECONDS (1800 unless set) without room it stops with
-status 75 and the command has not run. The status is otherwise the command's own.
+(6 unless set). Places go first come, first served: a waiting run holds a ticket, a numbered file there
+that is locked while the run waits, and takes no place while a lower ticket is locked. Without the line,
+whichever run looked first got the place, and one six-file run waited 75 minutes. The command inherits
+the lock, so when this process is killed the place stays taken until the whole run has ended; when the
+command ends by itself this process unlocks the place, so a daemon the command leaves behind cannot hold
+it. A signal that stops this process stops the command's whole process group. After
+GENESIS_TEST_WAIT_SECONDS (1800 unless set) without room it stops with status 75 and the command has not
+run. The status is otherwise the command's own.
 """
 
+import contextlib
 import fcntl
 import os
 import signal
@@ -22,21 +26,72 @@ from pathlib import Path
 
 NO_ROOM = 75
 POLL_SECONDS = 1.0
+TICKET = "test-ticket-"
 
 
 def setting(name: str, default: float) -> float:
     return float(os.environ.get(name) or default)
 
 
-def take_place(folder: Path, places: int) -> int | None:
-    """The descriptor that holds a free place, or None when every place is taken."""
-    for number in range(1, places + 1):
-        descriptor = os.open(folder / f"test-place-{number}", os.O_RDWR | os.O_CREAT, 0o644)
-        try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return descriptor
-        except BlockingIOError:
-            os.close(descriptor)
+def lock_if_free(path: Path) -> int | None:
+    """A descriptor that holds the file's lock, or None while another process holds it."""
+    descriptor = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return descriptor
+    except BlockingIOError:
+        os.close(descriptor)
+        return None
+
+
+@contextlib.contextmanager
+def line_held(folder: Path):
+    """Holds the line still: tickets are made, judged and removed only here, so none is seen before it is locked."""
+    descriptor = os.open(folder / "test-line", os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
+
+
+@contextlib.contextmanager
+def ticket_in_line(folder: Path):
+    """This run's ticket, behind every ticket already there, for the length of the with block."""
+    with line_held(folder):
+        # Numbered from the tickets there and not from the clock, which can be set back.
+        last = max((int(other.name.removeprefix(TICKET)) for other in folder.glob(f"{TICKET}*")), default=0)
+        ticket = folder / f"{TICKET}{last + 1:08d}"
+        descriptor = lock_if_free(ticket)
+    try:
+        yield ticket
+    finally:
+        with line_held(folder):
+            ticket.unlink(missing_ok=True)
+        os.close(descriptor)
+
+
+def is_first(folder: Path, ticket: Path) -> bool:
+    """Whether no run that came earlier still waits; the ticket of a run that was killed is removed."""
+    for older in sorted(folder.glob(f"{TICKET}*")):
+        if older.name >= ticket.name:
+            break
+        abandoned = lock_if_free(older)
+        if abandoned is None:
+            return False
+        older.unlink()
+        os.close(abandoned)
+    return True
+
+
+def take_place(folder: Path, places: int, ticket: Path) -> int | None:
+    """The descriptor that holds a free place, or None when it is not this run's turn or every place is taken."""
+    with line_held(folder):
+        if not is_first(folder, ticket):
+            return None
+        for number in range(1, places + 1):
+            if (place := lock_if_free(folder / f"test-place-{number}")) is not None:
+                return place
     return None
 
 
@@ -60,11 +115,12 @@ def main() -> int:
     places = int(setting("GENESIS_TEST_PLACES", 1))
     limit = setting("GENESIS_TEST_LOAD_LIMIT", 6)
     deadline = time.monotonic() + setting("GENESIS_TEST_WAIT_SECONDS", 1800)
-    place = wait_for(
-        lambda: take_place(folder, places),
-        lambda: f"waiting for another test run to end ({places} at once)",
-        deadline,
-    )
+    with ticket_in_line(folder) as ticket:
+        place = wait_for(
+            lambda: take_place(folder, places, ticket),
+            lambda: f"waiting for another test run to end ({places} at once)",
+            deadline,
+        )
     wait_for(
         lambda: True if os.getloadavg()[0] < limit else None,
         lambda: f"waiting for the load, {os.getloadavg()[0]:.1f}, to fall under {limit:g}",

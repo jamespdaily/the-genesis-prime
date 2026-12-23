@@ -95,6 +95,8 @@ import genesis_prime/data/message/innate_index_chosen
 import genesis_prime/data/message/input_key_set
 import genesis_prime/data/message/input_key_set_request
 import genesis_prime/data/message/input_key_set_select
+import genesis_prime/data/message/instance_settings_chosen
+import genesis_prime/data/message/instance_settings_closed
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/item_delete
 import genesis_prime/data/message/item_move
@@ -208,6 +210,9 @@ pub type Feature {
   Life
   /// The player's choice of an innate (genesis_prime/unit/player/innate_choice).
   Innate
+  /// The player's answer to the dialog a dungeon's entrance showed
+  /// (genesis_prime/unit/movement/portal).
+  Portal
   /// The client's request for the fanfare of a level, 0x07A5 (genesis_prime/unit/spell/level_up).
   LevelUp
   /// The player's dash out of a knockdown, 0x015C (genesis_prime/unit/movement/dash).
@@ -623,6 +628,22 @@ const table = [
     choose_resurrection.message_id,
     InsideWorldMessage,
     Life,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    instance_settings_chosen.message_id,
+    InsideWorldMessage,
+    Portal,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    instance_settings_closed.message_id,
+    InsideWorldMessage,
+    Portal,
     Unit,
     [],
     [AtWorld],

@@ -1,32 +1,32 @@
 -- A craft, all or none, in one statement: the materials the character `$1` of the account `$2`
--- gives up, the item the craft makes and the experience it earns. Each stack of the lists `$7`
+-- gives up, the items the craft makes and the experience it earns. Each stack of the lists `$7`
 -- to `$10` at the same position (an item's guid, the location it is held at, the count it is
 -- held with, the count taken) that is taken whole (the count taken is the count held) is
 -- deleted, and each taken in part is lowered by the count taken. Each material of the lists
--- `$11` to `$13` (a material id, the count the supply satchel holds of it, the count it holds
--- after) is written as a row of character_supply_satchel. Each stack of the lists `$15` to
--- `$17` (an item's guid, the count it is held with, the count it holds after) is raised, and a
--- stack of the Item2 `$14` is inserted at each place of the lists `$18` to `$24` (a location, a
--- bag index, a count, the item's random-stat word, its charges, its flags byte and the Unix
--- milliseconds it runs out, -1 for never). The experience of the character's row for the
--- tradeskill `$4` is set to `$6`.
+-- `$11` to `$13` (a material id, each named once, the count the supply satchel holds of it, the
+-- count it holds after) is written as a row of character_supply_satchel. Each stack of the lists
+-- `$14` to `$17` (an item's guid, its Item2, the count it is held with, the count it holds
+-- after) is raised, and a stack is inserted for each position of the lists `$18` to `$25` (an
+-- Item2, a location, a bag index, a count, the item's random-stat word, its charges, its flags
+-- byte and the Unix milliseconds it runs out, -1 for never). The experience of the character's
+-- row for the tradeskill `$4` is set to `$6`.
 --
 -- It changes only while the character is still held by the login that asks, that is while its
 -- `session_epoch` ($3) is still the one that login was told (load_character.sql), only while
 -- the character's row for the tradeskill `$4` is active and holds exactly the experience `$5`,
 -- only when every stack taken is the character's, at the location named, with the count it is
 -- held with and at least the count taken, only while the satchel holds the count named for
--- each material (no row is 0), and only when each stack to raise is the character's, of the
--- Item2 `$14`, with the count it is held with; otherwise it changes nothing and returns no row.
+-- each material (no row is 0), and only when each stack to raise is the character's, of its
+-- Item2, with the count it is held with; otherwise it changes nothing and returns no row.
 -- A count or an experience that a check of the tables refuses, and a place that holds an item
 -- after the statement's changes (a place a taken stack frees is free), break the statement's
 -- end and it changes nothing. Whether a stack may hold its new count is the Item2's
 -- maxStackCount, which the rule checks.
 --
--- The rows it returns are one for each stack made, each with the item's word, charges, flags
--- byte and the moment it runs out; one row with no stack when none is made. The statement runs
--- after lock_character_for_save.sql in one transaction, so it waits for a login that is raising
--- the epoch and then reads the epoch that login stored.
+-- The rows it returns are one for each stack made, each with its Item2, its word, charges,
+-- flags byte and the moment it runs out, in the order of the lists; one row with no stack when
+-- none is made. The statement runs after lock_character_for_save.sql in one transaction, so it
+-- waits for a login that is raising the epoch and then reads the epoch that login stored.
 with taken as (
   select take.item_guid, take.location, take.held_count, take.taken_count
   from unnest($7::bigint[], $8::int[], $9::int[], $10::int[])
@@ -38,9 +38,9 @@ satchel_changes as (
     as change (material_id, held_count, new_count)
 ),
 grown as (
-  select grow.item_guid, grow.held_count, grow.new_count
-  from unnest($15::bigint[], $16::int[], $17::int[])
-    as grow (item_guid, held_count, new_count)
+  select grow.item_guid, grow.item2_id, grow.held_count, grow.new_count
+  from unnest($14::bigint[], $15::int[], $16::int[], $17::int[])
+    as grow (item_guid, item2_id, held_count, new_count)
 ),
 allowed as (
   select character.character_id
@@ -81,7 +81,7 @@ allowed as (
       from grown
       join character_item as held on held.item_guid = grown.item_guid
       where held.character_id = $1
-        and held.item2_id = $14
+        and held.item2_id = grown.item2_id
         and held.stack_count = grown.held_count
     ) = (select count(*) from grown)
 ),
@@ -132,10 +132,11 @@ earned as (
 ),
 made as (
   insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
-  select $1, $14, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1)
-  from unnest($18::int[], $19::int[], $20::int[], $21::bigint[], $22::int[], $23::int[], $24::bigint[])
-    as new_stack (location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
+  select $1, new_stack.item2_id, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1)
+  from unnest($18::int[], $19::int[], $20::int[], $21::int[], $22::bigint[], $23::int[], $24::int[], $25::bigint[])
+    with ordinality as new_stack (item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, position)
   where exists (select 1 from allowed)
+  order by new_stack.position
   returning item_guid, item2_id, location::int as location, bag_index, stack_count, random_stats, charges, item_flags::int as item_flags, expires_at_unix_ms
 )
 select
