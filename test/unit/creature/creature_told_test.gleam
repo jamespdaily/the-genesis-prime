@@ -1,4 +1,4 @@
-//// A creature's `Outgoing` as what its map takes (`creature.told_to_map`): each of the four
+//// A creature's `Outgoing` as what its map takes (`creature.told_to_map`): each of the five
 //// becomes the map's tell of the same name, field for field.
 //// Layer: the pure converter, no process.
 
@@ -11,7 +11,7 @@ import gleam/list
 import map/map_support
 import tools/owned_test
 
-pub fn a_creature_builds_tell_for_its_four_tells_test() -> Nil {
+pub fn a_creature_builds_tell_for_its_five_tells_test() -> Nil {
   use <- owned_test.run(5000)
   let by = map_support.address_for(incarnation: 1, number: 1, rank: 7)
   let news =
@@ -50,6 +50,11 @@ pub fn a_creature_builds_tell_for_its_four_tells_test() -> Nil {
       "Expired",
       creature.Expired(unit_id: 3, life: 2),
       map_message.Expired(unit_id: 3, life: 2),
+    ),
+    #(
+      "Slain",
+      creature.Slain(unit_id: 3, life: 2),
+      map_message.Slain(unit_id: 3, life: 2),
     ),
   ]
   list.each(rows, fn(row) {

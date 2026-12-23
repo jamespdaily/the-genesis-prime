@@ -81,6 +81,7 @@ import genesis_prime/link/character_select
 import genesis_prime/link/dropped
 import genesis_prime/link/hello_reply
 import genesis_prime/link/routing
+import genesis_prime/map/dungeon_copy
 import genesis_prime/map/objective_spawn
 import genesis_prime/map/public_event
 import genesis_prime/platform/health/look as look_record
@@ -250,6 +251,7 @@ pub fn registry() -> List(Entry) {
     heal_split.gaps(),
     objective_spawn.gaps(),
     public_event.gaps(),
+    dungeon_copy.gaps(),
     wire_recording_fixture.gaps(),
     look_record.gaps(),
     looker.gaps(),

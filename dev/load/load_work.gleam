@@ -128,6 +128,7 @@ pub fn rows() -> List(Row) {
     message("Broadcast", [handler("broadcast", 4)]),
     message("Relay", [handler("relayed", 6)]),
     message("Expired", [handler("expired", 3)]),
+    message("Slain", [handler("killed", 3)]),
     message("TellCreature", [handler("told_creature", 5)]),
     message("PlayerSnapshot", [handler("player_snapshot_taken", 5)]),
     message("PlayerBroadcast", [handler("player_broadcast", 3)]),

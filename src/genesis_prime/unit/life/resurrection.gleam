@@ -1,10 +1,18 @@
-//// What the client's 0x15a does to a dead player: the player's own unit, a choice the last
+//// Which ways back a dead player is offered (`offered`), and what the client's 0x15a does
+//// with one: the player's own unit, a choice the last
 //// 0x1b3 offered and 0 bring it back at full health and full shield where its body lies
 //// (genesis_prime/unit/life/player_life `came_back`); the Holocrypt choice also asks the
 //// connection to move it. Anything else is refused with no change
 //// (`opcode.0x15a`, `death.server_choices`).
+////
+//// - **The open world** offers Wake Here and the Holocrypt, the two built.
+//// - **A dungeon** offers the Holocrypt alone, so a player cannot wake beside what killed
+////   it: this project's marked guess.
 
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/unit/life/player_life.{type Effect, type Life, Alive}
 import gleam/bool
 import gleam/int
@@ -19,6 +27,26 @@ pub type Choice {
   /// Any other value: 4 a caster's resurrection, 32 Exit Instance, or one no
   /// button sends; none is offered.
   OtherChoice(value: Int)
+}
+
+/// The choices offered to a dead player whose body lies at `body`: what 0x1b3 shows and
+/// what a 0x15a is checked against.
+pub fn offered(
+  tables tables: table_store.Tables,
+  body body: Place,
+) -> List(Choice) {
+  case dungeon.is_dungeon(tables:, world_id: start_place.world_id(body)) {
+    True -> [Holocrypt]
+    False -> [WakeHere, Holocrypt]
+  }
+}
+
+/// The choices as 0x1b3's flags, which are the values 0x15a sends back
+/// (`lua.GameLib.RezType`).
+pub fn flags(choices choices: List(Choice)) -> Int {
+  list.fold(choices, 0, fn(bits, choice) {
+    int.bitwise_or(bits, choice_value(choice:))
+  })
 }
 
 /// Why a 0x15a is refused. A refusal changes nothing: `Unit:Resurrect` sends any
@@ -43,6 +71,7 @@ pub fn take(
   life life: Life,
   chosen chosen: ChooseResurrection,
   unit_id unit_id: Int,
+  offered offered: List(Choice),
 ) -> Result(#(Life, List(Effect)), Refusal) {
   use <- bool.guard(
     when: player_life.state(life:) == Alive,
@@ -56,7 +85,12 @@ pub fn take(
     when: chosen.caster_unit_id != 0,
     return: Error(NonzeroValue(value: chosen.caster_unit_id)),
   )
-  case choice(value: chosen.choice) {
+  let choice = choice(value: chosen.choice)
+  use <- bool.guard(
+    when: !list.contains(offered, choice),
+    return: Error(NotOffered(choice:)),
+  )
+  case choice {
     WakeHere -> {
       let #(life, effects) = player_life.came_back(life:)
       Ok(#(life, list.append(effects, [player_life.TellMap(alive: True)])))
@@ -65,7 +99,7 @@ pub fn take(
       let #(life, effects) = player_life.came_back(life:)
       Ok(#(life, list.append(effects, [player_life.GoToHolocrypt])))
     }
-    OtherChoice(..) as other -> Error(NotOffered(choice: other))
+    OtherChoice(..) -> Error(NotOffered(choice:))
   }
 }
 
