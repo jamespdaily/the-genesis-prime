@@ -671,7 +671,25 @@ pub fn checker(
     achievements: None,
     generic_unlocks: None,
     amps: None,
+    entitlements: None,
     materials: [],
+  )
+}
+
+/// The same subject, whose checker holds these entitlement counts, as (Entitlement id, count),
+/// and nothing else.
+pub fn entitled(
+  subject subject: Subject,
+  counts counts: List(#(Int, Int)),
+) -> Subject {
+  Subject(
+    ..subject,
+    checker: option.Some(
+      Checker(
+        ..checker(items: [], book: [], world_difficulty: 0),
+        entitlements: option.Some(dict.from_list(counts)),
+      ),
+    ),
   )
 }
 

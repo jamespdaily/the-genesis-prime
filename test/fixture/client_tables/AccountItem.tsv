@@ -6,6 +6,7 @@ ID	flags	item2Id	entitlementId	entitlementCount	entitlementScopeEnum	instantEven
 22	0	0	0	1	0	0	1	1	Icon_ItemMisc_UI_Item_CREDD	0	0	0		0	0	0
 28	2	7964	0	1	0	0	0	0		0	1	0		0	0	0
 31	0	0	0	1	0	0	3	1	IconSprites:Icon_ItemMisc_Icon_Store_Character_Rename_Small	0	0	159		0	0	0
+32	1	0	12	10	2	0	0	0		0	0	0		0	0	0
 62	3	50352	0	1	0	0	0	0	IconSprites:Icon_ItemArmor_Light_Armor_Helm_04	0	0	0		0	0	0
 85	0	0	0	1	0	0	6	1		0	0	0		0	0	0
 125	0	0	0	1	0	0	8	1		0	0	0		0	0	0
@@ -51,6 +52,8 @@ ID	flags	item2Id	entitlementId	entitlementCount	entitlementScopeEnum	instantEven
 609	1	84962	0	1	1	0	0	0		0	0	153		0	0	0
 610	1	84945	0	1	0	0	0	0		0	0	0		0	0	0
 612	1	84949	0	1	0	0	0	0	IconSprites:Icon_Windows_sprCashServiceToken	0	0	0		0	0	0
+726	1	0	48	1	2	0	0	0		0	0	0		0	0	0
+727	0	0	49	1	2	0	0	0		0	0	0		0	0	0
 769	0	0	0	1	0	0	11	1		0	0	0		0	0	0
 824	3	85991	0	1	0	0	0	0		40424	0	0		0	0	0
 831	0	0	0	1	0	0	12	1		0	0	0		0	0	0
@@ -79,3 +82,5 @@ ID	flags	item2Id	entitlementId	entitlementCount	entitlementScopeEnum	instantEven
 2765	1	0	0	1	0	0	16	1		0	0	0		0	0	0
 2766	1	0	0	1	0	0	17	1		0	0	0		0	0	0
 2767	1	0	0	1	0	0	18	1		0	0	0		0	0	0
+3084	0	0	74	1	2	0	0	0	IconSprites:Icon_ItemMisc_GenericVoucher	44563	0	1927	ExtraSharedRealmBankUnlock	0	0	0
+3085	0	0	75	1	2	0	0	0	IconSprites:Icon_ItemMisc_GenericVoucher	44564	0	1928	ExtraSharedRealmBankSlots	0	0	0
