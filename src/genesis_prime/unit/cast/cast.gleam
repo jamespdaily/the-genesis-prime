@@ -1604,6 +1604,7 @@ fn aimed_shortcut(
         in_combat:,
         held:,
         unit_states:,
+        barred:,
         ..,
       )
     ->
@@ -1615,6 +1616,7 @@ fn aimed_shortcut(
         target_body: body,
         alive:,
         in_combat:,
+        barred:,
       )
   }
 }
@@ -1632,7 +1634,11 @@ fn aimed_at_a_creature(
   target_body target_body: activate.Body,
   alive alive: Bool,
   in_combat in_combat: Bool,
+  barred barred: Bool,
 ) -> Result(#(State, List(Effect)), Refusal) {
+  use <- bool.lazy_guard(when: barred, return: fn() {
+    cast_press.press_refused(press:, result: cast_result.TradeskillTier)
+  })
   use <- cast_press.unit_state_refusal(press:)
   case cast_press.life_and_combat_refusal(press:, alive:, in_combat:) {
     Some(result) -> cast_press.press_refused(press:, result:)

@@ -272,6 +272,7 @@ fn activated(
           held: [],
           unit_states: [],
           withheld: option.None,
+          barred: False,
         )
       },
       caster_radius: 0.5,
@@ -613,6 +614,7 @@ fn pressed_with(
           held: [],
           unit_states: [],
           withheld: option.None,
+          barred: False,
         )
       },
       caster_radius: 0.5,

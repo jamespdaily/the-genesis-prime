@@ -86,6 +86,8 @@ import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_lookup
@@ -542,6 +544,12 @@ fn world_cast(
         state: entered.cast,
         caster:,
       ),
+      barred_of: barred_of(
+        tables:,
+        activations: unit_settings.activations(unit_settings:),
+        state: entered.cast,
+        caster:,
+      ),
     ),
   )
 }
@@ -718,6 +726,37 @@ fn link_of(
   }
 }
 
+/// Whether the unit `unit_id` of a creature is a harvest node the caster may not gather: its
+/// tradeskill is not one the caster holds, or the node's prerequisite does not hold.
+fn barred_of(
+  tables tables: table_store.Tables,
+  activations activations: activate.Activations,
+  state state: cast_state.State,
+  caster caster: cast_state.Caster,
+) -> fn(Int, creature2.Creature2, Int) -> Bool {
+  fn(unit_id, row: creature2.Creature2, checklist_index) {
+    case
+      creature_unit_type.of_creation_type(row.creation_type_enum),
+      harvest_node.of_creature(tables:, creature: row)
+    {
+      creature_unit_type.Harvest, Ok(node) ->
+        !dict.has_key(caster.checker.tradeskill_tiers, node.tier.trade_skill_id)
+        || node.prerequisite_id != 0
+        && activate.checker(
+          activations:,
+          subject: cast_press.subject_for_use(
+            cast: state,
+            caster:,
+            unit_id:,
+            checklist_index:,
+          ),
+        )(node.prerequisite_id)
+        != prerequisite.Passes
+      _, _ -> False
+    }
+  }
+}
+
 /// The player placed at the landing of the projector `creature_id` after its cast went, and what
 /// is written for it (genesis_prime/unit/movement/projector_step).
 fn projector_moved(
@@ -762,6 +801,7 @@ fn activate_target(
   player player: interaction_player.Player,
   now_ms now_ms: Int,
   link_of link_of: fn(Int, creature2.Creature2, Int) -> activate.Link,
+  barred_of barred_of: fn(Int, creature2.Creature2, Int) -> Bool,
 ) -> fn(Int) -> activate.Target {
   fn(unit_id) {
     case dict.get(picture, unit_id) {
@@ -787,6 +827,7 @@ fn activate_target(
           unit_id:,
           checklist_index:,
           link_of:,
+          barred_of:,
           body: activate.Body(
             place: creature_path.place_at(path:, now_ms:),
             radius: hit_radius,
@@ -819,6 +860,7 @@ fn activate_target(
           unit_id:,
           checklist_index:,
           link_of:,
+          barred_of:,
           body: activate.Body(place:, radius: hit_radius),
           alive: True,
           in_combat: False,
@@ -839,6 +881,7 @@ fn usable(
   unit_id unit_id: Int,
   checklist_index checklist_index: Int,
   link_of link_of: fn(Int, creature2.Creature2, Int) -> activate.Link,
+  barred_of barred_of: fn(Int, creature2.Creature2, Int) -> Bool,
   body body: activate.Body,
   alive alive: Bool,
   in_combat in_combat: Bool,
@@ -867,6 +910,9 @@ fn usable(
         held:,
         unit_states:,
         withheld:,
+        barred: creature2.get(tables:, id: creature_id)
+          |> result.map(barred_of(unit_id, _, checklist_index))
+          |> result.unwrap(False),
       )
     Error(Nil) -> activate.Unseen
   }

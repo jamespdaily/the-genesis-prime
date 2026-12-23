@@ -208,6 +208,7 @@ fn target_of(scene scene: Scene) -> fn(Int) -> Target {
               held: unit.held,
               unit_states: [],
               withheld: None,
+              barred: False,
             )
           }
         }
