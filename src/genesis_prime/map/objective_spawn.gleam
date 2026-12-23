@@ -1381,11 +1381,11 @@ fn standing_at(stands stands: List(ClickStand)) -> List(#(Marker, List(Int))) {
 }
 
 /// The world of every circle the client has a row of: the worlds the beyond stands name their
-/// markers in, whether a stored spawn is in them or not.
+/// markers in, whether a stored spawn is in them or not, but for the Skyplot (`off_the_plots`).
 fn circle_worlds(tables tables: table_store.Tables) -> Set(Int) {
   world_location2.all(tables)
   |> list.map(fn(row) { row.world_id })
-  |> set.from_list
+  |> off_the_plots
 }
 
 /// The talk, use and choice stands of every world but the training world: each creature of
@@ -2044,12 +2044,19 @@ fn partitioned(results results: List(Result(a, e))) -> #(List(a), List(e)) {
   #(list.reverse(values), list.reverse(errors))
 }
 
-/// The worlds an objective's creatures are placed in: those that hold a stored row, but for the
-/// Skyplot. Every plot is a map of that one world, and its markers belong to housing quests and to
-/// buildings a plot may not have, so a placement would stand them on every player's plot.
+/// The worlds that hold a stored row, but for the Skyplot (`off_the_plots`): the ones an
+/// objective's creatures are placed in, the beyond stands aside (`circle_worlds`).
 fn served_worlds(stored stored: List(Row)) -> Set(Int) {
   list.map(stored, fn(row) { row.world_id })
-  |> set.from_list
+  |> off_the_plots
+}
+
+/// These worlds without the Skyplot, whose maps are the players' plots: what stands on a plot
+/// comes from what its owner built, so a placement by the client's markers there would stand the
+/// same creatures on every plot. It is the one world the server gives a residence a map in
+/// (genesis_prime/character/residence/residence_map).
+fn off_the_plots(world_ids: List(Int)) -> Set(Int) {
+  set.from_list(world_ids)
   |> set.delete(start_place.skyplot_world)
 }
 
@@ -2472,7 +2479,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the creatures a housing quest or a plot's building needs on a plot (World 1229, among them the trees of QuestObjective 13100, the squatters of 13821 and the four reset buttons of the Corrupted Laboratory, Creature2 63434 to 63443): the server knows neither which plot's quest nor which building is there, so it places none on any plot",
+      missing: "the creatures of the 3 objectives the placement would stand on a plot by their marker: QuestObjective 13100 (10 Obstructive Fyrre Trees, Creature2 34356) and 13821 (6 Rootbrute Squatters, 36245) of Quest2 7115, and 18411 (the four reset buttons of the Corrupted Laboratory, 63434, 63436, 63437 and 63443) of Quest2 9585: the server does not know which plot has the quest or the building, so it places none of them",
     ),
     gap.Entry(
       area: "Objective creature placement",
