@@ -32,12 +32,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import client_oracle  # noqa: E402
+from client_oracle import unicorn  # noqa: E402
 from client_pe import ClientPE  # noqa: E402
-
-try:
-    import unicorn
-except ImportError:
-    unicorn = None
 
 SCHEMA = Path(__file__).resolve().parents[4] / "src/genesis_prime/data/message/schema.toml"
 # A call of one of these is one event, however often it moves the position; each is a fact record of the same address.
@@ -70,7 +66,8 @@ class Watch:
 
     def __init__(self, machine, functions, pointer, offset, base):
         self.machine, self.pointer, self.offset, self.base = machine, pointer, offset, base
-        self.events, self.open, self.end, self.moved, self.returns = [], None, 0, None, set()
+        self.returns = set()
+        self.clear()
         for address, stored in ((pointer, self._pointer_stored), (offset, self._offset_stored)):
             machine.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, stored, begin=address, end=address)
         for address, kind in functions.items():
@@ -192,8 +189,9 @@ class Differs(Exception):
     """The client and the schema disagree at a field."""
 
 
-class OtherKind(Exception):
-    """A union item whose kind has no variant in the schema: the run says nothing about the schema."""
+class Unfollowable(Exception):
+    """A run the schema cannot be followed through, so it says nothing about the schema: a union item whose kind has no
+    variant, or a count too large to read."""
 
 
 @dataclasses.dataclass
@@ -216,7 +214,7 @@ def walk(schema, fields, take, variant, where="", covered=None):
     """Goes through fields in wire order. take(path, kind, width, role, field) accounts for one field and answers its
     value; role is "count" for a number that counts entries, "units" for a counted text's, else the field's kind.
     variant(union, path) picks a union item's variant. Counted parts and variants met are added to covered."""
-    values, counts = {}, {}
+    values = {}
     counting = {f["count_field"] for f in fields if "count_field" in f}
 
     def part(spec, label):
@@ -228,8 +226,9 @@ def walk(schema, fields, take, variant, where="", covered=None):
             spec = chosen["record"]
         walk(schema, schema.records[spec]["fields"], take, variant, label + ".", covered)
 
-    for f in fields:
-        name, kind, path = f["name"], f["kind"], where + f["name"]
+    def single(f, path, name):
+        """One field, or one entry of an array."""
+        kind = f["kind"]
         if kind in ("unsigned", "unsigned_below", "constant"):
             values[name] = take(path, "bits", f["bits"], "count" if name in counting else kind, f)
         elif kind == "float32":
@@ -257,30 +256,26 @@ def walk(schema, fields, take, variant, where="", covered=None):
         elif kind == "record":
             part(f["record"], path)
         elif kind == "array":
-            if "counted_by" in f:
-                n = counts[f["counted_by"]]
-            elif "count_field" in f:
-                n = values[f["count_field"]]
-            else:
-                n = take(path + " (count)", "bits", f["count_bits"], "count", f)
-            counts[name] = n
+            source = f.get("counted_by") or f.get("count_field")
+            n = values[source] if source else take(path + " (count)", "bits", f["count_bits"], "count", f)
+            values[name] = n
             if n > ENTRY_LIMIT:
-                raise OtherKind("%s counts %d entries" % (path, n))
+                raise Unfollowable("the zeroed record's write counts %d entries at %s" % (n, path))
             if n and covered is not None:
                 covered.add(id(f))
             element = f["element"]
+            if element in schema.records or element in schema.unions:
+                entry = {"kind": "record", "record": element}
+            else:
+                entry = {"kind": element, "bits": f.get("element_bits")}
             for i in range(n):
                 label = "%s[%d]" % (path, i)
-                if element == "unsigned":
-                    take(label, "bits", f["element_bits"], element, {})
-                elif element == "float32":
-                    take(label, "bits", 32, element, {})
-                elif element == "wide_text":
-                    take(label, "text", None, element, {})
-                else:
-                    part(element, label)
+                single(entry, label, label)
         else:
             raise ValueError("%s: the tool does not know the kind %r" % (path, kind))
+
+    for f in fields:
+        single(f, where + f["name"], f["name"])
 
 
 def reached(schema, fields, seen=None):
@@ -342,17 +337,12 @@ class Events:
         while left:
             event = self.next(path, expected)
             rest = event.width - self.used
-            whole = rest == left and not self.used
+            whole = not self.used and left == width == rest
             inside = kind == "blob" and not self.used and rest <= left  # the event lies wholly within this field
             holds = left == width and left <= rest  # the field lies wholly within this event
-            if event.kind == "block" and (holds or inside):
-                step = min(left, rest)
-            elif event.kind == "bits" and inside:
-                step = rest
-            elif event.kind == "bits" and whole and left == width:
-                step = left
-            else:
+            if not (event.kind == "block" and (holds or inside) or event.kind == "bits" and (inside or whole)):
                 raise self.differs(path, expected, event)
+            step = min(left, rest)
             left -= step
             self.used += step
             if self.used == event.width:
@@ -433,8 +423,8 @@ def check_reader(schema, message, reading):
             stream.take(path, kind, width)
         stream.done()
         if answer["result"] == "REFUSED":
-            raise Differs("the client's reader answers %s to a body of the schema's shape: %s"
-                          % (answer["result"], "; ".join(answer.get("client_text") or []) or "no text"))
+            raise Differs("the client's reader answers REFUSED to a body of the schema's shape: %s"
+                          % ("; ".join(answer.get("client_text") or []) or "no text"))
 
 
 def read_back(schema, message, written):
@@ -451,7 +441,7 @@ def read_back(schema, message, written):
         for v in union["variants"]:
             if v["tag"] == tag:
                 return v
-        raise OtherKind("%s: kind %d" % (path, tag))
+        raise Unfollowable("the zeroed record writes a union item with no variant: %s: kind %d" % (path, tag))
 
     walk(schema, message["fields"], take, variant, covered=covered)
     stream.done()
@@ -468,10 +458,10 @@ def check_writer(schema, message, writing):
     if base.hresult & 0x80000000:
         raise client_oracle.Fault("the writer fails on a zeroed record with 0x%08x" % base.hresult)
     seen = set(read_back(schema, message, base))
-    queue, first = [({}, base)], True
-    while queue and (first or wanted - seen):
-        pokes, written = queue.pop(0)
-        first = False
+    queue = [({}, base)]
+    for pokes, written in queue:  # grows as a run shows a new part
+        if pokes and not wanted - seen:
+            break
         values = sorted({1} | {key[1] for key in wanted - seen if isinstance(key, tuple) and key[1]})
         for address in sorted(written.reads - set(pokes)):
             for value in values:
@@ -481,7 +471,7 @@ def check_writer(schema, message, writing):
                     if run.hresult & 0x80000000:
                         continue
                     covered = read_back(schema, message, run)
-                except (client_oracle.Fault, OtherKind):
+                except (client_oracle.Fault, Unfollowable):
                     continue  # a poked byte made a count or a pointer the run cannot follow
                 if covered - seen:
                     seen |= covered
@@ -508,8 +498,8 @@ def compare(schema, message, reading, writing):
                 return "NOT COMPARED", "no write of the search shows %s" % ", ".join(missing)
     except Differs as difference:
         return "DIFFERS", str(difference)
-    except OtherKind as other:
-        return "NOT COMPARED", "the zeroed record writes a union item with no variant: %s" % other
+    except Unfollowable as why:
+        return "NOT COMPARED", str(why)
     except client_oracle.Fault as fault:
         return "FAULT", str(fault)
     return None, ""
@@ -562,14 +552,14 @@ def counted(base, one_run, two_run):
     double; ("change", at, []) when the layout differs from `at` with nothing simply added; else None."""
     one, two = inserted(base, one_run), inserted(base, two_run)
     if one is None:
-        differs = [i for i, (a, b) in enumerate(zip(shapes(base), shapes(one_run))) if a != b]
-        if differs or len(base) != len(one_run):
-            return "change", differs[0] if differs else min(len(base), len(one_run)), []
-        return None
+        a, b = shapes(base), shapes(one_run)
+        if a == b:
+            return None
+        return "change", next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b))), []
     at, entry = one
     for cut in range(len(entry), 0, -1):
         first, rest = entry[:cut], entry[cut:]
-        if two == (at, doubled(first) + (doubled(rest) if rest else [])):
+        if two == (at, doubled(first) + doubled(rest)):
             return "count", at, [first, rest] if rest else [first]
     return "switch", at, [entry]
 
@@ -619,14 +609,13 @@ class WriterProbe:
                     break
             if len(runs) < 2:
                 continue
-            for index in range(low, high):
-                event = events[index]
-                if (event.kind == "bits" and bits(base.output >> event.start, event.width) == 0
-                        and bits(runs[0].output >> event.start, event.width) == 1):
-                    found = counted(events, runs[0].events, runs[1].events)
-                    if found:
-                        yield index, settings + ((address, 1),), runs[0].events, found
-                    break
+            # the number this byte is: the first that reads 0 on the zeroed record and 1 once the byte is 1
+            index = next((i for i, e in enumerate(events[low:high], low) if e.kind == "bits"
+                          and bits(base.output >> e.start, e.width) == 0
+                          and bits(runs[0].output >> e.start, e.width) == 1), None)
+            found = index is not None and counted(events, runs[0].events, runs[1].events)
+            if found:
+                yield index, settings + ((address, 1),), runs[0].events, found
 
 
 def find_parts(probe, settings, events, low, high, depth=0):
@@ -684,19 +673,16 @@ class Draft:
                     continue
                 start, first = at, None
                 for entry in arrays:
-                    number += 1
-                    name, end = "field_%d" % number, start + len(entry)
+                    name, end = "field_%d" % (number + 1), start + len(entry)
                     element = self.element(one, start, end, [p for p in inside if start <= p[0] < end],
-                                           "%s%d" % (prefix or "entry_", number))
+                                           "%s%d" % (prefix or "entry_", number + 1))
                     counter, line = names[index]
-                    if first:
-                        source = 'counted_by = "%s"' % first
-                    elif len(arrays) == 1 and index == at - 1 and lines[-1] == line:
+                    if len(arrays) == 1 and index == at - 1 and lines[-1] == line:
                         lines.pop()  # the count stands right before its entries, as the schema's own arrays have it
                         name, source = counter, "count_bits = %d" % events[index].width
-                        number -= 1
                     else:
-                        source = 'count_field = "%s"' % counter
+                        number += 1
+                        source = 'counted_by = "%s"' % first if first else 'count_field = "%s"' % counter
                     lines.append(self.row(name, 'kind = "array", %s, %s' % (source, element)))
                     start, first = end, first or name
             if position < high:

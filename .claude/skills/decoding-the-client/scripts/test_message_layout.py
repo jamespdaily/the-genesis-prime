@@ -17,9 +17,9 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
 import check_support as cs  # noqa: E402
+from message_layout import SCHEMA  # noqa: E402
 
 TOOL = SCRIPTS / "message_layout.py"
-SCHEMA = SCRIPTS.parents[3] / "src/genesis_prime/data/message/schema.toml"
 # The messages the tool cannot compare, {id: why}. A message is added only with its reason, and never one whose layout
 # differs from the client's.
 NOT_COMPARED: dict[int, str] = {}

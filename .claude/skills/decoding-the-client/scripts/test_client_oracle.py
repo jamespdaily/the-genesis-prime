@@ -22,7 +22,6 @@ sys.path.insert(0, str(SCRIPTS))
 import check_support as cs  # noqa: E402
 import ghidra_env  # noqa: E402
 
-tool_env = cs.tool_env
 TOOL = SCRIPTS / "client_oracle.py"
 PLANTED_CODE = 0x140001000  # the first code address of the fake image the import-fault test builds: not a client fact
 PLANTED_RETURN = 0x140001006  # the address after its 6-byte call: not a client fact
@@ -48,7 +47,7 @@ BODY_761_EMPTY = bytes.fromhex("05000000000000000000000000000000")
 
 
 def run_tool(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
-    return cs.run_oracle(str(TOOL), *args, env=env)
+    return cs.run_oracle(str(TOOL), *args, env=env, timeout=600)
 
 
 def table_rows() -> list[dict]:
@@ -210,7 +209,7 @@ print(json.dumps({
             junk.write_bytes(b"this is not a PE file")
             for path in (absent, junk):
                 with self.subTest(path=path.name):
-                    done = run_tool("table", env=tool_env(WILDSTAR_CLIENT_EXE=str(path)))
+                    done = run_tool("table", env=cs.tool_env(WILDSTAR_CLIENT_EXE=str(path)))
                     self.assertEqual(done.returncode, 2)
                     self.assertIn(str(path), done.stderr)
                     self.assertEqual(done.stdout, "")

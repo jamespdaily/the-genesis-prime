@@ -80,11 +80,13 @@ def tool_env(**extra: str) -> dict:
     return env
 
 
-def run_oracle(*args: str, env: dict | None = None, stdin: str | None = None) -> subprocess.CompletedProcess:
+def run_oracle(
+    *args: str, env: dict | None = None, stdin: str | None = None, timeout: float = 900
+) -> subprocess.CompletedProcess:
     """A script or `-c` code run under the oracle's python with the client named."""
     return subprocess.run(
         [oracle_python(), "-I", *args],
-        input=stdin, capture_output=True, text=True, env=env or tool_env(), timeout=900,
+        input=stdin, capture_output=True, text=True, env=env or tool_env(), timeout=timeout,
     )
 
 
@@ -518,10 +520,9 @@ def pid_alive(pid: int) -> bool:
 
 
 def query_environment(project_dir: Path, ghidra_dir: Path | None = None) -> dict:
-    env = dict(os.environ)
+    env = tool_env()
     env["GENESIS_GHIDRA_DIR"] = str(ghidra_dir) if ghidra_dir else require_env("GENESIS_GHIDRA_DIR")
     env["GENESIS_GHIDRA_PROJECT_DIR"] = str(project_dir)
-    env["WILDSTAR_CLIENT_EXE"] = str(client_exe())
     env["JAVA_HOME"] = require_env("JAVA_HOME")
     return env
 
