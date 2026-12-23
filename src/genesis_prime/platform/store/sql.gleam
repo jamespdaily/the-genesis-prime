@@ -2694,21 +2694,11 @@ where lower(name collate \"und-x-icu\") = $1;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type FindGuildMemberByNameRow {
-  FindGuildMemberByNameRow(
-    character_id: Int,
-    rank_index: Int,
-    name: String,
-    gender: Int,
-    class_id: Int,
-    path: Int,
-    level: Int,
-    last_saved_ms: Int,
-    note: String,
-  )
+  FindGuildMemberByNameRow(character_id: Int, rank_index: Int, permissions: Int)
 }
 
-/// The member of the guild `$1` whose character has the name `$2`, whatever its case: its
-/// record and what its row says of it.
+/// The member of the guild `$1` whose character has the name `$2`, whatever its case, with its
+/// rank there and the rank's permission word.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -2721,40 +2711,21 @@ pub fn find_guild_member_by_name(
   let decoder = {
     use character_id <- decode.field(0, decode.int)
     use rank_index <- decode.field(1, decode.int)
-    use name <- decode.field(2, decode.string)
-    use gender <- decode.field(3, decode.int)
-    use class_id <- decode.field(4, decode.int)
-    use path <- decode.field(5, decode.int)
-    use level <- decode.field(6, decode.int)
-    use last_saved_ms <- decode.field(7, decode.int)
-    use note <- decode.field(8, decode.string)
+    use permissions <- decode.field(2, decode.int)
     decode.success(FindGuildMemberByNameRow(
       character_id:,
       rank_index:,
-      name:,
-      gender:,
-      class_id:,
-      path:,
-      level:,
-      last_saved_ms:,
-      note:,
+      permissions:,
     ))
   }
 
-  "-- The member of the guild `$1` whose character has the name `$2`, whatever its case: its
--- record and what its row says of it.
-select
-  member.character_id,
-  member.rank_index,
-  character.name,
-  character.gender,
-  character.class_id,
-  character.path,
-  character.level,
-  (extract(epoch from character.last_saved_at) * 1000)::bigint as last_saved_ms,
-  member.note
+  "-- The member of the guild `$1` whose character has the name `$2`, whatever its case, with its
+-- rank there and the rank's permission word.
+select member.character_id, member.rank_index, rank.permissions
 from \"character\".guild_member as member
 join character on character.character_id = member.character_id
+join \"character\".guild_rank as rank
+  on rank.guild_id = member.guild_id and rank.rank_index = member.rank_index
 where member.guild_id = $1
   and lower(character.name collate \"und-x-icu\") = lower($2::text collate \"und-x-icu\");
 "

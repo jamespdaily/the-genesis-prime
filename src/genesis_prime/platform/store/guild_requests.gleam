@@ -1,6 +1,7 @@
 //// What the store's worker runs for a `store.GuildsRequest`: the guilds service's reads and
 //// writes and a founder's founding, each one unit of work.
 
+import genesis_prime/data/message/guild_result
 import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/store/service_writer
 import genesis_prime/platform/store/sql
@@ -8,6 +9,7 @@ import genesis_prime/platform/store/store.{type CharacterId, AccountId}
 import genesis_prime/platform/store/unit_of_work.{
   type Pool, Refused, Unexpected, Unreachable,
 }
+import genesis_prime/shared/guild/guild_change
 import gleam/bool
 import gleam/list
 import gleam/option
@@ -71,7 +73,21 @@ pub fn run(
         held:,
         cost:,
       )
-    store.ChangeGuild(..) -> Ok(store.StaleWriter)
+    store.ChangeGuild(
+      epoch:,
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      change:,
+    ) ->
+      change_guild(
+        pool:,
+        epoch:,
+        account_id:,
+        actor: store.character_id_number(character_id),
+        session_epoch: store.session_epoch_number(session_epoch),
+        change:,
+      )
   }
 }
 
@@ -172,6 +188,154 @@ fn standing(
       note: row.note,
     ),
   )
+}
+
+/// Writes one change of a guild's members, fenced by the service's writer epoch
+/// (`service_writer.fenced`). It locks the actor's character row and then the guild's, reads
+/// the facts in statements of their own, which see what an earlier holder of either lock
+/// committed, and writes what `guild_change.decide` allows.
+fn change_guild(
+  pool pool: Pool,
+  epoch epoch: Int,
+  account_id account_id: Int,
+  actor actor: Int,
+  session_epoch session_epoch: Int,
+  change change: store.GuildChange,
+) -> Result(store.GuildsAnswer, Nil) {
+  let work = fn(connection) {
+    use held <- result.try(sql.lock_character_of_login(
+      connection,
+      actor,
+      account_id,
+      session_epoch,
+    ))
+    case held.rows {
+      [] -> Ok(store.GuildChangeRefused(guild_result.UnableToProcess))
+      _ -> changed(connection, actor, change)
+    }
+  }
+  use answers <- result.map(
+    unit_of_work.query(fn() {
+      service_writer.fenced(pool:, service:, epoch:, work:)
+    }),
+  )
+  case answers {
+    [service_writer.Stale] -> store.StaleWriter
+    [service_writer.Ran(answer)] -> answer
+    _ -> panic as "a change gives one answer"
+  }
+}
+
+fn changed(
+  connection: pog.Connection,
+  actor: Int,
+  change: store.GuildChange,
+) -> Result(store.GuildsAnswer, pog.QueryError) {
+  let store.GuildId(guild_id) = change.guild
+  use _guild <- result.try(sql.lock_guild(connection, guild_id))
+  use own <- result.try(membership(connection, actor))
+  use counted <- result.try(sql.count_guild_members(connection, guild_id))
+  let member_count = case counted.rows {
+    [sql.CountGuildMembersRow(member_count:)] -> member_count
+    _ -> panic as "a count gives one row"
+  }
+  use other <- result.try(case change {
+    store.Join(inviter:, ..) ->
+      membership(connection, store.character_id_number(inviter))
+    store.Kick(name:, ..) -> member_named(connection, guild_id, name)
+    store.Leave(..) | store.Disband(..) -> Ok(option.None)
+  })
+  let facts = guild_change.Facts(actor: own, member_count:, other:)
+  case guild_change.decide(facts:, change:) {
+    Error(refusal) -> Ok(store.GuildChangeRefused(refusal))
+    Ok(write) ->
+      result.map(written(connection, actor, change, write), store.GuildChanged)
+  }
+}
+
+fn membership(
+  connection: pog.Connection,
+  character: Int,
+) -> Result(option.Option(guild_change.Membership), pog.QueryError) {
+  use found <- result.map(sql.load_guild_membership(connection, character))
+  list.first(found.rows)
+  |> result.map(fn(row) {
+    guild_change.Membership(
+      guild: store.GuildId(row.guild_id),
+      character: store.character_id(character),
+      rank_index: row.rank_index,
+      permissions: row.permissions,
+    )
+  })
+  |> option.from_result
+}
+
+fn member_named(
+  connection: pog.Connection,
+  guild_id: Int,
+  name: String,
+) -> Result(option.Option(guild_change.Membership), pog.QueryError) {
+  use found <- result.map(sql.find_guild_member_by_name(
+    connection,
+    guild_id,
+    name,
+  ))
+  list.first(found.rows)
+  |> result.map(fn(row) {
+    guild_change.Membership(
+      guild: store.GuildId(guild_id),
+      character: store.character_id(row.character_id),
+      rank_index: row.rank_index,
+      permissions: row.permissions,
+    )
+  })
+  |> option.from_result
+}
+
+fn written(
+  connection: pog.Connection,
+  actor: Int,
+  change: store.GuildChange,
+  write: guild_change.Write,
+) -> Result(store.GuildChangeDone, pog.QueryError) {
+  case write {
+    guild_change.Insert(guild: store.GuildId(guild_id), rank_index:) -> {
+      use _ <- result.try(sql.insert_guild_member(
+        connection,
+        guild_id,
+        actor,
+        rank_index,
+      ))
+      result.map(standing_of(connection, actor), store.MemberJoined)
+    }
+    guild_change.Remove(guild: store.GuildId(guild_id), member:) -> {
+      let member = store.character_id_number(member)
+      use before <- result.try(standing_of(connection, member))
+      use _ <- result.map(sql.delete_guild_member(connection, guild_id, member))
+      let member_count = before.member_count - 1
+      case change {
+        store.Kick(..) -> store.MemberKicked(before.member, member_count:)
+        store.Join(..) | store.Leave(..) | store.Disband(..) ->
+          store.MemberLeft(before.member, member_count:)
+      }
+    }
+    guild_change.Delete(guild: store.GuildId(guild_id)) -> {
+      use _ <- result.map(sql.delete_guild(connection, guild_id))
+      store.Disbanded
+    }
+  }
+}
+
+/// The standing of a character that is in a guild.
+fn standing_of(
+  connection: pog.Connection,
+  character: Int,
+) -> Result(store.GuildStanding, pog.QueryError) {
+  use #(rows, ranks) <- result.map(standings_of(connection, [character]))
+  case rows {
+    [row] -> standing(row, ranks)
+    _ -> panic as "a member has one standing"
+  }
 }
 
 /// Why a founding changed nothing.

@@ -292,15 +292,16 @@ pub fn guild_store_leave_and_kick_answer_the_removed_member_test() -> Nil {
   assert member.character_id == third.character && member.rank_index == 9
   assert members_of(store:, founder: third) == 0
 
-  let stale =
-    store.ChangeGuild(
-      epoch:,
-      account_id: first.account,
+  let _later_login =
+    account_store_support.login(
+      store:,
+      account: first.account,
       character_id: third.character,
-      session_epoch: first.epoch,
-      change: store.Leave(guild:),
     )
-  assert account_store_support.ask(store:, request: store.Guilds(stale))
+  assert account_store_support.ask(
+      store:,
+      request: change(founder: third, epoch:, change: store.Leave(guild:)),
+    )
     == ForGuilds(store.GuildChangeRefused(guild_result.UnableToProcess))
     as "a login that is no longer current changes nothing"
   account_store_support.stop(store)
