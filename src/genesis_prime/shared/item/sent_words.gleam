@@ -163,10 +163,11 @@ fn rune_slots(
         -> defined_type - defined_type_offset
         // This project's guess, after bezgelor's rule: the client rolls an element at random
         // and the server holds none, so one is derived from the item and the slot, which keeps
-        // it for as long as the item keeps its id.
+        // it for as long as the item keeps its id. The client rolls each slot by itself, so
+        // the number must be a mixing hash: a CRC-32 ties the slots of an item together.
         _ -> {
           let seed = <<item_guid:64, item2.id(item).value:32, slot:8>>
-          digest.crc32(seed) % elements + 1
+          digest.number(seed) % elements + 1
         }
       }
       int.bitwise_or(word, int.bitwise_shift_left(kind, 7 + 3 * slot))

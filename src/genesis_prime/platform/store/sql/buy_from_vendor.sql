@@ -20,8 +20,7 @@
 --
 -- `$24` is the item id the made stack takes, -1 for a new one from the table's sequence. A buy
 -- back of an item that does not stack names the id the item was sold under, because what the
--- client is sent for an item is derived from that id. It is the one insert that gives the id of
--- a row an earlier request deleted again. An id that a row still holds breaks
+-- client is sent for an item is derived from that id. An id that a row still holds breaks
 -- `character_item_pkey`, and the statement changes nothing.
 --
 -- The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it

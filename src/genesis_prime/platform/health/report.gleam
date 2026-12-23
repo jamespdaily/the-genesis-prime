@@ -3,7 +3,6 @@
 //// file's text back, the busy share of two scheduler readings, and what a run of failed
 //// writes says. Nothing here reads the clock or the disk.
 
-import genesis_prime/platform/digest
 import genesis_prime/platform/health/tree.{type Counted, type Tree, Counted}
 import gleam/bit_array
 import gleam/dict
@@ -14,6 +13,9 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+
+@external(erlang, "erlang", "crc32")
+fn crc32(bytes: BitArray) -> Int
 
 /// The report's version: a record of another version is no report.
 pub const version = 1
@@ -157,7 +159,7 @@ pub fn decode(text: String) -> Result(Report, Nil) {
 /// The 8 lowercase hex digits of the CRC-32 (ISO-HDLC) of a text's bytes. Measured:
 /// `erlang:crc32(<<"123456789">>)` is 0xCBF43926.
 fn checksum(text: String) -> String {
-  digest.crc32(bit_array.from_string(text))
+  crc32(bit_array.from_string(text))
   |> int.to_base16
   |> string.lowercase
   |> string.pad_start(to: 8, with: "0")
