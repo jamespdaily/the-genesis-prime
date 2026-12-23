@@ -172,6 +172,7 @@ import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{type ConnectionRule, type Now, LogError}
 import genesis_prime/platform/step/watch
 import genesis_prime/platform/store/worker.{type Job}
+import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_index
 import genesis_prime/platform/who_table
 import genesis_prime/root/content/creature_kind as content_creature_kind
@@ -193,8 +194,9 @@ import genesis_prime/unit/exchange.{
   AskPresence, FromMap, FromPresence, ReadWho, SentByChat, SentByFoe,
   SentByFriend, SentByGroupPeer, SentByGroups, SentByKill, SentByLine, SentByMap,
   SentByPeer, SentByPlayer, SentByPushOff, SentBySessions, SentByTarget,
-  SentByWho, SentToCharacter, SentToLink, TellChat, TellFriend, TellGroupPeer,
-  TellGroups, TellMap, TellMove, TellUnit, TellWhoIndex,
+  SentByTrader, SentByTrades, SentByWho, SentToCharacter, SentToLink, TellChat,
+  TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove, TellTrader,
+  TellTrades, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -242,6 +244,9 @@ pub type Settings {
     groups: Name(Call(groups_rule.Message, groups_rule.Addressed)),
     /// How long the groups service has to stop.
     groups_shutdown_ms: Int,
+    /// The trades service's name, which connections' watches find it by.
+    trades: Name(Call(trades_rule.Message, trades_rule.Delivery)),
+    trades_shutdown_ms: Int,
     /// Where the game connections are found, made once with
     /// `registry.new`.
     registry: Registry(Message),
@@ -430,6 +435,7 @@ pub fn start(
     ),
   ))
   |> supervisor.add(groups(settings))
+  |> supervisor.add(trades(settings))
   |> supervisor.add(who(settings))
   |> supervisor.add(world(settings))
   |> supervisor.add(login(settings, directory))
@@ -516,6 +522,8 @@ pub fn directory(settings: Settings) -> Directory {
       | AskGame(TellFriend(..))
       | AskGame(TellGroups(..))
       | AskGame(TellGroupPeer(..))
+      | AskGame(TellTrades(..))
+      | AskGame(TellTrader(..))
       | AskGame(TellUnit(..))
       | AskGame(TellWhoIndex(..))
       | AskGame(ReadWho(..)) -> Error(Nil)
@@ -553,6 +561,7 @@ pub fn locate(settings: Settings) -> Locate {
       step.WhoIndex -> process.named(settings.who.index)
       step.WhoTable -> process.named(settings.who.table)
       step.Groups -> process.named(settings.groups)
+      step.Trades -> process.named(settings.trades)
       step.Map(map:, incarnation:) ->
         find_run(settings:, map:, incarnation:)
         |> result.map(fn(found) { found.pid })
@@ -612,6 +621,15 @@ fn connection_locate(
             request: _,
           ))
         })
+      step.Trades ->
+        pids(address)
+        |> result.map(fn(pid) {
+          watch.Tellable(pid:, sender: tell_trades(
+            holder: pid,
+            name: settings.trades,
+            request: _,
+          ))
+        })
       step.Sessions
       | step.HandOff
       | step.Store
@@ -640,6 +658,8 @@ fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
     tell_route.GroupPeerTellKind(tell:) ->
       registry.deliver_to(pid, SentByGroupPeer(tell:))
     tell_route.GroupsTellKind(..)
+    | tell_route.TradesTellKind(..)
+    | tell_route.TraderTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
     | tell_route.WhoIndexTellKind(..)
@@ -669,6 +689,8 @@ pub fn tell_groups(
     tell_route.ChatTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
+    | tell_route.TradesTellKind(..)
+    | tell_route.TraderTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
     | tell_route.WhoIndexTellKind(..)
@@ -677,6 +699,35 @@ pub fn tell_groups(
       runtime.log(
         LogError,
         "a rule told the groups service something that is no groups message",
+        step.no_one,
+      )
+  }
+}
+
+/// Tells the trades service that a watch found what a connection's `TellTrades` says, as
+/// `tell_groups` does for the groups service.
+pub fn tell_trades(
+  holder holder: process.Pid,
+  name name: Name(Call(trades_rule.Message, trades_rule.Delivery)),
+  request request: Request,
+) -> Nil {
+  case tell_route.kind_of(request:) {
+    tell_route.TradesTellKind(message:) -> {
+      service.send_to_holder(holder:, name:, message: TellCall(message:))
+    }
+    tell_route.ChatTellKind(..)
+    | tell_route.FriendTellKind(..)
+    | tell_route.GroupPeerTellKind(..)
+    | tell_route.GroupsTellKind(..)
+    | tell_route.TraderTellKind(..)
+    | tell_route.UnitTellKind(..)
+    | tell_route.MapJoinKind(..)
+    | tell_route.WhoIndexTellKind(..)
+    | tell_route.WhoReadKind(..)
+    | tell_route.OtherKind ->
+      runtime.log(
+        LogError,
+        "a rule told the trades service something that is no trades message",
         step.no_one,
       )
   }
@@ -734,7 +785,8 @@ fn connection_deliver(
       | step.Map(..)
       | step.Creature(..)
       | step.CharacterNamed(..)
-      | step.Groups ->
+      | step.Groups
+      | step.Trades ->
         tell_a_connection(registry: settings.registry, to:, request:)
     }
   }
@@ -757,6 +809,8 @@ pub fn tell_the_who_index(
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
+    | tell_route.TradesTellKind(..)
+    | tell_route.TraderTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
     | tell_route.WhoReadKind(..)
@@ -790,6 +844,8 @@ pub fn read_who_table(
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
+    | tell_route.TradesTellKind(..)
+    | tell_route.TraderTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
     | tell_route.WhoIndexTellKind(..)
@@ -813,10 +869,17 @@ pub fn tell_own_unit(
   address address: UnitAddress,
   request request: Request,
 ) -> Result(Nil, Nil) {
-  case tell_route.told_to_a_unit(request:) {
-    Ok(#(mail, stamp)) ->
+  case tell_route.kind_of(request:), tell_route.told_to_a_unit(request:) {
+    // Another player's unit: it takes the tell as a peer's, with no time of this input.
+    tell_route.TraderTellKind(tell:), _ ->
+      unit_registry.tell(
+        units,
+        address,
+        unit_mail.StaySent(SentByTrader(tell:)),
+      )
+    _, Ok(#(mail, stamp)) ->
       unit_registry.tell_stamped(units, address, mail, stamp)
-    Error(Nil) -> {
+    _, Error(Nil) -> {
       runtime.log(
         LogError,
         "a rule told a unit something other than what its player's host tells it",
@@ -904,7 +967,8 @@ fn send_to_a_connection(
     | step.CharacterNamed(..)
     | step.WhoIndex
     | step.WhoTable
-    | step.Groups -> Error(Nil)
+    | step.Groups
+    | step.Trades -> Error(Nil)
   }
 }
 
@@ -975,6 +1039,30 @@ pub fn groups(
       }),
       directory: service.no_asks,
       shutdown_ms: settings.groups_shutdown_ms,
+      found_at: None,
+      time: settings.service_time,
+    ),
+  ))
+  |> supervisor.supervised
+  |> supervision.restart(supervision.Temporary)
+}
+
+/// The trades subtree: the service under a supervisor of its own, temporary, as the groups
+/// service's is and with the same limit: a restart ends every trade, which the players see.
+pub fn trades(
+  settings: Settings,
+) -> supervision.ChildSpecification(supervisor.Supervisor) {
+  supervisor.new(supervisor.OneForOne)
+  |> supervisor.restart_tolerance(intensity: 3, period: 60)
+  |> supervisor.add(service_shell.supervised(
+    name: settings.trades,
+    settings: service_shell.Settings(
+      rule: trades_rule.rule(),
+      reach: connection_reach(settings, fn(_to, delivery) {
+        Ok(SentByTrades(delivery:))
+      }),
+      directory: service.no_asks,
+      shutdown_ms: settings.trades_shutdown_ms,
       found_at: None,
       time: settings.service_time,
     ),
@@ -1059,7 +1147,8 @@ fn who_index_sent(
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
     | step.WhoIndex
-    | step.Groups -> Error(Nil)
+    | step.Groups
+    | step.Trades -> Error(Nil)
   }
 }
 
@@ -1226,6 +1315,7 @@ fn reach_locate(
       | step.WhoIndex, _
       | step.WhoTable, _
       | step.Groups, _
+      | step.Trades, _
       -> base(address)
     }
   }
@@ -1264,7 +1354,8 @@ fn map_reach(
             | step.RealmChannel(..)
             | step.WhoIndex
             | step.WhoTable
-            | step.Groups -> reach.send(to, outgoing)
+            | step.Groups
+            | step.Trades -> reach.send(to, outgoing)
           }
         },
         start_creature: fn(creature) {
@@ -1318,7 +1409,8 @@ fn map_reach(
         | step.RealmChannel(..)
         | step.WhoIndex
         | step.WhoTable
-        | step.Groups -> hooked.send(to, outgoing)
+        | step.Groups
+        | step.Trades -> hooked.send(to, outgoing)
       }
     },
     start_creature: hooked.start_creature,
@@ -1605,7 +1697,8 @@ fn creature_reach(
         | step.RealmChannel(..)
         | step.WhoIndex
         | step.WhoTable
-        | step.Groups -> Error(Nil)
+        | step.Groups
+        | step.Trades -> Error(Nil)
       }
     },
     start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
@@ -1665,6 +1758,8 @@ fn recorded_join(request request: Request, writer writer: Writer) -> Request {
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
+    | tell_route.TradesTellKind(..)
+    | tell_route.TraderTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.WhoIndexTellKind(..)
     | tell_route.WhoReadKind(..)
@@ -1683,6 +1778,7 @@ fn stamped_by_the_unit(message message: Message) -> Option(Now) {
     | SentByFriend(..)
     | SentByGroups(..)
     | SentByGroupPeer(..)
+    | SentByTrades(..)
     | SentByWho(..) -> None
   }
 }

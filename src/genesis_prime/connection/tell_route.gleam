@@ -11,16 +11,18 @@ import genesis_prime/platform/socket/exchange.{
   AskGame, AskHandOff, AskSessions, AskStore,
 } as _
 import genesis_prime/platform/step/step.{type Address, type Now}
+import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_index
 import genesis_prime/shared/chat/chat_tell.{type Tell as ChatTell}
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/shared/group/group_tell.{type Tell as GroupTell}
+import genesis_prime/shared/trade/trade_tell
 import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun,
-  AskPresence, Change, Event, SentByChat, SentByFriend, SentByGroupPeer, Strike,
-  ReadWho, TellChat, TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove,
-  TellUnit, TellWhoIndex,
+  AskPresence, Change, Event, ReadWho, SentByChat, SentByFriend, SentByGroupPeer,
+  Strike, TellChat, TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove,
+  TellTrader, TellTrades, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail.{type Mail}
 import genesis_prime/unit/message.{type HostTold}
@@ -33,6 +35,8 @@ pub type RequestKind {
   FriendTellKind(tell: FriendTell)
   GroupPeerTellKind(tell: GroupTell)
   GroupsTellKind(message: groups_rule.Message)
+  TradesTellKind(message: trades_rule.Message)
+  TraderTellKind(tell: trade_tell.Tell)
   UnitTellKind(told: HostTold, stamp: Now)
   MapJoinKind(map: MapId, join: map_message.Message)
   WhoIndexTellKind(message: who_index.Message(WhoPlayer))
@@ -47,6 +51,8 @@ pub fn kind_of(request request: Request) -> RequestKind {
     AskGame(TellFriend(tell:)) -> FriendTellKind(tell:)
     AskGame(TellGroupPeer(tell:)) -> GroupPeerTellKind(tell:)
     AskGame(TellGroups(message:)) -> GroupsTellKind(message:)
+    AskGame(TellTrades(message:)) -> TradesTellKind(message:)
+    AskGame(TellTrader(tell:)) -> TraderTellKind(tell:)
     AskGame(TellUnit(told:, stamp:, ..)) -> UnitTellKind(told:, stamp:)
     AskGame(TellWhoIndex(message:)) -> WhoIndexTellKind(message:)
     AskGame(ReadWho(request:, conditions:)) ->
@@ -77,6 +83,8 @@ pub fn told_to_a_connection(
     FriendTellKind(tell:) -> Ok(SentByFriend(tell:))
     GroupPeerTellKind(tell:) -> Ok(SentByGroupPeer(tell:))
     GroupsTellKind(..)
+    | TradesTellKind(..)
+    | TraderTellKind(..)
     | UnitTellKind(..)
     | MapJoinKind(..)
     | WhoIndexTellKind(..)
@@ -94,6 +102,8 @@ pub fn told_to_a_unit(request request: Request) -> Result(#(Mail, Now), Nil) {
     | FriendTellKind(..)
     | GroupPeerTellKind(..)
     | GroupsTellKind(..)
+    | TradesTellKind(..)
+    | TraderTellKind(..)
     | MapJoinKind(..)
     | WhoIndexTellKind(..)
     | WhoReadKind(..)

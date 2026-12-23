@@ -731,9 +731,9 @@ fn messages() -> EngineDeclaration {
         fact_key: "opcode.0x180",
       ),
       Missing(
-        type_number: 0x018F,
-        reason: "the trade it cancels, begun by 0x192, is not built",
-        fact_key: "opcode.0x18f",
+        type_number: 0x0192,
+        reason: "the invite is answered, but its items and credits are not offered, committed or swapped (0x18e, 0x190, 0x195 and 0x198 are not taken), and whether either side rides is not read, since no player of this server rides",
+        fact_key: "opcode.0x192",
       ),
       Missing(
         type_number: 0x0248,

@@ -602,6 +602,8 @@ pub fn settings(
     sessions_shutdown_ms: 5000,
     groups: process.new_name("groups"),
     groups_shutdown_ms: 5000,
+    trades: process.new_name("trades"),
+    trades_shutdown_ms: 5000,
     registry: registry.new(),
     service_time: service_shell.real_time(),
     who: who(),

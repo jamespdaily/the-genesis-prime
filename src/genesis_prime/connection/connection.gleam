@@ -79,8 +79,8 @@ import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentByFriend, SentByGroupPeer, SentByGroups, SentBySessions, SentByWho,
-  SentToCharacter, SentToLink,
+  SentByFriend, SentByGroupPeer, SentByGroups, SentBySessions, SentByTrades,
+  SentByWho, SentToCharacter, SentToLink,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -242,6 +242,11 @@ fn connected(
           request:,
           found:,
         ),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByTrades(delivery:))) ->
+      settled(
+        handled: connection_character.trade_delivered(session:, now:, delivery:),
         now:,
       )
     OwnEvent(Woken(message: SentByGroupPeer(tell:))) ->
@@ -700,7 +705,8 @@ fn character_intent(
     | intent_character.PathUnlock(..)
     | intent_character.PathChange(..)
     | intent_character.AccountItemTake(..)
-    | intent_character.ChairSit(..) ->
+    | intent_character.ChairSit(..)
+    | intent_character.Trade(..) ->
       connection_link_host.taken(
         session:,
         now:,

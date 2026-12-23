@@ -3895,6 +3895,53 @@ summary = "the client cancels the trade it began, with an empty body"
 fields = []
 
 [[message]]
+id = 0x018C
+name = "trade_accept"
+direction = "client_to_server"
+evidence = "opcode.0x18c"
+summary = "the client accepts the trade invite it holds, with an empty body"
+fields = []
+
+[[message]]
+id = 0x0191
+name = "trade_decline"
+direction = "client_to_server"
+evidence = "opcode.0x191"
+summary = "the client declines the trade invite it holds, with an empty body"
+fields = []
+
+[[message]]
+id = 0x0192
+name = "trade_invite"
+direction = "client_to_server"
+evidence = "opcode.0x192"
+summary = "the client invites the player at a unit to trade, and holds its own trade record from then on"
+fields = [
+  { name = "partner_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x192", named_by = "opcode.0x192" },
+]
+
+[[message]]
+id = 0x0193
+name = "trade_invited"
+direction = "server_to_client"
+evidence = "opcode.0x193"
+summary = "a trade invite from the player at a unit; the client replaces any trade record it holds with this one, and refuses a unit id of 0"
+fields = [
+  { name = "inviter_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x193", named_by = "opcode.0x193" },
+]
+
+[[message]]
+id = 0x0196
+name = "trade_result"
+direction = "server_to_client"
+evidence = "opcode.0x196"
+summary = "a trade result: a P2PTradeResultCode, then the end flag, which is what makes the client free its trade record"
+fields = [
+  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x196", named_by = "P2PTrading.P2PTradeResultCode" },
+  { name = "ended", kind = "unsigned", bits = 1, evidence = "opcode.0x196", named_by = "0x1403a6fa0" },
+]
+
+[[message]]
 id = 0x0570
 name = "input_key_set_request"
 direction = "client_to_server"

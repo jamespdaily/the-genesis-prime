@@ -237,7 +237,12 @@ pub fn in_group(
 /// the unit's life, disposition and range and not its unit type.
 fn fact_of(shown shown: Shown, now_ms now_ms: Int) -> Fact {
   case shown {
-    ShownPlayer(..) -> AnotherPlayer
+    ShownPlayer(state:) ->
+      AnotherPlayer(
+        address: None,
+        place: state.place,
+        hit_radius: state.hit_radius,
+      )
     ShownObject(
       creature_id:,
       faction_id:,

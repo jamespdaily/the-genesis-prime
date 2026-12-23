@@ -13,10 +13,11 @@ import genesis_prime/platform/account_session
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/groups/groups_rule
-import genesis_prime/platform/who_index
 import genesis_prime/platform/socket/exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/platform/trades/trades_rule
+import genesis_prime/platform/who_index
 import genesis_prime/shared/chat/chat_tell.{
   type Said as ChatSaid, type Tell as ChatTell,
 }
@@ -29,6 +30,7 @@ import genesis_prime/shared/combat/strike_tell.{
 }
 import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/shared/group/group_tell.{type Tell as GroupTell}
+import genesis_prime/shared/trade/trade_tell
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
 import genesis_prime/unit/message.{type HostTold}
@@ -90,6 +92,13 @@ pub type GameAsk {
   /// What a `Tell` effect sends the groups service (genesis_prime/platform/step/step `Groups`).
   /// Never asked.
   TellGroups(message: groups_rule.Message)
+  /// What a `Tell` effect sends the trades service (genesis_prime/platform/step/step `Trades`).
+  /// Never asked.
+  TellTrades(message: trades_rule.Message)
+  /// What a `Tell` effect sends the unit of another player about a trade
+  /// (genesis_prime/shared/trade/trade_tell); the unit hands it to its connection with the facts
+  /// of the player. Never asked, and never told to a map.
+  TellTrader(tell: trade_tell.Tell)
   /// What a `Tell` effect sends the connection of another player, or the connection that holds a
   /// character's name, about an invite or a join request (genesis_prime/shared/group/group_tell).
   /// Never asked, and never told to a map.
@@ -155,6 +164,8 @@ pub type Message {
   SentByFriend(tell: FriendTell)
   /// What the groups service tells this connection's player.
   SentByGroups(addressed: groups_rule.Addressed)
+  /// What the trades service tells this connection's player.
+  SentByTrades(delivery: trades_rule.Delivery)
   /// What another connection tells this one about an invite or a join request.
   SentByGroupPeer(tell: GroupTell)
   /// What the connection read from the who table for its /who `request` (`ReadWho`), or
@@ -213,4 +224,7 @@ pub type StaySent {
   /// What a creature's ledger tells this connection's player: casts of the player it replaced,
   /// whose nodes on the creature end (genesis_prime/unit/cast/cast `pushed_off`).
   SentByPushOff(pushed: Pushed)
+  /// What the connection of another player tells this one about a trade, which the unit hands
+  /// to its own connection with the facts of the player.
+  SentByTrader(tell: trade_tell.Tell)
 }

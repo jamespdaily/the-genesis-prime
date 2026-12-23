@@ -255,6 +255,8 @@ import genesis_prime/data/message/supply_satchel_update.{
 }
 import genesis_prime/data/message/taxi_node_unlocked.{type TaxiNodeUnlocked}
 import genesis_prime/data/message/taxi_nodes_unlocked.{type TaxiNodesUnlocked}
+import genesis_prime/data/message/trade_invited.{type TradeInvited}
+import genesis_prime/data/message/trade_result.{type TradeResult}
 import genesis_prime/data/message/tradeskill_craft_result.{
   type TradeskillCraftResult,
 }
@@ -416,6 +418,8 @@ pub type ServerMessage {
   UnitItemVisualsChanged(message: UnitItemVisualsChanged)
   ResurrectionWindow(message: ResurrectionWindow)
   CombatLog(message: CombatLog)
+  TradeInvited(message: TradeInvited)
+  TradeResult(message: TradeResult)
   InputKeySet(message: InputKeySet)
   UnitDialogOpen(message: UnitDialogOpen)
   VendorItems(message: VendorItems)
@@ -832,6 +836,8 @@ pub fn decode(
     0x01B3 ->
       decoded(body, message_id, resurrection_window.decode, ResurrectionWindow)
     0x0247 -> decoded(body, message_id, combat_log.decode, CombatLog)
+    0x0193 -> decoded(body, message_id, trade_invited.decode, TradeInvited)
+    0x0196 -> decoded(body, message_id, trade_result.decode, TradeResult)
     0x056F -> decoded(body, message_id, input_key_set.decode, InputKeySet)
     0x0357 -> decoded(body, message_id, unit_dialog_open.decode, UnitDialogOpen)
     0x090B -> decoded(body, message_id, vendor_items.decode, VendorItems)
@@ -1211,6 +1217,8 @@ pub fn name(message: ServerMessage) -> String {
     UnitItemVisualsChanged(..) -> "unit_item_visuals_changed"
     ResurrectionWindow(..) -> "resurrection_window"
     CombatLog(..) -> "combat_log"
+    TradeInvited(..) -> "trade_invited"
+    TradeResult(..) -> "trade_result"
     InputKeySet(..) -> "input_key_set"
     UnitDialogOpen(..) -> "unit_dialog_open"
     VendorItems(..) -> "vendor_items"

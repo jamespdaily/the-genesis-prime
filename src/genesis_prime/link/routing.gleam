@@ -144,7 +144,10 @@ import genesis_prime/data/message/take_loot
 import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/title_show_request
 import genesis_prime/data/message/toggle_weapons
+import genesis_prime/data/message/trade_accept
 import genesis_prime/data/message/trade_cancel
+import genesis_prime/data/message/trade_decline
+import genesis_prime/data/message/trade_invite
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/tradeskill_learn as tradeskill_learn_message
 import genesis_prime/data/message/vendor_buyback
@@ -317,6 +320,9 @@ pub type Feature {
   Group
   /// The /who search.
   Who
+  /// The player trade's invite, accept, decline and cancel, 0x192, 0x18C, 0x191 and 0x18F
+  /// (genesis_prime/character/trade/trade).
+  Trade
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -1174,7 +1180,38 @@ const table = [
     [],
     [AtWorld],
   ),
-  Row(trade_cancel.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(
+    trade_invite.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact, LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    trade_accept.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    trade_decline.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    trade_cancel.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
   Row(
     input_key_set_request.message_id,
     InsideWorldMessage,
@@ -1199,14 +1236,7 @@ const table = [
     [],
     [AtWorld],
   ),
-  Row(
-    who_request.message_id,
-    InsideWorldMessage,
-    Who,
-    Character,
-    [],
-    [AtWorld],
-  ),
+  Row(who_request.message_id, InsideWorldMessage, Who, Character, [], [AtWorld]),
   Row(
     group_invite.message_id,
     InsideWorldMessage,

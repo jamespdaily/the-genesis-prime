@@ -629,7 +629,8 @@ pub fn creatures_told(
       | step.RealmChannel(..)
       | step.WhoIndex
       | step.WhoTable
-      | step.Groups -> Error(Nil)
+      | step.Groups
+      | step.Trades -> Error(Nil)
     }
   })
 }

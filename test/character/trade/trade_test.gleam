@@ -1,0 +1,384 @@
+//// A character's side of a player trade against the trades service's rule, with no process
+//// (`support/trade_desk_support`): what each client is written for an invite, its answer, its
+//// cancel and its end. The client's part is what the frames mean to it: a 0x193 replaces any
+//// trade record it holds, and only a 0x196 with the end flag frees the record
+//// (`opcode.0x193`, `0x1403a6fa0`).
+//// - `P2PTrading.P2PTradeResultCode`: 0 ErrorInitiating, 1 PlayerLogOut, 2 PlayerCanceled, 3
+////   PlayerAcceptedInvite, 4 PlayerDeclinedInvite, 5 MissingPlayer, 16 TargetBusy, 17
+////   TargetNotAllowedToTrade, 18 InviteFailedNoTrading. [client]
+//// - `0x1403ada10`: two players may trade while each is within 6.0 m of the other, less both
+////   hit radii, and neither rides, fights or is dead. [client]
+//// - The server's own choices: an invite waits 30 s, then ends for both with 2; a failed
+////   range or an own state that bars a trade ends with 0, the client naming no code for it (a
+////   marked guess). [repo]
+
+import genesis_prime/character/character
+import genesis_prime/character/character_rule
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/message as character_message
+import genesis_prime/character/trade/trade
+import genesis_prime/data/message/trade_result
+import genesis_prime/data/world/start_place
+import genesis_prime/link/message as link_message
+import genesis_prime/platform/trades/trades_rule
+import genesis_prime/shared/player/after_save
+import genesis_prime/shared/unit/unit_facts
+import gleam/dict
+import gleam/list
+import gleam/option.{None, Some}
+import map/map_support
+import support/character_rule_driver_support as driver
+import support/facts_support
+import support/game_connection_support
+import support/place_support
+import support/trade_desk_support.{
+  type Desk, type Person, Person, Result, Shown, ann, bo, cy,
+} as desk
+import tools/owned_test
+
+/// Ann's invite to Bo, shown to Bo, with what was written forgotten.
+fn shown() -> Desk {
+  desk.desk()
+  |> desk.invite(from: ann, to: bo)
+  |> desk.deliver
+  |> desk.forget
+}
+
+/// Ann and Bo in a trade Bo accepted, with what was written forgotten.
+fn open() -> Desk {
+  shown()
+  |> desk.ask(number: bo, asked: trade.Accepts)
+  |> desk.deliver
+  |> desk.forget
+}
+
+pub fn an_invite_to_a_unit_that_is_no_player_in_sight_ends_with_missing_player_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A unit no picture holds, and the player's own unit.
+  list.each([999, desk.unit_id(ann)], fn(partner_unit_id) {
+    let played =
+      desk.desk()
+      |> desk.ask(number: ann, asked: trade.Invites(partner_unit_id:))
+    assert desk.everyone(played) == #([Result(5, 1)], [], [])
+    assert desk.quiet(played)
+  })
+}
+
+/// Bo moved to `metres` from Ann between the centres of their hit circles.
+fn apart(metres: Float) -> fn(Person) -> Person {
+  fn(person) {
+    let origin = place_support.live_character_place()
+    Person(
+      ..person,
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 6009,
+        x: start_place.x(origin) +. metres,
+        y: start_place.y(origin),
+        z: start_place.z(origin),
+      ),
+    )
+  }
+}
+
+pub fn an_invite_past_six_metres_between_the_hit_circles_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 6.0 m and two radii of `place_support.player_hit_radius`, 1.2 m, are 8.4 m.
+  let #(beyond, within) = #(8.5, 8.3)
+  let refused =
+    desk.desk()
+    |> desk.with_person(number: bo, change: apart(beyond))
+    |> desk.invite(from: ann, to: bo)
+    |> desk.deliver
+  assert desk.everyone(refused) == #([Result(0, 1)], [], [])
+
+  let invited =
+    desk.desk()
+    |> desk.with_person(number: bo, change: apart(within))
+    |> desk.invite(from: ann, to: bo)
+    |> desk.deliver
+  assert desk.everyone(invited) == #([], [Shown(desk.unit_id(ann))], [])
+}
+
+pub fn an_invite_is_refused_while_either_side_is_dead_fighting_or_riding_test() -> Nil {
+  use <- owned_test.run(5000)
+  let states: List(#(String, fn(Person) -> Person)) = [
+    #("dead", fn(person) { Person(..person, dead: True) }),
+    #("fighting", fn(person) { Person(..person, in_combat: True) }),
+    #("riding", fn(person) { Person(..person, riding: True) }),
+  ]
+  list.each(states, fn(row) {
+    let #(name, change) = row
+    let own =
+      desk.desk()
+      |> desk.with_person(number: ann, change:)
+      |> desk.invite(from: ann, to: bo)
+      |> desk.deliver
+    assert desk.everyone(own) == #([Result(0, 1)], [], [])
+      as { "the inviter is " <> name }
+
+    let partners =
+      desk.desk()
+      |> desk.with_person(number: bo, change:)
+      |> desk.invite(from: ann, to: bo)
+      |> desk.deliver
+    assert desk.everyone(partners) == #([Result(17, 1)], [], [])
+      as { "the invited player is " <> name }
+  })
+}
+
+pub fn an_invite_to_a_player_in_a_trade_is_busy_and_leaves_that_trade_alone_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each([bo, ann], fn(taken) {
+    let played =
+      shown()
+      |> desk.invite(from: cy, to: taken)
+      |> desk.deliver
+    assert desk.everyone(played) == #([], [], [Result(16, 1)])
+
+    let accepted =
+      played
+      |> desk.forget
+      |> desk.ask(number: bo, asked: trade.Accepts)
+      |> desk.deliver
+    assert desk.everyone(accepted) == #([Result(3, 0)], [Result(3, 0)], [])
+  })
+}
+
+pub fn two_players_who_invite_each_other_at_once_get_one_trade_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Who asks first, then what Ann and Bo are written, and who of the two may accept.
+  let rows = [
+    #(ann, bo, #([], [Shown(desk.unit_id(ann))], []), bo),
+    #(bo, ann, #([Shown(desk.unit_id(bo))], [], []), ann),
+  ]
+  list.each(rows, fn(row) {
+    let #(first, second, written, invited) = row
+    let played =
+      desk.desk()
+      |> desk.invite(from: first, to: second)
+      |> desk.invite(from: second, to: first)
+      |> desk.deliver
+    assert desk.everyone(played) == written
+
+    let accepted =
+      played
+      |> desk.forget
+      |> desk.ask(number: invited, asked: trade.Accepts)
+      |> desk.deliver
+    assert desk.everyone(accepted) == #([Result(3, 0)], [Result(3, 0)], [])
+  })
+}
+
+pub fn a_late_refusal_of_an_older_invite_does_not_free_the_new_one_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Cy ignores Bo, whose invite is still on its way to Cy when Ann's reaches Bo.
+  let played =
+    desk.desk()
+    |> desk.with_person(number: cy, change: fn(person) {
+      Person(..person, ignored: [bo])
+    })
+    |> desk.invite(from: bo, to: cy)
+    |> desk.deliver_except(held: cy)
+    |> desk.invite(from: ann, to: bo)
+    |> desk.deliver_except(held: cy)
+    |> desk.deliver
+  assert desk.everyone(played) == #([], [Shown(desk.unit_id(ann))], [])
+
+  let accepted =
+    played
+    |> desk.forget
+    |> desk.ask(number: bo, asked: trade.Accepts)
+    |> desk.deliver
+  assert desk.everyone(accepted) == #([Result(3, 0)], [Result(3, 0)], [])
+}
+
+pub fn an_invite_from_an_ignored_player_is_not_shown_test() -> Nil {
+  use <- owned_test.run(5000)
+  let played =
+    desk.desk()
+    |> desk.with_person(number: bo, change: fn(person) {
+      Person(..person, ignored: [ann])
+    })
+    |> desk.invite(from: ann, to: bo)
+    |> desk.deliver
+  assert desk.everyone(played) == #([Result(17, 1)], [], [])
+}
+
+pub fn an_accept_tells_both_sides_test() -> Nil {
+  use <- owned_test.run(5000)
+  let played =
+    desk.desk()
+    |> desk.invite(from: ann, to: bo)
+    |> desk.deliver
+    |> desk.ask(number: bo, asked: trade.Accepts)
+    |> desk.deliver
+  assert desk.everyone(played)
+    == #([Result(3, 0)], [Shown(desk.unit_id(ann)), Result(3, 0)], [])
+}
+
+pub fn a_decline_frees_both_clients_test() -> Nil {
+  use <- owned_test.run(5000)
+  let played =
+    shown()
+    |> desk.ask(number: bo, asked: trade.Declines)
+    |> desk.deliver
+  assert desk.everyone(played) == #([Result(4, 1)], [Result(18, 1)], [])
+
+  let again =
+    played
+    |> desk.forget
+    |> desk.invite(from: cy, to: bo)
+    |> desk.deliver
+  assert desk.everyone(again) == #([], [Shown(desk.unit_id(cy))], [])
+}
+
+pub fn an_unanswered_invite_ends_for_both_after_its_time_test() -> Nil {
+  use <- owned_test.run(5000)
+  let waiting = shown()
+  assert desk.timer_lengths(waiting) == [30_000]
+  let ended = waiting |> desk.time_passes |> desk.deliver
+  assert desk.everyone(ended) == #([Result(2, 1)], [Result(2, 1)], [])
+  assert desk.timer_lengths(ended) == []
+  let again =
+    ended
+    |> desk.forget
+    |> desk.invite(from: cy, to: bo)
+    |> desk.deliver
+  assert desk.everyone(again) == #([], [Shown(desk.unit_id(cy))], [])
+
+  // An invite whose partner's connection never takes it ends for the inviter.
+  let unheard =
+    desk.desk()
+    |> desk.invite(from: ann, to: cy)
+    |> desk.deliver_except(held: cy)
+    |> desk.time_passes
+    |> desk.deliver_except(held: cy)
+  assert desk.everyone(unheard) == #([Result(2, 1)], [], [])
+}
+
+pub fn a_cancel_from_either_side_frees_both_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each([ann, bo], fn(canceller) {
+    list.each([shown(), open()], fn(traded) {
+      let played =
+        traded
+        |> desk.ask(number: canceller, asked: trade.Cancels)
+        |> desk.deliver
+      assert desk.everyone(played) == #([Result(2, 1)], [Result(2, 1)], [])
+      assert desk.timer_lengths(played) == []
+    })
+  })
+}
+
+pub fn a_cancel_or_decline_with_no_trade_changes_nothing_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client sends 0x18f as its window loads and every frame a partner is invalid, and both
+  // as the crafting window closes (trading.lua:135, 489-497).
+  let ended =
+    shown()
+    |> desk.ask(number: ann, asked: trade.Cancels)
+    |> desk.deliver
+    |> desk.forget
+  list.each([desk.desk(), ended], fn(idle) {
+    list.each([trade.Cancels, trade.Declines, trade.Accepts], fn(asked) {
+      let played = desk.ask(idle, number: ann, asked:)
+      assert desk.everyone(played) == #([], [], [])
+      assert desk.quiet(played)
+    })
+  })
+}
+
+/// The character's rule after its client invited the player at the unit 102, who stands where
+/// it does: the character, its rules and the invite's facts.
+fn inviting() -> #(character.State, character_rule.Rules) {
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  let facts = facts_support.at(dict.new(), now_ms: 0)
+  let partner =
+    unit_facts.AnotherPlayer(
+      address: Some(map_support.address(number: bo)),
+      place: Some(facts.place),
+      hit_radius: place_support.player_hit_radius,
+    )
+  let #(invited, outs) =
+    driver.steps(state: player.character, rules:, messages: [
+      character_message.Forwarded(
+        seq: 1,
+        intent: intent_character.Trade(trade.Invites(desk.unit_id(bo))),
+        facts: unit_facts.Facts(
+          ..facts,
+          units: dict.from_list([#(desk.unit_id(bo), partner)]),
+        ),
+      ),
+    ])
+  assert list.any(outs, fn(out) {
+    case out {
+      character_rule.Traded(trade.TellPartner(..)) -> True
+      _ -> False
+    }
+  })
+    as "the partner is told of the invite"
+  #(invited, rules)
+}
+
+/// The result code and end flag of each 0x196 among what the rule wrote.
+fn written_results(outs: List(character_rule.Out)) -> List(#(Int, Int)) {
+  let frames =
+    list.flat_map(outs, fn(out) {
+      case out {
+        character_rule.ToLink(link_message.Frames(frames:)) -> frames
+        _ -> []
+      }
+    })
+  game_connection_support.decoded(
+    frames,
+    trade_result.message_id,
+    trade_result.decode,
+  )
+  |> list.map(fn(sent) { #(sent.result, sent.ended) })
+}
+
+pub fn a_camp_or_a_map_change_ends_the_trade_for_the_partner_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(invited, rules) = inviting()
+  let leaving = [
+    #("a camp", character_message.Save(then: after_save.Camped)),
+    #(
+      "a map change",
+      character_message.MapChange(
+        from: invited.unit,
+        move: character_message.Move(
+          place: place_support.live_character_place(),
+          health: None,
+          told: None,
+          kind: character_message.Ordered,
+        ),
+      ),
+    ),
+  ]
+  list.each(leaving, fn(row) {
+    let #(name, message) = row
+    let #(_, outs) = driver.steps(state: invited, rules:, messages: [message])
+    assert written_results(outs) == [#(1, 1)]
+      as { name <> " ends the client's own record" }
+    assert list.any(outs, fn(out) {
+      case out {
+        character_rule.Traded(trade.TellTrades(
+          message: trades_rule.Message(command: trades_rule.Leave, ..),
+          ..,
+        )) -> True
+        _ -> False
+      }
+    })
+      as { name <> " tells the service the character left" }
+  })
+
+  list.each([shown(), open()], fn(traded) {
+    let played =
+      traded
+      |> desk.leaves_world(number: ann)
+      |> desk.deliver
+    assert desk.everyone(played) == #([Result(1, 1)], [Result(1, 1)], [])
+    assert desk.timer_lengths(played) == []
+  })
+}

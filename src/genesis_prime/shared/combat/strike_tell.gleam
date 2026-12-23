@@ -336,7 +336,8 @@ pub fn player_sender(tell tell: Tell) -> Result(UnitAddress, Nil) {
     | step.RealmChannel(..)
     | step.WhoIndex
     | step.WhoTable
-    | step.Groups -> Error(Nil)
+    | step.Groups
+    | step.Trades -> Error(Nil)
   }
 }
 

@@ -435,6 +435,21 @@ pub fn a_realm_bank_slot_past_the_accounts_slots_is_refused_test() -> Nil {
   assert asked(249, 23)
 }
 
+/// Item2 91747 binds on pickup (bindFlags 8), which the client holds soulbound whatever its
+/// own flags say (`0x14056a3f0`); Item2 1139 binds on equip (bindFlags 16) and can be traded.
+pub fn the_realm_bank_refuses_a_bind_on_pickup_item_whose_own_flag_is_clear_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let into_the_realm_bank = fn(item2_id) {
+    with_open(
+      [item(item2_id:, guid: 1, at: #(bags, 0))],
+      Some(bank.RealmBank),
+      dragged(#(bags, 0), #(realm, 0)),
+    )
+  }
+  assert moves(into_the_realm_bank(1139)) == [#(1, realm, 0)]
+  assert into_the_realm_bank(shield) == refused(1, 32)
+}
+
 pub fn a_soulbound_item_is_refused_by_the_realm_bank_test() -> Nil {
   use <- owned_test.run(10_000)
   let sent = bank_support.allowed(bag_slots: 0)

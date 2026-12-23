@@ -43,6 +43,7 @@ import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
 import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
+import genesis_prime/character/trade/trade
 import genesis_prime/character/who_list
 import genesis_prime/connection/chat as connection_chat
 import genesis_prime/connection/state.{type Session, Session} as connection_state
@@ -59,13 +60,15 @@ import genesis_prime/platform/step/step.{
   type Now, type WatchId, CancelTimer, OwnEffect, StartTimer, Unwatch, Watch,
 }
 import genesis_prime/platform/store/store
+import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/player/place_save
 import genesis_prime/unit/exchange.{
-  type Handled, ReadWho, TellFriend, TellGroupPeer, TellGroups, TellWhoIndex,
+  type Handled, ReadWho, TellFriend, TellGroupPeer, TellGroups, TellTrader,
+  TellTrades, TellWhoIndex,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/list
@@ -227,6 +230,21 @@ pub fn group_delivered(
     session:,
     now:,
     message: character_message.GroupDelivered(addressed:),
+    without: [],
+  )
+}
+
+/// What the trades service sent this connection: the character takes it with the player in the
+/// world, and with none it is dropped.
+pub fn trade_delivered(
+  session session: Session,
+  now now: Now,
+  delivery delivery: trades_rule.Delivery,
+) -> Handled(Session) {
+  taken_or_without(
+    session:,
+    now:,
+    message: character_message.TradeDelivered(delivery:),
     without: [],
   )
 }
@@ -525,6 +543,14 @@ fn carried_out(
         now:,
         outs: rest,
         written: list.append(written, [group_effect(effect:)]),
+      )
+    [character_rule.Traded(effect:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [trade_effect(effect:)]),
       )
     [character_rule.Listed(effect:), ..rest] ->
       carried_out(
@@ -1070,6 +1096,20 @@ fn group_effect(
       OwnEffect(StartTimer(timer: connection_state.group_retry_timer, after_ms:))
     group.CancelsRetry ->
       OwnEffect(CancelTimer(timer: connection_state.group_retry_timer))
+  }
+}
+
+/// The shell's effect for a watch or tell of the trade feature.
+fn trade_effect(
+  effect effect: trade.ShellEffect,
+) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
+  case effect {
+    trade.Watch(watch:, target:) -> Watch(watch:, target:)
+    trade.Unwatch(watch:) -> Unwatch(watch:)
+    trade.TellTrades(watch:, message:) ->
+      OwnEffect(step.TellWatched(watch:, request: AskGame(TellTrades(message))))
+    trade.TellPartner(to:, tell:) ->
+      OwnEffect(step.Tell(to: step.Unit(to), request: AskGame(TellTrader(tell))))
   }
 }
 

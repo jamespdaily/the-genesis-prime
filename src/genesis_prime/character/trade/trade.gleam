@@ -28,10 +28,14 @@ import genesis_prime/shared/trade/trade_tell.{type InviteRef}
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/option.{type Option, None}
 
-/// Whether the service is watched, the invite of the client's record, and the number of the
+/// The connection the service is watched under, the invite of the client's record, and the number of the
 /// character's next invite.
 pub type State {
-  State(watched: Bool, held: Option(InviteRef), next_number: Int)
+  State(
+    watched: Option(ConnectionId),
+    held: Option(InviteRef),
+    next_number: Int,
+  )
 }
 
 /// What the client asked of a trade.
@@ -80,7 +84,7 @@ pub type Effect {
 
 /// No record, and nothing watched.
 pub fn new() -> State {
-  State(watched: False, held: None, next_number: 1)
+  State(watched: None, held: None, next_number: 1)
 }
 
 /// The client's 0x192, 0x18c, 0x191 or 0x18f.
@@ -120,9 +124,6 @@ pub fn watch_ended(
 }
 
 /// The character left the world.
-pub fn left(
-  trade trade: State,
-  connection _connection: ConnectionId,
-) -> #(State, List(Effect)) {
+pub fn left(trade trade: State) -> #(State, List(Effect)) {
   #(trade, [])
 }

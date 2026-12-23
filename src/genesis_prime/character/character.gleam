@@ -16,7 +16,6 @@
 //// - **A save asked and never answered** keeps its number, so a late answer is never
 ////   taken for a newer save's.
 
-import genesis_prime/character/who_list
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/achievement_earn
@@ -37,7 +36,9 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/roll/roll
 import genesis_prime/character/seat
+import genesis_prime/character/trade/trade
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/who_list
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -139,6 +140,9 @@ pub type State {
     /// The group the client shows and the watch on the groups service, as a map change keeps
     /// them and a camp clears them (genesis_prime/character/group/group).
     group: group.State,
+    /// The trade record the client holds and the watch on the trades service; every end of a
+    /// stay resets it (genesis_prime/character/trade/trade).
+    trade: trade.State,
     /// The count of /who requests and the row the who index was last told
     /// (genesis_prime/character/who_list).
     who: who_list.State,

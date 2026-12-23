@@ -13,6 +13,7 @@
 ////   SentByPlayer  ─▶ landing.struck | landing.changed | casting.player_taken | casting.ally_event_taken
 ////   SentByKill    ─▶ ToCharacter(Event(Killed(credit)))
 ////   SentByPushOff ─▶ casting.pushed_off_taken ─▶ the nodes of the replaced casts end
+////   SentByTrader  ─▶ ToCharacter(Event(TradeTold(tell)), the facts of now)
 //// ```
 ////
 //// - **A send names the unit it was sent to**, and the unit takes it only when that is its
@@ -87,6 +88,13 @@ pub fn taken(
         now:,
         pushed:,
       )
+    exchange.SentByTrader(tell:) -> #(entered, [
+      out.ToCharacter(message: character_message.Event(
+        from: entered.address,
+        facts: unit_state.facts_of(entered:, now:),
+        event: character_message.TradeTold(tell:),
+      )),
+    ])
     exchange.SentByKill(credit:) -> #(entered, [
       out.ToCharacter(message: character_message.Event(
         from: entered.address,

@@ -258,12 +258,6 @@ fn rows() -> List(Row) {
         _ -> False
       }
     }),
-    recorded(message_id: 0x018F, report: fn(report) {
-      case report {
-        dropped.Trade(..) -> True
-        _ -> False
-      }
-    }),
   ]
 }
 
