@@ -741,7 +741,8 @@ fn connection_deliver(
 }
 
 /// Carries out one `Tell` of a connection's rule to the who index: a send by its name with no
-/// watch, so a tell that finds no index is dropped, and the row told again later heals it.
+/// watch, so a tell that finds no index is dropped (genesis_prime/platform/who_index says what
+/// heals it).
 /// `Error(Nil)` for that and for a request that is no tell of the index (an error line).
 pub fn tell_the_who_index(
   index index: Name(
