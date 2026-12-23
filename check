@@ -47,8 +47,8 @@
 #                         named by its module) when check or a file of scripts changed, and
 #                         the paths each reads besides (test_check_script: the workflow, the client
 #                         scripts it copies, the shard tests, the client fixtures; test_repeat_tests:
-#                         the workflow and the test runner); client-suite when the client's tables
-#                         or the scripts of the client suite changed; changed-tests, each changed
+#                         the workflow and the test runner); client-suite when the client's tables,
+#                         the message schema or the scripts of the client suite changed; changed-tests, each changed
 #                         test/**/*_test.gleam that exists, on the built code. The one gap is the
 #                         import closure of the bot test, which test_check_script reads through
 #                         src, dev and test: a change there selects nothing, and CI's tools job
@@ -767,6 +767,7 @@ ci_only_triggers=(
   "test/genesis_prime_test.gleam|test_repeat_tests"
   "test/fixture/client_tables/**|client-suite"
   ".claude/skills/decoding-the-client/scripts/**|client-suite"
+  "src/genesis_prime/data/message/schema.toml|client-suite"
   ".claude/skills/playing-live/scripts/**|client-suite"
 )
 

@@ -7,7 +7,6 @@ Run: scripts/workflow/with_env python3 -I .claude/skills/decoding-the-client/scr
 """
 
 import re
-import subprocess
 import sys
 import tempfile
 import tomllib
@@ -26,12 +25,6 @@ SCHEMA = SCRIPTS.parents[3] / "src/genesis_prime/data/message/schema.toml"
 NOT_COMPARED: dict[int, str] = {}
 
 
-def under_oracle(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [cs.oracle_python(), "-I", *args], capture_output=True, text=True, env=cs.tool_env(), timeout=600,
-    )
-
-
 def check(*ids: int, schema: str | None = None) -> tuple[int, list[str], str]:
     """The exit code, the lines that name a message, and the summary line of `message_layout.py check`."""
     with tempfile.TemporaryDirectory() as folder:
@@ -40,7 +33,7 @@ def check(*ids: int, schema: str | None = None) -> tuple[int, list[str], str]:
             copy = Path(folder) / "schema.toml"
             copy.write_text(schema, encoding="utf-8")
             args += ["--schema", str(copy)]
-        done = under_oracle(*args, *(hex(i) for i in ids))
+        done = cs.run_oracle(*args, *(hex(i) for i in ids))
     lines = done.stdout.splitlines()
     summary = lines[-1] if lines else done.stderr[-2000:]
     return done.returncode, lines[:-1], summary
@@ -73,7 +66,7 @@ def swapped(first: str, second: str):
 
 
 def draft(message_id: int) -> tuple[str, dict]:
-    done = under_oracle(str(TOOL), "draft", hex(message_id))
+    done = cs.run_oracle(str(TOOL), "draft", hex(message_id))
     assert done.returncode == 0, done.stderr[-2000:]
     return done.stdout, tomllib.loads(done.stdout)
 
@@ -198,7 +191,7 @@ class Planted(message_layout.Reading):
 message_layout.Reading = Planted
 sys.exit(message_layout.main(["message_layout.py", "check", "0x0817", "0x0252"]))
 """ % str(SCRIPTS)
-        done = under_oracle("-c", planted)
+        done = cs.run_oracle("-c", planted)
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr[-2000:])
         self.assertIn("FAULT 0x0817", done.stdout)
         self.assertIn("planted", done.stdout)

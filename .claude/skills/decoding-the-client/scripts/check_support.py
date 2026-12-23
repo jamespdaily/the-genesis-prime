@@ -80,6 +80,14 @@ def tool_env(**extra: str) -> dict:
     return env
 
 
+def run_oracle(*args: str, env: dict | None = None, stdin: str | None = None) -> subprocess.CompletedProcess:
+    """A script or `-c` code run under the oracle's python with the client named."""
+    return subprocess.run(
+        [oracle_python(), "-I", *args],
+        input=stdin, capture_output=True, text=True, env=env or tool_env(), timeout=900,
+    )
+
+
 def require_env(name: str) -> str:
     value = os.environ.get(name)
     if not value:

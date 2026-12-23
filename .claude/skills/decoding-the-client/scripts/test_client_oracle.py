@@ -22,7 +22,7 @@ sys.path.insert(0, str(SCRIPTS))
 import check_support as cs  # noqa: E402
 import ghidra_env  # noqa: E402
 
-oracle_python, tool_env = cs.oracle_python, cs.tool_env
+tool_env = cs.tool_env
 TOOL = SCRIPTS / "client_oracle.py"
 PLANTED_CODE = 0x140001000  # the first code address of the fake image the import-fault test builds: not a client fact
 PLANTED_RETURN = 0x140001006  # the address after its 6-byte call: not a client fact
@@ -48,10 +48,7 @@ BODY_761_EMPTY = bytes.fromhex("05000000000000000000000000000000")
 
 
 def run_tool(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [oracle_python(), "-I", str(TOOL), *args],
-        capture_output=True, text=True, env=env or tool_env(), timeout=600,
-    )
+    return cs.run_oracle(str(TOOL), *args, env=env)
 
 
 def table_rows() -> list[dict]:
@@ -69,10 +66,7 @@ def check(message_id: int, body: bytes) -> dict:
 def run_snippet(code: str, job: dict | None = None) -> object:
     """Runs code under the oracle venv with the job as JSON on stdin; its stdout is one JSON value."""
     prelude = "import json, sys\nsys.path.insert(0, %r)\nimport client_oracle as co\n" % str(SCRIPTS)
-    done = subprocess.run(
-        [oracle_python(), "-I", "-c", prelude + code],
-        input=json.dumps(job or {}), capture_output=True, text=True, env=tool_env(), timeout=900,
-    )
+    done = cs.run_oracle("-c", prelude + code, stdin=json.dumps(job or {}))
     assert done.returncode == 0, done.stderr[-2000:]
     return json.loads(done.stdout)
 
