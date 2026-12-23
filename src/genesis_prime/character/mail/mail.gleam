@@ -757,6 +757,8 @@ pub fn found(
         when: character_id == player.character_id,
         return: fn() { refuse(CannotMailSelf) },
       )
+      // Nothing checks the recipient's faction: goods pass between Exiles and Dominion (a gap,
+      // listed in `gaps`).
       let given =
         list.all(draft.items, fn(item) {
           giving.may_give(

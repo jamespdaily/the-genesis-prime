@@ -23,6 +23,7 @@ import load/load_wait_lock
 import platform/store/account_store_support.{type Store}
 import pog
 import qcheck
+import support/already_there
 import support/database_support
 import support/event_wait
 import support/mail_store_support as db
@@ -410,7 +411,11 @@ pub fn sends_and_takes_keep_the_sum_of_items_and_credits_test() -> Nil {
     fn(drawn) {
       list.each(drawn, fn(step) {
         let price = carried_out(cast:, step:)
-        let assert Ok(before) = process.receive(paid, 1000)
+        let before =
+          already_there.message(
+            from: paid,
+            because: "this process sent the total before this step",
+          )
         let spent = before + price
         process.send(paid, spent)
         let items =
