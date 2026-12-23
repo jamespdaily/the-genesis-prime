@@ -24,16 +24,6 @@ fn plot() -> Place {
   )
 }
 
-fn left() -> Place {
-  place_support.at(
-    world_id: 51,
-    world_zone_id: 1,
-    x: 128.0,
-    y: -16.5,
-    z: 2048.0,
-  )
-}
-
 fn elsewhere() -> Place {
   place_support.at(world_id: 22, world_zone_id: 2, x: 1.0, y: 2.0, z: 3.0)
 }
@@ -73,18 +63,23 @@ pub fn a_place_save_writes_the_return_place_with_it_and_an_old_login_writes_neit
   }
   let #(first, pair) = load()
   assert pair.1 == None as "a new character has left no place"
-  assert save(first, 1, plot(), Some(left())) == ForMove(PlaceSaved)
+  assert save(first, 1, plot(), Some(place_support.left_for_a_plot()))
+    == ForMove(PlaceSaved)
   let #(_, pair) = load()
-  assert pair == #(Some(plot()), Some(left())) as "one save writes both places"
+  assert pair == #(Some(plot()), Some(place_support.left_for_a_plot()))
+    as "one save writes both places"
   assert save(first, 2, elsewhere(), Some(elsewhere())) == ForMove(NothingSaved)
     as "a save of the login before writes nothing"
   let #(third, pair) = load()
-  assert pair == #(Some(plot()), Some(left())) as "neither place changed"
-  assert save(third, 5, plot(), Some(left())) == ForMove(PlaceSaved)
+  assert pair == #(Some(plot()), Some(place_support.left_for_a_plot()))
+    as "neither place changed"
+  assert save(third, 5, plot(), Some(place_support.left_for_a_plot()))
+    == ForMove(PlaceSaved)
   assert save(third, 4, elsewhere(), Some(elsewhere())) == ForMove(NothingSaved)
     as "a lower save number writes nothing"
   let #(fourth, pair) = load()
-  assert pair == #(Some(plot()), Some(left())) as "neither place changed"
+  assert pair == #(Some(plot()), Some(place_support.left_for_a_plot()))
+    as "neither place changed"
   assert save(fourth, 1, elsewhere(), None) == ForMove(PlaceSaved)
   let #(_, pair) = load()
   assert pair == #(Some(elsewhere()), None)

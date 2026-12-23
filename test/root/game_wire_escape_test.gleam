@@ -8,8 +8,11 @@
 //// - `opcode.0x16c`, `ActionBarShortcutSet.1553`: 0x016C puts the housing bar on bar 7.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
+import bots/bot_frames
 import bots/game_client.{type Game}
-import genesis_prime/data/message/action_bar_shortcuts.{ActionBarShortcuts}
+import genesis_prime/data/message/action_bar_shortcuts.{
+  type ActionBarShortcuts, ActionBarShortcuts,
+}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/spell/recall_spells
 import gleam/list
@@ -29,29 +32,18 @@ const came_from = #(4047.499, -820.8616, -1696.964)
 /// Spell4 38408's castTime.
 const house_cast_ms = 10_000
 
-/// The bag index of the first item of the Spell4Base in the entry's frames.
-fn bag_index_of(frames frames: List(Frame), base base: Int) -> Int {
-  let assert [#(bag_index, _), ..] =
-    list.filter(game_client.loadout_in(frames:).abilities, fn(slot) {
-      slot.1 == base
-    })
-    as "the entry's bag holds the item the button presses"
-  bag_index
-}
-
 fn pressed(game game: Game, bag_index bag_index: Int) -> Nil {
   game_client.hold_ability(game:, bag_index:, target: 0, held: 1)
   game_client.hold_ability(game:, bag_index:, target: 0, held: 0)
 }
 
-/// The bodies of the 0x016C frames, in order.
-fn bars(frames frames: List(Frame)) -> List(BitArray) {
-  list.filter_map(frames, fn(sent) {
-    case sent.message_id == action_bar_shortcuts.message_id {
-      True -> Ok(sent.body)
-      False -> Error(Nil)
-    }
-  })
+/// The 0x016C messages among the frames, in order.
+fn bars(frames frames: List(Frame)) -> List(ActionBarShortcuts) {
+  bot_frames.decoded(
+    frames,
+    action_bar_shortcuts.message_id,
+    action_bar_shortcuts.decode,
+  )
 }
 
 /// The House button's press and the frames to the entry on the plot.
@@ -104,13 +96,7 @@ fn escaped(
 // Whole server: no test walks a client from the recall bar to its plot and back by the housing bar's button, across a relog; the return place crosses the unit, the character, the store and three maps
 pub fn a_real_client_escapes_its_plot_to_where_it_came_from_test() -> Nil {
   use <- owned_test.run(60_000)
-  let assert Ok(the_bar) =
-    action_bar_shortcuts.encode(ActionBarShortcuts(
-      bar: 7,
-      shortcut_set_id: 1553,
-      value: 0,
-    ))
-    as "the housing bar encodes"
+  let the_bar = ActionBarShortcuts(bar: 7, shortcut_set_id: 1553, value: 0)
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(
@@ -150,9 +136,18 @@ pub fn a_real_client_escapes_its_plot_to_where_it_came_from_test() -> Nil {
       what: "the world entry",
       found: game_client.entry_ended,
     )
-  let house = bag_index_of(frames: entered, base: recall_spells.house_item_base)
-  let escape =
-    bag_index_of(frames: entered, base: recall_spells.escape_item_base)
+  let assert Ok(house) =
+    game_client.bag_index_of_ability(
+      frames: entered,
+      spell4_base_id: recall_spells.house_item_base,
+    )
+    as "the entry's bag holds the item the House button presses"
+  let assert Ok(escape) =
+    game_client.bag_index_of_ability(
+      frames: entered,
+      spell4_base_id: recall_spells.escape_item_base,
+    )
+    as "the entry's bag holds the item the Escape button presses"
 
   let #(on_the_plot, have) = gone_home(time:, game:, have:, bag_index: house)
   assert bars(frames: on_the_plot) == [the_bar]

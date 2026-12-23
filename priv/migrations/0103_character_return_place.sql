@@ -38,8 +38,9 @@ alter table character
 -- The exit pad of a plot, "Generic Micro Exit Teleporter" (Creature2 6153), in
 -- World 1229, the Skyplot, where the world database holds no spawn. Its place
 -- is WorldLocation2 20537, facing as that row's quaternion turns: bezgelor's
--- choice, taken as a marked guess. Display 21359 is the one entry of the
--- creature's display group (23946), and faction 219 is Creature2.factionId.
+-- choice, taken as a marked guess. Display 21359 is from the client's table: the
+-- one entry of the creature's display group (Creature2DisplayGroupEntry, group
+-- 23946). Faction 219 is the client's too (Creature2.factionId).
 insert into spawn (
   source, entity_type, creature_id, world_id, area_id, x, y, z,
   rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id,

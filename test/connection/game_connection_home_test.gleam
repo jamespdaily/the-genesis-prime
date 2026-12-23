@@ -202,17 +202,6 @@ pub fn a_hologram_use_while_the_settle_is_out_waits_and_then_visits_test() -> Ni
     as "and the use takes the player to their plot"
 }
 
-/// The place the tests' player left for its plot.
-fn the_place_left() -> Place {
-  place_support.at(
-    world_id: 51,
-    world_zone_id: 1,
-    x: 128.0,
-    y: -16.5,
-    z: 2048.0,
-  )
-}
-
 /// Where the player stands on its plot, 2.5 west of the pad `departures_support` puts in
 /// sight.
 fn the_plot_place() -> Place {
@@ -233,7 +222,7 @@ fn on_the_plot() -> game_connection.State {
       place: Some(the_plot_place()),
     ),
     residence: home,
-    return_place: the_place_left(),
+    return_place: place_support.left_for_a_plot(),
   ).0
 }
 
@@ -272,7 +261,7 @@ pub fn the_exit_pad_does_what_escape_house_does_test() -> Nil {
   let assert AskGame(AskMap(message: Join(place:, ..), ..)) =
     support.ask_request(joining)
     as "once the player has left, a map is asked to take it"
-  assert place == the_place_left() as "at the place it came from"
+  assert place == place_support.left_for_a_plot() as "at the place it came from"
 }
 
 /// The place and the return place the stored character's next login finds.
@@ -316,11 +305,11 @@ pub fn a_return_save_whose_answer_is_lost_is_asked_again_and_both_places_agree_t
   assert support.ask_request(again) == AskStore(request)
     as "the same request is asked again, the return place in it"
   let assert store.Move(store.SavePlace(return_place:, ..)) = request
-  assert return_place == Some(the_place_left())
+  assert return_place == Some(place_support.left_for_a_plot())
     as "which holds the place the player left"
   let _answer = store_support.through_the_store(stored:, request:)
   assert stored_pair(stored:)
-    == #(Some(the_plot_place()), Some(the_place_left()))
+    == #(Some(the_plot_place()), Some(place_support.left_for_a_plot()))
     as "both places agree, as one save wrote them"
   account_store_support.stop(stored.store)
 }
@@ -359,7 +348,7 @@ pub fn a_character_lost_before_the_next_save_logs_in_at_the_last_saved_pair_test
   }
   escapes(before)
   let #(_, _, _) = saved(stored:, state: on_the_plot())
-  let on_plot = #(Some(the_plot_place()), Some(the_place_left()))
+  let on_plot = #(Some(the_plot_place()), Some(place_support.left_for_a_plot()))
   assert stored_pair(stored:) == on_plot as "a save on the plot writes both"
   escapes(on_plot)
   account_store_support.stop(stored.store)

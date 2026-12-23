@@ -167,8 +167,7 @@
 //// - **The housing messages** end the client's loading screen of the Skyplot: it waits until the
 ////   residence list is non-empty and every residence is ready (`housing.entry_order`), and
 ////   0x010E gives the recall frame's House entry (`housing_sent`); a home a housing quest gives
-////   in play is sent the same message then (`character_rule`). The same function puts the
-////   housing bar up in the Skyplot.
+////   in play is sent the same message then (`character_rule`).
 
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
@@ -2536,10 +2535,9 @@ const housing_shortcut_set = 1553
 /// A holder is sent 0x010E at every entry, and for an entry into the Skyplot the 0x04DF list
 /// with the residence and the 0x04E1 list of its plots, in that order, after the 0x00AD that
 /// wipes the client's residences (`housing.entry_order`).
-/// - 0x016C puts the housing bar, ActionBarShortcutSet 1553, on bar 7 at every entry into the
-///   Skyplot, for a visitor too: its Escape button is the way off (`opcode.0x16c`,
-///   `ActionBarShortcutSet.1553.send`). The 0x00AD of the next world change empties the bar, so
-///   leaving sends nothing.
+/// - 0x016C puts the housing bar up at every entry into the Skyplot, for a visitor too: its
+///   Escape button is the way off (`opcode.0x16c`, `ActionBarShortcutSet.1553.send`). The
+///   0x00AD of the next world change empties the bar, so leaving sends nothing.
 /// - 0x010E (`housing_basics_frame`) is sent at every entry, not at a play only, because a
 ///   residence can be settled after the play (`opcode.0x10e`).
 /// - The 0x04DF record names the player as the owner (the client's own residence is the one

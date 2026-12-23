@@ -1415,9 +1415,7 @@ fn slot_fault(
               Ok(SlotUnlockPrereqFalse(slot:, id:, level: player.level))
             False, True ->
               case
-                id != recall_spells.recall_item_base
-                && id != recall_spells.house_item_base
-                && id != recall_spells.escape_item_base
+                !list.contains(recall_spells.item_bases, id)
                 && list.contains(player.book, Spell4BaseId(id))
               {
                 True ->

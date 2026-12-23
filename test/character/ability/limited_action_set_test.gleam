@@ -1008,13 +1008,14 @@ type AmpRefused {
   )
 }
 
-/// The House item of every character's bag (Spell4Base 22919, the recall bar's House button) is no
-/// class ability, as the Recall Ability item (7575) is none: the client's own check
-/// (0x1404aacb0) refuses it in slots 0 to 7 (`recall_spells.house_item_base`). Marked guess:
-/// the check's refusal of 22919 is read from its type, as 7575's is, and no capture shows it.
-/// The item is put in the book by hand, so that the slot rule and not its absence from the
-/// book is what refuses it.
-pub fn the_house_item_is_refused_in_the_action_set_slots_like_the_recall_item_test() -> Nil {
+/// The House item of every character's bag (Spell4Base 22919, the recall bar's House button) and
+/// the Escape House item (25520, the housing bar's Escape button, `0x14077faa0`) are no class
+/// abilities, as the Recall Ability item (7575) is none: the client's own check
+/// (0x1404aacb0) refuses them in slots 0 to 7 (`recall_spells.item_bases`). Marked guess:
+/// the check's refusal of 22919 and 25520 is read from their type, as 7575's is, and no capture
+/// shows it. The items are put in the book by hand, so that the slot rule and not their absence
+/// from the book is what refuses them.
+pub fn the_house_and_escape_items_are_refused_in_the_action_set_slots_like_the_recall_item_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let level = 10
@@ -1027,6 +1028,7 @@ pub fn the_house_item_is_refused_in_the_action_set_slots_like_the_recall_item_te
   let owner =
     Player(..support.player(tables:, level:), book: [
       Spell4BaseId(recall_spells.house_item_base),
+      Spell4BaseId(recall_spells.escape_item_base),
       ..support.player(tables:, level:).book
     ])
   let save = fn(ids) {
@@ -1047,6 +1049,7 @@ pub fn the_house_item_is_refused_in_the_action_set_slots_like_the_recall_item_te
     [
       #(recall_spells.house_item_base, "the House item"),
       #(recall_spells.recall_item_base, "the Recall Ability item"),
+      #(recall_spells.escape_item_base, "the Escape House item"),
     ],
     fn(item) {
       let #(base, name) = item
@@ -1071,59 +1074,7 @@ pub fn the_house_item_is_refused_in_the_action_set_slots_like_the_recall_item_te
   let #(_, effects) = save(support.ids_a)
   assert support.the_action_set(frames: support.frames_of(effects:)).result
     == ability_book_frame.action_set_ok
-    as "the sitting's own bar is accepted by an owner whose book holds the House item"
-}
-
-/// The Escape House item (Spell4Base 25520, the housing bar's Escape button, `0x14077faa0`) is in
-/// the bag of every class, right after the House item, and no action set takes it: it is
-/// refused in slots 0 to 7 as the recall and House items are (a marked guess, as 22919's is).
-pub fn every_character_holds_the_escape_item_and_no_action_set_takes_it_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let tables = fixture_tables.shared()
-  let level = 10
-  list.each([1, 4, 7], fn(class_id) {
-    let held = ability_book_support.loadout_of(tables:, class_id:)
-    let bag =
-      list.map(ability_book.bag(loadout: held, level:), fn(base) { base.value })
-    assert list.take(list.drop(bag, 4), 3) == [7575, 22_919, 25_520]
-      as { "class " <> int.to_string(class_id) <> " holds the three items" }
-  })
-  let #(held, _) =
-    support.taken(
-      saved: limited_action_set.none(),
-      level:,
-      body: message_support.hex(support.save_a),
-    )
-  let owner =
-    Player(..support.player(tables:, level:), book: [
-      Spell4BaseId(25_520),
-      ..support.player(tables:, level:).book
-    ])
-  list.each([0, 3, 7], fn(slot) {
-    let why =
-      "the Escape House item in slot "
-      <> int.to_string(slot)
-      <> " of a book that holds it"
-    let #(after, effects) =
-      limited_action_set.take(
-        unlocks: limited_action_set.unlocks(tables:),
-        tiers: spell_tier.tiers(tables:),
-        amps: amp_spec.specs(tables:),
-        player: owner,
-        saved: held,
-        class_bar: support.class_abilities(tables:),
-        save: character_intent_support.action_set_save(body: support.body(
-          ids: a_with(slot:, id: 25_520),
-          set: 0,
-        )),
-      )
-    assert support.the_action_set(frames: support.frames_of(effects:)).result
-      == 18
-      as why
-    assert support.held_ids(tables:, saved: after)
-      == support.held_ids(tables:, saved: held)
-      as { why <> ": the set held is unchanged" }
-  })
+    as "the sitting's own bar is accepted by an owner whose book holds the three items"
 }
 
 /// The twelve shortcuts of a 0x019D for these ids, slot 0 first: type 4 at location 4 names an
@@ -1355,17 +1306,15 @@ pub fn amp_ids_in_a_save_are_judged_with_the_bar_and_the_tiers_as_one_answer_tes
     as "nothing is dropped, so nothing is logged"
 }
 
-/// The book without its two bag items that are no class ability, the Recall Ability item
-/// (7575) and the House item (22919). The client lists them in the book but neither puts 7575
-/// on the bar (its Spell4Base is Spell4SpellTypes 4, not 5) nor lets a player tier it: the
-/// client sends a tier change only for an ability whose edited tier differs from the book's
-/// (opcode.0xb1), and 7575 has no tier above 1, so a stock client never names it. That the
-/// same holds for 22919 is the marked guess of `recall_spells.house_item_base`.
+/// The book without its three bag items that are no class ability, the Recall Ability item
+/// (7575), the House item (22919) and the Escape House item (25520). The client lists them in
+/// the book but neither puts 7575 on the bar (its Spell4Base is Spell4SpellTypes 4, not 5) nor
+/// lets a player tier it: the client sends a tier change only for an ability whose edited tier
+/// differs from the book's (opcode.0xb1), and 7575 has no tier above 1, so a stock client never
+/// names it. That the same holds for the other two is a marked guess from their type.
 fn without_the_bag_items(book book: List(Spell4BaseId)) -> List(Spell4BaseId) {
   list.filter(book, fn(base) {
-    base.value != recall_spells.recall_item_base
-    && base.value != recall_spells.house_item_base
-    && base.value != recall_spells.escape_item_base
+    !list.contains(recall_spells.item_bases, base.value)
   })
 }
 

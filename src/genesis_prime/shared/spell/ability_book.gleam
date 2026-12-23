@@ -61,11 +61,7 @@ pub fn bag(loadout loadout: Loadout, level level: Int) -> List(Spell4BaseId) {
     Some(held) -> list.append(loadout.abilities, [held.active_base])
     None -> loadout.abilities
   }
-  let items = [
-    Spell4BaseId(recall_spells.recall_item_base),
-    Spell4BaseId(recall_spells.house_item_base),
-    Spell4BaseId(recall_spells.escape_item_base),
-  ]
+  let items = list.map(recall_spells.item_bases, Spell4BaseId)
   list.flatten([start, items, granted(loadout:, from_level: 1, to_level: level)])
 }
 

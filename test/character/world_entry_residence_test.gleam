@@ -24,12 +24,15 @@
 ////   (the housing bar) on bar 7 with value 0. The 0x00AD that precedes every arrival empties
 ////   the client's bars, so each arrival on a plot sends it again and leaving sends nothing.
 
+import bots/bot_frames
 import character/world_entry_support as support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry.{AskMap, AskStore, Warn}
-import genesis_prime/data/message/action_bar_shortcuts.{ActionBarShortcuts}
+import genesis_prime/data/message/action_bar_shortcuts.{
+  type ActionBarShortcuts, ActionBarShortcuts,
+}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/housing_basics.{HousingBasics}
 import genesis_prime/data/message/housing_plot.{type HousingPlot, HousingPlot}
@@ -661,25 +664,14 @@ pub fn an_entry_outside_the_skyplot_sends_no_0x4df_and_no_0x4e1_test() -> Nil {
   )
 }
 
-/// The bodies of the 0x016C frames, in order.
-fn bars(frames frames: List(Frame)) -> List(BitArray) {
-  list.filter_map(frames, fn(sent) {
-    case sent.message_id == frame_0x16c {
-      True -> Ok(sent.body)
-      False -> Error(Nil)
-    }
-  })
+/// The 0x016C messages among the frames, in order.
+fn bars(frames frames: List(Frame)) -> List(ActionBarShortcuts) {
+  bot_frames.decoded(frames, frame_0x16c, action_bar_shortcuts.decode)
 }
 
 pub fn every_arrival_on_a_plot_sends_the_housing_bar_after_the_world_change_test() -> Nil {
   use <- owned_test.run(60_000)
-  let assert Ok(the_bar) =
-    action_bar_shortcuts.encode(ActionBarShortcuts(
-      bar: 7,
-      shortcut_set_id: 1553,
-      value: 0,
-    ))
-    as "the housing bar encodes"
+  let the_bar = ActionBarShortcuts(bar: 7, shortcut_set_id: 1553, value: 0)
   let plot_to_plot = fn(residence) {
     let #(_, played, unit) =
       playing(place: support.skyplot_place(), residence:, realm_id: 1)

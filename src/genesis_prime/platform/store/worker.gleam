@@ -5166,37 +5166,24 @@ fn saved_place(
 /// that has left for none: its columns are NULL all together
 /// (`character_return_place_is_whole`).
 fn returned_place(row row: sql.LoadCharacterRow) -> Option(Place) {
-  case
-    row.return_world_id,
-    row.return_world_zone_id,
-    row.return_position_x,
-    row.return_position_y,
-    row.return_position_z,
-    row.return_rotation_yaw,
-    row.return_rotation_pitch,
-    row.return_rotation_roll
-  {
-    Some(world_id),
-      Some(world_zone_id),
-      Some(position_x),
-      Some(position_y),
-      Some(position_z),
-      Some(rotation_yaw),
-      Some(rotation_pitch),
-      Some(rotation_roll)
-    ->
-      saved_place(
-        world_id:,
-        world_zone_id:,
-        position_x:,
-        position_y:,
-        position_z:,
-        rotation_yaw:,
-        rotation_pitch:,
-        rotation_roll:,
-      )
-    _, _, _, _, _, _, _, _ -> None
-  }
+  use world_id <- option.then(row.return_world_id)
+  use world_zone_id <- option.then(row.return_world_zone_id)
+  use position_x <- option.then(row.return_position_x)
+  use position_y <- option.then(row.return_position_y)
+  use position_z <- option.then(row.return_position_z)
+  use rotation_yaw <- option.then(row.return_rotation_yaw)
+  use rotation_pitch <- option.then(row.return_rotation_pitch)
+  use rotation_roll <- option.then(row.return_rotation_roll)
+  saved_place(
+    world_id:,
+    world_zone_id:,
+    position_x:,
+    position_y:,
+    position_z:,
+    rotation_yaw:,
+    rotation_pitch:,
+    rotation_roll:,
+  )
 }
 
 /// Whether the row's rename mark is set.

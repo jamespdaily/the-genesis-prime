@@ -21,13 +21,11 @@ import genesis_prime/character/residence/residence_map
 import genesis_prime/data/gap
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
+import genesis_prime/shared/unit/faction_level
 import gleam/bool
 import gleam/dict.{type Dict}
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option, Some}
 import gleam/result
-
-/// The Exile faction, Faction2 167 (`Unit.CodeEnumFaction`); the other side is 166.
-const exile_faction = 167
 
 /// BindPoint 21, the Exile capital's terminal in Thayd.
 const exile_capital = 21
@@ -72,23 +70,19 @@ pub fn destination(
   faction_id faction_id: Int,
   bind_places bind_places: Dict(Int, Place),
 ) -> Result(Place, Refusal) {
-  case map.world_id == residence_map.skyplot_world_id, alive {
-    False, _ -> Error(NotOnAPlot)
-    True, False -> Error(Dead)
-    True, True -> {
-      let capital = case faction_id == exile_faction {
-        True -> exile_capital
-        False -> dominion_capital
-      }
-      case held {
-        Some(place) -> Ok(place)
-        None ->
-          dict.get(bind_places, bind_point_id)
-          |> result.lazy_or(fn() { dict.get(bind_places, capital) })
-          |> result.replace_error(NowhereToGo)
-      }
-    }
+  use <- bool.guard(
+    when: map.world_id != residence_map.skyplot_world_id,
+    return: Error(NotOnAPlot),
+  )
+  use <- bool.guard(when: !alive, return: Error(Dead))
+  let capital = case faction_id == faction_level.exile_faction {
+    True -> exile_capital
+    False -> dominion_capital
   }
+  option.to_result(held, Nil)
+  |> result.lazy_or(fn() { dict.get(bind_places, bind_point_id) })
+  |> result.lazy_or(fn() { dict.get(bind_places, capital) })
+  |> result.replace_error(NowhereToGo)
 }
 
 /// What the server does not do on the way off a plot, each a marked guess.

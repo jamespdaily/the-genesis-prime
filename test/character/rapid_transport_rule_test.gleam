@@ -148,16 +148,6 @@ fn answered_with(
   )
 }
 
-/// The outs that ask the map to take the player out, or hand a move back to the unit.
-fn moves(outs outs: List(Out)) -> List(Out) {
-  list.filter(outs, fn(out) {
-    case out {
-      AskMap(..) | ToUnit(unit_message.DepartureHeld(..)) -> True
-      _ -> False
-    }
-  })
-}
-
 /// The outs that end the connection.
 fn ends(outs outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {
@@ -202,7 +192,7 @@ pub fn rapid_transport_cannot_pay_at_completion_charges_and_moves_nothing_test()
     assert after == state as { who <> ": nothing changes" }
     assert path_support.asked(outs:) == []
       as { who <> ": nothing is asked of the store, so nothing is charged" }
-    assert moves(outs:) == [] as { who <> ": no move starts" }
+    assert driver.moves(outs:) == [] as { who <> ": no move starts" }
     let refusals =
       connection_support.decoded(
         driver.link_frames(outs:),
@@ -250,7 +240,8 @@ pub fn rapid_transport_fare_saved_sends_currency_and_moves_to_node_test() -> Nil
       for: RapidTransport(place: node_place(), health: health_now),
     ))
     as "the character waits for the store's answer to the payment"
-  assert moves(outs:) == [] as "no move starts before the store has saved"
+  assert driver.moves(outs:) == []
+    as "no move starts before the store has saved"
   assert driver.link_frames(outs:) == []
     as "the client is told nothing before the store has saved"
   assert currency.credits(currencies: asked.currencies) == plenty
@@ -275,7 +266,7 @@ pub fn rapid_transport_fare_saved_sends_currency_and_moves_to_node_test() -> Nil
   assert driver.written_ids(outs:) == [currency_changed.message_id]
     as "a spend writes the total and no notice of a gain"
   let join = JoinAt(place: node_place(), health: Some(health_now), told: None)
-  assert moves(outs:)
+  assert driver.moves(outs:)
     == [
       AskMap(
         message: map_message.Leave(unit: state.unit),
@@ -314,7 +305,7 @@ pub fn rapid_transport_store_refusal_keeps_credits_and_no_move_test() -> Nil {
     assert currency.credits(currencies: after.currencies) == plenty
       as { who <> ": the credits are kept" }
     assert after.asking == None as { who <> ": the ask is over" }
-    assert moves(outs:) == [] as { who <> ": no move starts" }
+    assert driver.moves(outs:) == [] as { who <> ": no move starts" }
     assert driver.link_frames(outs:) == []
       as { who <> ": the client is told nothing" }
     let assert [#(logged_level, line)] = driver.logs(outs:)
@@ -354,7 +345,7 @@ pub fn rapid_transport_store_no_answer_ends_connection_test() -> Nil {
       ])
     assert currency.credits(currencies: after.currencies) == plenty
       as { who <> ": the credits are not taken before the store says so" }
-    assert moves(outs:) == [] as { who <> ": no move starts" }
+    assert driver.moves(outs:) == [] as { who <> ": no move starts" }
     let assert [Ends(level: LogError, text:)] = ends(outs:)
       as { who <> ": the connection ends with one error line" }
     assert string.contains(
@@ -378,7 +369,7 @@ pub fn rapid_transport_paused_character_move_is_handed_back_test() -> Nil {
     ])
   assert currency.credits(currencies: done.currencies) == plenty - fare
     as "the charge is taken as for any player: the credits are the store's"
-  assert moves(outs:)
+  assert driver.moves(outs:)
     == [
       ToUnit(unit_message.DepartureHeld(from: state.address, move: the_move())),
     ]

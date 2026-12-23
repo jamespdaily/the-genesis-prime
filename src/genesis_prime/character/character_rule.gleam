@@ -965,6 +965,23 @@ fn move_taken(
   }
 }
 
+/// The move the server itself orders, to `place` with the health the player has.
+fn ordered_to(
+  state state: State,
+  place place: Place,
+  health health: Int,
+) -> #(State, List(Out)) {
+  move_taken(
+    state:,
+    move: character_message.Move(
+      place:,
+      health: Some(health),
+      told: None,
+      kind: character_message.Ordered,
+    ),
+  )
+}
+
 /// The unit ran a recall cast out (`opcode.0x831`, the Stuck window's buttons), from the map
 /// `map`. The bind recall (1) moves a living player who holds a bind point to its bind place
 /// with the health it has; with no bind point held the client's own window offers no such button
@@ -1008,16 +1025,7 @@ fn recall_taken(
             <> int.to_string(id)
             <> " has no bind place",
           )
-        _, Ok(place) ->
-          move_taken(
-            state:,
-            move: character_message.Move(
-              place:,
-              health: Some(health),
-              told: None,
-              kind: character_message.Ordered,
-            ),
-          )
+        _, Ok(place) -> ordered_to(state:, place:, health:)
       }
     recall_action.RecallHouse -> {
       let entry = skyplot_property.skyplot(tables: rules.tables).entry
@@ -1056,15 +1064,7 @@ fn recall_taken(
                 from:,
               ),
             )
-          move_taken(
-            state: State(..state, saves:),
-            move: character_message.Move(
-              place: entry,
-              health: Some(health),
-              told: None,
-              kind: character_message.Ordered,
-            ),
-          )
+          ordered_to(state: State(..state, saves:), place: entry, health:)
         }
       }
     }
@@ -1106,16 +1106,7 @@ fn escape_taken(
         text: "an escape from a plot was refused: " <> plot_exit.why(refusal:),
       ),
     ])
-    Ok(place) ->
-      move_taken(
-        state:,
-        move: character_message.Move(
-          place:,
-          health: Some(health),
-          told: None,
-          kind: character_message.Ordered,
-        ),
-      )
+    Ok(place) -> ordered_to(state:, place:, health:)
   }
 }
 
@@ -5631,16 +5622,7 @@ fn fare_paid_answered(
           ]),
         )
         character_ask.RapidTransport(place:, health:) -> {
-          let #(state, moved) =
-            move_taken(
-              state:,
-              move: character_message.Move(
-                place:,
-                health: Some(health),
-                told: None,
-                kind: character_message.Ordered,
-              ),
-            )
+          let #(state, moved) = ordered_to(state:, place:, health:)
           #(state, list.append(written, moved))
         }
       }

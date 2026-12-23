@@ -155,16 +155,6 @@ fn asked_for(
   )
 }
 
-/// The outs that ask the map to take the player out, or hand a move back to the unit.
-fn moves(outs outs: List(Out)) -> List(Out) {
-  list.filter(outs, fn(out) {
-    case out {
-      AskMap(..) | ToUnit(unit_message.DepartureHeld(..)) -> True
-      _ -> False
-    }
-  })
-}
-
 pub fn a_bind_recall_without_a_bind_point_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) = holding(bind_point_id: 0)
@@ -178,7 +168,7 @@ pub fn a_bind_recall_without_a_bind_point_is_refused_test() -> Nil {
     )
   assert after == state
     as "Stuck.lua:66: with no bind point held the recall starts nothing and changes nothing"
-  assert moves(outs:) == []
+  assert driver.moves(outs:) == []
     as "no map ask and no move for the unit: the player stays where it is"
   assert driver.written_ids(outs) == [] as "the client is told nothing"
   let assert [line] = driver.warnings(outs:)
@@ -195,7 +185,7 @@ pub fn a_bind_recall_without_a_bind_point_is_refused_test() -> Nil {
       action: RecallBind,
       alive: True,
     )
-  assert moves(outs:) != []
+  assert driver.moves(outs:) != []
     as "with a bind point held the same press moves the player"
 }
 
@@ -212,7 +202,7 @@ pub fn the_recall_move_names_its_kind_test() -> Nil {
       action: RecallBind,
       alive: True,
     )
-  assert moves(outs:)
+  assert driver.moves(outs:)
     == [
       AskMap(
         message: map_message.Leave(unit: state.unit),
@@ -268,7 +258,7 @@ pub fn the_recall_move_names_its_kind_test() -> Nil {
     )
   assert after == state
     as "a dead player is refused the bind recall: nothing changes"
-  assert moves(outs:) == [] as "and no move starts"
+  assert driver.moves(outs:) == [] as "and no move starts"
   let assert [line] = driver.warnings(outs:)
     as "the refusal is logged once, as a warning"
   assert string.contains(line, "dead") as "and the line says the player is dead"
@@ -280,7 +270,7 @@ pub fn the_recall_move_names_its_kind_test() -> Nil {
       action: RecallDeath,
       alive: False,
     )
-  assert moves(outs:) == [] as "the death recall moves nobody yet"
+  assert driver.moves(outs:) == [] as "the death recall moves nobody yet"
   let assert [line] = driver.warnings(outs:)
     as "and says so once: its effect is not built"
   assert string.contains(line, "not built") && !string.contains(line, "dead")
@@ -295,7 +285,7 @@ pub fn the_recall_move_names_its_kind_test() -> Nil {
       action: Other(5),
       alive: True,
     )
-  assert after == state && moves(outs:) == []
+  assert after == state && driver.moves(outs:) == []
     as "an action outside 1 to 3 moves nobody"
 }
 
@@ -314,7 +304,7 @@ pub fn a_house_go_of_a_living_owner_outside_their_instance_leaves_the_map_then_j
   // Skyplot's entry place (WorldLocation2 17419) with the health the player had.
   let #(after, outs) =
     recalled(state:, rules:, map:, action: RecallHouse, alive: True)
-  assert moves(outs:)
+  assert driver.moves(outs:)
     == [
       AskMap(
         message: map_message.Leave(unit: state.unit),
@@ -380,7 +370,8 @@ pub fn a_house_go_that_moves_nobody_says_why_by_its_cause_test() -> Nil {
     let #(after, outs) =
       recalled(state:, rules:, map:, action: RecallHouse, alive:)
     assert after == state as { who <> ": nothing changes" }
-    assert moves(outs:) == [] as { who <> ": no ask and no move for the unit" }
+    assert driver.moves(outs:) == []
+      as { who <> ": no ask and no move for the unit" }
     assert driver.written_ids(outs) == []
       as { who <> ": the client is told nothing" }
     let assert [#(logged_level, line)] = driver.logs(outs:)
@@ -415,7 +406,7 @@ pub fn a_hologram_use_with_no_home_is_refused_with_the_housing_result_test() -> 
       alive: True,
     )
   assert after == homeless as "nothing changes"
-  assert moves(outs:) == [] as "and nobody moves"
+  assert driver.moves(outs:) == [] as "and nobody moves"
   let assert [result] = housing_results(outs:)
     as "opcode.0x536: the client is told once why the hologram did nothing"
   assert result.result == 5
@@ -442,7 +433,7 @@ pub fn a_hologram_use_by_a_dead_player_or_from_a_replaced_unit_moves_nobody_test
         alive: False,
       )
     assert after == state as "a dead player's use changes nothing"
-    assert moves(outs:) == [] as "and moves nobody"
+    assert driver.moves(outs:) == [] as "and moves nobody"
   })
   // A use the character's replaced unit sent is dropped whole, as its recall is.
   let replaced = map_support.address(number: 99)
@@ -464,7 +455,7 @@ pub fn a_hologram_use_by_a_dead_player_or_from_a_replaced_unit_moves_nobody_test
         ),
       )
     assert after == state as "a replaced unit's use changes nothing"
-    assert moves(outs:) == [] as "moves nobody"
+    assert driver.moves(outs:) == [] as "moves nobody"
     assert driver.written_ids(outs) == [] as "and the client is told nothing"
   })
   // The same use from the current unit of a living player is answered: a home takes the
@@ -480,7 +471,7 @@ pub fn a_hologram_use_by_a_dead_player_or_from_a_replaced_unit_moves_nobody_test
     )
   }
   let #(_, outs) = use_of(owner)
-  assert moves(outs:) != [] as "a living owner goes to the plot"
+  assert driver.moves(outs:) != [] as "a living owner goes to the plot"
   let #(_, outs) = use_of(homeless)
   assert driver.written_ids(outs) == [housing_result.message_id]
     as "a living player with no home is told so"
@@ -497,7 +488,7 @@ pub fn a_bind_recall_inside_a_residence_leaves_it_test() -> Nil {
     recalled(state:, rules:, map: own_instance, action: RecallBind, alive: True)
   let join =
     JoinAt(place: the_bind_place(), health: Some(health_now), told: None)
-  assert moves(outs:)
+  assert driver.moves(outs:)
     == [
       AskMap(
         message: map_message.Leave(unit: state.unit),

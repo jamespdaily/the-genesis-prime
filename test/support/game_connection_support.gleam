@@ -1205,6 +1205,25 @@ pub fn entered_residing(
   quests quests: List(store.QuestRow),
   residence residence: store.HeldResidence,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  residing(character:, quests:, residence:, return_place: None)
+}
+
+/// `entered_residing` of no quests for a character whose store also holds the place it left
+/// for a plot.
+pub fn entered_returning(
+  character character: store.Character,
+  residence residence: store.HeldResidence,
+  return_place return_place: Place,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  residing(character:, quests: [], residence:, return_place: Some(return_place))
+}
+
+fn residing(
+  character character: store.Character,
+  quests quests: List(store.QuestRow),
+  residence residence: store.HeldResidence,
+  return_place return_place: Option(Place),
+) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) =
     joining_holding_rested(
       in_character_select: in_select(),
@@ -1221,35 +1240,7 @@ pub fn entered_residing(
       residence: Some(residence),
       rest_experience: 0,
       seconds_away: 0,
-      return_place: None,
-    )
-  map_joined(state:, taken:)
-}
-
-/// `entered_residing` of no quests for a character whose store also holds the place it left
-/// for a plot.
-pub fn entered_returning(
-  character character: store.Character,
-  residence residence: store.HeldResidence,
-  return_place return_place: Place,
-) -> #(game_connection.State, ConnectionStep(Request)) {
-  let #(state, taken) =
-    joining_holding_rested(
-      in_character_select: in_select(),
-      character:,
-      saved_health: None,
-      saved_experience: None,
-      quests: [],
-      items: world_entry_support.novice_items(character:),
-      currencies: [],
-      action_sets: no_action_sets(),
-      reputations: [],
-      friendships: [],
-      account_currencies: [],
-      residence: Some(residence),
-      rest_experience: 0,
-      seconds_away: 0,
-      return_place: Some(return_place),
+      return_place:,
     )
   map_joined(state:, taken:)
 }

@@ -181,9 +181,7 @@ fn held_in(
   // The three items are in the bag for buttons; none is a combat ability.
   let ordered =
     list.filter(bag, fn(entry) {
-      entry.1 != recall_spells.recall_item_base
-      && entry.1 != recall_spells.house_item_base
-      && entry.1 != recall_spells.escape_item_base
+      !list.contains(recall_spells.item_bases, entry.1)
     })
     |> list.sort(fn(left, right) { int.compare(left.0, right.0) })
   list.try_map(ordered, fn(entry) {

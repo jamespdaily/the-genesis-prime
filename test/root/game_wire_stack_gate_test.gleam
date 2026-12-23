@@ -40,7 +40,7 @@ fn health_news_of(frames frames: List(Frame), unit unit_id: Int) -> Int {
 }
 
 /// The blows that reached the creature at ring slot 0 from the first player's press of Fissure
-/// (bag index 6) and then from the second player's, when the damage row of Fissure's first go
+/// (bag index 7) and then from the second player's, when the damage row of Fissure's first go
 /// (Spell4Effects 94216) is gated by this condition on the creature's own casts, as (type,
 /// comparison, objectId, value). The creature holds up to six casts of Fissure's Debuff (Spell4
 /// 41886, of stack group 143, whose cap the test raises from 1), so each go's cast stays held

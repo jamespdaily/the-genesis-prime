@@ -60,6 +60,10 @@ pub const escape_item_formula = 801
 /// finds by walking the bag from index 0 (`0x140b775b0`, `0x1405c9900`).
 pub const escape_item_base = 25_520
 
+/// The items every ability bag holds for a button to press, in bag order: none is a class
+/// ability.
+pub const item_bases = [recall_item_base, house_item_base, escape_item_base]
+
 /// The Spell4 of each recall button, of the Recall Ability item the Recall frame casts, and of
 /// the House and Escape House buttons, which a press of their items casts.
 pub type Recalls {
