@@ -390,7 +390,8 @@ pub fn routing_table_test() -> Nil {
   use <- owned_test.run(5000)
   // Each row: the messages (opcode.0x3b4 and the rest of the friendship's; opcode.0x168,
   // opcode.0x122, opcode.0x11e for a plain mail; opcode.0x830, opcode.0x833 and opcode.0x6c5 for the bug
-  // report, the suggestion and the report about a player), the row that takes them and its name.
+  // report, the suggestion and the report about a player; the seven group requests), the row that
+  // takes them and its name.
   list.each(
     [
       #(
@@ -401,6 +402,13 @@ pub fn routing_table_test() -> Nil {
       #([0x0168, 0x0122, 0x011E], routing.Mail, "mail"),
       #([0x0830, 0x0833, 0x06C5], routing.Report, "report"),
       #([0x0570, 0x056F, 0x0571], routing.Keys, "key bindings"),
+      // opcode.0x416, opcode.0x422, opcode.0x41a, opcode.0x42b, opcode.0x428,
+      // opcode.0x446 and opcode.0x453: the client sends each from inside 0x038C.
+      #(
+        [0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446, 0x0453],
+        routing.Group,
+        "group",
+      ),
     ],
     fn(row) {
       let #(message_ids, taken_by, name) = row
@@ -764,13 +772,13 @@ const owners = [
   #(InsideWorldMessage, 0x06C5, Character, []),
   // The salvage of a held item, which the character takes with no unit fact.
   #(InsideWorldMessage, 0x015E, Character, []),
-  #(InsideWorldMessage, 0x0416, Link, []),
-  #(InsideWorldMessage, 0x0422, Link, []),
-  #(InsideWorldMessage, 0x041A, Link, []),
-  #(InsideWorldMessage, 0x042B, Link, []),
-  #(InsideWorldMessage, 0x0428, Link, []),
-  #(InsideWorldMessage, 0x0446, Link, []),
-  #(InsideWorldMessage, 0x0453, Link, []),
+  #(InsideWorldMessage, 0x0416, Character, []),
+  #(InsideWorldMessage, 0x0422, Character, []),
+  #(InsideWorldMessage, 0x041A, Character, []),
+  #(InsideWorldMessage, 0x042B, Character, []),
+  #(InsideWorldMessage, 0x0428, Character, []),
+  #(InsideWorldMessage, 0x0446, Character, []),
+  #(InsideWorldMessage, 0x0453, Character, []),
   #(InsideWorldMessage, 0x06BD, CharacterAfterUnit, [LifeFact]),
   // The change of the active path, which reads the life for the combat flag and the place for the
   // path log of the zone the player stands in.

@@ -39,13 +39,6 @@ import genesis_prime/data/message/client_option
 import genesis_prime/data/message/credd_exchange_request
 import genesis_prime/data/message/frame_time_report
 import genesis_prime/data/message/graphics_report
-import genesis_prime/data/message/group_invite
-import genesis_prime/data/message/group_invite_response
-import genesis_prime/data/message/group_kick
-import genesis_prime/data/message/group_leave
-import genesis_prime/data/message/group_promote
-import genesis_prime/data/message/group_request_answer
-import genesis_prime/data/message/group_request_join
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
 import genesis_prime/data/message/own_commodity_orders_request
@@ -85,19 +78,6 @@ pub type Report {
   )
   CreddExchange(request: credd_exchange_request.CreddExchangeRequest)
   Trade(cancel: trade_cancel.TradeCancel)
-  Group(request: GroupRequest)
-}
-
-/// A group request the client sent, as its reader decoded it, taken until the
-/// groups service carries it out.
-pub type GroupRequest {
-  Invites(invite: group_invite.GroupInvite)
-  AsksToJoin(request: group_request_join.GroupRequestJoin)
-  AnswersInvite(response: group_invite_response.GroupInviteResponse)
-  Leaves(leave: group_leave.GroupLeave)
-  Kicks(kick: group_kick.GroupKick)
-  Promotes(promote: group_promote.GroupPromote)
-  AnswersRequest(answer: group_request_answer.GroupRequestAnswer)
 }
 
 /// Why a message is refused: the client's own code never sends it. The
@@ -142,8 +122,7 @@ pub fn take(
     | OwnAuctions(..)
     | OwnCommodityOrders(..)
     | CreddExchange(..)
-    | Trade(..)
-    | Group(..) -> Ok(Nil)
+    | Trade(..) -> Ok(Nil)
   }
 }
 
@@ -284,10 +263,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Dropped messages",
       missing: "A 0x23D is not refused for an event id other than 499, 502 to 510, 512 and 513 (the ids the client's emitters send; 500, 501 and 511 have none in the client's code that was found), for a text on an event other than 508 and 512, or for a third, fourth or fifth value the client's emitter would not send.",
-    ),
-    gap.Entry(
-      area: "Group requests",
-      missing: "The client's group requests (0x0416 invite, 0x0422 ask to join, 0x041A answer to an invite, 0x042B leave or disband, 0x0428 kick, 0x0446 promote, 0x0453 answer to a join request) are decoded and taken with nothing sent: no group is formed, so the client gets no invite, no result and no group.",
     ),
   ]
 }
