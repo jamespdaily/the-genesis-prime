@@ -379,6 +379,7 @@ fn fights_told(
         Ok(#(sent.0, told))
       creature.Relay(payload: map_message.Struck(..), ..)
       | creature.Relay(payload: map_message.KillCredit(..), ..)
+      | creature.Relay(payload: map_message.Gathered(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
@@ -436,6 +437,7 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
       creature.Relay(payload: map_message.Struck(..), ..) -> "Deflected" <> to
       creature.Relay(payload: map_message.KillCredit(..), ..) ->
         "KillCredit" <> to
+      creature.Relay(payload: map_message.Gathered(..), ..) -> "Gathered" <> to
       creature.Relay(payload: map_message.PushedOff(..), ..) ->
         "PushedOff" <> to
       creature.Snapshot(..) -> "Snapshot" <> to
@@ -3105,6 +3107,7 @@ fn landed_in(
       creature.Relay(payload: map_message.Struck(..), ..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Relay(payload: map_message.KillCredit(..), ..)
+      | creature.Relay(payload: map_message.Gathered(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
@@ -3483,6 +3486,7 @@ fn armor_taken(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       creature.Relay(payload: map_message.Struck(..), ..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Relay(payload: map_message.KillCredit(..), ..)
+      | creature.Relay(payload: map_message.Gathered(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
@@ -4964,6 +4968,7 @@ fn answers_of(
       ) -> Ok(outcome)
       creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Relay(payload: map_message.KillCredit(..), ..)
+      | creature.Relay(payload: map_message.Gathered(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)

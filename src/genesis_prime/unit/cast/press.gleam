@@ -800,10 +800,10 @@ pub fn at_a_unit(
         False, False ->
           case target_of(named) {
             activate.Unseen -> Error(PressRefused(result: cast_result.NoTarget))
-            activate.Usable(alive:, held:, body:, ..) ->
+            activate.Usable(alive:, held:, body:, barred:, ..) ->
               Ok(OnNamedCreature(
                 unit_id: named,
-                seen: CreatureSeen(alive:, held:, body:),
+                seen: CreatureSeen(alive:, held:, body:, barred:),
               ))
             activate.AnotherPlayer -> at_another_player(named:)
           }
@@ -1249,6 +1249,10 @@ pub fn verdict_at(
         None ->
           then_judged(fn() { press_target.judge(spell:, caster:, target:) })
       }
+    // The client judges a node the player may not gather with the faction test, before the
+    // caster's own checks (`0x140466b90`).
+    None, Some(CreatureSeen(barred: True, ..)), _ ->
+      Refuse(result: cast_result.TradeskillTier)
     None, Some(seen), _ ->
       then_judged(fn() {
         creature_refusal(spell:, caster:, seen:)

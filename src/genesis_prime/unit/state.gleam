@@ -206,6 +206,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
       generic_unlocks: start.generic_unlocks,
       gear: start.gear,
       path: start.path,
+      tradeskill_tiers: start.tradeskill_tiers,
       answered: 0,
       revisions: start.revisions,
     ),

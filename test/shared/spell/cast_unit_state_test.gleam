@@ -460,6 +460,7 @@ fn target_of(shown shown: Shown) -> fn(Int) -> activate.Target {
           held: shown.held,
           unit_states: shown.unit_states,
           withheld: None,
+          barred: False,
         )
       }
     }
@@ -662,6 +663,7 @@ fn right_clicked(
               held: [],
               unit_states:,
               withheld: None,
+              barred: False,
             )
           False -> activate.Unseen
         }

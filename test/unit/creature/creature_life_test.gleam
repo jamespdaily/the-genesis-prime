@@ -26,7 +26,7 @@
 ////   at its respawn, as a corpse does (the effect's removal is the client's 0x355,
 ////   `opcode.0x355`; the respawn time is the kind's, `death.creature_respawn`).
 
-import genesis_prime/data/table/id.{Spell4EffectsId}
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
 import genesis_prime/platform/step/step
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
@@ -35,6 +35,7 @@ import genesis_prime/shared/combat/strike_tell.{
   Answered, Dead, Deflected, Despawned, Key, Landed, Refused, Strike,
 }
 import genesis_prime/shared/creature/creature_combat
+import genesis_prime/unit/creature/creature_harvest
 import genesis_prime/unit/creature/creature_life.{
   type Life, Body, CancelShieldTimer, Died, Health, Shield, StartShieldTimer,
   StopAtRespawn, StopNow,
@@ -395,6 +396,20 @@ pub fn a_creature_that_stands_stops_at_once_when_told_to_retire_and_a_corpse_wai
   assert creature_life.on_retire(life: alive) == StopNow
   assert creature_life.on_retire(life: dead) == StopAtRespawn
     as "the map keeps the spawn retiring until the creature ends, so a corpse is never shown to a later viewer"
+  assert creature_life.on_retire(life: broken_node()) == StopAtRespawn
+    as "a broken node waits for its timer, so retiring it does not bring it back early"
+}
+
+/// The life of a harvest node the Beast's body makes, broken by one blow.
+fn broken_node() -> Life {
+  creature_harvest.struck(
+    life: creature_life.new(body: beast()),
+    body: beast(),
+    tell: strike_of(damage: 52, rolls: no_luck, cast_id: 1),
+    gates_passed: [],
+    creature_id: Creature2Id(18_563),
+    level: 10,
+  ).life
 }
 
 pub fn a_corpse_timer_expires_a_dead_or_despawned_creature_and_ends_one_told_to_retire_test() -> Nil {
@@ -413,6 +428,8 @@ pub fn a_corpse_timer_expires_a_dead_or_despawned_creature_and_ends_one_told_to_
     [
       #("a dead creature", dead, False, creature_life.Expires),
       #("a despawned creature", despawned_beast(), False, creature_life.Expires),
+      #("a broken node", broken_node(), False, creature_life.Expires),
+      #("a broken node told to retire", broken_node(), True, creature_life.Ends),
       #("a dead creature told to retire", dead, True, creature_life.Ends),
       #(
         "a despawned creature told to retire",

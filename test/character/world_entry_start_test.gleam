@@ -106,6 +106,7 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
       gear: 0,
       path: 0,
       title: 0,
+      tradeskills: 0,
     )
     as "a play starts every revision at 0"
   assert #(

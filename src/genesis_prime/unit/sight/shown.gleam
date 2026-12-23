@@ -391,9 +391,8 @@ fn may_attack(
   }
 }
 
-/// The place of a shown creature at monotonic time `now_ms`, for the centre of a
-/// child cast made on it, or `Error(Nil)` for a unit that is not shown or not a
-/// creature.
+/// The place of a shown creature or object at monotonic time `now_ms`, or `Error(Nil)` for
+/// a unit that is not shown or is a player.
 pub fn place_of(
   picture picture: Picture,
   unit_id unit_id: Int,
@@ -401,7 +400,8 @@ pub fn place_of(
 ) -> Result(Place, Nil) {
   case dict.get(picture, unit_id) {
     Ok(ShownCreature(path:, ..)) -> Ok(creature_path.place_at(path:, now_ms:))
-    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Error(Nil) -> Error(Nil)
+    Ok(ShownObject(place:, ..)) -> Ok(place)
+    Ok(ShownPlayer(..)) | Error(Nil) -> Error(Nil)
   }
 }
 
@@ -566,14 +566,9 @@ pub fn standing(
 ) -> List(unit_standing.Standing) {
   in_unit_order(picture:)
   |> list.filter_map(fn(entry) {
-    let shown = entry.1
+    let #(unit_id, shown) = entry
     use #(unit, checklist_index) <- result.try(target_of(tables:, shown:))
-    let place = case shown {
-      ShownCreature(path:, ..) -> Ok(creature_path.place_at(path:, now_ms:))
-      ShownObject(place:, ..) -> Ok(place)
-      ShownPlayer(..) -> Error(Nil)
-    }
-    use place <- result.map(place)
+    use place <- result.map(place_of(picture:, unit_id:, now_ms:))
     unit_standing.at(unit:, checklist_index:, place:)
   })
 }

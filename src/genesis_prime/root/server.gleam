@@ -184,6 +184,7 @@ import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/unit/creature/creature
@@ -192,11 +193,11 @@ import genesis_prime/unit/creature/creature_supervisor
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
   AskPresence, FromMap, FromPresence, ReadWho, SentByChat, SentByFoe,
-  SentByFriend, SentByGroupPeer, SentByGroups, SentByKill, SentByLine, SentByMap,
-  SentByPeer, SentByPlayer, SentByPushOff, SentBySessions, SentByTarget,
-  SentByTrader, SentByTrades, SentByWho, SentToCharacter, SentToLink, TellChat,
-  TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove, TellTrader,
-  TellTrades, TellUnit, TellWhoIndex,
+  SentByFriend, SentByGather, SentByGroupPeer, SentByGroups, SentByKill,
+  SentByLine, SentByMap, SentByPeer, SentByPlayer, SentByPushOff, SentBySessions,
+  SentByTarget, SentByTrader, SentByTrades, SentByWho, SentToCharacter,
+  SentToLink, TellChat, TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove,
+  TellTrader, TellTrades, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -206,6 +207,7 @@ import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/dict
 import gleam/erlang/process.{type Name, type Pid, type Subject}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
@@ -1006,7 +1008,8 @@ pub fn stay_sent(
 /// What a unit takes what a creature or a player told it through the map as: the news of a unit as
 /// `SentByPeer`, a local chat line as `SentByLine`, what another player landed on it as
 /// `SentByPlayer`, the creature's threat, release or strike as `SentByFoe`, the answer to its
-/// strike as `SentByTarget`, the credit for its death as `SentByKill`, and the casts of its that a creature's
+/// strike as `SentByTarget`, the credit for its death as `SentByKill`, a node it broke as
+/// `SentByGather`, and the casts of its that a creature's
 /// ledger replaced as `SentByPushOff`.
 pub fn relayed_sent(delivered delivered: map_message.Delivered) -> StaySent {
   case delivered {
@@ -1018,6 +1021,8 @@ pub fn relayed_sent(delivered delivered: map_message.Delivered) -> StaySent {
       SentByTarget(answered)
     map_message.Tell(payload: map_message.KillCredit(credit:)) ->
       SentByKill(credit)
+    map_message.Tell(payload: map_message.Gathered(gathered:)) ->
+      SentByGather(gathered)
     map_message.Tell(payload: map_message.Fight(told:)) -> SentByFoe(told)
     map_message.Tell(payload: map_message.PushedOff(pushed:)) ->
       SentByPushOff(pushed)
@@ -1578,9 +1583,14 @@ fn start_creature_process(
         rule: creature.rule(
           creature: wanted,
           spawn: found,
-          kind: creature_kind.kind_of(
-            kinds: content_creature_kind.kinds(world.spawns),
-            creature2_id: { found.creature_id }.value,
+          kind: harvest_node.kind_of_life(
+            unit_type: found.unit_type,
+            kind: creature_kind.kind_of(
+              kinds: content_creature_kind.kinds(world.spawns),
+              creature2_id: { found.creature_id }.value,
+            ),
+            // Each life of a node draws its own time away.
+            draw: int.random(harvest_node.return_spread_ms + 1),
           ),
           numbers: content_game_number.numbers(world.spawns),
           route: route_of_start(world:, wanted:),

@@ -28,6 +28,7 @@ import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
   type PlayerStrike, type Pushed,
 }
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/shared/group/group_tell.{type Tell as GroupTell}
 import genesis_prime/shared/trade/trade_tell
@@ -230,6 +231,12 @@ pub type StaySent {
   /// the credit for the kill, told in the stay of the strike that killed it, which
   /// the experience rule turns into experience (genesis_prime/character/experience).
   SentByKill(credit: Credit)
+  /// What a harvest node that this connection's player broke sends it, told in the stay of the
+  /// strike that broke it, which the character turns into the node's items and experience
+  /// (genesis_prime/character/tradeskill/gather).
+  /// Not a re-wrap: it carries the stay the strike was told in, which the unit judges before the
+  /// character is told; neither the map's payload nor the character's event is told in a stay.
+  SentByGather(gathered: harvest_node.Gathered)
   /// What a creature's ledger tells this connection's player: casts of the player it replaced,
   /// whose nodes on the creature end (genesis_prime/unit/cast/cast `pushed_off`).
   SentByPushOff(pushed: Pushed)
