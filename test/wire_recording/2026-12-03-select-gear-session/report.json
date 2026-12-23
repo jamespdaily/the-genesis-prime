@@ -1,11 +1,11 @@
 {
   "nMaxHealth": 1514,
-  "nTime": 1797573400,
+  "nTime": 1797982086,
   "strName": "Grozim Vroc",
   "tPos": {
-    "y": -719.0460205078125,
-    "x": 4026.21533203125,
-    "z": -5384.62548828125
+    "y": -593.8300170898438,
+    "x": 4300,
+    "z": -6552
   },
   "arAddonsWithoutInfo": [
     "GroupFrame",
@@ -17,13 +17,13 @@
   ],
   "bModelLoaded": true,
   "bControlled": true,
-  "nPolls": 15,
+  "nPolls": 13,
   "nHealth": 1514,
   "bCharacterLoaded": true,
   "bPlayerUnit": true,
   "bReported": true,
   "nLevel": 6,
-  "nReportedAt": 1797573400,
+  "nReportedAt": 1797982086,
   "tAddonErrors": {},
   "bDead": false,
   "tLuaErrorEvents": {},

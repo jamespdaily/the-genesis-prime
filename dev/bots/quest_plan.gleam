@@ -2114,7 +2114,6 @@ pub fn wearer_of(
     world_id: family.world_id,
     zone: family.zone,
     items: [],
-    house_item: False,
     tradeskills: [],
     achievements: [],
     loadout: family.loadout,

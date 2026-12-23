@@ -724,6 +724,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.RapidTransportRequest(..)
     | client_message.ActionSetSave(..)
     | client_message.ChooseResurrection(..)
+    | client_message.InstanceSettingsChosen(..)
+    | client_message.InstanceSettingsClosed(..)
     | client_message.WatchdogReport(..)
     | client_message.FrameTimeReport(..)
     | client_message.NetworkReport(..)
@@ -798,7 +800,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.GuildInviteResponse(..)
     | client_message.GuildOperationRequest(..)
     | client_message.WhoRequest(..)
-    | client_message.AccountItemTakeRequest(..) -> Plain
+    | client_message.AccountItemTakeRequest(..)
+    | client_message.BagItemToBank(..) -> Plain
   }
 }
 

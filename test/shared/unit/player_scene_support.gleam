@@ -1019,6 +1019,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.TaxiNodes(..)
     | store.Tradeskills(..)
     | store.Achievements(..)
+    | store.PathMissions(..)
     | store.Titles(..)
     | store.Bind(..)
     | store.Friendships(..)

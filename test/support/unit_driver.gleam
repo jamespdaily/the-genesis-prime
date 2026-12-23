@@ -100,11 +100,18 @@ type Sending {
   Character(stamp: Now, from: UnitAddress, message: character_message.Message)
 }
 
-/// The unit beside a connection state, with what it sent the host while the host asked. The
+/// The unit beside a connection state, with what it sent the host while the host asked and,
+/// for a test that keeps those across steps (`keeping_messages_while_asked`), whether an ask of
+/// the host is still out. The
 /// rules the units are stepped with are the test's (`use_unit_settings`), not kept with each unit: every
 /// step keeps its unit under its state, and the tables the rules hold are far larger than the unit.
 type Held {
-  Held(unit: unit_state.State, waiting: List(Sending), link: step.ConnectionId)
+  Held(
+    unit: unit_state.State,
+    waiting: List(Sending),
+    link: step.ConnectionId,
+    asked: Bool,
+  )
 }
 
 /// The join the host asked of the map last: the map and the start the unit is made from.
@@ -153,7 +160,7 @@ pub fn step(
       unit_settings
     }
   }
-  let held = recall(state)
+  let held = option.map(recall(state), answered_by(held: _, event: input.event))
   let run =
     Run(
       state:,
@@ -173,6 +180,17 @@ pub fn step(
   }
   let run = delivered_after(run:)
   finish(run:)
+}
+
+/// The unit beside the host after `event`: an answer ends the host's ask that was out.
+fn answered_by(
+  held held: Held,
+  event event: Event(ConnectionEvent(Message, Answer)),
+) -> Held {
+  case event {
+    OwnEvent(step.Answered(..)) -> Held(..held, asked: False)
+    OwnEvent(_) | step.WatchEnded(..) | step.Stopping(..) -> held
+  }
 }
 
 fn hosted(
@@ -354,7 +372,12 @@ fn started(run run: Run, address address: UnitAddress) -> Run {
         as "the tables hold the unit's rows"
       Run(
         ..run,
-        held: Some(Held(unit: made, waiting: [], link: step.ConnectionId(0))),
+        held: Some(Held(
+          unit: made,
+          waiting: [],
+          link: step.ConnectionId(0),
+          asked: False,
+        )),
       )
     }
     None -> panic as "the host watched a unit with no join answered"
@@ -554,7 +577,7 @@ fn host_takes(run run: Run, sending sending: Sending) -> Run {
     Run(..run, sent: list.append(run.sent, [sending]))
   })
   case run.ask, run.held {
-    Some(_), Some(held) ->
+    Some(_), Some(held) | None, Some(Held(asked: True, ..) as held) ->
       Run(
         ..run,
         held: Some(Held(..held, waiting: list.append(held.waiting, [sending]))),
@@ -581,18 +604,27 @@ fn host_takes(run run: Run, sending sending: Sending) -> Run {
 /// What the unit sent while the host asked, taken after the answer, in the order it was sent.
 fn delivered_after(run run: Run) -> Run {
   case run.ask, run.held {
-    None, Some(Held(waiting: [first, ..rest], ..) as held) ->
+    None, Some(Held(waiting: [first, ..rest], asked: False, ..) as held) ->
       delivered_after(run: host_takes(
         run: Run(..run, held: Some(Held(..held, waiting: rest))),
         sending: first,
       ))
-    None, Some(Held(waiting: [], ..)) | None, None | Some(_), _ -> run
+    None, Some(Held(waiting: [], ..))
+    | None, Some(Held(asked: True, ..))
+    | None, None
+    | Some(_), _
+    -> run
   }
 }
 
 fn finish(run run: Run) -> #(game_connection.State, ConnectionStep(Request)) {
   case run.held {
-    Some(held) -> remember(run.state, held)
+    Some(held) -> {
+      let asked =
+        held.asked
+        || { option.is_some(run.ask) && keeps_messages_while_asked() }
+      remember(run.state, Held(..held, asked:))
+    }
     None -> Nil
   }
   let effects = list.reverse(run.effects)
@@ -715,6 +747,13 @@ pub fn hold_the_inbox_ask() -> Nil {
   replace_dynamic("the inbox is left to the test", True)
 }
 
+/// Keeps what the unit sends while an ask of the host is out across steps, from this step on,
+/// until the host takes the answer, as the shell does: a test that holds an ask and fires the
+/// unit's timer behind it. Without it the unit's message of a later step reaches the host at once.
+pub fn keeping_messages_while_asked() -> Nil {
+  replace_dynamic("the unit's messages wait while the host asks", True)
+}
+
 /// The rules the units of this test are made and stepped with from now on, which are those of the
 /// settings its connection is accepted with.
 pub fn use_unit_settings(unit_settings unit_settings: UnitSettings) -> Nil {
@@ -750,7 +789,16 @@ pub fn carried_outs(
 /// Whether a test has the unit's messages for the character taken after the host's step's last
 /// tell, as a real host takes them.
 fn replies_after_the_tells() -> Bool {
-  case recall_dynamic("the unit's replies are taken after the tells") {
+  flag_set("the unit's replies are taken after the tells")
+}
+
+fn keeps_messages_while_asked() -> Bool {
+  flag_set("the unit's messages wait while the host asks")
+}
+
+/// Whether a test has set the flag of this name; unset is `False`.
+fn flag_set(name: String) -> Bool {
+  case recall_dynamic(name) {
     Ok(on) -> uncoerce(on)
     Error(Nil) -> False
   }

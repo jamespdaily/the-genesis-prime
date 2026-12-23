@@ -116,8 +116,9 @@ import genesis_prime/platform/store/store.{
   type FriendshipType, type FriendshipsAnswer, type FriendshipsRequest,
   type HeldItem, type ItemFill, type ItemWords, type ItemsAnswer,
   type ItemsRequest, type ListedCharacter, type MoveAnswer, type MoveRequest,
-  type Naming, type NewCharacter, type NewItem, type QuestRow, type RenameAnswer,
-  type Request, type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
+  type Naming, type NewCharacter, type NewItem, type PathMissionsAnswer,
+  type PathMissionsRequest, type QuestRow, type RenameAnswer, type Request,
+  type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
   type SelectRequest, type TradeskillsAnswer, type TradeskillsRequest,
   type UnsetItem, type WorldAnswer, type WorldRequest, AbilityTierRow, Account,
   AccountFound, AccountId, Achievements, AchievementsAlreadyStored,
@@ -129,22 +130,23 @@ import genesis_prime/platform/store/store.{
   CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
   Deleted, ExperienceRefused, FillCharges, FindAccount, FindCharacterByName,
   ForAchievements, ForBind, ForFriendships, ForInfo, ForItems, ForLogin, ForMove,
-  ForSchematics, ForSelect, ForTradeskills, ForWorld, Friend, FriendAndRival,
-  FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
+  ForPathMissions, ForSchematics, ForSelect, ForTradeskills, ForWorld, Friend,
+  FriendAndRival, FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
   FriendshipRefused, FriendshipSaved, Friendships, HealthRefused, HeldCurrency,
   HeldItem, Ignore, Info, InfoNotFound, ItemMade, ItemWords, Items,
   ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
   ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveFromSatchel,
   MoveItems, MoveToSatchel, NameBreaksRule, NameStands, NameTaken, NeedsRename,
   NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
-  NotHeld, NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved,
-  QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
-  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePlace,
-  SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
-  SellToVendor, SetAccountCurrency, SetCurrency, SetFriendshipNote, SpendItem,
-  SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
-  TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
-  UnlockPath, UnsetItem, UsedSpawn, World,
+  NotHeld, NotTheAccounts, NothingSaved, PathMissions, PathMissionsAlreadyStored,
+  PathMissionsNotHeld, PathMissionsRefused, PathMissionsSaved, PlaceRefused,
+  PlaceSaved, QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter,
+  Renamed, RetypeFriendship, Rival, SaveAchievements, SaveBindPoint,
+  SavePathMissions, SavePlace, SaveRefused, SaveTradeskills, SchematicRefused,
+  Schematics, Select, SellToVendor, SetAccountCurrency, SetCurrency,
+  SetFriendshipNote, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
+  TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
+  TurnedIn, Unavailable, UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/dynamic/decode
@@ -280,6 +282,17 @@ const character_achievement_word_b_in_range =
 const character_achievement_completed_filetime_is_not_negative =
   "character_achievement_completed_filetime_is_not_negative"
 
+/// The checks of the character_path_mission table (migration 0100) that a save can break: a
+/// mission id is 1 to 32,767 and each of its two words is one 32-bit word. A save that a check
+/// refuses answers `PathMissionsRefused` with the check's name.
+const character_path_mission_id_in_range = "character_path_mission_id_in_range"
+
+const character_path_mission_objective_word_in_range =
+  "character_path_mission_objective_word_in_range"
+
+const character_path_mission_state_word_in_range =
+  "character_path_mission_state_word_in_range"
+
 /// The foreign key and the checks of the character_friendship table (migration 0074) that an add
 /// can break: the character the entry names exists, it is not the owner and the note fits the
 /// client's text rule. A write one of them refuses answers `FriendshipRefused` with its name.
@@ -376,6 +389,9 @@ pub fn mapped_constraints() -> List(String) {
     character_achievement_word_a_in_range,
     character_achievement_word_b_in_range,
     character_achievement_completed_filetime_is_not_negative,
+    character_path_mission_id_in_range,
+    character_path_mission_objective_word_in_range,
+    character_path_mission_state_word_in_range,
     character_friendship_other_character_exists,
     character_friendship_not_self,
     character_friendship_note_fits_the_client,
@@ -632,6 +648,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Achievements(request:) ->
       achievements(pool, request)
       |> result.map(ForAchievements)
+    PathMissions(request:) ->
+      path_missions(pool, request)
+      |> result.map(ForPathMissions)
     store.Titles(request:) ->
       titles(pool, request)
       |> result.map(store.ForTitles)
@@ -823,6 +842,58 @@ fn achievements(
       }
     },
     refused: AchievementsRefused,
+  )
+}
+
+/// Runs the player's path mission save: one transaction, the character's row lock
+/// (lock_character_for_save.sql) and then save_character_path_missions.sql, which names the
+/// account, the character, the epoch, the rows and the four path experience totals, so a
+/// completed mission and the experience it gave are stored together. Values stored are
+/// `PathMissionsSaved`, values the database already holds `PathMissionsAlreadyStored`, a
+/// character another login holds `PathMissionsNotHeld`, and a refusal of a check
+/// `PathMissionsRefused` (the transaction rolled back); `Error(Nil)` when the database is away.
+fn path_missions(
+  pool: Pool,
+  request: PathMissionsRequest,
+) -> Result(PathMissionsAnswer, Nil) {
+  let SavePathMissions(
+    account_id:,
+    character_id:,
+    session_epoch:,
+    missions:,
+    path_experience:,
+  ) = request
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.save_character_path_missions(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        list.map(missions, fn(row) { row.path_mission_id }),
+        list.map(missions, fn(row) { row.completed }),
+        list.map(missions, fn(row) { row.objective_word }),
+        list.map(missions, fn(row) { row.state_word }),
+        path_experience.soldier,
+        path_experience.settler,
+        path_experience.scientist,
+        path_experience.explorer,
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveCharacterPathMissionsRow(held: 0, ..) -> PathMissionsNotHeld
+        sql.SaveCharacterPathMissionsRow(held: _, stored: 0) ->
+          PathMissionsAlreadyStored
+        sql.SaveCharacterPathMissionsRow(held: _, stored: _) ->
+          PathMissionsSaved
+      }
+    },
+    refused: PathMissionsRefused,
   )
 }
 
@@ -2049,15 +2120,14 @@ fn info(
 /// both or neither; a spend or a delete of a use that taught recipes or opened action sets runs
 /// learn_character_schematics.sql or open_character_action_sets.sql after its statement matched,
 /// in the same transaction. A
-/// move answers `ItemsSaved` when it moved as many items as the request has moves,
-/// a split and a craft that makes a stack `ItemMade` with the new stack's guid (a craft that makes none
-/// `ItemsSaved`), a merge and a delete `ItemsSaved`,
-/// a purchase `Bought` with the amount of its currency left and the stacks it made, a
-/// sale `Sold` with the amount of its currency held after it, a turn-in `TurnedIn` with the
-/// credits held after it and the stacks it made, a currency set and an AMP reset `CurrencySet`
-/// with the amount held after it, a daily login claim `DailyLoginClaimed` with the stacks it
-/// made and the row it stored (or `DailyLoginAlreadyClaimed` with the stored row when another
-/// claim moved first);
+/// move answers `ItemsSaved` when it moved as many items as the request has moves, a split
+/// `ItemMade` with the new stack's guid, a craft `StacksMade` with the stacks it made, a merge
+/// and a delete `ItemsSaved`, a purchase `Bought` with the amount of its currency left and the
+/// stacks it made, a sale `Sold` with the amount of its currency held after it, a turn-in
+/// `TurnedIn` with the credits held after it and the stacks it made, a currency set and an AMP
+/// reset `CurrencySet` with the amount held after it, a daily login claim `DailyLoginClaimed`
+/// with the stacks it made and the row it stored (or `DailyLoginAlreadyClaimed` with the stored
+/// row when another claim moved first);
 /// each answers `ItemsNotSaved` when it changed nothing and `SaveRefused` when a
 /// check or the unique key of the character_item table refused a place;
 /// `Error(Nil)` when the database is away.
@@ -2490,18 +2560,7 @@ fn turn_in_quest(
     )
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let grown =
-    list.flat_map(placed, fn(one) {
-      list.map(one.grow, fn(growth) { #(one.item2_id, growth) })
-    })
-  let made =
-    list.flat_map(placed, fn(one) {
-      list.map(one.make, fn(stack) { #(one.item2_id, stack) })
-    })
-  let item2_number = fn(item2_id: Item2Id) {
-    let Item2Id(number) = item2_id
-    number
-  }
+  let #(grown, made) = stacks_of(placed:)
   let transaction = fn() {
     in_unit(pool, fn(connection) {
       use _ <- result.try(locked_place_save(connection:, save:))
@@ -2516,10 +2575,10 @@ fn turn_in_quest(
           credits_held,
           credits_after,
           list.map(grown, fn(one) { { one.1 }.item_guid }),
-          list.map(grown, fn(one) { item2_number(one.0) }),
+          list.map(grown, fn(one) { { one.0 }.value }),
           list.map(grown, fn(one) { { one.1 }.held_count }),
           list.map(grown, fn(one) { { one.1 }.new_count }),
-          list.map(made, fn(one) { item2_number(one.0) }),
+          list.map(made, fn(one) { { one.0 }.value }),
           list.map(made, fn(one) { { one.1 }.location }),
           list.map(made, fn(one) { { one.1 }.bag_index }),
           list.map(made, fn(one) { { one.1 }.stack_count }),
@@ -2816,18 +2875,7 @@ fn claim_daily_login(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let grown =
-    list.flat_map(placed, fn(one) {
-      list.map(one.grow, fn(growth) { #(one.item2_id, growth) })
-    })
-  let made =
-    list.flat_map(placed, fn(one) {
-      list.map(one.make, fn(stack) { #(one.item2_id, stack) })
-    })
-  let item2_number = fn(item2_id: Item2Id) {
-    let Item2Id(number) = item2_id
-    number
-  }
+  let #(grown, made) = stacks_of(placed:)
   let made_words = word_lists(list.map(made, fn(one) { { one.1 }.words }))
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     use claimed <- result.try(sql.claim_daily_login(
@@ -2841,10 +2889,10 @@ fn claim_daily_login(
       daily_login.last_login_day,
       daily_login.claimed_through,
       list.map(grown, fn(one) { { one.1 }.item_guid }),
-      list.map(grown, fn(one) { item2_number(one.0) }),
+      list.map(grown, fn(one) { { one.0 }.value }),
       list.map(grown, fn(one) { { one.1 }.held_count }),
       list.map(grown, fn(one) { { one.1 }.new_count }),
-      list.map(made, fn(one) { item2_number(one.0) }),
+      list.map(made, fn(one) { { one.0 }.value }),
       list.map(made, fn(one) { { one.1 }.location }),
       list.map(made, fn(one) { { one.1 }.bag_index }),
       list.map(made, fn(one) { { one.1 }.stack_count }),
@@ -3163,7 +3211,7 @@ type TakeOutcome {
   TakeRefused(entry_held: Bool, total: Option(Int))
 }
 
-/// A take: in the character's row lock, lock_account_for_take.sql, then
+/// A take: in the character's row lock, lock_account_no_key.sql, then
 /// take_account_item.sql. When it changed nothing, load_account_items.sql and
 /// load_account_currencies.sql read in the same transaction whether the entry is gone.
 fn take_account_item(
@@ -3194,7 +3242,7 @@ fn take_account_item(
   let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
   let outcome =
     locked(pool:, account_id:, character_id:, statement: fn(connection) {
-      use _ <- result.try(sql.lock_account_for_take(connection, account_id))
+      use _ <- result.try(sql.lock_account_no_key(connection, account_id))
       use taken <- result.try(sql.take_account_item(
         connection,
         character_id,
@@ -3549,8 +3597,8 @@ fn open_bag(
   })
 }
 
-/// A craft: craft_item.sql, answered with `ItemMade` and the made stack's guid, or `ItemsSaved`
-/// when the craft made no stack.
+/// A craft: craft_item.sql, answered with `StacksMade` and the stacks it made in the order of
+/// `placed`; a taken place that broke the table's unique key is `SaveRefused`.
 fn craft_item(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -3561,12 +3609,12 @@ fn craft_item(
   experience_after experience_after: Int,
   taken taken: List(store.SoldStack),
   satchel satchel: List(store.MaterialChange),
-  placed placed: store.Placed,
+  placed placed: List(store.Placed),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let Item2Id(item2) = placed.item2_id
-  let made_words = word_lists(list.map(placed.make, fn(stack) { stack.words }))
+  let #(grown, made) = stacks_of(placed:)
+  let made_words = word_lists(list.map(made, fn(one) { { one.1 }.words }))
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.craft_item(
       connection,
@@ -3583,13 +3631,14 @@ fn craft_item(
       list.map(satchel, fn(change) { change.material_id }),
       list.map(satchel, fn(change) { change.held }),
       list.map(satchel, fn(change) { change.after }),
-      item2,
-      list.map(placed.grow, fn(growth) { growth.item_guid }),
-      list.map(placed.grow, fn(growth) { growth.held_count }),
-      list.map(placed.grow, fn(growth) { growth.new_count }),
-      list.map(placed.make, fn(stack) { stack.location }),
-      list.map(placed.make, fn(stack) { stack.bag_index }),
-      list.map(placed.make, fn(stack) { stack.stack_count }),
+      list.map(grown, fn(one) { { one.1 }.item_guid }),
+      list.map(grown, fn(one) { { one.0 }.value }),
+      list.map(grown, fn(one) { { one.1 }.held_count }),
+      list.map(grown, fn(one) { { one.1 }.new_count }),
+      list.map(made, fn(one) { { one.0 }.value }),
+      list.map(made, fn(one) { { one.1 }.location }),
+      list.map(made, fn(one) { { one.1 }.bag_index }),
+      list.map(made, fn(one) { { one.1 }.stack_count }),
       made_words.random_stats,
       made_words.charges,
       made_words.item_flags,
@@ -3597,15 +3646,21 @@ fn craft_item(
     )
   })
   |> items_answer(saved: fn(rows) {
-    case rows {
-      [row] ->
-        case row.item_guid {
-          Some(item_guid) -> ItemMade(item_guid:)
-          None -> ItemsSaved
-        }
-      _ ->
-        panic as "the statement makes at most one stack: the rule gives one item"
-    }
+    store.StacksMade(
+      made: list.filter_map(rows, fn(row) {
+        made_item(
+          item_guid: row.item_guid,
+          item2_id: row.item2_id,
+          location: row.location,
+          bag_index: row.bag_index,
+          stack_count: row.stack_count,
+          random_stats: row.random_stats,
+          charges: row.charges,
+          item_flags: row.item_flags,
+          expires_at_unix_ms: row.expires_at_unix_ms,
+        )
+      }),
+    )
   })
 }
 
@@ -3623,21 +3678,27 @@ fn split_item(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.split_character_item(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      source.item_guid,
-      source.location,
-      source.bag_index,
-      source.stack_count,
-      count,
-      to.location,
-      to.bag_index,
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [source.location, to.location],
+    statement: fn(connection) {
+      sql.split_character_item(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        source.item_guid,
+        source.location,
+        source.bag_index,
+        source.stack_count,
+        count,
+        to.location,
+        to.bag_index,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [row] -> ItemMade(item_guid: row.item_guid)
@@ -3659,23 +3720,29 @@ fn merge_items(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.merge_character_items(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      source.item_guid,
-      source.location,
-      source.bag_index,
-      source.stack_count,
-      target.item_guid,
-      target.location,
-      target.bag_index,
-      target.stack_count,
-      count,
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [source.location, target.location],
+    statement: fn(connection) {
+      sql.merge_character_items(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        source.item_guid,
+        source.location,
+        source.bag_index,
+        source.stack_count,
+        target.item_guid,
+        target.location,
+        target.bag_index,
+        target.stack_count,
+        count,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [_, _] -> ItemsSaved
@@ -3932,27 +3999,33 @@ fn delete_item(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.delete_character_item(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      item.item_guid,
-      item.location,
-      item.bag_index,
-      item.stack_count,
-      item.words.charges,
-    )
-    |> use_stored(
-      connection:,
-      account_id:,
-      character_id:,
-      learn:,
-      open_sets:,
-      unlock:,
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [item.location],
+    statement: fn(connection) {
+      sql.delete_character_item(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        item.item_guid,
+        item.location,
+        item.bag_index,
+        item.stack_count,
+        item.words.charges,
+      )
+      |> use_stored(
+        connection:,
+        account_id:,
+        character_id:,
+        learn:,
+        open_sets:,
+        unlock:,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [_] -> ItemsSaved
@@ -3978,29 +4051,35 @@ fn spend_item(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.spend_character_item(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      item.item_guid,
-      item.location,
-      item.bag_index,
-      item.stack_count,
-      stack_count,
-      charges,
-      item.words.charges,
-    )
-    |> use_stored(
-      connection:,
-      account_id:,
-      character_id:,
-      learn:,
-      open_sets:,
-      unlock:,
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: [item.location],
+    statement: fn(connection) {
+      sql.spend_character_item(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        item.item_guid,
+        item.location,
+        item.bag_index,
+        item.stack_count,
+        stack_count,
+        charges,
+        item.words.charges,
+      )
+      |> use_stored(
+        connection:,
+        account_id:,
+        character_id:,
+        learn:,
+        open_sets:,
+        unlock:,
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case rows {
       [_] -> ItemsSaved
@@ -4068,20 +4147,28 @@ fn move_items(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.move_character_items(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      list.map(moves, fn(move) { move.item_guid }),
-      list.map(moves, fn(move) { move.from.location }),
-      list.map(moves, fn(move) { move.from.bag_index }),
-      list.map(moves, fn(move) { move.to.location }),
-      list.map(moves, fn(move) { move.to.bag_index }),
-      list.map(moves, fn(move) { move.flags_set }),
-    )
-  })
+  locked_banks(
+    pool:,
+    account_id:,
+    character_id:,
+    named: list.flat_map(moves, fn(move) {
+      [move.from.location, move.to.location]
+    }),
+    statement: fn(connection) {
+      sql.move_character_items(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        list.map(moves, fn(move) { move.item_guid }),
+        list.map(moves, fn(move) { move.from.location }),
+        list.map(moves, fn(move) { move.from.bag_index }),
+        list.map(moves, fn(move) { move.to.location }),
+        list.map(moves, fn(move) { move.to.bag_index }),
+        list.map(moves, fn(move) { move.flags_set }),
+      )
+    },
+  )
   |> items_answer(saved: fn(rows) {
     case list.length(rows) == list.length(moves) {
       True -> ItemsSaved
@@ -4135,6 +4222,52 @@ fn locked(
     Result(pog.Returned(row), pog.QueryError),
 ) -> Result(List(row), Failure) {
   locked_all(pool:, owners: [#(account_id, character_id)], statement:)
+}
+
+/// `locked` for an item statement whose request names the places of the locations `named`.
+/// Only a request that names the realm bank locks the account and has its rows
+/// (`with_realm_bank`): the statement matches each item by the place named and puts it only in a
+/// place named, so any other request reads and writes no realm bank row.
+fn locked_banks(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  named named: List(Int),
+  statement statement: fn(pog.Connection) ->
+    Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    case list.contains(named, store.realm_bank_location) {
+      True ->
+        with_realm_bank(connection:, account_id:, character_id:, run: fn() {
+          statement(connection)
+        })
+      False -> statement(connection)
+    }
+  })
+}
+
+/// Runs `run` on the transaction's connection with the account's realm bank among the
+/// character's items, at location 10 (borrow_realm_bank_items.sql), and moves it back after
+/// (return_realm_bank_items.sql), so one statement reads and writes the items of both. The
+/// account's row is locked first (lock_account_no_key.sql), so no other character of
+/// the account reads the realm bank while it is moved. A character that is not the account's
+/// is given none of it.
+fn with_realm_bank(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  run run: fn() -> Result(value, pog.QueryError),
+) -> Result(value, pog.QueryError) {
+  use _ <- result.try(sql.lock_account_no_key(connection, account_id))
+  use _ <- result.try(sql.borrow_realm_bank_items(
+    connection,
+    character_id,
+    account_id,
+  ))
+  use value <- result.try(run())
+  use _ <- result.map(sql.return_realm_bank_items(connection, character_id))
+  value
 }
 
 /// Runs one statement in a transaction that first takes the row lock of each of the characters
@@ -4460,7 +4593,8 @@ fn of_the_loaded(
 /// character without the items it had. `NotTheAccounts` when the account has no
 /// such character, and `Error(Nil)` when the database is away. Between the raise and the read
 /// of the items it deletes the items that ran out at `now_unix_ms` or earlier
-/// (delete_expired_character_items.sql).
+/// (delete_expired_character_items.sql). The items are the character's and the account's realm
+/// bank's (`with_realm_bank`).
 fn load_character(
   pool pool: Pool,
   account_id account_id: AccountId,
@@ -4478,12 +4612,14 @@ fn load_character(
       ))
       use item_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
-          use _ <- result.try(sql.delete_expired_character_items(
-            connection,
-            character_id,
-            now_unix_ms,
-          ))
-          sql.load_character_items(connection, character_id)
+          with_realm_bank(connection:, account_id:, character_id:, run: fn() {
+            use _ <- result.try(sql.delete_expired_character_items(
+              connection,
+              character_id,
+              now_unix_ms,
+            ))
+            sql.load_character_items(connection, character_id)
+          })
         }),
       )
       use quest_rows <- result.try(
@@ -4546,6 +4682,11 @@ fn load_character(
           sql.load_character_achievements(connection, character_id)
         }),
       )
+      use path_mission_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_path_missions(connection, character_id)
+        }),
+      )
       use title_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_titles(connection, character_id)
@@ -4604,6 +4745,7 @@ fn load_character(
             reward_tracks: reward_track_rows.rows,
             tradeskills: tradeskill_rows.rows,
             achievements: achievement_rows.rows,
+            path_missions: path_mission_rows.rows,
             titles: title_rows.rows,
             satchel: satchel_rows.rows,
             friendships: friendship_rows.rows,
@@ -4635,6 +4777,7 @@ fn load_character(
         reward_tracks: reward_track_rows,
         tradeskills: tradeskill_rows,
         achievements: achievement_rows,
+        path_missions: path_mission_rows,
         titles: title_rows,
         satchel: satchel_rows,
         friendships: friendship_rows,
@@ -4748,6 +4891,14 @@ fn load_character(
             completed_filetime: row.completed_filetime,
           )
         }),
+        path_missions: list.map(path_mission_rows, fn(row) {
+          store.HeldPathMission(
+            path_mission_id: row.path_mission_id,
+            completed: row.completed,
+            objective_word: row.objective_word,
+            state_word: row.state_word,
+          )
+        }),
         materials: list.map(satchel_rows, fn(row) {
           store.HeldMaterial(material_id: row.material_id, count: row.count)
         }),
@@ -4811,6 +4962,7 @@ type LoadRow {
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
+    path_missions: List(sql.LoadCharacterPathMissionsRow),
     titles: List(sql.LoadCharacterTitlesRow),
     satchel: List(sql.LoadCharacterSupplySatchelRow),
     friendships: List(sql.LoadCharacterFriendshipsRow),
@@ -5114,6 +5266,21 @@ fn made_item(
       ))
     _, _, _, _, _, _, _, _ -> Error(Nil)
   }
+}
+
+/// The stacks of `placed` as a statement's lists take them: each stack to raise and each to
+/// make with the Item2 it holds, in the order of `placed`.
+fn stacks_of(
+  placed placed: List(store.Placed),
+) -> #(List(#(Item2Id, store.StackGrowth)), List(#(Item2Id, store.NewStack))) {
+  #(
+    list.flat_map(placed, fn(one) {
+      list.map(one.grow, fn(growth) { #(one.item2_id, growth) })
+    }),
+    list.flat_map(placed, fn(one) {
+      list.map(one.make, fn(stack) { #(one.item2_id, stack) })
+    }),
+  )
 }
 
 /// The words of the stacks a statement makes, as one list for each word in the stacks' order,

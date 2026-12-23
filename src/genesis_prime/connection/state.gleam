@@ -716,6 +716,7 @@ pub fn character_rules(
     drops: session.settings.drops,
     bag_contents: session.settings.bag_contents,
     bind_places: session.settings.bind_places,
+    beaconed_missions: session.settings.loaded_spawns.beaconed,
     ending_by_ms: ending_by_ms(session:),
     quests: character_rule.QuestRules(
       reused_unit_objectives: session.settings.reused_unit_objectives,

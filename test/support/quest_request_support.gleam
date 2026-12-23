@@ -15,6 +15,7 @@ import genesis_prime/platform/store/store.{type QuestRow}
 import genesis_prime/shared/quest/prerequisite.{Factions}
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction
+import genesis_prime/shared/unit/unit_facts
 import gleam/string
 import shared/quest/prerequisite_support
 import support/character_intent_support
@@ -80,16 +81,23 @@ pub fn accepted_from(
       ),
       now_ms: 0,
     )
-  driver.steps(state:, rules:, messages: [
-    character_message.Forwarded(
-      seq: 1,
-      intent: intent_character.Quest(asked: character_intent_support.quest(
-        message_id: quest_accept.message_id,
-        body: accept_body(location: 300, bag_index: 4_294_967_295, quest_id:),
-      )),
-      facts:,
-    ),
-  ])
+  driver.steps(state:, rules:, messages: [accepting(quest_id:, facts:)])
+}
+
+/// The client's 0x35B accept of this quest with no item of its giver, as the unit forwards it
+/// with `facts`.
+pub fn accepting(
+  quest_id quest_id: Int,
+  facts facts: unit_facts.Facts,
+) -> character_message.Message {
+  character_message.Forwarded(
+    seq: 1,
+    intent: intent_character.Quest(asked: character_intent_support.quest(
+      message_id: quest_accept.message_id,
+      body: accept_body(location: 300, bag_index: 4_294_967_295, quest_id:),
+    )),
+    facts:,
+  )
 }
 
 /// `accepted_from` as the test of an accept reads it: whether the character took the quest, and

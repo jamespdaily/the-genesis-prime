@@ -612,6 +612,14 @@ pub fn an_item_with_no_sell_price_is_refused_with_i_wont_buy_that_test() -> Nil 
   })
 }
 
+pub fn a_stack_in_the_realm_bank_is_not_bought_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let items = [held(guid: 16, item2_id: 175, location: 10, index: 0, count: 1)]
+  let scene = Scene(..selling(location: 10, index: 0, quantity: 1), items:)
+  assert vendor_support.codes(effects: refused(scene:)) == [23]
+    as "a stack in a bank is not for sale: the client refuses the bank's with 23 (0x1403d6a10)"
+}
+
 pub fn a_worn_bag_is_refused_with_bag_is_not_empty_test() -> Nil {
   use <- owned_test.run(10_000)
   // Item2 4753 is a bag of 4 (`item_property_test`): at location 0 it is worn.

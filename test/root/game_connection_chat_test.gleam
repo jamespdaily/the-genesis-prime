@@ -47,9 +47,10 @@ fn said_to_the_map(
     case effect {
       OwnEffect(step.Tell(
         to: step.Map(..),
-        request: connection_exchange.AskGame(exchange.TellMap(
-          told: map_message.FromCharacter(map_message.Say(from: unit, said:)),
-        )),
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.FromCharacter(map_message.Say(
+          from: unit,
+          said:,
+        )))),
       )) -> Ok(#(unit, said))
       OwnEffect(_) | Watch(..) | Unwatch(..) | step.Log(..) | step.Stop ->
         Error(Nil)
@@ -488,6 +489,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             account_currencies: [],
             tradeskills: [],
             achievements: [],
+            path_missions: [],
             titles: [],
             materials: [],
             daily_login: store.no_daily_login,

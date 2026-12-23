@@ -13,7 +13,7 @@
 -- item breaks the table's `character_item_one_per_slot` at the statement's end and the
 -- statement changes nothing.
 --
--- It runs after lock_character_for_save.sql and lock_account_for_take.sql in one transaction,
+-- It runs after lock_character_for_save.sql and lock_account_no_key.sql in one transaction,
 -- so it reads the epoch and the entries that the statements it waited for left.
 with grown as (
   select grow.item_guid, grow.item2_id, grow.held_count, grow.new_count

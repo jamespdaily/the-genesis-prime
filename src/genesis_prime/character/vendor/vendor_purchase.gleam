@@ -935,6 +935,7 @@ pub fn answered(
       )
     store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.CurrencySet(..)
