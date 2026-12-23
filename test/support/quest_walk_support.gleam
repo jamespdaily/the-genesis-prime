@@ -11,12 +11,15 @@ import bots/quest_plan
 import bots/quest_walk
 import bots/quest_walk/expect.{type Expectation, type Plan}
 import bots/quest_walk/gate.{type Line}
+import bots/quest_walk/gear
 import bots/row_data
 import bots/silence
 import bots/spell_sweep
 import bots/tutorial_bot
 import data/world/terrain_support
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spline2
+import genesis_prime/data/table/spline2_node
 import genesis_prime/data/table/world
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/game_settings.{type GameSettings, GameSettings}
@@ -35,8 +38,10 @@ import support/client_tables
 import support/connection_rule_support
 import support/database_support
 import support/driven_time
+import support/fixture_tables
 import support/game_wire_support
 import support/login_support
+import support/planted_table
 
 /// The planted world the committed baseline is walked on: the tutorial path's spawn rows and
 /// every spawn row of the two landing worlds, 426 and 1387, the world database's own.
@@ -69,7 +74,27 @@ pub fn start(folder folder: String) -> World {
       numbers: function.identity,
       game: with_dev_commands,
     )
-  World(started:, time:, tables:, spawned: spawned_in(started:, content:))
+  World(
+    started:,
+    time:,
+    tables: with_splines(tables:),
+    spawned: spawned_in(started:, content:),
+  )
+}
+
+/// `tables` with the committed spline rows the server's content was loaded from, which the
+/// bot reads a walking creature's route from. Only these two: the other content tables hold
+/// the committed rows alone and would replace the client's whole ones.
+fn with_splines(tables tables: table_store.Tables) -> table_store.Tables {
+  let entries = [spline2.entry(), spline2_node.entry()]
+  use folder <- planted_table.in_folder(
+    list.map(entries, fn(entry) {
+      fixture_tables.file(table_store.schema(entry))
+    }),
+  )
+  let assert Ok(splines) = table_store.read_without_digest(folder:, entries:)
+    as "the committed spline rows read"
+  table_store.merge(tables:, more: splines)
 }
 
 /// The server over a whole world database in `folder` (the spawn files of Jim's world
@@ -94,7 +119,14 @@ pub fn start_whole(folder folder: String) -> World {
         ),
       ),
     )
-  World(started:, time:, tables:, spawned: spawned_in(started:, content:))
+  World(
+    started:,
+    time:,
+    // The bot reads what the server's content was loaded from: its routes' spline rows are
+    // content rows, and `every_table` holds the client's whole tables.
+    tables: table_store.merge(tables:, more: content),
+    spawned: spawned_in(started:, content:),
+  )
 }
 
 fn with_dev_commands(held: GameSettings) -> GameSettings {
@@ -115,6 +147,37 @@ fn spawned_in(
   })
   |> list.filter(fn(held) { !set.is_empty(held.1) })
   |> dict.from_list
+}
+
+/// Puts the items on the character before its entry, each in place of what it wears at that
+/// bag index.
+pub fn wear(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  worn worn: List(gear.Worn),
+) -> Nil {
+  let bag_indexes = list.map(worn, fn(worn) { worn.bag_index })
+  let assert Ok(_) =
+    pog.query(
+      "delete from character_item where character_id = $1 and location = 0 and bag_index = any($2::int[])",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.array(pog.int, bag_indexes))
+    |> pog.execute(pool)
+    as "the items the gear replaces are taken off"
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_item (character_id, item2_id, location, bag_index, stack_count) select $1, worn.item2_id, 0, worn.bag_index, 1 from unnest($2::int[], $3::int[]) as worn (item2_id, bag_index)",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.array(
+      pog.int,
+      list.map(worn, fn(worn) { worn.item2_id }),
+    ))
+    |> pog.parameter(pog.array(pog.int, bag_indexes))
+    |> pog.execute(pool)
+    as "the gear is put on"
+  Nil
 }
 
 /// The server stopped.
@@ -201,6 +264,17 @@ fn play(
     world_zone_id: row.world_zone_id,
     position: #(x +. 3.0, y, z),
   )
+  wear(
+    pool:,
+    character_id:,
+    worn: gear.chosen(
+      tables: world.tables,
+      class_id: plan.class_id,
+      race_id: race_of(plan:),
+      faction_id: plan.faction_id,
+      level: int.max(plan.level, 1),
+    ),
+  )
   game_wire_support.send_play(game:, character_id:)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
@@ -212,6 +286,7 @@ fn play(
       entry:,
       env: tutorial_bot.Env(
         advance: fn(ms) { driven_time.advance(time:, ms:) },
+        now: fn() { driven_time.now(time:).monotonic_ms },
         rows:,
         settled: fn(unit_id) {
           character_support.creature_settled(

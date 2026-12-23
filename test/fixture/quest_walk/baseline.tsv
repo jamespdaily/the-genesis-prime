@@ -1572,7 +1572,7 @@
 5860	unwalkable	it names Prerequisite row 11845
 5861	completed	-
 5863	unwalkable	no creature gives it
-5864	stopped	the bot's own check failed: a press facing the target strikes it or is shown missing it
+5864	completed	-
 5865	accepted	press 2 refused with result 100
 5866	unwalkable	no creature that receives it has a spawn in the data
 5867	completed	-

@@ -33,16 +33,20 @@
 //// is `UnknownBase`, a failure of the run's rows and no limit of the script, unless the
 //// caller plans from `planned`, the bases they hold.
 
+import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/combat/area
+import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{type Spell}
+import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order
 import gleam/result
 
 /// What the rule reads: the server's plans and areas of the abilities, and the ring of the
@@ -81,12 +85,119 @@ pub type Press {
     /// with no primary target strikes with it: a creature that is immune answers it with the
     /// 'Immune' log (0x247 type 18).
     strikes_damage: Bool,
+    /// The most units one go of the press strikes (its area's target count,
+    /// Spell4AoeTargetConstraints), 0 for a press with none.
+    strikes_most: Int,
   )
 }
 
 /// The two presses a fight needs.
 pub type Plan {
   Plan(killer: Press, interrupter: Press)
+}
+
+/// What the walker does with a press and the unit it means it for.
+pub type Approach {
+  Strike
+  Wait
+  StandAt(place: #(Float, Float, Float))
+}
+
+/// What the walker does before a press at a unit at `unit`, standing at `from`: it waits for
+/// one that walks home, stands again at the press's distance from one the press does not
+/// reach, and else strikes. The distances allow the hundredth of a metre a float32 place
+/// rounds by.
+pub fn approach(
+  press press: Press,
+  from from: #(Float, Float, Float),
+  unit unit: #(Float, Float, Float),
+  walking_home walking_home: Bool,
+) -> Approach {
+  use <- bool.guard(when: walking_home, return: Wait)
+  let metres = creature_route.distance(from, unit)
+  let #(nearest, farthest) = press.reach_metres
+  case metres >=. nearest -. 0.01 && metres <=. farthest +. 0.01 {
+    True -> Strike
+    False ->
+      StandAt(place: stand_place(unit:, stand_metres: press.stand_metres))
+  }
+}
+
+/// Where the walker stands to press a unit: `stand_metres` from it along x.
+pub fn stand_place(
+  unit unit: #(Float, Float, Float),
+  stand_metres stand_metres: Float,
+) -> #(Float, Float, Float) {
+  #(unit.0 +. stand_metres, unit.1, unit.2)
+}
+
+/// Whether the walker rests before its next fight.
+pub type Rest {
+  Rested
+  RestOn
+  FightingNow
+  HealthStopped(health: Int, most: Int)
+}
+
+/// What the walker does with its health `health` of `most`, `before` the health it last
+/// read while resting.
+pub fn rest(
+  health health: Int,
+  most most: Int,
+  before before: Option(Int),
+  in_combat in_combat: Bool,
+) -> Rest {
+  use <- bool.guard(when: health >= most, return: Rested)
+  use <- bool.guard(when: in_combat, return: FightingNow)
+  case before {
+    Some(last) if health <= last -> HealthStopped(health:, most:)
+    Some(_) | None -> RestOn
+  }
+}
+
+/// The wanted creature with the fewest other hostile units inside the aggro ring of the
+/// place the walker would stand at, the nearest of those with equal counts.
+pub fn loneliest(
+  wanted wanted: List(#(Int, #(Float, Float, Float))),
+  hostiles hostiles: List(#(Int, #(Float, Float, Float))),
+  stand_metres stand_metres: Float,
+  ring_metres ring_metres: Float,
+  from from: #(Float, Float, Float),
+) -> Result(#(Int, #(Float, Float, Float)), Nil) {
+  list.map(wanted, fn(unit) {
+    let stand = stand_place(unit: unit.1, stand_metres:)
+    let crowd =
+      list.count(hostiles, fn(other) {
+        other.0 != unit.0
+        && creature_route.distance(stand, other.1) <=. ring_metres
+      })
+    #(crowd, creature_route.distance(from, unit.1), unit)
+  })
+  |> list.sort(fn(left, right) {
+    int.compare(left.0, right.0)
+    |> order.break_tie(float.compare(left.1, right.1))
+    |> order.break_tie(int.compare(left.2.0, right.2.0))
+  })
+  |> list.first
+  |> result.map(fn(best) { best.2 })
+}
+
+/// How many players a creature's difficulty row is made for.
+pub type Strength {
+  Solo
+  Group(players: Int)
+}
+
+/// The strength of a creature of this Creature2Difficulty row: its `group_value` is the
+/// players the row is made for, 0 for a creature of one player's strength (the client's
+/// Creature2Difficulty table).
+pub fn strength_of(
+  difficulty difficulty: creature2_difficulty.Creature2Difficulty,
+) -> Strength {
+  case difficulty.group_value {
+    0 -> Solo
+    players -> Group(players:)
+  }
 }
 
 /// Why no plan is made.
@@ -380,6 +491,7 @@ fn press_of(
     stand_metres:,
     reach_metres: #(reach.0, reach.1),
     strikes_damage:,
+    strikes_most: strikes_most(spell:, areas: rows.areas),
   )
 }
 
@@ -407,6 +519,21 @@ fn reach_of(
     Ok(nearest), Ok(farthest) -> Ok(#(nearest, farthest, held))
     _, _ -> Error(Nil)
   }
+}
+
+/// The most units one go of the press strikes: the largest target count among the areas of
+/// the damage in its tree, the Proxy children among it (a RapidTap's damage goes are a
+/// child's, with the child's area), 0 where none holds a count.
+fn strikes_most(spell spell: Spell, areas areas: spell_area.Areas) -> Int {
+  spell_plan.tree(spell:, started: fn(_) { True })
+  |> list.filter(fn(member) {
+    option.is_some(area_damage_delay_ms(member, areas))
+  })
+  |> list.filter_map(fn(member) {
+    spell_area.of_spell(areas:, spell4_id: member.spell4_id)
+  })
+  |> list.filter_map(fn(found) { option.to_result(found.row, Nil) })
+  |> list.fold(0, fn(most, row) { int.max(most, row.target_count) })
 }
 
 fn stand_of(
