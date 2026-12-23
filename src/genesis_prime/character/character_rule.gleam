@@ -10426,8 +10426,11 @@ fn gather_taken(
   }
 }
 
-fn nothing_gathered(why: String) -> Out {
-  Log(level: LogWarning, text: "nothing is gathered: " <> why)
+fn nothing_gathered(why: gather.Nothing) -> Out {
+  Log(
+    level: LogWarning,
+    text: "nothing is gathered: " <> gather.describe(nothing: why),
+  )
 }
 
 /// The host drew the entropy of a gather: what the node gives is asked of the store as one

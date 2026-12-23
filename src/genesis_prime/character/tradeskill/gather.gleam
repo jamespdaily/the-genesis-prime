@@ -18,6 +18,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/data/gap
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Item2Id}
@@ -56,6 +57,31 @@ pub type Held {
   )
 }
 
+/// Why a broken node gives nothing.
+pub type Nothing {
+  /// The node's creature has no Creature2 row.
+  NoCreatureRow(creature_id: Int)
+  /// Its row makes no node the server serves.
+  NotServed(creature_id: Int)
+  /// No yield row names its tier.
+  NoYield(creature_id: Int)
+  /// The character holds no active row of the node's tradeskill.
+  NotHeld(tradeskill_id: Int)
+}
+
+pub fn describe(nothing nothing: Nothing) -> String {
+  let node = fn(creature_id, why) {
+    "the node of Creature2 " <> int.to_string(creature_id) <> " " <> why
+  }
+  case nothing {
+    NoCreatureRow(creature_id:) -> node(creature_id, "has no row")
+    NotServed(creature_id:) -> node(creature_id, "is no node the server serves")
+    NoYield(creature_id:) -> node(creature_id, "has no yield")
+    NotHeld(tradeskill_id:) ->
+      "the tradeskill " <> int.to_string(tradeskill_id) <> " is not held"
+  }
+}
+
 /// A decided gather, the lines its left-out items log and the log keys the character has used.
 pub type Decided {
   Decided(gain: Gain, lines: List(String), logged: Set(String))
@@ -65,22 +91,19 @@ fn node_yield(
   tables tables: table_store.Tables,
   harvest harvest: Harvest,
   gathered gathered: Gathered,
-) -> Result(#(Node, TierYield), String) {
+) -> Result(#(Node, TierYield), Nothing) {
   let creature_id = gathered.creature_id.value
-  let failed = fn(why) {
-    "the node of Creature2 " <> int.to_string(creature_id) <> " " <> why
-  }
   use creature <- result.try(
     creature2.get(tables:, id: gathered.creature_id)
-    |> result.replace_error(failed("has no row")),
+    |> result.replace_error(NoCreatureRow(creature_id:)),
   )
   use node <- result.try(
     harvest_node.of_creature(tables:, creature:)
-    |> result.replace_error(failed("is no node the server serves")),
+    |> result.replace_error(NotServed(creature_id:)),
   )
   use yield <- result.map(
     harvest_yield.tier(harvest:, tradeskill_tier_id: node.tier.id)
-    |> result.replace_error(failed("has no yield")),
+    |> result.replace_error(NoYield(creature_id:)),
   )
   #(node, yield)
 }
@@ -90,7 +113,7 @@ pub fn draw_bytes(
   tables tables: table_store.Tables,
   harvest harvest: Harvest,
   gathered gathered: Gathered,
-) -> Result(Int, String) {
+) -> Result(Int, Nothing) {
   use #(_, yield) <- result.map(node_yield(tables:, harvest:, gathered:))
   harvest_yield.draw_bytes(yield:)
 }
@@ -104,16 +127,14 @@ pub fn decide(
   held held: Held,
   now_unix_ms now_unix_ms: Int,
   entropy entropy: BitArray,
-) -> Result(Decided, String) {
+) -> Result(Decided, Nothing) {
   use #(node, yield) <- result.try(node_yield(tables:, harvest:, gathered:))
   let tradeskill_id = node.tier.trade_skill_id
   use entry <- result.map(
     list.find(held.book, fn(entry) {
       entry.tradeskill_id == tradeskill_id && entry.active
     })
-    |> result.replace_error(
-      "the tradeskill " <> int.to_string(tradeskill_id) <> " is not held",
-    ),
+    |> result.replace_error(NotHeld(tradeskill_id:)),
   )
   let range =
     harvest_yield.primary_range(
@@ -187,7 +208,7 @@ fn placed_each(
       fn(found, one) {
         let #(placed, satchel, lines, materials, items, logged) = found
         let #(item2_id, count) = one
-        let left_out = fn(logged) {
+        let left_out = fn(logged, why) {
           #(
             placed,
             satchel,
@@ -196,7 +217,7 @@ fn placed_each(
               <> int.to_string(item2_id.value)
               <> " x"
               <> int.to_string(count)
-              <> " does not fit and is lost",
+              <> why,
             ]),
             materials,
             items,
@@ -227,8 +248,10 @@ fn placed_each(
               logged,
             )
           }
-          Ok(vendor_purchase.Refused(logged:, ..)) -> left_out(logged)
-          Error(_) -> left_out(logged)
+          Ok(vendor_purchase.Refused(logged:, ..)) ->
+            left_out(logged, " does not fit and is lost")
+          Error(refusal) ->
+            left_out(logged, " is lost: " <> vendor_trade.describe(refusal:))
         }
       },
     )

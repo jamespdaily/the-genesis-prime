@@ -125,7 +125,7 @@ fn removed(frames frames: List(Frame), node node: Int) -> Bool {
 
 // Whole server: the press crosses connection, unit, creature, map, character and store, and no lower layer crosses all of them
 pub fn a_player_with_a_pickaxe_gathers_an_iron_node_and_it_returns_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(

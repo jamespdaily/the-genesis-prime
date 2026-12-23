@@ -40,7 +40,6 @@ import genesis_prime/unit/creature/creature.{type State, Settings}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import shared/spell/crowd_control_support
@@ -120,7 +119,7 @@ fn iron() -> State {
 fn feed(
   state state: State,
   at_ms at_ms: Int,
-  event event,
+  event event: step.Event(step.ServiceEvent(creature.Message, step.NoAnswer)),
 ) -> #(State, QuietServiceStep(creature.Outgoing)) {
   let #(state, taken) =
     creature.step(state, support.input_at_ms(ms: at_ms, event:))
@@ -239,7 +238,7 @@ fn kind_of(message: creature.Outgoing) -> String {
       "health"
     creature.Broadcast(news: PeerNews(news: unit_news.Died, ..), ..) -> "death"
     creature.Broadcast(news: PeerNews(news: Removed, ..), ..) -> "removal"
-    _ -> string.inspect(message)
+    _ -> "other"
   }
 }
 

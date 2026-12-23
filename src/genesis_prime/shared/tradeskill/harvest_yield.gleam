@@ -291,14 +291,24 @@ pub fn draw_bytes(yield yield: TierYield) -> Int {
 
 /// The items a node gives and the count of each, each Item2 once: the primary within `range`,
 /// then each secondary its word lands within, in the order of the item ids. `entropy` holds
-/// `draw_bytes`, which the caller drew.
+/// `draw_bytes`, which the caller drew; with no word there is nothing to give.
 pub fn roll(
   yield yield: TierYield,
   range range: #(Int, Int),
   entropy entropy: BitArray,
 ) -> List(#(Item2Id, Int)) {
-  let assert [first, ..rest] = random.words(bytes: entropy)
-    as "the caller drew draw_bytes of entropy"
+  case random.words(bytes: entropy) {
+    [] -> []
+    [first, ..rest] -> rolled(yield:, range:, first:, rest:)
+  }
+}
+
+fn rolled(
+  yield yield: TierYield,
+  range range: #(Int, Int),
+  first first: Int,
+  rest rest: List(Int),
+) -> List(#(Item2Id, Int)) {
   let #(least, most) = range
   let primary = #(
     yield.primary,

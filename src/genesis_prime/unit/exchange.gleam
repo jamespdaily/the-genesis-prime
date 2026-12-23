@@ -188,6 +188,8 @@ pub type StaySent {
   /// What a harvest node that this connection's player broke sends it, told in the stay of the
   /// strike that broke it, which the character turns into the node's items and experience
   /// (genesis_prime/character/tradeskill/gather).
+  /// Not a re-wrap: it carries the stay the strike was told in, which the unit judges before the
+  /// character is told; neither the map's payload nor the character's event is told in a stay.
   SentByGather(gathered: harvest_node.Gathered)
   /// What a creature's ledger tells this connection's player: casts of the player it replaced,
   /// whose nodes on the creature end (genesis_prime/unit/cast/cast `pushed_off`).

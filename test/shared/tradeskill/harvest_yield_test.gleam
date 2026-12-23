@@ -19,6 +19,7 @@ import gleam/result
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/whole_data
 import tools/owned_test
 import unit/cast/cast_support
 import unitest
@@ -37,9 +38,9 @@ pub fn migrated_harvest(tables tables) -> harvest_yield.Harvest {
 }
 
 pub fn every_served_node_has_a_yield_and_a_readable_gate_test() -> Nil {
-  use <- owned_test.run(300_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.every_table()
   let harvest = migrated_harvest(tables:)
   let activations = activate.activations(tables:)

@@ -24,9 +24,11 @@ import genesis_prime/unit/cast/state.{
   type Caster, type State, OnCaster, OnNamedCreature, OnPlayer,
 }
 import genesis_prime/unit/cast/tick as cast_tick
+import gleam/bool
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 
 /// The client uses the tool equipped in slot 6 and no other (`0x14039d8c0`).
 const tool_slot = ItemPlace(location: 0, bag_index: 6)
@@ -49,24 +51,29 @@ pub fn barred_of(
   caster caster: Caster,
 ) -> fn(Int, creature2.Creature2, Int) -> Bool {
   fn(unit_id, row: creature2.Creature2, checklist_index) {
-    case
-      creature_unit_type.of_creation_type(row.creation_type_enum),
-      harvest_node.of_creature(tables:, creature: row)
-    {
-      creature_unit_type.Harvest, Ok(node) ->
-        !dict.has_key(caster.checker.tradeskill_tiers, node.tier.trade_skill_id)
-        || node.prerequisite_id != 0
-        && activate.checker(
-          activations:,
-          subject: cast_press.subject_for_use(
-            cast:,
-            caster:,
-            unit_id:,
-            checklist_index:,
-          ),
-        )(node.prerequisite_id)
-        != prerequisite.Passes
-      _, _ -> False
+    case creature_unit_type.of_creation_type(row.creation_type_enum) {
+      creature_unit_type.Harvest ->
+        harvest_node.of_creature(tables:, creature: row)
+        |> result.map(fn(node) {
+          !dict.has_key(
+            caster.checker.tradeskill_tiers,
+            node.tier.trade_skill_id,
+          )
+          || node.prerequisite_id != 0
+          && activate.checker(
+            activations:,
+            subject: cast_press.subject_for_use(
+              cast:,
+              caster:,
+              unit_id:,
+              checklist_index:,
+            ),
+          )(node.prerequisite_id)
+          != prerequisite.Passes
+        })
+        // A creature that makes no served node bars nothing.
+        |> result.unwrap(False)
+      creature_unit_type.NonPlayer | creature_unit_type.Turret -> False
     }
   }
 }
@@ -81,45 +88,42 @@ pub fn judged(
   unit_id unit_id: Int,
   target target: activate.Target,
 ) -> Result(prerequisite.Subject, Refused) {
-  case place == tool_slot {
-    False -> Error(NotInToolSlot)
-    True ->
+  use <- bool.guard(when: place != tool_slot, return: Error(NotInToolSlot))
+  case
+    cast_press.at_a_unit(
+      spell:,
+      named: unit_id,
+      caster_unit_id: caster.unit_id,
+      target_of: fn(_) { target },
+    ),
+    target
+  {
+    Error(refused), _ -> Error(Answered(result: refused.result))
+    Ok(OnNamedCreature(seen:, ..)),
+      activate.Usable(creature_id:, in_combat:, ..)
+    ->
       case
-        cast_press.at_a_unit(
-          spell:,
-          named: unit_id,
-          caster_unit_id: caster.unit_id,
-          target_of: fn(_) { target },
-        ),
-        target
+        case seen.barred {
+          True -> Some(cast_result.TradeskillTier)
+          False -> cast_press.creature_refusal(spell:, caster:, seen:)
+        }
       {
-        Error(refused), _ -> Error(Answered(result: refused.result))
-        Ok(OnNamedCreature(seen:, ..)),
-          activate.Usable(creature_id:, in_combat:, ..)
-        ->
-          case
-            case seen.barred {
-              True -> Some(cast_result.TradeskillTier)
-              False -> cast_press.creature_refusal(spell:, caster:, seen:)
-            }
-          {
-            Some(result) -> Error(Answered(result:))
-            None ->
-              Ok(cast_tick.target_subject_of(
-                cast:,
-                caster:,
-                unit_id:,
-                creature_id:,
-                in_combat:,
-                dead: !seen.alive,
-                cc_states: list.map(seen.held, crowd_control_state.to_value),
-                place: seen.body.place,
-              ))
-          }
-        // A tool's spell takes a creature: the caster and another player fail its
-        // TargetCast, which names the node's faction.
-        Ok(OnCaster), _ | Ok(OnPlayer(..)), _ | Ok(OnNamedCreature(..)), _ ->
-          Error(Answered(result: cast_result.PrereqTargetCast))
+        Some(result) -> Error(Answered(result:))
+        None ->
+          Ok(cast_tick.target_subject_of(
+            cast:,
+            caster:,
+            unit_id:,
+            creature_id:,
+            in_combat:,
+            dead: !seen.alive,
+            cc_states: list.map(seen.held, crowd_control_state.to_value),
+            place: seen.body.place,
+          ))
       }
+    // A tool's spell takes a creature: the caster and another player fail its
+    // TargetCast, which names the node's faction.
+    Ok(OnCaster), _ | Ok(OnPlayer(..)), _ | Ok(OnNamedCreature(..)), _ ->
+      Error(Answered(result: cast_result.PrereqTargetCast))
   }
 }

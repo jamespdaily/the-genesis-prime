@@ -27,6 +27,7 @@ import shared/combat/rating_support
 import shared/creature/spawn_support
 import support/character_tables
 import support/client_tables
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -98,9 +99,9 @@ pub fn a_mining_wood_or_relic_spawn_starts_as_a_harvest_node_test() -> Nil {
 }
 
 pub fn every_harvest_spawn_starts_or_is_left_out_with_its_reason_test() -> Nil {
-  use <- owned_test.run(300_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.every_table()
   let looks = spawn.looks(tables:)
   // A creature whose display group has no entry gets no row here: a row names its display, and

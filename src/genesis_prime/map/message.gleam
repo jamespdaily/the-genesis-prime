@@ -31,13 +31,13 @@ import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
   type PlayerStrike, type Pushed, type Tell as StrikeTell,
 }
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
-import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/start.{type UnitLaunch, type UnitStart}
@@ -51,6 +51,8 @@ pub type Payload {
   /// The credit for the kill the player's blow made.
   KillCredit(credit: Credit)
   /// The player's blow broke a harvest node: its items and experience are owed.
+  /// Not a re-wrap: a creature can tell only a payload of its map, and the character hears it
+  /// only after the connection has judged the stay of the strike.
   Gathered(gathered: harvest_node.Gathered)
   /// The creature threatens, releases or strikes the player.
   Fight(told: Fight)

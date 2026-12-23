@@ -1100,14 +1100,17 @@ fn despawn_told(
     due_ms <= now_ms
   {
     None, _, _ -> #(state, Effects([]))
-    Some(#(life, corpse_for_ms)), pending, True ->
-      left_the_field(
-        state:,
-        life:,
-        corpse_for_ms:,
-        timer_running: option.is_some(pending),
-        now_ms:,
-      )
+    Some(#(life, corpse_for_ms)), pending, True -> {
+      let #(state, left) =
+        left_the_field(
+          state:,
+          life:,
+          corpse_for_ms:,
+          timer_running: option.is_some(pending),
+          now_ms:,
+        )
+      #(state, Effects(left))
+    }
     Some(_), None, False -> #(
       State(..state, despawn_due_ms: Some(due_ms)),
       Effects([
@@ -1219,14 +1222,17 @@ fn despawn_timer_fired(
     state.despawn_due_ms,
     creature_life.despawned(life: state.life, body: state.body)
   {
-    Some(_), Some(#(life, corpse_for_ms)) ->
-      left_the_field(
-        state:,
-        life:,
-        corpse_for_ms:,
-        timer_running: False,
-        now_ms:,
-      )
+    Some(_), Some(#(life, corpse_for_ms)) -> {
+      let #(state, left) =
+        left_the_field(
+          state:,
+          life:,
+          corpse_for_ms:,
+          timer_running: False,
+          now_ms:,
+        )
+      #(state, Effects(left))
+    }
     None, _ | _, None -> #(state, Effects([]))
   }
 }
@@ -1243,7 +1249,7 @@ fn left_the_field(
   corpse_for_ms corpse_for_ms: Int,
   timer_running timer_running: Bool,
   now_ms now_ms: Int,
-) -> #(State, QuietServiceStep(Outgoing)) {
+) -> #(State, List(step.Effect(ServiceEffect(Outgoing)))) {
   let #(state, unit_states) =
     unit_states_cleared(state: State(..state, life:, despawn_due_ms: None))
   let #(state, fought) =
@@ -1255,25 +1261,23 @@ fn left_the_field(
   let state = State(..state, control:)
   #(
     state,
-    Effects(
-      list.flatten([
-        fought,
-        guarded,
-        controlled,
-        unit_states,
-        case timer_running {
-          True -> [OwnEffect(step.CancelServiceTimer(timer: despawn_timer))]
-          False -> []
-        },
-        to_viewers(state:, news: Removed),
-        [
-          OwnEffect(step.StartServiceTimer(
-            timer: corpse_timer,
-            after_ms: corpse_for_ms,
-          )),
-        ],
-      ]),
-    ),
+    list.flatten([
+      fought,
+      guarded,
+      controlled,
+      unit_states,
+      case timer_running {
+        True -> [OwnEffect(step.CancelServiceTimer(timer: despawn_timer))]
+        False -> []
+      },
+      to_viewers(state:, news: Removed),
+      [
+        OwnEffect(step.StartServiceTimer(
+          timer: corpse_timer,
+          after_ms: corpse_for_ms,
+        )),
+      ],
+    ]),
   )
 }
 
@@ -1609,7 +1613,6 @@ fn node_struck(
               timer_running: option.is_some(state.despawn_due_ms),
               now_ms:,
             )
-          let assert Effects(left) = left
           #(state, Effects(list.flatten([shown, [breaking], left])))
         }
       }
