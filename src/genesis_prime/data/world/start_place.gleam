@@ -337,7 +337,7 @@ fn of_race_and_faction(
 
 /// The place of a WorldLocation2 row: its world, zone, position and facing.
 /// `Error(Nil)` for a row the tables lack or one in world 0.
-fn place_of_row(
+pub fn place_of_row(
   tables tables: table_store.Tables,
   location_id location_id: Int,
 ) -> Result(Place, Nil) {

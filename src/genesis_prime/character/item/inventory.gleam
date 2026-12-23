@@ -1558,6 +1558,8 @@ pub fn answered(
         Moved(..) | Merged(..) | Deleted(..) ->
           panic as "the store answers only a split with ItemMade"
       }
+    store.StacksMade(..) ->
+      panic as "the store answers stacks made only to a craft"
     Bought(..) -> panic as "the store answers a purchase only to a vendor buy"
     Sold(..) -> panic as "the store answers a sale only to a vendor sale"
     TurnedIn(..) ->

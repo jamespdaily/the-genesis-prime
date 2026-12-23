@@ -3014,6 +3014,11 @@ WorldLocation2	25145	the anchor of Grond's spawn	kel_voreth_spawn_test
 WorldLocation2	25324	the anchor of Drokk's spawn	kel_voreth_spawn_test
 WorldLocation2	25325	the anchor of Trogun's spawn	kel_voreth_spawn_test
 World	1336	OsunDungeon, the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	33528	Kel Voreth entrance	portal_test
+Creature2	40771	Kel Voreth exit portal	portal_test
+World	1336	Ruins of Kel Voreth	residence_map_test
+WorldLocation2	40297	Kel Voreth start	portal_test, dungeon.requirements
+WorldLocation2	24997	Kel Voreth return place	portal_test, dungeon.requirements
 Quest2	9160	Exile "Housing of the Future", taken and handed in by communicator	housing_quest_test, game_wire_home_test
 Quest2	9159	Dominion "Housing of the Future", taken and handed in by communicator	housing_quest_test
 Creature2	59724	giver and receiver of Quest2 9160	housing_quest_test, game_wire_home_test

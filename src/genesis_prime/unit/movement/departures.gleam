@@ -1,7 +1,10 @@
-//// The start of a departures terminal's move on the game connection
-//// (genesis_prime/shared/player/departures): the 0 ms timer the terminal's `Activated` started
-//// fires after the cast's frames (0x7fe, 0x361) are carried out, and the player leaves
-//// the tutorial map and joins the landing's, as the Holocrypt's leave and join do
+//// The start of a move that takes the player to another map: by a departures terminal
+//// (genesis_prime/shared/player/departures), a dungeon's entrance
+//// (genesis_prime/unit/movement/portal) or a dungeon's exit
+//// (genesis_prime/unit/player/objective `used`). Each keeps the place it leads to and starts
+//// the 0 ms timer, which fires after the frames of the use (a cast's 0x7fe and 0x361) are
+//// carried out; the player leaves its map and joins the place's, as the Holocrypt's leave and
+//// join do
 //// (`connection/life.leaving_for_the_holocrypt`, `connection/world.joining_at`).
 ////
 //// ```
@@ -30,13 +33,25 @@
 ////   comes while an ask is out waits in the mailbox until the answer (`ask_test`).
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/player/departures
 import genesis_prime/unit/life/player_life
 
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 import gleam/option.{None, Some}
 
-/// The departure timer fired: the leave of the tutorial map begins when the player is alive
+/// Keeps `to` in `State.departing` and asks for the 0 ms timer that starts the move (`due`).
+pub fn begin(
+  entered entered: unit_state.State,
+  to to: Place,
+) -> #(unit_state.State, List(Out)) {
+  #(unit_state.State(..entered, departing: Some(to)), [
+    out.StartTimer(timer: departures.timer, after_ms: 0),
+  ])
+}
+
+/// The departure timer fired: the leave of the player's map begins when the player is alive
 /// with a landing kept in `State.departing`, and the landing is cleared either way.
 pub fn due(
   entered entered: unit_state.State,

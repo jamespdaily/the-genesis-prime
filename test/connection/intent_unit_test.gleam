@@ -41,6 +41,12 @@ import genesis_prime/data/message/dash_press.{DashPress}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
+import genesis_prime/data/message/instance_settings_chosen.{
+  InstanceSettingsChosen,
+}
+import genesis_prime/data/message/instance_settings_closed.{
+  InstanceSettingsClosed,
+}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
@@ -175,6 +181,8 @@ fn rows() -> List(Row) {
   let resurrection =
     ChooseResurrection(unit_id: 9, choice: 1, caster_unit_id: 0)
   let innate = InnateIndexChosen(innate_index: 0)
+  let portal_answer =
+    InstanceSettingsChosen(unit_id: 9, difficulty: 0, prime_level: 0, flags: 0)
   let replay = ReplayLevelUp(level: 7)
   [
     row(
@@ -414,6 +422,20 @@ fn rows() -> List(Row) {
       encoded: toggle_weapons.encode(ToggleWeapons(sheathe: 0)),
       expected: unit.ToggledWeapons(toggle: ToggleWeapons(sheathe: 0)),
       why: "0x0177 is the weapons toggle, bit 0 draws",
+    ),
+    row(
+      message_id: 0x0163,
+      encoded: instance_settings_chosen.encode(portal_answer),
+      expected: unit.PortalChosen(choice: portal_answer),
+      why: "0x0163 is Enter in the dialog of a dungeon's entrance",
+    ),
+    row(
+      message_id: 0x00D2,
+      encoded: instance_settings_closed.encode(InstanceSettingsClosed(
+        unit_id: 9,
+      )),
+      expected: unit.PortalDialogClosed,
+      why: "0x00D2 is the close of that dialog",
     ),
   ]
 }
