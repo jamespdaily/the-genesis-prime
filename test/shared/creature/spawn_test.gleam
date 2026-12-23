@@ -91,7 +91,7 @@ import unitest
 
 /// The selection of the rows against the client's rows.
 fn selected(rows rows: List(Row)) -> Selection {
-  selected_selling(rows:, vendors: vendor.none())
+  spawn_support.selected_from_client(rows:)
 }
 
 /// The selection of the rows against the client's rows with these vendors.
@@ -4336,7 +4336,7 @@ pub fn a_creatures_maximum_health_is_the_retail_value_test() -> Nil {
   // that fits the captured healths). 61510 at 8 and 55000 at 50 are captured at
   // 2357 and 37673 in the world database.
   let selection =
-    spawn_support.selected_from_client(rows: [
+    selected(rows: [
       spawn_support.health_row(
         number: 1,
         creature_id: 17_921,
@@ -4403,7 +4403,7 @@ pub fn a_captured_health_is_the_current_health_and_never_lowers_the_maximum_test
   // wounded, so they appear as captured. A capture of 0 is a creature that had
   // just been killed; a capture below full beside one at full appears at full.
   let selection =
-    spawn_support.selected_from_client(rows: [
+    selected(rows: [
       spawn_support.health_row(
         number: 1,
         creature_id: 13_398,
@@ -4474,7 +4474,7 @@ pub fn a_relevelled_creature_keeps_its_stamina_health_test() -> Nil {
   // health the world database captures for its level 9 spawns, for a row that
   // names the level and for a summon that names it.
   let selection =
-    spawn_support.selected_from_client(rows: [
+    selected(rows: [
       spawn_support.health_row(
         number: 1,
         creature_id: 61_510,
@@ -4500,7 +4500,7 @@ pub fn difficulty_zero_multiplies_health_only_test() -> Nil {
   // 1 would give 0.68 of the Strength (15.39229), 0 for property 24, 0.68 of
   // property 35, 0 for property 45, 0.32 of BaseCritChance 101 and 0.2 of 131.
   let selection =
-    spawn_support.selected_from_client(rows: [
+    selected(rows: [
       spawn_support.health_row(
         number: 1,
         creature_id: 59_211,
