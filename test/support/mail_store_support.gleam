@@ -400,20 +400,43 @@ pub fn send_goods(
 ) -> MailAnswer {
   ask(
     store:,
-    request: store.SendMail(
-      account_id: account,
-      character_id: store.character_id(sender),
-      session_epoch: epoch,
-      recipient_id: store.character_id(recipient),
+    request: send_goods_request(
+      account:,
+      sender:,
+      epoch:,
+      recipient:,
       credits_held:,
       cost:,
-      gift_credits: gift,
+      gift:,
       items:,
-      subject: "Goods",
-      body: "For you",
-      deliver_after_seconds: 0,
-      expire_after_days: 30,
     ),
+  )
+}
+
+/// The request of the send of `send_goods`.
+pub fn send_goods_request(
+  account account: AccountId,
+  sender sender: Int,
+  epoch epoch: SessionEpoch,
+  recipient recipient: Int,
+  credits_held credits_held: Int,
+  cost cost: Int,
+  gift gift: Int,
+  items items: List(HeldItem),
+) -> store.MailRequest {
+  store.SendMail(
+    account_id: account,
+    character_id: store.character_id(sender),
+    session_epoch: epoch,
+    recipient_id: store.character_id(recipient),
+    credits_held:,
+    cost:,
+    gift_credits: gift,
+    items:,
+    subject: "Goods",
+    body: "For you",
+    deliver_after_seconds: 0,
+    expire_after_days: 30,
   )
 }
 

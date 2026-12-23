@@ -81,13 +81,76 @@ fn cast_with(pool_size pool_size: Int) -> Cast {
 fn delete_character(cast cast: Cast, character_id character_id: Int) -> Nil {
   assert account_store_support.ask(
       store: cast.store,
-      request: store.Select(store.DeleteCharacter(
-        cast.account,
-        store.character_id(character_id),
-      )),
+      request: deletion(account: cast.account, character_id:),
     )
-    == store.ForSelect(store.Deleted(store.CharacterDeleted))
+    == deleted()
     as "the store deletes the character"
+}
+
+/// The request of the account's deletion of the character.
+fn deletion(
+  account account: store.AccountId,
+  character_id character_id: Int,
+) -> store.Request {
+  store.Select(store.DeleteCharacter(account, store.character_id(character_id)))
+}
+
+/// The answer to a deletion that deleted its character.
+fn deleted() -> store.Answer {
+  store.ForSelect(store.Deleted(store.CharacterDeleted))
+}
+
+/// Asks the store and does not wait, so the test goes on while the request waits for a lock:
+/// its answer comes to `replies`. The time it is given cannot run out.
+fn asked(
+  store store: Store,
+  request request: store.Request,
+  replies replies: process.Subject(store.Answer),
+) -> Nil {
+  let assert Ok(ToWorker(_)) =
+    worker.ask(
+      store.name,
+      request,
+      account_store_support.ends_in(within_ms: 600_000),
+      fn(answer) { process.send(replies, answer) },
+    )
+    as "the store started a worker"
+  Nil
+}
+
+/// Holds the rows `query` takes for `id`, in a transaction of the test's own, until the lock is
+/// released.
+fn holding_rows(
+  store store: Store,
+  query query: String,
+  id id: Int,
+) -> table_lock_support.Lock {
+  table_lock_support.hold_open(pool: store.pool, work: fn(connection) {
+    let assert Ok(_) =
+      pog.query(query)
+      |> pog.parameter(pog.int(id))
+      |> pog.execute(connection)
+      as "the rows were taken"
+    Nil
+  })
+}
+
+/// Waits until `count` statements of the store wait for a lock.
+fn waiting_for(store store: Store, count count: Int, what what: String) -> Nil {
+  event_wait.until(what, fn() {
+    load_wait_lock.waiting(pool: store.pool) >= count
+  })
+}
+
+/// The cast with its two characters the other way round.
+fn swapped(cast: Cast) -> Cast {
+  Cast(
+    ..cast,
+    mine: cast.theirs,
+    theirs: cast.mine,
+    epoch: cast.their_epoch,
+    their_epoch: cast.epoch,
+  )
 }
 
 /// The mail the send of `gift` and `items` from `mine` to `theirs` makes.
@@ -461,35 +524,31 @@ pub fn two_takes_of_one_item_at_once_give_it_once_test() -> Nil {
   let mail_id = mailed(cast:, gift: 0, items: [item])
   // The test holds the taker's row, so both takes are under way before either reads the mail.
   let gate =
-    table_lock_support.hold_open(pool: store.pool, work: fn(connection) {
-      let assert Ok(_) =
-        pog.query("select 1 from character where character_id = $1 for update")
-        |> pog.parameter(pog.int(theirs))
-        |> pog.execute(connection)
-        as "the character's row was taken"
-      Nil
-    })
+    holding_rows(
+      store:,
+      query: "select 1 from character where character_id = $1 for update",
+      id: theirs,
+    )
   let replies = process.new_subject()
   list.each([0, 1], fn(bag_index) {
-    let assert Ok(ToWorker(_)) =
-      worker.ask(
-        store.name,
-        store.Mail(request: db.take_item_request(
-          account:,
-          character_id: theirs,
-          epoch: their_epoch,
-          mail_id:,
-          item_guid: item.item_guid,
-          bag_index:,
-        )),
-        account_store_support.ask_deadline(),
-        fn(answer) { process.send(replies, answer) },
-      )
-      as "the store started a worker"
+    asked(
+      store:,
+      request: store.Mail(request: db.take_item_request(
+        account:,
+        character_id: theirs,
+        epoch: their_epoch,
+        mail_id:,
+        item_guid: item.item_guid,
+        bag_index:,
+      )),
+      replies:,
+    )
   })
-  event_wait.until("both takes to wait for the character's row", fn() {
-    load_wait_lock.waiting(pool: store.pool) >= 2
-  })
+  waiting_for(
+    store:,
+    count: 2,
+    what: "both takes to wait for the character's row",
+  )
   table_lock_support.release_lock(gate)
   let selector = process.new_selector() |> process.select(replies)
   let answers =
@@ -730,6 +789,148 @@ pub fn a_deleted_senders_mail_stays_takeable_test() -> Nil {
       ),
     )
     == store.MailCreditsTaken(credits: credits + 300)
+  account_store_support.stop(store)
+}
+
+// ---- a deletion that meets a send ----
+
+pub fn a_recipients_deletion_waits_for_a_send_that_has_not_committed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The send, the deletion, the test's lock and the test's own statements hold four connections.
+  let cast = cast_with(pool_size: 4)
+  let Cast(store:, account:, mine:, theirs:, epoch:, ..) = cast
+  let item =
+    db.give_item(
+      store:,
+      character_id: mine,
+      item2_id: tonic,
+      bag_index: 0,
+      stack_count: 20,
+    )
+  // The test holds the item's row, so the send has written its mail and cannot commit.
+  let gate =
+    holding_rows(
+      store:,
+      query: "select 1 from character_item where item_guid = $1 for update",
+      id: item.item_guid,
+    )
+  let sent = process.new_subject()
+  asked(
+    store:,
+    request: store.Mail(
+      request: db.send_goods_request(
+        account:,
+        sender: mine,
+        epoch:,
+        recipient: theirs,
+        credits_held: credits,
+        cost: 50,
+        gift: 300,
+        items: [item],
+      ),
+    ),
+    replies: sent,
+  )
+  waiting_for(store:, count: 1, what: "the send to wait for the item's row")
+  let gone = process.new_subject()
+  asked(
+    store:,
+    request: deletion(account:, character_id: theirs),
+    replies: gone,
+  )
+  waiting_for(store:, count: 2, what: "the deletion to wait for the send")
+  // It waits for the recipient's row and holds none of it, so it has read no mail yet.
+  let assert Ok(_) =
+    pog.query(
+      "select 1 from character where character_id = $1 for no key update nowait",
+    )
+    |> pog.parameter(pog.int(theirs))
+    |> pog.execute(store.pool)
+    as "the waiting deletion holds nothing of the recipient's row"
+  table_lock_support.release_lock(gate)
+  let assert store.ForMail(store.MailSent(mail_id:, credits: left)) =
+    open_wait.received(from: sent, what: "the send's answer")
+  assert open_wait.received(from: gone, what: "the deletion's answer")
+    == deleted()
+  let assert [home] = db.settle(store:, account:, character_id: mine, epoch:)
+    as "the mail is the sender's"
+  assert home.mail_id == mail_id
+  assert home.gift_credits == 300
+  assert list.map(home.items, fn(attached) { attached.item_guid })
+    == [item.item_guid]
+  assert db.mailed_items(store:) == [#(mail_id, item.item_guid)]
+  assert db.bags_of(store:, character_id: mine) == []
+  assert db.credits_of(store:, character_id: mine) == left
+  assert left == credits - 50 - 300
+  account_store_support.stop(store)
+}
+
+pub fn two_characters_who_mailed_each_other_are_deleted_at_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The two deletions, the test's lock and the test's count hold four connections.
+  let cast = cast_with(pool_size: 4)
+  let Cast(store:, account:, mine:, theirs:, ..) = cast
+  list.each([cast, swapped(cast)], fn(cast) {
+    let item =
+      db.give_item(
+        store:,
+        character_id: cast.mine,
+        item2_id: tonic,
+        bag_index: 0,
+        stack_count: 1,
+      )
+    mailed(cast:, gift: 100, items: [item])
+  })
+  // The test holds both mails, so each deletion has its character before either goes on.
+  let gate =
+    holding_rows(
+      store:,
+      query: "select 1 from \"character\".character_mail where recipient_id = $1 or sender_id = $1 for update",
+      id: mine,
+    )
+  let replies = process.new_subject()
+  list.each([mine, theirs], fn(character_id) {
+    asked(store:, request: deletion(account:, character_id:), replies:)
+  })
+  waiting_for(store:, count: 2, what: "both deletions to wait for the mails")
+  table_lock_support.release_lock(gate)
+  list.each([mine, theirs], fn(_) {
+    assert open_wait.received(from: replies, what: "a deletion's answer")
+      == deleted()
+  })
+  assert db.rows(store:) == []
+  assert db.mailed_items(store:) == []
+  account_store_support.stop(store)
+}
+
+pub fn another_accounts_deletion_leaves_the_mail_of_a_character_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = cast()
+  let Cast(store:, mine:, theirs:, ..) = cast
+  let item =
+    db.give_item(
+      store:,
+      character_id: mine,
+      item2_id: tonic,
+      bag_index: 0,
+      stack_count: 1,
+    )
+  let mail_id = mailed(cast:, gift: 300, items: [item])
+  // With its sender gone, the mail ends with its recipient.
+  delete_character(cast:, character_id: mine)
+  let other =
+    account_store_support.insert_account(store:, login_name: "login-2")
+  assert account_store_support.ask(
+      store:,
+      request: deletion(account: other, character_id: theirs),
+    )
+    == store.ForSelect(store.Deleted(store.NoSuchCharacter))
+  assert list.map(db.rows(store:), fn(row) { row.mail_id }) == [mail_id]
+  assert db.gifts(store:) == [#(mail_id, 300)]
+  assert db.mailed_items(store:) == [#(mail_id, item.item_guid)]
+  delete_character(cast:, character_id: theirs)
+  assert db.rows(store:) == []
+  assert db.mailed_items(store:) == []
   account_store_support.stop(store)
 }
 
