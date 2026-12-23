@@ -419,8 +419,14 @@ pub fn guild_character_notice_during_a_map_change_is_kept_test() -> Nil {
   let #(state, effects) = map_changed(a_member())
   assert effects == []
   assert ids(given(state, a_change_of(7)).1) == [guild_member_change.message_id]
-  assert ids(given(state, Done(result: Some(guild_result.UnableToProcess))).1)
-    == [guild_result_notice.message_id]
+  let refusal =
+    Done(
+      ends: guilds_rule.RosterRequest,
+      guild: GuildId(7),
+      name: "",
+      result: Some(guild_result.UnableToProcess),
+    )
+  assert ids(given(state, refusal).1) == [guild_result_notice.message_id]
 }
 
 /// An Exile of `level` holding `credits`, with the unit of its character and the registrar a

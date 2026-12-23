@@ -97,6 +97,22 @@ pub type Command {
   Absent
   /// 0x4B1, operation 11: the members of the character's guild.
   Roster(guild: GuildId, sent_ms: Int)
+  /// A change of a guild's members: an invite accepted, or 0x4B1's leave, kick or disband.
+  /// `guild_name` is the name the result shows; `account_id` and `session_epoch` are the
+  /// login the store holds the write to.
+  Change(
+    change: store.GuildChange,
+    guild_name: String,
+    account_id: store.AccountId,
+    session_epoch: store.SessionEpoch,
+    sent_ms: Int,
+  )
+}
+
+/// Which of the two requests a connection may have out a `Done` ends.
+pub type Request {
+  RosterRequest
+  ChangeRequest
 }
 
 /// What the service sends a connection: a `Delivery` for the character `to`.
@@ -134,8 +150,9 @@ pub type Delivery {
   Notice(guild: GuildId, result: GuildResult, name: String, rank_index: Int)
   /// 0x4A0: some of the members; `done` on the last.
   RosterPart(guild: GuildId, members: List(Member), done: Bool)
-  /// The request the connection had out is over, with the result to show, if any.
-  Done(result: Option(GuildResult))
+  /// A request the connection had out is over, with the result to show, if any, about
+  /// `name` in the guild `guild`, which the connection's view may no longer hold.
+  Done(ends: Request, guild: GuildId, name: String, result: Option(GuildResult))
 }
 
 /// Where a character in the world is reached, its level, the number of its last Enter,
@@ -319,6 +336,7 @@ fn told(
               let #(state, effects) = offline(state:, character:, now:)
               done(#(state, [Unwatch(presence.watch), ..effects]))
             }
+            Change(..) -> done(#(state, []))
             Enter(..) -> panic as "an entry is taken from any connection"
           }
         _ -> done(dropped(state))
@@ -467,9 +485,13 @@ fn answered(
     ReadingRoster(character:, guild:),
       step.Answer(store.ForGuilds(store.GuildRosterRead(members:)))
     -> #(state, roster_read(state:, character:, guild:, members:, now:))
-    ReadingRoster(character:, ..), _ -> #(state, [
+    ReadingRoster(character:, guild:), _ -> #(state, [
       warning("the guilds service could not read a roster"),
-      ..send(state, character, Done(Some(guild_result.UnableToProcess)))
+      ..send(
+        state,
+        character,
+        roster_done(guild, Some(guild_result.UnableToProcess)),
+      )
     ])
     Counting(guild:, character:),
       step.Answer(store.ForGuilds(store.GuildMembersCounted(member_count:)))
@@ -622,7 +644,7 @@ fn roster(
   now now: Now,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
   let refuse = fn(code) {
-    done(#(state, send(state, character, Done(Some(code)))))
+    done(#(state, send(state, character, roster_done(guild, Some(code)))))
   }
   let late = now.monotonic_ms - sent_ms > state.settings.request_ms
   // A character whose first settle has not run yet has no known guild.
@@ -675,7 +697,11 @@ fn roster_read(
     )
   })
   |> list.flatten
-  |> list.append(send(state, character, Done(None)))
+  |> list.append(send(state, character, roster_done(guild, None)))
+}
+
+fn roster_done(guild: GuildId, result: Option(GuildResult)) -> Delivery {
+  Done(ends: RosterRequest, guild:, name: "", result:)
 }
 
 /// A connection that crashed leaves its character offline to the others; a stopping server

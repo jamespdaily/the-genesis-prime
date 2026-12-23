@@ -382,7 +382,7 @@ pub fn delivered(
               guild_roster.encode,
             ),
           ])
-        Done(result:) -> {
+        Done(result:, ..) -> {
           let shown = case result {
             Some(code) -> [
               notice(

@@ -296,6 +296,7 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
     let assert guilds_rule.RosterPart(..) =
       next(deliveries, to: number).delivery
       as "no member is said to have come online"
-    let assert guilds_rule.Done(None) = next(deliveries, to: number).delivery
+    let assert guilds_rule.Done(result: None, ..) =
+      next(deliveries, to: number).delivery
   })
 }
