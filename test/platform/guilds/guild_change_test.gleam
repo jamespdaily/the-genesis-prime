@@ -8,12 +8,12 @@
 ////   the cap of 500 members and the rank 9 of a new member.
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
-import genesis_prime/platform/store/store.{
-  type GuildChange, type GuildId, Disband, GuildId, Join, Kick, Leave,
-}
-import genesis_prime/shared/guild/guild_change.{
+import genesis_prime/platform/guilds/guild_change.{
   type Facts, type Membership, type Write, Delete, Facts, Insert, Membership,
   Remove,
+}
+import genesis_prime/platform/store/store.{
+  type GuildChange, type GuildId, Disband, GuildId, Join, Kick, Leave,
 }
 import gleam/int
 import gleam/list
@@ -184,21 +184,22 @@ pub fn guild_decide_leader_cannot_leave_and_only_leader_disbands_test() -> Nil {
 pub fn guild_decide_refuses_another_guild_or_realm_test() -> Nil {
   use <- owned_test.run(5000)
   let changes = [
-    Leave(guild: theirs),
-    Kick(guild: theirs, name: "Abe Cd"),
-    Disband(guild: theirs),
+    #("leave", Leave(guild: theirs)),
+    #("kick", Kick(guild: theirs, name: "Abe Cd")),
+    #("disband", Disband(guild: theirs)),
   ]
   check(
-    list.flat_map(changes, fn(change) {
+    list.flat_map(changes, fn(row) {
+      let #(what, change) = row
       [
         #(
-          "a leader of another guild: " <> string.inspect(change),
+          "a leader of another guild: " <> what,
           Facts(actor: Some(of(ours, 1, 0)), member_count: 2, other: None),
           change,
           Error(guild_result.NotInThatGuild),
         ),
         #(
-          "a character in no guild: " <> string.inspect(change),
+          "a character in no guild: " <> what,
           Facts(actor: None, member_count: 2, other: None),
           change,
           Error(guild_result.NotInAGuild),
@@ -254,19 +255,22 @@ fn changed(
       other:,
     )
   let decided = guild_change.decide(facts:, change:)
-  let rows = case decided {
-    Ok(Insert(guild: GuildId(guild), rank_index:)) -> [
-      Row(guild:, character: actor, rank: rank_index),
-      ..rows
-    ]
-    Ok(Remove(guild: GuildId(guild), member:)) ->
-      list.filter(rows, fn(row) {
-        row.guild != guild || store.character_id(row.character) != member
-      })
-    Ok(Delete(guild: GuildId(guild))) ->
-      list.filter(rows, fn(row) { row.guild != guild })
-    Error(_) -> rows
-  }
+  let rows =
+    result.map(decided, fn(write) {
+      case write {
+        Insert(guild: GuildId(guild), rank_index:) -> [
+          Row(guild:, character: actor, rank: rank_index),
+          ..rows
+        ]
+        Remove(guild: GuildId(guild), member:) ->
+          list.filter(rows, fn(row) {
+            row.guild != guild || store.character_id(row.character) != member
+          })
+        Delete(guild: GuildId(guild)) ->
+          list.filter(rows, fn(row) { row.guild != guild })
+      }
+    })
+    |> result.unwrap(rows)
   #(rows, decided)
 }
 
@@ -399,7 +403,7 @@ pub fn guild_decide_membership_holds_under_any_order_test() -> Nil {
     qcheck.default_config() |> qcheck.with_test_count(200),
     qcheck.list_from(step()),
     fn(steps) {
-      let _ =
+      let _last_world =
         list.fold(steps, #(guild_of(498), 2), fn(world, step) {
           let #(rows, next_guild) = world
           let #(rows, next_guild) = case step {

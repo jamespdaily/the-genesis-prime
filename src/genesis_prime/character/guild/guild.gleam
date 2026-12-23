@@ -62,6 +62,7 @@ import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{
   type GuildStandardPart, GuildStandardPart,
 }
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Member, Absent, Change, ChangeRequest, Done,
   Enter, FromCharacter, MemberChanged, MemberGone, Notice, Roster, RosterPart,
@@ -75,7 +76,6 @@ import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type GuildId, type GuildMemberRow,
   type GuildStanding, type SessionEpoch, GuildId, GuildStanding,
 }
-import genesis_prime/shared/guild/guild_change
 import genesis_prime/shared/guild/guild_tell.{type Tell}
 import genesis_prime/shared/unit/copy.{type Nameplate, Nameplate}
 import gleam/bool

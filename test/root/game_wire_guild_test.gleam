@@ -196,7 +196,7 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
   guild_bot.accept(game: zed)
   let #(joined, zed_have) =
     until(time:, game: zed, have: zed_have, message_id: guild_joined.message_id)
-  let _ = told(frames: joined, result: guild_result.YouJoined)
+  let _joined = told(frames: joined, result: guild_result.YouJoined)
   let #(news, ab_have) =
     until(
       time:,
@@ -215,7 +215,7 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
       have: zed_have,
       message_id: guild_result_notice.message_id,
     )
-  let _ = told(frames: kicked, result: guild_result.KickedYou)
+  let _kicked = told(frames: kicked, result: guild_result.KickedYou)
   let #(news, ab_have) =
     until(
       time:,

@@ -15,7 +15,6 @@ import genesis_prime/platform/store/store.{GuildId}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/string
 import support/guilds_rule_support as support
 import tools/owned_test
 
@@ -1073,15 +1072,16 @@ fn ends(stepped: support.Stepped) -> List(#(Int, Delivery)) {
 pub fn guild_rule_unknown_commit_owes_the_actor_and_online_members_test() -> Nil {
   use <- owned_test.run(10_000)
   let outcomes = [
-    step.Answer(store.Unavailable),
-    step.EndedBeforeAnswer,
-    step.NoAnswerInTime,
-    step.Answer(store.ForGuilds(store.StaleWriter)),
+    #("unavailable", step.Answer(store.Unavailable)),
+    #("ended before its answer", step.EndedBeforeAnswer),
+    #("no answer in time", step.NoAnswerInTime),
+    #("a stale writer", step.Answer(store.ForGuilds(store.StaleWriter))),
   ]
   list.each(changes(), fn(row) {
     let #(change_name, actor, change, _, touched, shown) = row
-    list.each(outcomes, fn(outcome) {
-      let name = change_name <> " " <> string.inspect(outcome)
+    list.each(outcomes, fn(row) {
+      let #(outcome_name, outcome) = row
+      let name = change_name <> ", " <> outcome_name
       let asked =
         asks(state: two_and_one(), number: actor, change:, sent_ms: 10, ms: 10)
       let doubted =

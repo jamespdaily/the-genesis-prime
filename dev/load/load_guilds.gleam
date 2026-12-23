@@ -97,15 +97,19 @@ type Row {
   Held
 }
 
-/// What a player tells the driver.
-type Event {
-  /// The player is in the world and takes what it is to send on `commands`.
+/// A player in the world, which takes what it is to send on `commands`.
+type Entry {
   Ready(
     player: Int,
     commands: Subject(fn(Game) -> Nil),
     character_id: Int,
     name: String,
   )
+}
+
+/// What a player tells the driver.
+type Event {
+  Entered(entry: Entry)
   /// The player read `heard` at this time on the monotonic clock.
   Read(player: Int, at_ms: Int, heard: Heard)
 }
@@ -217,11 +221,13 @@ pub fn judged_recovery(
 pub fn main() -> Nil {
   let #(row, first) = case argv.load().arguments {
     [row] -> #(row_named(row), 0)
-    [row, first] -> {
-      let assert Ok(first) = int.parse(first)
-        as "the second argument is the number of the first account"
-      #(row_named(row), first)
-    }
+    [row, first] -> #(
+      row_named(row),
+      load_wait_lock.expect(
+        int.parse(first),
+        "the second argument is the number of the first account",
+      ),
+    )
     _ -> panic as "the arguments are restart, rate or held, and a first account"
   }
   load_run.start_clients()
@@ -350,9 +356,10 @@ fn service(settings: Settings) -> load_queue.Finder {
 }
 
 fn kill_service(settings: Settings) -> Nil {
-  let assert Ok(pid) = process.named(settings.guilds)
-    as "the guilds service is running"
-  process.kill(pid)
+  process.kill(load_wait_lock.expect(
+    process.named(settings.guilds),
+    "the guilds service is running",
+  ))
 }
 
 /// One player: enters the world, then sends what it is told and reads its socket until the
@@ -367,7 +374,12 @@ fn play(
   let commands = process.new_subject()
   process.send(
     events,
-    Ready(player:, commands:, character_id:, name: account.character_name),
+    Entered(Ready(
+      player:,
+      commands:,
+      character_id:,
+      name: account.character_name,
+    )),
   )
   listen(game:, have:, player:, commands:, events:)
 }
@@ -397,19 +409,25 @@ fn listen(
 fn heard(frame: Frame) -> Result(Heard, Nil) {
   case frame.message_id {
     id if id == guild_joined.message_id -> {
-      let assert Ok(joined) = guild_joined.decode(frame.body) as "0x493"
+      let joined =
+        load_wait_lock.expect(guild_joined.decode(frame.body), "0x493 decodes")
       Ok(Joined(
         realm_id: joined.member.realm_id,
         guild_id: joined.guild.guild_id,
       ))
     }
     id if id == guild_result_notice.message_id -> {
-      let assert Ok(notice) = guild_result_notice.decode(frame.body) as "0x4C9"
+      let notice =
+        load_wait_lock.expect(
+          guild_result_notice.decode(frame.body),
+          "0x4C9 decodes",
+        )
       Ok(Told(result: notice.result))
     }
     id if id == guild_invite.message_id -> Ok(Invited)
     id if id == guild_roster.message_id -> {
-      let assert Ok(roster) = guild_roster.decode(frame.body) as "0x4A0"
+      let roster =
+        load_wait_lock.expect(guild_roster.decode(frame.body), "0x4A0 decodes")
       case roster.done {
         1 -> Ok(RosterEnded)
         _ -> Error(Nil)
@@ -423,8 +441,8 @@ fn heard(frame: Frame) -> Result(Heard, Nil) {
 fn entries(
   events events: Subject(Event),
   left left: Int,
-  taken taken: Dict(Int, Event),
-) -> Dict(Int, Event) {
+  taken taken: Dict(Int, Entry),
+) -> Dict(Int, Entry) {
   case left {
     0 -> taken
     _ ->
@@ -434,11 +452,11 @@ fn entries(
           "a player entered the world",
         )
       {
-        Ready(player:, ..) as ready ->
+        Entered(entry:) ->
           entries(
             events:,
             left: left - 1,
-            taken: dict.insert(taken, player, ready),
+            taken: dict.insert(taken, entry.player, entry),
           )
         Read(..) -> entries(events:, left:, taken:)
       }
@@ -450,11 +468,11 @@ fn entries(
 /// The permissions are the founding's.
 fn write_guilds(
   pool pool: pog.Connection,
-  entered entered: Dict(Int, Event),
+  entered entered: Dict(Int, Entry),
   first first: Int,
 ) -> Nil {
   list.each(indices(guilds), fn(guild) {
-    let assert [guild_id] =
+    let inserted =
       pog.query(
         "insert into guild (guild_type, name) values (1, $1) returning guild_id",
       )
@@ -463,17 +481,18 @@ fn write_guilds(
       ))
       |> pog.returning(decode.at([0], decode.int))
       |> written(pool)
-    let _ =
+    let guild_id =
+      load_wait_lock.expect(list.first(inserted), "the guild has an id")
+    let _ranks =
       pog.query(
         "insert into guild_rank (guild_id, rank_index, name, permissions) values ($1, 0, 'Leader', 671105020), ($1, 1, 'Council', 7104), ($1, 9, 'Member', 2048)",
       )
       |> pog.parameter(pog.int(guild_id))
       |> written(pool)
     list.each(indices(members_per_guild), fn(place) {
-      let assert Ok(Ready(character_id:, ..)) =
-        dict.get(entered, guild * members_per_guild + place)
-        as "the player entered"
-      let _ =
+      let character_id =
+        ready(entered, guild * members_per_guild + place).character_id
+      let _member =
         pog.query(
           "insert into guild_member (character_id, guild_type, guild_id, rank_index) values ($1, 1, $2, $3)",
         )
@@ -491,6 +510,14 @@ fn write_guilds(
   })
 }
 
+fn ready(entered: Dict(Int, Entry), player: Int) -> Entry {
+  load_wait_lock.expect(dict.get(entered, player), "the player entered")
+}
+
+fn member_of(load: Load, player: Int) -> Member {
+  load_wait_lock.expect(dict.get(load.members, player), "a member")
+}
+
 /// The numbers from 0 to `count - 1`.
 fn indices(count: Int) -> List(Int) {
   int.range(from: count - 1, to: -1, with: [], run: list.prepend)
@@ -505,7 +532,7 @@ fn written(query: pog.Query(a), pool: pog.Connection) -> List(a) {
 /// kill each was sent its.
 fn standings(
   events events: Subject(Event),
-  entered entered: Dict(Int, Event),
+  entered entered: Dict(Int, Entry),
   killed_ms killed_ms: Int,
   members members: Dict(Int, Member),
   taken taken: List(Int),
@@ -521,9 +548,7 @@ fn standings(
     )
   {
     Read(player:, at_ms:, heard: Joined(realm_id:, guild_id:)) -> {
-      let assert Ok(Ready(commands:, character_id:, name:, ..)) =
-        dict.get(entered, player)
-        as "the player entered"
+      let Ready(commands:, character_id:, name:, ..) = ready(entered, player)
       standings(
         events:,
         entered:,
@@ -536,7 +561,7 @@ fn standings(
         taken: [at_ms - killed_ms, ..taken],
       )
     }
-    Read(..) | Ready(..) ->
+    Read(..) | Entered(..) ->
       standings(events:, entered:, killed_ms:, members:, taken:)
   }
 }
@@ -598,7 +623,7 @@ fn step(load load: Load, run run: Run) -> #(Load, Int) {
     }
     _ if now >= run.hold_at_ms -> {
       let #(load, leaver) = next_leaver(load)
-      let assert Ok(member) = dict.get(load.members, leaver) as "a member"
+      let member = member_of(load, leaver)
       let release = run.hold(member.character_id)
       // This leave is the ask the lock holds, so its answer is not judged.
       operate(member, guild_operation.Leave, "")
@@ -630,7 +655,7 @@ fn step(load load: Load, run run: Run) -> #(Load, Int) {
         process.receive(run.events, within: int.max(0, until - now))
       {
         Ok(Read(player:, at_ms:, heard:)) -> took(load, player, at_ms, heard)
-        Ok(Ready(..)) | Error(Nil) -> load
+        Ok(Entered(..)) | Error(Nil) -> load
       }
       step(load:, run:)
     }
@@ -665,8 +690,7 @@ fn free(load: Load, from: Int) -> Int {
       && !set.contains(load.away, player)
       && !dict.has_key(load.asked, player)
     })
-  let assert Ok(player) = found as "a member is free to ask"
-  player
+  load_wait_lock.expect(found, "a member is free to ask")
 }
 
 fn next_leaver(load: Load) -> #(Load, Int) {
@@ -678,10 +702,7 @@ fn next_leaver(load: Load) -> #(Load, Int) {
 /// invite's accept, or a leave when none is held.
 fn tick(load: Load, now: Int) -> Load {
   let load = Load(..load, ticks: load.ticks + 1)
-  let member = fn(player) {
-    let assert Ok(member) = dict.get(load.members, player) as "a member"
-    member
-  }
+  let member = member_of(load, _)
   case load.ticks % 2 == 0, load.invited {
     True, _ -> {
       let player = free(load, load.next_roster)
@@ -768,10 +789,11 @@ fn to_invite(load: Load, guild: Int, player: Int) -> Load {
 fn invite_next(load: Load, guild: Int) -> Load {
   case set.contains(load.inviting, guild), dict.get(load.to_invite, guild) {
     False, Ok([player, ..waiting]) -> {
-      let assert Ok(leader) = dict.get(load.members, guild * members_per_guild)
-        as "the leader"
-      let assert Ok(invitee) = dict.get(load.members, player) as "a member"
-      operate(leader, guild_operation.Invite, string.lowercase(invitee.name))
+      operate(
+        member_of(load, guild * members_per_guild),
+        guild_operation.Invite,
+        string.lowercase(member_of(load, player).name),
+      )
       Load(
         ..load,
         inviting: set.insert(load.inviting, guild),

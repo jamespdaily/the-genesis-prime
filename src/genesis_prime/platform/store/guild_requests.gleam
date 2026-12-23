@@ -3,13 +3,13 @@
 
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/table/id.{ClassId}
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/store/service_writer
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{type CharacterId, AccountId}
 import genesis_prime/platform/store/unit_of_work.{
   type Pool, Refused, Unexpected, Unreachable,
 }
-import genesis_prime/shared/guild/guild_change
 import gleam/bool
 import gleam/list
 import gleam/option

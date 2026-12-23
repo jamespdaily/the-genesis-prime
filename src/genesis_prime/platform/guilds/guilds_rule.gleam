@@ -549,7 +549,11 @@ fn settle_answered(state: State, outcome: step.Outcome(store.Answer)) -> Done {
   case outcome {
     step.Answer(store.ForGuilds(store.GuildsSettled(epoch:, standings:))) ->
       settled(state: State(..state, epoch: Some(epoch)), standings:)
-    _ -> settle_failed(state)
+    step.Answer(_)
+    | step.NotRunning
+    | step.EndedBeforeAnswer
+    | step.NoAnswerInTime
+    | step.StoppedWaiting -> settle_failed(state)
   }
 }
 

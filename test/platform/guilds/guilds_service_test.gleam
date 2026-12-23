@@ -243,7 +243,7 @@ fn running(
   ask_support.guard(tree.pid)
   let deliveries = process.new_subject()
   let leaders_connection = connect(settings:, number: 1, deliveries:)
-  let _ = connect(settings:, number: 2, deliveries:)
+  let _second = connect(settings:, number: 2, deliveries:)
   list.each([#(1, leader.character), #(2, member)], fn(row) {
     tell_service(
       settings:,
@@ -258,7 +258,7 @@ fn running(
   let assert Ok(pid) = process.named(settings.guilds)
   mailbox_support.settled(pid)
   driven_time.advance(time, ms: 1)
-  let _ = one_each(deliveries)
+  let _standings = one_each(deliveries)
   let disband = fn() {
     tell_service(
       settings:,
@@ -349,7 +349,7 @@ pub fn guild_service_finishes_a_change_whose_asker_died_test() -> Nil {
     open_wait.received(from: held, what: "the change to have committed")
   let ended = process.monitor(running.leaders_connection)
   process.kill(running.leaders_connection)
-  let _ =
+  let _down =
     process.new_selector()
     |> process.select_specific_monitor(ended, fn(down) { down })
     |> process.selector_receive_forever
@@ -395,8 +395,8 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
   process.unlink(tree.pid)
   ask_support.guard(tree.pid)
   let deliveries = process.new_subject()
-  let _ = connect(settings:, number: 1, deliveries:)
-  let _ = connect(settings:, number: 2, deliveries:)
+  let _first_pid = connect(settings:, number: 1, deliveries:)
+  let _second_pid = connect(settings:, number: 2, deliveries:)
   let of = fn(number, character) {
     let assert Ok(session_epoch) = store.session_epoch(1) as "a login's epoch"
     Player(
