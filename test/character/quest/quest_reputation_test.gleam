@@ -56,6 +56,7 @@ import gleam/set
 import gleam/string
 import support/character_intent_support
 import support/character_rule_driver_support as driver
+import support/character_tables
 import support/client_tables
 import support/facts_support
 import support/planted_table.{type Cell, Float, Integer}
@@ -92,6 +93,7 @@ fn after_saving(
   let #(turn_in, _) = support.asked(scene:, tables:)
   let assert quest_turn_in.Saved(then:, ..) =
     quest_turn_in.answered(
+      tables: character_tables.shared(),
       turn_in:,
       items: [],
       currencies: support.credits(total: scene.credits),

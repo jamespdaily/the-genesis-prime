@@ -296,6 +296,7 @@ pub fn result_frame(operation operation: Int, result result: Int) -> Frame {
 /// The frames a saved claim writes, in order: each stack made (0x111) and each stack that grew
 /// (0x17F), the update of the row after the claim, and the result Ok.
 pub fn claimed_frames(
+  tables tables: table_store.Tables,
   placed placed: List(store.Placed),
   made made: List(store.HeldItem),
   held held: store.HeldDailyLogin,
@@ -303,6 +304,7 @@ pub fn claimed_frames(
 ) -> List(Frame) {
   list.flatten([
     item_frame.placed_frames(
+      tables:,
       made:,
       grow: list.flat_map(placed, fn(one) { one.grow }),
       now_unix_ms: unix_ms,

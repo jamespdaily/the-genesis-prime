@@ -123,6 +123,7 @@ pub fn applied(
               list.map(
                 list.flat_map(corrections, fn(correction) {
                   item_charge.trued(
+                    tables: unit_settings.tables,
                     predicted: correction.predicted,
                     held: correction.held,
                     now_unix_ms: step.unix_milliseconds(now:),

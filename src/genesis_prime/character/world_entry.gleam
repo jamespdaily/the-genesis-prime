@@ -1640,7 +1640,11 @@ pub fn joined(
                 numbers:,
                 now:,
               ),
-              items_sent(items:, now_unix_ms: step.unix_milliseconds(now:)),
+              items_sent(
+                tables:,
+                items:,
+                now_unix_ms: step.unix_milliseconds(now:),
+              ),
               loadout_sent(
                 character_number: character_id_number,
                 loadout:,
@@ -2618,6 +2622,7 @@ const first_innate_slot = 0
 /// The 0x111 of each saved item, in location then bag index order, each with the time it has
 /// left to run out (`item_expiry.time_left_ms`).
 fn items_sent(
+  tables tables: table_store.Tables,
   items items: List(store.HeldItem),
   now_unix_ms now_unix_ms: Int,
 ) -> List(Effect) {
@@ -2625,6 +2630,7 @@ fn items_sent(
   |> in_sending_order
   |> list.map(fn(item) {
     Send(item_frame.held_item_frame(
+      tables:,
       item:,
       now_unix_ms:,
       reason: ability_book_frame.held_from_the_start,

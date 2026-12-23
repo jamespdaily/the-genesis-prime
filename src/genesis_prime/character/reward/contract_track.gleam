@@ -845,6 +845,7 @@ const item_reason = 39
 /// The frames of a claim the store saved, in order: each stack made (0x111) and each stack that
 /// grew (0x17F), the credits when the claim raised them, and the 0x07D5 of the track's row.
 pub fn claimed_frames(
+  tables tables: table_store.Tables,
   placed placed: store.Placed,
   made made: List(store.HeldItem),
   credits_before credits_before: Int,
@@ -854,6 +855,7 @@ pub fn claimed_frames(
 ) -> List(Frame) {
   list.flatten([
     item_frame.placed_frames(
+      tables:,
       made:,
       grow: placed.grow,
       now_unix_ms:,

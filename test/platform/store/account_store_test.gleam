@@ -4506,6 +4506,7 @@ fn buy_item(
         grow:,
         make:,
         item2_id: Item2Id(item2_id),
+        reuse_item_guid: None,
         satchel: [],
       ),
     ),
@@ -10057,4 +10058,93 @@ pub fn set_account_currency_makes_or_sets_the_row_only_for_the_current_login_and
       account_store_support.stop(store)
     },
   )
+}
+
+pub fn a_buy_back_makes_the_row_again_under_its_old_item_id_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, character_id, stacks) =
+    account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
+  let assert [sold] = stacks
+  let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
+  let stack = fn(bag_index) {
+    store.NewStack(
+      location: 1,
+      bag_index:,
+      stack_count: 1,
+      words: store.ItemWords(
+        random_stats: 0,
+        charges: 0,
+        item_flags: 0,
+        expires_at_unix_ms: None,
+        refund: None,
+      ),
+    )
+  }
+  let buy_back = fn(held, cost, bag_index) {
+    account_store_support.ask(
+      store:,
+      request: Items(
+        store.BuyFromVendor(
+          account_id: account,
+          character_id:,
+          session_epoch: character_support.epoch(epoch),
+          currency_type_id: 1,
+          held:,
+          cost:,
+          grow: [],
+          make: [stack(bag_index)],
+          item2_id: Item2Id(1139),
+          reuse_item_guid: Some(sold.item_guid),
+          satchel: [],
+        ),
+      ),
+    )
+  }
+  assert sell(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      held: 1000,
+      after: 1010,
+      sold: [
+        store.SoldStack(
+          item_guid: sold.item_guid,
+          location: 1,
+          held_count: 10,
+          sold_count: 10,
+        ),
+      ],
+    )
+    == sold_with_no_word(amount: 1010, guids: [sold.item_guid])
+  // `opcode.0x111.guid`: the client takes a 0x111 with an id a 0x148 removed.
+  let assert ForItems(store.Bought(amount: 1000, made: [back])) =
+    buy_back(1010, 10, 0)
+    as "the buy back is saved"
+  assert back.item_guid == sold.item_guid
+    as "the row is made again under the id it was sold with"
+  let assert ForItems(store.Bought(made: [fresh], ..)) =
+    buy(
+      store:,
+      account:,
+      character_id:,
+      epoch:,
+      held: 1000,
+      cost: 0,
+      grow: [],
+      make: [stack(3)],
+    )
+    as "a purchase after the buy back is saved"
+  assert fresh.item_guid > sold.item_guid
+    as "a stack that is not a buy back gets a fresh id"
+  let before =
+    account_store_support.bought_state(store:, account:, character_id:)
+  assert buy_back(1000, 0, 4)
+    == ForItems(SaveRefused(constraint: "character_item_pkey"))
+    as "an id that is held is not given twice"
+  assert account_store_support.bought_state(store:, account:, character_id:)
+    == before
+    as "the refused buy back changed nothing"
+  account_store_support.stop(store)
 }

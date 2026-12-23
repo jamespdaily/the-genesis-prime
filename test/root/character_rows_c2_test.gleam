@@ -1761,6 +1761,7 @@ pub fn objective_rows_4_test() -> Nil {
           kind: vendor_purchase.Bought,
           unit_id: 7,
           item2_id: Item2Id(14_838),
+          reuse_item_guid: None,
           items_bought: 1,
           cost: 33,
           currency_type_id: 1,

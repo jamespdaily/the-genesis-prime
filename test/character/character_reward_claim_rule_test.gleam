@@ -259,6 +259,7 @@ pub fn a_claim_is_answered_with_the_tracks_new_state_test() -> Nil {
   let assert [item, ..] = made
   assert list.first(character_rule_driver_support.link_frames(outs:))
     == Ok(item_frame.held_item_frame(
+      tables: character_tables.shared(),
       item:,
       now_unix_ms: step.unix_milliseconds(now: world_entry_support.after(
         ms: 2000,

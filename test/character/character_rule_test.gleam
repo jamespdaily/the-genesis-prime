@@ -1629,6 +1629,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
         kind: vendor_purchase.Bought,
         unit_id: 7,
         item2_id: Item2Id(91_747),
+        reuse_item_guid: None,
         items_bought: 1,
         cost: 5,
         currency_type_id: 1,

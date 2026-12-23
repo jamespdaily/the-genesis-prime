@@ -31,6 +31,7 @@ import genesis_prime/data/message/chat_line.{type ChatLine, ChatLine}
 import genesis_prime/data/message/chat_line_accepted.{ChatLineAccepted}
 import genesis_prime/data/message/chat_result.{ChatResult}
 import genesis_prime/data/message/chat_zone_named.{ChatZoneNamed}
+import genesis_prime/data/message/item_added
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/whisper_failed.{
@@ -47,6 +48,7 @@ import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Line, Said, Speaker}
+import genesis_prime/shared/item/item_frame
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -2799,4 +2801,37 @@ fn said_to(
     incarnation: reader.incarnation,
     said:,
   )
+}
+
+pub fn a_chat_link_carries_the_same_item_words_as_the_bag_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Item2 1139: armor with one rune slot (`0x14040efb0`).
+  let armor = chat_support.held(guid: 77, item2_id: 1139, random_stats: 0)
+  let in_bag =
+    item_frame.held_item_frame(
+      tables: character_tables.shared(),
+      item: armor,
+      now_unix_ms: 0,
+      reason: 0,
+    )
+  let assert Ok(bag) = item_added.decode(in_bag.body) as "0x111 decodes"
+  let effects =
+    say_linking(formats: [guid_link(start: 4, end: 11, guid: 77)], items: [
+      armor,
+    ])
+  let assert [Said(line:, ..)] = said_to_the_map(effects)
+  let assert [
+    chat_format.ItemRecord(chat_format_item_record.ChatFormatItemRecord(
+      item: linked,
+      ..,
+    )),
+  ] = line.formats
+    as "the link is sent as item data"
+  assert linked.random_stats == 0x0100000000000000
+    as "0x14040bd50: armor is linked as version 1"
+  assert list.contains([128, 256, 384, 512, 640, 768], linked.rune_slots)
+    as "opcode.0x111.rune_words: the link types the armor's slot with an element"
+  assert #(linked.random_stats, linked.rune_slots)
+    == #(bag.held_item.item.random_stats, bag.held_item.item.rune_slots)
+    as "the link shows the item the bag holds"
 }

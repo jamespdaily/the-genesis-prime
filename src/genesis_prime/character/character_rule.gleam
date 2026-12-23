@@ -1280,7 +1280,14 @@ fn read_store(
     character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
       daily_login_answered(state:, rules:, now:, placed:, answer:)
     character_ask.ReadClaimingRewardTrack(placed:, credits_held:, answer:) ->
-      reward_track_claim_answered(state:, now:, placed:, credits_held:, answer:)
+      reward_track_claim_answered(
+        state:,
+        rules:,
+        now:,
+        placed:,
+        credits_held:,
+        answer:,
+      )
     character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
       generic_unlock_answered(
         state:,
@@ -1296,6 +1303,7 @@ fn read_store(
     character_ask.ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:) ->
       loot_bag_answered(
         state:,
+        rules:,
         now:,
         bag:,
         bag_after:,
@@ -3958,7 +3966,10 @@ fn talked(
           logs,
           list.append(frames, [
             character_frame.vendor_items_frame(unit_id:, vendor:),
-            character_frame.buyback_list_frame(entries: state.buyback.entries),
+            character_frame.buyback_list_frame(
+              tables: rules.tables,
+              entries: state.buyback.entries,
+            ),
           ]),
           told,
           unlock,
@@ -5733,6 +5744,7 @@ fn turn_in_answered(
 ) -> #(State, List(Out)) {
   case
     quest_turn_in.answered(
+      tables: rules.tables,
       turn_in:,
       items: state.items,
       currencies: state.currencies,
@@ -6995,7 +7007,13 @@ fn daily_login_answered(
         now:,
         grow: list.flat_map(placed, fn(one) { one.grow }),
         made:,
-        frames: daily_login.claimed_frames(placed:, made:, held:, unix_ms:),
+        frames: daily_login.claimed_frames(
+          tables: rules.tables,
+          placed:,
+          made:,
+          held:,
+          unix_ms:,
+        ),
       )
     store.DailyLoginAlreadyClaimed(daily_login: stored) -> {
       // The stored row is counted for today as the character's own row is, with the cap of the
@@ -7166,6 +7184,7 @@ fn with_reward_track(
 /// stored row is held and sent. A claim the store did not save ends the connection, the state kept.
 fn reward_track_claim_answered(
   state state: State,
+  rules rules: Rules,
   now now: Now,
   placed placed: store.Placed,
   credits_held credits_held: Int,
@@ -7192,6 +7211,7 @@ fn reward_track_claim_answered(
         grow: placed.grow,
         made:,
         frames: contract_track.claimed_frames(
+          tables: rules.tables,
           placed:,
           made:,
           credits_before: credits_held,
@@ -8576,6 +8596,7 @@ fn move_answered(
   let held_before = state.items
   let #(items, effects) =
     inventory.answered(
+      tables: rules.tables,
       items: state.items,
       moving:,
       answer:,
@@ -8646,6 +8667,7 @@ fn satchel_move_answered(
   let held_before = state.items
   let #(items, materials, effects) =
     satchel_move.answered(
+      tables: rules.tables,
       items: state.items,
       materials: state.materials,
       moving:,
@@ -8691,6 +8713,7 @@ fn buy_answered(
     effects:,
   ) =
     vendor_purchase.answered(
+      tables: rules.tables,
       purchase:,
       items: state.items,
       currencies: state.currencies,
@@ -8746,6 +8769,7 @@ fn sale_answered(
   let held_before = state.items
   let #(items, currencies, buyback, effects) =
     vendor_sale.answered(
+      tables: rules.tables,
       sale:,
       items: state.items,
       currencies: state.currencies,
@@ -9840,6 +9864,7 @@ fn bag_taken(
 /// tells DbFailure. Any other answer ends the connection, the state kept.
 fn loot_bag_answered(
   state state: State,
+  rules rules: Rules,
   now now: Now,
   bag bag: HeldItem,
   bag_after bag_after: Int,
@@ -9849,7 +9874,7 @@ fn loot_bag_answered(
 ) -> #(State, List(Out)) {
   case answer, placed.make {
     store.ItemMade(item_guid:), [stack] ->
-      bag_saved(state:, now:, bag:, bag_after:, placed:, made: [
+      bag_saved(state:, rules:, now:, bag:, bag_after:, placed:, made: [
         store.HeldItem(
           item_guid:,
           item2_id: placed.item2_id,
@@ -9860,7 +9885,7 @@ fn loot_bag_answered(
         ),
       ])
     store.ItemsSaved, [] ->
-      bag_saved(state:, now:, bag:, bag_after:, placed:, made: [])
+      bag_saved(state:, rules:, now:, bag:, bag_after:, placed:, made: [])
     store.ItemsNotSaved, _ ->
       bag_not_saved(
         state:,
@@ -9928,6 +9953,7 @@ fn bag_not_saved(
 /// The saved opening of `bag`: the items change, and the client is told in order.
 fn bag_saved(
   state state: State,
+  rules rules: Rules,
   now now: Now,
   bag bag: HeldItem,
   bag_after bag_after: Int,
@@ -9979,7 +10005,12 @@ fn bag_saved(
         )
       }),
       list.map(made, fn(stack) {
-        item_frame.held_item_frame(item: stack, now_unix_ms: unix_ms, reason:)
+        item_frame.held_item_frame(
+          tables: rules.tables,
+          item: stack,
+          now_unix_ms: unix_ms,
+          reason:,
+        )
       }),
     ])
   let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
@@ -10171,7 +10202,12 @@ fn craft_saved(
         )
       }),
       list.map(made, fn(stack) {
-        item_frame.held_item_frame(item: stack, now_unix_ms: unix_ms, reason:)
+        item_frame.held_item_frame(
+          tables: rules.tables,
+          item: stack,
+          now_unix_ms: unix_ms,
+          reason:,
+        )
       }),
       character_frame.supply_satchel_frames(changes: crafted.satchel),
       case entry.experience == crafted.entry.experience {

@@ -77,6 +77,7 @@ import genesis_prime/shared/chat/chat_frame
 import genesis_prime/shared/chat/chat_tell.{
   type Line, type Said, type Speaker, type Tell, Line, Speaker,
 }
+import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/player/top_zone.{type TopZones}
 import genesis_prime/shared/text_rule
 import gleam/bool
@@ -343,7 +344,14 @@ pub fn take(
     LineAsked(line:) ->
       line_sent(chat:, sent: line, tables:, dev_commands:, items:)
     WhisperAsked(whisper:) ->
-      whisper_sent(chat:, sent: whisper, realm_name:, connection:, items:)
+      whisper_sent(
+        chat:,
+        sent: whisper,
+        realm_name:,
+        connection:,
+        tables:,
+        items:,
+      )
   }
 }
 
@@ -362,6 +370,7 @@ fn whisper_sent(
   sent sent: SendWhisper,
   realm_name realm_name: String,
   connection connection: ConnectionId,
+  tables tables: table_store.Tables,
   items items: List(store.HeldItem),
 ) -> #(Chat, List(Effect)) {
   let channel_type = case sent.account {
@@ -393,7 +402,7 @@ fn whisper_sent(
   case target {
     Error(Nil) -> #(chat, [Send(whisper_failed_frame(sent:))])
     Ok(target_name) -> {
-      let #(formats, records) = linked(formats: sent.formats, items:)
+      let #(formats, records) = linked(formats: sent.formats, tables:, items:)
       let line =
         Line(
           channel_type: chat_channel.Whisper,
@@ -572,7 +581,7 @@ fn line_sent(
       ..command_line(text: sent.text, tables:)
     ])
     Ok(reach) -> {
-      let #(formats, records) = linked(formats: sent.formats, items:)
+      let #(formats, records) = linked(formats: sent.formats, tables:, items:)
       let line =
         Line(
           channel_type:,
@@ -635,6 +644,7 @@ fn line_sent(
 /// type are as the speaker sent them.
 fn linked(
   formats formats: List(ChatFormat),
+  tables tables: table_store.Tables,
   items items: List(store.HeldItem),
 ) -> #(List(ChatFormat), List(ChatItemRecord)) {
   let #(told, records) =
@@ -648,7 +658,7 @@ fn linked(
         )) ->
           case list.find(items, fn(item) { item.item_guid == item_guid }) {
             Ok(item) -> {
-              let record = item_record(item)
+              let record = item_record(tables:, item:)
               let records = case
                 list.any(records, fn(held: ChatItemRecord) {
                   held.item_guid == item_guid
@@ -696,13 +706,23 @@ fn linked(
 /// rune slots, the 4 + 3x10-bit value, the level-scaling input, the category-143 id and both
 /// lists are what 0x111 sends for an item with none, and the client's code reads no use of
 /// fields 7 and 9 (chat_format_item_record.random_stats).
-fn item_record(item: store.HeldItem) -> ChatItemRecord {
+fn item_record(
+  tables tables: table_store.Tables,
+  item item: store.HeldItem,
+) -> ChatItemRecord {
+  let sent =
+    sent_words.of(
+      tables:,
+      item2_id: item.item2_id,
+      item_guid: item.item_guid,
+      random_stats: item.words.random_stats,
+    )
   chat_item_record.ChatItemRecord(
     item_guid: item.item_guid,
     item_id: item.item2_id.value,
     crafter_character_id: 0,
-    random_stats: item.words.random_stats,
-    rune_slots: 0,
+    random_stats: sent.random_stats,
+    rune_slots: sent.rune_slots,
     field_6: 0,
     field_7: 0,
     field_8: 0,

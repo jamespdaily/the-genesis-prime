@@ -193,6 +193,7 @@ fn held_back() -> Buyback {
     BuybackEntry(
       buyback_id: 2,
       item2_id: Item2Id(14_838),
+      item_guid: 21,
       quantity: 3,
       currency_type_id: 1,
       amount: 40,
@@ -207,6 +208,7 @@ fn held_back() -> Buyback {
     BuybackEntry(
       buyback_id: 3,
       item2_id: Item2Id(20_791),
+      item_guid: 22,
       quantity: 7,
       currency_type_id: 1,
       amount: 91,
@@ -288,6 +290,7 @@ pub fn a_buy_at_the_shown_price_asks_the_store_to_take_the_price_and_add_the_ite
       satchel: [],
       unit_id: vendor_support.walker_unit,
       item2_id: Item2Id(14_838),
+      reuse_item_guid: None,
       items_bought: 1,
       cost: 67,
       currency_type_id: 1,
@@ -347,6 +350,7 @@ pub fn a_buy_at_the_shown_price_asks_the_store_to_take_the_price_and_add_the_ite
           ),
         ],
         item2_id: Item2Id(14_838),
+        reuse_item_guid: None,
         satchel: [],
       ),
     )
@@ -843,6 +847,7 @@ pub fn a_saved_buy_sends_the_new_total_then_the_items_with_reason_vendor_test() 
     ..,
   ) =
     vendor_purchase.answered(
+      tables: character_tables.shared(),
       purchase:,
       items:,
       currencies: vendor_support.credits(total: 1000),
@@ -910,6 +915,7 @@ pub fn a_buy_the_store_did_not_save_sends_db_failure_and_keeps_credits_and_items
         ..,
       ) =
         vendor_purchase.answered(
+          tables: character_tables.shared(),
           purchase:,
           items:,
           currencies: vendor_support.credits(total: 1000),
@@ -976,6 +982,7 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
       satchel: [],
       unit_id: vendor_support.walker_unit,
       item2_id: Item2Id(14_838),
+      reuse_item_guid: None,
       items_bought: 3,
       cost: 40,
       currency_type_id: 1,
@@ -1027,6 +1034,7 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
           ),
         ],
         item2_id: Item2Id(14_838),
+        reuse_item_guid: None,
         satchel: [],
       ),
     )
@@ -1043,6 +1051,7 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
     ..,
   ) =
     vendor_purchase.answered(
+      tables: character_tables.shared(),
       purchase:,
       items:,
       currencies: vendor_support.credits(total: 100),
@@ -1064,6 +1073,7 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
       BuybackEntry(
         buyback_id: 3,
         item2_id: Item2Id(20_791),
+        item_guid: 22,
         quantity: 7,
         currency_type_id: 1,
         amount: 91,
@@ -1108,6 +1118,7 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
     ..,
   ) =
     vendor_purchase.answered(
+      tables: character_tables.shared(),
       purchase:,
       items:,
       currencies: vendor_support.credits(total: 100),
@@ -1278,6 +1289,7 @@ pub fn a_bought_back_item_returns_with_the_charges_it_was_sold_with_test() -> Ni
     BuybackEntry(
       buyback_id: id,
       item2_id: Item2Id(item2_id),
+      item_guid: id,
       quantity:,
       currency_type_id: 1,
       amount: 10,
@@ -1348,6 +1360,7 @@ pub fn a_bought_back_item_returns_with_the_flags_it_was_sold_with_test() -> Nil 
     BuybackEntry(
       buyback_id: id,
       item2_id: Item2Id(14_838),
+      item_guid: id,
       quantity: 1,
       currency_type_id: 1,
       amount: 10,
@@ -1403,6 +1416,7 @@ pub fn a_buy_back_of_an_id_not_in_the_list_is_refused_with_unknown_item_test() -
   let #(sale, answer) = vendor_support.sale_of_stacks(stacks: 1)
   let #(_, _, dropped, _) =
     vendor_sale.answered_within(
+      tables: character_tables.shared(),
       cap: 2,
       sale:,
       items: [],
@@ -1463,6 +1477,7 @@ fn sold_elsewhere() -> Buyback {
     BuybackEntry(
       buyback_id: 5,
       item2_id: Item2Id(16_053),
+      item_guid: 41,
       quantity: 1,
       currency_type_id: 7,
       amount: 60,
@@ -1477,6 +1492,7 @@ fn sold_elsewhere() -> Buyback {
     BuybackEntry(
       buyback_id: 6,
       item2_id: Item2Id(13_176),
+      item_guid: 42,
       quantity: 1,
       currency_type_id: 1,
       amount: 78,
@@ -1518,6 +1534,7 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
       satchel: [],
       unit_id: vendor_support.walker_unit,
       item2_id: Item2Id(16_053),
+      reuse_item_guid: None,
       items_bought: 1,
       cost: 60,
       currency_type_id: 7,
@@ -1569,6 +1586,7 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
           ),
         ],
         item2_id: Item2Id(16_053),
+        reuse_item_guid: None,
         satchel: [],
       ),
     )
@@ -1582,6 +1600,7 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
     ..,
   ) =
     vendor_purchase.answered(
+      tables: character_tables.shared(),
       purchase:,
       items: [],
       currencies: credits_and_glory(),
@@ -1681,6 +1700,7 @@ pub fn a_bought_back_worn_item_returns_to_the_bags_test() -> Nil {
     ..,
   ) =
     vendor_purchase.answered(
+      tables: character_tables.shared(),
       purchase:,
       items:,
       currencies: vendor_support.credits(total: 100),
@@ -1737,6 +1757,7 @@ pub fn buying_back_an_item_keeps_its_word_and_draws_nothing_test() -> Nil {
         BuybackEntry(
           buyback_id: 9,
           item2_id: Item2Id(item2_id),
+          item_guid: 31,
           quantity: 1,
           currency_type_id: 1,
           amount: 40,
@@ -1797,6 +1818,7 @@ pub fn buying_back_an_item_keeps_its_word_and_draws_nothing_test() -> Nil {
     )
   let vendor_purchase.Answered(effects:, ..) =
     vendor_purchase.answered(
+      tables: character_tables.shared(),
       purchase:,
       items: [],
       currencies: vendor_support.credits(total: 100),
@@ -1866,6 +1888,7 @@ pub fn buying_a_random_stat_item_rolls_it_and_sends_the_word_test() -> Nil {
     )
   let vendor_purchase.Answered(effects:, ..) =
     vendor_purchase.answered(
+      tables: character_tables.shared(),
       purchase: rolled,
       items: [],
       currencies: vendor_support.credits(total: 100_000),
@@ -1915,6 +1938,7 @@ pub fn buying_an_item_without_random_stats_draws_nothing_test() -> Nil {
     )
   let vendor_purchase.Answered(effects:, ..) =
     vendor_purchase.answered(
+      tables: character_tables.shared(),
       purchase: rolled,
       items: [],
       currencies: vendor_support.credits(total: 100_000),
@@ -1923,8 +1947,8 @@ pub fn buying_an_item_without_random_stats_draws_nothing_test() -> Nil {
       answer: Bought(amount: 0, made: [made]),
       now_unix_ms: 0,
     )
-  assert added_item(effects:).held_item.item.random_stats == 0
-    as "the 0x111 word is 0"
+  assert added_item(effects:).held_item.item.random_stats == 0x0100000000000000
+    as "0x14040bd50: nothing was rolled, and armor is sent as version 1 with no choice"
 }
 
 /// A buy and a buy back take credits, so the total drops: the 0x919 sets it and no 0xDD
@@ -1937,6 +1961,7 @@ pub fn a_buy_sends_no_gain_test() -> Nil {
     vendor_support.in_bag(guid: 500, item2_id: 14_838, index: 0, count: 3)
   let vendor_purchase.Answered(effects: bought, ..) =
     vendor_purchase.answered(
+      tables: character_tables.shared(),
       purchase:,
       items:,
       currencies: vendor_support.credits(total: 1000),
@@ -1961,6 +1986,7 @@ pub fn a_buy_sends_no_gain_test() -> Nil {
     )
   let vendor_purchase.Answered(effects: bought_back, ..) =
     vendor_purchase.answered(
+      tables: character_tables.shared(),
       purchase: back_purchase,
       items: [],
       currencies: vendor_support.credits(total: 100),
@@ -2058,6 +2084,7 @@ fn given_purchase(
     satchel: [],
     unit_id: 0,
     item2_id: Item2Id(item2_id),
+    reuse_item_guid: None,
     items_bought: count,
     cost: 0,
     currency_type_id: 1,
@@ -2262,6 +2289,7 @@ pub fn a_given_items_answer_sends_the_stack_frames_with_reason_4_then_one_system
   let made = HeldItem(..bag, words: store.ItemWords(..bag.words, charges: 1))
   let answered = fn(answer) {
     vendor_purchase.answered(
+      tables: character_tables.shared(),
       purchase:,
       items:,
       currencies: vendor_support.credits(total: 700),
@@ -2403,6 +2431,7 @@ fn answer_to(
   answer answer: store.ItemsAnswer,
 ) -> vendor_purchase.Answered {
   vendor_purchase.answered(
+    tables: character_tables.shared(),
     purchase:,
     items: [],
     currencies: vendor_support.credits(total: 0),
@@ -2481,6 +2510,7 @@ pub fn a_bought_or_bought_back_material_goes_to_the_bags_whole_whatever_the_satc
     BuybackEntry(
       buyback_id: 4,
       item2_id: Item2Id(omniplasm),
+      item_guid: 51,
       quantity: 5,
       currency_type_id: 1,
       amount: 50,
@@ -2534,4 +2564,41 @@ pub fn a_bought_or_bought_back_material_goes_to_the_bags_whole_whatever_the_satc
       })
     },
   )
+}
+
+pub fn a_bought_back_armor_asks_the_store_for_the_item_id_it_was_sold_with_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Item2 1139 does not stack and was sold as the item 31. `opcode.0x111.guid`: the client
+  // takes a 0x111 with an id a 0x148 removed; an item's elements come from its id.
+  let buyback =
+    Buyback(next_id: 2, entries: [
+      BuybackEntry(
+        buyback_id: 1,
+        item2_id: Item2Id(1139),
+        item_guid: 31,
+        quantity: 1,
+        currency_type_id: 1,
+        amount: 40,
+        words: store.ItemWords(
+          random_stats: 0,
+          charges: 0,
+          item_flags: 0,
+          expires_at_unix_ms: None,
+          refund: None,
+        ),
+      ),
+    ])
+  let purchase =
+    asked_back(scene: Scene(..buying_back(buyback_id: 1), buyback:))
+  assert purchase.reuse_item_guid == Some(31)
+    as "the armor is bought back as the item it was"
+  let assert store.Items(store.BuyFromVendor(reuse_item_guid:, ..)) =
+    vendor_purchase.request(
+      purchase:,
+      account_id: AccountId(7),
+      character_id: store.character_id(42),
+      session_epoch: character_support.epoch(1),
+    )
+    as "a buy back is saved as a purchase"
+  assert reuse_item_guid == Some(31) as "the store is asked for that id"
 }

@@ -1423,6 +1423,7 @@ pub type ItemsRequest {
     make: List(NewStack),
     satchel: List(MaterialChange),
     item2_id: Item2Id,
+    reuse_item_guid: Option(Int),
   )
   /// A sale to a vendor, all or none, only while the character holds exactly `held` of
   /// the currency `currency_type_id` (the total the connection holds; a missing row

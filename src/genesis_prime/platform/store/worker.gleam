@@ -2331,6 +2331,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       make:,
       satchel:,
       item2_id:,
+      reuse_item_guid: _,
     ) ->
       buy_from_vendor(
         pool:,

@@ -29,6 +29,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
+import support/character_tables
 import support/client_tables
 import support/fact_file
 import tools/owned_test
@@ -257,6 +258,7 @@ pub fn a_bought_stack_in_its_window_sends_the_remaining_window_and_a_credit_entr
     ))
   let sent =
     shared_item_of(item_frame.held_item_frame(
+      tables: character_tables.shared(),
       item:,
       now_unix_ms: now,
       reason: 7,
@@ -296,6 +298,7 @@ pub fn a_stack_with_no_refund_or_a_closed_one_sends_window_zero_and_no_entries_t
   // are the closing and not a field that is never written.
   let open_one =
     shared_item_of(item_frame.held_item_frame(
+      tables: character_tables.shared(),
       item: stack_with(words: refundable(
         refund: refund_until(now + 60_000),
         item_flags: 0,
@@ -309,6 +312,7 @@ pub fn a_stack_with_no_refund_or_a_closed_one_sends_window_zero_and_no_entries_t
     let #(words, why) = row
     let sent =
       shared_item_of(item_frame.held_item_frame(
+        tables: character_tables.shared(),
         item: stack_with(words:),
         now_unix_ms: now,
         reason: 0,
@@ -355,6 +359,7 @@ pub fn a_unit_price_of_zero_sends_no_refund_test() -> Nil {
     ))
   let sent =
     shared_item_of(item_frame.held_item_frame(
+      tables: character_tables.shared(),
       item: stack_with(words: refundable(refund: zero, item_flags: 0)),
       now_unix_ms: now,
       reason: 0,
@@ -369,9 +374,16 @@ pub fn item_added_and_held_item_frames_carry_the_same_refund_fields_test() -> Ni
   // same words: the refund fields come from one place.
   let words = refundable(refund: refund_until(now + 1_800_000), item_flags: 0)
   let item = stack_with(words:)
-  let from_held = item_frame.held_item_frame(item:, now_unix_ms: now, reason: 7)
+  let from_held =
+    item_frame.held_item_frame(
+      tables: character_tables.shared(),
+      item:,
+      now_unix_ms: now,
+      reason: 7,
+    )
   let from_builder =
     item_frame.item_added_frame(
+      rune_slots: 0,
       item_guid: item.item_guid,
       item_id: item.item2_id.value,
       location: item.location,
@@ -394,6 +406,7 @@ pub fn item_added_and_held_item_frames_carry_the_same_refund_fields_test() -> Ni
     as "and the builder writes the offer it is given"
   let without =
     item_frame.item_added_frame(
+      rune_slots: 0,
       item_guid: 1,
       item_id: 14_838,
       location: 1,

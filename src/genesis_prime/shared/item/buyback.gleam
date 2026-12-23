@@ -21,6 +21,7 @@ pub type BuybackEntry {
   BuybackEntry(
     buyback_id: Int,
     item2_id: Item2Id,
+    item_guid: Int,
     quantity: Int,
     words: store.ItemWords,
     currency_type_id: Int,

@@ -142,7 +142,7 @@ import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
 import gleam/bool
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None}
 import gleam/result
 import gleam/set.{type Set}
 
@@ -187,6 +187,7 @@ pub type Purchase {
     grow: List(store.StackGrowth),
     make: List(store.NewStack),
     satchel: List(store.MaterialChange),
+    reuse_item_guid: Option(Int),
   )
 }
 
@@ -645,6 +646,7 @@ fn asked(
           grow:,
           make:,
           satchel: routed.changes,
+          reuse_item_guid: None,
         ),
         logged:,
       ))
@@ -801,6 +803,7 @@ pub fn request(
     make: purchase.make,
     satchel: purchase.satchel,
     item2_id: purchase.item2_id,
+    reuse_item_guid: purchase.reuse_item_guid,
   ))
 }
 
@@ -822,6 +825,7 @@ pub type Answered {
 /// no item, amount, entry or satchel count and takes no drop; a saved one applies the changes
 /// the purchase carried and, for a take, names the drop it took from the holder.
 pub fn answered(
+  tables tables: table_store.Tables,
   purchase purchase: Purchase,
   items items: List(HeldItem),
   currencies currencies: Currencies,
@@ -888,7 +892,12 @@ pub fn answered(
             ))
           }),
           list.map(made, fn(item) {
-            Send(item_frame.held_item_frame(item:, now_unix_ms:, reason:))
+            Send(item_frame.held_item_frame(
+              tables:,
+              item:,
+              now_unix_ms:,
+              reason:,
+            ))
           }),
           removal,
           case purchase.kind {

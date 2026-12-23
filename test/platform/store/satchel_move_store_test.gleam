@@ -26,6 +26,7 @@ import genesis_prime/platform/store/store.{
 import gleam/list
 import platform/store/account_store_support.{type Store}
 import support/character_support
+import support/character_tables
 import tools/owned_test
 
 const omni_plasm = 14_781
@@ -334,6 +335,7 @@ pub fn a_failed_save_keeps_items_and_counts_and_sends_no_0x199_test() -> Nil {
     list.each([ItemsNotSaved, SaveRefused(constraint: "a_check")], fn(answer) {
       let #(after_items, after_materials, effects) =
         satchel_move.answered(
+          tables: character_tables.shared(),
           items:,
           materials:,
           moving:,

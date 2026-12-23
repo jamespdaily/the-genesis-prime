@@ -547,6 +547,11 @@ pub fn named_data_checks() -> List(NamedCheck) {
       test_name: "a_caster_kind_press_naming_the_casters_own_id_casts_as_one_naming_0_test",
       reason: "casts every planned Caster-kind ability of each class twice, naming 0 and the caster's own unit id",
     ),
+    NamedCheck(
+      path: "test/shared/item/sent_words_test.gleam",
+      test_name: "every_armor_and_weapon_row_is_sent_as_version_1_with_a_type_in_each_counted_slot_test",
+      reason: "counts the slots of every armor and weapon row (37,492) of the whole Item2 table (checks the tables)",
+    ),
   ]
 }
 
