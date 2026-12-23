@@ -1054,7 +1054,8 @@ pub type PressedFrom {
   /// no objective.
   Recall(action: RecallAction)
   /// A press of the Escape House button, which presses the Escape House item's bag slot
-  /// (`0x14077faa0`): its last go raises `Completed`, and the cast counts no objective.
+  /// (`0x14077faa0`): its last go raises `Completed`, which places the player at its plot's
+  /// arrival place, and the cast counts no objective.
   Escape
   /// A press of Craft at a station (`opcode.0x852`): its last go raises `Completed` with the
   /// station, the recipe and the count, and the cast counts no objective. A cast that ends

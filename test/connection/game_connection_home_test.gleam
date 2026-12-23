@@ -10,7 +10,8 @@
 //// - `opcode.0x35b`: the accept; `opcode.0x361`: an objective's progress; `opcode.0x10e`:
 ////   the residence the player holds; `opcode.0x7fe`: the finish of a cast.
 //// - Creature2 6153, "Generic Micro Exit Teleporter", and Spell4 1817, its activate spell:
-////   the plot's exit pad. What its use does is what Escape House does (a marked server guess).
+////   the plot's exit pad, "Exit Teleporter". It leads to where the player came from (a marked
+////   server guess).
 
 import bots/bot_frames
 import connection/game_connection_dev_command_store_support as store_support
@@ -245,7 +246,7 @@ fn pad_used(
   #(state, moving)
 }
 
-pub fn the_exit_pad_does_what_escape_house_does_test() -> Nil {
+pub fn the_exit_pad_takes_the_player_to_where_it_came_from_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, moving) = pad_used(state: on_the_plot())
   let assert AskGame(AskMapRun(map:, message: Leave(..), ..)) =
@@ -329,7 +330,7 @@ pub fn a_character_lost_before_the_next_save_logs_in_at_the_last_saved_pair_test
   assert before.1 == None as "a character that left for no plot keeps none"
   // The player leaves its plot and is lost before the next save: the move asks the store
   // nothing, so the pair saved last is what a login finds.
-  let escapes = fn(before) {
+  let leaves = fn(before) {
     let #(state, moving) = pad_used(state: on_the_plot())
     let #(_, joining) =
       support.answer(
@@ -346,10 +347,10 @@ pub fn a_character_lost_before_the_next_save_logs_in_at_the_last_saved_pair_test
     })
     assert stored_pair(stored:) == before as "the last saved pair loads"
   }
-  escapes(before)
+  leaves(before)
   let #(_, _, _) = saved(stored:, state: on_the_plot())
   let on_plot = #(Some(the_plot_place()), Some(place_support.left_for_a_plot()))
   assert stored_pair(stored:) == on_plot as "a save on the plot writes both"
-  escapes(on_plot)
+  leaves(on_plot)
   account_store_support.stop(stored.store)
 }

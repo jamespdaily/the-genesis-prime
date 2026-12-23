@@ -134,6 +134,7 @@
 ////   that each give their connections `connection_shutdown_ms`.
 
 import genesis_prime/character/quest/objective
+import genesis_prime/character/residence/skyplot_property
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/connection/tell_route
@@ -1988,6 +1989,7 @@ pub fn unit_settings_of(
     tables: settings.tables,
     zone_welcomes: settings.zone_welcomes,
     projector_landings: settings.projector_landings,
+    plot_arrival: skyplot_property.skyplot(tables: settings.tables).entry,
     server_proxies: settings.server_proxies,
     visibility: settings.visibility,
     ask_deadline_ms: settings.ask_deadline_ms,

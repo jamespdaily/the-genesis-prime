@@ -21,7 +21,6 @@ import bots/quest_bot
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
-import genesis_prime/data/message/unit_create_static
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/int
 import gleam/list
@@ -29,7 +28,9 @@ import pog
 import support/character_support
 import support/character_tables
 import support/driven_time
-import support/game_wire_support.{await_settled, players_placed, read_settled}
+import support/game_wire_support.{
+  await_settled, object_unit_of, players_placed, read_settled,
+}
 import support/login_support
 import tools/owned_test
 
@@ -55,22 +56,6 @@ const use_ms = 1000
 /// Longer than the global cooldown the displays' activate spell (Spell4 1388) starts, so that
 /// the next use is not refused for it.
 const between_uses_ms = 2000
-
-/// The unit id of the one static object of the Creature2 id that the frames create: the
-/// hologram and the displays are spawns of entity type 10.
-fn unit_of(frames frames: List(Frame), creature_id creature_id: Int) -> Int {
-  let assert [unit_id, ..] =
-    list.filter_map(frames, fn(frame) {
-      case frame.message_id == 0x0262, unit_create_static.decode(frame.body) {
-        True, Ok(object) if object.creature_id == creature_id ->
-          Ok(object.unit_id)
-        _, _ -> Error(Nil)
-      }
-    })
-    |> list.unique
-    as "the client is shown the one spawn of the creature"
-  unit_id
-}
 
 /// Uses the unit and lets the use's cast run out: what the server wrote by then.
 fn used(
@@ -177,7 +162,7 @@ pub fn a_real_client_earns_a_home_visits_it_and_hands_the_quest_in_test() -> Nil
           game:,
           have:,
           client_cast_id:,
-          unit_id: unit_of(frames: seen, creature_id:),
+          unit_id: object_unit_of(frames: seen, creature_id:),
         )
       assert progress_of(frames:, objective_index: 2)
         == [int.bitwise_shift_left(1, index + 1) - 1]
@@ -202,7 +187,7 @@ pub fn a_real_client_earns_a_home_visits_it_and_hands_the_quest_in_test() -> Nil
       game:,
       have:,
       client_cast_id: 5,
-      unit_id: unit_of(
+      unit_id: object_unit_of(
         frames: list.flatten([seen, moved, waited]),
         creature_id: hologram,
       ),

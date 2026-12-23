@@ -196,10 +196,10 @@ pub type Message {
     map: MapId,
     place: Place,
   )
-  /// The unit `from` asks to leave the plot it is on, by Escape House or the exit pad, from
-  /// the `map` it is in, with the `health` it has now, `alive` or not. An ask of a unit that is
-  /// not the attached one is dropped.
-  Escape(from: UnitAddress, health: Int, alive: Bool, map: MapId)
+  /// The unit `from` used the exit pad and asks to leave the plot it is on, from the `map` it is
+  /// in, with the `health` it has now, `alive` or not. An ask of a unit that is not the attached
+  /// one is dropped.
+  LeavePlot(from: UnitAddress, health: Int, alive: Bool, map: MapId)
   /// The unit `from` ran a rapid transport cast to its last go (the client's 0x0141): the player
   /// is to pay the `ride`'s fare and move to its place, with the `health` it has now, `alive` or
   /// not. A ride of a unit that is not the attached one is dropped.

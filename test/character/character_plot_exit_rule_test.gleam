@@ -1,14 +1,12 @@
-//// How a player leaves its plot by Escape House or the exit pad at the character
-//// (`character_rule`, the unit's `Escape`), and what the house recall keeps for it. Expected
-//// values come from these places.
-//// - GameFormula 801 names Spell4 41323, the HousingEscape effect
-////   (`Spell.CodeEnumSpellEffectType.116`); the client's housing bar holds it (`0x14077faa0`).
-//// - The place a player left for a plot is where its unit stood as it asked to be moved there
-////   (a marked server guess: no client table or recording gives the rule).
+//// How a player leaves its plot by the exit pad at the character (`character_rule`, the unit's
+//// `LeavePlot`), and what the house recall keeps for it. Expected values come from these places.
+//// - Creature2 6153 is "Exit Teleporter" (text 61095), and the client names no place it leads
+////   to. Where a player left for a plot is where its unit stood as it asked to be moved there
+////   (a marked server guess).
 //// - With no such place the player goes to its bind point, else to its faction's capital:
 ////   BindPoint 21 (Thayd) or 56 (Illium), a marked server guess.
-//// - Every character holds the item, so the server refuses the escape outside World 1229,
-////   the Skyplot; the dead are refused it too (a marked server guess).
+//// - The pad stands in World 1229, the Skyplot, alone, so a leave from another world is refused;
+////   the dead are refused it too (a marked server guess).
 
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
@@ -30,7 +28,7 @@ import support/character_rule_driver_support as driver
 import support/place_support
 import tools/owned_test
 
-/// The health the player has when it presses.
+/// The health the player has when it uses the pad.
 const health_now = 777
 
 /// BindPoint 6, a row of the fixture's tables.
@@ -97,7 +95,7 @@ fn left_for_a_plot(state state: State, place place: Option(Place)) -> State {
   )
 }
 
-fn escaped(
+fn pad_used(
   state state: State,
   rules rules: character_rule.Rules,
   map map: MapId,
@@ -107,7 +105,7 @@ fn escaped(
     state:,
     rules:,
     now: world_entry_support.now(),
-    message: character_message.Escape(
+    message: character_message.LeavePlot(
       from: state.unit,
       health: health_now,
       alive:,
@@ -200,7 +198,7 @@ pub fn entering_a_plot_keeps_the_place_left_and_a_move_within_it_keeps_the_old_o
     as "the move the unit sends again comes from the same place"
 }
 
-pub fn escape_house_returns_the_player_to_the_saved_place_test() -> Nil {
+pub fn the_exit_pad_returns_the_player_to_the_saved_place_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) = a_medic()
   let state =
@@ -213,7 +211,7 @@ pub fn escape_house_returns_the_player_to_the_saved_place_test() -> Nil {
       place: Some(place_support.left_for_a_plot()),
     )
   let #(after, outs) =
-    escaped(state:, rules:, map: plot_map(instance: 7), alive: True)
+    pad_used(state:, rules:, map: plot_map(instance: 7), alive: True)
   assert driver.moves(outs:)
     == gone_to(state:, place: place_support.left_for_a_plot())
     as "the player is taken off the plot to join where it came from, with its health"
@@ -222,7 +220,7 @@ pub fn escape_house_returns_the_player_to_the_saved_place_test() -> Nil {
     as "the place is still held for the next place save"
 }
 
-pub fn escape_house_outside_a_plot_or_dead_moves_nobody_test() -> Nil {
+pub fn the_exit_pad_outside_a_plot_or_dead_moves_nobody_and_a_visitor_leaves_by_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) = a_medic()
   let state =
@@ -233,7 +231,7 @@ pub fn escape_house_outside_a_plot_or_dead_moves_nobody_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(name, map, alive, says) = row
-    let #(after, outs) = escaped(state:, rules:, map:, alive:)
+    let #(after, outs) = pad_used(state:, rules:, map:, alive:)
     assert driver.moves(outs:) == [] as name
     assert after == state as name
     let assert [line] = driver.warnings(outs:) as name
@@ -242,13 +240,13 @@ pub fn escape_house_outside_a_plot_or_dead_moves_nobody_test() -> Nil {
   // A visitor with no home on another's plot is moved out as an owner is.
   let visitor = character.State(..state, residence: None)
   let #(_, outs) =
-    escaped(state: visitor, rules:, map: plot_map(instance: 12), alive: True)
+    pad_used(state: visitor, rules:, map: plot_map(instance: 12), alive: True)
   assert driver.moves(outs:)
     == gone_to(state: visitor, place: place_support.left_for_a_plot())
     as "a visitor with no home leaves another's plot the same way"
 }
 
-pub fn with_no_saved_place_escape_goes_to_the_bind_point_then_the_capital_test() -> Nil {
+pub fn with_no_saved_place_the_exit_pad_goes_to_the_bind_point_then_the_capital_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(medic, rules) = a_medic()
   let dominion = left_for_a_plot(state: medic, place: None)
@@ -267,11 +265,11 @@ pub fn with_no_saved_place_escape_goes_to_the_bind_point_then_the_capital_test()
     let #(name, player, bind_point_id, place) = row
     let player = character.State(..player, bind_point_id:)
     let #(_, outs) =
-      escaped(state: player, rules:, map: plot_map(instance: 7), alive: True)
+      pad_used(state: player, rules:, map: plot_map(instance: 7), alive: True)
     assert driver.moves(outs:) == gone_to(state: player, place:) as name
   })
   let #(after, outs) =
-    escaped(
+    pad_used(
       state: dominion,
       rules: with_places(rules:, places: dict.new()),
       map: plot_map(instance: 7),
@@ -283,7 +281,7 @@ pub fn with_no_saved_place_escape_goes_to_the_bind_point_then_the_capital_test()
   assert list.length(driver.warnings(outs:)) == 1 as "and it is logged once"
 }
 
-pub fn an_escape_from_a_leaving_or_replaced_unit_moves_nobody_and_a_paused_one_moves_once_test() -> Nil {
+pub fn a_pad_use_from_a_leaving_or_replaced_unit_moves_nobody_and_a_paused_one_moves_once_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) = a_medic()
   let state =
@@ -294,14 +292,14 @@ pub fn an_escape_from_a_leaving_or_replaced_unit_moves_nobody_and_a_paused_one_m
       state:,
       rules:,
       now: world_entry_support.now(),
-      message: character_message.Escape(
+      message: character_message.LeavePlot(
         from: replaced,
         health: health_now,
         alive: True,
         map: plot_map(instance: 7),
       ),
     )
-  assert driver.moves(outs:) == [] as "a replaced unit's press moves nobody"
+  assert driver.moves(outs:) == [] as "a replaced unit's use moves nobody"
   assert after == state as "and changes nothing"
   let leaving =
     character.State(
@@ -318,12 +316,12 @@ pub fn an_escape_from_a_leaving_or_replaced_unit_moves_nobody_and_a_paused_one_m
       )),
     )
   let #(_, outs) =
-    escaped(state: leaving, rules:, map: plot_map(instance: 7), alive: True)
+    pad_used(state: leaving, rules:, map: plot_map(instance: 7), alive: True)
   assert driver.moves(outs:) == []
-    as "a second press, from the unit that is already leaving, moves nobody"
+    as "a second use, from the unit that is already leaving, moves nobody"
   let paused = character.State(..state, paused: True)
   let #(_, outs) =
-    escaped(state: paused, rules:, map: plot_map(instance: 7), alive: True)
+    pad_used(state: paused, rules:, map: plot_map(instance: 7), alive: True)
   assert outs
     == [
       ToUnit(unit_message.DepartureHeld(

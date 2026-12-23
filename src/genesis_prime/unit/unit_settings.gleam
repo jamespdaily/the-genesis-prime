@@ -9,6 +9,7 @@
 
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/shared/quest/objective_event
@@ -38,6 +39,9 @@ pub type UnitSettings {
     /// Where each of the training simulation's projectors puts a player
     /// (genesis_prime/unit/movement/projector).
     projector_landings: projector.Landings,
+    /// Where a player arrives on a plot of the Skyplot, and where Escape House puts them back:
+    /// the property's own arrival place (genesis_prime/character/residence/skyplot_property).
+    plot_arrival: Place,
     /// The Proxies the server plants into the client's ability trees
     /// (genesis_prime/shared/spell/server_proxy).
     server_proxies: ServerProxies,

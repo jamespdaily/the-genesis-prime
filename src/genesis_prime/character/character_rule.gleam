@@ -650,7 +650,7 @@ fn sent_by(
     | character_message.Learn(from:, ..)
     | character_message.Bind(from:, ..)
     | character_message.Recall(from:, ..)
-    | character_message.Escape(from:, ..)
+    | character_message.LeavePlot(from:, ..)
     | character_message.RapidTransport(from:, ..)
     | character_message.Craft(from:, ..)
     | character_message.Applied(from:, ..)
@@ -817,10 +817,10 @@ fn taken(
             from: place,
           )
       }
-    character_message.Escape(from:, health:, alive:, map:) ->
+    character_message.LeavePlot(from:, health:, alive:, map:) ->
       case from == state.unit {
-        False -> dropped(state:, what: "an escape from a plot")
-        True -> escape_taken(state:, rules:, health:, alive:, map:)
+        False -> dropped(state:, what: "an ask to leave a plot")
+        True -> leave_plot_taken(state:, rules:, health:, alive:, map:)
       }
     character_message.RapidTransport(
       from:,
@@ -1348,7 +1348,7 @@ fn recall_taken(
 
 /// The unit asked to leave the plot it is on: the player goes where `plot_exit` says, as any
 /// move to another place goes, or stays and one line says why.
-fn escape_taken(
+fn leave_plot_taken(
   state state: State,
   rules rules: Rules,
   health health: Int,
@@ -1368,7 +1368,7 @@ fn escape_taken(
     Error(refusal) -> #(state, [
       Log(
         level: LogWarning,
-        text: "an escape from a plot was refused: " <> plot_exit.why(refusal:),
+        text: "a leave of a plot was refused: " <> plot_exit.why(refusal:),
       ),
     ])
     Ok(place) -> ordered_to(state:, place:, health:)

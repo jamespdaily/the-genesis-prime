@@ -138,6 +138,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/weapons
 import genesis_prime/unit/process as unit_process
 import genesis_prime/unit/sight/held_target
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/item_use
 import genesis_prime/unit/spell/strike
@@ -189,6 +190,7 @@ pub fn registry() -> List(Entry) {
     vendor_sale.gaps(),
     world_entry.gaps(),
     plot_exit.gaps(),
+    casting.gaps(),
     daily_login.gaps(),
     contract_track.gaps(),
     challenge.gaps(),

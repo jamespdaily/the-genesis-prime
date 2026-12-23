@@ -1,21 +1,21 @@
-//// How a player leaves its plot: the place kept as it goes to one, and where the Escape House
-//// button and the exit pad take it from there.
+//// How a player leaves its plot: the place kept as it goes to one, and where the exit pad takes
+//// it from there. The Escape House button leaves no plot: the unit places the player within it
+//// (genesis_prime/unit/spell/casting).
 ////
 //// ```
 //// house recall or hologram, from outside World 1229 ─▶ keep the place the unit stands at
-//// Escape ─▶ on a plot and alive? ─▶ the kept place, else the bind place, else the capital
+//// exit pad ─▶ on a plot and alive? ─▶ the kept place, else the bind place, else the capital
 //// ```
 ////
 //// - The kept place is where the unit stands as it asks to be moved, and a move from one plot
-////   to another keeps the one held. No client table or recording gives the rule, so both are a
-////   marked server guess. Every place save writes the kept place beside the place itself
+////   to another keeps the one held. The client calls the pad "Exit Teleporter" (Creature2 6153)
+////   and names no place it leads to, so both are a marked server guess. Every place save writes the kept place beside the place itself
 ////   (`save_place.sql`).
 //// - With no kept place the player goes to its bind point, else to its faction's capital, the
 ////   Transmat Terminal of BindPoint 21 (Thayd, Exile) or 56 (Illium, Dominion): a marked guess,
 ////   the two points bezgelor uses.
-//// - The client sends the cast in any world while the Escape House item is held
-////   (`0x14077faa0`), so the server refuses it outside World 1229. A dead player is refused
-////   too, a marked guess. A visitor leaves as an owner does.
+//// - The pad stands on a plot only, so an ask from outside World 1229 is refused. A dead player
+////   is refused too, a marked guess. A visitor leaves as an owner does.
 
 import genesis_prime/character/residence/residence_map
 import genesis_prime/data/gap
@@ -33,7 +33,7 @@ const exile_capital = 21
 /// BindPoint 56, the Dominion capital's terminal in Illium.
 const dominion_capital = 56
 
-/// Why an escape moves nobody.
+/// Why a use of the pad moves nobody.
 pub type Refusal {
   NotOnAPlot
   Dead
@@ -61,7 +61,7 @@ pub fn kept(held held: Option(Place), from from: Place) -> Option(Place) {
   Some(from)
 }
 
-/// Where an escape from the map `map` takes a player, or why it moves nobody.
+/// Where the exit pad takes a player from the map `map`, or why it moves nobody.
 pub fn destination(
   map map: MapId,
   alive alive: Bool,
@@ -90,11 +90,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Housing entry",
-      missing: "a dead player's Escape House or exit pad: the server moves nobody, a marked guess, since the client names no rule",
+      missing: "a dead player's exit pad: the server moves nobody, a marked guess, since the client names no rule",
     ),
     gap.Entry(
       area: "Housing entry",
-      missing: "where Escape House leads: the place left, else the bind point, else the capital, each a marked guess",
+      missing: "where the exit pad leads: the place left, else the bind point, else the capital, each a marked guess",
     ),
     gap.Entry(
       area: "Housing entry",

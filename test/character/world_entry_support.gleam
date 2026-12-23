@@ -2123,6 +2123,7 @@ pub fn unit_settings() -> UnitSettings {
     tables: character_tables.shared(),
     zone_welcomes: zone_welcome_support.none(),
     projector_landings: projector_support.landings(),
+    plot_arrival: skyplot_place(),
     server_proxies: server_proxy_support.none(),
     visibility: dict.new(),
     ask_deadline_ms: 15_000,
