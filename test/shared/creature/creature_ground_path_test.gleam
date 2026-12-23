@@ -259,6 +259,32 @@ pub fn a_ridge_between_two_samples_a_unit_apart_is_followed_to_its_top_test() ->
     as "a point is at the top of the ridge, which the samples at 9.5 and 10.5 are under"
 }
 
+/// A spike of 2.3 at x = 10, narrower than a unit, between two places a unit apart that are
+/// level (9.5 and 10.5), with level ground on both sides: the path goes over its top, so it is
+/// never more than the 2 at which the client lifts a unit under it.
+pub fn a_spike_narrower_than_a_unit_between_level_samples_is_followed_to_its_top_test() -> Nil {
+  use <- owned_test.run(5000)
+  let spike =
+    support.by_x(points: [
+      #(0.0, 0.0),
+      #(9.6, 0.0),
+      #(10.0, 2.3),
+      #(10.4, 0.0),
+      #(20.0, 0.0),
+    ])
+  let via =
+    creature_ground_path.via(
+      height: spike,
+      from: at(x: 0.5, y: 0.0, z: 0.0),
+      to: at(x: 20.5, y: 0.0, z: 0.0),
+    )
+  assert list.any(via, fn(point) {
+    float.absolute_value(start_place.x(point) -. 10.0) <. 0.01
+    && float.absolute_value(start_place.y(point) -. 2.3) <. 0.01
+  })
+    as "a point is at the top of the spike, which the samples at 9.5 and 10.5 do not show"
+}
+
 pub fn at_most_about_sixty_lookups_per_55_unit_chord_test() -> Nil {
   use <- owned_test.run(5000)
   // A diagonal chord of 55 (33 along x, 44 along z) over the hills, with every lookup counted.
