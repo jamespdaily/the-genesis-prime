@@ -33,6 +33,7 @@ import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
 }
 import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_player.{
   type UnitCreatePlayer, UnitCreatePlayer,
 }
@@ -43,6 +44,7 @@ import genesis_prime/data/message/unit_in_use_set.{UnitInUseSet}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_property.{type UnitProperty, UnitProperty}
+import genesis_prime/data/message/unit_stand_state.{UnitStandState}
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/data/message/unit_stat_interrupt_armor.{
@@ -54,7 +56,7 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map
 import genesis_prime/map/message.{
-  ChairInUse, Left, ObjectsSeen, ObjectsUnseen, SeenBy, UnseenBy,
+  ChairInUse, DoorStands, Left, ObjectsSeen, ObjectsUnseen, SeenBy, UnseenBy,
 } as map_message
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/exchange.{AskGame, FromGame, FromStore} as connection_exchange
@@ -71,6 +73,7 @@ import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/creature_unit_type.{NonPlayer}
+import genesis_prime/shared/creature/static_object.{DoorClosed, DoorOpen}
 import genesis_prime/shared/quest/objective_event.{SpawnedUnit}
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
@@ -1396,6 +1399,107 @@ pub fn chair_in_use_notice_writes_0x755_for_a_shown_unit_test() -> Nil {
     )
   assert support.writes(taken) == []
     as "a chair the client does not hold gets no 0x755: the client does nothing for an unknown unit"
+}
+
+/// The map's notice that the player sees the door with unit id 20, in its `stand`.
+fn door_seen(stand: static_object.DoorStand) -> map_message.Notice {
+  let door =
+    spawn_support.door(
+      number: 20,
+      creature_id: 32_778,
+      place: place_support.live_character_place(),
+    )
+  ObjectsSeen(units: [
+    #(
+      door.id,
+      static_object.create(
+        object: door,
+        unit_id: 20,
+        stand: Some(stand),
+        server_time_estimate_start: 0,
+      ),
+    ),
+  ])
+}
+
+/// What the client is told of the door by one frame: its create with stat 12, its stand
+/// state or its removal.
+type DoorTold {
+  DoorCreated(stand_state: Result(Int, Nil))
+  DoorChanged(stand_state: Int)
+  DoorRemoved
+}
+
+fn door_told(frame: Frame) -> DoorTold {
+  case frame.message_id {
+    0x0262 -> {
+      let assert Ok(door) = unit_create_door.decode(frame.body)
+        as "the 0x262 is a door's"
+      assert door.unit_id == 20
+      DoorCreated(unit_fields.stat(tail: door.tail, stat_id: 12))
+    }
+    0x093c -> {
+      let assert Ok(UnitStandState(unit_id: 20, stand_state:, emote_id: 0)) =
+        unit_stand_state.decode(frame.body)
+        as "the 0x93c is the door's"
+      DoorChanged(stand_state)
+    }
+    0x0355 -> {
+      assert unit_destroyed.decode(frame.body)
+        == Ok(UnitDestroyed(unit_id: 20, chest_world_object_delay: 0))
+      DoorRemoved
+    }
+    other -> panic as { "no other message: " <> int.to_string(other) }
+  }
+}
+
+pub fn a_door_is_written_as_it_stands_and_its_change_only_while_it_is_shown_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The client ignores a 0x93c for a unit it does not hold (`opcode.0x93c`), so what it
+  // missed must be in the next 0x262's stat 12 (`opcode.0x262.stat_12`): 3 closed, 4 open.
+  let opens = DoorStands(unit_id: 20, stand: DoorOpen)
+  let out_of_sight = ObjectsUnseen(unit_ids: [20])
+  list.each(
+    [
+      #("a closed door that opens in sight", [door_seen(DoorClosed), opens], [
+        DoorCreated(Ok(3)),
+        DoorChanged(4),
+      ]),
+      #(
+        "a door told open before it is shown, then seen open",
+        [opens, door_seen(DoorOpen)],
+        [DoorCreated(Ok(4))],
+      ),
+      #(
+        "a door that opens while the player is out of its sight",
+        [door_seen(DoorClosed), out_of_sight, opens, door_seen(DoorOpen)],
+        [DoorCreated(Ok(3)), DoorRemoved, DoorCreated(Ok(4))],
+      ),
+    ],
+    fn(row) {
+      let #(name, notices, expected) = row
+      let #(_, written) =
+        list.map_fold(
+          notices,
+          game_connection_support.in_world(),
+          fn(state, notice) {
+            let #(state, taken) =
+              game_connection_support.feed(
+                state,
+                game_connection_support.sent_by_the_map(notice),
+              )
+            #(
+              state,
+              game_connection_support.heard(
+                taken,
+                game_connection_support.keyed(),
+              ),
+            )
+          },
+        )
+      assert list.map(list.flatten(written), door_told) == expected as name
+    },
+  )
 }
 
 pub fn objects_unseen_writes_a_0x355_for_each_shown_object_and_none_for_one_not_shown_test() -> Nil {

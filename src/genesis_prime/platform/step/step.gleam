@@ -502,6 +502,9 @@ pub type Address {
   /// The service that holds every group (genesis_prime/platform/groups/groups_rule): a
   /// connection watches it and tells it what its player does about a group.
   Groups
+  /// The one trades service, which holds every trade between players
+  /// (genesis_prime/platform/trades/trades_rule).
+  Trades
 }
 
 /// One connection, unique for the node's life; the shell picks it when it

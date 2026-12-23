@@ -1855,6 +1855,7 @@ fn moved_to_x(
         from:,
         facts: shown.facts(
           picture: dict.new(),
+          addresses: dict.new(),
           life: player_life_support.alive(),
           control: facts_support.free(),
           place: place_support.at(

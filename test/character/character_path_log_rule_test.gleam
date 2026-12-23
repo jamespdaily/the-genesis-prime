@@ -97,7 +97,7 @@ fn a_scientist() -> #(State, driver.Player, Rules) {
 
 /// The path log frames (0x6B5 and 0x6BF) the outs write to the client, in order.
 fn path_log_frames(outs outs: List(Out)) -> List(Frame) {
-  list.append(driver.link_frames(outs:), driver.settled_frames(outs:))
+  driver.all_frames(outs:)
   |> list.filter(fn(frame) {
     frame.message_id == 0x06B5 || frame.message_id == 0x06BF
   })

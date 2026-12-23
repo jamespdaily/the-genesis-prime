@@ -75,6 +75,7 @@ fn encoded(object: StaticObject, unit_id: Int) -> BitArray {
     frames.object_created_frame(unit: static_object.create(
       object:,
       unit_id:,
+      stand: option.None,
       server_time_estimate_start: 0,
     ))
   assert frame.message_id == unit_create_static.message_id
@@ -310,6 +311,7 @@ pub fn a_static_objects_create_carries_no_stat_15_test() -> Nil {
           health: Some(Health(value: 52, max: 52)),
         ),
         unit_id: 0x2001,
+        stand: option.None,
         server_time_estimate_start: 0,
       )
     let assert static_object.CreatedWithChecklist(message) = created
@@ -317,4 +319,37 @@ pub fn a_static_objects_create_carries_no_stat_15_test() -> Nil {
     assert list.map(message.tail.stats, fn(stat) { stat.stat_id }) == [0, 10]
       as "an object has no visuals, so its weapon kind is 0 and the client forces it sheathed itself (0x140467ed0, unit.weapon_sheathed): health and level, no stat 15"
   })
+}
+
+pub fn a_door_is_created_with_its_stand_state_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // A door with a recorded level and health, so stat 12 is held in stat id order after them.
+  let door =
+    StaticObject(
+      ..vectors_object(),
+      unit_type: static_object.Door,
+      level: Some(1),
+      health: Some(Health(value: 52, source: unit_fields.Recorded)),
+    )
+  list.each(
+    [
+      #("closed", option.Some(static_object.DoorClosed), [0, 10, 12], Ok(3)),
+      #("open", option.Some(static_object.DoorOpen), [0, 10, 12], Ok(4)),
+      #("a door no event opens", option.None, [0, 10], Error(Nil)),
+    ],
+    fn(row) {
+      let #(name, stand, stats, state) = row
+      let assert static_object.CreatedDoor(message) =
+        static_object.create(
+          object: door,
+          unit_id: 0x2001,
+          stand:,
+          server_time_estimate_start: 0,
+        )
+        as name
+      assert list.map(message.tail.stats, fn(stat) { stat.stat_id }) == stats
+        as name
+      assert unit_fields.stat(tail: message.tail, stat_id: 12) == state as name
+    },
+  )
 }

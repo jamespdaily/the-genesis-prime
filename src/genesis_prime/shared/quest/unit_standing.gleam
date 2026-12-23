@@ -52,7 +52,7 @@ pub fn of_facts(
             place: talkable.place,
           )
         })
-      AnotherPlayer -> Error(Nil)
+      AnotherPlayer(..) -> Error(Nil)
     }
   })
 }

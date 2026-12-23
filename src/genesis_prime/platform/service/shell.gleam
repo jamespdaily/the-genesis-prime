@@ -774,7 +774,8 @@ fn deliver(
     | step.RealmChannel(..)
     | step.WhoIndex
     | step.WhoTable
-    | step.Groups -> Nil
+    | step.Groups
+    | step.Trades -> Nil
   }
   let _delivered = running.settings.reach.send(to, message)
   running

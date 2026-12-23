@@ -44,11 +44,12 @@
 //// - 0x00B6 {guid, into} is a move the server picks the slot of: a stack of the same Item2
 ////   with room, else the first free slot (a server choice).
 //// - The realm bank takes what the client's `CanGiveItemTo` lets the same account have
-////   (`bank.realm_takes`). An item put there loses its refund: its row keeps none.
+////   (`giving.may_give`). An item put there loses its refund: its row keeps none.
 //// - Gear properties, max health, worn visuals and the cast's weapon read the fixed loadout.
 
 import genesis_prime/character/item/bank
 import genesis_prime/character/item/equip_requirement.{type Wearer}
+import genesis_prime/character/item/giving
 import genesis_prime/character/item/item_flags
 import genesis_prime/data/message/bag_item_to_bank
 import genesis_prime/data/message/bit_stream
@@ -611,7 +612,7 @@ fn within_size(
   }
 }
 
-/// An item the realm bank does not take, put there: 32 (`bank.realm_takes`).
+/// An item the realm bank does not take, put there: 32 (`giving.may_give`, the same account).
 fn realm_given(
   tables tables: table_store.Tables,
   allowed allowed: ItemAllowances,
@@ -623,7 +624,16 @@ fn realm_given(
     return: Ok(Nil),
   )
   let worn_bag = worn_in_a_bag_slot(item)
-  case bank.realm_takes(tables:, allowed:, item:, worn_bag:) {
+  case
+    giving.may_give(
+      tables:,
+      allowed:,
+      item2_id: item.item2_id,
+      item_flags: item.words.item_flags,
+      worn_bag:,
+      same_account: True,
+    )
+  {
     Error(Nil) -> Error(Broken(NoItemRow(item2_id: item.item2_id)))
     Ok(True) -> Ok(Nil)
     Ok(False) -> Error(Code(item_locked))

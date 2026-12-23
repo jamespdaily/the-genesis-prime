@@ -155,15 +155,15 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
   // holds after: Ok(copies) when applied, Error(held revision of the kind) when not.
   let held_at = fn(bars, level, quests, items, gear) {
     Revisions(
-    bars:,
-    level:,
-    quests:,
-    items:,
-    gear:,
-    path: 0,
-    title: 0,
-    tradeskills: 0,
-  )
+      bars:,
+      level:,
+      quests:,
+      items:,
+      gear:,
+      path: 0,
+      title: 0,
+      tradeskills: 0,
+    )
   }
   let path_at = fn(path) { Revisions(..held_at(0, 0, 0, 0, 0), path:) }
   let rows = [
@@ -3834,6 +3834,7 @@ pub fn a_development_command_is_run_by_the_process_that_owns_what_it_changes_tes
   let facts =
     shown.facts(
       picture: entered.unit.shown,
+      addresses: dict.new(),
       life: entered.unit.life,
       control: unit_state.own_control(entered: entered.unit),
       place: movement.place(state: entered.unit.movement),
@@ -4814,7 +4815,13 @@ pub fn a_kill_the_character_takes_gives_the_counted_event_the_index_of_the_dead_
     as "the unit the credit names is the one whose index counts, not another unit of the picture"
   assert killed_with([#(9, dead_cannon(index: 2))]) == []
     as "a dead unit the picture does not show has no index and counts nothing (marked guess)"
-  assert killed_with([#(7, unit_facts.AnotherPlayer)]) == []
+  assert killed_with([
+      #(
+        7,
+        unit_facts.AnotherPlayer(address: None, place: None, hit_radius: 0.5),
+      ),
+    ])
+    == []
     as "a picture entry that is no creature holds no index and counts nothing"
 }
 
