@@ -46,6 +46,7 @@ import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/table/id.{type TradeskillId}
 import gleam/option.{type Option}
 
@@ -84,6 +85,8 @@ pub type Intent {
   TradeskillLearn(learn: TradeskillId, replaced: Option(TradeskillId))
   /// 0x0597, the request for a character's name, faction, class, path, level and online state.
   Info(asked: CharacterInfoRequest)
+  /// 0x0959, the /who search.
+  Who(request: WhoRequest)
   /// 0x03B4, the add of a character to the ignore or rival list by name, and 0x03C1 and 0x03C2,
   /// the removal of an entry by identity and by name.
   Friendship(asked: friendship.Asked)

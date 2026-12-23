@@ -5,12 +5,15 @@
 //// is told to the who table once, by `Put` or `Remove`; and a restart's `Started` watches
 //// the rows it took back. A connection is named by its `ConnectionId` and a watch by its
 //// `WatchId`; the effects name both. The watch ids a rule picks are 1, 2, ... in the order
-//// it opens watches, as the sessions rule's are (`account_session_test`).
+//// it opens watches, as the sessions rule's are (`account_session_test`). A held row no `Enter`
+//// tells in two resend periods of 60 seconds after `Started` is removed: the one timer the rule
+//// starts.
 
 import genesis_prime/platform/step/step.{
   AskId, Asked, CallerId, Connection, ConnectionId, CreatureNotStarted, Effects,
-  OwnEffect, OwnEvent, Send, ServiceAnswered, ServiceTimerFired, Started,
-  TimerId, Unwatch, Watch, WatchEnded, WatchId, WhoTable,
+  OwnEffect, OwnEvent, Send, ServiceAnswered, ServiceTimerFired,
+  StartServiceTimer, Started, TimerId, Unwatch, Watch, WatchEnded, WatchId,
+  WhoTable,
 }
 import genesis_prime/platform/who_index.{
   type Message, type Outgoing, type State, type WhoRow, Enter, Exit, Put, Remove,
@@ -61,6 +64,16 @@ fn started(
   state state: State(String),
 ) -> #(State(String), step.QuietServiceStep(Outgoing(String))) {
   who_index.step(state, support.input(OwnEvent(Started)))
+}
+
+/// The timer of the wait for the held rows fires.
+fn waited(
+  state state: State(String),
+) -> #(State(String), step.QuietServiceStep(Outgoing(String))) {
+  who_index.step(
+    state,
+    support.input(OwnEvent(ServiceTimerFired(timer: TimerId(1)))),
+  )
 }
 
 fn put(
@@ -215,8 +228,9 @@ pub fn started_watches_every_held_row_test() -> Nil {
       Watch(watch: WatchId(1), target: Connection(first)),
       Watch(watch: WatchId(2), target: Connection(second)),
       Watch(watch: WatchId(3), target: Connection(third)),
+      OwnEffect(StartServiceTimer(timer: TimerId(1), after_ms: 120_000)),
     ])
-    as "each held row is watched and none is put: the table has them"
+    as "each held row is watched and none is put, and one wait of two resend periods starts"
   let #(_, entered) =
     told(
       state:,
@@ -252,6 +266,68 @@ pub fn a_held_row_whose_connection_is_gone_is_removed_at_once_test() -> Nil {
     told(state:, message: Exit(character_id: 8, connection: second))
   assert kept == Effects([Unwatch(watch: WatchId(2)), remove(character: 8)])
     as "the other held row is still held, with its watch"
+}
+
+pub fn started_with_no_held_row_starts_no_wait_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(_, nothing) = started(state: who_index.new([]))
+  assert nothing == Effects([]) as "no row waits for an Enter"
+}
+
+pub fn a_held_row_nobody_tells_again_is_removed_when_the_wait_ends_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state =
+    who_index.new([
+      row(character: 8, connection: second, name: "Ben"),
+      row(character: 7, connection: first, name: "Anna"),
+    ])
+  let #(state, _) = started(state:)
+  let #(state, over) = waited(state:)
+  assert over
+    == Effects([
+      Unwatch(watch: WatchId(1)),
+      remove(character: 7),
+      Unwatch(watch: WatchId(2)),
+      remove(character: 8),
+    ])
+    as "each row no Enter told is unwatched and removed, in watch order"
+  let #(_, late_end) = ended(state:, watch: 1)
+  assert late_end == Effects([]) as "the removed row is not held"
+}
+
+pub fn only_the_held_rows_nobody_told_are_removed_when_the_wait_ends_test() -> Nil {
+  use <- owned_test.run(5000)
+  let fourth = ConnectionId(4)
+  let state =
+    who_index.new([
+      row(character: 7, connection: first, name: "Anna"),
+      row(character: 8, connection: second, name: "Ben"),
+      row(character: 9, connection: third, name: "Cleo"),
+      row(character: 10, connection: fourth, name: "Dan"),
+      row(character: 11, connection: fourth, name: "Eve"),
+    ])
+  let #(state, _) = started(state:)
+  // Anna is told by her connection, Ben by another one, Cleo leaves and Dan's watch ends.
+  let #(state, _) =
+    told(
+      state:,
+      message: Enter(row(character: 7, connection: first, name: "Anna")),
+    )
+  let #(state, _) =
+    told(
+      state:,
+      message: Enter(row(character: 8, connection: third, name: "Ben")),
+    )
+  let #(state, _) =
+    told(state:, message: Exit(character_id: 9, connection: third))
+  let #(state, _) = ended(state:, watch: 4)
+  let #(state, over) = waited(state:)
+  assert over == Effects([Unwatch(watch: WatchId(5)), remove(character: 11)])
+    as "a row told, left or ended before the wait ends is not the wait's to remove"
+  let #(_, kept) =
+    told(state:, message: Exit(character_id: 7, connection: first))
+  assert kept == Effects([Unwatch(watch: WatchId(1)), remove(character: 7)])
+    as "a row told again stays"
 }
 
 /// One thing that happens to the index in the property: a connection tells it, or a
@@ -425,23 +501,37 @@ pub fn the_rows_follow_the_model_test() -> Nil {
 
 pub fn an_input_the_shell_never_gives_ends_the_rule_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The index asks no one, makes no timer, starts no creature and no unit, and no one asks
-  // it: each of these inputs is a bug in the shell, and ends the process.
+  // The index asks no one, starts no creature and no unit, no one asks it, and its one
+  // timer is the wait for the rows it held at `Started`: each of these inputs is a bug in
+  // the shell, and ends the process.
+  let empty = who_index.new([])
+  let #(waiting, _) =
+    started(
+      state: who_index.new([row(character: 7, connection: first, name: "Anna")]),
+    )
+  let #(over, _) = waited(state: waiting)
   let never = [
-    OwnEvent(Asked(
-      caller: CallerId(1),
-      message: Exit(character_id: 7, connection: first),
-    )),
-    OwnEvent(ServiceTimerFired(timer: TimerId(1))),
-    OwnEvent(CreatureNotStarted(watch: WatchId(1), reason: "none")),
-    OwnEvent(step.UnitStarted(watch: WatchId(1))),
-    OwnEvent(step.UnitNotStarted(watch: WatchId(1), reason: "none")),
-    OwnEvent(ServiceAnswered(ask: AskId(1), outcome: step.NotRunning)),
+    #(
+      empty,
+      OwnEvent(Asked(
+        caller: CallerId(1),
+        message: Exit(character_id: 7, connection: first),
+      )),
+    ),
+    // A timer with no held row, another timer than the wait's, and the wait's a second time.
+    #(empty, OwnEvent(ServiceTimerFired(timer: TimerId(1)))),
+    #(waiting, OwnEvent(ServiceTimerFired(timer: TimerId(2)))),
+    #(over, OwnEvent(ServiceTimerFired(timer: TimerId(1)))),
+    #(empty, OwnEvent(CreatureNotStarted(watch: WatchId(1), reason: "none"))),
+    #(empty, OwnEvent(step.UnitStarted(watch: WatchId(1)))),
+    #(empty, OwnEvent(step.UnitNotStarted(watch: WatchId(1), reason: "none"))),
+    #(empty, OwnEvent(ServiceAnswered(ask: AskId(1), outcome: step.NotRunning))),
   ]
-  list.each(never, fn(event) {
+  list.each(never, fn(given) {
+    let #(state, event) = given
     let ended =
       ask_support.ended_running(fn() {
-        let _stepped = who_index.step(who_index.new([]), support.input(event))
+        let _stepped = who_index.step(state, support.input(event))
         Nil
       })
     let message = ask_support.panic_message(ask_support.raised(ended))

@@ -76,7 +76,10 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.GroupDelivered(..)
     | message.ReportAsked(..)
     | message.KeysAsked(..)
-    | message.Presence(..) -> Error(Nil)
+    | message.Presence(..)
+    | message.WhoEntered
+    | message.WhoAsked(..)
+    | message.WhoFound(..) -> Error(Nil)
   }
 }
 
@@ -150,6 +153,9 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.GroupDelivered(..)
     | message.ReportAsked(..)
     | message.KeysAsked(..)
-    | message.Presence(..) -> Error(Nil)
+    | message.Presence(..)
+    | message.WhoEntered
+    | message.WhoAsked(..)
+    | message.WhoFound(..) -> Error(Nil)
   }
 }

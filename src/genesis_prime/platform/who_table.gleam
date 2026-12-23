@@ -24,12 +24,15 @@
 //// already in the table's mailbox.
 
 import genesis_prime/platform/service/service
-import genesis_prime/platform/who_index.{type Outgoing, type WhoRow, Put, Remove}
+import genesis_prime/platform/who_index.{
+  type Condition, type Outgoing, type WhoRow, Put, Remove,
+}
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{
   type Down, type Monitor, type Name, type Pid, type Subject,
 }
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/otp/actor
 import gleam/otp/supervision.{type ChildSpecification}
 import gleam/result
@@ -119,29 +122,82 @@ pub fn read_all(
   name name: Name(Command(player)),
 ) -> Result(List(WhoRow(player)), TableGone)
 
-/// The rows by a call to the table, which holds its answer until the writers it saw have ended;
-/// at most `within_ms` is waited. The call is made by a process of its own that is ended when
-/// the time is out, so an answer that comes late reaches no one: the caller may be a
-/// supervisor, which takes no stray message.
+/// The players that meet every condition of one of the groups, chosen inside the table, so
+/// that no other row is copied out of it: `TableGone` when it is not there.
+@external(erlang, "genesis_prime_who_table_ffi", "select")
+pub fn select(
+  name name: Name(Command(player)),
+  groups groups: List(List(Condition)),
+) -> Result(List(player), TableGone)
+
+/// The rows by a call to the table, which answers once no writer it watches still runs. A
+/// table that is not there or ends during the call is `TableNotRunning` at once, and one that
+/// does not answer in `within_ms` is `NoRowsInTime`, with nothing sent to the caller after.
 pub fn rows(
   name name: Name(Command(player)),
   within_ms within_ms: Int,
 ) -> Result(List(WhoRow(player)), RowsFailed) {
-  let answer = process.new_subject()
-  let caller =
-    process.spawn_unlinked(fn() {
-      let reply = process.new_subject()
-      case service.send_by_name(name:, message: Rows(reply:)) {
-        Ok(_) -> process.send(answer, Ok(process.receive_forever(reply)))
-        Error(Nil) -> process.send(answer, Error(TableNotRunning))
+  case process.named(name) {
+    Error(Nil) -> Error(TableNotRunning)
+    Ok(table) -> {
+      // A helper makes the call, so that an answer that comes too late reaches a process
+      // that has ended and not the caller's mailbox.
+      let answer = process.new_subject()
+      let caller = process.self()
+      let helper =
+        process.spawn_unlinked(fn() {
+          call_for(table:, name:, caller:, answer:)
+        })
+      case process.receive(answer, within: within_ms) {
+        Ok(rows) -> rows
+        Error(Nil) -> {
+          abandon(helper:, answer:)
+          Error(NoRowsInTime)
+        }
       }
-    })
-  case process.receive(answer, within: within_ms) {
-    Ok(rows) -> rows
-    Error(Nil) -> {
-      process.kill(caller)
-      Error(NoRowsInTime)
     }
+  }
+}
+
+/// Ends the helper and waits for it, so that it sends nothing after this, and takes what it had
+/// sent by then out of the mailbox.
+fn abandon(
+  helper helper: Pid,
+  answer answer: Subject(Result(List(WhoRow(player)), RowsFailed)),
+) -> Nil {
+  let ending = process.monitor(helper)
+  process.kill(helper)
+  let _down =
+    process.new_selector()
+    |> process.select_specific_monitor(ending, fn(down) { down })
+    |> process.selector_receive_forever
+  let _late = process.receive(answer, within: 0)
+  Nil
+}
+
+/// Makes the call of `rows` in the helper: gives `caller` the rows or that the table ended, and
+/// ends with no send when the caller ends first.
+fn call_for(
+  table table: Pid,
+  name name: Name(Command(player)),
+  caller caller: Pid,
+  answer answer: Subject(Result(List(WhoRow(player)), RowsFailed)),
+) -> Nil {
+  let reply = process.new_subject()
+  let table_ends = process.monitor(table)
+  let caller_ends = process.monitor(caller)
+  service.send_to_holder(holder: table, name:, message: Rows(reply:))
+  let outcome =
+    process.new_selector()
+    |> process.select_map(reply, fn(rows) { Some(Ok(rows)) })
+    |> process.select_specific_monitor(table_ends, fn(_) {
+      Some(Error(TableNotRunning))
+    })
+    |> process.select_specific_monitor(caller_ends, fn(_) { None })
+    |> process.selector_receive_forever
+  case outcome {
+    Some(rows) -> process.send(answer, rows)
+    None -> Nil
   }
 }
 

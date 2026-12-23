@@ -88,6 +88,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/who_list
 import genesis_prime/character/world_entry
 import genesis_prime/connection/character as connection_character
 import genesis_prime/connection/chat as connection_chat
@@ -1042,8 +1043,15 @@ pub fn entry_answered(
                   held: _,
                 ))
                 |> result.unwrap(#(session, []))
+              // No map takes the player, so it is in the world no more.
+              let unlisted =
+                connection_character.who_effect(effect: who_list.exit(
+                  character_id:,
+                  connection: client_connection.connection(session.link),
+                ))
               in_character_select(session:, written: [
                 connection_state.log(session:, level: LogWarning, text: warning),
+                unlisted,
                 ..left
               ])
             }
@@ -1253,6 +1261,8 @@ fn in_the_world(
       [_, ..] -> [character_rule.ToLink(link_message.Frames(frames:))]
     })
   ])
+  // Before any other step of the character, which would tell the row as a change.
+  |> decided_by_character(now:, message: character_message.WhoEntered)
   |> then_carried(
     now:,
     decided: list.flatten([
