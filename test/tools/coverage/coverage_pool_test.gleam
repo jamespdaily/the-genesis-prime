@@ -8,6 +8,10 @@
 ////   words.
 //// - The seeded rows are the migrations': 27 spawns of creature 73465 in world 3460 (0008) and the Coldburrow
 ////   Xenobreeder 36884 in world 426 with its drop list (0072).
+//// - The virtual-item line counts type 32 slots of the quests in the committed rows
+////   (`character_tables.content_tables`), not of the client's whole tables, so a new committed
+////   quest with such a slot moves it: QuestObjective 17978 (quest 6241, pane 8838) and
+////   10296 (quest 6624, pane 7680) are two whose pane creature no planted spawn stands.
 
 import envoy
 import genesis_prime
@@ -97,7 +101,7 @@ fn sections() -> List(Section) {
     Section(
       name: "virtual item",
       needs: "The virtual-item measure needs the play database: ",
-      reads: "- no creature of its reward pane has a stored spawn row, here or in another unlinked virtual-item slot of the quest: 25 slots",
+      reads: "- no creature of its reward pane has a stored spawn row, here or in another unlinked virtual-item slot of the quest: 27 slots",
       run: fn(pool, tables) { coverage.virtual_pane_coverage(tables:, pool:) },
     ),
     Section(
