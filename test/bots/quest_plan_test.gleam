@@ -1842,7 +1842,7 @@ pub fn the_bots_asker_reads_the_checker_the_connections_does_test() -> Nil {
   assert asker.checker.achievements == Some(dict.new())
     as "the asker's checker holds a copy of the achievements, an empty one"
   assert asker.checker.book
-    == ability_book.bag(loadout: family.loadout, level: 5, house_item: False)
+    == ability_book.bag(loadout: family.loadout, level: 5)
     as "the asker's checker holds the class's ability bag at the log's level"
   assert asker.checker.book != [] as "the bag is not empty"
   assert asker.player == quest_plan.wearer_of(tables:, family:, log:).player

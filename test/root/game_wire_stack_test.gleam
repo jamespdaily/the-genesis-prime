@@ -59,7 +59,7 @@ fn removals(
 /// of 1, so the creature holds one of its casts across casters. Fissure's proxy goes three
 /// times, each go starting one Debuff cast on the creature, and the creature holds only the
 /// last. Two Medics of level 4 stand at the marker ring. The first presses Fissure (bag index
-/// 5) at the creature at slot 0 and its three gos pass: its first two casts are taken off by
+/// 6) at the creature at slot 0 and its three gos pass: its first two casts are taken off by
 /// the creature's verdict on its own next cast, and its third is held. The second player then
 /// presses it, and its first cast on the creature takes the first player's third cast off:
 /// the first player's client is written that 0x811 once, and nothing for the cast again when
@@ -131,7 +131,7 @@ pub fn two_players_fissures_on_one_creature_follow_the_stack_verdict_test() -> N
   game_client.press_ability(
     game: first,
     client_cast_id: 1,
-    bag_index: 5,
+    bag_index: 6,
     target: target.unit_id,
   )
   // The press is read back before the clock moves: it is still in the socket until the
@@ -159,7 +159,7 @@ pub fn two_players_fissures_on_one_creature_follow_the_stack_verdict_test() -> N
   game_client.press_ability(
     game: second,
     client_cast_id: 1,
-    bag_index: 5,
+    bag_index: 6,
     target: target.unit_id,
   )
   let #(second_pressed, second_have) =

@@ -132,6 +132,7 @@ import genesis_prime/data/message/item_use as item_use_message
 import genesis_prime/data/message/rapid_transport_request.{
   type RapidTransportRequest,
 }
+import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/unit_health.{UnitHealth}
@@ -1082,17 +1083,8 @@ pub fn caster_of(
   cast_state.Caster(
     unit_id: entered.unit_id,
     place: movement.place(entered.movement),
-    abilities: ability_book.bag(
-      loadout: entered.loadout,
-      level:,
-      house_item: entered.house_item,
-    ),
-    book: ability_book.book(
-      tables:,
-      loadout: entered.loadout,
-      level:,
-      house_item: entered.house_item,
-    ),
+    abilities: ability_book.bag(loadout: entered.loadout, level:),
+    book: ability_book.book(tables:, loadout: entered.loadout, level:),
     locked: ability_book.locked(
       gates: ability_book.gates(loadout: entered.loadout, level:),
       amps: entered.copies.bars.held_amps,
@@ -1429,13 +1421,7 @@ fn completed(
 ) -> List(Out) {
   case from {
     cast_state.Recall(action:) -> [
-      out.ToCharacter(message: character_message.Recall(
-        from: entered.address,
-        action:,
-        health: player_life.health(life: entered.life),
-        alive: player_life.state(life: entered.life) == player_life.Alive,
-        map: entered.map,
-      )),
+      recall_asked(entered:, action:, source: character_message.Pressed),
     ]
     cast_state.Craft(station_unit_id:, schematic_id:, count:) -> [
       out.ToCharacter(message: character_message.Craft(
@@ -1458,6 +1444,27 @@ fn completed(
     ]
     cast_state.QuestButton | cast_state.Item(..) -> []
   }
+}
+
+/// Creature2 26350, the Protostar housing hologram of the quests "Housing of the Future"
+/// (Quest2 9160 and 9159), whose use is their last objective (QuestObjective 18082 and 18081).
+const housing_hologram = Creature2Id(26_350)
+
+/// The recall the unit asks of its character, with the life and the map it asks from; the
+/// character judges it.
+fn recall_asked(
+  entered entered: unit_state.State,
+  action action: RecallAction,
+  source source: character_message.RecallSource,
+) -> Out {
+  out.ToCharacter(message: character_message.Recall(
+    from: entered.address,
+    action:,
+    source:,
+    health: player_life.health(life: entered.life),
+    alive: player_life.state(life: entered.life) == player_life.Alive,
+    map: entered.map,
+  ))
 }
 
 /// The unit a go's use counts for, with the objective event of that use: a creature or object
@@ -1790,7 +1797,19 @@ fn effect_carried(
             )
           let #(entered, stopped) =
             stopped_by_move(entered:, unit_settings:, now:, cast_id:, moved:)
-          #(entered, list.flatten([counted, stopped, moved]))
+          // A use of the housing hologram visits the player's home: it asks for the move the
+          // House recall asks for, after the use is counted.
+          let visit = case target.creature_id == housing_hologram {
+            True -> [
+              recall_asked(
+                entered:,
+                action: recall_action.RecallHouse,
+                source: character_message.Hologram,
+              ),
+            ]
+            False -> []
+          }
+          #(entered, list.flatten([counted, stopped, moved, visit]))
         }
         Error(Nil) -> #(entered, [])
       }

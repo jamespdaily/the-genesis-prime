@@ -51,8 +51,8 @@ fn caster_of(
   let assert Ok(set) =
     loadout.of(tables:, class_id: id.ClassId(class_id), faction_id: faction)
     as "the committed rows give every class and faction a loadout"
-  let bag = ability_book.bag(loadout: set, level:, house_item: False)
-  let book = ability_book.book(tables:, loadout: set, level:, house_item: False)
+  let bag = ability_book.bag(loadout: set, level:)
+  let book = ability_book.book(tables:, loadout: set, level:)
   let resource = class_resource_support.resource_of(class_id)
   let base = support.caster()
   let caster =
