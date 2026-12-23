@@ -55,8 +55,8 @@
 ////   runs only for the spawns it makes itself (`0x1404846c0`).
 //// - **Health.** The formula is property 7 + 14 x property 40 (Stamina), truncated, at the
 ////   level (`0x1404585c0`, `0x1404852b0`; the factor is no client table's: it is the one
-////   the captured healths fit). A difficulty of 0 takes Creature2Difficulty row 1 for
-////   these two properties alone. The maximum is the greater of the formula and the row's
+////   the captured healths fit), Stamina counting up to 1,000,000 (`most_stamina`). A
+////   difficulty of 0 takes Creature2Difficulty row 1 for these two properties alone. The maximum is the greater of the formula and the row's
 ////   captured stat 0 truncated (a retail record, `world_data.spawn_health`), and 0x262
 ////   sends it as property 7 (`opcode.0x262.creature`). A creature stands, and comes back,
 ////   at its maximum, but for one whose every captured health at its level is above 0 and
@@ -2528,12 +2528,13 @@ fn difficulty_of(
 /// too), in no client table.
 const health_per_stamina = 14.0
 
-/// `bases` with Base Health (property 7) raised by 14 times Stamina (property 40), each
-/// step a 32-bit float.
-///
-/// Missing: a cap on Stamina. The 88 spawn rows of the world database with a captured health
-/// and a Stamina above 1,000,000 all stand at property 7 + 14 x 1,000,000, so retail seems to
-/// cap it there; no client source for the cap is known, and the maximum here is above theirs.
+/// The most Stamina that adds health, a retail record and in no client table read: the 88
+/// captured spawn rows of the world database with more Stamina all stand at property 7 + 14 x
+/// this, and so do the 167 Jabbithole pages of such creatures, none at an uncapped value.
+const most_stamina = 1_000_000.0
+
+/// `bases` with Base Health (property 7) raised by 14 times Stamina (property 40), which
+/// counts up to `most_stamina`, each step a 32-bit float.
 fn with_stamina(bases bases: Bases) -> Result(Bases, UnitProperty2Id) {
   let read = fn(property) {
     list.key_find(bases, property) |> result.replace_error(property)
@@ -2545,7 +2546,8 @@ fn with_stamina(bases bases: Bases) -> Result(Bases, UnitProperty2Id) {
     unit_properties.base_health,
     float32.sum(
       health,
-      right: float32.product(stamina, right: health_per_stamina),
+      right: float.min(stamina, most_stamina)
+        |> float32.product(right: health_per_stamina),
     ),
   )
 }

@@ -307,7 +307,7 @@
 ////   fight leaves at the kill, and the creature's place, kept apart from the fight's
 ////   status, stays where it fell.
 //// - **A leash restores the health**: the fight asks the creature's rule
-////   (`RestoreHealth`), which sets creature_life's health to full and sends the 0x937.
+////   (`RestoreHealth`), which sets creature_life's health to what it first stood with and sends the 0x937.
 //// - **Every timer carries a generation**: a tick of a fight that ended, a deadline
 ////   of a round that closed or a home timer of an earlier walk does nothing when it
 ////   fires, though it waited in the mailbox when it was cancelled.

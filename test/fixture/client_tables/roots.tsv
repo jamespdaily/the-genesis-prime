@@ -3160,7 +3160,9 @@ Creature2	59211	Whimfiber Candy Vendor, a creature of difficulty 0	spawn_test
 Creature2	61510	Hillscourge Glutton, captured at its retail health at levels 8 and 9	spawn_test
 Creature2	55000	corrupted Snoglug, captured at 25115 and above it at 37673	spawn_test
 Creature2	13398	Trapped Miner Guard, captured at 873 and at 0	spawn_test
-Creature2	10399	Agent Lex, every capture above 0 and below the formula	spawn_test
+Creature2	10399	Agent Lex, whose Stamina is above 1000000	spawn_test
+Creature2	16622	Deadeye Brightland, captured at the most Stamina gives	spawn_test
+Creature2	75044	Deadeye Brightland of the last contract, placed with no captured health	spawn_test
 Creature2	13670	Unusual Rock, the static object creature (type 32) of lowest id with a spawn row	spawn_test, static_object_test
 PublicEvent	161	Ruins of Kel Voreth	dungeon_event_test
 PublicEventObjective	444	Kel Voreth objective	dungeon_event_test

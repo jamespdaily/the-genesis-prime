@@ -78,7 +78,7 @@ pub fn each_kel_voreth_boss_has_one_spawn_on_its_anchor_at_its_level_test() -> N
     assert spawned.level == 25 as "the boss has its creature's level"
     assert spawned.health_source == creature_spawn.ClientDefault
       && spawned.health > 0
-      as "no health is recorded, so the boss has the client's Base Health"
+      as "no health is recorded, so the boss has the formula's health"
   })
 }
 

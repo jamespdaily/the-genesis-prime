@@ -416,7 +416,7 @@ pub type AtCorpse {
 }
 
 /// The corpse timer fired: the creature expires, or ends when it was told to retire while
-/// dead (`death.creature_respawn`: the creature comes back full under its map's next life).
+/// dead (`death.creature_respawn`: the creature comes back as it first stood, under its map's next life).
 /// The timer is armed only at a kill and a despawn, so a creature that stands is a bug.
 pub fn corpse_timer_fired(
   life life: Life,

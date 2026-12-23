@@ -4373,14 +4373,66 @@ pub fn a_creatures_maximum_health_is_the_retail_value_test() -> Nil {
     as "17921's Stamina counts; 55019's override of property 7 (7,190,000) gains its Stamina; 59211 has difficulty 0; 61510 is truncated; a capture of 37673 is above the formula's 25115"
 }
 
+pub fn stamina_adds_health_up_to_a_million_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Retail's records of the cap: world database spawn row 409, Deadeye Brightland
+  // (16622 at 50, Stamina 1,070,819), is captured at 98971216 = 84971216 + 14 x
+  // 1,000,000, and every Jabbithole page of a creature with the property 7 and
+  // Stamina of 75044 (327575936 and 4,128,159) shows 341575936.
+  let selection =
+    selected(rows: [
+      spawn_support.health_row(
+        number: 1,
+        creature_id: 16_622,
+        display: 26_124,
+        level: 50,
+        captured: Some(98_971_216.0),
+      ),
+      spawn_support.health_row(
+        number: 2,
+        creature_id: 75_044,
+        display: 26_124,
+        level: 50,
+        captured: None,
+      ),
+    ])
+  assert selection.refusals == []
+  assert healths(selection:)
+    == [
+      #(1, 98_971_216, 98_971_216),
+      #(2, 341_575_936, 341_575_936),
+    ]
+    as "a captured creature and one with no capture"
+  // The Beast has 52.6205 of property 7; its override of Stamina is planted on each
+  // side of the cap. The sum is a 32-bit float, a whole number at this size.
+  list.each(
+    [
+      #("just under", 999_999.0, 14_000_039),
+      #("at the cap", 1_000_000.0, 14_000_053),
+      #("above", 1_000_001.0, 14_000_053),
+    ],
+    fn(row) {
+      let #(name, stamina, expected) = row
+      use tables <- fixture_tables.changed(
+        table: "Creature2OverrideProperties",
+        id: 25_965,
+        with: [#("unitPropertyValue", Float(stamina))],
+      )
+      let selection =
+        selected_over(tables:, rows: [spawn_support.beast_row(number: 1)])
+      assert healths(selection:) == [#(1, expected, expected)] as name
+    },
+  )
+}
+
 pub fn a_captured_health_is_the_current_health_and_never_lowers_the_maximum_test() -> Nil {
   use <- owned_test.run(60_000)
   // World database spawn rows 217 and 218 (13398 at 8, captured 873 and 0), 59608
-  // (10399 at 50, its only capture, under the formula) and 18054 (11477, the
-  // "Wounded Survivor", captured 203). 13398 has a capture of 0, so not every
-  // capture of it is above 0 and below the formula: it appears at full. 10399 and
-  // 11477 are captured below full in every row, a marked guess that they are
-  // wounded, so they appear as captured. A capture of 0 is a creature that had
+  // (10399 at 50, its only capture, the formula's with the most Stamina that counts)
+  // and 18054 (11477, the "Wounded Survivor", captured 203). 13398 has a capture of
+  // 0, so not every capture of it is above 0 and below the formula: it appears at
+  // full. 11477 is captured below full in every row, a marked guess that it is
+  // wounded, so it appears as captured. A capture of 0 is a creature that had
   // just been killed; a capture below full beside one at full appears at full.
   // Rows 8 and 9 are made up, one on each side of the limit that counts as full
   // (this project's own choice): 99.9% of 61510's 2357 at level 8 is 2354.6, and
@@ -4457,7 +4509,7 @@ pub fn a_captured_health_is_the_current_health_and_never_lowers_the_maximum_test
       #(1, 1498, 1498),
       #(2, 1498, 1498),
       #(3, 7076, 7076),
-      #(4, 98_971_216, 99_962_688),
+      #(4, 98_971_216, 98_971_216),
       #(5, 203, 407),
       #(6, 25_115, 25_115),
       #(7, 25_115, 25_115),
