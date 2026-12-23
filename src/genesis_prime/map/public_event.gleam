@@ -86,6 +86,11 @@ pub type Input {
   Due(standing: List(#(UnitAddress, Place)))
 }
 
+/// A kind of unit a map stores, and how many of its stored spawns make it.
+pub type Stored {
+  Stored(unit: target_group.Unit, spawns: Int)
+}
+
 /// The events of one map that can run.
 pub opaque type State {
   State(events: List(Tracked))
@@ -143,12 +148,9 @@ type Progress {
   )
 }
 
-/// The state of a map whose world has these events and stores these creatures. An event that
-/// cannot be run to its end never starts.
-pub fn new(
-  events events: List(Event),
-  stored stored: List(target_group.Unit),
-) -> State {
+/// The state of a map whose world has these events and stores these creatures, each kind
+/// once. An event that cannot be run to its end never starts.
+pub fn new(events events: List(Event), stored stored: List(Stored)) -> State {
   State(
     events: list.filter_map(events, fn(event) {
       use anchor <- result.try(option.to_result(event.anchor, Nil))
@@ -163,7 +165,7 @@ pub fn new(
 fn rules_of(
   event event: Event,
   anchor anchor: Anchor,
-  stored stored: List(target_group.Unit),
+  stored stored: List(Stored),
 ) -> Result(Rules, Nil) {
   case dungeon_event.of_event(event.id) {
     Ok(record) -> dungeon_rules(event:, record:, stored:)
@@ -175,14 +177,14 @@ fn rules_of(
   }
 }
 
-/// A dungeon's event runs when some stored creature counts for each of its steps. One for
-/// each is all it checks, not that enough are stored for the step's count, though a
-/// dungeon's dead do not come back. A row its record names that the event lacks crashes the
-/// map's start; `dungeon_event.requirements` refuses such tables at load.
+/// A dungeon's event runs when, for each of its steps, at least as many stored spawns count
+/// as the step needs: a dungeon's dead do not come back. A row its record names that the
+/// event lacks crashes the map's start; `dungeon_event.requirements` refuses such tables at
+/// load.
 fn dungeon_rules(
   event event: Event,
   record record: DungeonEvent,
-  stored stored: List(target_group.Unit),
+  stored stored: List(Stored),
 ) -> Result(Rules, Nil) {
   let row = fn(id) {
     case list.find(event.objectives, fn(objective) { objective.id == id }) {
@@ -192,7 +194,12 @@ fn dungeon_rules(
   }
   let goals =
     list.map(record.steps, fn(step) { goal(row(step.objective), step) })
-  case list.all(goals, fn(goal) { list.any(stored, goal.counts) }) {
+  let enough = fn(goal: Goal) {
+    let counting = list.filter(stored, fn(kind) { goal.counts(kind.unit) })
+    int.sum(list.map(counting, fn(kind) { kind.spawns }))
+    >= goal.objective.needed
+  }
+  case list.all(goals, enough) {
     True ->
       Ok(DungeonRun(
         goals:,
@@ -231,7 +238,7 @@ fn goal(objective: Objective, step: Step) -> Goal {
 fn can_run(
   event event: Event,
   anchor anchor: Anchor,
-  stored stored: List(target_group.Unit),
+  stored stored: List(Stored),
 ) -> Bool {
   let first = list.filter(event.objectives, has(_, opens_at_start))
   open_world(event.event_type)
@@ -269,7 +276,7 @@ fn is_kill(objective: Objective) -> Bool {
   }
 }
 
-fn runs(objective: Objective, stored: List(target_group.Unit)) -> Bool {
+fn runs(objective: Objective, stored: List(Stored)) -> Bool {
   objective.team == public_event.public_team
   && objective.parent == 0
   && objective.live_event == 0
@@ -277,7 +284,7 @@ fn runs(objective: Objective, stored: List(target_group.Unit)) -> Bool {
     KillTargetGroup(targets:) ->
       objective.needed > 0
       && objective.failure_time_ms == 0
-      && list.any(stored, target_group.holds(targets, _))
+      && list.any(stored, fn(kind) { target_group.holds(targets, kind.unit) })
     TimedWin -> True
     OtherObjective(..) -> False
   }

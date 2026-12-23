@@ -166,6 +166,9 @@ pub fn gaps() -> List(gap.Entry) {
       "the points of Kel Voreth's medals are another server's guess",
       "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
       "the doors of a dungeon are not opened or shut by its event",
+      // Read from the client's Lua (PublicEventStats.lua, `BuildDungeonMedalScreen`), not
+      // seen in the client.
+      "the medals button of the end window of Kel Voreth's event opens a list with no goals, because the goals it lists are among those not run",
     ],
     fn(missing) { gap.Entry(area: "Dungeons", missing:) },
   )

@@ -107,7 +107,10 @@ fn timed_objective() -> Objective {
 
 /// A map of World 51 that runs event 401 and stores its zombies.
 fn whitevale() -> State {
-  events.new(events: [zombie_invasion()], stored: [zombie(), bystander()])
+  events.new(
+    events: [zombie_invasion()],
+    stored: news_of.stored([zombie(), bystander()]),
+  )
 }
 
 /// What one player is told of a step's news, in order.
@@ -147,8 +150,8 @@ fn fresh_join(elapsed_ms: Int) -> List(News) {
 /// Whether the event starts in a map that stores these creatures: whether a player who is
 /// ready at its anchor is told anything.
 fn starts(event: Event, stored: List(target_group.Unit)) -> Bool {
-  let #(_, news) =
-    news_of.run(events.new(events: [event], stored:), [#(0, loaded(1, 0.0))])
+  let state = events.new(events: [event], stored: news_of.stored(stored))
+  let #(_, news) = news_of.run(state, [#(0, loaded(1, 0.0))])
   news != []
 }
 

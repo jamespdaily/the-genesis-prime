@@ -1918,13 +1918,18 @@ fn target_unit(
   )
 }
 
-/// The units the world's stored spawns make, each once.
-fn stored_units(settings: Settings) -> List(target_group.Unit) {
+/// The units the world's stored spawns make, each kind once with how many spawns make it, so
+/// that a large world's events are checked against a short list.
+fn stored_units(settings: Settings) -> List(public_event.Stored) {
   dict.values(settings.spawns.by_id)
-  |> list.map(fn(spawn) { #(spawn.creature_id, Faction2Id(spawn.faction_id)) })
-  |> list.unique
-  |> list.map(fn(stored) {
-    target_unit(settings:, creature_id: stored.0, faction_id: stored.1)
+  |> list.group(fn(spawn) { #(spawn.creature_id, Faction2Id(spawn.faction_id)) })
+  |> dict.to_list
+  |> list.map(fn(kind) {
+    let #(#(creature_id, faction_id), spawns) = kind
+    public_event.Stored(
+      unit: target_unit(settings:, creature_id:, faction_id:),
+      spawns: list.length(spawns),
+    )
   })
 }
 

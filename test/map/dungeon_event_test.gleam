@@ -82,13 +82,10 @@ fn all_but_trogun() -> List(target_group.Unit) {
 }
 
 fn dungeon() -> State {
-  events.new(events: [news_of.kel_voreth()], stored: [
-    osun(),
-    grond(),
-    drokk(),
-    trogun(),
-    slave(),
-  ])
+  events.new(
+    events: [news_of.kel_voreth()],
+    stored: news_of.stored([trogun(), slave(), ..all_but_trogun()]),
+  )
 }
 
 fn told(news: List(#(UnitAddress, News)), number: Int) -> List(News) {
