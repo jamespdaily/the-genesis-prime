@@ -6,6 +6,7 @@
 //// button 2 ─▶ GameFormula 972 dataint0 ─▶ Spell4 49882 (house recall, a HousingTeleport row)
 //// button 3 ─▶ GameFormula 994 dataint0 ─▶ Spell4 52577 (death recall, a SupportStuck row)
 //// Recall frame ─▶ the ability bag's item of Spell4Base 7575 ─▶ GameFormula 777 dataint0 ─▶ Spell4 8568 (a Teleport row)
+//// Escape button ─▶ the ability bag's item of Spell4Base 25520 ─▶ GameFormula 801 dataint0 ─▶ Spell4 41323 (a HousingEscape row)
 //// ```
 ////
 //// - The client's own mapping is `0x14053bfc0` (`opcode.0x831`): a missing row gives the
@@ -51,8 +52,8 @@ pub const house_item_formula = 778
 /// bar's House button finds by walking the bag from index 0 (`0x1405c9900`).
 pub const house_item_base = 22_919
 
-/// The GameFormula row of Escape House's spell, the recall bar's Return to Teleporter button
-/// (GCBar entry 20, `0x14077faa0`).
+/// The GameFormula row of Escape House's spell: the housing bar's Escape button and the Housing
+/// Datachron's Return to Teleporter button, both GCBar entry 20 (`0x14077faa0`).
 pub const escape_item_formula = 801
 
 /// The Spell4Base of the Escape item a character's ability bag holds: the item Escape House
@@ -60,7 +61,7 @@ pub const escape_item_formula = 801
 pub const escape_item_base = 25_520
 
 /// The Spell4 of each recall button, of the Recall Ability item the Recall frame casts, and of
-/// the House button on the recall bar, which a press of the House item casts.
+/// the House and Escape House buttons, which a press of their items casts.
 pub type Recalls {
   Recalls(
     bind: Int,
@@ -78,8 +79,9 @@ pub fn recalls_of(tables tables: table_store.Tables) -> Result(Recalls, Int) {
   use house <- result.try(spell_of(tables:, formula: house_formula))
   use death <- result.try(spell_of(tables:, formula: death_formula))
   use item <- result.try(spell_of(tables:, formula: item_formula))
-  use house_item <- result.map(spell_of(tables:, formula: house_item_formula))
-  Recalls(bind:, house:, death:, item:, house_item:, escape_item: 0)
+  use house_item <- result.try(spell_of(tables:, formula: house_item_formula))
+  use escape_item <- result.map(spell_of(tables:, formula: escape_item_formula))
+  Recalls(bind:, house:, death:, item:, house_item:, escape_item:)
 }
 
 /// The spell of a button's action, or none for an action the client never sends.
@@ -95,8 +97,8 @@ pub fn of_action(
   }
 }
 
-/// The Spell4 ids of the recall spells, the Recall Ability item's and the House item's, for those
-/// whose GameFormula rows the tables hold.
+/// The Spell4 ids of the recall spells and of the items' spells (Recall Ability, House and Escape
+/// House), for those whose GameFormula rows the tables hold.
 pub fn spell_ids(tables tables: table_store.Tables) -> List(Int) {
   list.filter_map(
     [
@@ -105,6 +107,7 @@ pub fn spell_ids(tables tables: table_store.Tables) -> List(Int) {
       death_formula,
       item_formula,
       house_item_formula,
+      escape_item_formula,
     ],
     fn(formula) { spell_of(tables:, formula:) },
   )

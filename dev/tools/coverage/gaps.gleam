@@ -48,6 +48,7 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/virtual_pane
+import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/seat
@@ -177,6 +178,7 @@ pub fn registry() -> List(Entry) {
     dropped.gaps(),
     vendor_sale.gaps(),
     world_entry.gaps(),
+    plot_exit.gaps(),
     daily_login.gaps(),
     contract_track.gaps(),
     challenge.gaps(),

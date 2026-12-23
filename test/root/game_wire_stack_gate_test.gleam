@@ -112,7 +112,7 @@ fn blows_of_two_presses(condition: #(Int, Int, Int, Int)) -> #(Int, Int) {
   game_client.press_ability(
     game: first,
     client_cast_id: 1,
-    bag_index: 6,
+    bag_index: 7,
     target: target.unit_id,
   )
   // The press is read back before the clock moves, as the stack test does: it is still in the
@@ -129,7 +129,7 @@ fn blows_of_two_presses(condition: #(Int, Int, Int, Int)) -> #(Int, Int) {
   game_client.press_ability(
     game: second,
     client_cast_id: 1,
-    bag_index: 6,
+    bag_index: 7,
     target: target.unit_id,
   )
   let #(second_pressed, second_have) =

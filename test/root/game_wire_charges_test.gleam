@@ -36,7 +36,7 @@ import tools/owned_test
 
 /// The bag index of Triage for a level 9 Medic: three level 1 abilities, the innate one, the
 /// recall item and the House item come first, then the abilities its levels grant in order.
-const bag_of_triage = 12
+const bag_of_triage = 13
 
 const triage_base = 16_336
 

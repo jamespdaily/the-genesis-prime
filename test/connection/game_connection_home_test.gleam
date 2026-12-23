@@ -335,7 +335,7 @@ pub fn a_character_lost_before_the_next_save_logs_in_at_the_last_saved_pair_test
       quests: [],
       residence: home,
     )
-  let _ = saved(stored:, state: outside)
+  let #(_, _, _) = saved(stored:, state: outside)
   let before = stored_pair(stored:)
   assert before.1 == None as "a character that left for no plot keeps none"
   // The player leaves its plot and is lost before the next save: the move asks the store
@@ -355,7 +355,7 @@ pub fn a_character_lost_before_the_next_save_logs_in_at_the_last_saved_pair_test
     assert stored_pair(stored:) == before as "the last saved pair loads"
   }
   escapes(before)
-  let _ = saved(stored:, state: on_the_plot())
+  let #(_, _, _) = saved(stored:, state: on_the_plot())
   let on_plot = #(Some(the_plot_place()), Some(the_place_left()))
   assert stored_pair(stored:) == on_plot as "a save on the plot writes both"
   escapes(on_plot)

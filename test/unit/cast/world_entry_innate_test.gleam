@@ -482,6 +482,7 @@ pub fn the_wanted_list_carries_each_worn_items_level_and_a_level_scaled_item_car
       Some(cast_state.Item(item_level:, ..)) -> Some(item_level)
       Some(cast_state.QuestButton)
       | Some(cast_state.Recall(..))
+      | Some(cast_state.Escape)
       | Some(cast_state.Craft(..))
       | Some(cast_state.RapidTransport(..))
       | None -> None

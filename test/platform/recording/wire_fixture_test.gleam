@@ -92,6 +92,11 @@ fn insert_rows(pool: pog.Connection) -> Nil {
     pool,
     "insert into character (character_id, account_id, session_epoch, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, look_labels, look_values, bones, needs_rename, unlocked_paths) overriding system value values (6, 4, 0, 'Oneil Entry', 0, 1, 1, 167, 1, 0, 3460, 6009, 29.1285991668701, -853.87158203125, -560.18798828125, '{2,4,7}', '{1,2,10}', '{0,1065353216}', true, 1)",
   )
+  // The first character left for a plot: the others keep no such place.
+  run(
+    pool,
+    "update character set return_world_id = 51, return_world_zone_id = 6, return_position_x = 128.5, return_position_y = -16.25, return_position_z = 2048, return_rotation_yaw = 1.5, return_rotation_pitch = 0, return_rotation_roll = -0.5 where character_id = 1",
+  )
   run(
     pool,
     "insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count) overriding system value values (7, 1, 81359, 0, 0, 1), (11, 1, 8534, 0, 15, 2), (12, 2, 81344, 0, 1, 1), (20, 6, 81346, 0, 16, 1)",
@@ -109,7 +114,7 @@ fn rows(pool: pog.Connection) -> List(String) {
   let characters =
     query_texts(
       pool,
-      "select concat_ws('|', character_id, account_id, session_epoch, save_sequence, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x::text, position_y::text, position_z::text, rotation_yaw::text, rotation_pitch::text, rotation_roll::text, look_labels::text, look_values::text, bones::text, needs_rename::text, coalesce(health::text, 'null'), coalesce(experience::text, 'null'), bind_point_id, rest_experience, soldier_experience, settler_experience, scientist_experience, explorer_experience, unlocked_paths, active_action_set) from character order by character_id",
+      "select concat_ws('|', character_id, account_id, session_epoch, save_sequence, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x::text, position_y::text, position_z::text, rotation_yaw::text, rotation_pitch::text, rotation_roll::text, look_labels::text, look_values::text, bones::text, needs_rename::text, coalesce(health::text, 'null'), coalesce(experience::text, 'null'), bind_point_id, rest_experience, soldier_experience, settler_experience, scientist_experience, explorer_experience, unlocked_paths, active_action_set, coalesce(return_world_id::text, 'null'), coalesce(return_world_zone_id::text, 'null'), coalesce(return_position_x::text, 'null'), coalesce(return_position_y::text, 'null'), coalesce(return_position_z::text, 'null'), coalesce(return_rotation_yaw::text, 'null'), coalesce(return_rotation_pitch::text, 'null'), coalesce(return_rotation_roll::text, 'null')) from character order by character_id",
     )
   let items =
     query_texts(

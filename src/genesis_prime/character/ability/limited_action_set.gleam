@@ -1391,9 +1391,10 @@ fn locked_tier_fault(
 }
 
 /// The first slot that holds an id it may not: a gadget or path slot, a slot not open at the
-/// player's level, an id the book does not hold, or the Recall Ability item, which the book holds
-/// but which is no Class - Ability spell (Spell4SpellTypes 4), so the client's own check of an
-/// action set refuses it in slots 0 to 7 (`0x1404aacb0`).
+/// player's level, an id the book does not hold, or one of the bag's three items (Recall
+/// Ability, House, Escape House), which the book holds but which are no Class - Ability spell
+/// (Spell4SpellTypes 4), so the client's own check of an action set refuses it in slots 0 to 7
+/// (`0x1404aacb0`; for the House and Escape House items a marked guess from their type).
 fn slot_fault(
   ids ids: List(Int),
   player player: Player,
@@ -1416,6 +1417,7 @@ fn slot_fault(
               case
                 id != recall_spells.recall_item_base
                 && id != recall_spells.house_item_base
+                && id != recall_spells.escape_item_base
                 && list.contains(player.book, Spell4BaseId(id))
               {
                 True ->

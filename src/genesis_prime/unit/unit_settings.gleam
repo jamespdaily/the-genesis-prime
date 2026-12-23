@@ -96,10 +96,9 @@ pub fn held_plans(
   )
 }
 
-/// The plans with the Recall Ability item's spell and the House item's under their Spell4Bases:
-/// the Recall Ability item is in every bag and the House item in a residence owner's
-/// (genesis_prime/shared/spell/ability_book), and their Spell4s are planned among the activate
-/// spells, not the ability trees.
+/// The plans with the spells of the Recall Ability, House and Escape House items under their
+/// Spell4Bases: every bag holds the three (genesis_prime/shared/spell/ability_book), and their
+/// Spell4s are planned among the activate spells, not the ability trees.
 fn with_item_spells(
   plans plans: spell_plan.Plans,
   activations activations: activate.Activations,
@@ -118,6 +117,10 @@ fn with_item_spells(
   |> with(
     recall_spells.house_item_base,
     activate.house_item_spell(activations:),
+  )
+  |> with(
+    recall_spells.escape_item_base,
+    activate.escape_item_spell(activations:),
   )
 }
 

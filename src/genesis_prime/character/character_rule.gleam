@@ -174,6 +174,7 @@ import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tutorial.{type Chain}
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/contract_track.{
@@ -655,14 +656,27 @@ fn taken(
       health:,
       alive:,
       map:,
-      place: _,
+      place:,
     ) ->
       case from == state.unit {
         False -> dropped(state:, what: "a recall")
         True ->
-          recall_taken(state:, rules:, action:, source:, health:, alive:, map:)
+          recall_taken(
+            state:,
+            rules:,
+            action:,
+            source:,
+            health:,
+            alive:,
+            map:,
+            from: place,
+          )
       }
-    character_message.Escape(..) -> #(state, [])
+    character_message.Escape(from:, health:, alive:, map:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "an escape from a plot")
+        True -> escape_taken(state:, rules:, health:, alive:, map:)
+      }
     character_message.RapidTransport(
       from:,
       ride:,
@@ -975,6 +989,7 @@ fn recall_taken(
   health health: Int,
   alive alive: Bool,
   map map: MapId,
+  from from: Place,
 ) -> #(State, List(Out)) {
   let refused = fn(text) { #(state, [Log(level: LogWarning, text:)]) }
   case action {
@@ -1031,9 +1046,18 @@ fn recall_taken(
             text: "a house recall moved nobody: the player is already in its own instance of the Skyplot",
           ),
         ])
-        True, residence_map.Leaves ->
+        True, residence_map.Leaves -> {
+          // Kept before the move, so that a move handed back to the unit keeps it too.
+          let saves =
+            character.Saves(
+              ..state.saves,
+              return_place: plot_exit.kept(
+                held: state.saves.return_place,
+                from:,
+              ),
+            )
           move_taken(
-            state:,
+            state: State(..state, saves:),
             move: character_message.Move(
               place: entry,
               health: Some(health),
@@ -1041,6 +1065,7 @@ fn recall_taken(
               kind: character_message.Ordered,
             ),
           )
+        }
       }
     }
     recall_action.RecallDeath ->
@@ -1052,6 +1077,44 @@ fn recall_taken(
         "a recall of the action "
         <> int.to_string(number)
         <> " moved nobody: the client sends none",
+      )
+  }
+}
+
+/// The unit asked to leave the plot it is on: the player goes where `plot_exit` says, as any
+/// move to another place goes, or stays and one line says why.
+fn escape_taken(
+  state state: State,
+  rules rules: Rules,
+  health health: Int,
+  alive alive: Bool,
+  map map: MapId,
+) -> #(State, List(Out)) {
+  case
+    plot_exit.destination(
+      map:,
+      alive:,
+      held: state.saves.return_place,
+      bind_point_id: state.bind_point_id,
+      faction_id: state.loaded.faction_id,
+      bind_places: rules.bind_places,
+    )
+  {
+    Error(refusal) -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "an escape from a plot was refused: " <> plot_exit.why(refusal:),
+      ),
+    ])
+    Ok(place) ->
+      move_taken(
+        state:,
+        move: character_message.Move(
+          place:,
+          health: Some(health),
+          told: None,
+          kind: character_message.Ordered,
+        ),
       )
   }
 }

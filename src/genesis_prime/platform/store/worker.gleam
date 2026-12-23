@@ -4206,7 +4206,7 @@ fn save_place(
     save_sequence:,
     saved_at_unix_ms:,
     place:,
-    return_place: _,
+    return_place:,
     health:,
     experience:,
     rest_experience:,
@@ -4224,6 +4224,9 @@ fn save_place(
     Some(health) -> #(health, True)
     None -> #(0, False)
   }
+  // The same for the return place: with none, the place stands in and is not kept.
+  let kept = option.unwrap(return_place, place)
+  let kept_facing = start_place.facing(kept)
   use saved <- result.try(sql.save_place(
     connection,
     character_id,
@@ -4270,6 +4273,15 @@ fn save_place(
     path_experience.scientist,
     path_experience.explorer,
     action_sets.active,
+    option.is_some(return_place),
+    start_place.world_id(kept),
+    start_place.world_zone_id(kept),
+    start_place.x(kept),
+    start_place.y(kept),
+    start_place.z(kept),
+    kept_facing.yaw,
+    kept_facing.pitch,
+    kept_facing.roll,
   ))
   // The day the sitting counted goes with the place save, inside its transaction and
   // only when the character's row matched, so a fenced save writes nothing.
@@ -4566,7 +4578,7 @@ fn load_character(
           shown_title_id: row.shown_title_id,
           input_key_set: row.input_key_set,
         ),
-        return_place: None,
+        return_place: returned_place(row:),
         session_epoch: epoch,
         daily_login: case daily_login_rows {
           [] -> store.no_daily_login
@@ -5148,6 +5160,43 @@ fn saved_place(
     ),
   )
   |> option.from_result
+}
+
+/// The place the row keeps for the player's way back from a plot, or `None` for a character
+/// that has left for none: its columns are NULL all together
+/// (`character_return_place_is_whole`).
+fn returned_place(row row: sql.LoadCharacterRow) -> Option(Place) {
+  case
+    row.return_world_id,
+    row.return_world_zone_id,
+    row.return_position_x,
+    row.return_position_y,
+    row.return_position_z,
+    row.return_rotation_yaw,
+    row.return_rotation_pitch,
+    row.return_rotation_roll
+  {
+    Some(world_id),
+      Some(world_zone_id),
+      Some(position_x),
+      Some(position_y),
+      Some(position_z),
+      Some(rotation_yaw),
+      Some(rotation_pitch),
+      Some(rotation_roll)
+    ->
+      saved_place(
+        world_id:,
+        world_zone_id:,
+        position_x:,
+        position_y:,
+        position_z:,
+        rotation_yaw:,
+        rotation_pitch:,
+        rotation_roll:,
+      )
+    _, _, _, _, _, _, _, _ -> None
+  }
 }
 
 /// Whether the row's rename mark is set.

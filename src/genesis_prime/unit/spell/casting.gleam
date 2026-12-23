@@ -1423,6 +1423,7 @@ fn completed(
     cast_state.Recall(action:) -> [
       recall_asked(entered:, action:, source: character_message.Pressed),
     ]
+    cast_state.Escape -> [escape_asked(entered:)]
     cast_state.Craft(station_unit_id:, schematic_id:, count:) -> [
       out.ToCharacter(message: character_message.Craft(
         from: entered.address,
@@ -1449,6 +1450,22 @@ fn completed(
 /// Creature2 26350, the Protostar housing hologram of the quests "Housing of the Future"
 /// (Quest2 9160 and 9159), whose use is their last objective (QuestObjective 18082 and 18081).
 const housing_hologram = Creature2Id(26_350)
+
+/// Creature2 6153, "Generic Micro Exit Teleporter", the exit pad of a plot: its activate spell,
+/// Spell4 1817, holds no row that names a move, so the server moves the player by the creature
+/// (a marked guess).
+const plot_exit_pad = Creature2Id(6153)
+
+/// The way off a plot the unit asks of its character, for the Escape House button and the exit
+/// pad alike, with the life and the map it asks from; the character judges it.
+fn escape_asked(entered entered: unit_state.State) -> Out {
+  out.ToCharacter(message: character_message.Escape(
+    from: entered.address,
+    health: player_life.health(life: entered.life),
+    alive: player_life.state(life: entered.life) == player_life.Alive,
+    map: entered.map,
+  ))
+}
 
 /// The recall the unit asks of its character, with the life and the map it asks from; the
 /// character judges it.
@@ -1810,7 +1827,12 @@ fn effect_carried(
             ]
             False -> []
           }
-          #(entered, list.flatten([counted, stopped, moved, visit]))
+          // A use of the plot's exit pad does what the Escape House button does.
+          let leave = case target.creature_id == plot_exit_pad {
+            True -> [escape_asked(entered:)]
+            False -> []
+          }
+          #(entered, list.flatten([counted, stopped, moved, visit, leave]))
         }
         Error(Nil) -> #(entered, [])
       }

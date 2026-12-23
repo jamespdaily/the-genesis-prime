@@ -8,7 +8,8 @@
 -- rested experience pool, the mask of the paths it has unlocked, the time of its
 -- last path change (NULL when it never changed its path, in Unix milliseconds as
 -- the column holds it), the title it shows (0 for none), the action set it plays and the
--- time of its last save
+-- time of its last save, with the place it left for a plot (all eight columns
+-- NULL when it has left for none)
 -- (`last_saved_at_unix_ms`,
 -- in whole Unix milliseconds, the precision load_character.sql answers it at: a
 -- replay applies the fixture later than the recording, and the entry counts the
@@ -52,6 +53,14 @@ select
   shown_title_id,
   input_key_set,
   active_action_set::int as active_action_set,
+  return_world_id,
+  return_world_zone_id,
+  return_position_x,
+  return_position_y,
+  return_position_z,
+  return_rotation_yaw,
+  return_rotation_pitch,
+  return_rotation_roll,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character

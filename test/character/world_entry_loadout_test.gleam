@@ -126,8 +126,8 @@ pub fn the_novice_weapon_is_sent_as_an_item_at_location_0_index_16_before_the_ab
     ))
   let items = world_entry_support.items_added(frames:)
   assert list.map(items, fn(added) { added.held_item.item.location })
-    == [0, 0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 4]
-    as "the equipped items come before the abilities: seven at location 0, then the three abilities, the innate, the Recall Ability item and the House item at location 4"
+    == [0, 0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4]
+    as "the equipped items come before the abilities: seven at location 0, then the three abilities, the innate and the Recall Ability, House and Escape House items at location 4"
   let assert [weapon] =
     list.filter(items, fn(added) {
       added.held_item.item.location == 0 && added.held_item.item.bag_index == 16
@@ -224,6 +224,7 @@ pub fn one_0x1a0_sets_the_held_tier_of_each_ability_in_each_action_set_and_tier_
             class.innate,
             recall_spells.recall_item_base,
             recall_spells.house_item_base,
+            recall_spells.escape_item_base,
           ]),
           world_entry_support.alternate_bases(class_id: class.id, level: 1),
         ),
@@ -234,7 +235,7 @@ pub fn one_0x1a0_sets_the_held_tier_of_each_ability_in_each_action_set_and_tier_
         },
       )
     assert tiers.tiers == expected
-      as "opcode.0x1a0: an entry holds four action sets, and tier 1 is each ability's, the innate's, the Recall Ability item's and the House item's first, then the first of each alternate spell's base the ability book holds"
+      as "opcode.0x1a0: an entry holds four action sets, and tier 1 is each ability's, the innate's, the Recall Ability, House and Escape House items' first, then the first of each alternate spell's base the ability book holds"
   })
   // A Spellslinger of level 15 (6 points) that saved Quick Draw at tier 2 in set 0 and Charged
   // Shot at tier 3 in set 2 holds them at those tiers, and every other entry at tier 1: the same
@@ -562,6 +563,7 @@ pub fn an_entry_sends_the_house_item_to_every_character_and_0x010e_to_an_owner_o
       class.innate,
       recall_spells.recall_item_base,
       recall_spells.house_item_base,
+      recall_spells.escape_item_base,
     ])
     |> list.index_map(fn(base, at) { #(base, at) })
   let #(owner, _) =

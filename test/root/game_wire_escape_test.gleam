@@ -174,7 +174,7 @@ pub fn a_real_client_escapes_its_plot_to_where_it_came_from_test() -> Nil {
   assert is_near(left: placed, right: game_wire_support.skyplot_entry)
     as "the player logs back in on the plot"
   assert bars(frames: again) == [the_bar] as "with the housing bar"
-  let _ = escaped(time:, game:, have:, bag_index: escape)
+  let _last_bytes = escaped(time:, game:, have:, bag_index: escape)
   game_client.close(game:)
   login_support.stop(started)
 }
