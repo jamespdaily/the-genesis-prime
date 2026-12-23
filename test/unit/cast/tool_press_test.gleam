@@ -3,9 +3,12 @@
 //// Expected values come from these places.
 //// - Item2 12631 (Novice Laser Pickaxe) casts Spell4 42389: a channel with its
 ////   first pulse 500 ms after the start, within 10 m, whose TargetCast is
-////   Prerequisite 35899 (the Mining faction); Item2 16051 (Novice Chainsaw)
-////   casts Spell4 42394, whose TargetCast is the Survivalist faction
+////   Prerequisite 35899: type 44, TargetGroup 1879, which admits the factions
+////   876 and 994 (the Mining nodes'). Item2 16051 (Novice Chainsaw) casts
+////   Spell4 42394, whose TargetCast is the Survivalist faction
 ////   (`Spell4.harvest_tools`).
+//// - The node's faction is its Creature2.factionId: 876 for 18563. Creature2
+////   24105 is of faction 171, which TargetGroup 1879 does not admit.
 //// - Item2 12631's prerequisite 40040 is a tier of Mining: a player without it
 ////   is refused 17 (SpellPreRequisites).
 //// - Creature2 18563 is an Iron Node of TradeskillHarvestingInfo 1 (Mining tier
@@ -47,6 +50,9 @@ const chainsaw = 16_051
 const iron_node = 18_563
 
 const titanium_node = 20_408
+
+/// A quest giver, of faction 171.
+const giver = 24_105
 
 const pickaxe_spell = 42_389
 
@@ -149,6 +155,7 @@ fn used(
       },
       activations: activate.activations(tables:),
       shortcuts: shortcut_spell.shortcuts(tables:),
+      tables:,
       item_cast_of: fn(item) {
         cast_state.Item(
           item_level: passed_in_value.level_of_item(tables:, item2_id: item),
@@ -246,6 +253,13 @@ pub fn a_gather_the_player_may_not_do_is_refused_test() -> Nil {
       at(iron_node, both, 2.0, True),
       281,
       "a chainsaw at an iron node",
+    ),
+    #(
+      miner,
+      pickaxe,
+      at(giver, miner, 2.0, True),
+      281,
+      "a creature of a faction TargetGroup 1879 does not admit",
     ),
     #(miner, pickaxe, at(iron_node, miner, 2.0, False), 106, "a broken node"),
     #(miner, pickaxe, at(iron_node, miner, 11.0, True), 105, "out of range"),

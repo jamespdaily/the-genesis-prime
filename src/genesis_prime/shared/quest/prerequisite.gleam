@@ -698,7 +698,11 @@ pub type Subject {
     positions: Positions,
     /// The subject's factions, which only a player's cast rule holds: `None` for a
     /// creature's side, so types 4 and 250 are not read for it
-    /// (`Prerequisite.prerequisiteTypeId.4`, `.250`).
+    /// (`Prerequisite.prerequisiteTypeId.4`, `.250`). A player's cast at a creature holds
+    /// none either, so there a TargetCast by faction (those types, or a type 44 TargetGroup
+    /// by faction) is not read and refuses the cast; only a gathering tool's press sets the
+    /// creature's (genesis_prime/unit/cast/tool_press). Of the class ability and item spells a
+    /// player casts, one other has such a TargetCast: Spell4 26688, an item's.
     factions: Option(Factions),
     /// The player the check runs for, which only a player's side holds: `None` for
     /// a creature's side, so the types on the player (1, 2, 3, 10, 26, 39, 52 and
@@ -3993,6 +3997,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Prerequisites",
       missing: "a player's owned titles (type 288): the checker reads an empty set while the character holds saved titles",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
+      missing: "a creature's factions (types 4 and 250, and a type 44 TargetGroup by faction) in a player's cast at it: only a gathering tool's press holds them, so any other such cast is refused; of the class ability and item spells that is one, Spell4 26688, an item's",
     ),
     gap.Entry(
       area: "Prerequisites",

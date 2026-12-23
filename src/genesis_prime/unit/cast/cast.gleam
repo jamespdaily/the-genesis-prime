@@ -66,6 +66,7 @@ import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{
   type Item2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id, Spell4Id,
 }
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{
@@ -865,6 +866,7 @@ pub fn use_item(
     Result(Nil, cast_result.CastResult),
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
+  tables tables: table_store.Tables,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   target_of target_of: fn(Int) -> activate.Target,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
@@ -881,6 +883,7 @@ pub fn use_item(
     late_check:,
     activations:,
     shortcuts:,
+    tables:,
     item_cast_of:,
     target_of:,
     in_cast_group:,
@@ -952,6 +955,7 @@ fn item_used(
     Result(Nil, cast_result.CastResult),
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
+  tables tables: table_store.Tables,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   target_of target_of: fn(Int) -> activate.Target,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
@@ -1013,6 +1017,7 @@ fn item_used(
             target:,
             activations:,
             shortcuts:,
+            tables:,
             item:,
             place: press.item,
             item_cast_of:,
@@ -1110,6 +1115,7 @@ fn item_spell_cast(
   target target: activate.Target,
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
+  tables tables: table_store.Tables,
   item item: Item2Id,
   place place: ItemPlace,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
@@ -1167,7 +1173,15 @@ fn item_spell_cast(
       |> result.map(fn(checked) { #(checked, teaches, open_sets) })
     shortcut_spell.PlayedAtAUnit(spell:) ->
       case
-        tool_press.judged(cast:, caster:, spell:, place:, unit_id:, target:)
+        tool_press.judged(
+          cast:,
+          caster:,
+          spell:,
+          place:,
+          unit_id:,
+          target:,
+          tables:,
+        )
       {
         Error(tool_press.NotInToolSlot) ->
           Ok(

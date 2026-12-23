@@ -391,6 +391,7 @@ pub fn item_use_message(
       cast: entered.cast,
       press:,
       caster:,
+      tables:,
       // An item in a bank is not held for a use: the client uses none from there.
       held_at: fn(place) {
         use <- bool.guard(
