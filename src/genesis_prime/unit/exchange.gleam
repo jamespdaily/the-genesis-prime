@@ -13,10 +13,11 @@ import genesis_prime/platform/account_session
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/groups/groups_rule
-import genesis_prime/platform/who_index
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/platform/who_index
 import genesis_prime/shared/chat/chat_tell.{
   type Said as ChatSaid, type Tell as ChatTell,
 }
@@ -90,6 +91,9 @@ pub type GameAsk {
   /// What a `Tell` effect sends the groups service (genesis_prime/platform/step/step `Groups`).
   /// Never asked.
   TellGroups(message: groups_rule.Message)
+  /// What a `Tell` effect sends the guilds service (genesis_prime/platform/step/step `Guilds`).
+  /// Never asked.
+  TellGuilds(message: guilds_rule.Message)
   /// What a `Tell` effect sends the connection of another player, or the connection that holds a
   /// character's name, about an invite or a join request (genesis_prime/shared/group/group_tell).
   /// Never asked, and never told to a map.
@@ -155,6 +159,8 @@ pub type Message {
   SentByFriend(tell: FriendTell)
   /// What the groups service tells this connection's player.
   SentByGroups(addressed: groups_rule.Addressed)
+  /// What the guilds service tells this connection's player.
+  SentByGuilds(addressed: guilds_rule.Addressed)
   /// What another connection tells this one about an invite or a join request.
   SentByGroupPeer(tell: GroupTell)
   /// What the connection read from the who table for its /who `request` (`ReadWho`), or

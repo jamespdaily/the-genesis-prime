@@ -821,7 +821,8 @@ fn select_answered(
     | step.Answer(FromStore(store.ForKeySets(..)))
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
-    | step.Answer(FromStore(store.ForResidence(..))) ->
+    | step.Answer(FromStore(store.ForResidence(..)))
+    | step.Answer(FromStore(store.ForGuilds(..))) ->
       select_taken(state:, holder:, taken: Error(Nil))
     step.Answer(FromHandOff(..)) ->
       failed(step.LogError, "the hand-off's answer is none a store ask gets")

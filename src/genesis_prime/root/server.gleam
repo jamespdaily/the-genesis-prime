@@ -15,6 +15,8 @@
 ////  ├─ sessions: service shell + sessions rule, named    permanent
 ////  ├─ groups supervisor (one-for-one, 3 restarts in 60 s)  temporary
 ////  │    └─ groups: service shell + groups rule, named     permanent
+////  ├─ guilds supervisor (one-for-one, 3 restarts in 60 s)  temporary
+////  │    └─ guilds: service shell + guilds rule, named     permanent
 ////  ├─ who supervisor (rest_for_one, 5 restarts in 60 s)  temporary
 ////  │    ├─ who table: the owner of the who list's ETS table, named  permanent
 ////  │    └─ who index: service shell + who index rule, named         permanent
@@ -147,6 +149,7 @@ import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/group_registry.{type Scope}
 import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off
 import genesis_prime/platform/health/health
 import genesis_prime/platform/health/status
@@ -191,10 +194,11 @@ import genesis_prime/unit/creature/creature_supervisor
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
   AskPresence, FromMap, FromPresence, ReadWho, SentByChat, SentByFoe,
-  SentByFriend, SentByGroupPeer, SentByGroups, SentByKill, SentByLine, SentByMap,
-  SentByPeer, SentByPlayer, SentByPushOff, SentBySessions, SentByTarget,
-  SentByWho, SentToCharacter, SentToLink, TellChat, TellFriend, TellGroupPeer,
-  TellGroups, TellMap, TellMove, TellUnit, TellWhoIndex,
+  SentByFriend, SentByGroupPeer, SentByGroups, SentByGuilds, SentByKill,
+  SentByLine, SentByMap, SentByPeer, SentByPlayer, SentByPushOff, SentBySessions,
+  SentByTarget, SentByWho, SentToCharacter, SentToLink, TellChat, TellFriend,
+  TellGroupPeer, TellGroups, TellGuilds, TellMap, TellMove, TellUnit,
+  TellWhoIndex,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -242,6 +246,10 @@ pub type Settings {
     groups: Name(Call(groups_rule.Message, groups_rule.Addressed)),
     /// How long the groups service has to stop.
     groups_shutdown_ms: Int,
+    /// The guilds service.
+    guilds: Name(Call(guilds_rule.Message, guilds_rule.Addressed)),
+    /// How long the guilds service has to stop.
+    guilds_shutdown_ms: Int,
     /// Where the game connections are found, made once with
     /// `registry.new`.
     registry: Registry(Message),
@@ -430,6 +438,7 @@ pub fn start(
     ),
   ))
   |> supervisor.add(groups(settings))
+  |> supervisor.add(guilds(settings))
   |> supervisor.add(who(settings))
   |> supervisor.add(world(settings))
   |> supervisor.add(login(settings, directory))
@@ -515,6 +524,7 @@ pub fn directory(settings: Settings) -> Directory {
       | AskGame(TellChat(..))
       | AskGame(TellFriend(..))
       | AskGame(TellGroups(..))
+      | AskGame(TellGuilds(..))
       | AskGame(TellGroupPeer(..))
       | AskGame(TellUnit(..))
       | AskGame(TellWhoIndex(..))
@@ -539,7 +549,8 @@ pub fn locate(settings: Settings) -> Locate {
       step.Connection(connection:) -> registry.find(registry, connection)
       step.CharacterNamed(folded_name:) ->
         registry.find_named(registry, folded_name)
-      step.ZoneChannel(..) | step.RealmChannel(..) -> Error(Nil)
+      step.ZoneChannel(..) | step.RealmChannel(..) | step.GuildChannel(..) ->
+        Error(Nil)
       step.Unit(address: unit) -> unit_registry.find(settings.world.units, unit)
       step.Creature(map:, incarnation:, unit_id:, life:) ->
         creature_registry.find(
@@ -553,6 +564,7 @@ pub fn locate(settings: Settings) -> Locate {
       step.WhoIndex -> process.named(settings.who.index)
       step.WhoTable -> process.named(settings.who.table)
       step.Groups -> process.named(settings.groups)
+      step.Guilds -> process.named(settings.guilds)
       step.Map(map:, incarnation:) ->
         find_run(settings:, map:, incarnation:)
         |> result.map(fn(found) { found.pid })
@@ -612,12 +624,22 @@ fn connection_locate(
             request: _,
           ))
         })
+      step.Guilds ->
+        pids(address)
+        |> result.map(fn(pid) {
+          watch.Tellable(pid:, sender: tell_guilds(
+            holder: pid,
+            name: settings.guilds,
+            request: _,
+          ))
+        })
       step.Sessions
       | step.HandOff
       | step.Store
       | step.Maps
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
+      | step.GuildChannel(..)
       | step.WhoIndex
       | step.WhoTable
       | step.Creature(..)
@@ -640,6 +662,7 @@ fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
     tell_route.GroupPeerTellKind(tell:) ->
       registry.deliver_to(pid, SentByGroupPeer(tell:))
     tell_route.GroupsTellKind(..)
+    | tell_route.GuildsTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
     | tell_route.WhoIndexTellKind(..)
@@ -666,7 +689,8 @@ pub fn tell_groups(
     tell_route.GroupsTellKind(message:) -> {
       service.send_to_holder(holder:, name:, message: TellCall(message:))
     }
-    tell_route.ChatTellKind(..)
+    tell_route.GuildsTellKind(..)
+    | tell_route.ChatTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
     | tell_route.UnitTellKind(..)
@@ -677,6 +701,34 @@ pub fn tell_groups(
       runtime.log(
         LogError,
         "a rule told the groups service something that is no groups message",
+        step.no_one,
+      )
+  }
+}
+
+/// Tells the guilds service that a watch found what a connection's `TellGuilds` says, as
+/// `tell_groups` does.
+pub fn tell_guilds(
+  holder holder: process.Pid,
+  name name: Name(Call(guilds_rule.Message, guilds_rule.Addressed)),
+  request request: Request,
+) -> Nil {
+  case tell_route.kind_of(request:) {
+    tell_route.GuildsTellKind(message:) -> {
+      service.send_to_holder(holder:, name:, message: TellCall(message:))
+    }
+    tell_route.ChatTellKind(..)
+    | tell_route.FriendTellKind(..)
+    | tell_route.GroupPeerTellKind(..)
+    | tell_route.GroupsTellKind(..)
+    | tell_route.UnitTellKind(..)
+    | tell_route.MapJoinKind(..)
+    | tell_route.WhoIndexTellKind(..)
+    | tell_route.WhoReadKind(..)
+    | tell_route.OtherKind ->
+      runtime.log(
+        LogError,
+        "a rule told the guilds service something that is no guilds message",
         step.no_one,
       )
   }
@@ -727,6 +779,7 @@ fn connection_deliver(
       step.Connection(..)
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
+      | step.GuildChannel(..)
       | step.Sessions
       | step.HandOff
       | step.Store
@@ -734,7 +787,8 @@ fn connection_deliver(
       | step.Map(..)
       | step.Creature(..)
       | step.CharacterNamed(..)
-      | step.Groups ->
+      | step.Groups
+      | step.Guilds ->
         tell_a_connection(registry: settings.registry, to:, request:)
     }
   }
@@ -757,6 +811,7 @@ pub fn tell_the_who_index(
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
+    | tell_route.GuildsTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
     | tell_route.WhoReadKind(..)
@@ -790,6 +845,7 @@ pub fn read_who_table(
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
+    | tell_route.GuildsTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
     | tell_route.WhoIndexTellKind(..)
@@ -892,7 +948,7 @@ fn send_to_a_connection(
   case to {
     step.Connection(connection:) ->
       registry.deliver(registry, connection, message)
-    step.ZoneChannel(..) | step.RealmChannel(..) ->
+    step.ZoneChannel(..) | step.RealmChannel(..) | step.GuildChannel(..) ->
       registry.deliver_group(registry, to, message)
     step.Unit(..)
     | step.Sessions
@@ -904,7 +960,8 @@ fn send_to_a_connection(
     | step.CharacterNamed(..)
     | step.WhoIndex
     | step.WhoTable
-    | step.Groups -> Error(Nil)
+    | step.Groups
+    | step.Guilds -> Error(Nil)
   }
 }
 
@@ -975,6 +1032,34 @@ pub fn groups(
       }),
       directory: service.no_asks,
       shutdown_ms: settings.groups_shutdown_ms,
+      found_at: None,
+      time: settings.service_time,
+    ),
+  ))
+  |> supervisor.supervised
+  |> supervision.restart(supervision.Temporary)
+}
+
+/// The guilds subtree, as the groups': a service that keeps failing ends its own supervisor
+/// and leaves the server's restart budget alone. It asks the store through a worker of its
+/// own ask, which ends at the ask's deadline.
+pub fn guilds(
+  settings: Settings,
+) -> supervision.ChildSpecification(supervisor.Supervisor) {
+  let store = settings.store
+  supervisor.new(supervisor.OneForOne)
+  |> supervisor.restart_tolerance(intensity: 3, period: 60)
+  |> supervisor.add(service_shell.supervised(
+    name: settings.guilds,
+    settings: service_shell.Settings(
+      rule: guilds_rule.rule(),
+      reach: connection_reach(settings, fn(_to, addressed) {
+        Ok(SentByGuilds(addressed:))
+      }),
+      directory: fn(request, due, reply) {
+        worker.ask(store, request, due, reply)
+      },
+      shutdown_ms: settings.guilds_shutdown_ms,
       found_at: None,
       time: settings.service_time,
     ),
@@ -1058,8 +1143,10 @@ fn who_index_sent(
     | step.CharacterNamed(..)
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
+    | step.GuildChannel(..)
     | step.WhoIndex
-    | step.Groups -> Error(Nil)
+    | step.Groups
+    | step.Guilds -> Error(Nil)
   }
 }
 
@@ -1223,9 +1310,11 @@ fn reach_locate(
       | step.CharacterNamed(..), _
       | step.ZoneChannel(..), _
       | step.RealmChannel(..), _
+      | step.GuildChannel(..), _
       | step.WhoIndex, _
       | step.WhoTable, _
       | step.Groups, _
+      | step.Guilds, _
       -> base(address)
     }
   }
@@ -1262,9 +1351,11 @@ fn map_reach(
             | step.CharacterNamed(..)
             | step.ZoneChannel(..)
             | step.RealmChannel(..)
+            | step.GuildChannel(..)
             | step.WhoIndex
             | step.WhoTable
-            | step.Groups -> reach.send(to, outgoing)
+            | step.Groups
+            | step.Guilds -> reach.send(to, outgoing)
           }
         },
         start_creature: fn(creature) {
@@ -1316,9 +1407,11 @@ fn map_reach(
         | step.CharacterNamed(..)
         | step.ZoneChannel(..)
         | step.RealmChannel(..)
+        | step.GuildChannel(..)
         | step.WhoIndex
         | step.WhoTable
-        | step.Groups -> hooked.send(to, outgoing)
+        | step.Groups
+        | step.Guilds -> hooked.send(to, outgoing)
       }
     },
     start_creature: hooked.start_creature,
@@ -1603,9 +1696,11 @@ fn creature_reach(
         | step.CharacterNamed(..)
         | step.ZoneChannel(..)
         | step.RealmChannel(..)
+        | step.GuildChannel(..)
         | step.WhoIndex
         | step.WhoTable
-        | step.Groups -> Error(Nil)
+        | step.Groups
+        | step.Guilds -> Error(Nil)
       }
     },
     start_creature: fn(_creature) { Error(service.SupervisorNotRunning) },
@@ -1665,6 +1760,7 @@ fn recorded_join(request request: Request, writer writer: Writer) -> Request {
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
+    | tell_route.GuildsTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.WhoIndexTellKind(..)
     | tell_route.WhoReadKind(..)
@@ -1682,6 +1778,7 @@ fn stamped_by_the_unit(message message: Message) -> Option(Now) {
     | SentByChat(..)
     | SentByFriend(..)
     | SentByGroups(..)
+    | SentByGuilds(..)
     | SentByGroupPeer(..)
     | SentByWho(..) -> None
   }

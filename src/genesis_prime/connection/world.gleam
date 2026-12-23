@@ -1083,6 +1083,7 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..)))
+    | step.Answer(FromStore(store.ForGuilds(..)))
     | step.Answer(FromHandOff(..))
     | step.Answer(FromSessions(..))
     | step.Answer(FromGame(FromPresence(..)))

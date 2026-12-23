@@ -484,9 +484,11 @@ fn start_signalling(
         | step.CharacterNamed(..)
         | step.ZoneChannel(..)
         | step.RealmChannel(..)
+        | step.GuildChannel(..)
         | step.WhoIndex
         | step.WhoTable
         | step.Groups
+        | step.Guilds
         | step.Connection(..) -> Error(Nil)
       }
     },

@@ -7,6 +7,7 @@ import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/exchange.{
   AskGame, AskHandOff, AskSessions, AskStore,
 } as _
@@ -18,9 +19,9 @@ import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/shared/group/group_tell.{type Tell as GroupTell}
 import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun,
-  AskPresence, Change, Event, SentByChat, SentByFriend, SentByGroupPeer, Strike,
-  ReadWho, TellChat, TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove,
-  TellUnit, TellWhoIndex,
+  AskPresence, Change, Event, ReadWho, SentByChat, SentByFriend, SentByGroupPeer,
+  Strike, TellChat, TellFriend, TellGroupPeer, TellGroups, TellGuilds, TellMap,
+  TellMove, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail.{type Mail}
 import genesis_prime/unit/message.{type HostTold}
@@ -33,6 +34,7 @@ pub type RequestKind {
   FriendTellKind(tell: FriendTell)
   GroupPeerTellKind(tell: GroupTell)
   GroupsTellKind(message: groups_rule.Message)
+  GuildsTellKind(message: guilds_rule.Message)
   UnitTellKind(told: HostTold, stamp: Now)
   MapJoinKind(map: MapId, join: map_message.Message)
   WhoIndexTellKind(message: who_index.Message(WhoPlayer))
@@ -47,6 +49,7 @@ pub fn kind_of(request request: Request) -> RequestKind {
     AskGame(TellFriend(tell:)) -> FriendTellKind(tell:)
     AskGame(TellGroupPeer(tell:)) -> GroupPeerTellKind(tell:)
     AskGame(TellGroups(message:)) -> GroupsTellKind(message:)
+    AskGame(TellGuilds(message:)) -> GuildsTellKind(message:)
     AskGame(TellUnit(told:, stamp:, ..)) -> UnitTellKind(told:, stamp:)
     AskGame(TellWhoIndex(message:)) -> WhoIndexTellKind(message:)
     AskGame(ReadWho(request:, conditions:)) ->
@@ -67,7 +70,8 @@ pub fn kind_of(request request: Request) -> RequestKind {
 /// The message a connection takes a `Tell` effect's request as, told to the address `to`,
 /// or `Error(Nil)` for a request that is no tell to a connection: an ask, a tell to a map, a
 /// tell to the player's own unit (`told_to_a_unit`), a move, which a unit tells a viewer's unit
-/// itself, or a tell to the groups service.
+/// itself, or a tell to the groups
+/// or guilds service.
 pub fn told_to_a_connection(
   to _to: Address,
   request request: Request,
@@ -77,6 +81,7 @@ pub fn told_to_a_connection(
     FriendTellKind(tell:) -> Ok(SentByFriend(tell:))
     GroupPeerTellKind(tell:) -> Ok(SentByGroupPeer(tell:))
     GroupsTellKind(..)
+    | GuildsTellKind(..)
     | UnitTellKind(..)
     | MapJoinKind(..)
     | WhoIndexTellKind(..)
@@ -94,6 +99,7 @@ pub fn told_to_a_unit(request request: Request) -> Result(#(Mail, Now), Nil) {
     | FriendTellKind(..)
     | GroupPeerTellKind(..)
     | GroupsTellKind(..)
+    | GuildsTellKind(..)
     | MapJoinKind(..)
     | WhoIndexTellKind(..)
     | WhoReadKind(..)

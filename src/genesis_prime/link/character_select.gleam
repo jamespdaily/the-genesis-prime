@@ -310,6 +310,8 @@ pub fn deleted(
           ],
           delete_result.DeleteFailed,
         )
+        store.CharacterDeletedFromGuild(..) | store.GuildLeaderRefused ->
+          todo as "a delete of a guild member or leader"
       }
       Ok(#(Resting, list.append(warning, [delete_result(result:)])))
     }

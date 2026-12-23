@@ -678,6 +678,7 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Residence(request:) ->
       residence(pool, request)
       |> result.map(store.ForResidence)
+    store.Guilds(..) -> todo as "the guild requests"
   }
   result.unwrap(answer, Unavailable)
 }

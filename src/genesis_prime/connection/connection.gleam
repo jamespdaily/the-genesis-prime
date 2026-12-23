@@ -79,8 +79,8 @@ import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentByFriend, SentByGroupPeer, SentByGroups, SentBySessions, SentByWho,
-  SentToCharacter, SentToLink,
+  SentByFriend, SentByGroupPeer, SentByGroups, SentByGuilds, SentBySessions,
+  SentByWho, SentToCharacter, SentToLink,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -234,6 +234,8 @@ fn connected(
         ),
         now:,
       )
+    OwnEvent(Woken(message: SentByGuilds(..))) ->
+      todo as "what the guilds service tells a connection"
     OwnEvent(Woken(message: SentByWho(request:, found:))) ->
       settled(
         handled: connection_character.who_found(

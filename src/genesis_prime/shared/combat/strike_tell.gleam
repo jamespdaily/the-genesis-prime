@@ -334,9 +334,11 @@ pub fn player_sender(tell tell: Tell) -> Result(UnitAddress, Nil) {
     | step.CharacterNamed(..)
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
+    | step.GuildChannel(..)
     | step.WhoIndex
     | step.WhoTable
-    | step.Groups -> Error(Nil)
+    | step.Groups
+    | step.Guilds -> Error(Nil)
   }
 }
 

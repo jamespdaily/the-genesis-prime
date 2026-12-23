@@ -162,7 +162,9 @@ pub fn settings_over(
       sessions: process.new_name("sessions"),
       sessions_shutdown_ms: 1500,
       groups: process.new_name("groups"),
+      guilds: process.new_name("guilds"),
       groups_shutdown_ms: 1500,
+      guilds_shutdown_ms: 1500,
       registry: registry.new(),
       service_time:,
       who: server.Who(

@@ -232,7 +232,9 @@ pub fn main() -> Nil {
       ),
       sessions_shutdown_ms: 3000,
       groups: process.new_name("groups"),
+      guilds: process.new_name("guilds"),
       groups_shutdown_ms: 3000,
+      guilds_shutdown_ms: 3000,
       tree_restarts: case mode {
         GivesUp -> gives_up_restarts
         Serving
