@@ -101,8 +101,8 @@ import unitest
 /// gleam-test K/N` sets it for its first run and its serial run.
 ///
 /// One file is run by unitest's positional filter (`gleam test -- test/a_test.gleam`,
-/// or `test/a_test.gleam:LINE` for one test); `scripts/workflow/run_tests` runs several
-/// files one after the other. The runner ends a test that passes 60 s
+/// or `test/a_test.gleam:LINE` for one test); `scripts/workflow/run_tests` runs the
+/// tests of several files in one start, by name. The runner ends a test that passes 60 s
 /// (`owned_test.runner_limit_ms`) and names it, with its file and line, in its report.
 ///
 /// With `GENESIS_LITERAL_PEAK_FILE` set to a file, the run keeps the literal

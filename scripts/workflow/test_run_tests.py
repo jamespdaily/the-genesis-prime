@@ -2,7 +2,8 @@
 
 A planted copy of the repository's scripts holds a planted scripts/setup/environment.sh (it records that it
 was loaded) and a planted `gleam` first on the PATH (it records its working folder and arguments in
-PLANT_DIR/calls, stays while PLANT_DIR/hold exists, and exits with the status PLANT_STATUS_OF_FILE names for the file it was given).
+PLANT_DIR/calls, stays while PLANT_DIR/hold exists, and exits with status 1 when it was given a test PLANT_FAILING_TESTS names).
+A run names its tests from the files, so the planted repository holds test files of its own.
 
 Run: python3.13 -I -m unittest discover -s scripts/workflow -p 'test_run_tests.py'
 """
@@ -26,8 +27,8 @@ RUNNABLE = shutil.which("sh") is not None and shutil.which("git") is not None
 GLEAM_STUB = """#!/bin/sh
 echo "$PWD|$*|loaded=${PLANT_ENVIRONMENT_LOADED:-no}" >>"$PLANT_DIR/calls"
 while [ -e "$PLANT_DIR/hold" ]; do sleep 0.05; done
-for failing in $PLANT_FAILING_FILES; do
-  case "$*" in *"$failing") exit 1 ;; esac
+for failing in $PLANT_FAILING_TESTS; do
+  case " $* " in *" $failing "*) exit 1 ;; esac
 done
 exit 0
 """
@@ -56,8 +57,15 @@ class RunTestsTest(unittest.TestCase):
             executable(self.repository / "scripts" / "workflow" / name, (HERE / name).read_text())
         executable(self.repository / "scripts" / "setup" / "environment.sh", ENVIRONMENT_STUB)
         executable(self.root / "tools" / "gleam", GLEAM_STUB)
+        for name in ("a", "b", "c"):
+            self.plant_tests("test/%s_test.gleam" % name, "%s_works_test" % name)
         self.dir = self.root / "state"
         self.dir.mkdir()
+
+    def plant_tests(self, file: str, *names: str) -> None:
+        path = self.repository / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join("pub fn %s() -> Nil {\n  Nil\n}\n\n" % name for name in names))
 
     def environment(self, failing: str = "", **settings: str) -> dict[str, str]:
         # The load of the machine that runs these tests decides nothing unless a test sets the limit.
@@ -65,7 +73,7 @@ class RunTestsTest(unittest.TestCase):
             "PATH": "%s:%s:/usr/bin:/bin" % (self.root / "tools", Path(sys.executable).parent),
             "HOME": str(self.root),
             "PLANT_DIR": str(self.dir),
-            "PLANT_FAILING_FILES": failing,
+            "PLANT_FAILING_TESTS": failing,
             "GENESIS_TEST_LOAD_LIMIT": "100000",
             **settings,
         }
@@ -99,26 +107,39 @@ class RunTestsTest(unittest.TestCase):
         log = self.dir / "calls"
         return log.read_text().splitlines() if log.exists() else []
 
-    def test_the_implementer_runs_one_chosen_file_by_the_positional_filter(self):
+    def test_the_implementer_runs_a_chosen_file_by_the_names_of_its_tests(self):
         guidance = (REPOSITORY / ".claude" / "agents" / "implementer.md").read_text()
         self.assertIn("scripts/workflow/run_tests test/<a>_test.gleam", guidance, "the builder's brief names the script")
         self.assertNotIn("GENESIS_TEST_FILES", guidance, "the variable the runner no longer reads is gone")
-        done = self.run_script("test/a_test.gleam")
+        self.plant_tests("test/link/d_test.gleam", "first_test", "second_2_test")
+        with open(self.repository / "test/link/d_test.gleam", "a") as file:
+            file.write("fn private_test() {\n}\n\npub fn helper() {\n}\n\n// pub fn commented_test() {\n")
+        done = self.run_script("test/link/d_test.gleam")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(
-            self.calls(), ["%s|test -- test/a_test.gleam|loaded=yes" % self.repository],
-            "one `gleam test -- FILE` run, started from the repository with the environment loaded",
+            self.calls(),
+            ["%s|test -- --test link/d_test.first_test --test link/d_test.second_2_test|loaded=yes" % self.repository],
+            "the file's public tests by name, started from the repository with the environment loaded",
         )
 
-    def test_a_chosen_test_run_of_two_files_runs_each_file_once(self):
-        done = self.run_script("test/b_test.gleam", "test/a_test.gleam", "test/b_test.gleam", failing="test/b_test.gleam")
-        self.assertEqual(done.returncode, 1, "a file that failed fails the run: " + done.stdout + done.stderr)
+    def test_a_run_of_several_files_starts_the_runner_once_with_each_file_once(self):
+        done = self.run_script("test/b_test.gleam", "test/a_test.gleam", "test/b_test.gleam", failing="b_test.b_works_test")
+        self.assertEqual(done.returncode, 1, "a test that failed fails the run: " + done.stdout + done.stderr)
         self.assertEqual(
             [call.split("|")[1] for call in self.calls()],
-            ["test -- test/b_test.gleam", "test -- test/a_test.gleam"],
-            "each file once, in the order named, and the failing first file did not stop the second",
+            ["test -- --test b_test.b_works_test --test a_test.a_works_test"],
+            "one start-up for the whole run",
         )
+
+    def test_a_run_that_names_no_file_or_a_file_with_no_test_runs_nothing(self):
         self.assertEqual(self.run_script().returncode, 2, "no file named is a usage error")
+        self.plant_tests("test/support/helper.gleam", "helper")
+        for file in ("test/support/helper.gleam", "test/absent_test.gleam", "src/a_test.gleam"):
+            with self.subTest(file=file):
+                done = self.run_script("test/a_test.gleam", file)
+                self.assertEqual(done.returncode, 2, done.stderr)
+                self.assertIn(file, done.stderr, "the refusal names the file")
+        self.assertEqual(self.calls(), [])
 
     def test_a_run_waits_for_the_place_another_run_holds(self):
         first = self.start_held("test/a_test.gleam")
@@ -163,6 +184,47 @@ class RunTestsTest(unittest.TestCase):
         self.assertEqual(done.returncode, 75, done.stderr)
         self.assertIn("load", done.stderr)
         self.assertEqual(self.calls(), [])
+
+    def start_waiting(self, file: str, waiting: int) -> subprocess.Popen:
+        """A run that has joined the line behind a held run, which then has `waiting` runs in it."""
+        run = subprocess.Popen(
+            ["scripts/workflow/run_tests", file], cwd=self.repository, env=self.environment(),
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        )
+        self.addCleanup(run.stderr.close)
+        self.addCleanup(run.wait)
+        self.addCleanup(run.kill)
+        self.assertIn("waiting for another test run", run.stderr.readline())
+        self.assertEqual(len(self.tickets()), waiting)
+        return run
+
+    def tickets(self) -> list[Path]:
+        return list((self.root / ".genesis-prime" / "locks").glob("test-ticket-*"))
+
+    def test_waiting_runs_start_in_the_order_they_came(self):
+        self.start_held("test/a_test.gleam")
+        # Each waiter looks once a second from its own start, so without the line the order of four is a matter of luck.
+        names = ("c", "b", "b", "c")
+        waiting = []
+        for number, name in enumerate(names, start=1):
+            waiting.append(self.start_waiting("test/%s_test.gleam" % name, waiting=number))
+            time.sleep(0.15)
+        self.release()
+        self.assertEqual([run.wait(timeout=50) for run in waiting], [0] * len(names))
+        self.assertEqual([call.split("--test ")[1][0] for call in self.calls()], ["a", *names])
+        self.assertEqual(self.tickets(), [], "a run that got its place leaves the line")
+
+    def test_a_run_that_gave_up_or_was_killed_in_the_line_holds_nobody_back(self):
+        first = self.start_held("test/a_test.gleam")
+        self.assertEqual(self.run_script("test/b_test.gleam", GENESIS_TEST_WAIT_SECONDS="0").returncode, 75)
+        self.assertEqual(self.tickets(), [], "a run that gave up leaves the line")
+        killed = self.start_waiting("test/b_test.gleam", waiting=1)
+        killed.kill()
+        killed.wait(timeout=30)
+        self.release()
+        self.assertEqual(first.wait(timeout=30), 0)
+        self.assertEqual(self.run_script("test/c_test.gleam", GENESIS_TEST_WAIT_SECONDS="0").returncode, 0)
+        self.assertEqual(self.tickets(), [], "the killed run's ticket is cleared away")
 
     def test_two_places_let_two_runs_go_at_once(self):
         two = {"GENESIS_TEST_PLACES": "2", "GENESIS_TEST_WAIT_SECONDS": "0"}
