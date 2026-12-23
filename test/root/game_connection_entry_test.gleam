@@ -16,6 +16,7 @@
 import bots/game_client
 import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/guild/guild
 import genesis_prime/data/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
 }
@@ -32,6 +33,7 @@ import genesis_prime/data/message/unit_stat_value
 import genesis_prime/map/message.{Join}
 import genesis_prime/platform/account_session.{Claimed}
 import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{Kept}
 import genesis_prime/platform/socket/exchange.{
   AskGame, AskStore, FromGame, FromHandOff, FromSessions, FromStore,
@@ -177,6 +179,8 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       }
     })
   let assert [
+    guild_told,
+    guild_watched,
     OwnEffect(step.TellWatched(
       watch,
       connection_exchange.AskGame(exchange.TellGroups(groups_rule.Message(
@@ -186,12 +190,22 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
     )),
     ..before
   ] = list.reverse(after_the_burst)
-    as "the connection tells the groups service last"
+    as "the connection tells the groups service, then the guilds service, last"
   assert watch == game_connection_support.groups_watch
     && connection == ConnectionId(1)
     && card.identity == game_connection_support.groups_identity()
     && card.details.name == "Ab Cd"
     as "the character is here, with its card"
+  assert [guild_watched, guild_told]
+    == [
+      Watch(guild.service_watch, step.Guilds),
+      game_connection_support.guilds_told(guilds_rule.Enter(
+        level: 1,
+        arrived: True,
+        enter_number: 1,
+      )),
+    ]
+    as "after the groups service it watches the guilds service and tells it the character has come into the world, at its level, in the connection's first Enter"
   let assert [row_told] = who_support.index_tells(taken)
     as "the who index is told the character's row"
   assert list.reverse(before)
@@ -210,7 +224,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
       OwnEffect(StartTimer(TimerId(18), 12_800_000)),
       Watch(game_connection_support.groups_watch, step.Groups),
     ]
-    as "the connection watches the unit of its player before it tells the unit to begin, joins its groups, the who index is told its row and the who list's resend timer starts, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry, and last it watches the groups service and tells it the character is here"
+    as "the connection watches the unit of its player before it tells the unit to begin, joins its groups, the who index is told its row and the who list's resend timer starts, the save timer starts and the quest reset timer starts for Friday 2025-04-25 10:00 UTC, 48,800,000 ms after the entry, and then it watches the groups service and tells it the character is here"
   assert support.asked(taken) == None
   assert !support.stops(taken)
 }

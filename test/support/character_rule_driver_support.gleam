@@ -542,6 +542,7 @@ pub fn a_chatter() -> #(State, Rules, copy.Revisions) {
       gear: 0,
       path: 0,
       title: 0,
+      guild: 0,
       tradeskills: 0,
     ),
   )

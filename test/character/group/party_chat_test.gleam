@@ -227,6 +227,7 @@ pub fn a_party_line_without_a_group_or_a_service_is_refused_test() -> Nil {
   let assert Ok(#(down, lost)) =
     character_rule.watch_ended(
       state: waiting,
+      rules:,
       watch: WatchId(service_watch),
       end: step.Crashed,
     )

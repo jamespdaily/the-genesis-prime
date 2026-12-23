@@ -892,7 +892,7 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
             color_3: 9,
           ),
         ),
-        field_8: 0,
+        alternate_cost: 0,
       )),
     ),
     #(
@@ -906,8 +906,8 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.GuildOperationRequest(message: GuildOperationRequest(
         realm_id: 1,
         guild_id: 7,
-        field_3: 0,
-        field_4: 0,
+        rank: 0,
+        data: 0,
         name: "Ann",
         operation: guild_operation.Invite,
       )),

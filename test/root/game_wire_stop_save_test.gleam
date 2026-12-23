@@ -255,6 +255,7 @@ pub fn a_stop_while_a_periodic_save_waits_saves_the_place_test() -> Nil {
   let player =
     stop_save_support.in_the_world(started:, number: 1, name: "Zed Qu")
     |> stop_save_support.moved(time:)
+    |> stop_save_support.guild_listed(time:)
   let locks = stop_save_support.lock_pool(started)
   let lock = table_lock_support.lock_table(pool: locks, table: "character")
   // The clock's barrier waits for the connection to take a system message, which it takes only

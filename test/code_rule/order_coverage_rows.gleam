@@ -289,6 +289,7 @@ fn news_rows() -> List(Row) {
         "UnitStateEnded",
         "PropertiesChanged",
         "Stealth",
+        "GuildChanged",
       ],
       cover: Independent(unread_news),
     ),
@@ -820,9 +821,9 @@ pub fn family_rows() -> List(Row) {
     Row(
       module: connection,
       type_name: "Message",
-      variants: ["SentByGroups", "SentByGroupPeer"],
+      variants: ["SentByGroups", "SentByGroupPeer", "SentByGuilds"],
       cover: Independent(
-        "what the groups service or an inviter's connection sends, each from its one sender in the order sent and outside the map",
+        "what the groups service, the guilds service or an inviter's connection sends, each from its one sender in the order sent and outside the map",
       ),
     ),
     Row(
@@ -942,6 +943,7 @@ pub fn family_rows() -> List(Row) {
         "quest_reset_timer",
         "daily_login_timer",
         "group_retry_timer",
+        "guild_retry_timer",
         "who_resend_timer",
         "connection_world.deadline_due",
       ],

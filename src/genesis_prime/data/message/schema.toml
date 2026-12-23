@@ -5790,7 +5790,7 @@ id = 0x0481
 name = "guild_register"
 direction = "client_to_server"
 evidence = "opcode.0x481"
-summary = "the client asks to register a guild at a registrar: the unit id of the registrar (the client sends 0 unless the player's interaction is with a creature of kind 0x46), the guild type, the guild name and the master, council and member rank names in the order GuildLib.Create passes them, the standard (all parts 0 from the Lua call) and one flag the Lua call passes as 0"
+summary = "the client asks to register a guild at a registrar: the unit id of the registrar (the client sends 0 unless the player's interaction has the kind the guild type needs: 0x46 for type 1, 0x47 for type 3, 0x54 for type 7), the guild type, the guild name and the master, council and member rank names in the order GuildLib.Create passes them, the standard as the registration window chose it and one bit for the alternate cost in service tokens, which GuildLib.Create passes as 0"
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140091630", named_by = "opcode.0x481" },
   { name = "guild_type", kind = "unsigned", bits = 4, evidence = "0x140091630", named_by = "opcode.0x481" },
@@ -5799,7 +5799,7 @@ fields = [
   { name = "council_rank_name", kind = "wide_text", evidence = "0x140091630", named_by = "opcode.0x481" },
   { name = "member_rank_name", kind = "wide_text", evidence = "0x140091630", named_by = "opcode.0x481" },
   { name = "standard", kind = "record", record = "guild_standard", evidence = "0x140091630", named_by = "opcode.0x481" },
-  { name = "field_8", kind = "unsigned", bits = 1, evidence = "0x140091630", open = "What does the 1-bit flag mean? GuildLib.Create passes 0 and no use was traced (opcode.0x481)." },
+  { name = "alternate_cost", kind = "unsigned", bits = 1, evidence = "0x140091630", named_by = "opcode.0x481" },
 ]
 
 [[message]]
@@ -5817,14 +5817,14 @@ id = 0x04B1
 name = "guild_operation_request"
 direction = "client_to_server"
 evidence = "opcode.0x4b1"
-summary = "the client asks for an operation on a guild: the guild's identity, two values the senders always set to 0, a name (read for kick and invite, empty otherwise) and the operation: 1 disband, 8 invite, 9 kick, 10 leave, 11 request the roster"
+summary = "the client asks for an operation on a guild: the guild's identity, a rank counted from 0, a data value, a text and the operation; a field an operation does not use is 0 or empty"
 fields = [
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400915f0", named_by = "opcode.0x4b1" },
   { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x1400915f0", named_by = "opcode.0x4b1" },
-  { name = "field_3", kind = "unsigned", bits = 32, evidence = "0x140090b40", open = "What does the 32-bit value mean? Every sender sets it to 0 (opcode.0x4b1)." },
-  { name = "field_4", kind = "unsigned", bits = 64, evidence = "0x140090b40", open = "What does the 64-bit value mean? Every sender sets it to 0 (opcode.0x4b1)." },
+  { name = "rank", kind = "unsigned", bits = 32, evidence = "0x140090b40", named_by = "opcode.0x4b1" },
+  { name = "data", kind = "unsigned", bits = 64, evidence = "0x140090b40", named_by = "opcode.0x4b1" },
   { name = "name", kind = "wide_text", evidence = "0x140090b40", named_by = "opcode.0x4b1" },
-  { name = "operation", kind = "unsigned", bits = 6, evidence = "0x140090b40", named_by = "opcode.0x4b1", values_type = "GuildOperation", values = [ { value = 1, name = "disband", evidence = "opcode.0x4b1" }, { value = 8, name = "invite", evidence = "opcode.0x4b1" }, { value = 9, name = "kick", evidence = "opcode.0x4b1" }, { value = 10, name = "leave", evidence = "opcode.0x4b1" }, { value = 11, name = "request_roster", evidence = "opcode.0x4b1" } ] },
+  { name = "operation", kind = "unsigned", bits = 6, evidence = "0x140090b40", named_by = "opcode.0x4b1", values_type = "GuildOperation", values = [ { value = 1, name = "disband", evidence = "opcode.0x4b1" }, { value = 2, name = "add_rank", evidence = "opcode.0x4b1" }, { value = 3, name = "remove_rank", evidence = "opcode.0x4b1" }, { value = 4, name = "modify_rank", evidence = "opcode.0x4b1" }, { value = 5, name = "nominate_or_vote", evidence = "opcode.0x4b1" }, { value = 6, name = "promote", evidence = "opcode.0x4b1" }, { value = 7, name = "demote", evidence = "opcode.0x4b1" }, { value = 8, name = "invite", evidence = "opcode.0x4b1" }, { value = 9, name = "kick", evidence = "opcode.0x4b1" }, { value = 10, name = "leave", evidence = "opcode.0x4b1" }, { value = 11, name = "request_roster", evidence = "opcode.0x4b1" }, { value = 15, name = "rename_rank", evidence = "opcode.0x4b1" }, { value = 16, name = "set_nameplate", evidence = "opcode.0x4b1" }, { value = 21, name = "make_leader", evidence = "opcode.0x4b1" }, { value = 27, name = "set_message_of_the_day", evidence = "opcode.0x4b1" }, { value = 28, name = "set_note", evidence = "opcode.0x4b1" }, { value = 29, name = "set_flags", evidence = "opcode.0x4b1" }, { value = 33, name = "set_info", evidence = "opcode.0x4b1" }, { value = 39, name = "set_recruitment", evidence = "opcode.0x4b1" } ] },
 ]
 
 [[message]]
@@ -5942,6 +5942,17 @@ fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140093050", named_by = "opcode.0x4ae" },
   { name = "guild_name", kind = "wide_text", evidence = "0x140093050", named_by = "opcode.0x4ae" },
   { name = "guild_type", kind = "unsigned", bits = 4, evidence = "0x140093050", named_by = "opcode.0x4ae" },
+]
+
+[[message]]
+id = 0x04D4
+name = "guild_unit_ids"
+direction = "server_to_client"
+evidence = "opcode.0x4d4"
+summary = "the guilds a unit in view belongs to: the unit id and the ids of its guilds, which replace the whole list the client keeps for the unit; an empty list clears it"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4d4", named_by = "opcode.0x4d4" },
+  { name = "guild_ids", kind = "array", count_bits = 8, element = "unsigned", element_bits = 64, evidence = "opcode.0x4d4", named_by = "opcode.0x4d4" },
 ]
 
 [[message]]

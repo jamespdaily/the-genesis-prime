@@ -147,6 +147,8 @@ import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/group/group
+import genesis_prime/character/guild/founding
+import genesis_prime/character/guild/guild
 import genesis_prime/character/info/info
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
@@ -227,6 +229,8 @@ import genesis_prime/data/message/generic_unlock_request.{
 import genesis_prime/data/message/group_character
 import genesis_prime/data/message/group_place
 import genesis_prime/data/message/group_stat
+import genesis_prime/data/message/guild_register
+import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_result.{HousingResult}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
@@ -305,8 +309,8 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/unit/copy.{
-  BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
-  PathChanged, QuestsChanged, TitleChanged, TradeskillsChanged,
+  BarsChanged, GearChanged, GearKind, GuildChanged, ItemsChanged, LevelChanged,
+  LevelKind, PathChanged, QuestsChanged, TitleChanged, TradeskillsChanged,
 }
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
@@ -458,6 +462,9 @@ pub type Out {
   Invited(effect: friend_invite.ShellEffect)
   /// A watch, tell or retry timer of the group feature that the host carries out.
   Grouped(effect: group.ShellEffect)
+  /// A watch, unwatch, tell, channel change or retry timer of the guild feature that the host
+  /// carries out.
+  Guilded(effect: guild.ShellEffect)
   /// What the trade feature has the connection carry out.
   Traded(effect: trade.ShellEffect)
   /// A tell, table read or resend timer of the who list that the host carries out.
@@ -516,11 +523,22 @@ pub fn step(
         connection: rules.connection,
       ),
     )
+  // The guilds service is told a changed level or path, ahead of the step's outs for the same
+  // reason.
+  let #(after, levelled) =
+    guild_decided(
+      state: after,
+      decided: guild.changed(
+        state: after.guild,
+        player: guild_player(state: after, rules:),
+      ),
+    )
   #(
     after,
     list.flatten([
       copied,
       told,
+      levelled,
       calls_after_quest_state(state: after, rules:, outs:),
     ]),
   )
@@ -551,8 +569,9 @@ fn who_row(state state: State, rules rules: Rules) -> who.WhoPlayer {
     character_id: store.character_id_number(id: state.character_id),
     name: state.loaded.name,
     realm_name: rules.realm_name,
-    // The server has no guilds.
-    guild_name: None,
+    guild_name: option.map(guild.nameplate(state.guild), fn(shown) {
+      shown.name
+    }),
     level: state.loaded.level,
     race_id: state.loaded.race_id.value,
     class_id: state.loaded.class_id.value,
@@ -681,6 +700,9 @@ fn sent_by(
     | character_message.GroupAsked(..)
     | character_message.GroupTold(..)
     | character_message.GroupDelivered(..)
+    | character_message.GuildEntered(..)
+    | character_message.GuildAsked(..)
+    | character_message.GuildDelivered(..)
     | character_message.TradeDelivered(..)
     | character_message.Informed(..)
     | character_message.RotationAsked(..)
@@ -995,6 +1017,40 @@ fn taken(
         state:,
         decided: group.delivered(group: state.group, addressed:),
       )
+    character_message.GuildEntered(own_realm:) ->
+      guild_decided(
+        state:,
+        decided: guild.entered(
+          state: state.guild,
+          player: guild_player(state:, rules:),
+          realm_id: own_realm,
+        ),
+      )
+    character_message.GuildAsked(request:, own_realm:) ->
+      case state.leaving {
+        Some(_) -> dropped(state:, what: "a guild request of a leaving player")
+        None ->
+          guild_decided(
+            state:,
+            decided: guild.operated(
+              state: state.guild,
+              player: guild_player(state:, rules:),
+              request:,
+              realm_id: own_realm,
+              now_ms: now.monotonic_ms,
+            ),
+          )
+      }
+    character_message.GuildDelivered(addressed:) ->
+      guild_decided(
+        state:,
+        decided: guild.delivered(
+          state: state.guild,
+          player: guild_player(state:, rules:),
+          addressed:,
+          now_unix_ms: step.unix_milliseconds(now:),
+        ),
+      )
     character_message.TradeDelivered(delivery:) ->
       trade_decided(
         state:,
@@ -1122,16 +1178,25 @@ fn taken(
 pub fn attached(state state: State) -> #(State, List(Out)) {
   let #(barrier, release) =
     barrier.reattached(barrier: state.barrier, revisions: state.barrier.sent)
-  released_with_chat(
-    state: State(
-      ..state,
-      barrier:,
-      unit_ended: False,
-      probing: [],
-      reported_zone: 0,
-    ),
-    release:,
-  )
+  let #(state, released) =
+    released_with_chat(
+      state: State(
+        ..state,
+        barrier:,
+        unit_ended: False,
+        probing: [],
+        reported_zone: 0,
+      ),
+      release:,
+    )
+  // A new unit shows no guild until it is told.
+  case guild.nameplate(state.guild) {
+    Some(shown) -> {
+      let #(state, out) = guild_shown(state:, nameplate: Some(shown))
+      #(state, list.append(released, [out]))
+    }
+    None -> #(state, released)
+  }
 }
 
 /// A move the unit asked for: a paused character hands it back whole to the unit, which sends
@@ -1691,6 +1756,8 @@ fn read_store(
       title_revoke_answered(state:, title_id:, answer:)
     character_ask.ReadSavingShownTitle(title_id:, answer:) ->
       title_show_answered(state:, title_id:, answer:)
+    character_ask.ReadFoundingGuild(founding:, held:, seq:, answer:) ->
+      guild_founded(state:, rules:, now:, founding:, held:, seq:, answer:)
   }
 }
 
@@ -2460,6 +2527,7 @@ fn read_map(
     | character_ask.SavingTaxiNode(..)
     | character_ask.RevokingTitle(..)
     | character_ask.SavingShownTitle(..)
+    | character_ask.FoundingGuild(..)
     | character_ask.ResettingAmps(..)
     | character_ask.Binding(..)
     | character_ask.Informing(..)
@@ -2790,15 +2858,27 @@ fn ended_without_a_save(
   }
 }
 
-/// The end of the watch a whisper's target is found through: the speaker is answered 0x1d9 and
-/// the whisper forgotten. `Error(Nil)` when the watch is none of the chat's.
+/// The end of one of the character's watches: the guilds service's, which is watched again;
+/// the trades service's; the groups service's; a friend invite's; or the one a whisper's target
+/// is found through, where the speaker is answered 0x1d9 and the whisper forgotten. `Error(Nil)`
+/// when the watch is none of theirs.
 pub fn watch_ended(
   state state: State,
+  rules rules: Rules,
   watch watch: step.WatchId,
   end end: step.EndKind,
 ) -> Result(#(State, List(Out)), Nil) {
-  trade.watch_ended(trade: state.trade, watch:)
-  |> result.map(trade_decided(state:, decided: _))
+  guild.watch_ended(
+    state: state.guild,
+    player: guild_player(state:, rules:),
+    watch:,
+    end:,
+  )
+  |> result.map(guild_decided(state:, decided: _))
+  |> result.lazy_or(fn() {
+    trade.watch_ended(trade: state.trade, watch:)
+    |> result.map(trade_decided(state:, decided: _))
+  })
   |> result.lazy_or(fn() {
     group.watch_ended(group: state.group, watch:, end:)
     |> result.map(group_decided(state:, decided: _))
@@ -2900,6 +2980,233 @@ fn group_decided(
     })
   let #(state, written) = writing(state: State(..state, group:), frames:)
   #(state, list.flatten([logs, written, carried]))
+}
+
+/// What the guild feature reads of this character.
+fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
+  guild.Player(
+    connection: rules.connection,
+    character_id: state.character_id,
+    level: state.loaded.level,
+    path: state.loaded.path,
+  )
+}
+
+/// The unit is copied the guild its nameplate shows.
+fn guild_shown(
+  state state: State,
+  nameplate nameplate: Option(copy.Nameplate),
+) -> #(State, Out) {
+  let #(state, out, _) =
+    copy_sent(state:, change: GuildChanged(nameplate:), before: [])
+  #(state, out)
+}
+
+/// The guild feature's new state and what it decided, as outs: its lines, its frames, then what
+/// the host carries out and what the unit is copied, in the order made.
+fn guild_decided(
+  state state: State,
+  decided decided: #(guild.State, List(guild.Effect)),
+) -> #(State, List(Out)) {
+  let #(state, logs, frames, carried) = guild_parts(state:, decided:)
+  let #(state, written) = writing(state:, frames:)
+  #(state, list.flatten([logs, written, carried]))
+}
+
+/// What `guild_decided` sorts, with the frames unwritten.
+fn guild_parts(
+  state state: State,
+  decided decided: #(guild.State, List(guild.Effect)),
+) -> #(State, List(Out), List(Frame), List(Out)) {
+  let #(guild, effects) = decided
+  // A nameplate's copy is counted in the state, so it is made before the effects are sorted.
+  let #(state, parts) =
+    list.map_fold(effects, State(..state, guild:), fn(state, effect) {
+      case effect {
+        guild.Log(level:, text:) -> #(state, AsLine(level:, text:))
+        guild.Send(frame:) -> #(state, AsFrame(frame:))
+        guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
+        guild.Shows(guild: shown) -> {
+          let #(state, out) = guild_shown(state:, nameplate: shown)
+          #(state, AsCarried(out))
+        }
+      }
+    })
+  let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
+  #(state, logs, frames, carried)
+}
+
+/// The client's 0x0481: a refusal is answered at once, an accepted founding asks the store, and
+/// the intent stays unsettled until the answer.
+fn guild_registered(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  register register: guild_register.GuildRegister,
+) -> #(State, List(Out)) {
+  let founder =
+    founding.Founder(
+      registrar: interaction.registrar_held(
+        window: state.window,
+        unit_id: register.unit_id,
+        player: standing_of(state:, place: facts.place),
+        facts:,
+        tables: rules.tables,
+      ),
+      level: state.loaded.level,
+      member: option.is_some(state.guild.guild),
+      credits: currency.credits(currencies: state.currencies),
+    )
+  case founding.checked(tables: rules.tables, request: register, founder:) {
+    Error(result) -> founding_refused(state:, seq:, result:)
+    Ok(founding) ->
+      asks_store(
+        state:,
+        request: store.Guilds(store.FoundGuild(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          name: founding.name,
+          ranks: founding.ranks,
+          currency_type_id: currency.credits_type,
+          held: founder.credits,
+          cost: founding.cost,
+        )),
+        kind: character_ask.FoundingGuild(
+          founding:,
+          held: founder.credits,
+          seq:,
+        ),
+      )
+  }
+}
+
+fn founding_refused(
+  state state: State,
+  seq seq: Int,
+  result result: guild_result.GuildResult,
+) -> #(State, List(Out)) {
+  let #(state, logs, frames, carried) =
+    guild_parts(state:, decided: #(
+      state.guild,
+      guild.refused(state: state.guild, result:),
+    ))
+  intent_settled(
+    state:,
+    seq:,
+    before: list.append(logs, carried),
+    frames:,
+    told: quiet,
+    copied: [],
+  )
+}
+
+/// The store's answer to a founding: the guild is taken as the character's, its credits are the
+/// price less, or the client is told why nothing was founded.
+fn guild_founded(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  founding founding: founding.Founding,
+  held held: Int,
+  seq seq: Int,
+  answer answer: store.GuildsAnswer,
+) -> #(State, List(Out)) {
+  let named = "the founding of the guild " <> founding.name
+  case answer {
+    store.GuildFounded(guild_id:) -> {
+      let total = held - founding.cost
+      let now_unix_ms = step.unix_milliseconds(now:)
+      let state =
+        State(
+          ..state,
+          currencies: currency.with_amount(
+            currencies: state.currencies,
+            currency_type_id: currency.credits_type,
+            total:,
+          ),
+        )
+      let guild =
+        store.GuildStanding(
+          guild_id:,
+          name: founding.name,
+          message_of_the_day: "",
+          info_message: "",
+          created_ms: now_unix_ms,
+          ranks: founding.ranks,
+          member_count: 1,
+          member: store.GuildMemberRow(
+            character_id: state.character_id,
+            rank_index: 0,
+            name: state.loaded.name,
+            gender: state.loaded.gender,
+            class_id: state.loaded.class_id,
+            path: state.loaded.path,
+            level: state.loaded.level,
+            last_saved_ms: now_unix_ms,
+            note: "",
+          ),
+        )
+      let #(state, logs, frames, carried) =
+        guild_parts(
+          state:,
+          decided: guild.founded(
+            state: state.guild,
+            player: guild_player(state:, rules:),
+            guild:,
+            now_unix_ms:,
+          ),
+        )
+      intent_settled(
+        state:,
+        seq:,
+        before: list.append(logs, carried),
+        frames: list.append(frames, [
+          currency.changed_frame(
+            currency_type_id: currency.credits_type,
+            total:,
+          ),
+        ]),
+        told: quiet,
+        copied: [],
+      )
+    }
+    store.FounderInGuild ->
+      founding_refused(state:, seq:, result: guild_result.AtMaxGuildCount)
+    store.GuildNameHeld ->
+      founding_refused(state:, seq:, result: guild_result.GuildNameUnavailable)
+    store.RankNamesAlike ->
+      founding_refused(state:, seq:, result: guild_result.DuplicateRankName)
+    store.FounderNotHeld -> {
+      let #(state, outs) =
+        founding_refused(state:, seq:, result: guild_result.UnableToProcess)
+      #(state, [
+        Log(
+          level: LogWarning,
+          text: named
+            <> " saved nothing: a later login or a newer save holds the character, or it holds other credits",
+        ),
+        ..outs
+      ])
+    }
+    store.GuildRefused(constraint:) -> {
+      let #(state, outs) =
+        founding_refused(state:, seq:, result: guild_result.UnableToProcess)
+      #(state, [
+        Log(
+          level: LogError,
+          text: named <> " was refused by the constraint " <> constraint,
+        ),
+        ..outs
+      ])
+    }
+    store.GuildsSettled(..)
+    | store.GuildRosterRead(..)
+    | store.GuildMembersCounted(..) -> #(state, [
+      Ends(level: LogError, text: named <> " was answered as another ask"),
+    ])
+  }
 }
 
 /// What the trade feature reads of this character beside the facts the unit read: its unit, its
@@ -3181,6 +3488,10 @@ fn forwarded(
       panic as "the friendship request is the character's own and is not forwarded by the unit"
     intent_character.Group(..) ->
       panic as "the group request is the character's own and is not forwarded by the unit"
+    intent_character.GuildOperation(..) ->
+      panic as "the guild request is the character's own and is not forwarded by the unit"
+    intent_character.GuildRegister(register:) ->
+      guild_registered(state:, rules:, seq:, facts:, register:)
     intent_character.Mail(..) ->
       panic as "the mail request is the character's own and is not forwarded by the unit"
     intent_character.Report(..) ->
@@ -5167,6 +5478,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Online(..)
     | Invited(..)
     | Grouped(..)
+    | Guilded(..)
     | Traded(..)
     | Listed(..)
     | RunCommand(..)
@@ -10100,6 +10412,14 @@ fn timer_fired(
           card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
         ),
       )
+    character_message.GuildRetryTimer ->
+      guild_decided(
+        state:,
+        decided: guild.retry_due(
+          state: state.guild,
+          player: guild_player(state:, rules:),
+        ),
+      )
     character_message.LootHolderTimer -> {
       let loot_holder.Held(holder:, frames:, moves:) =
         loot_holder.due(holder: state.loot_holder, now_ms: now.monotonic_ms)
@@ -10207,7 +10527,15 @@ fn pull(
                 connection: rules.connection,
               ),
             )
-          #(state, list.flatten([behind, invited, ungrouped]))
+          let #(state, unguilded) =
+            guild_decided(
+              state:,
+              decided: guild.left(
+                state: state.guild,
+                player: guild_player(state:, rules:),
+              ),
+            )
+          #(state, list.flatten([behind, invited, ungrouped, unguilded]))
         }
         // A logout ends the connection, and the drops in the holder end with it.
         after_save.Leaving(..) -> #(

@@ -39,6 +39,10 @@ import genesis_prime/data/message/flight_purchase_request.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/guild_operation_request.{
+  type GuildOperationRequest,
+}
+import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
@@ -94,6 +98,10 @@ pub type Intent {
   /// One of the seven group requests (0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446,
   /// 0x0453).
   Group(asked: group.Asked)
+  /// The client's request to register a guild at a registrar (0x0481).
+  GuildRegister(register: guild_register.GuildRegister)
+  /// The client's guild operation request (0x04B1).
+  GuildOperation(request: GuildOperationRequest)
   /// The trade invite (0x192), accept (0x18C), decline (0x191) and cancel (0x18F).
   Trade(asked: trade.Asked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.

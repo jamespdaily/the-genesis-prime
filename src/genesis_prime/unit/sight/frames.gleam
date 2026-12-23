@@ -10,6 +10,8 @@ import genesis_prime/data/message/combat_log_entry
 import genesis_prime/data/message/combat_log_resurrect.{CombatLogResurrect}
 import genesis_prime/data/message/combat_log_stealth.{CombatLogStealth}
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/guild_unit_ids.{GuildUnitIds}
+import genesis_prime/data/message/guild_unit_name.{GuildUnitName}
 import genesis_prime/data/message/half_float
 import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/message/movement_face_point.{MovementFacePoint}
@@ -389,6 +391,32 @@ pub fn item_visuals_frame(
       unit_item_visuals_changed.encode,
     )
   Frame(message_id: unit_item_visuals_changed.message_id, body:)
+}
+
+/// 0x4ae {unit, name, type} and 0x4d4 {unit, ids}: the guild a unit in view shows on its
+/// nameplate and the guilds it is in (`opcode.0x4ae`, `opcode.0x4d4`); both empty for none.
+pub fn unit_guild_frames(
+  unit_id unit_id: Int,
+  guild_name guild_name: String,
+  guild_type guild_type: Int,
+  guild_ids guild_ids: List(Int),
+) -> List(Frame) {
+  [
+    Frame(
+      message_id: guild_unit_name.message_id,
+      body: bit_stream.must(
+        GuildUnitName(unit_id:, guild_name:, guild_type:),
+        guild_unit_name.encode,
+      ),
+    ),
+    Frame(
+      message_id: guild_unit_ids.message_id,
+      body: bit_stream.must(
+        GuildUnitIds(unit_id:, guild_ids:),
+        guild_unit_ids.encode,
+      ),
+    ),
+  ]
 }
 
 /// 0x189 {unit, title}: the title shown on the unit, 0 for none (`opcode.0x189`): the client

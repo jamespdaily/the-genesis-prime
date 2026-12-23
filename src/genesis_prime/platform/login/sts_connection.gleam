@@ -752,6 +752,8 @@ fn found(
         session,
         "the store answered the ask for the account with an answer for a character info lookup",
       )
+    step.Answer(FromStore(store.ForGuilds(..))) ->
+      panic as "the STS login asks nothing of guilds"
     step.Answer(FromStore(ForResidence(..))) ->
       end_for(
         session,

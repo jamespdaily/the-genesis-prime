@@ -137,6 +137,7 @@ import genesis_prime/data/message/guild_result_notice_second.{
   type GuildResultNoticeSecond,
 }
 import genesis_prime/data/message/guild_roster.{type GuildRoster}
+import genesis_prime/data/message/guild_unit_ids.{type GuildUnitIds}
 import genesis_prime/data/message/guild_unit_name.{type GuildUnitName}
 import genesis_prime/data/message/housing_basics.{type HousingBasics}
 import genesis_prime/data/message/housing_plots.{type HousingPlots}
@@ -505,6 +506,7 @@ pub type ServerMessage {
   GuildRemoved(message: GuildRemoved)
   GuildNameplateChange(message: GuildNameplateChange)
   GuildUnitName(message: GuildUnitName)
+  GuildUnitIds(message: GuildUnitIds)
   GuildResultNotice(message: GuildResultNotice)
   GuildResultNoticeSecond(message: GuildResultNoticeSecond)
   GuildRanks(message: GuildRanks)
@@ -1065,6 +1067,7 @@ pub fn decode(
         GuildNameplateChange,
       )
     0x04AE -> decoded(body, message_id, guild_unit_name.decode, GuildUnitName)
+    0x04D4 -> decoded(body, message_id, guild_unit_ids.decode, GuildUnitIds)
     0x04C9 ->
       decoded(body, message_id, guild_result_notice.decode, GuildResultNotice)
     0x04CA ->
@@ -1310,6 +1313,7 @@ pub fn name(message: ServerMessage) -> String {
     GuildRemoved(..) -> "guild_removed"
     GuildNameplateChange(..) -> "guild_nameplate_change"
     GuildUnitName(..) -> "guild_unit_name"
+    GuildUnitIds(..) -> "guild_unit_ids"
     GuildResultNotice(..) -> "guild_result_notice"
     GuildResultNoticeSecond(..) -> "guild_result_notice_second"
     GuildRanks(..) -> "guild_ranks"
