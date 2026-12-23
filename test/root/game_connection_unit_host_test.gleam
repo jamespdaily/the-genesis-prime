@@ -180,6 +180,7 @@ pub fn the_host_watches_the_unit_and_the_unit_watches_the_host_and_its_map_test(
   let rows = [
     #("the host, at the map's answer", support.watches(hosted), [
       #(connection_state.unit_watch, step.Unit(address)),
+      #(game_connection_support.groups_watch, step.Groups),
     ]),
     #(
       "the unit, at its start: its map, then the host that is its link",
