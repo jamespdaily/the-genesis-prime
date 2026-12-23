@@ -30,6 +30,7 @@
 //// last was sent. It is the game connection that is pinged here; the other two
 //// are idle.
 
+import argv
 import bots/game_client
 import bots/login_client.{type Ports}
 import bots/socket_read
@@ -173,6 +174,19 @@ pub fn describe(stage: Stage) -> String {
     Create -> "the create"
     EnterWorld -> "the world entry"
     FirstPong -> "the first pong"
+  }
+}
+
+/// The number of a run's first account: the program's only argument, 0 with none.
+pub fn first_account() -> Int {
+  case argv.load().arguments {
+    [] -> 0
+    [number] ->
+      case int.parse(number) {
+        Ok(first) -> first
+        Error(Nil) -> panic as "the argument is the number of the first account"
+      }
+    _ -> panic as "the only argument is the number of the first account"
   }
 }
 
@@ -491,6 +505,20 @@ pub fn enter(
     )
   let #(_entry, have) = play_into_world(game:, character_id:)
   #(game, auth, character_id, have)
+}
+
+/// `enter`, then a wait that takes the frames the server still writes after the entry's last
+/// message (0x01BC), so what the caller reads next is its own. No message ends those writes, so
+/// this waits for the time, not an event. Gives the game connection, the auth connection and the
+/// bytes kept beyond what was read.
+pub fn enter_settled(
+  account account: Account,
+  ports ports: Ports,
+) -> #(game_client.Game, mug.Socket, BitArray) {
+  let #(game, auth, _character_id, kept) = enter(account:, ports:)
+  process.sleep(1000)
+  let #(_late, have) = game_client.drain(game:, have: kept)
+  #(game, auth, have)
 }
 
 /// Where a walking player is: when it sent its last 0x0637, and when it sent each,

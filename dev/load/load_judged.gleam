@@ -58,6 +58,8 @@ pub type Event {
   /// An add a connection sent that the server answered with 0x03B5, on a connection still open
   /// when its burst was settled (`load/load_friendship`).
   AddsAnswered
+  /// A group a pair of players formed and left (`load/load_groups`).
+  GroupsFormed
 }
 
 /// Every event.
@@ -76,6 +78,7 @@ pub fn all() -> List(Event) {
     BuysAnswered,
     BuysHeld,
     AddsAnswered,
+    GroupsFormed,
   ]
 }
 
@@ -95,6 +98,7 @@ pub fn name(event: Event) -> String {
     BuysAnswered -> "buys answered"
     BuysHeld -> "buys held by the store"
     AddsAnswered -> "adds answered"
+    GroupsFormed -> "groups formed"
   }
 }
 

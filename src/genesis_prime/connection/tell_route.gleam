@@ -5,16 +5,18 @@
 
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
+import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/exchange.{
   AskGame, AskHandOff, AskSessions, AskStore,
 } as _
 import genesis_prime/platform/step/step.{type Address, type Now}
 import genesis_prime/shared/chat/chat_tell.{type Tell as ChatTell}
 import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
+import genesis_prime/shared/group/group_tell.{type Tell as GroupTell}
 import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun,
-  AskPresence, Change, Event, SentByChat, SentByFriend, Strike, TellChat,
-  TellFriend, TellMap, TellMove, TellUnit,
+  AskPresence, Change, Event, SentByChat, SentByFriend, SentByGroupPeer, Strike,
+  TellChat, TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove, TellUnit,
 }
 import genesis_prime/unit/mail.{type Mail}
 import genesis_prime/unit/message.{type HostTold}
@@ -25,6 +27,8 @@ import genesis_prime/unit/message.{type HostTold}
 pub type RequestKind {
   ChatTellKind(tell: ChatTell)
   FriendTellKind(tell: FriendTell)
+  GroupPeerTellKind(tell: GroupTell)
+  GroupsTellKind(message: groups_rule.Message)
   UnitTellKind(told: HostTold, stamp: Now)
   MapJoinKind(map: MapId, join: map_message.Message)
   OtherKind
@@ -35,6 +39,8 @@ pub fn kind_of(request request: Request) -> RequestKind {
   case request {
     AskGame(TellChat(tell:)) -> ChatTellKind(tell:)
     AskGame(TellFriend(tell:)) -> FriendTellKind(tell:)
+    AskGame(TellGroupPeer(tell:)) -> GroupPeerTellKind(tell:)
+    AskGame(TellGroups(message:)) -> GroupsTellKind(message:)
     AskGame(TellUnit(told:, stamp:, ..)) -> UnitTellKind(told:, stamp:)
     AskGame(AskMap(map:, message: map_message.Join(..) as join)) ->
       MapJoinKind(map:, join:)
@@ -51,8 +57,8 @@ pub fn kind_of(request request: Request) -> RequestKind {
 
 /// The message a connection takes a `Tell` effect's request as, told to the address `to`,
 /// or `Error(Nil)` for a request that is no tell to a connection: an ask, a tell to a map, a
-/// tell to the player's own unit (`told_to_a_unit`), or a move, which a unit tells a viewer's unit
-/// itself.
+/// tell to the player's own unit (`told_to_a_unit`), a move, which a unit tells a viewer's unit
+/// itself, or a tell to the groups service.
 pub fn told_to_a_connection(
   to _to: Address,
   request request: Request,
@@ -60,7 +66,9 @@ pub fn told_to_a_connection(
   case kind_of(request:) {
     ChatTellKind(tell:) -> Ok(SentByChat(tell:))
     FriendTellKind(tell:) -> Ok(SentByFriend(tell:))
-    UnitTellKind(..) | MapJoinKind(..) | OtherKind -> Error(Nil)
+    GroupPeerTellKind(tell:) -> Ok(SentByGroupPeer(tell:))
+    GroupsTellKind(..) | UnitTellKind(..) | MapJoinKind(..) | OtherKind ->
+      Error(Nil)
   }
 }
 
@@ -69,8 +77,12 @@ pub fn told_to_a_connection(
 pub fn told_to_a_unit(request request: Request) -> Result(#(Mail, Now), Nil) {
   case kind_of(request:) {
     UnitTellKind(told:, stamp:) -> Ok(#(mail.FromHost(told:), stamp))
-    ChatTellKind(..) | FriendTellKind(..) | MapJoinKind(..) | OtherKind ->
-      Error(Nil)
+    ChatTellKind(..)
+    | FriendTellKind(..)
+    | GroupPeerTellKind(..)
+    | GroupsTellKind(..)
+    | MapJoinKind(..)
+    | OtherKind -> Error(Nil)
   }
 }
 

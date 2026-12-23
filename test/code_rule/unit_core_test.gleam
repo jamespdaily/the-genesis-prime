@@ -324,10 +324,12 @@ pub fn no_unit_module_builds_a_map_ask_test() -> Nil {
 
 /// The requests of the game a connection or a unit hands the platform
 /// (`unit/exchange` `GameAsk`), by name: a request to the map is one variant, `TellMap`, so a
-/// new tell of the map is a variant of the map's `Told`, never a new one here.
+/// new tell of the map is a variant of the map's `Told`, never a new one here. The groups
+/// service is no map and holds no connection's state, so its tell and the group tell between
+/// two connections are variants of their own.
 const game_asks = [
   "AskMap", "AskMapRun", "AskPresence", "TellMap", "TellMove", "TellChat",
-  "TellFriend", "TellUnit",
+  "TellFriend", "TellUnit", "TellGroups", "TellGroupPeer",
 ]
 
 /// The variants of `GameAsk` that are not in the fixed list, and those of it that are missing.
@@ -352,7 +354,7 @@ pub fn the_exchange_variants_equal_the_fixed_list_test() -> Nil {
   assert game_asks_off_the_list(file: planted_file)
     == [
       "TellBroadcast", "AskMapRun", "AskPresence", "TellMove", "TellChat",
-      "TellFriend", "TellUnit",
+      "TellFriend", "TellUnit", "TellGroups", "TellGroupPeer",
     ]
     as "a request built like a map tell is off the list, and each missing one is reported"
   let exchange =
@@ -361,5 +363,5 @@ pub fn the_exchange_variants_equal_the_fixed_list_test() -> Nil {
       text: source.read("src/genesis_prime/unit/exchange.gleam"),
     )
   assert game_asks_off_the_list(file: exchange) == []
-    as "GameAsk holds the asks of a map, its run and the registry, the tell of a map, and the chat, friend, unit and move tells"
+    as "GameAsk holds the asks of a map, its run and the registry, the tell of a map, and the chat, friend, unit, move and group tells"
 }
