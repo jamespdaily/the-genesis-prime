@@ -465,11 +465,7 @@ pub fn a_plain_craft_takes_satchel_first_then_bags_gives_the_output_and_tells_0x
   assert told(outs:) == []
     as "the client is told nothing before the store has saved"
   let #(after, saved) =
-    answered(
-      state: asking,
-      rules: bench.rules,
-      answer: stacks_made(request: the_ask(outs: outs)),
-    )
+    answered(state: asking, rules: bench.rules, answer: stacks_made(request:))
   assert told(outs: saved)
     == [
       Counted(guid: first_guid, count: 2, reason: reason_crafting),
@@ -957,7 +953,7 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
       answered(
         state: asking,
         rules: bench.rules,
-        answer: stacks_made(request: the_ask(outs: outs)),
+        answer: stacks_made(request: the_ask(outs:)),
       )
     assert list.contains(
       told(outs: saved_outs),
@@ -1049,7 +1045,7 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
       answered(
         state: asking,
         rules: bench.rules,
-        answer: stacks_made(request: the_ask(outs: outs)),
+        answer: stacks_made(request: the_ask(outs:)),
       )
     #(experience_after, saved.tradeskills, told(outs: saved_outs))
   }

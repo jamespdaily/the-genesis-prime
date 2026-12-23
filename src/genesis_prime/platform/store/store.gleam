@@ -1573,7 +1573,7 @@ pub type ItemsRequest {
   /// `placed` and the experience of the tradeskill `tradeskill_id` are as they are held
   /// (`held_count`, `held`, `experience`), each stack of `taken` is lowered by its `sold_count`
   /// and deleted when that empties it, each satchel row is set to its `after` (a row that
-  /// reaches 0 holds 0, as the move out of the satchel leaves it), each stack of `placed` is
+  /// reaches 0 holds 0, as the move out of the satchel leaves it), the stacks of `placed` are
   /// raised and made as `BuyFromVendor` does it, and the tradeskill's experience is set to
   /// `experience_after`. `satchel` names a material once. Answered by `StacksMade` with the
   /// stacks made (none when `placed` makes none), and `ItemsNotSaved` when the login is no

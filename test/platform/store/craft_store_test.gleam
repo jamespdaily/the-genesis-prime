@@ -22,8 +22,8 @@ import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
   type HeldItem, type HeldTradeskill, CharacterLoaded, ForItems, ForTradeskills,
-  HeldItem, HeldTradeskill, ItemsNotSaved, MaterialChange, NewStack, Placed,
-  SaveRefused, SoldStack, StackGrowth, StacksMade, TradeskillsSaved,
+  HeldItem, HeldTradeskill, ItemsNotSaved, MaterialChange, Placed, SaveRefused,
+  SoldStack, StackGrowth, StacksMade, TradeskillsSaved,
 }
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/craft_spell
@@ -194,7 +194,7 @@ fn first(
 ) -> store.Request {
   let assert [#(metal, _, _, _), #(cloth, _, _, _)] = stacks
     as "the seeded bags hold the metal and the cloth"
-  giving(
+  craft_request(
     stored:,
     epoch:,
     experience: 0,
@@ -214,12 +214,7 @@ fn first(
     ],
     placed: [
       Placed(item2_id: Item2Id(output_item), grow: [], make: [
-        NewStack(
-          location: 1,
-          bag_index: 1,
-          stack_count: 5,
-          words: store.plain_words,
-        ),
+        character_support.plain_stack(index: 1, count: 5),
       ]),
     ],
   )
@@ -239,7 +234,7 @@ fn second(
   experience experience: Int,
   make make: List(store.NewStack),
 ) -> store.Request {
-  giving(
+  craft_request(
     stored:,
     epoch:,
     experience:,
@@ -273,7 +268,7 @@ fn ask(stored stored: Stored, request request: store.Request) -> store.Answer {
 
 /// A craft request of the seeded character's tradeskill under `epoch`, from `experience` to
 /// `experience_after`.
-fn giving(
+fn craft_request(
   stored stored: Stored,
   epoch epoch: store.SessionEpoch,
   experience experience: Int,
@@ -308,71 +303,53 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
   let before = held(stored:)
   let assert [#(metal, _, _, _), #(cloth, _, _, _)] = before.stacks
     as "the seeded bags hold the metal and the cloth"
+  // A stack of each of two Item2s, the second's at `second_index`, with the satchel's counts
+  // and the experience.
+  let two_items = fn(epoch, second_index) {
+    craft_request(
+      stored:,
+      epoch:,
+      experience: 0,
+      experience_after: 10,
+      taken: [],
+      satchel: [
+        MaterialChange(material_id: metal_material, held: 6, after: 1),
+        MaterialChange(material_id: cloth_material, held: 2, after: 0),
+      ],
+      placed: [
+        Placed(item2_id: Item2Id(output_item), grow: [], make: [
+          character_support.plain_stack(index: 2, count: 3),
+        ]),
+        Placed(item2_id: Item2Id(cloth_item), grow: [], make: [
+          character_support.plain_stack(index: second_index, count: 4),
+        ]),
+      ],
+    )
+  }
   // One place already taken (the metal's, for the second Item2) saves nothing: not the first
   // Item2's stack, not the satchel's counts, not the experience.
-  assert ask(
-      stored:,
-      request: giving(
-        stored:,
-        epoch: before.epoch,
-        experience: 0,
-        experience_after: 10,
-        taken: [],
-        satchel: [
-          MaterialChange(material_id: metal_material, held: 6, after: 1),
-          MaterialChange(material_id: cloth_material, held: 2, after: 0),
-        ],
-        placed: [
-          Placed(item2_id: Item2Id(output_item), grow: [], make: [
-            character_support.plain_stack(index: 2, count: 3),
-          ]),
-          Placed(item2_id: Item2Id(cloth_item), grow: [], make: [
-            character_support.plain_stack(index: 0, count: 4),
-          ]),
-        ],
-      ),
-    )
+  assert ask(stored:, request: two_items(before.epoch, 0))
     == ForItems(SaveRefused(constraint: "character_item_one_per_slot"))
     as "one place already taken refuses the whole save"
   let refused = held(stored:)
   assert rows(held: refused) == rows(held: before)
     as "the refused save changed no stack, no satchel count and no experience"
-  // Two made stacks of different Item2s, with the satchel's counts and the experience.
   let assert ForItems(StacksMade(made:)) =
-    ask(
-      stored:,
-      request: giving(
-        stored:,
-        epoch: refused.epoch,
-        experience: 0,
-        experience_after: 10,
-        taken: [],
-        satchel: [
-          MaterialChange(material_id: metal_material, held: 6, after: 1),
-          MaterialChange(material_id: cloth_material, held: 2, after: 0),
-        ],
-        placed: [
-          Placed(item2_id: Item2Id(output_item), grow: [], make: [
-            character_support.plain_stack(index: 2, count: 3),
-          ]),
-          Placed(item2_id: Item2Id(cloth_item), grow: [], make: [
-            character_support.plain_stack(index: 3, count: 4),
-          ]),
-        ],
-      ),
-    )
+    ask(stored:, request: two_items(refused.epoch, 3))
     as "two stacks of different Item2s are saved in one request"
   assert shown(made:) == [#(output_item, 2, 3), #(cloth_item, 3, 4)]
     as "each made stack is answered with its own Item2, place and count"
-  let assert [HeldItem(item_guid: output, ..), HeldItem(item_guid: second, ..)] =
-    made
+  let assert [
+    HeldItem(item_guid: output, ..),
+    HeldItem(item_guid: made_cloth, ..),
+  ] = made
   let two = held(stored:)
   assert two.stacks
     == [
       #(metal, metal_item, 0, 6),
       #(cloth, cloth_item, 1, 2),
       #(output, output_item, 2, 3),
-      #(second, cloth_item, 3, 4),
+      #(made_cloth, cloth_item, 3, 4),
     ]
     as "both stacks are held"
   assert two.satchel == [#(metal_material, 1)]
@@ -384,7 +361,7 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
   let assert ForItems(StacksMade(made:)) =
     ask(
       stored:,
-      request: giving(
+      request: craft_request(
         stored:,
         epoch: two.epoch,
         experience: 10,
@@ -406,21 +383,21 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
     as "a grown stack and a made stack are saved in one request"
   assert shown(made:) == [#(metal_item, 4, 2)]
     as "only the made stack is answered"
-  let assert [HeldItem(item_guid: third, ..)] = made
+  let assert [HeldItem(item_guid: made_metal, ..)] = made
   let grown = held(stored:)
   assert grown.stacks
     == [
       #(metal, metal_item, 0, 6),
       #(cloth, cloth_item, 1, 2),
       #(output, output_item, 2, 8),
-      #(second, cloth_item, 3, 4),
-      #(third, metal_item, 4, 2),
+      #(made_cloth, cloth_item, 3, 4),
+      #(made_metal, metal_item, 4, 2),
     ]
     as "the output stack grew and the new stack is held"
   // No placed item: only the satchel's counts and the experience.
   assert ask(
       stored:,
-      request: giving(
+      request: craft_request(
         stored:,
         epoch: grown.epoch,
         experience: 20,
@@ -583,12 +560,7 @@ pub fn a_craft_is_saved_all_or_none_and_a_stale_count_changes_nothing_test() -> 
         output_held: 5,
         experience: 10,
         make: [
-          NewStack(
-            location: 1,
-            bag_index: 1,
-            stack_count: 1,
-            words: store.plain_words,
-          ),
+          character_support.plain_stack(index: 1, count: 1),
         ],
       ),
     )
