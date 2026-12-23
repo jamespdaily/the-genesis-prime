@@ -853,20 +853,32 @@ pub fn guild_character_create_answers_what_the_store_refused_test() -> Nil {
   let #(state, rules, _) = founding()
   list.each(
     [
-      #(store.FounderInGuild, guild_result.AtMaxGuildCount),
-      #(store.GuildNameHeld, guild_result.GuildNameUnavailable),
-      #(store.RankNamesAlike, guild_result.DuplicateRankName),
-      #(store.FounderNotHeld, guild_result.UnableToProcess),
       #(
+        "a founder in a guild",
+        store.FounderInGuild,
+        guild_result.AtMaxGuildCount,
+      ),
+      #("a held name", store.GuildNameHeld, guild_result.GuildNameUnavailable),
+      #(
+        "rank names alike",
+        store.RankNamesAlike,
+        guild_result.DuplicateRankName,
+      ),
+      #(
+        "a founder the store does not hold",
+        store.FounderNotHeld,
+        guild_result.UnableToProcess,
+      ),
+      #(
+        "another constraint",
         store.GuildRefused(constraint: "guild_name_follows_rule_2"),
         guild_result.UnableToProcess,
       ),
     ],
     fn(row) {
-      let #(answer, result) = row
+      let #(why, answer, result) = row
       let #(after, outs) =
         answered(state, rules, Answered(store.ForGuilds(answer)))
-      let why = string.inspect(answer)
       assert results(written(outs)) == [result] as why
       assert after.currencies == state.currencies && after.guild.guild == None
         as why
