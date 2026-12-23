@@ -4,7 +4,8 @@ name: nightly
 # does not hide another. World-data: the whole-data sweeps, each of which reads a whole
 # file of the world database or the ground (every spawn, every route, every quest
 # objective) and needs several GiB of literals in one VM; a pull request's check does not
-# run that part (GENESIS_WHOLE_DATA unset); this run starts the sweeps. Bot measures: a
+# run that part (GENESIS_WHOLE_DATA unset); this run starts the sweeps, in shares that run
+# at the same time, each a job of its own, because one job did not end in time. Bot measures: a
 # pull request runs the two bot-measure parts only when it changes a file the bots
 # exercise, so a change that did not is tested here. The run is red when a job fails and
 # is the report: nothing writes an issue. Run it by hand from the Actions tab.
@@ -18,6 +19,12 @@ permissions:
 
 jobs:
   world-data:
+    name: world-data ${{ matrix.share }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each share K/N of one split (test/tools/test_shard.gleam), once.
+        share: ["1/3", "2/3", "3/3"]
     runs-on: ubuntu-24.04
     # The check stops a part at its wall cap of 1500 s (below), so 30 minutes covers the
     # cold setup, that cap and the steps after it.
@@ -56,7 +63,7 @@ jobs:
       - name: Check the part
         env:
           GENESIS_WHOLE_DATA: "1"
-        run: ./check part world-data
+        run: ./check part world-data ${{ matrix.share }}
 
   bot-measure-exile:
     runs-on: ubuntu-24.04

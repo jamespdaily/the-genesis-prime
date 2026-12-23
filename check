@@ -15,9 +15,10 @@
 #                         each part that starts the built code (for client-suite
 #                         only where the client is, since only its client rows test
 #                         reads the build), and migrations for squirrel. K/N is for
-#                         gleam-test only and required there: the Kth of N shards of
-#                         the test modules (below). A bad name or shard prints the
-#                         usage and exits 2 before anything runs.
+#                         gleam-test, which needs it, and world-data, which may be
+#                         given one: the Kth of N shards of the test modules (below),
+#                         and each takes no other name with it. A bad name or shard
+#                         prints the usage and exits 2 before anything runs.
 #        ./check scope BASE
 #                         whether the files changed since the commit BASE are all in
 #                         the light set (below), for CI's pull request run, which asks
@@ -247,6 +248,9 @@
 #                  client's tables)
 #                                                       (after gleam-build)
 #   world-data     the tests tagged world_data, in a VM of its own beside gleam-test
+#                  (`./check part world-data K/N` runs those of shard K of N, by the
+#                  rule of the gleam-test shards; a shard whose report counts no passed
+#                  test fails the part; the nightly runs every shard, each a job)
 #                  (about a minute alone, and the content load over the real ground);
 #                  the whole-data sweeps among them run only in the nightly workflow
 #                  (test/support/whole_data); skipped where the test cannot run:
@@ -393,7 +397,7 @@ usage() {
   echo "       ./check scope BASE         whether the files changed since BASE are all light: exit 0 for a light change, 1 for any other case"
   echo "       ./check bot-scope BASE     whether the files changed since BASE are all bot-free: exit 0 for a change no bot reads, 1 for any other case"
   echo "       ./check ci-only BASE       runs the CI-only checks the files changed since BASE select (the header lists them), and nothing when none is selected"
-  echo "       ./check part NAME... [K/N] one or more of: ${full_parts/ literal-area/}; K/N only for gleam-test, which needs it and takes no other name"
+  echo "       ./check part NAME... [K/N] one or more of: ${full_parts/ literal-area/}; K/N only for gleam-test, which needs it, and world-data, which may have it, each with no other name"
   exit 2
 }
 
@@ -408,7 +412,7 @@ case "$mode" in
     [ "$#" -ge 2 ] || usage
     part_name=${2:-}
     part_shard=
-    if [ "$part_name" = gleam-test ]; then
+    if [ "$part_name" = gleam-test ] || { [ "$part_name" = world-data ] && [[ "${3:-}" == */* ]]; }; then
       part_shard=${3:-}
       [ -z "${4:-}" ] || usage
       shard_number=${part_shard%%/*}
@@ -755,6 +759,7 @@ quick_python_folders="scripts/setup scripts/workflow scripts/data"
 # (the modules it imports in src, dev and test) and BotReachTest compares it with the bot-free set.
 ci_only_triggers=(
   ".github/workflows/check.yml|test_check_script"
+  ".github/workflows/nightly.yml|test_check_script"
   ".tool-versions|test_check_script"
   ".gitattributes|test_check_script"
   ".claude/skills/decoding-the-client/scripts/check_support.py|test_check_script"
@@ -1242,7 +1247,8 @@ wait_for_status() {
 #
 # A shard (part gleam-test K/N) gives both runs GENESIS_TEST_SHARD=K/N and fails when its first
 # run's report counts no passed test, because a shard that skipped every test must not pass. The
-# serial run may run none: a shard holds a serial test only by chance.
+# serial run may run none: a shard holds a serial test only by chance. A shard of world-data
+# (part world-data K/N) is given to its one run and fails the same way.
 
 # part_limits: the parts that hold a test that runs past the runner's 60 s: a whole measure or a
 # whole-table sweep. One row each: the part, its limit in ms (three times the longest the part's
@@ -1378,18 +1384,21 @@ report_passed() {
   report_rows "$1" | awk -F'\t' '$1 == "passed" { count++ } END { print count + 0 }'
 }
 
+# shard_ran_nothing REPORT: succeeds, and says so, when the run is a shard's (part_shard) and wrote
+# a REPORT that counts no passed test.
+shard_ran_nothing() {
+  [ -n "${part_shard:-}" ] && [ -f "$1" ] && [ "$(report_passed "$1")" = 0 ] || return 1
+  echo "no test ran in shard $part_shard: its report counts no passed test"
+}
+
 gleam_test() {
-  local status=0 workers=() shard=
+  local status=0 workers=() shard=${part_shard:-}
   local first_report="$work/gleam-test.first.json" serial_report="$work/gleam-test.serial.json"
   local first_settings=(GENESIS_LITERAL_PEAK_FILE="$work/literal-peak" GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1 GENESIS_TEST_SKIP_QUEST_WALK=1)
   [ -z "$test_workers" ] || workers=(--workers "$test_workers")
-  [ -z "${shard_count:-}" ] || shard="$shard_number/$shard_count"
   rm -f "$first_report" "$serial_report"
   test_run gleam-test "${first_settings[@]}" GENESIS_TEST_SHARD="$shard" -- "${workers[@]}" --timeout 60000 --json-report "$first_report" --no-color || status=1
-  if [ -n "$shard" ] && [ -f "$first_report" ] && [ "$(report_passed "$first_report")" = 0 ]; then
-    echo "no test ran in shard $shard: its first run's report counts no passed test"
-    status=1
-  fi
+  ! shard_ran_nothing "$first_report" || status=1
   test_run gleam-test GENESIS_TEST_SHARD="$shard" -- --tag serial --timeout 60000 --json-report "$serial_report" --no-color || status=1
   return $status
 }
@@ -1422,13 +1431,17 @@ tagged_part_wanted() {
   [ "$1" != world-data ] || [ -n "${GENESIS_WORLD_DATA:-}" ]
 }
 
-# tagged_part_test PART: the tests of the part's tag alone.
+# tagged_part_test PART: the tests of the part's tag alone, for world-data those of its shard
+# when it was given one. A shard is read from the report test_run gives a part with a limit.
 tagged_part_test() {
-  local part=$1 settings=()
+  local part=$1 settings=() status=0
   if in_list "$part" "$tagged_parts_with_a_peak"; then
     settings=(GENESIS_LITERAL_PEAK_FILE="$work/literal-peak-$part")
   fi
-  test_run "$part" "${settings[@]}" -- --tag "${part//-/_}"
+  [ "$part" != world-data ] || settings+=(GENESIS_TEST_SHARD="${part_shard:-}")
+  test_run "$part" "${settings[@]}" -- --tag "${part//-/_}" || status=$?
+  [ "$part" != world-data ] || ! shard_ran_nothing "$work/$part.report.json" || status=1
+  return $status
 }
 
 # fast_tag_test_run PART: the tests of the tag tag_of_fast_part names alone, in a run of their
