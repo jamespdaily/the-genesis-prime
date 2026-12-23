@@ -341,7 +341,7 @@ pub fn step_outcomes(
       pair_stands(tables:, worlds:, stored: held, pairs: training).1,
       pair_stands(
         tables:,
-        worlds: circle_worlds(tables:),
+        worlds: beyond_worlds(tables:),
         stored: held,
         pairs: beyond,
       ).1,
@@ -416,7 +416,7 @@ pub fn stand_circles(
     receivers.0,
     beyond_stands(
       tables:,
-      worlds: circle_worlds(tables:),
+      worlds: beyond_worlds(tables:),
       stored: held,
       after: standing_at(stands: receivers.0),
     ).0,
@@ -540,7 +540,7 @@ pub fn place(
   let #(beyond_stands, beyond_skipped) =
     beyond_stands(
       tables:,
-      worlds: circle_worlds(tables:),
+      worlds: beyond_worlds(tables:),
       stored: held_anywhere,
       after: list.flatten([
         standing_at(stands: click_stands),
@@ -1380,12 +1380,18 @@ fn standing_at(stands stands: List(ClickStand)) -> List(#(Marker, List(Int))) {
   })
 }
 
-/// The world of every circle the client has a row of: the worlds the beyond stands name their
-/// markers in, whether a stored spawn is in them or not, but for the Skyplot (`off_the_plots`).
+/// The world of every circle the client has a row of, the Skyplot too: the worlds the ranks are
+/// worked out in (`rank_space`), so a world the placement leaves out moves no id.
 fn circle_worlds(tables tables: table_store.Tables) -> Set(Int) {
   world_location2.all(tables)
   |> list.map(fn(row) { row.world_id })
-  |> off_the_plots
+  |> set.from_list
+}
+
+/// The worlds the beyond stands are placed in, whether a stored spawn is in them or not: every
+/// circle's, but for the Skyplot (`off_the_plots`).
+fn beyond_worlds(tables tables: table_store.Tables) -> Set(Int) {
+  circle_worlds(tables:) |> off_the_plots
 }
 
 /// The talk, use and choice stands of every world but the training world: each creature of
@@ -2045,9 +2051,10 @@ fn partitioned(results results: List(Result(a, e))) -> #(List(a), List(e)) {
 }
 
 /// The worlds that hold a stored row, but for the Skyplot (`off_the_plots`): the ones an
-/// objective's creatures are placed in, the beyond stands aside (`circle_worlds`).
+/// objective's creatures are placed in, the beyond stands aside (`beyond_worlds`).
 fn served_worlds(stored stored: List(Row)) -> Set(Int) {
   list.map(stored, fn(row) { row.world_id })
+  |> set.from_list
   |> off_the_plots
 }
 
@@ -2055,9 +2062,8 @@ fn served_worlds(stored stored: List(Row)) -> Set(Int) {
 /// comes from what its owner built, so a placement by the client's markers there would stand the
 /// same creatures on every plot. It is the one world the server gives a residence a map in
 /// (genesis_prime/character/residence/residence_map).
-fn off_the_plots(world_ids: List(Int)) -> Set(Int) {
-  set.from_list(world_ids)
-  |> set.delete(start_place.skyplot_world)
+fn off_the_plots(worlds: Set(Int)) -> Set(Int) {
+  set.delete(worlds, start_place.skyplot_world)
 }
 
 /// The marker, or why it cannot hold a creature: no row, or a world that is not served

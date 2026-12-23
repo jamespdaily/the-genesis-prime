@@ -3761,12 +3761,23 @@ pub fn no_objectives_creature_stands_on_a_plot_though_the_exit_pad_is_stored_the
     })
     |> list.map(fn(row) { row.creature_id })
   }
-  let elsewhere = in_world(placed_beside_a_row_of(51), 51)
+  let off_plots = placed_beside_a_row_of(51)
+  let elsewhere = in_world(off_plots, 51)
   assert list.all([boss, 17_946, 11_070], list.contains(elsewhere, _))
     as "in another world with a stored row the target, the receiver and the used creature stand"
   let plot_world = start_place.skyplot_world
   let plot = placed_beside_a_row_of(plot_world)
   assert in_world(plot, plot_world) == [] as "on a plot none of them stands"
+  // A saved quest names the objects it has counted by these ids.
+  let ids_in_the_training_world = fn(placed) {
+    list.filter(objective_spawn.rows_of(placed), fn(row: Row) {
+      row.world_id == world
+    })
+    |> list.map(fn(row) { #(number_of(row), row.creature_id) })
+  }
+  let ids = ids_in_the_training_world(plot)
+  assert ids != [] && ids == ids_in_the_training_world(off_plots)
+    as "the markers on a plot keep their ranks, so the creatures of another world keep their ids"
   assert list.contains(
     plot.skipped,
     objective_spawn.Skipped(
