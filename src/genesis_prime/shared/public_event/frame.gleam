@@ -25,8 +25,10 @@ import gleam/option
 /// The PublicEventObjective's resource pool 3: the objective shows none.
 const no_resource_pool = 3
 
-/// 0x0D6's end reason for an event that ran to its end.
-const ran_to_its_end = 1
+/// 0x0D6's end reason for an event that succeeded: a guess from 0x113's leave reasons, where 1
+/// is a complete success, since the client's names for this field are not proved
+/// (`opcode.0xd6`).
+const succeeded = 1
 
 /// The frame that tells `news`.
 pub fn of(news: News) -> Frame {
@@ -73,7 +75,7 @@ pub fn of(news: News) -> Frame {
         body: bit_stream.must(
           PublicEventEnd(
             event_id: end.event_id.value,
-            end_reason: ran_to_its_end,
+            end_reason: succeeded,
             elapsed_ms: end.elapsed_ms,
             own_stats: PublicEventStats(mask: 0, values: []),
             teams: [],

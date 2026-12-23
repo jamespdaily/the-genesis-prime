@@ -3326,8 +3326,8 @@ fn condition_decided(
       equality_verdict(comparison:, equal: value == 0),
     )
     // The checks do not read the map's public events, so every objective counts 0, whoever
-    // the unit is; the value is compared as an unsigned 32-bit number by the six comparisons, any other code
-    // being false (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
+    // the unit is; the value is compared as an unsigned 32-bit number by the six comparisons,
+    // any other code being false (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
     // A marked guess: the public event manager exists in every session. The client's record
     // says the check fails when the manager is absent; if it is absent in some sessions, the
     // conditions that pass here fail there.

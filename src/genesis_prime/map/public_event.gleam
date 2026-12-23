@@ -27,9 +27,9 @@ import gleam/option.{type Option, None, Some}
 import gleam/pair
 import gleam/result
 
-/// Flags of an objective, read as bezgelor reads them (guesses): it opens later (0x01), the
-/// event does not need it (0x04), its success ends the event (0x10).
-const opens_later = 0x01
+/// Flags of an objective, read as bezgelor reads them (guesses): it is open when the event
+/// starts (0x01), the event does not need it (0x04), its success ends the event (0x10).
+const opens_at_start = 0x01
 
 const optional = 0x04
 
@@ -129,14 +129,17 @@ pub fn new(
 }
 
 /// An open-world event with no condition to its start, whose every objective is a kill of
-/// stored creatures or a timed win, at least one of them a kill, all open from the start and
-/// none able to fail it.
+/// stored creatures or a timed win, at least one of them a kill, none able to fail it and one
+/// at least that decides its end. Every objective opens with the run, also one the data does not
+/// open at the start (the server's choice, a guess: event 401 opens its countdown alone, and its
+/// kills show beside it), so an event whose first objective must be done before the others open
+/// is refused.
 fn can_run(
   event event: Event,
   anchor anchor: Anchor,
   stored stored: List(target_group.Unit),
 ) -> Bool {
-  let later = list.filter(event.objectives, has(_, opens_later))
+  let first = list.filter(event.objectives, has(_, opens_at_start))
   open_world(event.event_type)
   && event.parent == 0
   && event.live_event == 0
@@ -146,9 +149,12 @@ fn can_run(
   && list.any(event.objectives, is_kill)
   && list.all(event.objectives, runs(_, stored))
   && {
-    list.all(later, has(_, optional))
-    || list.length(later) == list.length(event.objectives)
+    list.all(first, has(_, optional))
+    || list.length(first) == list.length(event.objectives)
   }
+  && list.any(event.objectives, fn(objective) {
+    has(objective, wins) || !has(objective, optional)
+  })
 }
 
 fn open_world(event_type: EventType) -> Bool {
@@ -588,6 +594,7 @@ pub fn gaps() -> List(gap.Entry) {
       "a sub-event of a parent event, a live event's event, an event with a minimum level and an objective with a parent are not run",
       "a failure timer other than a timed win's is not run, so an event with one never starts",
       "an objective that opens after the run starts is not run",
+      "a kill objective that names no group, for which the client marks every unit, is not run, so an event with one never starts",
       "what a timed win's end starts, such as a new wave, is not run",
       "a kill counts only for the player who struck the killing blow, and only when that player is in the event",
       "there are no votes, teams other than the Public Team, stats, medals, scoreboard, rewards or end lists",

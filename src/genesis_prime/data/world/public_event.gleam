@@ -185,7 +185,9 @@ fn objective(
   )
 }
 
-/// A kill of a group that names none holds no unit.
+/// A kill objective that names no group (objectId 0) gets a tree that holds no unit. The client
+/// marks every unit for one (`PublicEventObjective.objectId.type_0`), which the server does not
+/// run (genesis_prime/map/public_event).
 fn objective_type(
   tables tables: table_store.Tables,
   row row: objective_table.PublicEventObjective,

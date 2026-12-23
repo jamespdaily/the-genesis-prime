@@ -262,8 +262,14 @@ pub fn only_an_event_the_server_can_finish_starts_test() -> Nil {
       #("no anchor", Event(..event, anchor: None), here, False),
       #("a radius of 0", with_radius(0.0), here, False),
       #(
-        "one of the two opening later",
+        "a kill that opens after a timed win the event needs",
         with_timed(fn(timed) { Objective(..timed, flags: 0x01) }),
+        here,
+        False,
+      ),
+      #(
+        "no objective that decides the end",
+        with_kill(fn(kill) { Objective(..kill, flags: 0x04) }),
         here,
         False,
       ),
