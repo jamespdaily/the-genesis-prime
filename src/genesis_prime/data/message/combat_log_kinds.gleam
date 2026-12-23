@@ -29,7 +29,7 @@ pub fn encode(message: CombatLogKinds) -> Result(BitArray, EncodeError) {
     "hidden_kinds",
     message.hidden_kinds,
     32,
-    16_384,
+    16384,
   )
   |> bit_stream.finish
 }
@@ -41,7 +41,7 @@ pub fn decode(body: BitArray) -> Result(CombatLogKinds, DecodeError) {
     reader,
     "hidden_kinds",
     32,
-    16_384,
+    16384,
   ))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(CombatLogKinds(hidden_kinds:))

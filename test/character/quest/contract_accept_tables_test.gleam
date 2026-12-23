@@ -254,10 +254,7 @@ fn accepts_over_days(tables tables: table_store.Tables) -> #(Int, Int) {
               as { "a refusal names code 16 or 17: " <> text }
             assert verdict != Acceptable
               || string.contains(text, "refuses with code 16")
-              as {
-                "a contract the manager lists is refused only by the roll: "
-                <> text
-              }
+              as { "a contract the manager lists is refused only by the roll: " <> text }
             False
           }
           _ -> {
