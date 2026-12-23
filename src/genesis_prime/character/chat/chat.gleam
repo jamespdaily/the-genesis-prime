@@ -202,8 +202,9 @@ pub fn party_frame(chat chat: Chat, news news: PartyNews) -> Frame {
 
 /// The speaker as a line that reaches across map runs shows it to this player.
 ///
-/// Open: the client's reader of 0x1c8's unit id is not traced. A reader outside the speaker's
-/// map run holds no unit of that id, so the server sends 0 there.
+/// The client shows the line's bubble over the unit of this id on a channel with flag 0x10, as
+/// Party has (`opcode.0x1c8`). The id names another unit, or none, in a reader's map outside the
+/// speaker's run, so the server sends 0 there.
 fn as_seen(chat chat: Chat, speaker speaker: Speaker) -> Speaker {
   use <- bool.guard(when: is_in_my_run(chat:, speaker:), return: speaker)
   Speaker(..speaker, unit_id: 0)

@@ -127,7 +127,8 @@ pub type Settings {
 
 /// A party line and what it shows of its speaker, whose identity the command and the delivery
 /// carry beside it: the speaker's unit and the map run it is in, and the line's text with the
-/// formats its readers are told.
+/// formats its readers are told. The chat's own `Speaker` and `Line` are in `shared`, which
+/// `code_rule/import_rule` bars a platform module from.
 pub type Spoken {
   Spoken(
     name: String,
