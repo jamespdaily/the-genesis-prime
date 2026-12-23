@@ -1899,16 +1899,31 @@ fn mail_asked(
   facts facts: unit_facts.Facts,
   asked asked: mail.Asked,
 ) -> #(State, List(Out)) {
-  use player <- with_mail_player(state:, rules:, facts:)
   case
     mail.plan(
       asked:,
       state: state.mail,
-      player:,
       tables: rules.tables,
       realm_name: rules.realm_name,
     )
   {
+    mail.Planned(plan:) -> mail_planned(state:, rules:, seq:, facts:, plan:)
+    mail.ReadsPlayer(plan:) -> {
+      use player <- with_mail_player(state:, rules:, facts:)
+      mail_planned(state:, rules:, seq:, facts:, plan: plan(player))
+    }
+  }
+}
+
+/// Carries out the plan of the client's mail request.
+fn mail_planned(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  plan plan: mail.Plan,
+) -> #(State, List(Out)) {
+  case plan {
     mail.Settled(effects:) -> mail_settled(state:, seq:, effects:)
     mail.Find(draft:) ->
       asks_store(
@@ -1924,7 +1939,7 @@ fn mail_asked(
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
-          credits_held: player.credits,
+          credits_held: currency.credits(currencies: state.currencies),
         ),
         kind: character_ask.TakingMail(take:, facts:, seq:),
       )

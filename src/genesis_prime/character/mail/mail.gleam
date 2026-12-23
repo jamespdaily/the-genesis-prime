@@ -141,7 +141,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Mail expiry, return and timed delivery",
-      missing: "what fires the expiry of a mail, the return of a mail to its sender, the take of every attachment at once (0x0125) and a timed delivery: a mail lists with no days to expiry and as not returnable, its end date is stored and nothing deletes it, and the speeds 1 and 2 are due at once as the speed 0 is, at the client's price for each speed (a marked guess)",
+      missing: "what fires the expiry of a mail, the return of a mail to its sender, the take of every attachment at once (0x0125) and a timed delivery: a mail lists with no days to expiry and as not returnable, its end date is stored and nothing deletes it, and the speeds 1 and 2 are due at once as the speed 0 is, at the client's price for each speed (a marked guess); the goods of a deleted recipient come home only at the sender's next listing (its next world entry or the next mail it gets), and an online sender is told nothing at the deletion",
     ),
     gap.Entry(
       area: "Mail inbox",
@@ -339,6 +339,13 @@ pub type Plan {
   Remove(mail_ids: List(Int))
 }
 
+/// A request's plan, or what makes it once the player is read: an open and a delete read nothing
+/// of the player.
+pub type Judged {
+  Planned(plan: Plan)
+  ReadsPlayer(plan: fn(Player) -> Plan)
+}
+
 /// What the rule does with the answer to the find of the recipient.
 pub type Found {
   Refused(effects: List(Effect))
@@ -466,21 +473,22 @@ fn item_cost(
 pub fn plan(
   asked asked: Asked,
   state state: State,
-  player player: Player,
   tables tables: table_store.Tables,
   realm_name realm_name: String,
-) -> Plan {
+) -> Judged {
   case asked {
-    Sends(message:) -> plan_send(message:, player:, realm_name:)
+    Sends(message:) -> ReadsPlayer(plan_send(message:, player: _, realm_name:))
     Opens(message:) ->
       case message.mail_ids {
-        [] -> Settled(effects: [])
-        mail_ids -> MarkRead(mail_ids:)
+        [] -> Planned(Settled(effects: []))
+        mail_ids -> Planned(MarkRead(mail_ids:))
       }
-    Deletes(message:) -> plan_delete(mail_ids: message.mail_ids, state:)
-    TakesItem(message:) -> plan_take_item(message:, state:, player:)
+    Deletes(message:) ->
+      Planned(plan_delete(mail_ids: message.mail_ids, state:))
+    TakesItem(message:) ->
+      ReadsPlayer(plan_take_item(message:, state:, player: _))
     TakesCredits(message:) ->
-      plan_take_credits(message:, state:, player:, tables:)
+      ReadsPlayer(plan_take_credits(message:, state:, player: _, tables:))
   }
 }
 
