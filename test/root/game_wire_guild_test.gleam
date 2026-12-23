@@ -54,7 +54,9 @@ fn exile(pool pool: pog.Connection, character character: Int) -> Nil {
 }
 
 /// The frames up to the first of the message `message_id` with the clock still, and the
-/// bytes kept.
+/// bytes kept. After one player's request the test reads that player first: until its pong the
+/// request may still be bytes on its way, which another player's settled read does not wait for
+/// (`game_wire_support.read_settled`, its first limit).
 fn until(
   time time: Time,
   game game: Game,
@@ -179,11 +181,6 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
   }
 
   operate(guild_operation.Invite, "zed qu")
-  let #(shown, zed_have) =
-    until(time:, game: zed, have: zed_have, message_id: guild_invite.message_id)
-  let assert [invite] =
-    bot_frames.decoded(shown, guild_invite.message_id, guild_invite.decode)
-  assert #(invite.guild_name, invite.inviter_name) == #("Iron Oak", "Ab Cd")
   let #(sent, ab_have) =
     until(
       time:,
@@ -192,6 +189,11 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
       message_id: guild_result_notice.message_id,
     )
   assert told(frames: sent, result: guild_result.InviteSent).name == "Zed Qu"
+  let #(shown, zed_have) =
+    until(time:, game: zed, have: zed_have, message_id: guild_invite.message_id)
+  let assert [invite] =
+    bot_frames.decoded(shown, guild_invite.message_id, guild_invite.decode)
+  assert #(invite.guild_name, invite.inviter_name) == #("Iron Oak", "Ab Cd")
 
   guild_bot.accept(game: zed)
   let #(joined, zed_have) =
@@ -208,14 +210,6 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
     == "Zed Qu"
 
   operate(guild_operation.Kick, "zed qu")
-  let #(kicked, zed_have) =
-    until(
-      time:,
-      game: zed,
-      have: zed_have,
-      message_id: guild_result_notice.message_id,
-    )
-  let _kicked = told(frames: kicked, result: guild_result.KickedYou)
   let #(news, ab_have) =
     until(
       time:,
@@ -224,6 +218,14 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
       message_id: guild_result_notice.message_id,
     )
   assert told(frames: news, result: guild_result.KickedMember).name == "Zed Qu"
+  let #(kicked, zed_have) =
+    until(
+      time:,
+      game: zed,
+      have: zed_have,
+      message_id: guild_result_notice.message_id,
+    )
+  let _kicked = told(frames: kicked, result: guild_result.KickedYou)
 
   let #(_, zed_have) =
     game_client.camp_and_play(game: zed, have: zed_have, character_id: zed_id)
