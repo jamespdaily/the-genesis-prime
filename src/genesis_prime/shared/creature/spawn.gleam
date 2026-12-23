@@ -16,7 +16,7 @@
 //// - **What starts.** A row of entity type 0 (NonPlayer, the unit type of message
 ////   0x262: `world_data.entity_type`, `0x140649e20`), faction 0 included (Neutral to
 ////   both player factions, `0x14045a950.faction_zero`), whose health
-////   stat is not 0, and either whose Creature2 row gives or receives a quest, or
+////   is not 0 (a captured 0 is not the health, by the rule below), and either whose Creature2 row gives or receives a quest, or
 ////   that is not Friendly to both player factions and whose Creature2 row has no
 ////   portal link, or whose row names a taxi node and has no portal link; a row with no stats is kept. The
 ////   client marks a creature's quest kinds from its own Creature2 row
@@ -41,7 +41,7 @@
 ////   NonPlayer row is and kept whatever its faction. Types 4, 8, 10, 11, 12, 14 and
 ////   19 carry the stats the row records and no other, since the client never
 ////   creates them dead (`0x140457bc5`); types 13 and 32 take a creature's level
-////   and health by the rule below, and one with health 0 is left out and counted,
+////   and health by the rule below, and one whose health is then 0 is left out and counted,
 ////   since the client would create it dead (`0x140457bc5`, opcode.0x262.simple).
 //// - **What fails the load.** A NonPlayer or static object row whose creature has no Creature2 row,
 ////   or fails the client's validity rules (`0x140485790`, `0x140483d20`), or whose
@@ -49,18 +49,18 @@
 ////   row, or whose outfit has no Creature2OutfitInfo row: the client would drop the
 ////   0x262 or show no model.
 //// - **The creature's values.** Level is the row's stat 10, or the creature's
-////   `minLevel` for a row with none. Health, stat 0 and the maximum, is the row's
-////   recorded stat 0 truncated, sent as stat 0 and as property 7, Base Health, so
-////   the client's bar agrees (`opcode.0x262.creature`: the property list sets
-////   property 7, the client's own number being only the default). The recorded value
-////   is a retail record, used where the client lacks the number of each spawn's
-////   health (`world_data.spawn_health`: it differs from the client's formula for
-////   nearly every spawn). A row with no recorded health has the client's Base Health
-////   at that level (`0x1404585c0`, which reads the message's stat 10:
-////   `opcode.0x262.creature_level`), which a 0x262 leaves to the client. A creature
-////   stands, and comes back, at that value. Faction, base faction, display and outfit are
+////   `minLevel` for a row with none. Faction, base faction, display and outfit are
 ////   the row's own (`opcode.0x262.creature`): the client's weighted display pick
 ////   runs only for the spawns it makes itself (`0x1404846c0`).
+//// - **Health.** The formula is property 7 + 14 x property 40 (Stamina), truncated, at the
+////   level (`0x1404585c0`, `0x1404852b0`; the factor is no client table's: it is the one
+////   the captured healths fit). A difficulty of 0 takes Creature2Difficulty row 1 for
+////   these two properties alone. The maximum is the greater of the formula and the row's
+////   captured stat 0 truncated (a retail record, `world_data.spawn_health`), and 0x262
+////   sends it as property 7 (`opcode.0x262.creature`). A creature stands, and comes back,
+////   at its maximum, but for one whose every captured health at its level is above 0 and
+////   below the formula: it stands as captured, a marked guess that it is wounded. A
+////   harvest node's health and maximum are its captured health.
 //// - **A level outside its row's range** is kept and listed in an info line.
 //// - **Who takes part in combat** (`Combat.fights`, `Combat.area_pickable`): a creature the
 ////   client draws as a lying body (`Creature2.uiFlags.bit8`), or one a player cannot target
@@ -621,6 +621,10 @@ type Catalog {
     run_stopped_by: Int,
     special_plans: Dict(Int, Result(SpecialPlan, PlanError)),
     kill_named: Set(Int),
+    /// The captured healths of the rows the load was given (`captures_of`).
+    captures: Dict(#(Int, Int), #(Int, Int)),
+    /// The formula's health of each creature and level of those rows (`healths_of`).
+    healths: Dict(#(Int, Int), Result(Int, SpawnError)),
   )
 }
 
@@ -668,7 +672,7 @@ pub fn select_routed(
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
   grounds grounds: Dict(Int, Ground),
 ) -> Selection {
-  let catalog = catalog(tables:, kinds:, kills:)
+  let catalog = catalog(tables:, kinds:, kills:, rows:)
   let #(_shared, judged_by_checks) =
     list.map_fold(rows, dict.new(), fn(shared, row) {
       judge_row(
@@ -925,7 +929,7 @@ pub fn plan_routed(
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
   grounds grounds: Dict(Int, Ground),
 ) -> Plan {
-  let catalog = catalog(tables:, kinds:, kills:)
+  let catalog = catalog(tables:, kinds:, kills:, rows:)
   let #(cache, candidates, refusals, unseen) =
     list.fold(rows, #(dict.new(), [], [], dict.new()), fn(so_far, row) {
       let #(cache, candidates, refusals, unseen) = so_far
@@ -1019,9 +1023,9 @@ fn light_row(
   {
     Ok(unit_type), _ -> {
       let chosen = with_chosen_faction(factions:, row:)
-      case vitals_of(catalog:, row: chosen) {
+      case vitals_of(catalog:, row: chosen, unit_type:) {
         Error(error) -> Barred(refusal_of(row:, error:))
-        Ok(#(Drawn(creature:, ..), _level, health, health_source)) -> {
+        Ok(#(Drawn(creature:, ..), Vitals(health:, health_source:, ..))) -> {
           let #(attackable, _hostile) =
             reach_of(
               levels: catalog.factions,
@@ -1298,7 +1302,8 @@ pub fn summon_checks(
   vendor_creatures vendor_creatures: Set(Creature2Id),
 ) -> SummonChecks {
   SummonChecks(
-    catalog: catalog(tables:, kinds:, kills:),
+    // A summon records no health, so it needs no captures.
+    catalog: catalog(tables:, kinds:, kills:, rows: []),
     formulas:,
     kinds:,
     factions:,
@@ -1572,49 +1577,54 @@ fn catalog(
   tables tables: table_store.Tables,
   kinds kinds: Kinds,
   kills kills: Set(Int),
+  rows rows: List(Row),
 ) -> Catalog {
-  Catalog(
-    tables:,
-    overrides: list.fold(
-      creature2_override_properties.all(tables),
-      dict.new(),
-      fn(found, override) {
-        dict.insert(
-          found,
-          #(override.creature2_id, override.unit_property_index),
-          override.unit_property_value,
-        )
-      },
-    ),
-    display_groups: list.fold(
-      creature2_display_group_entry.all(tables),
-      dict.new(),
-      fn(found, entry) {
-        dict.upsert(found, entry.creature2_display_group_id, fn(held) {
-          set.insert(
-            option.unwrap(held, set.new()),
-            entry.creature2_display_info_id,
+  let lookups =
+    Catalog(
+      healths: dict.new(),
+      tables:,
+      captures: captures_of(tables:, rows:),
+      overrides: list.fold(
+        creature2_override_properties.all(tables),
+        dict.new(),
+        fn(found, override) {
+          dict.insert(
+            found,
+            #(override.creature2_id, override.unit_property_index),
+            override.unit_property_value,
           )
-        })
-      },
-    ),
-    looks: looks(tables:),
-    outfits: set.from_list(
-      list.map(creature2_outfit_info.all(tables), fn(row) { row.id }),
-    ),
-    factions: faction_level.build(tables:),
-    worlds: set.from_list(list.map(world.all(tables), fn(row) { row.id })),
-    property_rows: list.fold(
-      unit_property2.all(tables),
-      dict.new(),
-      fn(found, row) {
-        dict.insert(found, row.id, #(row.default_value, row.flags))
-      },
-    ),
-    run_stopped_by: crowd_control.stopping_mask(tables:),
-    special_plans: special_plans(tables:, kinds:),
-    kill_named: combatant.kill_named(tables:, kills:),
-  )
+        },
+      ),
+      display_groups: list.fold(
+        creature2_display_group_entry.all(tables),
+        dict.new(),
+        fn(found, entry) {
+          dict.upsert(found, entry.creature2_display_group_id, fn(held) {
+            set.insert(
+              option.unwrap(held, set.new()),
+              entry.creature2_display_info_id,
+            )
+          })
+        },
+      ),
+      looks: looks(tables:),
+      outfits: set.from_list(
+        list.map(creature2_outfit_info.all(tables), fn(row) { row.id }),
+      ),
+      factions: faction_level.build(tables:),
+      worlds: set.from_list(list.map(world.all(tables), fn(row) { row.id })),
+      property_rows: list.fold(
+        unit_property2.all(tables),
+        dict.new(),
+        fn(found, row) {
+          dict.insert(found, row.id, #(row.default_value, row.flags))
+        },
+      ),
+      run_stopped_by: crowd_control.stopping_mask(tables:),
+      special_plans: special_plans(tables:, kinds:),
+      kill_named: combatant.kill_named(tables:, kills:),
+    )
+  Catalog(..lookups, healths: healths_of(catalog: lookups, rows:))
 }
 
 /// A special's plan with what each of its gos carries: the states it puts on a struck unit
@@ -2401,8 +2411,9 @@ const creature_scaling_formula = 712
 /// and tier multipliers of the id, each product held as a 32-bit float. An id below 100
 /// reads the CreatureLevel row of `level`, the others the last row
 /// (`CreatureLevel.101`) at the column of the id minus 100. A difficulty with no row
-/// multiplies by 1.0. A creature whose level, tier or archetype has no row, or an id
-/// with no UnitProperty2 row, fails the load.
+/// multiplies by 1.0, but for difficulty 0's health (`difficulty_of`). Base Health
+/// (property 7) then adds Stamina's (`with_stamina`). A creature whose level, tier or
+/// archetype has no row, or an id with no UnitProperty2 row, fails the load.
 fn bases_of(
   catalog catalog: Catalog,
   row row: Creature2,
@@ -2438,15 +2449,10 @@ fn bases_of(
       row.creature2_arche_type_id,
     )),
   )
-  let difficulty = case
-    creature2_difficulty.get(
-      catalog.tables,
-      Creature2DifficultyId(row.creature2_difficulty_id),
-    )
-  {
-    Ok(difficulty) -> creature_columns.difficulty_multipliers(row: difficulty)
-    Error(Nil) -> list.repeat(1.0, 200)
-  }
+  use difficulty <- result.try(
+    difficulty_of(catalog:, row:)
+    |> result.replace_error(missing("Creature2Difficulty", health_difficulty)),
+  )
   list.zip(
     list.append(
       creature_columns.level_values(row: own),
@@ -2478,6 +2484,67 @@ fn bases_of(
     }
     #(UnitProperty2Id(index), base)
   })
+  |> result.try(fn(bases) {
+    with_stamina(bases:)
+    |> result.map_error(fn(property) {
+      missing("UnitProperty2", property.value)
+    })
+  })
+}
+
+/// The Creature2Difficulty row whose multipliers retail gave the health of a creature of
+/// difficulty 0.
+const health_difficulty = 1
+
+/// The difficulty multiplier of each property. The client applies none for a creature of
+/// difficulty 0 (`0x1404585c0`, `Creature2.creature2DifficultyId`); its captured healths
+/// fit row 1's, so properties 7 and 40 take those. `Error` when row 1 is missing.
+fn difficulty_of(
+  catalog catalog: Catalog,
+  row row: Creature2,
+) -> Result(List(Float), Nil) {
+  let multipliers = fn(id) {
+    creature2_difficulty.get(catalog.tables, Creature2DifficultyId(id))
+    |> result.map(creature_columns.difficulty_multipliers)
+  }
+  let none = list.repeat(1.0, 200)
+  case row.creature2_difficulty_id {
+    0 ->
+      result.map(multipliers(health_difficulty), fn(first) {
+        list.index_map(first, fn(multiplier, index) {
+          case
+            index == unit_properties.base_health.value
+            || index == unit_properties.stamina.value
+          {
+            True -> multiplier
+            False -> 1.0
+          }
+        })
+      })
+    id -> Ok(result.unwrap(multipliers(id), none))
+  }
+}
+
+/// The health each point of Stamina adds: the factor the captured healths fit (bezgelor's
+/// too), in no client table.
+const health_per_stamina = 14.0
+
+/// `bases` with Base Health (property 7) raised by 14 times Stamina (property 40), each
+/// step a 32-bit float.
+fn with_stamina(bases bases: Bases) -> Result(Bases, UnitProperty2Id) {
+  let read = fn(property) {
+    list.key_find(bases, property) |> result.replace_error(property)
+  }
+  use health <- result.try(read(unit_properties.base_health))
+  use stamina <- result.map(read(unit_properties.stamina))
+  list.key_set(
+    bases,
+    unit_properties.base_health,
+    float32.sum(
+      health,
+      right: float32.product(stamina, right: health_per_stamina),
+    ),
+  )
 }
 
 /// Whom the creature of the Creature2 row may be attacked by and whom it fights on sight, at the
@@ -2804,24 +2871,122 @@ fn client_checks(
   Ok(Drawn(creature:, place:))
 }
 
-/// A creature's level and health and where the health comes from: the row's
-/// stats, truncated, or the creature's own `minLevel` and its Base Health at the
-/// level for a row with none.
+/// A creature's level and health: its current health (stat 0), its maximum and
+/// whether the row records a health.
+type Vitals {
+  Vitals(level: Int, health: Int, max_health: Int, health_source: HealthSource)
+}
+
+/// The level a row stands at: its stat 10 truncated, or the creature's `minLevel`.
+fn level_of(row row: Row, creature creature: Creature2) -> Int {
+  case row.level {
+    Some(stat) -> float.truncate(stat)
+    None -> creature.min_level
+  }
+}
+
+/// A creature's vitals (the module's health rule). A captured health of 0, a creature
+/// that had just been killed, stands at full.
 fn creature_vitals(
   catalog catalog: Catalog,
   creature creature: Creature2,
   row row: Row,
-) -> Result(#(Int, Int, HealthSource), SpawnError) {
-  let level = case row.level {
-    Some(stat) -> float.truncate(stat)
-    None -> creature.min_level
-  }
+) -> Result(Vitals, SpawnError) {
+  let level = level_of(row:, creature:)
+  use formula <- result.map(
+    case dict.get(catalog.healths, #(creature.id, level)) {
+      Ok(worked) -> worked
+      // A summoned creature, at a level no row holds.
+      Error(Nil) -> base_health(catalog:, row: creature, level:)
+    },
+  )
   case row.health {
-    Some(stat) -> Ok(#(level, float.truncate(stat), Recorded))
-    None ->
-      base_health(catalog:, row: creature, level:)
-      |> result.map(fn(health) { #(level, health, ClientDefault) })
+    None -> Vitals(level, formula, formula, ClientDefault)
+    Some(stat) -> {
+      let captured = float.truncate(stat)
+      let max_health = int.max(formula, captured)
+      let wounded = case dict.get(catalog.captures, #(creature.id, level)) {
+        Ok(#(lowest, highest)) -> lowest > 0 && highest < formula
+        Error(Nil) -> False
+      }
+      case wounded {
+        True -> Vitals(level, captured, max_health, Recorded)
+        False -> Vitals(level, max_health, max_health, Recorded)
+      }
+    }
   }
+}
+
+/// A harvest node's vitals: its captured health is its health and its maximum, which its
+/// yield follows; a node with none has the formula's, and does not start (`node_left_out`).
+fn node_vitals(
+  catalog catalog: Catalog,
+  creature creature: Creature2,
+  row row: Row,
+) -> Result(Vitals, SpawnError) {
+  case row.health {
+    Some(stat) -> {
+      let captured = float.truncate(stat)
+      Ok(Vitals(level_of(row:, creature:), captured, captured, Recorded))
+    }
+    None -> creature_vitals(catalog:, creature:, row:)
+  }
+}
+
+/// The lowest and highest captured health of each creature and level over the rows that
+/// record one, which `creature_vitals` reads.
+fn captures_of(
+  tables tables: table_store.Tables,
+  rows rows: List(Row),
+) -> Dict(#(Int, Int), #(Int, Int)) {
+  list.fold(rows, dict.new(), fn(found, row) {
+    case row.health, creature2.get(tables, Creature2Id(row.creature_id)) {
+      Some(stat), Ok(creature) -> {
+        let captured = float.truncate(stat)
+        dict.upsert(
+          found,
+          #(row.creature_id, level_of(row:, creature:)),
+          fn(held) {
+            case held {
+              Some(#(lowest, highest)) -> #(
+                int.min(lowest, captured),
+                int.max(highest, captured),
+              )
+              None -> #(captured, captured)
+            }
+          },
+        )
+      }
+      // A row whose creature has no row is refused (`client_checks`).
+      Some(_), Error(Nil) | None, _ -> found
+    }
+  })
+}
+
+/// The formula's health of each creature and level of `rows`, worked out once for the many
+/// rows that share it: working it out for each row doubles the selection's time.
+fn healths_of(
+  catalog catalog: Catalog,
+  rows rows: List(Row),
+) -> Dict(#(Int, Int), Result(Int, SpawnError)) {
+  list.fold(rows, dict.new(), fn(found, row) {
+    case creature2.get(catalog.tables, Creature2Id(row.creature_id)) {
+      Ok(creature) -> {
+        let level = level_of(row:, creature:)
+        case dict.has_key(found, #(row.creature_id, level)) {
+          True -> found
+          False ->
+            dict.insert(
+              found,
+              #(row.creature_id, level),
+              base_health(catalog:, row: creature, level:),
+            )
+        }
+      }
+      // A row whose creature has no row is refused (`client_checks`).
+      Error(Nil) -> found
+    }
+  })
 }
 
 /// A static object row through the client's checks (`client_checks`): the
@@ -2853,8 +3018,13 @@ fn object_checks(
     static_object.Turret | static_object.SimpleCollidable ->
       creature_vitals(catalog:, creature:, row:)
       |> result.map(fn(vitals) {
-        let #(level, value, _source) = vitals
-        #(Some(level), Some(static_object.Health(value:, max: value)))
+        #(
+          Some(vitals.level),
+          Some(static_object.Health(
+            value: vitals.health,
+            max: vitals.max_health,
+          )),
+        )
       })
   })
   Ok(static_object.StaticObject(
@@ -2876,18 +3046,18 @@ fn object_checks(
 }
 
 /// A NonPlayer row's checks that need no combat values: the client's (`client_checks`) and
-/// its level and health (`creature_vitals`).
+/// its level and health, a node's by `node_vitals` and any other's by `creature_vitals`.
 fn vitals_of(
   catalog catalog: Catalog,
   row row: Row,
-) -> Result(#(Drawn, Int, Int, HealthSource), SpawnError) {
+  unit_type unit_type: CreatureUnitType,
+) -> Result(#(Drawn, Vitals), SpawnError) {
   use Drawn(creature:, place:) <- result.try(client_checks(catalog:, row:))
-  use #(level, health, health_source) <- result.try(creature_vitals(
-    catalog:,
-    creature:,
-    row:,
-  ))
-  Ok(#(Drawn(creature:, place:), level, health, health_source))
+  use vitals <- result.try(case unit_type {
+    Harvest -> node_vitals(catalog:, creature:, row:)
+    NonPlayer | Turret -> creature_vitals(catalog:, creature:, row:)
+  })
+  Ok(#(Drawn(creature:, place:), vitals))
 }
 
 /// A NonPlayer row through the client's checks (`client_checks`), with what the
@@ -2904,9 +3074,12 @@ fn load_checks(
   unit_type unit_type: CreatureUnitType,
 ) -> Result(#(Checked, SharedCombats), SpawnError) {
   let creature_id = Creature2Id(row.creature_id)
-  use #(Drawn(creature:, place:), level, health, health_source) <- result.try(
-    vitals_of(catalog:, row:),
-  )
+  use
+    #(
+      Drawn(creature:, place:),
+      Vitals(level:, health:, max_health:, health_source:),
+    )
+  <- result.try(vitals_of(catalog:, row:, unit_type:))
   let can_move =
     creature_unit_type.can_move(
       unit_type:,
@@ -2965,7 +3138,7 @@ fn load_checks(
         place:,
         level:,
         health:,
-        max_health: health,
+        max_health:,
         health_source:,
         faction_id: row.faction_id,
         base_faction_id: row.base_faction_id,
@@ -3253,14 +3426,9 @@ fn valid_creature(
   }
 }
 
-/// Base Health: property 7 at `level`, truncated (`bases_of`). The client looks the
-/// three multipliers up by the creature's words 4, 5 and 6, which are the archetype,
-/// difficulty and tier (`0x1404585c0`, `0x1404852b0`).
-///
-/// A difficulty id of 0 multiplies by 1.0. The client's lookup of difficulty 0
-/// (`0x1401f64e0`) is not read; reading what it returns for an id with no row, and
-/// whether the creature's property code skips it, would settle it. The training
-/// creatures have difficulty 1.
+/// The formula's health: Base Health (property 7) at `level` with Stamina's, truncated
+/// (`bases_of`). The client looks the three multipliers up by the creature's words 4, 5
+/// and 6, which are the archetype, difficulty and tier (`0x1404585c0`, `0x1404852b0`).
 fn base_health(
   catalog catalog: Catalog,
   row row: Creature2,

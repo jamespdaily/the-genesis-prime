@@ -50,6 +50,7 @@ import tools/owned_test
 fn beast() -> creature_life.Body {
   Body(
     max_health: 52,
+    wounded_health: None,
     max_shield: 0,
     regeneration: shield.Regeneration(percent: 0.0, reboot_ms: 0, tick_ms: 0),
     combat: spawn_support.beast_combat(),
@@ -540,6 +541,7 @@ fn shielded(
   Body(
     ..body,
     max_health: health,
+    wounded_health: None,
     max_shield:,
     regeneration: refill,
     combat: creature_combat.Combat(

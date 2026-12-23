@@ -187,7 +187,7 @@ pub fn a_selection_by_world_equals_the_single_pass_on_three_worlds_test() -> Nil
     // A static object (entity type 10), sent whatever its creature.
     Row(..beast(3, 3460), entity_type: 10),
     beast(4, 51),
-    // Health 0: left out as dead, counted.
+    // A captured health of 0, a creature just killed: it starts, at full.
     Row(..beast(5, 51), health: Some(0.0)),
     beast(6, 22),
     // An entity type the load only counts.
@@ -198,7 +198,7 @@ pub fn a_selection_by_world_equals_the_single_pass_on_three_worlds_test() -> Nil
   let single = single_pass(tables:, kinds: spawn_support.kinds(), rows:)
   assert single.refusals == [] as "every row passes the checks"
   assert list.map(worlds, fn(world) { list.length(started_in(single, world)) })
-    == [2, 1, 2]
+    == [2, 2, 2]
     as "spawns start in each of the three worlds"
   assert list.length(single.coverage) == 3
     && list.length(single.out_of_range_levels) == 1
@@ -331,7 +331,7 @@ pub fn refusals_in_worlds_one_and_three_are_both_listed_test() -> Nil {
 const rows_each = 6000
 
 /// The most words the memory test's process may hold on its heap.
-const heap_words = 9_000_000
+const heap_words = 7_300_000
 
 /// The rows of the memory test, made in the process that judges them: a value passed
 /// to it would be copied onto its heap and counted.
@@ -387,8 +387,8 @@ pub fn judging_the_worlds_one_at_a_time_holds_less_than_judging_all_rows_at_once
   use <- owned_test.run(60_000)
   // 18,000 rows in three worlds, 6,000 spawns each. The bound is a guess of this
   // project, set between the two heaps measured by `max_heap_size` bisection on this
-  // fixture: between 6.0 and 7.0 million words for the worlds judged one at a time (the tables, the plan
-  // and one world's data), 11.52 million for all rows judged at once. On the play data
+  // fixture: 6.6 million words for the worlds judged one at a time (the tables, the plan
+  // and one world's data), 8.0 million for all rows judged at once. On the play data
   // the same direction is measured by hand (world 51 alone held 575 MiB of main heap at
   // its judged mark against 991 MiB for all rows). A change of the rows' size moves
   // both heaps, so the bound is chosen again by that bisection.

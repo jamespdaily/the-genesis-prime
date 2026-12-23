@@ -8,7 +8,8 @@
 ////   rows of faction 0 left out: world 22 starts 11,248 spawns, 51 13,173, 426 376,
 ////   870 693, 990 739, 1061 12,897, 1387 851 and 3460 66, and the other worlds
 ////   none. The rows left out in all are Friendly to both 7,400, a service link 25
-////   and health 0 215. That script counted the eight trainer rows as a service link
+////   and health 0 215, which now start at full (a captured 0 is a creature just
+////   killed, `spawn`'s health rule). That script counted the eight trainer rows as a service link
 ////   (33 then); a server choice (approved 2026-12-06) starts them, so each count of
 ////   a started spawn below it names holds them: 5, 2 and 1 more in worlds 22, 51 and 1061.
 ////   The 30 stored rows of taxi creatures (a flight master has a node and no quest) start too,
@@ -436,7 +437,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     )
     == [
       // The 12, 13 and 5 stored rows of taxi creatures in worlds 22, 51 and 1061 start besides the
-      // stored spawns the header counts.
+      // stored spawns the header counts, as do the 215 stored rows with a captured health of 0
+      // (41, 66, 9, 1, 11, 86 and 1 by world, the last added term but for the harvest nodes),
+      // and the 1001, 1309 and 856 harvest nodes of worlds 22, 51 and 1061.
       11_852
         + 12
         + 214
@@ -444,7 +447,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + stands_started_in(22)
         + 40
         + 1
-        + class_started_in(22),
+        + class_started_in(22)
+        + 41
+        + 1001,
       13_756
         + 13
         + 180
@@ -452,13 +457,22 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + stands_started_in(51)
         + 27
         + 3
-        + class_started_in(51),
+        + class_started_in(51)
+        + 66
+        + 1309,
       // + 1: the Coldburrow Xenobreeder, which migration 0072 stores in World 426
-      407 + 20 + placed_started_in(426) + stands_started_in(426) + 3 + 1,
-      702 + placed_started_in(870) + stands_started_in(870),
-      799 + placed_started_in(990) + stands_started_in(990),
-      13_508 + 5 + 38 + placed_started_in(1061) + stands_started_in(1061) + 39,
-      851 + placed_started_in(1387) + stands_started_in(1387),
+      407 + 20 + placed_started_in(426) + stands_started_in(426) + 3 + 1 + 9,
+      702 + placed_started_in(870) + stands_started_in(870) + 1,
+      799 + placed_started_in(990) + stands_started_in(990) + 11,
+      13_508
+        + 5
+        + 38
+        + placed_started_in(1061)
+        + stands_started_in(1061)
+        + 39
+        + 86
+        + 856,
+      851 + placed_started_in(1387) + stands_started_in(1387) + 1,
       66 + 27 + 2 + placed_started_in(3460) + stands_started_in(3460),
       0,
       0,
@@ -594,8 +608,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5477, 0, 215]
-    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight and the 5 taxi rows), no service link, health 0"
+    == [5477, 0, 0]
+    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight and the 5 taxi rows), no service link, and no row dead"
   // The world database's spawn rows (`spawn.tsv`, counted by entity type): 171
   // type 4, 4,380 type 8, 17,904 type 10, 491 type 11, 101 type 12, 241 type 13,
   // 79 type 14 and 1,178 type 32 spawns, every one passing the client's checks,
@@ -680,8 +694,8 @@ pub fn the_trainers_and_the_taxi_creatures_start_and_no_row_is_a_service_link_te
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5477, 0, 215]
-    as "the rows left out in all worlds: no service link, and the 5 taxi rows Friendly to both start"
+    == [5477, 0, 0]
+    as "the rows left out in all worlds: no service link, the 5 taxi rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
   let started_all = started_in_all(selection:)
   let started =
     list.map(started_all, fn(one) { #(one.0, { one.2.creature_id }.value) })

@@ -123,10 +123,10 @@ pub fn a_summon_of_the_battle_beast_has_the_client_rows_values_at_the_summoned_p
   assert spawn.id == SpawnId(-1) && spawn.creature_id == Creature2Id(beast)
   assert spawn.place == summoned_place()
     as "the place and the facing are the summoned ones, in the place's own world and zone"
-  assert spawn.level == 1 && spawn.health == 52
-    as "the creature's minLevel and its Base Health at it, 52.6205 truncated"
+  assert spawn.level == 1 && spawn.health == 66
+    as "the creature's minLevel and its health at it: Base Health 52.6205 plus 14 x Stamina 1.0, truncated"
   assert spawn.health_source == unit_fields.ClientDefault
-    as "the row has no recorded health, so the 0x262 sends none as property 7"
+    as "the row has no recorded health"
   assert spawn.faction_id == 1441 && spawn.base_faction_id == 1441
     as "both factions are the Creature2 row's factionId (opcode.0x262.creature)"
   assert spawn.display_info_id == 26_565 && spawn.outfit_info_id == 0
@@ -360,10 +360,11 @@ pub fn commander_durek_summoned_at_level_3_has_that_levels_health_and_keeps_his_
   // Property 7 of Creature2 75048 at level 3, as three 32-bit products:
   // CreatureLevel 3 unitPropertyValue07 342.0863342285156, times Creature2ArcheType
   // 23's 10.0 (3420.86328125), times Creature2Difficulty 23's 214.0 (732064.75),
-  // times Creature2Tier 1's 1.0; the whole part is 732064. At level 50 it is
-  // 84971216, the health the same creature has at its own level.
-  assert spawn.health == 732_064
-    as "the creature's Base Health at level 3, not at its minLevel 50"
+  // times Creature2Tier 1's 1.0. Property 40 (Stamina) the same way is CreatureLevel
+  // 3's 15.5 times 10.0, 214.0 and 1.0, 33170.0, and the health is 732064.75 plus 14
+  // times it, truncated: 1196444. At level 50 it is 99962688.
+  assert spawn.health == 1_196_444
+    as "the creature's health at level 3, not at its minLevel 50"
   // Property 44: CreatureLevel 3's 1.0 times the archetype's 1.0, Creature2Difficulty
   // 23's 18.0 and the tier's 1.0. Level 50's row has the same 1.0.
   assert spawn.combat.interrupt_armor == creature_combat.Armor(points: 18)
@@ -403,8 +404,9 @@ pub fn a_summon_of_the_battle_beast_at_level_3_has_that_levels_health_and_no_arm
   assert spawn.level == 3 as "stat 10 is the level the summon named"
   // CreatureLevel 3 unitPropertyValue07 342.0863342285156 times Creature2ArcheType
   // 1's 1.0, Creature2Difficulty 1's 0.387 and Creature2Tier 1's 1.0 is 132.387,
-  // as the Beast's 52.62 at level 1 is 135.97 times the same.
-  assert spawn.health == 132 as "the Beast's Base Health at level 3, not 52"
+  // as the Beast's 52.62 at level 1 is 135.97 times the same. Its override row gives
+  // Stamina 1.0 at every level, so the health is 132.387 plus 14, truncated.
+  assert spawn.health == 146 as "the Beast's health at level 3, not 66"
   assert spawn.combat.interrupt_armor == creature_combat.NoArmor
     as "Creature2Difficulty 1's property 44 multiplier is 0.0"
   assert spawn.faction_id == 1441 && spawn.display_info_id == 26_565

@@ -1266,8 +1266,9 @@ pub fn late_viewer_sees_current_value_test() -> Nil {
   let assert [#(8, PeerNews(news: CreatureAppeared(unit:, ..), ..))] =
     sent(taken)
     as "one 0x262, to the viewer that arrived"
-  assert unit.tail.properties == [speed_up()]
-    as "its property list carries the current value of the property a modifier changes"
+  assert unit.tail.properties
+    == [changed(property: 7, base: 52.0, value: 52.0), speed_up()]
+    as "its property list carries its maximum health and the current value of the property a modifier changes"
 }
 
 pub fn end_for_unknown_source_changes_nothing_test() -> Nil {
@@ -1633,8 +1634,8 @@ pub fn dead_creature_holds_modifiers_until_end_test() -> Nil {
 
 pub fn base_health_modifier_clamps_health_test() -> Nil {
   use <- owned_test.run(5000)
-  // Base Health halved: 52.6204948425293 x 0.5 = 26.31024742126465, a maximum of
-  // 26 after truncation, so the creature at 52 is at 26.
+  // Base Health, which the creature holds as its maximum 52.0, halved: 26.0, so the
+  // creature at 52 is at 26.
   let halving =
     Change(
       property: UnitProperty2Id(7),
@@ -1644,8 +1645,7 @@ pub fn base_health_modifier_clamps_health_test() -> Nil {
       per_level: 0.0,
     )
   let source = cast_support.source_of(cast_id: 1, effect_id: 1924)
-  let half =
-    changed(property: 7, base: 52.6204948425293, value: 26.31024742126465)
+  let half = changed(property: 7, base: 52.0, value: 26.0)
   let #(state, started) =
     told(
       state: watched_by_two(),
@@ -1679,11 +1679,7 @@ pub fn base_health_modifier_clamps_health_test() -> Nil {
         PeerNews(
           unit_id: 7,
           news: PropertiesChanged([
-            changed(
-              property: 7,
-              base: 52.6204948425293,
-              value: 52.6204948425293,
-            ),
+            changed(property: 7, base: 52.0, value: 52.0),
           ]),
         ),
       ),
@@ -1692,11 +1688,7 @@ pub fn base_health_modifier_clamps_health_test() -> Nil {
         PeerNews(
           unit_id: 7,
           news: PropertiesChanged([
-            changed(
-              property: 7,
-              base: 52.6204948425293,
-              value: 52.6204948425293,
-            ),
+            changed(property: 7, base: 52.0, value: 52.0),
           ]),
         ),
       ),

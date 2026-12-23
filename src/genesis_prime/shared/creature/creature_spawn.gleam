@@ -29,13 +29,12 @@ pub type Spawn {
     place: Place,
     /// Stat 10: the row's recorded level, or the creature's `minLevel`.
     level: Int,
-    /// Stat 0, and the creature's maximum health: the row's recorded health, or
-    /// else its Base Health at `level` (`base_health`). A creature stands, and
-    /// comes back, at full health.
+    /// The health the creature stands at, and comes back at: stat 0. Below
+    /// `max_health` only for a creature captured wounded (genesis_prime/shared/creature/spawn).
     health: Int,
     /// The creature's maximum health, which its 0x262 sends as property 7.
     max_health: Int,
-    /// Where `health` comes from, and so whether the 0x262 sends it as property 7.
+    /// Whether the row records a health, which a harvest node needs to start.
     health_source: HealthSource,
     /// The faction the 0x262 sends (the row's `faction_id`).
     faction_id: Int,

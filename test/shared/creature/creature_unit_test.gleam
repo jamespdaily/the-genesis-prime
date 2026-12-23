@@ -67,7 +67,8 @@ pub fn a_creature_is_created_as_the_clients_vector_of_a_battle_beast_is_test() -
       set_id: 0,
     )
   // The vector holds no stat 15, which every creature the server creates carries
-  // (`unit.weapon_sheathed`), so the vector is compared with the create less that stat.
+  // (`unit.weapon_sheathed`), and no property, while the server sends every creature its
+  // maximum health as property 7, so the vector is compared with the create less those.
   let created =
     creature_unit.create(
       spawn: beast,
@@ -85,6 +86,7 @@ pub fn a_creature_is_created_as_the_clients_vector_of_a_battle_beast_is_test() -
           stats: list.filter(created.tail.stats, fn(stat) {
             stat.stat_id != unit_fields.sheathed_stat
           }),
+          properties: [],
         ),
       ),
     )
@@ -92,6 +94,9 @@ pub fn a_creature_is_created_as_the_clients_vector_of_a_battle_beast_is_test() -
       "01 10 00 00 00 be 47 00 00 02 40 03 00 00 a0 08 00 00 00 00 00 00 00 10 02 00 70 60 18 00 5a 8b 18 00 d8 74 88 03 00 00 fe 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 5a 84 16 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00 00 00 00 00 00 00 00 08 00 00 00 00 00 00 00 a0 f8 0c 00 00",
     ))
     as "opcode.0x262.creature: the creature's 0x262 is the client's vector"
+  assert created.tail.properties
+    == [UnitProperty(property_id: 7, base: 0x42500000, value: 0x42500000)]
+    as "Base Health 52.0, the Beast's maximum in this spawn, in both words"
 }
 
 pub fn a_turret_creature_is_created_as_unit_type_13_test() -> Nil {

@@ -647,7 +647,7 @@ pub fn a_difficulty_kill_counts_only_a_hostile_unit_of_the_rank_or_higher_test()
       #("difficulty 7, hostile: Group Fodder is above Prime", 7, True, one_kill),
       #("difficulty 24, hostile", 24, True, one_kill),
       #("difficulty 5, hostile", 5, True, []),
-      #("difficulty 0, hostile", 0, True, []),
+      #("difficulty 0, hostile: compares as 25", 0, True, one_kill),
       #("difficulty 6, not hostile", 6, False, []),
       #("difficulty 24, not hostile", 24, False, []),
     ]

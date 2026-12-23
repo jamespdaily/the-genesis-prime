@@ -6,7 +6,7 @@
 ////   `world_data.creature_disposition`, `world_data.spawn_checks`, `0x140649e20`,
 ////   `0x140787760`, `0x140717560`, `0x1403ad540`): only NonPlayer rows start; a
 ////   row Friendly to both player factions, a row whose creature
-////   has only a portal link and a row whose health stat is 0 do not; a creature
+////   has only a portal link and a row whose maximum health is 0 do not; a creature
 ////   that gives or receives a quest or has a taxi node starts, Friendly to both included;
 ////   a row with no stats starts, with the creature's own level and health.
 //// - A creature with no faction (faction 0) starts and is Neutral to both player
@@ -20,11 +20,14 @@
 ////   whose creature the client would not load is refused, naming the rule.
 //// - The creature trace of the combat core (facts `Creature2.73464` and
 ////   `Creature2.73465`, `0x1404585c0`): the Virtual Battle Beast is level 1 with
-////   Base Health 135.97028 x 1.0 x 0.387 x 1.0 = 52.6205, so 52; the Virtual
-////   Defense Dagun is level 1 with the archetype's 0.96, Base Health 50.5157, so 50.
+////   Base Health 135.97028 x 1.0 x 0.387 x 1.0 = 52.6205; the Virtual Defense Dagun
+////   is level 1 with the archetype's 0.96, Base Health 50.5157. Each has an override of
+////   Stamina (property 40) of 1.0, so their formulas are 66 and 64.
+//// - The health rule (the module's doc comment): property 7 + 14 x property 40,
+////   truncated, is the formula; the maximum is the greater of it and a captured stat 0.
 //// - The rule of the creature's values (the module's doc comment): an override
-////   of property 7 is Base Health; a difficulty or resist id of 0 needs no row,
-////   and the difficulty multiplies by 1.0.
+////   of property 7 is Base Health; a difficulty or resist id of 0 needs no row, and
+////   the difficulty multiplies by 1.0 but for health, which takes difficulty 1.
 //// Every test loads the client's committed rows, so it runs in CI.
 
 import data/world/terrain_support
@@ -122,6 +125,25 @@ fn selected_over(
     vendor_creatures: set.new(),
     factions: creature_faction.none(),
   )
+}
+
+/// The selection when the Battle Beast's maximum health is 0: its override of Stamina
+/// (property 40, 1.0) set to 0 and its override of property 42 made one of property 7
+/// at 0, with `changes` to its Creature2 row.
+fn selected_beast_without_health(
+  changes changes: List(#(String, planted_table.Cell)),
+  rows rows: List(Row),
+) -> Selection {
+  use tables <- fixture_tables.changes(edits: [
+    #("Creature2OverrideProperties", 25_965, [
+      #("unitPropertyValue", Float(0.0)),
+    ]),
+    #("Creature2OverrideProperties", 26_167, [
+      #("unitPropertyIndex", Integer(7)),
+    ]),
+    #("Creature2", 73_464, changes),
+  ])
+  selected_over(tables:, rows:)
 }
 
 /// The selection of the rows when the client's Creature2 73464, the Virtual
@@ -315,7 +337,8 @@ pub fn rows_of_types_10_11_and_32_load_as_static_objects_with_every_field_of_the
         creature_id: Creature2Id(73_464),
         place: origin(),
         level: Some(1),
-        health: Some(static_object.Health(value: 50, max: 50)),
+        // Its only capture, 50, is under the Beast's formula of 66: as captured.
+        health: Some(static_object.Health(value: 50, max: 66)),
         faction_id: 1441,
         base_faction_id: 1442,
         display_info_id: 26_565,
@@ -421,7 +444,7 @@ pub fn a_static_rows_display_must_be_its_creatures_and_have_a_row_and_its_outfit
     as "a display in the group with no Creature2DisplayInfo row draws no model: the load fails"
 }
 
-pub fn a_type_32_objects_health_follows_the_creature_rule_and_with_0_is_left_out_test() -> Nil {
+pub fn a_type_32_objects_health_follows_the_creature_rule_and_a_maximum_of_0_is_left_out_test() -> Nil {
   use <- owned_test.run(5000)
   let row = fn(number, health) {
     spawn.Row(..spawn_support.beast_row(number:), entity_type: 32, health:)
@@ -433,18 +456,27 @@ pub fn a_type_32_objects_health_follows_the_creature_rule_and_with_0_is_left_out
       row(3, Some(0.0)),
       row(4, Some(0.9)),
     ])
-  assert list.map(objects_in(selection), fn(object) {
+  let healths = fn(selection) {
+    list.map(objects_in(selection), fn(object) {
       let SpawnId(number) = object.id
       #(number, object.level, object.health)
     })
+  }
+  let full = Some(static_object.Health(value: 66, max: 66))
+  assert healths(selection)
     == [
-      #(1, Some(1), Some(static_object.Health(value: 52, max: 52))),
-      #(2, Some(1), Some(static_object.Health(value: 50, max: 50))),
+      #(1, Some(1), full),
+      #(2, Some(1), full),
+      #(3, Some(1), full),
+      #(4, Some(1), full),
     ]
-    as "no recorded health: the client's Base Health 52 at minLevel 1, above 0; recorded: as recorded; 0 (and 0.9, which truncates to 0) left out"
-  let assert [coverage] = selection.coverage as "one world"
-  assert coverage.objects_dead == 2
-    as "the two type 32 rows the client would create dead are counted"
+    as "the Beast's formula 66 at minLevel 1: with no captured health, a captured 50 beside captured 0s, a captured 0 and a captured 0.9"
+  let none =
+    selected_beast_without_health(changes: [], rows: [row(1, option.None)])
+  assert healths(none) == [] as "a maximum of 0 is not sent"
+  let assert [coverage] = none.coverage as "one world"
+  assert coverage.objects_dead == 1
+    as "the type 32 row the client would create dead is counted"
 }
 
 pub fn a_type_10_or_11_object_carries_only_the_stats_its_row_records_test() -> Nil {
@@ -554,22 +586,32 @@ pub fn turret_health_follows_creature_rule_test() -> Nil {
       row(7, 14, option.None, Some(2.0)),
     ])
   assert selection.refusals == [] as "every row passes the client's checks"
-  assert list.map(objects_in(selection), fn(object) {
+  let healths = fn(selection) {
+    list.map(objects_in(selection), fn(object) {
       let SpawnId(number) = object.id
       #(number, object.level, object.health)
     })
+  }
+  let full = Some(static_object.Health(value: 66, max: 66))
+  assert healths(selection)
     == [
-      #(1, Some(1), Some(static_object.Health(value: 52, max: 52))),
-      #(2, Some(1), Some(static_object.Health(value: 50, max: 50))),
+      #(1, Some(1), full),
+      #(2, Some(1), full),
+      #(3, Some(1), full),
       #(4, option.None, option.None),
       #(5, Some(3), Some(static_object.Health(value: 0, max: 0))),
       #(6, option.None, Some(static_object.Health(value: 442, max: 442))),
       #(7, Some(2), option.None),
     ]
-    as "a turret with no stats: minLevel 1 and the client's Base Health 52 above 0; recorded: as recorded; health 0 left out (0x140457bc5: type 13 is created dead); a door, collectible, mailbox or portal only what its row records, a recorded 0 included"
-  let assert [coverage] = selection.coverage as "one world"
-  assert coverage.objects_dead == 1
-    as "the one turret the client would create dead is counted, and no other type is"
+    as "a turret: the creature's formula at minLevel 1 (captured 50 and 0 stand at full); a door, collectible, mailbox or portal only what its row records, a recorded 0 included"
+  let none =
+    selected_beast_without_health(changes: [], rows: [
+      row(1, 13, option.None, option.None),
+    ])
+  assert healths(none) == []
+    as "a turret with a maximum of 0 is left out (0x140457bc5: type 13 is created dead)"
+  let assert [coverage] = none.coverage as "one world"
+  assert coverage.objects_dead == 1 as "and is counted, as no other type is"
 }
 
 pub fn unsent_types_are_sent_and_counted_test() -> Nil {
@@ -903,20 +945,23 @@ pub fn a_quest_creature_starts_test() -> Nil {
   // 0, `opcode.0x262.creature`): it stays out whatever the creature's quest list
   // holds, while a creature with no faction starts as any other does.
   let quest_selection =
-    selected_beast_changed(changes: [#("questIdGiven00", Integer(5))], rows: [
-      spawn.Row(..spawn_support.beast_row(number: 1), health: Some(0.0)),
-      spawn.Row(
-        ..spawn_support.beast_row(number: 2),
-        faction_id: 0,
-        base_faction_id: 0,
-      ),
-      spawn.Row(
-        ..spawn_support.beast_row(number: 3),
-        faction_id: 255,
-        base_faction_id: 255,
-        health: Some(0.0),
-      ),
-    ])
+    selected_beast_without_health(
+      changes: [#("questIdGiven00", Integer(5))],
+      rows: [
+        spawn_support.beast_row(number: 1),
+        spawn.Row(
+          ..spawn_support.beast_row(number: 2),
+          faction_id: 0,
+          base_faction_id: 0,
+          health: Some(10.0),
+        ),
+        spawn.Row(
+          ..spawn_support.beast_row(number: 3),
+          faction_id: 255,
+          base_faction_id: 255,
+        ),
+      ],
+    )
   assert started(quest_selection) == [2]
     as "a quest does not start a dead row, and the row with no faction starts"
   assert left_out(selection: quest_selection, reason: Dead) == 2
@@ -1133,15 +1178,15 @@ pub fn a_trainer_friendly_to_both_factions_is_left_out_as_friendly_to_both_test(
 
 pub fn a_dead_trainer_is_left_out_as_dead_test() -> Nil {
   use <- owned_test.run(60_000)
-  // A row of health 0 is a creature the client would create dead (`opcode.0x262.creature`),
-  // so it stays out. A trainer link stops no row before that, so the trainer row of health 0
-  // is left out as Dead, and the live trainer beside it starts.
+  // A creature of health 0 is one the client would create dead (`opcode.0x262.creature`),
+  // so it stays out. A trainer link stops no row before that, so the trainer row with a
+  // maximum of 0 is left out as Dead, and the trainer with a captured health starts.
   let selection =
-    selected_beast_changed(
+    selected_beast_without_health(
       changes: [#("tradeSkillIdTrainer", Integer(-1))],
       rows: [
-        spawn.Row(..trainer_row(number: 1, faction: 170), health: Some(0.0)),
-        trainer_row(number: 2, faction: 170),
+        trainer_row(number: 1, faction: 170),
+        spawn.Row(..trainer_row(number: 2, faction: 170), health: Some(50.0)),
       ],
     )
   assert started(selection) == [2]
@@ -1193,12 +1238,13 @@ pub fn dorian_walker_s_row_starts_with_the_values_the_world_tests_give_him_test(
     as "and as hostile"
 }
 
-pub fn a_row_with_health_0_is_left_out_and_a_row_with_no_stats_starts_with_the_creatures_own_values_test() -> Nil {
-  use <- owned_test.run(5000)
-  // `opcode.0x262.creature`: a NonPlayer unit created with health 0 is created
-  // dead. `Creature2.creature2ArcheTypeId` and `0x1404585c0`: a row with no
-  // stats takes the creature's minLevel and its Base Health, 52 for the Battle
-  // Beast.
+pub fn a_captured_0_stands_at_full_and_only_a_maximum_of_0_is_left_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A captured stat 0 of 0, or of 0.9, which truncates to it, is a creature that had
+  // just been killed: it stands at full. `Creature2.creature2ArcheTypeId` and
+  // `0x1404585c0`: a row with no stats takes the creature's minLevel, and the Battle
+  // Beast's formula there is 66 (and 146 at level 3). A creature whose maximum is 0
+  // would be created dead (`opcode.0x262.creature`), so it stays out.
   let selection =
     selected(rows: [
       spawn.Row(..spawn_support.beast_row(number: 1), health: Some(0.0)),
@@ -1209,22 +1255,24 @@ pub fn a_row_with_health_0_is_left_out_and_a_row_with_no_stats_starts_with_the_c
         level: Some(3.0),
       ),
     ])
-  assert started(selection) == [2] as "dead is left out, no stats is kept"
-  assert left_out(selection:, reason: Dead) == 2
-    as "a recorded health that truncates to 0 is 0 to the client"
-  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
-  let assert Ok(no_stats) = dict.get(world.by_id, SpawnId(2))
-  assert #(no_stats.level, no_stats.health) == #(1, 52)
-    as "the creature's minLevel and Base Health 52.6205 truncated"
+  assert healths(selection:) == [#(1, 66, 66), #(2, 66, 66), #(3, 146, 146)]
+    as "each stands at full"
+  let none =
+    selected_beast_without_health(changes: [], rows: [
+      spawn_support.beast_row(number: 1),
+    ])
+  assert started(none) == [] as "a maximum of 0 is not started"
+  assert left_out(selection: none, reason: Dead) == 1
+    as "and is counted as dead"
 }
 
 pub fn a_spawn_with_no_recorded_health_has_the_base_health_of_its_own_level_not_its_rows_minimum_test() -> Nil {
   use <- owned_test.run(5000)
   // `0x1404585c0`: Base Health is the CreatureLevel row of the level times the
-  // difficulty's multiplier. The Battle Beast's row has minLevel 1 (52); a spawn
+  // difficulty's multiplier, plus 14 x Stamina. The Battle Beast's row has minLevel 1 (66); a spawn
   // of stat 10 = 3 has the client's CreatureLevel 3 (342.0863)
-  // times Creature2Difficulty 1's 0.387 = 132.3874, truncated to 132, and one of
-  // level 8 (1715.1594) 663.7667, so 663.
+  // times Creature2Difficulty 1's 0.387 = 132.3874, plus 14 x the Beast's Stamina
+  // override of 1.0, truncated to 146, and one of level 8 (663.7667) 677.
   let selection =
     selected(rows: [
       spawn.Row(..spawn_support.beast_row(number: 1), level: Some(3.0)),
@@ -1233,42 +1281,12 @@ pub fn a_spawn_with_no_recorded_health_has_the_base_health_of_its_own_level_not_
   let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
   let assert Ok(third) = dict.get(world.by_id, SpawnId(1))
   assert #(third.level, third.health, third.health_source)
-    == #(3, 132, unit_fields.ClientDefault)
+    == #(3, 146, unit_fields.ClientDefault)
     as "level 3: the formula at the spawn's own level"
   let assert Ok(eighth) = dict.get(world.by_id, SpawnId(2))
   assert #(eighth.level, eighth.health, eighth.health_source)
-    == #(8, 663, unit_fields.ClientDefault)
+    == #(8, 677, unit_fields.ClientDefault)
     as "level 8"
-}
-
-pub fn a_recorded_health_is_the_spawns_health_and_maximum_whatever_the_clients_formula_gives_test() -> Nil {
-  use <- owned_test.run(5000)
-  // The world database's stat 0 is a retail record of each spawn's health
-  // (`world_data.spawn_health`): Creature2 11945 at level 3 records 442 where the
-  // client's formula gives 274; the 0x262 sends it as stat 0 and property 7, so
-  // current and maximum are the one recorded value, whether above or below the
-  // formula's 132 for the Beast at level 3.
-  let selection =
-    selected(rows: [
-      spawn.Row(
-        ..spawn_support.beast_row(number: 1),
-        health: Some(442.9),
-        level: Some(3.0),
-      ),
-      spawn.Row(
-        ..spawn_support.beast_row(number: 2),
-        health: Some(50.0),
-        level: Some(3.0),
-      ),
-    ])
-  let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
-  let assert Ok(above) = dict.get(world.by_id, SpawnId(1))
-  assert #(above.level, above.health, above.health_source)
-    == #(3, 442, unit_fields.Recorded)
-    as "recorded 442.9 is the health, truncated as the client truncates"
-  let assert Ok(below) = dict.get(world.by_id, SpawnId(2))
-  assert #(below.health, below.health_source) == #(50, unit_fields.Recorded)
-    as "world_data.spawn_health: a recorded health below the formula's 132 is the health too"
 }
 
 pub fn a_level_outside_its_rows_range_is_kept_and_listed_test() -> Nil {
@@ -1295,8 +1313,8 @@ pub fn the_beast_has_the_creature_traces_numbers_test() -> Nil {
   let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
   let assert Ok(beast) = dict.get(world.by_id, SpawnId(1))
   assert #(beast.level, beast.health, beast.faction_id, beast.display_info_id)
-    == #(1, 52, 1441, 26_565)
-    as "Creature2.73464: level 1, Base Health 52.6205 truncated, faction 1441, display 26565"
+    == #(1, 66, 1441, 26_565)
+    as "Creature2.73464: level 1, Base Health 52.6205 plus 14 x Stamina 1.0 truncated, faction 1441, display 26565"
 }
 
 pub fn a_creatures_override_of_property_7_is_its_base_health_test() -> Nil {
@@ -1316,11 +1334,11 @@ pub fn a_creatures_override_of_property_7_is_its_base_health_test() -> Nil {
   assert selection.refusals == [] as "the creature is one the client loads"
   let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
   let assert Ok(creature) = dict.get(world.by_id, SpawnId(1))
-  assert creature.health == 5000
-    as "the override's 5000.0, in place of the formula's"
+  assert creature.health == 5112
+    as "the override's 5000.0 in place of the CreatureLevel value, plus 14 x its Stamina 8.06"
 }
 
-pub fn a_difficulty_and_a_resist_of_0_need_no_row_and_the_difficulty_multiplies_by_1_test() -> Nil {
+pub fn a_difficulty_and_a_resist_of_0_need_no_row_and_health_takes_difficulty_1_test() -> Nil {
   use <- owned_test.run(60_000)
   let selection =
     selected_beast_changed(
@@ -1332,8 +1350,8 @@ pub fn a_difficulty_and_a_resist_of_0_need_no_row_and_the_difficulty_multiplies_
     )
   let assert Ok(world) = dict.get(selection.worlds, 3460) as "world 3460"
   let assert Ok(beast) = dict.get(world.by_id, SpawnId(1))
-  assert beast.health == 135
-    as "CreatureLevel 1's 135.97028 x 1.0 x 1.0 x 1.0, truncated"
+  assert beast.health == 66
+    as "difficulty 0 takes row 1 for health: 135.97028 x 0.387 (52.62) plus 14 x the override of Stamina, 1.0, truncated"
 }
 
 pub fn a_soldier_mission_an_instance_portal_and_an_outfit_group_with_rows_are_loaded_by_the_client_test() -> Nil {
@@ -1460,8 +1478,8 @@ pub fn a_creature_of_difficulty_7_strikes_with_effect_184777_for_17_test() -> Ni
     attack_beast_over(tables:)
   }
   let attack = beast.combat.attack
-  assert beast.health == 339
-    as "CreatureLevel 1's base health 135.97028 x difficulty 7's 2.5 (x archetype 1's 1.0 x tier 1's 1.0), truncated"
+  assert beast.health == 353
+    as "CreatureLevel 1's base health 135.97028 x difficulty 7's 2.5 (x archetype 1's 1.0 x tier 1's 1.0), plus 14 x the override of Stamina, 1.0, truncated"
   assert attack.offence.blows
     == [
       Blow(
@@ -1573,11 +1591,14 @@ pub fn a_started_spawn_whose_visibility_prerequisite_has_no_row_fails_the_spawn_
   assert held.refusals == [] as "a prerequisite with a row loads"
   assert visibility_ids(selection: held) == [41_803]
     as "two started spawns of one prerequisite hold it once in their world's index"
-  // A row left out (health 0, so the client creates it dead,
-  // `opcode.0x262.creature`, and it never starts) names no prerequisite: its
-  // creature's prerequisite is neither loaded nor required.
+  // A row left out (Friendly to both player factions, so it never starts) names no
+  // prerequisite: its creature's prerequisite is neither loaded nor required.
   let dead = fn(number) {
-    spawn.Row(..spawn_support.beast_row(number:), health: Some(0.0))
+    spawn.Row(
+      ..spawn_support.beast_row(number:),
+      faction_id: 219,
+      base_faction_id: 219,
+    )
   }
   let left_out_only =
     selected_beast_changed(

@@ -10,7 +10,7 @@
 ////   opcode.0x262.simple).
 //// - **Health:** stat 0, which is above 0 for a creature that stands and 0 for one
 ////   that lies dead, which the client creates dead (opcode.0x262.creature); a
-////   creature at full health holds the spawn's Base Health. Stat 10 is the spawn's
+////   creature at full health holds the spawn's maximum. Stat 10 is the spawn's
 ////   level (`0x140458140`).
 //// - **Place:** a kind 2 movement command at the spawn's position and a kind 14
 ////   at its facing, each with its bit clear, which places the unit at once
@@ -25,10 +25,10 @@
 ////   stat, and the client's maximum (property 44, `UnitProperty2.InterruptArmor_Threshold`)
 ////   is its own. What the client's unit holds in stat 21 when the list has none is not
 ////   read: it is taken to be 0, which is right for no armor and unread for infinite armor.
-//// - **Properties:** Base Health (property 7) at the spawn's health when that is a
-////   recorded value, so the client's maximum is the spawn's, not its own formula's
-////   (`opcode.0x262.creature`); otherwise none, and the client computes each from
-////   its tables (`0x1404585c0`).
+//// - **Properties:** Base Health (property 7) at the spawn's maximum health, both words,
+////   so the client's maximum is the spawn's, not its own formula's
+////   (`opcode.0x262.creature`); the client computes every other from its tables
+////   (`0x1404585c0`).
 //// - **Create flags:** bit 4 (the vendor mark) when the spawn is a vendor's, else 0; the
 ////   vendor's prerequisite tag stays unsent, which the client reads as met.
 //// - **Creature set:** the spawn's set value (`field_20`, the third tagged entry), which the
@@ -84,10 +84,7 @@ pub fn create(
       health: Some(health),
       level: Some(spawn.level),
       interrupt_armor:,
-      base_health: unit_fields.sent_base_health(
-        max_health: spawn.health,
-        health_source: spawn.health_source,
-      ),
+      base_health: Some(spawn.max_health),
       standing: player_unit.standing(place: spawn.place),
       faction_id: spawn.faction_id,
       base_faction_id: spawn.base_faction_id,
