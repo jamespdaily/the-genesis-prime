@@ -8150,6 +8150,7 @@ fn daily_login_claim_asked(
           size:,
           item2_id: Item2Id(item2_id),
           amount:,
+          item_flags: 0,
           unix_ms:,
         )
       },
@@ -8384,6 +8385,9 @@ fn account_item_take_requested(
             seq: Some(seq),
             item2_id:,
             amount: 1,
+            // An item from the account inventory is bound to the character, a marked guess:
+            // the client's button reads 'Bind to Character'.
+            item_flags: item_property.soulbound_bit,
             named:,
             then: fn(placed) { asked(store.GrantedItem(placed:)) },
           )
@@ -8704,6 +8708,7 @@ fn reward_track_claim_requested(
             seq: None,
             item2_id: Item2Id(item2_id),
             amount:,
+            item_flags: 0,
             named: "the reward track claim",
             then: fn(placed) { asked(store.TrackItem(placed:), placed.grow) },
           )
@@ -8723,6 +8728,7 @@ fn placed_item(
   seq seq: Option(Int),
   item2_id item2_id: Item2Id,
   amount amount: Int,
+  item_flags item_flags: Int,
   named named: String,
   then then: fn(store.Placed) -> #(State, List(Out)),
 ) -> #(State, List(Out)) {
@@ -8743,6 +8749,7 @@ fn placed_item(
           size:,
           item2_id:,
           amount:,
+          item_flags:,
           unix_ms: step.unix_milliseconds(now:),
         )
       {
@@ -11507,6 +11514,7 @@ fn bag_drawn(
           size:,
           item2_id: Item2Id(yield),
           amount: 1,
+          item_flags: 0,
           unix_ms: step.unix_milliseconds(now:),
         )
       {

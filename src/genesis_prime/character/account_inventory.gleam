@@ -547,10 +547,6 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Account inventory",
-      missing: "a taken item is sent unbound: the client's button reads 'Bind to Character', but nothing in its code or tables shows whether the item's soulbound bit is then set, which shows on the items of 352 rows whose Item2 does not bind on pickup",
-    ),
-    gap.Entry(
-      area: "Account inventory",
       missing: "an item whose prerequisite refuses a player who has its pet flair or costume unlocked (types 190 and 275) is given to that player too, since the server stores no unlock of either",
     ),
     gap.Entry(

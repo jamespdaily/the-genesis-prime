@@ -1094,6 +1094,7 @@ fn place_items(
       size:,
       item2_id: Item2Id(item2_id),
       amount:,
+      item_flags: 0,
       unix_ms:,
     )
     |> result.map(fn(done) { #(done.1, [done.0, ..placed]) })

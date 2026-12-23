@@ -31,13 +31,15 @@ pub fn stack_limit(
 }
 
 /// `amount` of the Item2 placed in the bags of `size` slots that `items` fill, and the items
-/// after the placement (a made stack has no guid yet, 0).
+/// after the placement (a made stack has no guid yet, 0). A made stack holds `item_flags`,
+/// and only a stack as bound as those is grown.
 pub fn place(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
   size size: Int,
   item2_id item2_id: Item2Id,
   amount amount: Int,
+  item_flags item_flags: Int,
   unix_ms unix_ms: Int,
 ) -> Result(#(store.Placed, List(HeldItem)), Failure) {
   let unread = fn(error) { Unread(text: item_property.describe(error:)) }
@@ -57,7 +59,12 @@ pub fn place(
       size:,
       limit:,
       wanted: amount,
-      words: store.ItemWords(..store.plain_words, charges:, expires_at_unix_ms:),
+      words: store.ItemWords(
+        ..store.plain_words,
+        charges:,
+        item_flags:,
+        expires_at_unix_ms:,
+      ),
       now_unix_ms: unix_ms,
       joins: True,
     )

@@ -10,7 +10,6 @@
 //// Dominion. It is a marked guess: the client tests no faction (`0x1403ada10`), though its list
 //// of trade errors names one (TargetFaction), and bezgelor refuses such a trade.
 
-import genesis_prime/character/item/item_flags
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/table/loader/store as table_store
@@ -53,7 +52,7 @@ pub fn may_give(
     same_account
     && { account_bound || holds(bound_to_account) }
     || !bound_by_row
-    && !item_flags.is_soulbound(item_flags:)
+    && !item_property.is_soulbound(item_flags:)
     && { allowed.material_trading || !material }
   }
 }
