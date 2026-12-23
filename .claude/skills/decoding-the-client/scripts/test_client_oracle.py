@@ -22,6 +22,7 @@ sys.path.insert(0, str(SCRIPTS))
 import check_support as cs  # noqa: E402
 import ghidra_env  # noqa: E402
 
+oracle_python, tool_env = cs.oracle_python, cs.tool_env
 TOOL = SCRIPTS / "client_oracle.py"
 PLANTED_CODE = 0x140001000  # the first code address of the fake image the import-fault test builds: not a client fact
 PLANTED_RETURN = 0x140001006  # the address after its 6-byte call: not a client fact
@@ -44,23 +45,6 @@ BODY_761 = bytes.fromhex(
 )
 # the same record: no realms and no groups, 128 bits
 BODY_761_EMPTY = bytes.fromhex("05000000000000000000000000000000")
-
-
-def oracle_python() -> str:
-    python = os.environ.get("GENESIS_ORACLE_PYTHON")
-    if not python or not os.path.exists(python):
-        raise AssertionError(
-            "GENESIS_ORACLE_PYTHON must name the python of the oracle venv; "
-            "build the venv with scripts/setup/oracle_venv.sh and run the test through scripts/workflow/with_env"
-        )
-    return python
-
-
-def tool_env(**extra: str) -> dict:
-    env = dict(os.environ)
-    env["WILDSTAR_CLIENT_EXE"] = str(cs.client_exe())
-    env.update(extra)
-    return env
 
 
 def run_tool(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
