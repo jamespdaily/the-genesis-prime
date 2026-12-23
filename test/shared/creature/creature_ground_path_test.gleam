@@ -209,33 +209,32 @@ pub fn a_hole_in_the_ground_mid_chord_is_skipped_without_a_crash_test() -> Nil {
 
 pub fn more_than_1023_points_gives_the_straight_path_test() -> Nil {
   use <- owned_test.run(10_000)
-  // A ground that is 0 at an even x and 4 at an odd x, read every unit, keeps every sample:
-  // 499 points in a chord of 500, and 1999 in one of 2000, which a kind 4 path cannot hold.
+  // A ground of teeth on the cells' corners, 0 at a multiple of 4 and 4 two further on, straight
+  // between, keeps every tooth and hollow: 499 points in a chord of 1000, and 1999 in one of
+  // 4000, which a kind 4 path cannot hold.
   let saw = fn(x, _z) {
-    case float.round(x) % 2 == 0 {
-      True -> Ok(0.0)
-      False -> Ok(4.0)
-    }
+    let assert Ok(across) = float.modulo(x, 4.0) as "4 is not zero"
+    Ok(4.0 -. 2.0 *. float.absolute_value(across -. 2.0))
   }
   let from = at(x: 0.0, y: 0.0, z: 0.0)
   assert list.length(creature_ground_path.via(
       height: saw,
       from:,
-      to: at(x: 500.0, y: 0.0, z: 0.0),
+      to: at(x: 1000.0, y: 0.0, z: 0.0),
     ))
     == 499
-    as "500 units of teeth keep 499 points, under the most"
+    as "1000 units of teeth keep 499 points, under the most"
   assert creature_ground_path.via(
       height: saw,
       from:,
-      to: at(x: 2000.0, y: 0.0, z: 0.0),
+      to: at(x: 4000.0, y: 0.0, z: 0.0),
     )
     == []
-    as "2000 units of teeth would need 2001 points: straight"
+    as "4000 units of teeth would need 2001 points: straight"
 }
 
-/// A ridge of 8 whose top is between two of the samples a unit apart, both 4 under it: the
-/// path goes over the top, so it is never more than the tolerance below the ground there.
+/// A ridge of 8 whose top is on a cell's side, 4 above the ground half a unit to each side of it:
+/// the path goes over the top, so it is never more than the tolerance below the ground there.
 pub fn a_ridge_between_two_samples_a_unit_apart_is_followed_to_its_top_test() -> Nil {
   use <- owned_test.run(5000)
   let ridge =
@@ -256,7 +255,7 @@ pub fn a_ridge_between_two_samples_a_unit_apart_is_followed_to_its_top_test() ->
     float.absolute_value(start_place.x(point) -. 10.0) <. 0.01
     && float.absolute_value(start_place.y(point) -. 8.0) <. 0.01
   })
-    as "a point is at the top of the ridge, which the samples at 9.5 and 10.5 are under"
+    as "a point is at the top of the ridge, on a cell's side"
 }
 
 /// A spike of 2.3 at x = 10, narrower than a unit, between two places a unit apart that are
@@ -287,7 +286,8 @@ pub fn a_spike_narrower_than_a_unit_between_level_samples_is_followed_to_its_top
 
 pub fn a_55_unit_chord_reads_the_ground_at_most_about_190_times_test() -> Nil {
   use <- owned_test.run(5000)
-  // A diagonal chord of 55 (33 along x, 44 along z) over the hills, with every lookup counted.
+  // A slanted chord of 55 over the hills, at places that fall on no whole unit, with every
+  // lookup counted.
   let counted = process.new_subject()
   let height = fn(x, z) {
     process.send(counted, Nil)
@@ -296,8 +296,8 @@ pub fn a_55_unit_chord_reads_the_ground_at_most_about_190_times_test() -> Nil {
   let via =
     creature_ground_path.via(
       height:,
-      from: at(x: 20.0, y: 0.0, z: 0.0),
-      to: at(x: 53.0, y: 0.0, z: 44.0),
+      from: at(x: 20.3, y: 0.0, z: 0.7),
+      to: at(x: 67.9, y: 0.0, z: 28.2),
     )
   assert via != []
     as "the chord crosses the crest, so the lookups were not wasted"
@@ -307,10 +307,10 @@ pub fn a_55_unit_chord_reads_the_ground_at_most_about_190_times_test() -> Nil {
       because: "each lookup sends its own message before via returns",
     ))
   // The budget is this project's own, set from a measure over the 210,415 chords of 55 units
-  // from the retail spawns: at most 182 reads, one a unit, one at each end and one at each
-  // bend of the ground (two at a cell's side).
-  assert lookups >= 2 && lookups <= 190
-    as "a unit's reads and the bends': never more than about 190 for 55 units"
+  // from the retail spawns: 127 reads at the 99th percentile, one at each end and one at each
+  // bend of the ground (two at a cell's side). A read a unit besides them is about 55 more.
+  assert lookups >= 2 && lookups <= 135
+    as "the ends' reads and the bends': never more than about 135 for 55 units"
 }
 
 // ---- a stored creature stands on the ground it is within 2 of (`spawn_ground.started_place`)

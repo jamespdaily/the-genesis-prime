@@ -15,6 +15,7 @@ import genesis_prime/data/message/public_event_objective_update.{
 }
 import genesis_prime/data/message/public_event_stats.{PublicEventStats}
 import genesis_prime/data/table/id.{type WorldLocation2Id}
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/public_event
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/public_event/news.{type News, type ObjectiveNews}
@@ -41,7 +42,8 @@ pub fn of(news: News) -> Frame {
           public_event_leave.encode,
         ),
       )
-    news.Joined(snapshot:) ->
+    news.Joined(snapshot:) -> {
+      let medals = dungeon_event.medals(snapshot.event_id)
       Frame(
         message_id: public_event_join.message_id,
         body: bit_stream.must(
@@ -53,14 +55,15 @@ pub fn of(news: News) -> Frame {
             objectives: list.map(snapshot.objectives, update),
             world_location_ids: ids(snapshot.places),
             reward_type: 0,
-            bronze_threshold: 0,
-            silver_threshold: 0,
-            gold_threshold: 0,
+            bronze_threshold: medals.bronze,
+            silver_threshold: medals.silver,
+            gold_threshold: medals.gold,
             world_socket_id: 0,
           ),
           public_event_join.encode,
         ),
       )
+    }
     news.ObjectiveChanged(objective:) ->
       Frame(
         message_id: public_event_objective.message_id,
@@ -69,7 +72,8 @@ pub fn of(news: News) -> Frame {
           public_event_objective.encode,
         ),
       )
-    news.Ended(end:) ->
+    news.Ended(end:) -> {
+      let medals = dungeon_event.medals(end.event_id)
       Frame(
         message_id: public_event_end.message_id,
         body: bit_stream.must(
@@ -88,13 +92,14 @@ pub fn of(news: News) -> Frame {
             }),
             reward_tier: 0,
             reward_type: 0,
-            bronze_threshold: 0,
-            silver_threshold: 0,
-            gold_threshold: 0,
+            bronze_threshold: medals.bronze,
+            silver_threshold: medals.silver,
+            gold_threshold: medals.gold,
           ),
           public_event_end.encode,
         ),
       )
+    }
   }
 }
 

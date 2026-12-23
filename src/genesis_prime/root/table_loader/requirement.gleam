@@ -17,6 +17,7 @@ import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/start_place
 import genesis_prime/link/dropped
 import genesis_prime/shared/combat/hit_radius
@@ -84,10 +85,13 @@ import gleam/list
 ///   nearest distance of a rapid transport (genesis_prime/shared/spell/rapid_transport).
 /// - GameFormula row 1024, the lowest power level with rune slots, and the ItemQuality row of
 ///   each armor and weapon (genesis_prime/shared/item/sent_words).
+/// - The PublicEventObjective rows a dungeon's event record names, each a row of its event
+///   (genesis_prime/data/world/dungeon_event).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),
     dungeon.requirements(),
+    dungeon_event.requirements(),
     crowd_control.requirements(),
     [start_place.requirement()],
     level.requirements(),
