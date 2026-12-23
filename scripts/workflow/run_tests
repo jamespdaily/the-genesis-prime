@@ -36,6 +36,7 @@ if [ -z "${GENESIS_TEST_PLACE_HELD:-}" ]; then
 fi
 reports=$(mktemp -d "${TMPDIR:-/tmp}/genesis-run-tests.XXXXXX")
 trap 'rm -rf "$reports"' EXIT
+trap 'exit 143' HUP INT TERM
 status=0
 # Module paths and function names hold no space and no pattern, so the words split where they should.
 # shellcheck disable=SC2086
