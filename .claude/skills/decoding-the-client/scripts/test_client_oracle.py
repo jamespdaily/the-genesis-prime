@@ -46,28 +46,8 @@ BODY_761 = bytes.fromhex(
 BODY_761_EMPTY = bytes.fromhex("05000000000000000000000000000000")
 
 
-def oracle_python() -> str:
-    python = os.environ.get("GENESIS_ORACLE_PYTHON")
-    if not python or not os.path.exists(python):
-        raise AssertionError(
-            "GENESIS_ORACLE_PYTHON must name the python of the oracle venv; "
-            "build the venv with scripts/setup/oracle_venv.sh and run the test through scripts/workflow/with_env"
-        )
-    return python
-
-
-def tool_env(**extra: str) -> dict:
-    env = dict(os.environ)
-    env["WILDSTAR_CLIENT_EXE"] = str(cs.client_exe())
-    env.update(extra)
-    return env
-
-
 def run_tool(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [oracle_python(), "-I", str(TOOL), *args],
-        capture_output=True, text=True, env=env or tool_env(), timeout=600,
-    )
+    return cs.run_oracle(str(TOOL), *args, env=env, timeout=600)
 
 
 def table_rows() -> list[dict]:
@@ -85,10 +65,7 @@ def check(message_id: int, body: bytes) -> dict:
 def run_snippet(code: str, job: dict | None = None) -> object:
     """Runs code under the oracle venv with the job as JSON on stdin; its stdout is one JSON value."""
     prelude = "import json, sys\nsys.path.insert(0, %r)\nimport client_oracle as co\n" % str(SCRIPTS)
-    done = subprocess.run(
-        [oracle_python(), "-I", "-c", prelude + code],
-        input=json.dumps(job or {}), capture_output=True, text=True, env=tool_env(), timeout=900,
-    )
+    done = cs.run_oracle("-c", prelude + code, stdin=json.dumps(job or {}))
     assert done.returncode == 0, done.stderr[-2000:]
     return json.loads(done.stdout)
 
@@ -232,7 +209,7 @@ print(json.dumps({
             junk.write_bytes(b"this is not a PE file")
             for path in (absent, junk):
                 with self.subTest(path=path.name):
-                    done = run_tool("table", env=tool_env(WILDSTAR_CLIENT_EXE=str(path)))
+                    done = run_tool("table", env=cs.tool_env(WILDSTAR_CLIENT_EXE=str(path)))
                     self.assertEqual(done.returncode, 2)
                     self.assertIn(str(path), done.stderr)
                     self.assertEqual(done.stdout, "")

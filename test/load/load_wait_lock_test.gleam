@@ -176,6 +176,7 @@ fn ask_buy(
             ),
           ],
           item2_id: Item2Id(14_838),
+          reuse_item_guid: None,
           satchel: [],
         ),
       ),

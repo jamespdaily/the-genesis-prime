@@ -25,6 +25,7 @@ import genesis_prime/data/message/vendor_item.{VendorItem}
 import genesis_prime/data/message/vendor_items.{type VendorItems, VendorItems}
 import genesis_prime/data/message/vendor_price_slot.{VendorPriceSlot}
 import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/buyback
@@ -103,11 +104,16 @@ fn vendor_items_message(message: VendorItems) -> Frame {
 /// 0xbc with the player's whole buyback list, oldest first, which the client's vendor window
 /// reads after the stock and which replaces the list the client holds (`opcode.0xbc`).
 pub fn buyback_list_frame(
+  tables tables: table_store.Tables,
   entries entries: List(buyback.BuybackEntry),
 ) -> Frame {
   let body =
     bit_stream.must(
-      BuybackList(entries: list.map(entries, vendor_sale.buyback_entry_message)),
+      BuybackList(
+        entries: list.map(entries, fn(entry) {
+          vendor_sale.buyback_entry_message(tables:, entry:)
+        }),
+      ),
       buyback_list.encode,
     )
   Frame(message_id: buyback_list.message_id, body:)

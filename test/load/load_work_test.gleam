@@ -72,7 +72,7 @@ pub fn parts_of_moved_print_under_moved_and_not_in_the_total_test() -> Nil {
     load_work.timed(counted: [
       Counted(function: "moved", arity: 5, calls: 100, us: 900),
       Counted(function: "pair_decided", arity: 4, calls: 19_900, us: 500),
-      Counted(function: "ready", arity: 3, calls: 10, us: 50),
+      Counted(function: "ready", arity: 4, calls: 10, us: 50),
     ])
   let moved = timed_of(timed:, kind: "Moved")
   assert moved.calls == 100 as "Moved's calls are its own handler's"

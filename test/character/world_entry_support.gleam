@@ -13,6 +13,10 @@ import genesis_prime/character/group/group
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/world_entry
+import genesis_prime/data/message/account_currency_list
+import genesis_prime/data/message/account_item_added
+import genesis_prime/data/message/account_item_list
+import genesis_prime/data/message/account_item_removed
 import genesis_prime/data/message/account_operation_result
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/achievement_update
@@ -264,6 +268,7 @@ pub fn loaded_unlocking(
     friendships: [],
     taxi_nodes: [],
     generic_unlocks:,
+    account_items: [],
     residence: None,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -576,6 +581,7 @@ fn loaded_answer(
     friendships:,
     taxi_nodes: [],
     generic_unlocks: [],
+    account_items: [],
     residence: None,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -610,6 +616,7 @@ fn loaded_after_rest(
   friendships friendships: List(store.HeldFriendship),
   taxi_nodes taxi_nodes: List(Int),
   generic_unlocks generic_unlocks: List(Int),
+  account_items account_items: List(store.HeldAccountItem),
   residence residence: Option(store.HeldResidence),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
@@ -644,6 +651,7 @@ fn loaded_after_rest(
         daily_login: store.no_daily_login,
         taxi_nodes:,
         generic_unlocks:,
+        account_items:,
         residence:,
         rest_experience:,
         path_experience:,
@@ -920,6 +928,7 @@ pub fn loaded_residing(
     friendships: [],
     taxi_nodes: [],
     generic_unlocks: [],
+    account_items: [],
     residence:,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -1266,13 +1275,16 @@ pub fn entry_after_the_stored_load(
 }
 
 /// `loaded_after_rest` for a character with its novice items and nothing else stored, holding
-/// this rested pool and these path experiences.
+/// this rested pool, these path experiences and taxi nodes, and these inventory entries and
+/// currency totals of its account.
 fn loaded_after_pools(
   tables tables: table_store.Tables,
   character character: Character,
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   taxi_nodes taxi_nodes: List(Int),
+  account_items account_items: List(store.HeldAccountItem),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
 ) -> #(world_entry.State, world_entry.Loaded) {
@@ -1292,7 +1304,7 @@ fn loaded_after_pools(
     spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
-    account_currencies: [],
+    account_currencies:,
     tradeskills: [],
     achievements: [],
     titles: [],
@@ -1300,6 +1312,7 @@ fn loaded_after_pools(
     friendships: [],
     taxi_nodes:,
     generic_unlocks: [],
+    account_items:,
     residence: None,
     rest_experience:,
     path_experience:,
@@ -1322,6 +1335,8 @@ pub fn entry_with_path_experience(
       rest_experience: 0,
       path_experience:,
       taxi_nodes: [],
+      account_items: [],
+      account_currencies: [],
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1344,6 +1359,8 @@ pub fn entry_with_taxi_nodes(
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
       taxi_nodes:,
+      account_items: [],
+      account_currencies: [],
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1382,6 +1399,39 @@ pub fn entry_with_account_currencies(
       account_currencies:,
     )
   played
+}
+
+/// `entry_at` for a character whose account the store holds these inventory entries and account
+/// currency totals for: the load's warnings and the entry's effects, in order, and the character
+/// the entry builds.
+pub fn entry_with_account_items(
+  tables tables: table_store.Tables,
+  character character: Character,
+  account_items account_items: List(store.HeldAccountItem),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+) -> #(List(world_entry.Effect), character.State) {
+  let assert #(_, world_entry.Join(state:, effects: before_the_map)) =
+    loaded_after_pools(
+      tables:,
+      character:,
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+      taxi_nodes: [],
+      account_items:,
+      account_currencies:,
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+    )
+    as "the store holds the character, its place and its level's row"
+  let Played(character: played, effects:, ..) =
+    played_in(joined_state(
+      state:,
+      tables:,
+      character:,
+      place: join_place(),
+      now: now(),
+    ))
+  #(list.append(before_the_map, effects), played)
 }
 
 fn entry_with_loaded_rows(
@@ -1719,6 +1769,8 @@ pub fn pool_on_entry(
       rest_experience: saved_pool,
       path_experience: character_support.no_path_experience,
       taxi_nodes: [],
+      account_items: [],
+      account_currencies: [],
       saved_at_unix_ms:,
       now:,
     )
@@ -1857,6 +1909,54 @@ pub fn account_operation_results(
     message_id: account_operation_result.message_id,
     decode: account_operation_result.decode,
     what: "account_operation_result",
+  )
+}
+
+/// The `account_item_list` (0x096D) messages among the frames, decoded, in order.
+pub fn account_item_lists(
+  frames frames: List(Frame),
+) -> List(account_item_list.AccountItemList) {
+  decoded_frames(
+    frames:,
+    message_id: account_item_list.message_id,
+    decode: account_item_list.decode,
+    what: "account_item_list",
+  )
+}
+
+/// The `account_item_added` (0x0975) messages among the frames, decoded, in order.
+pub fn account_item_additions(
+  frames frames: List(Frame),
+) -> List(account_item_added.AccountItemAdded) {
+  decoded_frames(
+    frames:,
+    message_id: account_item_added.message_id,
+    decode: account_item_added.decode,
+    what: "account_item_added",
+  )
+}
+
+/// The `account_item_removed` (0x097C) messages among the frames, decoded, in order.
+pub fn account_item_removals(
+  frames frames: List(Frame),
+) -> List(account_item_removed.AccountItemRemoved) {
+  decoded_frames(
+    frames:,
+    message_id: account_item_removed.message_id,
+    decode: account_item_removed.decode,
+    what: "account_item_removed",
+  )
+}
+
+/// The `account_currency_list` (0x0966) messages among the frames, decoded, in order.
+pub fn account_currency_lists(
+  frames frames: List(Frame),
+) -> List(account_currency_list.AccountCurrencyList) {
+  decoded_frames(
+    frames:,
+    message_id: account_currency_list.message_id,
+    decode: account_currency_list.decode,
+    what: "account_currency_list",
   )
 }
 

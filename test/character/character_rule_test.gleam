@@ -1647,6 +1647,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
         kind: vendor_purchase.Bought,
         unit_id: 7,
         item2_id: Item2Id(91_747),
+        reuse_item_guid: None,
         items_bought: 1,
         cost: 5,
         currency_type_id: 1,
@@ -1700,7 +1701,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
     character_ask.Buying(
       purchase: vendor_purchase.Purchase(
         ..bought,
-        kind: vendor_purchase.BoughtBack(buyback_id: 3),
+        kind: vendor_purchase.BoughtBack(buyback_id: 3, item_guid: 6),
       ),
       facts: facts_support.none(),
       seq: Some(4),

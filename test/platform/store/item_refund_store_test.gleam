@@ -75,6 +75,7 @@ fn buy(
         grow: [],
         make:,
         item2_id: Item2Id(account_store_support.stackable_item2),
+        reuse_item_guid: None,
         satchel: [],
       ),
     ),

@@ -161,15 +161,8 @@ fn from_values_reading(
 ) -> Measurement {
   case engine.source {
     engine.CasesNotRecorded(needed:, ..) -> Unmeasured(engine:, needed:)
-    engine.TableColumns(..) ->
-      measured(
-        engine:,
-        values:,
-        starting:,
-        zero: type_count.EmptySlot,
-        unread:,
-        unread_starting:,
-      )
+    engine.TableColumns(zero:, ..) ->
+      measured(engine:, values:, starting:, zero:, unread:, unread_starting:)
     engine.Cases(..) ->
       measured(
         engine:,

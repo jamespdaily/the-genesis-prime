@@ -23,6 +23,7 @@ import bots/tutorial_bot
 import bots/vendor_sweep
 import genesis_prime/character/ability/amp_reset
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/account_inventory
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/cinematic
@@ -82,6 +83,7 @@ import genesis_prime/link/dropped
 import genesis_prime/link/hello_reply
 import genesis_prime/link/routing
 import genesis_prime/map/objective_spawn
+import genesis_prime/map/public_event
 import genesis_prime/platform/health/look as look_record
 import genesis_prime/platform/health/looker
 import genesis_prime/platform/recording/fixture as wire_recording_fixture
@@ -158,6 +160,7 @@ pub fn registry() -> List(Entry) {
     item_price.gaps(),
     reward_property.gaps(),
     item_use.gaps(),
+    account_inventory.gaps(),
     class_attack.gaps(),
     random_stat.gaps(),
     satchel_move.gaps(),
@@ -248,6 +251,7 @@ pub fn registry() -> List(Entry) {
     cast_proc.gaps(),
     heal_split.gaps(),
     objective_spawn.gaps(),
+    public_event.gaps(),
     wire_recording_fixture.gaps(),
     look_record.gaps(),
     looker.gaps(),

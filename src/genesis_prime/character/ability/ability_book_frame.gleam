@@ -207,6 +207,7 @@ pub fn held_ability(
     bag_index:,
     stack_count: 1,
     random_stats: 0,
+    rune_slots: 0,
     charges: 0,
     item_flags: 0,
     time_left_ms: 0,

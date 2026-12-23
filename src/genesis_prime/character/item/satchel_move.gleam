@@ -351,6 +351,7 @@ pub fn request(
 /// answered ItemsSaved and a move out Bought, whose made stacks are the items made; a move the
 /// store did not save changes nothing, is logged and is answered with the 0x56A of DbFailure.
 pub fn answered(
+  tables tables: table_store.Tables,
   items items: List(HeldItem),
   materials materials: List(HeldMaterial),
   moving moving: Moving,
@@ -367,7 +368,15 @@ pub fn answered(
     store.Bought(made:, ..) ->
       case moving.change {
         Out(material:, grow:, ..) ->
-          moved_out(items:, materials:, material:, grow:, made:, now_unix_ms:)
+          moved_out(
+            tables:,
+            items:,
+            materials:,
+            material:,
+            grow:,
+            made:,
+            now_unix_ms:,
+          )
         In(..) -> panic as "the store answers a move in with ItemsSaved"
       }
     store.ItemsNotSaved -> #(items, materials, [
@@ -431,6 +440,7 @@ fn moved_in(
 
 /// The stacks that grew and the stacks that were made, then the satchel's new count.
 fn moved_out(
+  tables tables: table_store.Tables,
   items items: List(HeldItem),
   materials materials: List(HeldMaterial),
   material material: MaterialChange,
@@ -451,6 +461,7 @@ fn moved_out(
       }),
       list.map(made, fn(item) {
         Send(item_frame.held_item_frame(
+          tables:,
           item:,
           now_unix_ms:,
           reason: move_reason,

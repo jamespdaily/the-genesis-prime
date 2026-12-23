@@ -1,0 +1,3 @@
+ID	publicEventId	publicEventObjectiveFlags	publicEventObjectiveTypeSpecificFlags	worldLocation2Id	publicEventTeamId	localizedTextId	localizedTextIdOtherTeam	localizedTextIdShort	localizedTextIdOtherTeamShort	publicEventObjectiveTypeEnum	count	objectId	failureTimeMs	targetGroupIdRewardPane	publicEventObjectiveCategoryEnum	liveEventIdCounter	publicEventObjectiveIdParent	questDirectionId	medalPointValue	localizedTextIdParticipantAdd	localizedTextIdStart	displayOrder
+1665	401	16400	0	18766	1	428461	0	428462	0	0	25	6490	0	0	0	0	0	0	0	0	0	0
+1666	401	5	0	18766	1	428519	0	428520	0	13	1	0	30000	0	0	0	0	0	0	0	0	0

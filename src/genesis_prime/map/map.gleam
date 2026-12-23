@@ -797,11 +797,15 @@
 //// | a creature that is a claimed chair ends (`waiting_for_restart`, a run-only end) or expires | its claim ends with it, silently: its viewers get `Gone` or already lost the unit, and a next life of the spawn is a new chair at bit 0, so a claim in flight finds none and is refused (`creature_ending_frees_its_claim_test`) |
 //// | the map crashes and restarts while a chair is claimed | the claims are held in the map's state and never saved, so a restarted map starts with none; every connection of the run ended with it, and a player enters again with its seat cleared (`map_lost_rejoin_clears_seat_and_claiming_test`) |
 
-import genesis_prime/data/table/id.{type Creature2Id, type PrerequisiteId}
+import genesis_prime/data/table/id.{
+  type Creature2Id, type Faction2Id, type PrerequisiteId, Faction2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
+import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/target_group
 import genesis_prime/map/message.{
   type CharacterTold, type Inbound, type Landing, type Message, type NotJoined,
   type Notice, type Outgoing, type Payload, type SpawnLookState, type Told,
@@ -816,6 +820,7 @@ import genesis_prime/map/message.{
   Summoned, TellCreature, TellLanding, Tells, ToldCreature, UnitFailedToStart,
   UnitUnseen, Unseen, UnseenBy, VisibilityChanged, Withdrew,
 } as map_message
+import genesis_prime/map/public_event.{type Removal, Camped, Ended}
 import genesis_prime/map/relay
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/map_id.{type MapId}
@@ -837,10 +842,13 @@ import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat.{type Hostile}
 import genesis_prime/shared/creature/creature_kind.{type Kinds}
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
+import genesis_prime/shared/creature/killed_unit
 import genesis_prime/shared/creature/spawn.{type WorldSpawns}
 import genesis_prime/shared/creature/spawn_cell
 import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/map_answer
@@ -855,7 +863,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set.{type Set}
@@ -890,6 +898,8 @@ pub type Settings {
     numbers: GameNumbers,
     idle_stop_ms: Int,
     sweep_ms: Int,
+    /// The creature-set value of each creature that has one: a kill's unit carries it.
+    creature_sets: creature_set.Sets,
   )
 }
 
@@ -905,7 +915,9 @@ pub type Settings {
 /// object's spawn
 /// (`spawn.captives`), found once when the map is built. `released_objects` are
 /// the static objects a player's use released, each away until its timer fires:
-/// no player sees one.
+/// no player sees one. `events` are the world's public events
+/// (genesis_prime/map/public_event), told of each player's arrival, moves, removal and
+/// kills.
 pub opaque type State {
   State(
     settings: Settings,
@@ -921,6 +933,8 @@ pub opaque type State {
     summoning: Dict(SpawnId, Summoning),
     starting: Dict(WatchId, StartingJoin),
     next_run_only_id: SpawnId,
+    events: public_event.State,
+    event_timer: EventTimer,
     next_unit_id: Int,
     next_address: Int,
     next_watch: Int,
@@ -1070,11 +1084,11 @@ type Readiness {
   Loaded
 }
 
-/// Why a player is removed: it left, and its connection said so itself, or its
-/// connection ended, and said nothing.
-type Removal {
-  Camped
-  Ended
+/// The one timer the map's events have, for their earliest deadline: its id, taken from the
+/// run-only ids at the first deadline, and the deadline the running timer is set for, none
+/// when none runs.
+type EventTimer {
+  EventTimer(timer: Option(TimerId), set_for: Option(Int))
 }
 
 /// The state of the spawn, or `Error(Nil)` for a dormant one.
@@ -1122,6 +1136,7 @@ pub fn rule(
   numbers numbers: GameNumbers,
   idle_stop_ms idle_stop_ms: Int,
   sweep_ms sweep_ms: Int,
+  creature_sets creature_sets: creature_set.Sets,
 ) -> QuietServiceRule(Settings, State, Message, Outgoing) {
   step.Rule(
     name: rule_name,
@@ -1136,6 +1151,7 @@ pub fn rule(
       numbers:,
       idle_stop_ms:,
       sweep_ms:,
+      creature_sets:,
     ),
     new:,
     step:,
@@ -1145,6 +1161,16 @@ pub fn rule(
 /// A map's first state: no players and every spawn dormant; unit id 1 and watch
 /// 1 are next.
 pub fn new(settings: Settings) -> State {
+  let events =
+    event_rows.of_world(
+      tables: settings.tables,
+      world_id: settings.map.world_id,
+    )
+  // Only an event's start reads the stored creatures.
+  let stored = case events {
+    [] -> []
+    [_, ..] -> stored_units(settings)
+  }
   State(
     settings:,
     players: dict.new(),
@@ -1159,6 +1185,8 @@ pub fn new(settings: Settings) -> State {
     summoning: dict.new(),
     starting: dict.new(),
     next_run_only_id: spawn_source.first_run_only_id,
+    events: public_event.new(events:, stored:),
+    event_timer: EventTimer(timer: None, set_for: None),
     next_unit_id: 1,
     next_address: 1,
     next_watch: 1,
@@ -1254,7 +1282,7 @@ fn told_by(
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case told {
     Moved(unit:, place:, seq:) -> moved(state:, unit:, place:, seq:, now_ms:)
-    Ready(unit:, seq:) -> ready(state:, unit:, seq:)
+    Ready(unit:, seq:) -> ready(state:, unit:, seq:, now_ms:)
     StealthChanged(unit:, stealthed:) ->
       stealth_changed(state:, unit:, stealthed:)
     LifeChanged(unit:, alive:) -> life_changed(state:, unit:, alive:)
@@ -1265,7 +1293,7 @@ fn told_by(
     Broadcast(unit_id:, life:, news:) ->
       broadcast(state:, unit_id:, life:, news:)
     Relay(unit_id:, life:, to:, payload:) ->
-      relayed(state:, unit_id:, life:, to:, payload:)
+      relayed(state:, unit_id:, life:, to:, payload:, now_ms:)
     Expired(unit_id:, life:) -> expired(state:, unit_id:, life:)
     TellCreature(from:, unit_id:, life:, payload:) ->
       told_creature(state:, from:, unit_id:, life:, payload:)
@@ -1813,25 +1841,163 @@ fn broadcast(
 
 /// A creature's tell to one player: sent as `Relayed(Tell(payload))` to `Unit(to)` when
 /// `admitted` finds the creature running and `to` a unit of this run, and dropped otherwise.
+/// A kill's credit that is sent is also told to the map's events.
 fn relayed(
   state state: State,
   unit_id unit_id: Int,
   life life: Int,
   to to: UnitAddress,
   payload payload: Payload,
+  now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case admitted(state:, unit_id:, life:, to:, payload:) {
-    Ok(payload) -> #(
-      state,
-      Effects([
+    Ok(payload) -> {
+      let sent =
         OwnEffect(Send(
           to: Unit(to),
           message: Relayed(delivered: map_message.Tell(payload:)),
-        )),
-      ]),
-    )
+        ))
+      let #(state, told) = case payload {
+        map_message.KillCredit(credit:) -> {
+          use <- bool.guard(
+            when: public_event.is_empty(state.events),
+            return: #(state, []),
+          )
+          events_step(
+            state:,
+            input: public_event.Killed(
+              by: to,
+              unit: target_unit(
+                settings: state.settings,
+                creature_id: credit.creature_id,
+                faction_id: credit.faction_id,
+              ),
+            ),
+            now_ms:,
+          )
+        }
+        map_message.Struck(..)
+        | map_message.Fight(..)
+        | map_message.PushedOff(..)
+        | map_message.Gathered(..) -> #(state, [])
+      }
+      #(state, Effects([sent, ..told]))
+    }
     Error(CreatureEnded) | Error(DestinationRefused) -> #(state, Effects([]))
   }
+}
+
+/// The unit a creature of the faction is to the events' TargetGroups.
+fn target_unit(
+  settings settings: Settings,
+  creature_id creature_id: Creature2Id,
+  faction_id faction_id: Faction2Id,
+) -> target_group.Unit {
+  killed_unit.of(
+    sets: settings.creature_sets,
+    creature_id:,
+    faction_id:,
+    row: spawn.row_of_spawned(tables: settings.tables, creature_id:),
+  )
+}
+
+/// The units the world's stored spawns make, each once.
+fn stored_units(settings: Settings) -> List(target_group.Unit) {
+  dict.values(settings.spawns.by_id)
+  |> list.map(fn(spawn) { #(spawn.creature_id, Faction2Id(spawn.faction_id)) })
+  |> list.unique
+  |> list.map(fn(stored) {
+    target_unit(settings:, creature_id: stored.0, faction_id: stored.1)
+  })
+}
+
+/// Put `input` to the map's events: each player they name is sent its news, and their timer
+/// follows their earliest deadline.
+fn events_step(
+  state state: State,
+  input input: public_event.Input,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let #(events, news) = public_event.step(state: state.events, input:, now_ms:)
+  let #(state, timed) =
+    event_timer_moved(state: State(..state, events:), now_ms:)
+  let sends =
+    list.map(news, fn(item) {
+      notice_to(address: item.0, notice: map_message.PublicEvent(news: item.1))
+    })
+  #(state, list.append(sends, timed))
+}
+
+fn event_timer_moved(
+  state state: State,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let after = public_event.next_deadline(state.events)
+  let EventTimer(timer:, set_for:) = state.event_timer
+  case deadline_timer.moved(before: set_for, after:, now_ms:) {
+    [] -> #(state, [])
+    moves -> {
+      let #(state, timer) = case timer {
+        Some(timer) -> #(state, timer)
+        None -> {
+          let id = state.next_run_only_id
+          let SpawnId(number) = id
+          #(
+            State(
+              ..state,
+              next_run_only_id: spawn_source.run_only_id_after(id:),
+            ),
+            TimerId(number),
+          )
+        }
+      }
+      let effects =
+        list.map(moves, fn(move) {
+          case move {
+            deadline_timer.StartDeadlineTimer(after_ms:) ->
+              OwnEffect(StartServiceTimer(timer:, after_ms:))
+            deadline_timer.CancelDeadlineTimer ->
+              OwnEffect(CancelServiceTimer(timer:))
+          }
+        })
+      #(
+        State(
+          ..state,
+          event_timer: EventTimer(timer: Some(timer), set_for: after),
+        ),
+        effects,
+      )
+    }
+  }
+}
+
+/// The events' timer fired: each player whose client is ready is named where it stands when
+/// an event's rest has ended.
+fn events_due(
+  state state: State,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let standing = case
+    public_event.standing_wanted(state: state.events, now_ms:)
+  {
+    True ->
+      list.filter_map(unit_address.sorted_entries(state.players), fn(entry) {
+        let #(address, player) = entry
+        case player.readiness {
+          Loaded -> Ok(#(address, player_unit.place(player.unit)))
+          StillLoading -> Error(Nil)
+        }
+      })
+    False -> []
+  }
+  let fired = EventTimer(..state.event_timer, set_for: None)
+  let #(state, effects) =
+    events_step(
+      state: State(..state, event_timer: fired),
+      input: public_event.Due(standing:),
+      now_ms:,
+    )
+  #(state, Effects(effects))
 }
 
 /// Why the map dropped a relay.
@@ -2397,9 +2563,9 @@ fn restart_ms(state state: State, spawn spawn: SpawnId) -> Int {
   }
 }
 
-/// A timer fired: the sweep's, a run-only spawn's summon settling, a released
+/// A timer fired: the sweep's, the events', a run-only spawn's summon settling, a released
 /// static object's return, or a creature spawn's restart, told apart by the timer's
-/// number (the sweep's own, then the spawn's).
+/// number (the sweep's own, the one the events took, then the spawn's).
 fn timer_fired(
   state state: State,
   timer timer: TimerId,
@@ -2410,6 +2576,10 @@ fn timer_fired(
   use <- bool.lazy_guard(when: timer == sweep_timer, return: fn() {
     swept(state:, now_ms:)
   })
+  use <- bool.lazy_guard(
+    when: state.event_timer.timer == Some(timer),
+    return: fn() { events_due(state:, now_ms:) },
+  )
   use <- bool.lazy_guard(
     when: spawn_source.is_run_only_id(id: spawn),
     return: fn() { summon_settled(state:, spawn:) },
@@ -3520,10 +3690,26 @@ fn moved(
         StillLoading -> #(mover, [])
         Loaded -> rings_decided(state:, player: mover)
       }
+      let state = State(..state, players: dict.insert(others, unit, mover))
+      let #(state, told) = case mover.readiness {
+        StillLoading -> #(state, [])
+        Loaded ->
+          events_step(
+            state:,
+            input: public_event.Moved(player: unit, place:),
+            now_ms:,
+          )
+      }
       #(
-        State(..state, players: dict.insert(others, unit, mover)),
+        state,
         Effects(
-          list.flatten([effects, object_effects, spawn_effects, ring_effects]),
+          list.flatten([
+            effects,
+            object_effects,
+            spawn_effects,
+            ring_effects,
+            told,
+          ]),
         ),
       )
     }
@@ -3538,6 +3724,7 @@ fn ready(
   state state: State,
   unit unit: UnitAddress,
   seq seq: Int,
+  now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.players, unit) {
     Ok(Player(readiness: StillLoading, ..) as player) -> {
@@ -3550,10 +3737,19 @@ fn ready(
             seq: int.max(player.seq, seq),
           ),
         )
-      #(
-        State(..state, players: dict.insert(state.players, unit, player)),
-        Effects(effects),
-      )
+      let #(state, told) =
+        events_step(
+          state: State(
+            ..state,
+            players: dict.insert(state.players, unit, player),
+          ),
+          input: public_event.Loaded(
+            player: unit,
+            place: player_unit.place(player.unit),
+          ),
+          now_ms:,
+        )
+      #(state, Effects(list.append(effects, told)))
     }
     Ok(Player(readiness: Loaded, ..)) | Error(Nil) -> #(state, Effects([]))
   }
@@ -4390,6 +4586,12 @@ fn without(
     spawns_decided(state:, address:, was: player.seen, now: set.new(), now_ms:)
   let state = State(..state, players:)
   let #(state, chair_effects) = chairs_freed_of(state:, address:)
+  let #(state, event_effects) =
+    events_step(
+      state:,
+      input: public_event.Removed(player: address, why:),
+      now_ms:,
+    )
   // What each player that saw the unit's player is told of the end: the owner's
   // notice that the unit no longer sees it, and the viewer's that the unit is unseen.
   let sights_ended = fn(other: #(UnitAddress, Player)) {
@@ -4403,7 +4605,9 @@ fn without(
   }
   #(
     State(..state, watches: dict.delete(state.watches, player.watch)),
-    list.append(
+    list.flatten([
+      // What a player is told of an event it leaves goes before `Left`.
+      event_effects,
       case why {
         Camped -> [
           OwnEffect(Send(to: Unit(address), message: Left)),
@@ -4430,7 +4634,7 @@ fn without(
           chair_effects,
         ]),
       ),
-    ),
+    ]),
   )
 }
 

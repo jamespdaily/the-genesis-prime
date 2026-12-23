@@ -137,7 +137,7 @@ pub fn a_full_bag_refuses_the_claim_and_leaves_the_bit_clear_test() -> Nil {
       request: store.Items(store.ClaimRewardTrack(
         expected_claimed_mask: 0,
         row:,
-        placed:,
+        reward: store.TrackItem(placed:),
         credits_held: 0,
         credits_after: 500_000,
         ..,
@@ -182,7 +182,13 @@ pub fn a_claim_is_answered_with_the_tracks_new_state_test() -> Nil {
   // credits held after, and why.
   let rows = [
     #(
-      RewardTrackClaimed(made:, credits: 500_000, row:),
+      RewardTrackClaimed(
+        made:,
+        credits: 500_000,
+        row:,
+        held_items: [],
+        account_currencies: [],
+      ),
       [0x0111, 0x0919, 0x00DD, 0x07D5],
       [
         RewardTrackProgress(
@@ -252,13 +258,20 @@ pub fn a_claim_is_answered_with_the_tracks_new_state_test() -> Nil {
     answered(
       state: asked,
       rules:,
-      answer: RewardTrackClaimed(made:, credits: 500_000, row:),
+      answer: RewardTrackClaimed(
+        made:,
+        credits: 500_000,
+        row:,
+        held_items: [],
+        account_currencies: [],
+      ),
     )
   assert list.any(after.items, fn(item) { item.item_guid == 9001 })
     as "the item the store made is held"
   let assert [item, ..] = made
   assert list.first(character_rule_driver_support.link_frames(outs:))
     == Ok(item_frame.held_item_frame(
+      tables: character_tables.shared(),
       item:,
       now_unix_ms: step.unix_milliseconds(now: world_entry_support.after(
         ms: 2000,
@@ -306,6 +319,8 @@ pub fn a_second_claim_of_the_same_bit_in_one_stay_is_refused_test() -> Nil {
         ],
         credits: 500_000,
         row:,
+        held_items: [],
+        account_currencies: [],
       ),
     )
   let #(again, outs) =
