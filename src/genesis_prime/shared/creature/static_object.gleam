@@ -26,6 +26,9 @@
 ////   opcode.0x262.simple).
 //// - **Place:** a kind 2 and a kind 14 command at the spawn's position and facing
 ////   (`player_unit.standing`, opcode.0x262.creature).
+//// - **A dungeon's door** that its event opens and shuts is created with stat 12, its stand
+////   state (`opcode.0x262.stat_12`), which opens or shuts the prop it claims
+////   (`0x14046cdc0.door`, genesis_prime/data/world/dungeon_event).
 //// - **Factions** as the spawn records them, 0 included: drawing an object reads
 ////   no faction (opcode.0x262.simple).
 //// - **The world object link:** the spawn's `active_prop_id` and world socket in
@@ -298,6 +301,21 @@ fn float_of(bits bits: Int) -> Result(Float, Nil) {
   float32.bits(bits) |> result.try(float32.value)
 }
 
+/// A door's tail in its `stand`, unchanged for a door the server does not open and shut.
+fn standing_door(
+  tail tail: UnitCreateTail,
+  stand stand: Option(DoorStand),
+) -> UnitCreateTail {
+  case stand {
+    option.Some(stand) ->
+      unit_fields.with_stat(
+        tail:,
+        stat: unit_fields.stand_state(stand_state: stand_state(stand)),
+      )
+    option.None -> tail
+  }
+}
+
 /// Message 0x262 for the object as unit `unit_id`, stamped with
 /// `server_time_estimate_start`, the map's server time (`server_clock.server_time`). A
 /// door the server opens and shuts is created in its `stand`; any other object has
@@ -305,7 +323,7 @@ fn float_of(bits bits: Int) -> Result(Float, Nil) {
 pub fn create(
   object object: StaticObject,
   unit_id unit_id: Int,
-  stand _stand: Option(DoorStand),
+  stand stand: Option(DoorStand),
   server_time_estimate_start server_time_estimate_start: Int,
 ) -> Created {
   let Creature2Id(creature_id) = object.creature_id
@@ -340,7 +358,12 @@ pub fn create(
     ))
   }
   case object.unit_type {
-    Door -> CreatedDoor(UnitCreateDoor(unit_id:, creature_id:, tail:))
+    Door ->
+      CreatedDoor(UnitCreateDoor(
+        unit_id:,
+        creature_id:,
+        tail: standing_door(tail:, stand:),
+      ))
     Mailbox -> CreatedMailbox(UnitCreateMailbox(unit_id:, creature_id:, tail:))
     BindPoint ->
       CreatedBindPoint(UnitCreateBindPoint(unit_id:, creature_id:, tail:))

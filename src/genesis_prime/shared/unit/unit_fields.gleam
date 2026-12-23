@@ -101,6 +101,13 @@ pub fn sheathed() -> UnitStat {
   integer_stat(stat_id: sheathed_stat, value: 1)
 }
 
+/// The stat that creates a unit in the stand state `stand_state`, with no emote beside it:
+/// stat 12, whose integer form the client takes as the state, with id 0
+/// (`opcode.0x262.stat_12`, 0x140458140).
+pub fn stand_state(stand_state stand_state: Int) -> UnitStat {
+  integer_stat(stat_id: 12, value: stand_state)
+}
+
 /// The tail with `stat` in its stat list: in place of the held stat of its id, or, with
 /// none held, before the first stat of a higher id, so the list stays in stat id order.
 pub fn with_stat(

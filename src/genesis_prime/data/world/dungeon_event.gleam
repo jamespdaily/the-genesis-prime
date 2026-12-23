@@ -1,6 +1,6 @@
 //// What no client row gives of a dungeon's public event: the order of its steps, which
-//// creature completes a script step, the time of its timer bonus and the points of its
-//// medals. The map's event rule (genesis_prime/map/public_event) runs a record with the
+//// creature completes a script step, the time of its timer bonus, the points of its
+//// medals and which step opens each door. The map's event rule (genesis_prime/map/public_event) runs a record with the
 //// event's own rows.
 ////
 //// - **One record: Kel Voreth's, PublicEvent 161.** Whether its shape fits a second
@@ -18,6 +18,9 @@
 //// - **A row with a count of -1** (1695) never completes, so it is in no list.
 //// - **The rows not run** stay out of the tracker, so it shows no goal that cannot be
 ////   finished: a guess of what a player should see.
+//// - **The doors** are stored units (migration 0107), each claiming a prop of the dungeon's
+////   area files. Which creature stands at which prop and which step opens it are
+////   bezgelor's. 34155, the ring of walls around Drokk and Trogun, stands open.
 //// - **The medals' points** are bezgelor's guess. With none, the client shows each medal
 ////   as reached (DungeonMedals.lua, `nPoints >= nBronze`).
 
@@ -30,7 +33,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// One step of the event.
@@ -90,7 +93,12 @@ const kel_voreth =
     ],
     timer: TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000),
     medals: Medals(bronze: 4250, silver: 6750, gold: 8350),
-    doors: [],
+    doors: [
+      Door(Creature2Id(32_778), opened_by: Some(PublicEventObjectiveId(445))),
+      Door(Creature2Id(32_779), opened_by: Some(PublicEventObjectiveId(444))),
+      Door(Creature2Id(54_221), opened_by: Some(PublicEventObjectiveId(446))),
+      Door(Creature2Id(34_155), opened_by: None),
+    ],
     unrun: [
       PublicEventObjectiveId(447),
       PublicEventObjectiveId(448),
@@ -169,7 +177,10 @@ pub fn gaps() -> List(gap.Entry) {
         <> " goals of Kel Voreth's event are not run, so its tracker shows none of them, which is a guess of what a player should see",
       "the points of Kel Voreth's medals are another server's guess",
       "Kel Voreth's Blood Pit counts any dead creature of its group's races in the dungeon, the three bosses too, and nothing holds Grond until it is done, so the event can finish with no kill in the pit",
-      "the doors of a dungeon are not opened or shut by its event",
+      "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since no boss fight shuts them",
+      "which of Kel Voreth's two further Osun doors its second gate is, and which step opens each of its doors, are another server's",
+      "that a door's stand state 3 is closed and 4 is open is another server's, not read in the client",
+      "Kel Voreth's Blood Pit Gate (Creature2 32777) is not placed, since no prop of it is known",
     ],
     fn(missing) { gap.Entry(area: "Dungeons", missing:) },
   )

@@ -575,6 +575,11 @@
 ////   is `ObjectsUnseen` to those who saw it, left out of every later join and
 ////   move (`released_objects`), and `ObjectsSeen` again at its timer under the
 ////   unit id it had. It is never `Gone` and has no spawn state.
+//// - **A dungeon's doors** are static objects. How each stands is worked out from the
+////   event's run (genesis_prime/map/public_event `doors`) and never stored: an object's
+////   0x262 is made with it, and a step of the events that changes it sends
+////   `DoorStands` to each player shown the door. A map that starts again has a fresh run,
+////   so its doors are closed, but those that stand open from the start.
 ////
 //// A development summon (genesis_prime/character/chat/dev_command), asked by a connection that
 //// has a player here:
@@ -819,8 +824,8 @@ import genesis_prime/map/message.{
   type CharacterTold, type Inbound, type Landing, type Message, type NotJoined,
   type Notice, type Outgoing, type Payload, type SpawnLookState, type Told,
   Approached, Broadcast, CasterGone, ChairInUse, ClaimChair, CreatureNotStarted,
-  CreatureRefused, Expired, ForCharacter, FromCharacter, Gone, Join, Joined,
-  Leave, Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout,
+  CreatureRefused, DoorStands, Expired, ForCharacter, FromCharacter, Gone, Join,
+  Joined, Leave, Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout,
   NoPlayerHere, NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen,
   PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot, PlayerUnseen, Ready,
   Relay, Relayed, ReleaseChair, Released, Retire, Say, Seen, SeenBy, Snapshot,
@@ -1934,6 +1939,7 @@ fn events_step(
   input input: public_event.Input,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let doors = public_event.doors(state.events)
   let #(events, news) = public_event.step(state: state.events, input:, now_ms:)
   let #(state, timed) =
     event_timer_moved(state: State(..state, events:), now_ms:)
@@ -1941,7 +1947,27 @@ fn events_step(
     list.map(news, fn(item) {
       notice_to(address: item.0, notice: map_message.PublicEvent(news: item.1))
     })
-  #(state, list.append(sends, timed))
+  #(state, list.flatten([sends, doors_changed(state:, before: doors), timed]))
+}
+
+/// Tell each player of each door it was shown whose stand is no longer what it was
+/// `before`.
+fn doors_changed(
+  state state: State,
+  before before: Dict(Creature2Id, static_object.DoorStand),
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  let changed =
+    public_event.doors(state.events)
+    |> dict.filter(fn(creature, stand) {
+      dict.get(before, creature) != Ok(stand)
+    })
+  use <- bool.guard(when: dict.is_empty(changed), return: [])
+  use entry <- list.flat_map(players_in_order(state))
+  use spawn <- list.filter_map(in_order({ entry.1 }.objects))
+  use object <- result.try(dict.get(state.settings.spawns.objects, spawn))
+  use stand <- result.try(dict.get(changed, object.creature_id))
+  use unit_id <- result.map(dict.get(state.unit_of_spawn, spawn))
+  notify(to: entry, notice: DoorStands(unit_id:, stand:))
 }
 
 fn event_timer_moved(

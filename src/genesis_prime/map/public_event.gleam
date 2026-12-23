@@ -23,7 +23,9 @@ import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
 import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus, Active, Failed, Inactive, Other, Succeeded,
 }
-import genesis_prime/data/table/id.{type Creature2Id}
+import genesis_prime/data/table/id.{
+  type Creature2Id, type PublicEventObjectiveId,
+}
 import genesis_prime/data/world/dungeon_event.{type DungeonEvent, type Step}
 import genesis_prime/data/world/public_event.{
   type Anchor, type Event, type EventType, type Objective, KillTargetGroup,
@@ -32,7 +34,9 @@ import genesis_prime/data/world/public_event.{
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/shared/creature/static_object.{type DoorStand}
+import genesis_prime/shared/creature/static_object.{
+  type DoorStand, DoorClosed, DoorOpen,
+}
 import genesis_prime/shared/public_event/news.{
   type News, type ObjectiveNews, End, Ended as EventEnded, Joined, Left,
   ObjectiveChanged, ObjectiveNews, Snapshot,
@@ -109,7 +113,12 @@ type Tracked {
 type Rules {
   OpenWorld
   /// Its steps in order, its timer bonus and the time the bonus allows.
-  DungeonRun(goals: List(Goal), timer: Objective, within_ms: Int)
+  DungeonRun(
+    goals: List(Goal),
+    timer: Objective,
+    within_ms: Int,
+    doors: List(dungeon_event.Door),
+  )
 }
 
 /// A step of a dungeon's event: its objective, with the count it needs, and which dead
@@ -201,6 +210,7 @@ fn dungeon_rules(
         goals:,
         timer: Objective(..row(record.timer.objective), needed: 1),
         within_ms: record.timer.within_ms,
+        doors: record.doors,
       ))
     False -> Error(Nil)
   }
@@ -293,8 +303,35 @@ pub fn is_empty(state: State) -> Bool {
 /// is told, in the order it is told.
 /// How each door of the dungeon events that run here stands, by its creature: worked out
 /// from the event's run and never stored, so it cannot disagree with it.
-pub fn doors(state _state: State) -> Dict(Creature2Id, DoorStand) {
-  dict.new()
+pub fn doors(state state: State) -> Dict(Creature2Id, DoorStand) {
+  list.flat_map(state.events, fn(tracked) {
+    case tracked.rules {
+      OpenWorld -> []
+      DungeonRun(doors:, ..) ->
+        list.map(doors, fn(door) {
+          #(door.creature, stand(tracked.run, door.opened_by))
+        })
+    }
+  })
+  |> dict.from_list
+}
+
+/// How a door stands that the step `opened_by` opens, in a dungeon's run: open once the
+/// step has succeeded, which in a run that is done every step has.
+fn stand(run: Run, opened_by: Option(PublicEventObjectiveId)) -> DoorStand {
+  case opened_by, run {
+    None, _ | Some(_), Done -> DoorOpen
+    Some(id), Running(live) ->
+      case
+        list.any(live.objectives, fn(progress) {
+          progress.objective.id == id && progress.status == Succeeded
+        })
+      {
+        True -> DoorOpen
+        False -> DoorClosed
+      }
+    Some(_), Idle | Some(_), Resting(_) -> DoorClosed
+  }
 }
 
 pub fn step(

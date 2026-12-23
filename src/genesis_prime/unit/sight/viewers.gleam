@@ -442,17 +442,24 @@ pub fn map_sent(
     // The client does nothing for a unit it does not hold (opcode.0x755).
     map_message.ChairInUse(chair_unit_id:, in_use:) -> #(
       entered,
-      case dict.has_key(entered.shown, chair_unit_id) {
-        True -> [
-          out.Write(unit_frame.unit_in_use_frame(
-            unit_id: chair_unit_id,
-            in_use:,
-          )),
-        ]
-        False -> []
-      },
+      written_if_shown(
+        entered:,
+        unit_id: chair_unit_id,
+        frame: unit_frame.unit_in_use_frame(unit_id: chair_unit_id, in_use:),
+      ),
     )
-    map_message.DoorStands(unit_id: _, stand: _) -> #(entered, [])
+    // The client does nothing for a unit it does not hold (opcode.0x93c).
+    map_message.DoorStands(unit_id:, stand:) -> #(
+      entered,
+      written_if_shown(
+        entered:,
+        unit_id:,
+        frame: unit_frame.stand_state_frame(
+          unit_id:,
+          stand_state: static_object.stand_state(stand),
+        ),
+      ),
+    )
     map_message.ObjectsUnseen(unit_ids:) -> {
       let #(refused, named) =
         list.partition(unit_ids, fn(unit_id) {
@@ -2016,6 +2023,18 @@ fn control_ended(
       instance_id:,
     )),
   ])
+}
+
+/// The write of `frame`, which is about the unit `unit_id`, when the client shows the unit.
+fn written_if_shown(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+  frame frame: Frame,
+) -> List(Out) {
+  case dict.has_key(entered.shown, unit_id) {
+    True -> [out.Write(frame)]
+    False -> []
+  }
 }
 
 /// The unit with the objects `change` inserts into the units its client shows: an object has no

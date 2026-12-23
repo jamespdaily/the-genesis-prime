@@ -6173,9 +6173,9 @@ direction = "server_to_client"
 evidence = "opcode.0x93c"
 summary = "a unit's stand state changes: the unit's id, the state, which the client refuses above 13, and the Emotes id it keeps beside the state, 0 for none; the client does nothing for an unknown unit or an unchanged pair, and a door's prop opens or closes by the state"
 fields = [
-  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140097540", named_by = "opcode.0x93c" },
-  { name = "stand_state", kind = "unsigned", bits = 4, evidence = "0x140097540", named_by = "opcode.0x93c" },
-  { name = "emote_id", kind = "unsigned", bits = 14, evidence = "0x140097540", named_by = "opcode.0x93c" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x93c", named_by = "opcode.0x93c" },
+  { name = "stand_state", kind = "unsigned", bits = 4, evidence = "opcode.0x93c", named_by = "opcode.0x93c" },
+  { name = "emote_id", kind = "unsigned", bits = 14, evidence = "opcode.0x93c", named_by = "opcode.0x93c" },
 ]
 
 [[message]]
