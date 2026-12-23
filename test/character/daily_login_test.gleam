@@ -602,19 +602,32 @@ pub fn days_of_one_item_are_saved_as_one_stack_change_test() -> Nil {
       [#(of_thirty, [], [30, 1])],
       [],
     ),
-    #(
-      "32 days of a stack of 30, so the second new stack grows",
-      thirties(32),
-      [],
-      16,
-      [#(of_thirty, [], [30, 2])],
-      [],
-    ),
   ]
   use #(name, days, items, size, changes, kept) <- list.each(cases)
   let claim = claimed_into(days:, items:, size:)
   assert stack_changes(claim:) == changes as name
   assert list.map(claim.held_days, fn(day) { day.login_day }) == kept as name
+}
+
+/// The bags `place` answers are what a claim's next day reads. A stack still to be made has no
+/// guid, so a growth of one must leave the other, full one as it was.
+pub fn a_growth_of_a_planned_stack_leaves_the_full_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let put = fn(items, amount) {
+    let assert Ok(#(_, bags)) =
+      item_placement.place(
+        tables: fixture_tables.shared(),
+        items:,
+        size: 16,
+        item2_id: Item2Id(of_thirty),
+        amount:,
+        unix_ms: clock,
+      )
+      as "the bags have room"
+    bags
+  }
+  assert list.map(put(put([], 31), 1), fn(item) { item.stack_count }) == [30, 2]
+    as "31 make stacks of 30 and 1, and one more raises the second"
 }
 
 /// The Item2 ids a generated claim is drawn from, with the most one stack of each holds.
