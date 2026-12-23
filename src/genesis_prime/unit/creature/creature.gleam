@@ -330,7 +330,7 @@ import genesis_prime/shared/creature/creature_route_book.{type RouteKey}
 import genesis_prime/shared/creature/creature_route_phase
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/creature_unit
-import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/creature/creature_unit_type.{Harvest}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/server_clock
@@ -350,6 +350,7 @@ import genesis_prime/unit/creature/creature_fight.{
   HomeArrival, StrikeDeadline,
 }
 import genesis_prime/unit/creature/creature_guard
+import genesis_prime/unit/creature/creature_harvest
 import genesis_prime/unit/creature/creature_life.{
   type Body, type Life, Body, Died, Ends, Expires, Health, Shield, StopAtRespawn,
   StopNow,
@@ -1553,12 +1554,66 @@ fn struck(
     )
     Ok(Nil) ->
       case
+        state.settings.spawn.unit_type == Harvest,
         carries_only_a_stack(tell:),
         creature_life.is_dead(life: state.life)
       {
-        True, False -> lodged_alone(state:, tell:, now_ms:)
-        True, True | False, _ -> hit_by(state:, tell:, now_ms:)
+        True, _, _ -> node_struck(state:, tell:, now_ms:)
+        False, True, False -> lodged_alone(state:, tell:, now_ms:)
+        False, True, True | False, False, _ -> hit_by(state:, tell:, now_ms:)
       }
+  }
+}
+
+/// A strike on a harvest node (genesis_prime/unit/creature/creature_harvest); a creature's
+/// strike does nothing. The breaking blow tells the viewers the node's death, its breaker
+/// `Gathered` and the viewers its removal, in that order.
+fn node_struck(
+  state state: State,
+  tell tell: StrikeTell,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  case strike_tell.player_sender(tell:) {
+    Error(Nil) -> #(state, Effects([]))
+    Ok(breaker) -> {
+      let #(tell, gates_passed) = case
+        tell.gates,
+        creature_life.is_dead(life: state.life)
+      {
+        [], _ | _, True -> #(tell, [])
+        [_, ..], False -> gates_checked(state:, tell:, now_ms:)
+      }
+      let hit =
+        creature_harvest.struck(
+          life: state.life,
+          body: state.body,
+          tell:,
+          gates_passed:,
+          creature_id: state.settings.spawn.creature_id,
+          level: state.settings.spawn.level,
+        )
+      let shown =
+        list.append(
+          answer_to(state:, tell:, answered: hit.answer),
+          shield_effects(state:, news: hit.news, timers: []),
+        )
+      case hit.broke {
+        None -> #(State(..state, life: hit.life), Effects(shown))
+        Some(#(corpse_for_ms, gathered)) -> {
+          let breaking = relayed(state:, to: breaker, payload: gathered)
+          let #(state, left) =
+            left_the_field(
+              state:,
+              life: hit.life,
+              corpse_for_ms:,
+              timer_running: option.is_some(state.despawn_due_ms),
+              now_ms:,
+            )
+          let assert Effects(left) = left
+          #(state, Effects(list.flatten([shown, [breaking], left])))
+        }
+      }
+    }
   }
 }
 

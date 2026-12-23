@@ -11,6 +11,10 @@ import genesis_prime/data/table/tradeskill_harvesting_info
 import genesis_prime/data/table/tradeskill_tier.{type TradeskillTier}
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/creature/creature_combat.{type Combat, Combat}
+import genesis_prime/shared/creature/creature_kind.{type Kind, Kind}
+import genesis_prime/shared/creature/creature_unit_type.{
+  type CreatureUnitType, Harvest, NonPlayer, Turret,
+}
 import gleam/result
 
 /// The tradeskills whose nodes the server serves.
@@ -114,4 +118,17 @@ const return_least_ms = 180_000
 /// draw from 0 to `return_spread_ms`.
 pub fn return_ms(draw draw: Int) -> Int {
   return_least_ms + draw
+}
+
+/// The kind a creature's life runs by: a harvest node's respawn time is the time it stays away,
+/// drawn for this life from a draw of 0 to `return_spread_ms`; any other creature keeps its kind.
+pub fn kind_of_life(
+  unit_type unit_type: CreatureUnitType,
+  kind kind: Kind,
+  draw draw: Int,
+) -> Kind {
+  case unit_type {
+    Harvest -> Kind(..kind, respawn_ms: return_ms(draw:))
+    NonPlayer | Turret -> kind
+  }
 }
