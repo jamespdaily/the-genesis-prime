@@ -2671,6 +2671,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       save_sequence:,
       saved_at_unix_ms:,
       place:,
+      return_place:,
       health:,
       experience:,
       rest_experience:,
@@ -2696,6 +2697,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         save_sequence:,
         saved_at_unix_ms:,
         place:,
+        return_place:,
         health:,
         experience:,
         rest_experience:,
@@ -2738,6 +2740,7 @@ fn turn_in_quest(
   save_sequence save_sequence: Int,
   saved_at_unix_ms saved_at_unix_ms: Int,
   place place: Place,
+  return_place return_place: Option(Place),
   health health: Option(Int),
   experience experience: Int,
   rest_experience rest_experience: Int,
@@ -2763,6 +2766,7 @@ fn turn_in_quest(
       save_sequence:,
       saved_at_unix_ms:,
       place:,
+      return_place:,
       health:,
       experience:,
       rest_experience:,
@@ -4688,6 +4692,7 @@ fn save_place(
     save_sequence:,
     saved_at_unix_ms:,
     place:,
+    return_place:,
     health:,
     experience:,
     rest_experience:,
@@ -4705,6 +4710,9 @@ fn save_place(
     Some(health) -> #(health, True)
     None -> #(0, False)
   }
+  // The same for the return place: with none, the place stands in and is not kept.
+  let kept = option.unwrap(return_place, place)
+  let kept_facing = start_place.facing(kept)
   use saved <- result.try(sql.save_place(
     connection,
     character_id,
@@ -4751,6 +4759,15 @@ fn save_place(
     path_experience.scientist,
     path_experience.explorer,
     action_sets.active,
+    option.is_some(return_place),
+    start_place.world_id(kept),
+    start_place.world_zone_id(kept),
+    start_place.x(kept),
+    start_place.y(kept),
+    start_place.z(kept),
+    kept_facing.yaw,
+    kept_facing.pitch,
+    kept_facing.roll,
   ))
   // The day the sitting counted goes with the place save, inside its transaction and
   // only when the character's row matched, so a fenced save writes nothing.
@@ -5061,6 +5078,7 @@ fn load_character(
           shown_title_id: row.shown_title_id,
           input_key_set: row.input_key_set,
         ),
+        return_place: returned_place(row:),
         session_epoch: epoch,
         daily_login: case daily_login_rows {
           [] -> store.no_daily_login
@@ -5680,6 +5698,30 @@ fn saved_place(
     ),
   )
   |> option.from_result
+}
+
+/// The place the row keeps for the player's way back from a plot, or `None` for a character
+/// that has left for none: its columns are NULL all together
+/// (`character_return_place_is_whole`).
+fn returned_place(row row: sql.LoadCharacterRow) -> Option(Place) {
+  use world_id <- option.then(row.return_world_id)
+  use world_zone_id <- option.then(row.return_world_zone_id)
+  use position_x <- option.then(row.return_position_x)
+  use position_y <- option.then(row.return_position_y)
+  use position_z <- option.then(row.return_position_z)
+  use rotation_yaw <- option.then(row.return_rotation_yaw)
+  use rotation_pitch <- option.then(row.return_rotation_pitch)
+  use rotation_roll <- option.then(row.return_rotation_roll)
+  saved_place(
+    world_id:,
+    world_zone_id:,
+    position_x:,
+    position_y:,
+    position_z:,
+    rotation_yaw:,
+    rotation_pitch:,
+    rotation_roll:,
+  )
 }
 
 /// Whether the row's rename mark is set.

@@ -185,7 +185,7 @@ pub type Message {
   /// the `map` it is in. The character judges the action against the bind point or the
   /// residence it holds and whether the player lives, then moves the player as a `MapChange`
   /// does. A recall of a unit that is not the attached one is dropped. `source` says what
-  /// asked for it.
+  /// asked for it, and `place` is where the unit stands as it asks.
   Recall(
     from: UnitAddress,
     action: RecallAction,
@@ -193,7 +193,12 @@ pub type Message {
     health: Int,
     alive: Bool,
     map: MapId,
+    place: Place,
   )
+  /// The unit `from` used the exit pad and asks to leave the plot it is on, from the `map` it is
+  /// in, with the `health` it has now, `alive` or not. An ask of a unit that is not the attached
+  /// one is dropped.
+  LeavePlot(from: UnitAddress, health: Int, alive: Bool, map: MapId)
   /// The unit `from` ran a rapid transport cast to its last go (the client's 0x0141): the player
   /// is to pay the `ride`'s fare and move to its place, with the `health` it has now, `alive` or
   /// not. A ride of a unit that is not the attached one is dropped.

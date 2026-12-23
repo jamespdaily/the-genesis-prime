@@ -25,6 +25,7 @@ import genesis_prime/data/message/create_character_result
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/unit_create_creature
 import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
@@ -974,6 +975,24 @@ pub fn only_object_unit(frames frames: List(Frame)) -> Int {
       }
     })
     as "opcode.0x262: the entry creates the one object unit for the player beside it"
+  unit_id
+}
+
+/// The unit id of the one static object of the Creature2 id that the frames create.
+pub fn object_unit_of(
+  frames frames: List(Frame),
+  creature_id creature_id: Int,
+) -> Int {
+  let assert [unit_id, ..] =
+    list.filter_map(frames, fn(frame) {
+      case frame.message_id == 0x0262, unit_create_static.decode(frame.body) {
+        True, Ok(object) if object.creature_id == creature_id ->
+          Ok(object.unit_id)
+        _, _ -> Error(Nil)
+      }
+    })
+    |> list.unique
+    as "the client is shown the one spawn of the creature"
   unit_id
 }
 

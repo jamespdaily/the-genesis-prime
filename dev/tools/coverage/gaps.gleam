@@ -51,6 +51,7 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/virtual_pane
+import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/seat
@@ -137,6 +138,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/weapons
 import genesis_prime/unit/process as unit_process
 import genesis_prime/unit/sight/held_target
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/item_use
 import genesis_prime/unit/spell/strike
@@ -187,6 +189,8 @@ pub fn registry() -> List(Entry) {
     dropped.gaps(),
     vendor_sale.gaps(),
     world_entry.gaps(),
+    plot_exit.gaps(),
+    casting.gaps(),
     daily_login.gaps(),
     contract_track.gaps(),
     challenge.gaps(),

@@ -29,7 +29,9 @@
 ////                        scheduler or closes the socket
 ////                      an input line the server causes (an answer, a
 ////                        message, a watch's end): waits until the shell has
-////                        taken it
+////                        taken it; before a message to the connection, the
+////                        services' due timers fire (`services_due`), since a
+////                        service may send it from one
 ////                      a write line: waits until the server has written the
 ////                        bytes recorded, then compares them (`compare`)
 ////                      the closing line: the client's close was sent at its
@@ -368,6 +370,13 @@ pub type Replay {
     /// which `logged` and `finish` sort by connection.
     logs: Subject(#(String, String, List(#(String, String)))),
     capture: Capture,
+    /// Ends the step the connection's shell is in, then fires the timers of the
+    /// server's services that are due. The replay client calls it before it waits for a
+    /// recorded message to the connection, so a service that answers from a timer (the
+    /// guilds service settles its entries from one of 0 ms) sends it there and no
+    /// earlier. It does nothing unless the caller, who gives the services their clock,
+    /// sets it.
+    services_due: fn(Pid) -> Nil,
   )
 }
 
@@ -676,6 +685,7 @@ pub fn replay(
     wait_ms:,
     logs:,
     capture: log_capture.start_all(into: logs),
+    services_due: fn(_shell) { Nil },
   )
 }
 
@@ -1304,7 +1314,14 @@ fn act(
         connection:,
         client:,
       )
-    AwaitTaken(connection:, line:, inputs:, input:) ->
+    AwaitTaken(connection:, line:, inputs:, input:) -> {
+      use Nil <- result.try(
+        case input, recorded_shell(session:, connection:, line:) {
+          wire_recording.Woken, None ->
+            services_run(replay:, table:, connection:)
+          _, _ -> Ok(Nil)
+        },
+      )
       case
         replay_table.await_taken(
           table:,
@@ -1326,6 +1343,7 @@ fn act(
           ))
         Error(replay_table.WaitedTableEnded) -> Error(TableLost)
       }
+    }
     Send(connection:, line:, bytes:) -> {
       use Nil <- result.try(quiet(replay:, connection:, line:))
       case mug.send(socket_of(client, connection), bytes) {
@@ -1433,6 +1451,20 @@ fn quiet(
     Ok(Error(mismatch)) -> Error(mismatch_failure(connection, mismatch))
     Error(replay_table.NotInTime) -> Error(WorkNeverEnded(connection:, line:))
     Error(replay_table.TableEnded) -> Error(TableLost)
+  }
+}
+
+/// Lets the server's services do what is due (`Replay.services_due`), for the connection's own
+/// shell. A shell that is gone has no message to wait for, which the wait itself reports.
+fn services_run(
+  replay replay: Replay,
+  table table: Subject(replay_table.Command),
+  connection connection: String,
+) -> Result(Nil, Failure) {
+  case replay_table.shell_of(table:, connection:, within_ms: replay.wait_ms) {
+    Ok(Some(shell)) -> Ok(replay.services_due(shell))
+    Ok(None) -> Ok(Nil)
+    Error(_) -> Error(TableLost)
   }
 }
 

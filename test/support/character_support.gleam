@@ -528,6 +528,7 @@ pub fn entered() -> movement.State {
 pub fn saves() -> character.Saves {
   character.Saves(
     session_epoch: epoch(number: 3),
+    return_place: None,
     save_sequence: 0,
     asked: None,
     acknowledged: None,

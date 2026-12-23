@@ -29,6 +29,7 @@ import genesis_prime/data/message/account_operation_result.{
 }
 import genesis_prime/data/message/achievement_list.{type AchievementList}
 import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
+import genesis_prime/data/message/action_bar_shortcuts.{type ActionBarShortcuts}
 import genesis_prime/data/message/action_set.{type ActionSet}
 import genesis_prime/data/message/action_set_amps.{type ActionSetAmps}
 import genesis_prime/data/message/action_set_saved.{type ActionSetSaved}
@@ -470,6 +471,7 @@ pub type ServerMessage {
   HousingBasics(message: HousingBasics)
   HousingResidences(message: HousingResidences)
   HousingPlots(message: HousingPlots)
+  ActionBarShortcuts(message: ActionBarShortcuts)
   HousingResult(message: HousingResult)
   LootNotify(message: LootNotify)
   LootRemove(message: LootRemove)
@@ -972,6 +974,8 @@ pub fn decode(
     0x04DF ->
       decoded(body, message_id, housing_residences.decode, HousingResidences)
     0x04E1 -> decoded(body, message_id, housing_plots.decode, HousingPlots)
+    0x016C ->
+      decoded(body, message_id, action_bar_shortcuts.decode, ActionBarShortcuts)
     0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
     0x07F2 -> decoded(body, message_id, loot_notify.decode, LootNotify)
     0x08A1 -> decoded(body, message_id, loot_remove.decode, LootRemove)
@@ -1279,6 +1283,7 @@ pub fn name(message: ServerMessage) -> String {
     HousingBasics(..) -> "housing_basics"
     HousingResidences(..) -> "housing_residences"
     HousingPlots(..) -> "housing_plots"
+    ActionBarShortcuts(..) -> "action_bar_shortcuts"
     HousingResult(..) -> "housing_result"
     LootNotify(..) -> "loot_notify"
     LootRemove(..) -> "loot_remove"

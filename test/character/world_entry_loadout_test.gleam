@@ -127,8 +127,8 @@ pub fn the_novice_weapon_is_sent_as_an_item_at_location_0_index_16_before_the_ab
     ))
   let items = world_entry_support.items_added(frames:)
   assert list.map(items, fn(added) { added.held_item.item.location })
-    == [0, 0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 4]
-    as "the equipped items come before the abilities: seven at location 0, then the three abilities, the innate, the Recall Ability item and the House item at location 4"
+    == [0, 0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4]
+    as "the equipped items come before the abilities: seven at location 0, then the three abilities, the innate and the Recall Ability, House and Escape House items at location 4"
   let assert [weapon] =
     list.filter(items, fn(added) {
       added.held_item.item.location == 0 && added.held_item.item.bag_index == 16
@@ -225,6 +225,7 @@ pub fn one_0x1a0_sets_the_held_tier_of_each_ability_in_each_action_set_and_tier_
             class.innate,
             recall_spells.recall_item_base,
             recall_spells.house_item_base,
+            recall_spells.escape_item_base,
           ]),
           world_entry_support.alternate_bases(class_id: class.id, level: 1),
         ),
@@ -235,7 +236,7 @@ pub fn one_0x1a0_sets_the_held_tier_of_each_ability_in_each_action_set_and_tier_
         },
       )
     assert tiers.tiers == expected
-      as "opcode.0x1a0: an entry holds four action sets, and tier 1 is each ability's, the innate's, the Recall Ability item's and the House item's first, then the first of each alternate spell's base the ability book holds"
+      as "opcode.0x1a0: an entry holds four action sets, and tier 1 is each ability's, the innate's, the Recall Ability, House and Escape House items' first, then the first of each alternate spell's base the ability book holds"
   })
   // A Spellslinger of level 15 (6 points) that saved Quick Draw at tier 2 in set 0 and Charged
   // Shot at tier 3 in set 2 holds them at those tiers, and every other entry at tier 1: the same
@@ -512,6 +513,7 @@ pub fn the_loadout_comes_after_0x19b_and_before_0x61_with_the_equipped_items_fir
       0x0111,
       0x0111,
       0x0111,
+      0x0111,
       0x01A0,
       0x019D,
       0x019F,
@@ -521,7 +523,7 @@ pub fn the_loadout_comes_after_0x19b_and_before_0x61_with_the_equipped_items_fir
       0x00F1,
       0x0061,
     ]
-    as "opcode.0xad, opcode.0x262, opcode.0x19b first as before; then the five armor pieces, the shield and the weapon, the three abilities, the innate, the Recall Ability item and the House item, their tiers, the action set and the innate button (0x19f), which all follow 0x19b (it sets the player) and come before 0x61 (it ends the entry); the rest as before"
+    as "opcode.0xad, opcode.0x262, opcode.0x19b first as before; then the five armor pieces, the shield and the weapon, the three abilities, the innate, the Recall Ability item, the House item and the Escape House item, their tiers, the action set and the innate button (0x19f), which all follow 0x19b (it sets the player) and come before 0x61 (it ends the entry); the rest as before"
 }
 
 /// The play of an Engineer of level 1 into World 3460 for whom the store holds this residence
@@ -563,6 +565,7 @@ pub fn an_entry_sends_the_house_item_to_every_character_and_0x010e_to_an_owner_o
       class.innate,
       recall_spells.recall_item_base,
       recall_spells.house_item_base,
+      recall_spells.escape_item_base,
     ])
     |> list.index_map(fn(base, at) { #(base, at) })
   let #(owner, _) =
@@ -791,9 +794,9 @@ pub fn the_abilities_items_have_guids_of_their_own_that_are_not_0_and_not_a_held
       list.map(abilities, fn(added) { added.held_item.item.item_guid })
     let held_guids =
       list.map(held, fn(added) { added.held_item.item.item_guid })
-    assert list.length(ability_guids) == 6
-      as "opcode.0x111.ability_bag: the three abilities, the innate, the Recall Ability item and the House item"
-    assert list.length(list.unique(ability_guids)) == 6
+    assert list.length(ability_guids) == 7
+      as "opcode.0x111.ability_bag: the three abilities, the innate, the Recall Ability item, the House item and the Escape House item"
+    assert list.length(list.unique(ability_guids)) == 7
       as "opcode.0x111.guid: each ability item has a guid of its own"
     assert !list.contains(ability_guids, 0)
       as "opcode.0x111.guid: a guid is never 0"
@@ -876,8 +879,8 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
     ]
     as "opcode.0x111.guid: the message carries the item's whole 64-bit guid, so a guid above 2^32 and one at inventory 1/3 go out as saved; the items go in the order of their places, by location then bag index (the order the store reads them in, whatever the order of the list)"
   assert list.map(added, fn(added) { added.held_item.item.location })
-    == [0, 0, 1, 4, 4, 4, 4, 4, 4]
-    as "one item added for each saved item and none more for the loadout's gear; the three abilities, the innate, the Recall Ability item and the House item (location 4, opcode.0x111.ability_bag) follow"
+    == [0, 0, 1, 4, 4, 4, 4, 4, 4, 4]
+    as "one item added for each saved item and none more for the loadout's gear; the three abilities, the innate, the Recall Ability item, the House item and the Escape House item (location 4, opcode.0x111.ability_bag) follow"
   assert list.all(added, fn(added) { added.held_item.item.item_guid != 0 })
     as "opcode.0x111.equipped_set: a guid is never 0"
   assert played.items == saved
@@ -885,9 +888,9 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
   let ids = cast_support.ids(frames:)
   let #(before_tiers, from_tiers) =
     list.split_while(ids, fn(id) { id != 0x01A0 })
-  assert list.count(before_tiers, fn(id) { id == 0x0111 }) == 9
+  assert list.count(before_tiers, fn(id) { id == 0x0111 }) == 10
     && !list.contains(from_tiers, 0x0111)
-    as "every item added, the three saved and the six bag items, comes before the tiers (0x1a0) and the action set"
+    as "every item added, the three saved and the seven bag items, comes before the tiers (0x1a0) and the action set"
   assert played.gear.weapon == Some(Item2Id(81_353))
     as "casting reads the weapon from the item held at location 0, index 16 (0x1403afb10)"
 
@@ -900,8 +903,8 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
   let frames = world_entry_support.frames_of(effects:)
   let added = world_entry_support.items_added(frames:)
   assert list.map(added, fn(added) { added.held_item.item.location })
-    == [4, 4, 4, 4, 4, 4]
-    as "a character saved before items were stored holds no gear; its three abilities, the innate, the Recall Ability item and the House item go out at location 4 (opcode.0x111.ability_bag)"
+    == [4, 4, 4, 4, 4, 4, 4]
+    as "a character saved before items were stored holds no gear; its three abilities, the innate, the Recall Ability item, the House item and the Escape House item go out at location 4 (opcode.0x111.ability_bag)"
   assert list.map(added, fn(added) { added.held_item.item.item_id })
     == [
       26_468,
@@ -910,8 +913,9 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
       31_779,
       recall_spells.recall_item_base,
       recall_spells.house_item_base,
+      recall_spells.escape_item_base,
     ]
-    as "SpellLevel level 1 of the Engineer, its innate's Spell4Base id, the Recall Ability item's and the House item's, as with gear"
+    as "SpellLevel level 1 of the Engineer, its innate's Spell4Base id, the Recall Ability, House and Escape House items', as with gear"
   assert list.length(
       list.filter(cast_support.ids(frames:), fn(id) {
         id == 0x01A0 || id == 0x019D
