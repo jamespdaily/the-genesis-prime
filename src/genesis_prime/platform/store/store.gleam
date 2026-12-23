@@ -2305,7 +2305,8 @@ pub type WorldAnswer {
   /// for a character that never changed its path) and the time of its last save in Unix
   /// milliseconds
   /// (`saved_at_unix_ms`, as the save was given it, to the millisecond), read in the same
-  /// statement as the pool.
+  /// statement as the pool, and the grid craft it holds (`current_craft`; `None` for a
+  /// character with none).
   /// Asking again takes the
   /// character again and raises it again.
   CharacterLoaded(

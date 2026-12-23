@@ -184,13 +184,14 @@ fn start(
   stack stack: Int,
   metal_held metal_held: Int,
   paste_held paste_held: Int,
+  experience experience: Int,
 ) -> store.GridCraftRequest {
   store.StartCraft(
     account_id: stored.account,
     character_id: stored.character_id,
     session_epoch: epoch,
     tradeskill_id: tradeskill,
-    experience: 0,
+    experience:,
     tradeskill_schematic2_id: recipe,
     craft_count: 1,
     taken: [
@@ -300,7 +301,14 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
     what: "a start over another stack count",
     answer: store.CraftNotSaved,
     request: fn(epoch) {
-      start(stored:, epoch:, stack:, metal_held: 7, paste_held: 8)
+      start(
+        stored:,
+        epoch:,
+        stack:,
+        metal_held: 7,
+        paste_held: 8,
+        experience: 0,
+      )
     },
   )
   refused(
@@ -308,7 +316,14 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
     what: "a start over another satchel count",
     answer: store.CraftNotSaved,
     request: fn(epoch) {
-      start(stored:, epoch:, stack:, metal_held: 8, paste_held: 9)
+      start(
+        stored:,
+        epoch:,
+        stack:,
+        metal_held: 8,
+        paste_held: 9,
+        experience: 0,
+      )
     },
   )
   let late = held(stored:).epoch
@@ -319,7 +334,14 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
     what: "a start under an earlier login",
     answer: store.CraftNotSaved,
     request: fn(_) {
-      start(stored:, epoch: late, stack:, metal_held: 8, paste_held: 8)
+      start(
+        stored:,
+        epoch: late,
+        stack:,
+        metal_held: 8,
+        paste_held: 8,
+        experience: 0,
+      )
     },
   )
   let assert store.CraftStarted(craft_id:) =
@@ -331,6 +353,7 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
         stack:,
         metal_held: 8,
         paste_held: 8,
+        experience: 0,
       ),
     )
     as "the start is saved"
@@ -352,7 +375,14 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
     what: "a second start",
     answer: store.CraftRefused(constraint: "character_current_craft_pkey"),
     request: fn(epoch) {
-      start(stored:, epoch:, stack:, metal_held: 4, paste_held: 4)
+      start(
+        stored:,
+        epoch:,
+        stack:,
+        metal_held: 4,
+        paste_held: 4,
+        experience: 0,
+      )
     },
   )
   // An additive: the credits and the marker together, only over the craft and the count named.
@@ -456,6 +486,7 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
         stack:,
         metal_held: 4,
         paste_held: 4,
+        experience: 10,
       ),
     )
     as "a second craft starts after the first ended"
@@ -491,6 +522,7 @@ pub fn a_late_grid_craft_save_changes_nothing_on_a_later_craft_of_the_same_recip
         stack:,
         metal_held: 8,
         paste_held: 8,
+        experience: 0,
       ),
     )
     as "the first craft starts"
@@ -513,6 +545,7 @@ pub fn a_late_grid_craft_save_changes_nothing_on_a_later_craft_of_the_same_recip
         stack:,
         metal_held: 4,
         paste_held: 4,
+        experience: 0,
       ),
     )
   assert second != first as "a craft id is never given twice"
