@@ -26,6 +26,7 @@ import genesis_prime/platform/store/store.{
   ForMove, LoadCharacter, Login, NoSuchAccount, PlaceSaved, RenameCharacter,
   Schematics, Select, Unavailable, World,
 }
+import genesis_prime/platform/store/unit_of_work
 import genesis_prime/platform/store/worker
 import genesis_prime/root/server
 import gleam/dynamic/decode
@@ -394,26 +395,54 @@ pub fn every_store_write_behind_a_held_row_ends_before_the_deadline_test() -> Ni
 pub fn the_time_left_for_a_unit_is_the_deadline_less_the_smaller_of_the_margin_and_half_the_time_test() -> Nil {
   use <- owned_test.run(10_000)
   // The deadline is the moment the asker ends the worker: 5,000 ms on, 500 ms of margin.
-  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 5000, margin_ms: 500)
+  assert unit_of_work.time_left_ms(
+      ends_at_ms: 10_000,
+      now_ms: 5000,
+      margin_ms: 500,
+    )
     == Ok(4500)
-  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9000, margin_ms: 500)
+  assert unit_of_work.time_left_ms(
+      ends_at_ms: 10_000,
+      now_ms: 9000,
+      margin_ms: 500,
+    )
     == Ok(500)
   // Under 1,000 ms left the margin is half of it, so a short final save still runs.
-  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9499, margin_ms: 500)
+  assert unit_of_work.time_left_ms(
+      ends_at_ms: 10_000,
+      now_ms: 9499,
+      margin_ms: 500,
+    )
     == Ok(251)
-  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9900, margin_ms: 500)
+  assert unit_of_work.time_left_ms(
+      ends_at_ms: 10_000,
+      now_ms: 9900,
+      margin_ms: 500,
+    )
     == Ok(50)
   // One millisecond is the least there is to give.
-  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 9999, margin_ms: 500)
+  assert unit_of_work.time_left_ms(
+      ends_at_ms: 10_000,
+      now_ms: 9999,
+      margin_ms: 500,
+    )
     == Ok(1)
   // Never 0, which would turn the limit off.
-  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 10_000, margin_ms: 500)
+  assert unit_of_work.time_left_ms(
+      ends_at_ms: 10_000,
+      now_ms: 10_000,
+      margin_ms: 500,
+    )
     == Error(Nil)
   // A deadline that has passed.
-  assert worker.time_left_ms(ends_at_ms: 10_000, now_ms: 12_000, margin_ms: 500)
+  assert unit_of_work.time_left_ms(
+      ends_at_ms: 10_000,
+      now_ms: 12_000,
+      margin_ms: 500,
+    )
     == Error(Nil)
   // A moment too far on for Postgres's limit is given as its largest limit, 2^31 - 1 ms.
-  assert worker.time_left_ms(
+  assert unit_of_work.time_left_ms(
       ends_at_ms: 1_000_000_000_000,
       now_ms: 0,
       margin_ms: 500,

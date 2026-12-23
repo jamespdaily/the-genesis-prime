@@ -535,6 +535,10 @@ pub const character_id_makers = [
     "reads the character table's rows",
   ),
   #(
+    "src/genesis_prime/platform/store/guild_requests.gleam",
+    "reads a guild's member rows",
+  ),
+  #(
     "src/genesis_prime/link/character_select.gleam",
     "the client's pick and a delete, rename or play names a character by its number on the wire",
   ),
