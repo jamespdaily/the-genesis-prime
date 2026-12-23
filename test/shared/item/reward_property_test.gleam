@@ -232,7 +232,12 @@ pub fn bag_slots_is_the_bag_slots_value_of_the_message_test() -> Nil {
   list.each([#(1, 0), #(1, 1), #(2, 0), #(2, 1)], fn(case_) {
     let #(system, tier) = case_
     assert Ok(
-        reward_property.item_allowances(tables:, system:, tier:).bag_slots,
+        reward_property.item_allowances(
+          tables:,
+          system:,
+          tier:,
+          extra_realm_bank_slots: 0,
+        ).bag_slots,
       )
       == value_of(values: values(system:, tier:), property_id: 26)
       as "the worn-bag check and 0x92C read the same value of property 26"

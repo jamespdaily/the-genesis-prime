@@ -673,6 +673,7 @@ pub fn caster() -> Caster {
       materials: [],
       generic_unlocks: None,
       amps: None,
+      entitlements: None,
     ),
     bind_held: True,
     state_flags: 0,

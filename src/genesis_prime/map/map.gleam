@@ -171,6 +171,9 @@
 ////                                 none: dormant
 //// CreatureNotStarted(w)        ─▶ error line; the spawn stays empty for the run (after a respawn's
 ////                                 removal too: the viewers saw it removed and see no new unit)
+//// Slain(u, w) of the creature that runs (a dungeon's copy only, genesis_prime/map/dungeon_copy)
+////                              ─▶ no start above happens for the spawn until the copy has stood
+////                                 empty for its reset time
 //// ```
 ////
 //// A creature that lay dead until its corpse timer and the next life the map starts, in the
@@ -806,6 +809,7 @@ import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
+import genesis_prime/map/dungeon_copy
 import genesis_prime/map/message.{
   type CharacterTold, type Inbound, type Landing, type Message, type NotJoined,
   type Notice, type Outgoing, type Payload, type SpawnLookState, type Told,
@@ -917,7 +921,7 @@ pub type Settings {
 /// the static objects a player's use released, each away until its timer fires:
 /// no player sees one. `events` are the world's public events
 /// (genesis_prime/map/public_event), told of each player's arrival, moves, removal and
-/// kills.
+/// kills. `copy` is what a dungeon's copy remembers as killed (genesis_prime/map/dungeon_copy).
 pub opaque type State {
   State(
     settings: Settings,
@@ -935,6 +939,7 @@ pub opaque type State {
     next_run_only_id: SpawnId,
     events: public_event.State,
     event_timer: EventTimer,
+    copy: dungeon_copy.Copy,
     next_unit_id: Int,
     next_address: Int,
     next_watch: Int,
@@ -1186,6 +1191,10 @@ pub fn new(settings: Settings) -> State {
     starting: dict.new(),
     next_run_only_id: spawn_source.first_run_only_id,
     events: public_event.new(events:, stored:),
+    copy: dungeon_copy.new(
+      tables: settings.tables,
+      world_id: settings.map.world_id,
+    ),
     event_timer: EventTimer(timer: None, set_for: None),
     next_unit_id: 1,
     next_address: 1,
@@ -1295,6 +1304,7 @@ fn told_by(
     Relay(unit_id:, life:, to:, payload:) ->
       relayed(state:, unit_id:, life:, to:, payload:, now_ms:)
     Expired(unit_id:, life:) -> expired(state:, unit_id:, life:)
+    map_message.Slain(unit_id:, life:) -> killed(state:, unit_id:, life:)
     TellCreature(from:, unit_id:, life:, payload:) ->
       told_creature(state:, from:, unit_id:, life:, payload:)
     PlayerSnapshot(by:, viewer:, generation:, burst:) ->
@@ -2292,6 +2302,22 @@ fn expired(
   }
 }
 
+/// A creature told it was killed: the spawn of that unit and life, in any state that runs
+/// one, is killed for a dungeon's copy. A `Slain` of another life changes nothing.
+fn killed(
+  state state: State,
+  unit_id unit_id: Int,
+  life life: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  case running(state:, unit_id:, life:) {
+    Ok(#(spawn, _)) -> #(
+      State(..state, copy: dungeon_copy.killed(copy: state.copy, spawn:)),
+      Effects([]),
+    )
+    Error(Nil) -> #(state, Effects([]))
+  }
+}
+
 /// The unit of a join is running and watched under `watch`: the player enters the map
 /// (`joined_with`), and the step ends with the answer `Joined`, then the pairs' sends and the
 /// objects' and spawns' sends (the unit's watch is open already).
@@ -2990,9 +3016,9 @@ fn gone_to_every_player(
   })
 }
 
-/// The spawn is dormant when no player sees it from where it stands, and
-/// otherwise a creature starts there with those players as its first viewers. A
-/// respawn passes the `ring` of the start, which the creature takes in one step; every
+/// The spawn is dormant when it was killed in a dungeon's copy or no player sees it
+/// from where it stands, and otherwise a creature starts there with those players as its
+/// first viewers. A respawn passes the `ring` of the start, which the creature takes in one step; every
 /// other start passes none and sends the creature an `Approached` for each player of
 /// the ring after its start (`approaches_at_start`).
 fn started_for_those_who_see(
@@ -3000,12 +3026,15 @@ fn started_for_those_who_see(
   spawn spawn: SpawnId,
   ring ring: List(RingMember),
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  case players_seeing(state:, spawn:) {
-    [] -> #(
+  case
+    dungeon_copy.stays_dead(copy: state.copy, spawn:),
+    players_seeing(state:, spawn:)
+  {
+    True, _ | False, [] -> #(
       State(..state, spawns: dict.delete(state.spawns, spawn)),
       Effects([]),
     )
-    viewers -> {
+    False, viewers -> {
       let #(state, start) = start_creature(state:, spawn:, viewers:, ring:)
       let approaches = case ring {
         [] -> approaches_at_start(state:, spawn:)
@@ -3366,6 +3395,10 @@ fn spawns_decided(
       let #(state, starts, sends) = held
       case dict.get(state.spawns, spawn) {
         Error(Nil) -> {
+          use <- bool.guard(
+            when: dungeon_copy.stays_dead(copy: state.copy, spawn:),
+            return: held,
+          )
           let #(state, start) =
             start_creature(state:, spawn:, viewers: [address], ring: [])
           #(state, [start, ..starts], sends)
@@ -4158,6 +4191,11 @@ fn joined(
       without(state:, address:, player:, why: Camped, now_ms:)
     Error(Nil) -> #(state, [])
   }
+  let state = case dict.is_empty(state.players) {
+    True ->
+      State(..state, copy: dungeon_copy.joined_empty(copy: state.copy, now_ms:))
+    False -> state
+  }
   let #(state, joining) =
     joined_new(
       state:,
@@ -4585,6 +4623,11 @@ fn without(
   let #(state, spawn_effects) =
     spawns_decided(state:, address:, was: player.seen, now: set.new(), now_ms:)
   let state = State(..state, players:)
+  let state = case dict.is_empty(players) {
+    True ->
+      State(..state, copy: dungeon_copy.emptied(copy: state.copy, now_ms:))
+    False -> state
+  }
   let #(state, chair_effects) = chairs_freed_of(state:, address:)
   let #(state, event_effects) =
     events_step(

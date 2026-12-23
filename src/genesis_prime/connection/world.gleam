@@ -118,6 +118,7 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/item_expiry
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/after_save.{
   Camped, Leaving, Playing, Rejoining,
 }
@@ -995,6 +996,9 @@ pub fn entry_answered(
           scripts: session.settings.script_rows,
           held_objectives: session.settings.held_objectives,
           tables: session.settings.tables,
+          given_entitlements: account_entitlement.given(
+            character_slots: session.settings.game.character_slots,
+          ),
           origin: origin_of(session:, now:),
           now:,
         )

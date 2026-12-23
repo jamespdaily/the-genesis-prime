@@ -17,6 +17,9 @@ import genesis_prime/data/message/account_currency_list.{
   type AccountCurrencyList,
 }
 import genesis_prime/data/message/account_currency_set.{type AccountCurrencySet}
+import genesis_prime/data/message/account_entitlement_changed.{
+  type AccountEntitlementChanged,
+}
 import genesis_prime/data/message/account_entitlements.{type AccountEntitlements}
 import genesis_prime/data/message/account_item_added.{type AccountItemAdded}
 import genesis_prime/data/message/account_item_list.{type AccountItemList}
@@ -470,6 +473,7 @@ pub type ServerMessage {
   AccountItemList(message: AccountItemList)
   AccountItemAdded(message: AccountItemAdded)
   AccountItemRemoved(message: AccountItemRemoved)
+  AccountEntitlementChanged(message: AccountEntitlementChanged)
   GenericUnlockList(message: GenericUnlockList)
   GenericUnlockAdded(message: GenericUnlockAdded)
   GenericUnlockResult(message: GenericUnlockResult)
@@ -975,6 +979,13 @@ pub fn decode(
       decoded(body, message_id, account_item_added.decode, AccountItemAdded)
     0x097C ->
       decoded(body, message_id, account_item_removed.decode, AccountItemRemoved)
+    0x0973 ->
+      decoded(
+        body,
+        message_id,
+        account_entitlement_changed.decode,
+        AccountEntitlementChanged,
+      )
     0x0981 ->
       decoded(body, message_id, generic_unlock_list.decode, GenericUnlockList)
     0x0982 ->
@@ -1261,6 +1272,7 @@ pub fn name(message: ServerMessage) -> String {
     AccountItemList(..) -> "account_item_list"
     AccountItemAdded(..) -> "account_item_added"
     AccountItemRemoved(..) -> "account_item_removed"
+    AccountEntitlementChanged(..) -> "account_entitlement_changed"
     GenericUnlockList(..) -> "generic_unlock_list"
     GenericUnlockAdded(..) -> "generic_unlock_added"
     GenericUnlockResult(..) -> "generic_unlock_result"

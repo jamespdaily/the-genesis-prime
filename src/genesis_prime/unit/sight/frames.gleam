@@ -62,6 +62,7 @@ import genesis_prime/data/message/unit_stat_sheathed.{UnitStatSheathed}
 import genesis_prime/data/message/unit_stat_shield.{UnitStatShield}
 import genesis_prime/data/message/unit_stealth.{UnitStealth}
 import genesis_prime/data/message/unit_title.{UnitTitle}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
@@ -86,6 +87,8 @@ import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/life/player_life
+import genesis_prime/unit/life/resurrection
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import gleam/bool
@@ -162,12 +165,13 @@ fn ghost_created_frame(
   Frame(message_id: unit_create_ghost.message_id, body:)
 }
 
-/// 0x1b3 with the ghost's id, dead or not, and the server's choices: no cost,
-/// penalty, cooldown or forced release, and Wake Here and Holocrypt offered
-/// (`player_life.offered_choices`, `opcode.0x1b3`).
+/// 0x1b3 with the ghost's id, dead or not, the choices `offered`
+/// (`resurrection.offered`, `opcode.0x1b3`) and no cost, penalty, cooldown or forced
+/// release.
 fn resurrection_window_frame(
   ghost_unit_id ghost_unit_id: Int,
   dead dead: Bool,
+  offered offered: List(resurrection.Choice),
 ) -> Frame {
   let body =
     bit_stream.must(
@@ -176,7 +180,7 @@ fn resurrection_window_frame(
         wake_here_cost: player_life.window_zero,
         death_penalty_ms: player_life.window_zero,
         dead: bit(dead),
-        choices: player_life.offered_choices,
+        choices: resurrection.flags(choices: offered),
         caster_asked: 0,
         wake_here_cooldown_ms: player_life.window_zero,
         forced_release_ms: player_life.window_zero,
@@ -192,6 +196,7 @@ fn resurrection_window_frame(
 /// body's place, 0x1b3, the ghost's 0x355 and 0x636 for the ghost or the body.
 pub fn own_unit_frame(
   entered entered: unit_state.State,
+  tables tables: table_store.Tables,
   now now: Now,
   written written: player_life.Written,
 ) -> Frame {
@@ -235,7 +240,14 @@ pub fn own_unit_frame(
     player_life.GhostCreated(place:) ->
       ghost_created_frame(entered:, place:, now:)
     player_life.OwnResurrectionWindow(dead:) ->
-      resurrection_window_frame(ghost_unit_id:, dead:)
+      resurrection_window_frame(
+        ghost_unit_id:,
+        dead:,
+        offered: resurrection.offered(
+          tables:,
+          body: movement.place(entered.movement),
+        ),
+      )
     player_life.GhostRemoved ->
       unit_frame.unit_removed_frame(unit_id: ghost_unit_id)
     player_life.ControlGiven(to: player_life.ControlGhost) ->

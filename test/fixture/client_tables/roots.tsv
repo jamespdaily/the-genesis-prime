@@ -3024,6 +3024,11 @@ AccountItem	591	account item of an unlock item	character_account_inventory_rule_
 AccountItem	866	account item of prerequisite type 241	character_account_inventory_rule_test
 AccountItem	2485	account item of 5 of currency 14	character_account_inventory_rule_test
 AccountItem	2486	account item of 7 of currency 14	character_account_inventory_rule_test
+AccountItem	32	account item of 10 of entitlement 12, character slots	character_account_inventory_rule_test
+AccountItem	726	account item of entitlement 48, at most 3	character_account_inventory_rule_test
+AccountItem	727	account item of entitlement 49, at most 1	character_account_inventory_rule_test
+AccountItem	3084	account item of the realm bank unlock, entitlement 74	character_account_inventory_rule_test
+AccountItem	3085	account item of realm bank slots, entitlement 75	character_account_inventory_rule_test
 Prerequisite	40550	not on worlds 3460, 1537 or 1634	character_account_inventory_rule_test
 Creature2	33528	Kel Voreth entrance	portal_test
 Creature2	40771	Kel Voreth exit portal	portal_test, kel_voreth_spawn_test, content_spawn_test

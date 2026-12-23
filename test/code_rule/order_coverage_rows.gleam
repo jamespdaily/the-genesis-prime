@@ -653,6 +653,14 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Told",
+      variants: ["Slain"],
+      cover: Order(
+        "map/map_dungeon_test.a_slain_of_an_old_life_or_in_a_shared_world_changes_nothing_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
       variants: ["PlayerBroadcast"],
       cover: Order(
         "shared/unit/map_player_relation_test.the_news_a_connection_sent_before_it_ended_is_relayed_before_its_removal_test",
