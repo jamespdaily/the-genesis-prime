@@ -108,14 +108,15 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/socket/exchange.{
-  Continue, Done, FromGame, FromHandOff, FromSessions, FromStore,
+  AskGame, Continue, Done, FromGame, FromHandOff, FromSessions, FromStore,
 } as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionEffect, type Effect, type Now, type Outcome, type WatchId,
-  LogWarning,
+  LogWarning, OwnEffect,
 }
 import genesis_prime/platform/store/store
+import genesis_prime/platform/who_index
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/player/after_save.{
@@ -124,7 +125,7 @@ import genesis_prime/shared/player/after_save.{
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
-  type Answer, type Request, FromMap, FromPresence,
+  type Answer, type Request, FromMap, FromPresence, TellWhoIndex,
 }
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/start as unit_start
@@ -1038,8 +1039,20 @@ pub fn entry_answered(
                   held: _,
                 ))
                 |> result.unwrap(#(session, []))
+              // No map takes the player, so it is in the world no more.
+              let unlisted =
+                OwnEffect(step.Tell(
+                  to: step.WhoIndex,
+                  request: AskGame(
+                    TellWhoIndex(message: who_index.Exit(
+                      character_id:,
+                      connection: client_connection.connection(session.link),
+                    )),
+                  ),
+                ))
               in_character_select(session:, written: [
                 connection_state.log(session:, level: LogWarning, text: warning),
+                unlisted,
                 ..left
               ])
             }
@@ -1249,6 +1262,8 @@ fn in_the_world(
       [_, ..] -> [character_rule.ToLink(link_message.Frames(frames:))]
     })
   ])
+  // Before any other step of the character, which would tell the row as a change.
+  |> decided_by_character(now:, message: character_message.WhoEntered)
   |> then_carried(
     now:,
     decided: list.flatten([

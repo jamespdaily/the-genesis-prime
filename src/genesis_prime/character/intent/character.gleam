@@ -19,6 +19,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
 import genesis_prime/character/vendor/vendor_sale
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/account_item_take_request.{
   type AccountItemTakeRequest,
 }
@@ -84,6 +85,8 @@ pub type Intent {
   TradeskillLearn(learn: TradeskillId, replaced: Option(TradeskillId))
   /// 0x0597, the request for a character's name, faction, class, path, level and online state.
   Info(asked: CharacterInfoRequest)
+  /// 0x0959, the /who search.
+  Who(request: WhoRequest)
   /// 0x03B4, the add of a character to the ignore or rival list by name, and 0x03C1 and 0x03C2,
   /// the removal of an entry by identity and by name.
   Friendship(asked: friendship.Asked)

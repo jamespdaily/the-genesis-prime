@@ -152,6 +152,7 @@ import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/message/vendor_sale as vendor_sale_message
 import genesis_prime/data/message/vendor_sell_junk as vendor_sell_junk_message
 import genesis_prime/data/message/watchdog_report
+import genesis_prime/data/message/who_request
 import genesis_prime/data/message/world_entry_options
 import genesis_prime/data/message/world_message
 import genesis_prime/data/message/world_zone_changed
@@ -314,6 +315,8 @@ pub type Feature {
   /// The client's seven group requests, 0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446 and
   /// 0x0453 (genesis_prime/character/group/group).
   Group
+  /// The /who search.
+  Who
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -1192,6 +1195,14 @@ const table = [
     input_key_set_select.message_id,
     InsideWorldMessage,
     Keys,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    who_request.message_id,
+    InsideWorldMessage,
+    Who,
     Character,
     [],
     [AtWorld],

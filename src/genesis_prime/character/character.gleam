@@ -16,6 +16,7 @@
 //// - **A save asked and never answered** keeps its number, so a late answer is never
 ////   taken for a newer save's.
 
+import genesis_prime/character/who_list
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency.{type AccountCurrencies}
 import genesis_prime/character/achievement_earn
@@ -137,6 +138,9 @@ pub type State {
     /// The group the client shows and the watch on the groups service, as a map change keeps
     /// them and a camp clears them (genesis_prime/character/group/group).
     group: group.State,
+    /// The count of /who requests and the row the who index was last told
+    /// (genesis_prime/character/who_list).
+    who: who_list.State,
     /// The reward track rows the character holds that the tables allow, as the store held them at
     /// login and as a claim saved them since: the claim of a milestone judges against them
     /// (genesis_prime/character/reward/contract_track).

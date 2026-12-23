@@ -230,7 +230,9 @@ fn to_character(
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
     | character_message.Presence(..)
-    | character_message.WhoEntered ->
+    | character_message.WhoEntered
+    | character_message.WhoAsked(..)
+    | character_message.WhoFound(..) ->
       panic as "the link sends the character only Start, Stop, Pause and Resume"
   }
 }

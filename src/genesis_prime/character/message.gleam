@@ -33,6 +33,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/support/report
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
@@ -56,6 +57,7 @@ import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/chat/chat_tell.{type Tell}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/friendship/friend_tell
@@ -364,6 +366,12 @@ pub type Message {
   Presence(row: store.CharacterInfo, realm: Int, online: Bool)
   /// The player is in the world: the who index is told its row.
   WhoEntered
+  /// The client's /who (0x959).
+  /// Not a re-wrap: the character takes an intent only as `Forwarded`, with the facts the unit
+  /// read, and this is the request the connection gives it without the unit.
+  WhoAsked(request: WhoRequest)
+  /// What the who table gave for the /who `request`, or `Error(Nil)` when there was no table.
+  WhoFound(request: WhoRequest, found: Result(List(WhoPlayer), Nil))
 }
 
 /// What the unit tells the character happened, in the order the unit made it.
@@ -411,6 +419,8 @@ pub type Timer {
   InviteTimer(invite: Int)
   /// The wait after the groups service was lost is over.
   GroupRetryTimer
+  /// The timer that tells the who index the row again fired.
+  WhoResendTimer
   /// The time limit of the challenge the player is playing.
   ChallengeTimer
 }

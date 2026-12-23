@@ -169,6 +169,7 @@
 ////   0x010E gives the recall frame's House entry (`housing_sent`); a home a housing quest gives
 ////   in play is sent the same message then (`character_rule`).
 
+import genesis_prime/character/who_list
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
@@ -413,6 +414,9 @@ pub opaque type State {
     /// The group the client shows and the watch on the groups service; a map change keeps
     /// them, a play starts with none.
     group: group.State,
+    /// The count of /who requests and the row the who index was last told; a map change keeps
+    /// them, a play starts with none.
+    who: who_list.State,
     /// The reward track rows the character holds that the tables allow, as the store held them at
     /// login and as a claim saved them since (`contract_track.judged`): the claim judges against
     /// them.
@@ -1369,6 +1373,7 @@ fn joining_a_play(
               friendships:,
               invites: friend_invite.starting(numbers: invite_numbers),
               group: group.starting(next_watch: next_group_watch),
+              who: who_list.new(),
               reward_tracks: reward_tracks.kept,
               daily_login:,
               generic_unlocks:,
@@ -1481,6 +1486,7 @@ pub fn joined(
       friendships:,
       invites:,
       group:,
+      who:,
       reward_tracks:,
       daily_login:,
       generic_unlocks:,
@@ -1722,6 +1728,7 @@ pub fn joined(
               friendships:,
               invites:,
               group:,
+              who:,
               reward_tracks:,
               daily_login:,
               generic_unlocks:,
@@ -2398,6 +2405,7 @@ pub fn rejoining(
     friendships: character.friendships,
     invites: character.invites,
     group: character.group,
+    who: character.who,
     reward_tracks: character.reward_tracks,
     daily_login: character.daily_login,
     generic_unlocks: character.generic_unlocks,
@@ -2451,6 +2459,7 @@ fn joining(
   friendships friendships: List(store.HeldFriendship),
   invites invites: Invites,
   group group: group.State,
+  who who: who_list.State,
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
@@ -2513,6 +2522,7 @@ fn joining(
       friendships:,
       invites:,
       group:,
+      who:,
       reward_tracks:,
       daily_login:,
       generic_unlocks:,

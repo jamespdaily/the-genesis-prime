@@ -13,8 +13,12 @@
 //// The rows are the index's state and the table's content both: the table is written only from
 //// here, so a restart of the index reads the table's rows back as `new`'s `held` and watches
 //// them again at `Started`; a held row whose connection is gone ends the watch at once and is
-//// removed. This is the rule of a service that makes no ask (genesis_prime/platform/service/shell);
-//// an input its shell never gives is a bug and ends the process.
+//// removed. This is the rule of a service that makes no ask
+//// (genesis_prime/platform/service/shell); an input its shell never gives is a bug and ends the
+//// process.
+////
+//// An `Enter` that is lost between its tell and its write is healed only by the next one
+//// (genesis_prime/character/who_list).
 
 import genesis_prime/platform/step/step.{
   type ConnectionId, type QuietServiceInput, type QuietServiceRule,
@@ -163,43 +167,40 @@ fn enter(
   state state: State(player),
   row row: WhoRow(player),
 ) -> #(State(player), QuietServiceStep(Outgoing(player))) {
-  case dict.get(state.rows, row.character_id) {
+  let #(state, watch, watching) = case dict.get(state.rows, row.character_id) {
     // The same connection again: its watch stays, only the row is replaced.
     Ok(Held(row: old, watch:)) if old.connection == row.connection -> #(
-      State(
-        ..state,
-        rows: dict.insert(state.rows, row.character_id, Held(row:, watch:)),
-      ),
-      Effects([put(row)]),
+      state,
+      watch,
+      [],
     )
-    // Another connection takes the character: the old watch goes before the new one starts, so
-    // an end of the old connection cannot remove the new row.
-    Ok(Held(watch: old_watch, ..)) -> {
+    held -> {
+      // Another connection takes the character: the old watch goes before the new one starts,
+      // so an end of the old connection cannot remove the new row.
+      let #(state, unwatched) = case held {
+        Ok(Held(watch: old_watch, ..)) -> #(
+          State(..state, watches: dict.delete(state.watches, old_watch)),
+          [Unwatch(watch: old_watch)],
+        )
+        Error(Nil) -> #(state, [])
+      }
       let #(state, watch) = open_watch(state:, character_id: row.character_id)
-      let state = State(..state, watches: dict.delete(state.watches, old_watch))
       #(
-        State(
-          ..state,
-          rows: dict.insert(state.rows, row.character_id, Held(row:, watch:)),
-        ),
-        Effects([
-          Unwatch(watch: old_watch),
+        state,
+        watch,
+        list.append(unwatched, [
           Watch(watch:, target: Connection(row.connection)),
-          put(row),
         ]),
       )
     }
-    Error(Nil) -> {
-      let #(state, watch) = open_watch(state:, character_id: row.character_id)
-      #(
-        State(
-          ..state,
-          rows: dict.insert(state.rows, row.character_id, Held(row:, watch:)),
-        ),
-        Effects([Watch(watch:, target: Connection(row.connection)), put(row)]),
-      )
-    }
   }
+  #(
+    State(
+      ..state,
+      rows: dict.insert(state.rows, row.character_id, Held(row:, watch:)),
+    ),
+    Effects(list.append(watching, [put(row)])),
+  )
 }
 
 /// A new watch for the character's row.

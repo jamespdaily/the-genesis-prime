@@ -3,7 +3,7 @@
 %% with the process. A row is stored as `{CharacterId, Row}` with the Gleam record as it is.
 -module(genesis_prime_who_table_ffi).
 
--export([create/1, put/3, remove/2, all/1]).
+-export([create/1, put/3, remove/2, all/1, select/2]).
 
 %% Makes the table, named `Name`, owned by the calling process.
 create(Name) ->
@@ -28,3 +28,31 @@ all(Name) ->
     catch
         error:badarg -> {error, table_gone}
     end.
+
+%% The players of the rows that meet every condition of one of the groups, or
+%% `{error, table_gone}`. The table matches by a match specification, so no other
+%% row is copied to the caller. A condition names a field of the player's record,
+%% the third field of the row, by its place; a group with no condition keeps every
+%% row, and no group keeps none.
+select(Name, Groups) ->
+    Player = {element, 4, '$1'},
+    Kept = any_of([all_of([guard(Condition, Player) || Condition <- Group])
+                   || Group <- Groups]),
+    try
+        {ok, ets:select(Name, [{{'_', '$1'}, [Kept], [Player]}])}
+    catch
+        error:badarg -> {error, table_gone}
+    end.
+
+guard({at_least, Field, Value}, Player) -> {'>=', {element, Field, Player}, Value};
+guard({below, Field, Value}, Player) -> {'<', {element, Field, Player}, Value};
+guard({one_of, Field, Values}, Player) ->
+    any_of([{'=:=', {element, Field, Player}, Value} || Value <- Values]).
+
+all_of([]) -> true;
+all_of([Guard]) -> Guard;
+all_of(Guards) -> list_to_tuple(['andalso' | Guards]).
+
+any_of([]) -> false;
+any_of([Guard]) -> Guard;
+any_of(Guards) -> list_to_tuple(['orelse' | Guards]).

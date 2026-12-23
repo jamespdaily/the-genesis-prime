@@ -43,10 +43,12 @@ import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
 import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
+import genesis_prime/character/who_list
 import genesis_prime/connection/chat as connection_chat
 import genesis_prime/connection/state.{type Session, Session} as connection_state
 import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/client_connection
@@ -58,11 +60,12 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
+import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/player/place_save
 import genesis_prime/unit/exchange.{
-  type Handled, TellFriend, TellGroupPeer, TellGroups,
+  type Handled, ReadWho, TellFriend, TellGroupPeer, TellGroups, TellWhoIndex,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/list
@@ -224,6 +227,21 @@ pub fn group_delivered(
     session:,
     now:,
     message: character_message.GroupDelivered(addressed:),
+    without: [],
+  )
+}
+
+/// What the who table gave for the /who `request`: dropped when the player has left the world.
+pub fn who_found(
+  session session: Session,
+  now now: Now,
+  request request: WhoRequest,
+  found found: Result(List(WhoPlayer), Nil),
+) -> Handled(Session) {
+  taken_or_without(
+    session:,
+    now:,
+    message: character_message.WhoFound(request:, found:),
     without: [],
   )
 }
@@ -508,8 +526,14 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [group_effect(effect:)]),
       )
-    [character_rule.Listed(..), ..rest] ->
-      carried_out(session:, original:, now:, outs: rest, written:)
+    [character_rule.Listed(effect:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [who_effect(effect:)]),
+      )
     [character_rule.RunCommand(command:), ..rest] ->
       case rest {
         [] -> connection_chat.Command(session:, written:, command:)
@@ -1046,6 +1070,29 @@ fn group_effect(
       OwnEffect(StartTimer(timer: connection_state.group_retry_timer, after_ms:))
     group.CancelsRetry ->
       OwnEffect(CancelTimer(timer: connection_state.group_retry_timer))
+  }
+}
+
+/// The shell's effect for a tell, table read or timer of the who list.
+fn who_effect(
+  effect effect: who_list.ShellEffect,
+) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
+  case effect {
+    who_list.TellIndex(message:) ->
+      OwnEffect(step.Tell(
+        to: step.WhoIndex,
+        request: AskGame(TellWhoIndex(message:)),
+      ))
+    who_list.ReadTable(request:, conditions:) ->
+      OwnEffect(step.Tell(
+        to: step.WhoTable,
+        request: AskGame(ReadWho(request:, conditions:)),
+      ))
+    who_list.StartResend ->
+      OwnEffect(StartTimer(
+        timer: connection_state.who_resend_timer,
+        after_ms: who_list.resend_ms,
+      ))
   }
 }
 

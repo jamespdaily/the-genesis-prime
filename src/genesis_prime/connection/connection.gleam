@@ -79,8 +79,8 @@ import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentByFriend, SentByGroupPeer, SentByGroups, SentBySessions, SentByWho, SentToCharacter,
-  SentToLink,
+  SentByFriend, SentByGroupPeer, SentByGroups, SentBySessions, SentByWho,
+  SentToCharacter, SentToLink,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -234,10 +234,16 @@ fn connected(
         ),
         now:,
       )
-    OwnEvent(Woken(message: SentByWho(..))) -> #(
-      Connected(session:),
-      step.Effects(effects: []),
-    )
+    OwnEvent(Woken(message: SentByWho(request:, found:))) ->
+      settled(
+        handled: connection_character.who_found(
+          session:,
+          now:,
+          request:,
+          found:,
+        ),
+        now:,
+      )
     OwnEvent(Woken(message: SentByGroupPeer(tell:))) ->
       settled(
         handled: connection_character.group_told(session:, now:, tell:),
@@ -722,6 +728,12 @@ fn character_intent(
           own_realm: session.settings.realm_id,
         ),
       )
+    intent_character.Who(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.WhoAsked(request:),
+      )
     intent_character.DailyLogin ->
       connection_character.taken(
         session:,
@@ -997,6 +1009,12 @@ fn timer_due(
         session:,
         now:,
         message: character_message.Timer(character_message.GroupRetryTimer),
+      )
+    _ if timer == connection_state.who_resend_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.WhoResendTimer),
       )
     _ ->
       case connection_state.deadline_of(timer:) {

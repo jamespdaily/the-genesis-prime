@@ -407,7 +407,9 @@ pub fn a_killed_who_caller_leaves_no_helper_test() -> Nil {
   let _reason =
     ask_support.ended(watched: gone, what: "the timed out call's helper to end")
   assert ask_support.resume_process(holder)
+  // The table has taken what it was sent once it answers, and nothing of it waits for the caller.
   let _settled = mailbox_support.settled(holder)
-  assert mailbox_support.queued(caller) == 0
-    as "the table's answer reaches no one"
+  event_wait.until("nothing waits for the caller", fn() {
+    mailbox_support.queued(caller) == 0
+  })
 }

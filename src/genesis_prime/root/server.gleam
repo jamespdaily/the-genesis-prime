@@ -190,12 +190,11 @@ import genesis_prime/unit/creature/creature_registry.{type CreatureRegistry}
 import genesis_prime/unit/creature/creature_supervisor
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
-  AskPresence, FromMap, FromPresence, ReadWho, SentByChat, SentByFoe, SentByFriend,
-  SentByGroupPeer, SentByGroups, SentByKill, SentByLine, SentByMap, SentByPeer,
-  SentByPlayer, SentByPushOff, SentBySessions, SentByTarget, SentByWho,
-  SentToCharacter,
-  SentToLink, TellChat, TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove,
-  TellUnit, TellWhoIndex,
+  AskPresence, FromMap, FromPresence, ReadWho, SentByChat, SentByFoe,
+  SentByFriend, SentByGroupPeer, SentByGroups, SentByKill, SentByLine, SentByMap,
+  SentByPeer, SentByPlayer, SentByPushOff, SentBySessions, SentByTarget,
+  SentByWho, SentToCharacter, SentToLink, TellChat, TellFriend, TellGroupPeer,
+  TellGroups, TellMap, TellMove, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -709,7 +708,9 @@ pub fn tell_the_run(
 /// a `ZoneChannel`): a player's move (`TellMove`) goes through the
 /// registry as `SentByMove` to the viewer's `Unit`, and a chat tell
 /// between characters (`TellChat`) as `SentByChat`, by the
-/// same reach the services' sends take (`connection_reach`). Any other request is no
+/// same reach the services' sends take (`connection_reach`). The who list's index is sent its
+/// tell and its table is read for the connection that asks (`tell_the_who_index`,
+/// `read_who_table`). Any other request is no
 /// tell to a connection: a rule that sends one has a bug, logged as an error, and nothing
 /// is sent. A creature is told by its map alone (`map_reach`).
 fn connection_deliver(
@@ -719,6 +720,10 @@ fn connection_deliver(
     case to {
       step.Unit(address:) ->
         tell_own_unit(units: settings.world.units, address:, request:)
+      step.WhoIndex -> tell_the_who_index(settings.who.index, request)
+      step.WhoTable ->
+        read_who_table(settings.who.table, request)
+        |> result.map(registry.deliver_to(process.self(), _))
       step.Connection(..)
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
@@ -729,30 +734,74 @@ fn connection_deliver(
       | step.Map(..)
       | step.Creature(..)
       | step.CharacterNamed(..)
-      | step.WhoIndex
-      | step.WhoTable
       | step.Groups ->
         tell_a_connection(registry: settings.registry, to:, request:)
     }
   }
 }
 
-/// Carries out one `Tell` of a connection's rule to the who index.
+/// Carries out one `Tell` of a connection's rule to the who index: a send by its name with no
+/// watch, so a tell that finds no index is dropped, and the row told again later heals it.
+/// `Error(Nil)` for that and for a request that is no tell of the index (an error line).
 pub fn tell_the_who_index(
-  index _index: Name(
+  index index: Name(
     Call(who_index.Message(WhoPlayer), who_index.Outgoing(WhoPlayer)),
   ),
-  request _request: Request,
+  request request: Request,
 ) -> Result(Nil, Nil) {
-  Error(Nil)
+  case tell_route.kind_of(request:) {
+    tell_route.WhoIndexTellKind(message:) ->
+      service.send_by_name(name: index, message: TellCall(message:))
+      |> result.replace(Nil)
+    tell_route.ChatTellKind(..)
+    | tell_route.FriendTellKind(..)
+    | tell_route.GroupPeerTellKind(..)
+    | tell_route.GroupsTellKind(..)
+    | tell_route.UnitTellKind(..)
+    | tell_route.MapJoinKind(..)
+    | tell_route.WhoReadKind(..)
+    | tell_route.OtherKind -> {
+      runtime.log(
+        LogError,
+        "a rule told the who index something that is no tell of it",
+        step.no_one,
+      )
+      Error(Nil)
+    }
+  }
 }
 
-/// Carries out a connection's `ReadWho`: the message the connection takes for it.
+/// Carries out a connection's `ReadWho` in the calling process, straight from the table, so that
+/// a /who waits on no other process: the message the connection takes, which holds
+/// `Error(Nil)` when there is no table. `Error(Nil)` for a request that is no read of the table
+/// (an error line).
 pub fn read_who_table(
-  table _table: Name(who_table.Command(WhoPlayer)),
-  request _request: Request,
+  table table: Name(who_table.Command(WhoPlayer)),
+  request request: Request,
 ) -> Result(Message, Nil) {
-  Error(Nil)
+  case tell_route.kind_of(request:) {
+    tell_route.WhoReadKind(request:, conditions:) ->
+      Ok(SentByWho(
+        request:,
+        found: who_table.select(table, conditions)
+          |> result.replace_error(Nil),
+      ))
+    tell_route.ChatTellKind(..)
+    | tell_route.FriendTellKind(..)
+    | tell_route.GroupPeerTellKind(..)
+    | tell_route.GroupsTellKind(..)
+    | tell_route.UnitTellKind(..)
+    | tell_route.MapJoinKind(..)
+    | tell_route.WhoIndexTellKind(..)
+    | tell_route.OtherKind -> {
+      runtime.log(
+        LogError,
+        "a rule told the who table something that is no read of it",
+        step.no_one,
+      )
+      Error(Nil)
+    }
+  }
 }
 
 /// Carries out one `Tell` of a connection's rule to its own player's unit through the unit
