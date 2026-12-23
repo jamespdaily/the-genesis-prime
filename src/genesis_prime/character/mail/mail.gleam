@@ -604,14 +604,18 @@ fn named_items(
 fn plan_delete(mail_ids mail_ids: List(Int), state state: State) -> Plan {
   use <- bool.guard(when: mail_ids == [], return: Settled(effects: []))
   case list.all(mail_ids, holds_goods(state:, mail_id: _)) {
-    True ->
-      Settled(
-        effects: list.map(mail_ids, fn(mail_id) {
-          refused_frame(action: delete_action, mail_id:, refusal: CannotDelete)
-        }),
-      )
+    True -> Settled(effects: list.map(mail_ids, kept_frame(state:, mail_id: _)))
     False -> Remove(mail_ids:)
   }
+}
+
+/// The 0x05A2 of a mail a delete keeps: result 70 when it holds goods and 71 otherwise.
+fn kept_frame(state state: State, mail_id mail_id: Int) -> Effect {
+  let refusal = case holds_goods(state:, mail_id:) {
+    True -> CannotDelete
+    False -> DoesNotExist
+  }
+  refused_frame(action: delete_action, mail_id:, refusal:)
 }
 
 fn held_mail(state state: State, mail_id mail_id: Int) -> Result(Held, Nil) {
@@ -845,11 +849,13 @@ pub fn send_request(
 pub fn sent(
   parcel parcel: Parcel,
   state state: State,
-  player player: Player,
+  items items: List(store.HeldItem),
+  credits_held credits_held: Int,
   answer answer: store.MailAnswer,
 ) -> Result(Moved, Nil) {
   let refuse = fn(refusal) {
-    Ok(unmoved(state:, player:, effects: [send_refused(refusal:)]))
+    let effects = [send_refused(refusal:)]
+    Ok(Moved(state:, items:, credits: credits_held, effects:))
   }
   case answer {
     store.MailSent(credits:, ..) -> {
@@ -867,7 +873,7 @@ pub fn sent(
         ))
       Ok(Moved(
         state:,
-        items: list.fold(gone, player.items, inventory.without),
+        items: list.fold(gone, items, inventory.without),
         credits:,
         effects: list.flatten([
           [credits_frame(total: credits)],
@@ -886,15 +892,6 @@ pub fn sent(
     | store.MailMarked(..)
     | store.MailRemoved(..) -> Error(Nil)
   }
-}
-
-/// A write that moved nothing.
-fn unmoved(
-  state state: State,
-  player player: Player,
-  effects effects: List(Effect),
-) -> Moved {
-  Moved(state:, items: player.items, credits: player.credits, effects:)
 }
 
 /// The notice to a recipient that may be online: a watch of its name, one tell through the
@@ -945,7 +942,8 @@ pub fn take_request(
 pub fn taken(
   take take: Take,
   state state: State,
-  player player: Player,
+  items items: List(store.HeldItem),
+  credits_held credits_held: Int,
   tables tables: table_store.Tables,
   now_unix_ms now_unix_ms: Int,
   answer answer: store.MailAnswer,
@@ -968,8 +966,8 @@ pub fn taken(
               state: with_mail(state:, mail_id:, changed: fn(mail) {
                 Held(..mail, items: without_position(mail.items, position))
               }),
-              items: list.append(player.items, [held]),
-              credits: player.credits,
+              items: list.append(items, [held]),
+              credits: credits_held,
               effects: [
                 Send(frame: item_frame.held_item_frame(
                   tables:,
@@ -992,7 +990,7 @@ pub fn taken(
               state: with_mail(state:, mail_id:, changed: fn(mail) {
                 Held(..mail, gift_credits: 0)
               }),
-              items: player.items,
+              items:,
               credits:,
               effects: [
                 credits_frame(total: credits),
@@ -1006,21 +1004,19 @@ pub fn taken(
           )
         ItemTake(..) -> Error(Nil)
       }
-    store.MailNotHeld ->
-      Ok(
-        unmoved(state:, player:, effects: [
-          case take {
-            ItemTake(mail_id:, position:, ..) ->
-              item_result(mail_id:, position:, result: Some(NoAttachment))
-            CreditsTake(mail_id:, ..) ->
-              refused_frame(
-                action: take_credits_action,
-                mail_id:,
-                refusal: NoAttachment,
-              )
-          },
-        ]),
-      )
+    store.MailNotHeld -> {
+      let refused = case take {
+        ItemTake(mail_id:, position:, ..) ->
+          item_result(mail_id:, position:, result: Some(NoAttachment))
+        CreditsTake(mail_id:, ..) ->
+          refused_frame(
+            action: take_credits_action,
+            mail_id:,
+            refusal: NoAttachment,
+          )
+      }
+      Ok(Moved(state:, items:, credits: credits_held, effects: [refused]))
+    }
     store.MailSent(..)
     | store.MailRefused(..)
     | store.DueMail(..)
@@ -1042,18 +1038,22 @@ fn with_mail(
   mail_id mail_id: Int,
   changed changed: fn(Held) -> Held,
 ) -> State {
+  use mails <- with_mails(state:)
+  use mail <- list.map(mails)
+  case mail.mail_id == mail_id {
+    True -> changed(mail)
+    False -> mail
+  }
+}
+
+/// The state with the mails it holds changed; before a listing it holds none.
+fn with_mails(
+  state state: State,
+  changed changed: fn(List(Held)) -> List(Held),
+) -> State {
   case state {
     NotListed -> NotListed
-    Listed(mails:, ..) as listed ->
-      Listed(
-        ..listed,
-        mails: list.map(mails, fn(mail) {
-          case mail.mail_id == mail_id {
-            True -> changed(mail)
-            False -> mail
-          }
-        }),
-      )
+    Listed(mails:, ..) as listed -> Listed(..listed, mails: changed(mails))
   }
 }
 
@@ -1284,24 +1284,14 @@ pub fn deleted(
         })
       let kept =
         list.filter(mail_ids, fn(mail_id) { !list.contains(removed, mail_id) })
-      let refused =
-        list.map(kept, fn(mail_id) {
-          let refusal = case holds_goods(state:, mail_id:) {
-            True -> CannotDelete
-            False -> DoesNotExist
-          }
-          refused_frame(action: delete_action, mail_id:, refusal:)
-        })
-      let after = case state {
-        NotListed -> NotListed
-        Listed(mails:, ..) as listed ->
-          Listed(
-            ..listed,
-            mails: list.filter(mails, fn(mail) {
-              !list.contains(removed, mail.mail_id)
-            }),
-          )
-      }
+      let refused = list.map(kept, kept_frame(state:, mail_id: _))
+      let after =
+        with_mails(
+          state:,
+          changed: list.filter(_, fn(mail) {
+            !list.contains(removed, mail.mail_id)
+          }),
+        )
       Ok(#(after, list.append(told, refused)))
     }
     store.MailNotHeld ->

@@ -2038,8 +2038,15 @@ fn mail_sent(
   seq seq: Int,
   answer answer: store.MailAnswer,
 ) -> #(State, List(Out)) {
-  use player <- with_mail_player(state:, rules:, facts:)
-  case mail.sent(parcel:, state: state.mail, player:, answer:) {
+  case
+    mail.sent(
+      parcel:,
+      state: state.mail,
+      items: state.items,
+      credits_held: currency.credits(currencies: state.currencies),
+      answer:,
+    )
+  {
     Ok(moved) -> mail_moved(state:, rules:, now:, facts:, seq:, moved:)
     Error(Nil) ->
       mail_unreadable(
@@ -2059,12 +2066,12 @@ fn mail_taken(
   seq seq: Int,
   answer answer: store.MailAnswer,
 ) -> #(State, List(Out)) {
-  use player <- with_mail_player(state:, rules:, facts:)
   case
     mail.taken(
       take:,
       state: state.mail,
-      player:,
+      items: state.items,
+      credits_held: currency.credits(currencies: state.currencies),
       tables: rules.tables,
       now_unix_ms: step.unix_milliseconds(now:),
       answer:,

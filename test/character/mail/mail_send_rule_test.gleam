@@ -15,7 +15,7 @@
 //// delivery the server does not carry. A send with a gift or an item is in
 //// `mail_goods_rule_test`.
 
-import genesis_prime/character/character_rule.{Ask, Chatted}
+import genesis_prime/character/character_rule.{Ask}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/mail/mail
 import genesis_prime/data/message/mail_send.{MailSend}
@@ -26,6 +26,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/string
+import support/character_rule_driver_support as driver
 import support/friendship_support
 import support/mail_support as support
 import tools/owned_test
@@ -379,14 +380,7 @@ pub fn mail_rule_notice_is_watch_tell_unwatch_test() -> Nil {
     )
   let watch = mail.arrival_watch
   let target = step.CharacterNamed(folded_name: "zed qu")
-  let told =
-    list.filter_map(outs, fn(out) {
-      case out {
-        Chatted(effect:) -> Ok(effect)
-        _ -> Error(Nil)
-      }
-    })
-  assert told
+  assert driver.seen(outs).chatted
     == [
       chat.Watch(watch:, target:),
       chat.TellWatched(watch:, tell: chat_tell.MailWaiting),

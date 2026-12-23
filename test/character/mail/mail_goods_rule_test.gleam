@@ -17,13 +17,12 @@
 //// - `opcode.0x5a3`: the client ignores a mail whose id it holds.
 //// - `opcode.0x7ea`, `0x1403a71f0`: a click on a mailbox sends kind 68.
 
+import bots/bot_frames
 import bots/item_bot
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered, NoAnswerInTime}
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Chatted,
-}
+import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
@@ -47,6 +46,7 @@ import support/character_tables
 import support/facts_support
 import support/mail_support as support
 import support/trainer_support
+import support/vendor_support
 import tools/owned_test
 
 /// The result numbers the rule sends.
@@ -99,14 +99,7 @@ const other_faction = 167
 // ---- the parts the tests share ----
 
 fn item(guid: Int, item2_id: Int, bag_index: Int) -> store.HeldItem {
-  HeldItem(
-    item_guid: guid,
-    item2_id: Item2Id(item2_id),
-    location: 1,
-    bag_index:,
-    stack_count: 1,
-    words: store.plain_words,
-  )
+  vendor_support.in_bag(guid:, item2_id:, index: bag_index, count: 1)
 }
 
 fn mailed(guid: Int, item2_id: Int) -> store.MailedItem {
@@ -221,16 +214,14 @@ fn saves(outs outs: List(Out)) -> Bool {
 
 /// Each 0x05A8 the outs write, as the mail, the result and the position, in order.
 fn item_results(outs outs: List(Out)) -> List(#(Int, Int, Int)) {
-  support.written(outs:)
-  |> list.filter_map(fn(frame) {
-    case frame.message_id == mail_item_result.message_id {
-      False -> Error(Nil)
-      True -> {
-        let assert Ok(sent) = mail_item_result.decode(frame.body)
-        Ok(#(sent.mail_id, sent.result, sent.position))
-      }
-    }
-  })
+  list.map(
+    bot_frames.decoded(
+      support.written(outs:),
+      mail_item_result.message_id,
+      mail_item_result.decode,
+    ),
+    fn(sent) { #(sent.mail_id, sent.result, sent.position) },
+  )
 }
 
 /// Takes the item at `position` of the mail 1 at a mailbox.
@@ -528,14 +519,7 @@ pub fn a_sent_item_leaves_the_bags_and_the_purse_pays_price_and_gift_test() -> N
     as "0x0148 takes the item from the client"
   assert support.credit_totals_of(outs:) == [3889]
   assert support.results_of(outs:) == []
-  let told =
-    list.filter_map(outs, fn(out) {
-      case out {
-        Chatted(effect:) -> Ok(effect)
-        _ -> Error(Nil)
-      }
-    })
-  assert told
+  assert driver.seen(outs).chatted
     == [
       chat.Watch(
         watch: mail.arrival_watch,
@@ -602,10 +586,7 @@ pub fn a_take_that_cannot_be_done_changes_nothing_test() -> Nil {
   let held = mail.Held(mail_id: 1, gift_credits: 0, items: [mailed(601, tonic)])
   let money = mail.Held(mail_id: 1, gift_credits: 10, items: [])
   // The backpack's 16 slots, each with an item.
-  let full =
-    list.index_map(list.repeat(Nil, 16), fn(_, index) {
-      item(700 + index, salve, index)
-    })
+  let full = vendor_support.full_bag(item2_id: salve)
   let item_at = fn(mail_id, position) {
     mail.TakesItem(message: MailTakeItem(
       mail_id:,

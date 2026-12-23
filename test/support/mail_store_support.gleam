@@ -114,13 +114,21 @@ pub fn set_read_long_ago(store store: Store, mail_id mail_id: Int) -> Nil {
 
 /// The credits the character holds, read from `character_currency` (0 with no row).
 pub fn credits_of(store store: Store, character_id character_id: Int) -> Int {
+  credits_in(pool: store.pool, character_id:)
+}
+
+/// `credits_of` on the pool of a whole server.
+pub fn credits_in(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> Int {
   let assert Ok(returned) =
     pog.query(
       "select coalesce((select amount from character_currency where character_id = $1 and currency_type_id = 1), 0)",
     )
     |> pog.parameter(pog.int(character_id))
     |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(store.pool)
+    |> pog.execute(pool)
     as "the credits were read"
   let assert [amount] = returned.rows as "one value was read"
   amount
@@ -132,13 +140,22 @@ pub fn set_credits(
   character_id character_id: Int,
   amount amount: Int,
 ) -> Nil {
+  set_credits_in(pool: store.pool, character_id:, amount:)
+}
+
+/// `set_credits` on the pool of a whole server.
+pub fn set_credits_in(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  amount amount: Int,
+) -> Nil {
   let assert Ok(_) =
     pog.query(
       "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, $2) on conflict (character_id, currency_type_id) do update set amount = excluded.amount",
     )
     |> pog.parameter(pog.int(character_id))
     |> pog.parameter(pog.int(amount))
-    |> pog.execute(store.pool)
+    |> pog.execute(pool)
     as "the credits were set"
   Nil
 }
@@ -278,6 +295,23 @@ pub fn give_item(
   bag_index bag_index: Int,
   stack_count stack_count: Int,
 ) -> HeldItem {
+  give_item_in(
+    pool: store.pool,
+    character_id:,
+    item2_id:,
+    bag_index:,
+    stack_count:,
+  )
+}
+
+/// `give_item` on the pool of a whole server.
+pub fn give_item_in(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  item2_id item2_id: Int,
+  bag_index bag_index: Int,
+  stack_count stack_count: Int,
+) -> HeldItem {
   let assert Ok(returned) =
     pog.query(
       "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, $3, $4, 0) returning item_guid",
@@ -287,7 +321,7 @@ pub fn give_item(
     |> pog.parameter(pog.int(bag_index))
     |> pog.parameter(pog.int(stack_count))
     |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(store.pool)
+    |> pog.execute(pool)
     as "the item was stored"
   let assert [item_guid] = returned.rows as "one item was made"
   store.HeldItem(

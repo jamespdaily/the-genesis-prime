@@ -153,6 +153,7 @@ import genesis_prime/platform/store/store.{
   UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
+import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/process.{type Name}
 import gleam/int
@@ -1615,6 +1616,14 @@ fn settled_mail(
     sql.list_due_mail_items(connection, character_id)
     |> result.map_error(Failed),
   )
+  // The rows come by the mail's id, so each mail's items are one run, in their order.
+  let attached =
+    list.chunk(items.rows, fn(item) { item.mail_id })
+    |> list.filter_map(fn(run) {
+      use first <- result.map(list.first(run))
+      #(first.mail_id, list.map(run, mailed_item))
+    })
+    |> dict.from_list
   store.DueMail(
     mails: list.map(mails.rows, fn(row) {
       let sql.ListDueMailRow(
@@ -1635,12 +1644,7 @@ fn settled_mail(
         body:,
         read:,
         gift_credits:,
-        items: list.filter_map(items.rows, fn(item) {
-          case item.mail_id == mail_id {
-            True -> Ok(mailed_item(item))
-            False -> Error(Nil)
-          }
-        }),
+        items: result.unwrap(dict.get(attached, mail_id), []),
       )
     }),
   )

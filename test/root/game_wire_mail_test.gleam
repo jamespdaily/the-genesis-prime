@@ -39,6 +39,7 @@ import support/game_wire_support.{
   new_player_at_level, only_object_unit, plays, read_settled, send_play,
 }
 import support/login_support
+import support/mail_store_support
 import support/mail_support
 import tools/owned_test
 
@@ -223,20 +224,19 @@ fn beside(pool pool: pog.Connection, character character: Int) -> Nil {
   )
 }
 
-/// The one number the query gives for the character.
-fn number_of(
-  pool pool: pog.Connection,
-  query query: String,
-  character character: Int,
-) -> Int {
+/// How many stacks of the tonic the character's rows hold.
+fn tonics_stored(pool pool: pog.Connection, character character: Int) -> Int {
   let assert Ok(returned) =
-    pog.query(query)
+    pog.query(
+      "select count(*) from character_item where character_id = $1 and item2_id = $2",
+    )
     |> pog.parameter(pog.int(character))
+    |> pog.parameter(pog.int(tonic))
     |> pog.returning(decode.at([0], decode.int))
     |> pog.execute(pool)
-    as "the number was read"
-  let assert [number] = returned.rows
-  number
+    as "the rows were counted"
+  let assert [stacks] = returned.rows
+  stacks
 }
 
 /// The guid and the stack of each 0x0111 among the frames that adds the tonic.
@@ -280,21 +280,19 @@ pub fn an_item_and_money_mailed_at_a_mailbox_are_taken_and_kept_over_a_relog_tes
     )
   beside(pool:, character: sender_id)
   beside(pool:, character: receiver_id)
-  let assert Ok(_) =
-    pog.query(
-      "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, 5000)",
+  mail_store_support.set_credits_in(
+    pool:,
+    character_id: sender_id,
+    amount: 5000,
+  )
+  let _stack =
+    mail_store_support.give_item_in(
+      pool:,
+      character_id: sender_id,
+      item2_id: tonic,
+      bag_index: 5,
+      stack_count: 20,
     )
-    |> pog.parameter(pog.int(sender_id))
-    |> pog.execute(pool)
-    as "the sender holds credits"
-  let assert Ok(_) =
-    pog.query(
-      "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, 5, 20, 0)",
-    )
-    |> pog.parameter(pog.int(sender_id))
-    |> pog.parameter(pog.int(tonic))
-    |> pog.execute(pool)
-    as "the sender holds the stack"
   send_play(game: sender, character_id: sender_id)
   let #(entry, have) = game_client.read_entry_kept(game: sender, have: <<>>)
   let #(settled, have) = read_settled(time:, game: sender, have:)
@@ -363,18 +361,8 @@ pub fn an_item_and_money_mailed_at_a_mailbox_are_taken_and_kept_over_a_relog_tes
   assert tonics(frames: entry) == [#(guid, 20)]
   let assert [kept] = mail_support.mails_in(frames: list.append(entry, settled))
   assert kept.gift_amount == 0 && kept.attachments == []
-  assert number_of(
-      pool:,
-      query: "select amount from character_currency where character_id = $1 and currency_type_id = 1",
-      character: receiver_id,
-    )
-    == 100
-  assert number_of(
-      pool:,
-      query: "select count(*) from character_item where character_id = $1 and item2_id = 14974",
-      character: sender_id,
-    )
-    == 0
+  assert mail_store_support.credits_in(pool:, character_id: receiver_id) == 100
+  assert tonics_stored(pool:, character: sender_id) == 0
   game_client.close(game: sender)
   game_client.close(game: receiver)
   login_support.stop(started)

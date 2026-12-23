@@ -278,7 +278,7 @@ fn daily_login_decided(
 }
 
 /// The mail inbox's list, asked of the store as the player enters the world
-/// (genesis_prime/character/mail/mail `inbox_request`). It is the last decision of the entry,
+/// (genesis_prime/character/mail/mail `listing_request`). It is the last decision of the entry,
 /// because the connection takes no frame while the store's answer is awaited.
 fn mail_entered_decided(
   handled handled: exchange.Handled(Session),
