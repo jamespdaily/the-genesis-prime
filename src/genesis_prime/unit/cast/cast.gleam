@@ -133,6 +133,7 @@ import genesis_prime/unit/cast/state.{
   UsedUnitDespawns, WindowEnd, WithCast, WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/cast/tool_press
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/item_use
@@ -1013,6 +1014,7 @@ fn item_used(
             activations:,
             shortcuts:,
             item:,
+            place: press.item,
             item_cast_of:,
             in_cast_group:,
             spell4_id: item_checked.spell4_id.value,
@@ -1095,8 +1097,9 @@ fn activation_answered(
 
 /// The cast of an item's spell, which the item's checks let through (`item_used`): a spell
 /// that is refused by its rows is answered 285 (`shortcut_spell.item_spell_of`), a Caster-kind
-/// spell is cast on the user (`item_on_user`), and a spell of any other kind goes to the unit
-/// the press names (`item_on_a_unit`).
+/// spell is cast on the user (`item_on_user`), a gathering tool's at the node the press names
+/// (`tool_press.judged`), and a spell of any other kind goes to the unit the press names
+/// (`item_on_a_unit`).
 fn item_spell_cast(
   cast cast: State,
   caster caster: Caster,
@@ -1108,6 +1111,7 @@ fn item_spell_cast(
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
   item item: Item2Id,
+  place place: ItemPlace,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
   spell4_id spell4_id: Int,
@@ -1146,6 +1150,8 @@ fn item_spell_cast(
         spell:,
         from: item_cast_of(item),
         level_refusal:,
+        primary_target: caster.unit_id,
+        target_subject: None,
       )
       |> after_the_spells_checks(late:, spell4_id:, refusal:)
       |> result.try(fn(checked) {
@@ -1159,6 +1165,38 @@ fn item_spell_cast(
         }
       })
       |> result.map(fn(checked) { #(checked, teaches, open_sets) })
+    shortcut_spell.PlayedAtAUnit(spell:) ->
+      case
+        tool_press.judged(cast:, caster:, spell:, place:, unit_id:, target:)
+      {
+        Error(tool_press.NotInToolSlot) ->
+          Ok(
+            ActivationAnswered(
+              #(cast, [
+                Log(
+                  level: LogWarning,
+                  text: "a use of a gathering tool that is not in the tool slot is dropped: Spell4 "
+                    <> int.to_string(spell4_id),
+                ),
+              ]),
+            ),
+          )
+        Error(tool_press.Answered(result:)) -> refusal(spell4_id, result)
+        Ok(target_subject) ->
+          item_on_user(
+            cast:,
+            caster:,
+            now_ms:,
+            client_cast_id:,
+            spell:,
+            from: item_cast_of(item),
+            level_refusal:,
+            primary_target: unit_id,
+            target_subject: Some(target_subject),
+          )
+          |> after_the_spells_checks(late:, spell4_id:, refusal:)
+      }
+      |> teaching
     shortcut_spell.OnAUnit ->
       item_on_a_unit(
         cast:,
@@ -1225,6 +1263,8 @@ fn item_on_user(
   spell spell: Spell,
   from from: PressedFrom,
   level_refusal level_refusal: Option(cast_result.CastResult),
+  primary_target primary_target: Int,
+  target_subject target_subject: Option(prerequisite.Subject),
 ) -> Result(ActivationChecked, Refusal) {
   let spell = cast_press.shortcut_spell_of(spell:)
   let role =
@@ -1237,7 +1277,7 @@ fn item_on_user(
       client_cast_id:,
       spell:,
       role:,
-      target_subject: None,
+      target_subject:,
       level_refusal:,
     )
   {
@@ -1249,7 +1289,7 @@ fn item_on_user(
           caster:,
           spell:,
           role:,
-          primary_target: caster.unit_id,
+          primary_target:,
           dropped: activate.Dropped(
             signals: [],
             despawns: [],
