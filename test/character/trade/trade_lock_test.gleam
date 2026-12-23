@@ -24,6 +24,7 @@ import genesis_prime/data/message/item_move.{ItemMove}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{ItemSplit}
+import genesis_prime/data/message/mail_result
 import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/data/message/supply_satchel_move_in.{SupplySatchelMoveIn}
 import genesis_prime/data/message/vendor_sale.{VendorSale} as _vendor_sale_message
@@ -44,6 +45,7 @@ import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
 import support/friendship_support
+import support/game_connection_support
 import support/place_support
 import support/trade_desk_support
 import support/worn_item_support
@@ -295,7 +297,7 @@ pub fn an_offered_item_cannot_be_moved_split_deleted_sold_mailed_banked_or_used_
     assert friendship_support.asks_of(outs:) == [] as what
     assert after.items == state.items as what
   })
-  // Mail carries no item.
+  // The mail refuses it by its own result, 64 (Mail_Busy).
   let letter =
     MailSend(
       recipient_name: "Cd Ef",
@@ -310,8 +312,15 @@ pub fn an_offered_item_cannot_be_moved_split_deleted_sold_mailed_banked_or_used_
     )
   let #(_, mailed) =
     driver.steps(state:, rules:, messages: [
-      character_message.Mailed(asked: mail.Sends(letter), own_realm: 1),
+      sends(intent_character.Mail(asked: mail.Sends(letter))),
     ])
+  let assert [refused] =
+    game_connection_support.decoded(
+      driver.all_frames(outs: mailed),
+      mail_result.message_id,
+      mail_result.decode,
+    )
+  assert refused.result == 64
   assert friendship_support.asks_of(outs: mailed) == []
   // The stack that is not offered is deleted as ever.
   let #(_, deleted) =

@@ -153,6 +153,7 @@ import genesis_prime/platform/store/store.{
   UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
+import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/process.{type Name}
 import gleam/int
@@ -1084,8 +1085,20 @@ fn friendships(
       )
       case rows {
         [] -> CharacterNotFound
-        [sql.FindCharacterByNameRow(character_id:, name:)] ->
-          CharacterFound(character_id: store.character_id(character_id), name:)
+        [
+          sql.FindCharacterByNameRow(
+            character_id:,
+            account_id:,
+            name:,
+            faction_id:,
+          ),
+        ] ->
+          CharacterFound(
+            character_id: store.character_id(character_id),
+            account_id: AccountId(account_id),
+            name:,
+            faction_id:,
+          )
         _ -> panic as "the unique index allows one character for a folded name"
       }
     }
@@ -1343,12 +1356,20 @@ fn friendship_changed(
   }
 }
 
-/// Runs one of the player's mail's requests. A send, a mark and a delete are one transaction each,
-/// the character's row lock (lock_character_for_save.sql) and then their statement, which names the
-/// account, the character and the epoch: a character another login holds, or a purse other than
-/// the request names, is `MailNotHeld`, and a refusal of a check or the foreign key on the
-/// recipient `MailRefused` (the transaction rolled back, so no credits are taken). A list is one
-/// read that takes no lock. `Error(Nil)` when the database is away.
+/// Runs one of the player's mail's requests, each one transaction that takes the character's row
+/// lock first (lock_character_for_save.sql). A step that finds what it names changed rolls all of
+/// it back (`Unchanged`) and answers `MailNotHeld`; a check or key that refuses a row rolls it back
+/// too and answers `MailRefused`. `Error(Nil)` when the database is away.
+///
+/// ```
+/// SendMail        ─▶ send_mail (its debit is cost + gift_credits) ─ not held: back
+///                 ─▶ move_items_to_mail ─ fewer than named: back
+/// SettleMail      ─▶ bring_mail_home ─ not held: back ─▶ list_due_mail ─▶ list_due_mail_items
+/// TakeMailItem    ─▶ lock_mail ─▶ take_mail_item ─ no row: back
+/// TakeMailCredits ─▶ lock_mail ─▶ set_currency ─ no row: back ─▶ empty_mail_gift ─ no row: back
+/// MarkMailRead    ─▶ lock_mail ─▶ mark_mail_read
+/// DeleteMail      ─▶ lock_mail ─▶ delete_mail
+/// ```
 fn mail(
   pool: Pool,
   request: store.MailRequest,
@@ -1361,109 +1382,286 @@ fn mail(
       recipient_id:,
       credits_held:,
       cost:,
+      gift_credits:,
+      items:,
       subject:,
       body:,
       deliver_after_seconds:,
+      expire_after_days:,
     ) -> {
       let AccountId(account_id) = account_id
       let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.send_mail(
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use made <- result.try(
+        changed(sql.send_mail(
           connection,
           character_id,
           account_id,
           store.session_epoch_number(session_epoch),
           currency_kind.credits_type,
           credits_held,
-          cost,
+          cost + gift_credits,
           store.character_id_number(recipient_id),
           subject,
           body,
           deliver_after_seconds,
+          gift_credits,
+          expire_after_days,
+        )),
+      )
+      use <- bool.guard(made.held == 0, Error(Unchanged))
+      use moved <- result.try(
+        sql.move_items_to_mail(
+          connection,
+          character_id,
+          made.mail_id,
+          list.map(items, fn(item) { item.item_guid }),
+          list.map(items, fn(item) { item.bag_index }),
+          list.map(items, fn(item) {
+            let Item2Id(number) = item.item2_id
+            number
+          }),
+          list.map(items, fn(item) { item.stack_count }),
+          list.map(items, fn(item) { item.words.item_flags }),
         )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          case row {
-            sql.SendMailRow(held: 0, ..) -> store.MailNotHeld
-            sql.SendMailRow(mail_id:, amount:, ..) ->
-              store.MailSent(mail_id:, credits: amount)
-          }
-        },
-        refused: store.MailRefused,
+        |> result.map_error(Failed),
       )
+      use <- bool.guard(
+        list.length(moved.rows) != list.length(items),
+        Error(Unchanged),
+      )
+      Ok(store.MailSent(mail_id: made.mail_id, credits: made.amount))
     }
-    store.ListDueMail(character_id:) -> {
-      use rows <- result.map(
-        query(fn() {
-          sql.list_due_mail(
-            pool.connection,
-            store.character_id_number(character_id),
-          )
-        }),
+    store.SettleMail(account_id:, character_id:, session_epoch:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      settled_mail(connection:, account_id:, character_id:, session_epoch:)
+    }
+    store.TakeMailItem(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      mail_id:,
+      item_guid:,
+      bag_index:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use _ <- result.try(
+        lock_mail(connection:, character_id:, mail_ids: [mail_id]),
       )
-      store.DueMail(
-        mails: list.map(rows, fn(row) {
-          let sql.ListDueMailRow(mail_id:, sender_id:, subject:, body:, read:) =
-            row
-          store.StoredMail(
-            mail_id:,
-            sender_id: case sender_id {
-              0 -> None
-              sender_id -> Some(sender_id)
-            },
-            subject:,
-            body:,
-            read:,
-          )
-        }),
+      use _ <- result.map(
+        changed(sql.take_mail_item(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          mail_id,
+          item_guid,
+          bag_index,
+        )),
       )
+      store.MailItemTaken
+    }
+    store.TakeMailCredits(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      mail_id:,
+      gift_credits:,
+      credits_held:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use _ <- result.try(
+        lock_mail(connection:, character_id:, mail_ids: [mail_id]),
+      )
+      use set <- result.try(
+        changed(sql.set_currency(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          currency_kind.credits_type,
+          credits_held,
+          credits_held + gift_credits,
+        )),
+      )
+      use _ <- result.map(
+        changed(sql.empty_mail_gift(
+          connection,
+          character_id,
+          mail_id,
+          gift_credits,
+        )),
+      )
+      store.MailCreditsTaken(credits: set.amount)
     }
     store.MarkMailRead(account_id:, character_id:, session_epoch:, mail_ids:) -> {
       let AccountId(account_id) = account_id
       let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.mark_mail_read(
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use _ <- result.try(lock_mail(connection:, character_id:, mail_ids:))
+      use marked <- result.try(
+        changed(sql.mark_mail_read(
           connection,
           character_id,
           account_id,
           store.session_epoch_number(session_epoch),
           mail_ids,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          case row {
-            sql.MarkMailReadRow(held: 0, ..) -> store.MailNotHeld
-            sql.MarkMailReadRow(mail_ids:, ..) -> store.MailMarked(mail_ids:)
-          }
-        },
-        refused: store.MailRefused,
+        )),
       )
+      case marked {
+        sql.MarkMailReadRow(held: 0, ..) -> Error(Unchanged)
+        sql.MarkMailReadRow(mail_ids:, ..) -> Ok(store.MailMarked(mail_ids:))
+      }
     }
     store.DeleteMail(account_id:, character_id:, session_epoch:, mail_ids:) -> {
       let AccountId(account_id) = account_id
       let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.delete_mail(
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use _ <- result.try(lock_mail(connection:, character_id:, mail_ids:))
+      use removed <- result.try(
+        changed(sql.delete_mail(
           connection,
           character_id,
           account_id,
           store.session_epoch_number(session_epoch),
           mail_ids,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          case row {
-            sql.DeleteMailRow(held: 0, ..) -> store.MailNotHeld
-            sql.DeleteMailRow(mail_ids:, ..) -> store.MailRemoved(mail_ids:)
-          }
-        },
-        refused: store.MailRefused,
+        )),
       )
+      case removed {
+        sql.DeleteMailRow(held: 0, ..) -> Error(Unchanged)
+        sql.DeleteMailRow(mail_ids:, ..) -> Ok(store.MailRemoved(mail_ids:))
+      }
     }
   }
+}
+
+/// One mail request as one transaction on the character's row lock: `work` runs after the lock
+/// and its error rolls all of it back. `Unchanged` answers `MailNotHeld`, a refusing check or key
+/// `MailRefused`, and `Error(Nil)` is the database away.
+fn mail_transaction(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  work work: fn(pog.Connection) -> Result(store.MailAnswer, RolledBack),
+) -> Result(store.MailAnswer, Nil) {
+  let transaction = fn() {
+    in_unit(pool, fn(connection) {
+      use _ <- result.try(
+        sql.lock_character_for_save(connection, character_id, account_id)
+        |> result.map_error(Failed),
+      )
+      result.map(work(connection), one)
+    })
+  }
+  case attempt_transaction(transaction) {
+    Ok([answer]) -> Ok(answer)
+    Ok([]) -> Ok(store.MailNotHeld)
+    Ok(_) -> panic as "a mail request gives one answer"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) -> Ok(store.MailRefused(constraint:))
+    Error(Unexpected(error:)) -> exit_with(error)
+  }
+}
+
+/// The one row a statement of a transaction returns; no row is a statement that changed nothing.
+fn changed(
+  returned: Result(pog.Returned(row), pog.QueryError),
+) -> Result(row, RolledBack) {
+  case returned {
+    Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
+    Ok(pog.Returned(rows: [row], ..)) -> Ok(row)
+    Ok(_) -> panic as "the statement returns one row at most"
+    Error(error) -> Error(Failed(error))
+  }
+}
+
+/// The row locks of the character's mails among `mail_ids` (lock_mail.sql).
+fn lock_mail(
+  connection connection: pog.Connection,
+  character_id character_id: Int,
+  mail_ids mail_ids: List(Int),
+) -> Result(Nil, RolledBack) {
+  sql.lock_mail(connection, character_id, mail_ids)
+  |> result.replace(Nil)
+  |> result.map_error(Failed)
+}
+
+/// The mail the character sent to a character that is gone made its own (bring_mail_home.sql),
+/// then every due mail for it with its items.
+fn settled_mail(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: store.SessionEpoch,
+) -> Result(store.MailAnswer, RolledBack) {
+  use home <- result.try(
+    changed(sql.bring_mail_home(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+    )),
+  )
+  use <- bool.guard(home.held == 0, Error(Unchanged))
+  use mails <- result.try(
+    sql.list_due_mail(connection, character_id) |> result.map_error(Failed),
+  )
+  use items <- result.map(
+    sql.list_due_mail_items(connection, character_id)
+    |> result.map_error(Failed),
+  )
+  // The rows come by the mail's id, so each mail's items are one run, in their order.
+  let attached =
+    list.chunk(items.rows, fn(item) { item.mail_id })
+    |> list.filter_map(fn(run) {
+      use first <- result.map(list.first(run))
+      #(first.mail_id, list.map(run, mailed_item))
+    })
+    |> dict.from_list
+  store.DueMail(
+    mails: list.map(mails.rows, fn(row) {
+      let sql.ListDueMailRow(
+        mail_id:,
+        sender_id:,
+        subject:,
+        body:,
+        read:,
+        gift_credits:,
+      ) = row
+      store.StoredMail(
+        mail_id:,
+        sender_id: case sender_id {
+          0 -> None
+          sender_id -> Some(sender_id)
+        },
+        subject:,
+        body:,
+        read:,
+        gift_credits:,
+        items: result.unwrap(dict.get(attached, mail_id), []),
+      )
+    }),
+  )
+}
+
+fn mailed_item(row: sql.ListDueMailItemsRow) -> store.MailedItem {
+  store.MailedItem(
+    item_guid: row.item_guid,
+    item2_id: Item2Id(row.item2_id),
+    stack_count: row.stack_count,
+    words: store.ItemWords(
+      ..store.plain_words,
+      random_stats: row.random_stats,
+      charges: row.charges,
+      item_flags: row.item_flags,
+    ),
+  )
 }
 
 /// Runs one of the player's report requests: one insert, with no row lock and no epoch, since a
@@ -5767,13 +5965,17 @@ type CreateRow {
 }
 
 /// Deletes the account's character with the id, which the statement names the account for too,
-/// after the character's row lock (lock_character_for_save.sql, so a join of the character
-/// that is in flight ends first), the row locks of its custom chat channels
+/// after the character's row lock (lock_character_for_delete.sql, so a join of the character and a
+/// mail to it that are in flight end first; no row ends the delete before it changes anything),
+/// the row locks of its custom chat channels
 /// (lock_character_chat_channels.sql): the delete removes member rows, and the table's trigger
 /// that keeps a channel whole must decide on rows no leave, kick, pass or join is changing,
 /// and the row lock of its guild (lock_guild_of_character.sql). The guild and the rank are
 /// read after that lock (find_guild_of_character.sql): the leader of a guild is not deleted,
-/// another member's row goes with the character. `Error(Nil)` when the database is away.
+/// another member's row goes with the character. Then the row locks of the mail to and from it
+/// (lock_character_mail.sql), and the mail that ends with it (delete_character_mail.sql): mail that
+/// holds the goods of a sender who exists stays, and the sender's next listing brings it home.
+/// `Error(Nil)` when the database is away.
 fn delete_character(
   pool pool: Pool,
   account_id account_id: AccountId,
@@ -5784,11 +5986,12 @@ fn delete_character(
   use answers <- result.map(
     query(fn() {
       in_transaction(pool, fn(connection) {
-        use _ <- result.try(sql.lock_character_for_save(
+        use held <- result.try(sql.lock_character_for_delete(
           connection,
           character_id,
           account_id,
         ))
+        use <- bool.guard(held.rows == [], Ok(one(NoSuchCharacter)))
         use _ <- result.try(sql.lock_character_chat_channels(
           connection,
           character_id,
@@ -5808,6 +6011,14 @@ fn delete_character(
           [sql.FindGuildOfCharacterRow(rank_index: 0, ..)] ->
             Ok(one(GuildLeaderRefused))
           rows -> {
+            use _ <- result.try(sql.lock_character_mail(
+              connection,
+              character_id,
+            ))
+            use _ <- result.try(sql.delete_character_mail(
+              connection,
+              character_id,
+            ))
             use deleted <- result.try(sql.delete_character(
               connection,
               character_id,

@@ -29,7 +29,10 @@ import genesis_prime/data/message/mail_deleted.{MailDeleted}
 import genesis_prime/data/message/mail_entry.{type MailEntry, MailEntry}
 import genesis_prime/data/message/mail_inbox.{MailInbox}
 import genesis_prime/data/message/mail_open.{MailOpen}
+import genesis_prime/data/message/mail_item_result.{MailItemResult}
 import genesis_prime/data/message/mail_result.{MailResult}
+import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
+import genesis_prime/data/message/mail_take_item.{MailTakeItem}
 import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/platform/store/store
 import gleam/int
@@ -40,6 +43,7 @@ import support/connection_rule_support as rule_support
 import support/game_connection_support as support
 import support/message_support
 import tools/coverage/sent_message
+import support/character_tables
 import tools/owned_test
 
 /// The ten item ids of a send: 80 raw bytes, all 0 for a plain mail.
@@ -297,6 +301,34 @@ pub fn mail_codec_inbox_open_delete_vectors_test() -> Nil {
   )
 }
 
+pub fn mail_codec_take_values_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The two takes: the writers put the mail id, then the position of the item when one is taken,
+  // then the mailbox's unit id (`0x140089cb0`, `0x140082d90`).
+  message_support.assert_codec(
+    name: "0x126",
+    body: message_support.packed([#(64, 12), #(32, 3), #(32, 4001)]),
+    value: MailTakeItem(mail_id: 12, position: 3, mailbox_unit_id: 4001),
+    encode: mail_take_item.encode,
+    decode: mail_take_item.decode,
+  )
+  message_support.assert_codec(
+    name: "0x127",
+    body: message_support.packed([#(64, 12), #(32, 4001)]),
+    value: MailTakeCredits(mail_id: 12, mailbox_unit_id: 4001),
+    encode: mail_take_credits.encode,
+    decode: mail_take_credits.decode,
+  )
+  // The result of an item take: the id, 8 bits of result, the position (`0x14008e890`).
+  message_support.assert_codec(
+    name: "0x5a8",
+    body: message_support.packed([#(64, 12), #(8, 27), #(32, 3)]),
+    value: MailItemResult(mail_id: 12, result: 27, position: 3),
+    encode: mail_item_result.encode,
+    decode: mail_item_result.decode,
+  )
+}
+
 pub fn mail_codec_inbox_record_values_test() -> Nil {
   use <- owned_test.run(10_000)
   // The record the server builds for a plain mail (`mail.entry_of`): the fields the client
@@ -311,8 +343,11 @@ pub fn mail_codec_inbox_record_values_test() -> Nil {
       subject: "Hi",
       body: "Hello",
       read: False,
+      gift_credits: 0,
+      items: [],
     )
-  let unread = mail.entry_of(stored: sent, own_realm: 1)
+  let tables = character_tables.shared()
+  let unread = mail.entry_of(tables:, stored: sent, own_realm: 1)
   assert unread
     == MailEntry(
       mail_id: 9,
@@ -334,12 +369,17 @@ pub fn mail_codec_inbox_record_values_test() -> Nil {
     )
     as "an unread plain mail"
   let read =
-    mail.entry_of(stored: store.StoredMail(..sent, read: True), own_realm: 1)
+    mail.entry_of(
+      tables:,
+      stored: store.StoredMail(..sent, read: True),
+      own_realm: 1,
+    )
   assert read == MailEntry(..unread, flags: 0x2a)
     as "a read plain mail adds 0x2"
   // A sender who is gone: the identity is 0 and the mail still shows.
   let gone =
     mail.entry_of(
+      tables:,
       stored: store.StoredMail(..sent, sender_id: None),
       own_realm: 1,
     )

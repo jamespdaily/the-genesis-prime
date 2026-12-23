@@ -110,6 +110,8 @@ import genesis_prime/data/message/loot_vacuum
 import genesis_prime/data/message/mail_delete
 import genesis_prime/data/message/mail_open
 import genesis_prime/data/message/mail_send
+import genesis_prime/data/message/mail_take_credits
+import genesis_prime/data/message/mail_take_item
 import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
@@ -275,8 +277,8 @@ pub type Feature {
   /// to remove one by identity, 0x03C1, or by name, 0x03C2
   /// (genesis_prime/character/friendship/friendship).
   Friendship
-  /// The client's send of a plain mail, 0x0168, its open, 0x0122, and its delete, 0x011E
-  /// (genesis_prime/character/mail/mail).
+  /// The client's send of a mail, 0x0168, its open, 0x0122, its delete, 0x011E, its take of an
+  /// item, 0x0126, and of the credits, 0x0127 (genesis_prime/character/mail/mail).
   Mail
   /// The client's bug report, 0x0830, its suggestion, 0x0833, and its report of a player, 0x06C5
   /// (genesis_prime/character/support/report).
@@ -1074,13 +1076,43 @@ const table = [
     [],
     [AtWorld],
   ),
-  Row(mail_send.message_id, InsideWorldMessage, Mail, Character, [], [AtWorld]),
-  Row(mail_open.message_id, InsideWorldMessage, Mail, Character, [], [AtWorld]),
+  Row(
+    mail_send.message_id,
+    InsideWorldMessage,
+    Mail,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    mail_open.message_id,
+    InsideWorldMessage,
+    Mail,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
   Row(
     mail_delete.message_id,
     InsideWorldMessage,
     Mail,
-    Character,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    mail_take_item.message_id,
+    InsideWorldMessage,
+    Mail,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    mail_take_credits.message_id,
+    InsideWorldMessage,
+    Mail,
+    CharacterAfterUnit,
     [],
     [AtWorld],
   ),

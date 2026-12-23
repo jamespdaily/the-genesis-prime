@@ -1249,8 +1249,8 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
       answered(chat:, whisper:, answer: fn(pending) {
         undelivered(pending:, target_is_missing: True)
       })
-    // A mail is no chat: the character's rule reads it (`mail.arrived`) before this runs.
-    chat_tell.MailArrived(..) -> #(chat, [])
+    // A mail is no chat: the character's rule reads it (`mail_waiting`) before this runs.
+    chat_tell.MailWaiting -> #(chat, [])
   }
 }
 

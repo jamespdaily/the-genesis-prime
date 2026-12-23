@@ -200,8 +200,36 @@ pub fn through_the_store(
         ),
       )
     }
-    store.Mail(store.ListDueMail(..)) ->
-      store.Mail(store.ListDueMail(character_id: stored.character_id))
+    store.Mail(store.TakeMailItem(..) as take) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Mail(
+        store.TakeMailItem(
+          ..take,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
+    store.Mail(store.TakeMailCredits(..) as take) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Mail(
+        store.TakeMailCredits(
+          ..take,
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch:,
+        ),
+      )
+    }
+    store.Mail(store.SettleMail(..)) -> {
+      let session_epoch = login_epoch(stored:)
+      store.Mail(store.SettleMail(
+        account_id: stored.account,
+        character_id: stored.character_id,
+        session_epoch:,
+      ))
+    }
     store.Mail(store.MarkMailRead(..) as read) -> {
       let session_epoch = login_epoch(stored:)
       store.Mail(

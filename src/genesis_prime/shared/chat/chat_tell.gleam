@@ -11,12 +11,11 @@
 //// speaker conn ── Said ──▶ map ── Relayed(viewer's stay, Said) ──▶ each viewer conn
 //// speaker conn ── ZoneLine ─────────────▶ each member conn of ZoneChannel(run, top)
 //// speaker conn ── Whisper ──────────────▶ the target's conn (CharacterNamed, through a watch)
-//// sender conn  ── MailArrived ──────────▶ the recipient's conn (CharacterNamed, through a watch)
+//// sender conn  ── MailWaiting ──────────▶ the recipient's conn (CharacterNamed, through a watch)
 //// target conn  ── Heard | NotHeard ─────▶ the speaker's conn (Connection)
 //// ```
 
 import genesis_prime/data/message/chat_format.{type ChatFormat}
-import genesis_prime/data/message/mail_entry.{type MailEntry}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
@@ -77,7 +76,8 @@ pub type Tell {
   /// The named connection holds no player in the world, so the whisper reached
   /// no one.
   NotHeard(whisper: Int)
-  /// A mail was saved for the player named: the recipient's connection tells its client the
-  /// mail (0x5A3, new-mail flag set) and keeps no list of it.
-  MailArrived(mail: MailEntry)
+  /// A mail was saved for the player named: the recipient's character lists its mail again
+  /// (genesis_prime/character/mail/mail). It carries nothing, so the store is the one source of
+  /// what a mail holds, and one that is lost or doubled changes nothing.
+  MailWaiting
 }

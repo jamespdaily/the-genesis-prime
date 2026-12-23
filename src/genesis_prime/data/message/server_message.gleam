@@ -168,6 +168,7 @@ import genesis_prime/data/message/loot_remove.{type LootRemove}
 import genesis_prime/data/message/loot_taken.{type LootTaken}
 import genesis_prime/data/message/mail_deleted.{type MailDeleted}
 import genesis_prime/data/message/mail_inbox.{type MailInbox}
+import genesis_prime/data/message/mail_item_result.{type MailItemResult}
 import genesis_prime/data/message/mail_result.{type MailResult}
 import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
 import genesis_prime/data/message/movement_send_interval.{
@@ -521,6 +522,7 @@ pub type ServerMessage {
   MailInbox(message: MailInbox)
   MailDeleted(message: MailDeleted)
   MailResult(message: MailResult)
+  MailItemResult(message: MailItemResult)
   RandomRollResult(message: RandomRollResult)
   UnitSeatSet(message: UnitSeatSet)
   UnitInUseSet(message: UnitInUseSet)
@@ -1096,6 +1098,7 @@ pub fn decode(
     0x05A3 -> decoded(body, message_id, mail_inbox.decode, MailInbox)
     0x05A7 -> decoded(body, message_id, mail_deleted.decode, MailDeleted)
     0x05A2 -> decoded(body, message_id, mail_result.decode, MailResult)
+    0x05A8 -> decoded(body, message_id, mail_item_result.decode, MailItemResult)
     0x071C ->
       decoded(body, message_id, random_roll_result.decode, RandomRollResult)
     0x08CF -> decoded(body, message_id, unit_seat_set.decode, UnitSeatSet)
@@ -1339,6 +1342,7 @@ pub fn name(message: ServerMessage) -> String {
     MailInbox(..) -> "mail_inbox"
     MailDeleted(..) -> "mail_deleted"
     MailResult(..) -> "mail_result"
+    MailItemResult(..) -> "mail_item_result"
     RandomRollResult(..) -> "random_roll_result"
     UnitSeatSet(..) -> "unit_seat_set"
     UnitInUseSet(..) -> "unit_in_use_set"

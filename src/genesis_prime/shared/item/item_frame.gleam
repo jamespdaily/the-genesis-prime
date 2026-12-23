@@ -48,6 +48,10 @@ pub const trade = 23
 /// Crafting (`Item.CodeEnumItemUpdateReason`).
 pub const crafting = 17
 
+/// The reason of the frames that tell an item sent in a mail or taken from one: 20 Mail
+/// (`Item.CodeEnumItemUpdateReason`).
+pub const mail = 20
+
 /// 0x111 for a stored item, added for `reason`, with its stored words (see
 /// `item_added_frame`), the random-stat and rune slot words as `sent_words.of` gives them,
 /// and as its time left its moment less `now_unix_ms`.

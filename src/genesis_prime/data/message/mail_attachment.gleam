@@ -20,8 +20,8 @@ pub type MailAttachment {
     item_id: Int,
     stack_count: Int,
     /// Open: What is the attachment's second 32-bit value (record offset +8)?
-    /// The reader stores it and the Lua builder 0x1406b33f0 does not name it. A
-    /// plain mail has no attachment, so the server never writes it.
+    /// The reader stores it and neither the Lua builder 0x1406b33f0 nor the
+    /// removal reads it, so the server writes 0.
     field_3: Int,
     random_stat_word: Int,
     rune_slots: Int,

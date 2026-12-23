@@ -1,4 +1,4 @@
-//// The plain-mail actions of a scripted client: each encodes its message with the codec, sends
+//// The mail actions of a scripted client: each encodes its message with the codec, sends
 //// it as a world message, reads what the server wrote in answer and gives that decoded. The
 //// answer to every action is all the server wrote up to its pong, which is all it wrote before
 //// it took the ping (`game_client.read_until_pong`); the open has no answer of its own, so its
@@ -9,9 +9,12 @@ import bots/game_client.{type Game}
 import genesis_prime/data/message/mail_delete.{MailDelete}
 import genesis_prime/data/message/mail_deleted
 import genesis_prime/data/message/mail_inbox.{type MailInbox}
+import genesis_prime/data/message/mail_item_result.{type MailItemResult}
 import genesis_prime/data/message/mail_open.{MailOpen}
 import genesis_prime/data/message/mail_result.{type MailResult}
-import genesis_prime/data/message/mail_send.{MailSend}
+import genesis_prime/data/message/mail_send.{type MailSend, MailSend}
+import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
+import genesis_prime/data/message/mail_take_item.{MailTakeItem}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/result
 
@@ -26,6 +29,8 @@ pub type Answer {
     deleted: List(Int),
     /// 0x5A2: a result, with the action, the mail id and the result number.
     results: List(MailResult),
+    /// 0x5A8: the result of a take of an item, with the mail id and the position.
+    item_results: List(MailItemResult),
   )
 }
 
@@ -46,6 +51,11 @@ pub fn answer_in(frames frames: List(Frame)) -> Answer {
       mail_result.message_id,
       mail_result.decode,
     ),
+    item_results: bot_frames.decoded(
+      frames,
+      mail_item_result.message_id,
+      mail_item_result.decode,
+    ),
   )
 }
 
@@ -60,23 +70,74 @@ pub fn send(
   subject subject: String,
   body body: String,
 ) -> #(Answer, BitArray) {
+  send_message(
+    game:,
+    have:,
+    message: MailSend(
+      recipient_name: recipient,
+      recipient_realm_name: realm_name,
+      subject:,
+      body:,
+      gift_amount: 0,
+      cash_on_delivery_amount: 0,
+      delivery_speed: 0,
+      mailbox_unit_id: 0,
+      item_ids: <<0:size(640)>>,
+    ),
+  )
+}
+
+/// Sends the mail `message` as the mail window wrote it: what the server wrote up to its pong.
+pub fn send_message(
+  game game: Game,
+  have have: BitArray,
+  message message: MailSend,
+) -> #(Answer, BitArray) {
   asked(
     game:,
     have:,
     message_id: mail_send.message_id,
-    encoded: mail_send.encode(
-      MailSend(
-        recipient_name: recipient,
-        recipient_realm_name: realm_name,
-        subject:,
-        body:,
-        gift_amount: 0,
-        cash_on_delivery_amount: 0,
-        delivery_speed: 0,
-        mailbox_unit_id: 0,
-        item_ids: <<0:size(640)>>,
-      ),
-    ),
+    encoded: mail_send.encode(message),
+  )
+}
+
+/// Takes the item at `position` of the mail, counted from 0, at the mailbox of the unit id
+/// `mailbox_unit_id`: what the server wrote up to its pong.
+pub fn take_item(
+  game game: Game,
+  have have: BitArray,
+  mail_id mail_id: Int,
+  position position: Int,
+  mailbox_unit_id mailbox_unit_id: Int,
+) -> #(Answer, BitArray) {
+  asked(
+    game:,
+    have:,
+    message_id: mail_take_item.message_id,
+    encoded: mail_take_item.encode(MailTakeItem(
+      mail_id:,
+      position:,
+      mailbox_unit_id:,
+    )),
+  )
+}
+
+/// Takes the credits of the mail at the mailbox of the unit id `mailbox_unit_id`: what the
+/// server wrote up to its pong.
+pub fn take_credits(
+  game game: Game,
+  have have: BitArray,
+  mail_id mail_id: Int,
+  mailbox_unit_id mailbox_unit_id: Int,
+) -> #(Answer, BitArray) {
+  asked(
+    game:,
+    have:,
+    message_id: mail_take_credits.message_id,
+    encoded: mail_take_credits.encode(MailTakeCredits(
+      mail_id:,
+      mailbox_unit_id:,
+    )),
   )
 }
 
