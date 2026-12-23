@@ -61,6 +61,7 @@ import genesis_prime/platform/step/step.{
   type Now, type WatchId, CancelTimer, OwnEffect, StartTimer, Unwatch, Watch,
 }
 import genesis_prime/platform/store/store.{GuildId}
+import genesis_prime/platform/who_index
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/friendship/friend_tell
@@ -288,17 +289,19 @@ pub fn guild_left(
   })
 }
 
-/// What the who table gave for the /who `request`: dropped when the player has left the world.
+/// What the who table gave for the /who `request` of the row `asker`: dropped when the player
+/// has left the world.
 pub fn who_found(
   session session: Session,
   now now: Now,
+  asker asker: WhoPlayer,
   request request: WhoRequest,
   found found: Result(List(WhoPlayer), Nil),
 ) -> Handled(Session) {
   taken_or_without(
     session:,
     now:,
-    message: character_message.WhoFound(request:, found:),
+    message: character_message.WhoFound(asker:, request:, found:),
     without: [],
   )
 }
@@ -1162,7 +1165,7 @@ fn guild_effect(
 }
 
 /// The shell's effect for a tell, table read or timer of the who list.
-fn who_effect(
+pub fn who_effect(
   effect effect: who_list.ShellEffect,
 ) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
   case effect {
@@ -1171,15 +1174,15 @@ fn who_effect(
         to: step.WhoIndex,
         request: AskGame(TellWhoIndex(message:)),
       ))
-    who_list.ReadTable(request:, conditions:) ->
+    who_list.ReadTable(asker:, request:, conditions:) ->
       OwnEffect(step.Tell(
         to: step.WhoTable,
-        request: AskGame(ReadWho(request:, conditions:)),
+        request: AskGame(ReadWho(asker:, request:, conditions:)),
       ))
     who_list.StartResend ->
       OwnEffect(StartTimer(
         timer: connection_state.who_resend_timer,
-        after_ms: who_list.resend_ms,
+        after_ms: who_index.resend_ms,
       ))
   }
 }

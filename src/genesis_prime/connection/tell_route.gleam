@@ -38,7 +38,11 @@ pub type RequestKind {
   UnitTellKind(told: HostTold, stamp: Now)
   MapJoinKind(map: MapId, join: map_message.Message)
   WhoIndexTellKind(message: who_index.Message(WhoPlayer))
-  WhoReadKind(request: WhoRequest, conditions: List(List(who_index.Condition)))
+  WhoReadKind(
+    asker: WhoPlayer,
+    request: WhoRequest,
+    conditions: List(List(who_index.Condition)),
+  )
   OtherKind
 }
 
@@ -52,8 +56,8 @@ pub fn kind_of(request request: Request) -> RequestKind {
     AskGame(TellGuilds(message:)) -> GuildsTellKind(message:)
     AskGame(TellUnit(told:, stamp:, ..)) -> UnitTellKind(told:, stamp:)
     AskGame(TellWhoIndex(message:)) -> WhoIndexTellKind(message:)
-    AskGame(ReadWho(request:, conditions:)) ->
-      WhoReadKind(request:, conditions:)
+    AskGame(ReadWho(asker:, request:, conditions:)) ->
+      WhoReadKind(asker:, request:, conditions:)
     AskGame(AskMap(map:, message: map_message.Join(..) as join)) ->
       MapJoinKind(map:, join:)
     AskGame(AskMap(..))

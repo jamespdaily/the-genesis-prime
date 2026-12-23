@@ -406,8 +406,7 @@ fn term_matches(
 /// word is a name. A path of 4 is the client's none. The second zone is ignored.
 fn meant(word: WhoTermWord) -> WhoTerm {
   case word.race_id, word.path, word.class_id, word.world_zone_id {
-    race_id, _, _, _ if race_id != 0 ->
-      Race(who_term_race.WhoTermRace(race_id:))
+    race_id, _, _, _ if race_id != 0 -> Race(who_term_race.WhoTermRace(race_id:))
     _, path, _, _ if path != 4 -> Path(who_term_path.WhoTermPath(path:))
     _, _, class_id, _ if class_id != 0 ->
       Class(who_term_class.WhoTermClass(class_id:))
@@ -452,7 +451,13 @@ pub fn gaps() -> List(gap.Entry) {
       "The numbers of the results OK, Partial and UnderCooldown are not read from the client, so the server sends 0, 1 and 2 in the UI's order, which is a guess.",
     ),
     who(
-      "The client says nothing of how soon a change must show in a /who, so a player's connection tells its row again every 60 seconds, which heals a lost row within that time and is a guess.",
+      "A player whose status is set to invisible is not hidden from /who, since the server takes no change of that status; bezgelor hides one except from themselves, as its own design.",
+    ),
+    who(
+      "The client has no fact on game masters, players in a private map or a housing plot, the other faction or players the asker ignores, so the server lists them all, as bezgelor does, which is a guess.",
+    ),
+    who(
+      "The client says nothing of how soon a change must show in a /who, so a player's connection tells its row again every 60 seconds, which heals a lost arrival or change within that time, and the list's index, when it starts again, drops a row not told to it within 120 seconds, which heals a lost departure that long after that start; both times are a guess.",
     ),
     who(
       "The client says nothing of a server that cannot read its list, so the server answers a /who with no row and Partial when the list's table is gone, which is a guess.",

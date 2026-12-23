@@ -383,8 +383,13 @@ pub type Message {
   /// Not a re-wrap: the character takes an intent only as `Forwarded`, with the facts the unit
   /// read, and this is the request the connection gives it without the unit.
   WhoAsked(request: WhoRequest)
-  /// What the who table gave for the /who `request`, or `Error(Nil)` when there was no table.
-  WhoFound(request: WhoRequest, found: Result(List(WhoPlayer), Nil))
+  /// What the who table gave for the /who `request` of the row `asker`, or `Error(Nil)` when
+  /// there was no table.
+  WhoFound(
+    asker: WhoPlayer,
+    request: WhoRequest,
+    found: Result(List(WhoPlayer), Nil),
+  )
 }
 
 /// What the unit tells the character happened, in the order the unit made it.

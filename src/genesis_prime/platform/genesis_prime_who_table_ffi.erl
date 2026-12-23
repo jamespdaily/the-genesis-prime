@@ -46,8 +46,10 @@ select(Name, Groups) ->
 
 guard({at_least, Field, Value}, Player) -> {'>=', {element, Field, Player}, Value};
 guard({below, Field, Value}, Player) -> {'<', {element, Field, Player}, Value};
+%% A map lookup, since a zone term holds every zone under the zone and a chain
+%% of comparisons is walked for each row.
 guard({one_of, Field, Values}, Player) ->
-    any_of([{'=:=', {element, Field, Player}, Value} || Value <- Values]).
+    {is_map_key, {element, Field, Player}, maps:from_keys(Values, true)}.
 
 all_of([]) -> true;
 all_of([Guard]) -> Guard;

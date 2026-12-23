@@ -14,13 +14,12 @@
 ////   a path through the air is drawn in the air. The server puts its via points on the ground.
 //// - **A creature whose ends are not on the ground keeps the straight path.** A start or an
 ////   end more than 2 off the ground, or with no ground under it, gives none: a flyer or a swimmer.
+//// - **The ground is read at every place it can bend**, and once a unit along the chord. The
+////   ground is flat inside each of a cell's four triangles (`terrain.cell_width`), so along a
+////   chord it bends only where the chord crosses a side of a cell or one of its diagonals:
+////   with a read at each, no ridge or hollow is passed over, however narrow.
 //// - **The tolerance is 1 unit** [guess: the client names none; it keeps the path within 1 of
-////   the ground at the places the ground is read, under the 2 at which the client lifts]. The
-////   ground is read once a unit along the chord and, where two neighbours differ by more than
-////   the tolerance (and beside such a pair), at each side and diagonal of a cell the chord
-////   crosses, where the terrain bends: there the path is within the tolerance all along it.
-////   Between two other samples the ground is not read, and the path can be farther from it
-////   (`creature_fight.gaps()`).
+////   the ground, under the 2 at which the client lifts].
 //// - **A bridge or an object is not here.** The terrain alone is read
 ////   (genesis_prime/data/world/terrain): a spawn on a bridge or an object is put on the
 ////   ground below it, and `creature_fight.gaps()` states it.
@@ -60,8 +59,9 @@ type Sample {
 /// The via points of the path from `from` to `to` that follow the ground, in order; none
 /// for a straight path: an end that is not within 2 of the ground, a chord with no length, or
 /// more points than a kind 4 path holds. The ground is read once a unit of the chord's
-/// horizontal length (at least once), the places it has no ground at are left out, and the
-/// samples are simplified to the ones that keep the path within the tolerance.
+/// horizontal length (at least once) and at its bends (`bends`), the places it has no ground
+/// at are left out, and the samples are simplified to the ones that keep the path within the
+/// tolerance.
 pub fn via(
   height height: Height,
   from from: Place,
@@ -123,15 +123,13 @@ fn sample_at(
   |> result.replace_error(Nil)
 }
 
-/// The samples at the ground's own bends and steps between each two neighbouring samples that
-/// are more than the tolerance apart in height. The ground is flat inside each triangle of a
-/// cell (`terrain.cell_width`), so along the chord it bends only where the chord crosses a
-/// side of a cell or one of its diagonals; with a sample at each, the ground between two
-/// samples is the straight line between them, and the simplified path keeps to the tolerance
-/// all along it. A side is read on both of its sides: a chunk's edge can step (a 3.4 drop at
-/// x 4640 of the Eastern ground), and the places a hole or a missing file leaves are left out.
-/// Where two neighbours are within the tolerance of each other the ground is not read between
-/// them.
+/// The samples at the ground's own bends and steps between each two neighbouring samples. The
+/// ground is flat inside each triangle of a cell (`terrain.cell_width`), so along the chord it
+/// bends only where the chord crosses a side of a cell or one of its diagonals; with a sample
+/// at each, the ground between two samples is the straight line between them, and the
+/// simplified path keeps to the tolerance all along it. A side is read on both of its sides: a
+/// chunk's edge can step (a 3.4 drop at x 4640 of the Eastern ground), and the places a hole
+/// or a missing file leaves are left out.
 fn bends(
   height height: Height,
   from from: Place,
@@ -147,14 +145,7 @@ fn bends(
     #(start_across +. start_down, across +. down),
     #(start_across -. start_down, across -. down),
   ]
-  let pairs = list.window_by_2(samples)
-  let steep =
-    list.map(pairs, fn(pair) {
-      float.absolute_value({ pair.1 }.y -. { pair.0 }.y) >. tolerance
-    })
-  list.zip(pairs, list.window([False, ..list.append(steep, [False])], 3))
-  |> list.filter(fn(pair_and_around) { list.contains(pair_and_around.1, True) })
-  |> list.map(fn(pair_and_around) { pair_and_around.0 })
+  list.window_by_2(samples)
   |> list.flat_map(fn(pair) {
     let after = { pair.0 }.fraction
     let before = { pair.1 }.fraction
