@@ -6221,3 +6221,135 @@ summary = "hides the instance settings dialog; the client closes it by itself on
 fields = [
   { name = "unread_1", kind = "unsigned", bits = 32, evidence = "opcode.0xd3", named_by = "opcode.0xd3" },
 ]
+
+[[record]]
+name = "public_event_socket"
+evidence = "0x14007b490"
+summary = "one pair of an objective update: a WorldSocket id and the WorldLocation2 row it is shown at"
+fields = [
+  { name = "world_socket_id", kind = "unsigned", bits = 14, evidence = "0x14007b490", named_by = "opcode.0x132" },
+  { name = "world_location_id", kind = "unsigned", bits = 17, evidence = "0x14007b490", named_by = "opcode.0x132" },
+]
+
+[[record]]
+name = "public_event_objective_update"
+evidence = "0x14007b490"
+summary = "one objective of a public event as it stands: its state block, the time since it opened and where it is shown"
+fields = [
+  { name = "objective_id", kind = "unsigned", bits = 15, evidence = "0x14007b490", named_by = "opcode.0x132" },
+  { name = "status", kind = "unsigned", bits = 32, evidence = "0x14007b2d0", named_by = "0x14007b2d0", values_type = "PublicEventObjectiveStatus", values = [ { value = 0, name = "inactive", evidence = "0x14007b2d0" }, { value = 1, name = "active", evidence = "0x14007b2d0" }, { value = 2, name = "succeeded", evidence = "0x14007b2d0" }, { value = 3, name = "failed", evidence = "0x14007b2d0" } ] },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "0x14007b2d0", named_by = "0x14007b2d0" },
+  { name = "dynamic_required", kind = "unsigned", bits = 32, evidence = "0x14007b2d0", named_by = "0x14007b2d0" },
+  { name = "ratio", kind = "float32", evidence = "0x14007b2d0", named_by = "0x14007b2d0" },
+  { name = "resource_pool", kind = "unsigned", bits = 32, evidence = "0x14007b2d0", named_by = "0x1405f5670" },
+  { name = "value_kind", kind = "constant", bits = 3, value = 0, evidence = "0x14007b2d0", named_by = "0x14007b2d0" },
+  { name = "value", kind = "unsigned", bits = 8, evidence = "0x14007b2d0", named_by = "0x14007b2d0" },
+  { name = "busy", kind = "unsigned", bits = 1, evidence = "0x14007b490", named_by = "opcode.0x132" },
+  { name = "elapsed_ms", kind = "unsigned", bits = 32, evidence = "0x14007b490", named_by = "opcode.0x132" },
+  { name = "notification_mode", kind = "unsigned", bits = 32, evidence = "0x14007b490", named_by = "opcode.0x132" },
+  { name = "world_location_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x14007b490", named_by = "opcode.0x132" },
+  { name = "sockets", kind = "array", count_bits = 32, element = "public_event_socket", evidence = "0x14007b490", named_by = "opcode.0x132" },
+]
+
+[[record]]
+name = "public_event_stats"
+evidence = "0x14007b930"
+summary = "a stats block of a public event: the mask of the stats held and their values"
+fields = [
+  { name = "mask", kind = "unsigned", bits = 32, evidence = "0x14007b930", named_by = "0x14007b930" },
+  { name = "values", kind = "array", count_bits = 5, element = "unsigned", element_bits = 32, evidence = "0x14007b930", named_by = "0x14007b930" },
+]
+
+[[record]]
+name = "public_event_team_stats"
+evidence = "0x14007bb80"
+summary = "one team entry of a public event's end"
+fields = [
+  { name = "team_id", kind = "unsigned", bits = 14, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "stats", kind = "record", record = "public_event_stats", evidence = "0x14007b930", named_by = "opcode.0xd6" },
+]
+
+[[record]]
+name = "public_event_participant_stats"
+evidence = "0x14007bb80"
+summary = "one participant entry of a public event's end"
+fields = [
+  { name = "team_id", kind = "unsigned", bits = 14, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "class_id", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "path_id", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "stats", kind = "record", record = "public_event_stats", evidence = "0x14007b930", named_by = "opcode.0xd6" },
+]
+
+[[record]]
+name = "public_event_objective_outcome"
+evidence = "0x14007bb80"
+summary = "one objective of a public event's end with the status it ended with"
+fields = [
+  { name = "objective_id", kind = "unsigned", bits = 15, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "status", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6", values_type = "PublicEventObjectiveStatus", values = [ { value = 0, name = "inactive", evidence = "0x14007b2d0" }, { value = 1, name = "active", evidence = "0x14007b2d0" }, { value = 2, name = "succeeded", evidence = "0x14007b2d0" }, { value = 3, name = "failed", evidence = "0x14007b2d0" } ] },
+]
+
+[[message]]
+id = 0x0112
+name = "public_event_join"
+direction = "server_to_client"
+evidence = "opcode.0x112"
+summary = "the client takes part in a public event: the event as it stands, with each objective, the places it is shown at and the rewards on offer"
+fields = [
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "team_id", kind = "unsigned", bits = 14, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "elapsed_ms", kind = "unsigned", bits = 32, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "busy", kind = "unsigned", bits = 1, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "objectives", kind = "array", count_bits = 32, element = "public_event_objective_update", evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "world_location_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "reward_type", kind = "unsigned", bits = 32, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "bronze_threshold", kind = "unsigned", bits = 32, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "silver_threshold", kind = "unsigned", bits = 32, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "gold_threshold", kind = "unsigned", bits = 32, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "world_socket_id", kind = "unsigned", bits = 14, evidence = "0x14007b620", named_by = "opcode.0x112" },
+]
+
+[[message]]
+id = 0x0113
+name = "public_event_leave"
+direction = "server_to_client"
+evidence = "opcode.0x113"
+summary = "the client leaves a public event; a client that does not take part in it does nothing"
+fields = [
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "0x14007a220", named_by = "opcode.0x113" },
+  { name = "reason", kind = "unsigned", bits = 32, evidence = "0x14007a220", named_by = "opcode.0x113", values_type = "PublicEventLeaveReason", values = [ { value = 0, name = "logout", evidence = "0x140687d40" }, { value = 1, name = "complete_success", evidence = "0x140687d40" }, { value = 2, name = "complete_failure", evidence = "0x140687d40" }, { value = 3, name = "left_area", evidence = "0x140687d40" } ] },
+]
+
+[[message]]
+id = 0x0132
+name = "public_event_objective"
+direction = "server_to_client"
+evidence = "opcode.0x132"
+summary = "one objective of a public event the client takes part in, as it now stands"
+fields = [
+  { name = "objective", kind = "record", record = "public_event_objective_update", evidence = "0x14007b490", named_by = "opcode.0x132" },
+]
+
+[[message]]
+id = 0x00D6
+name = "public_event_end"
+direction = "server_to_client"
+evidence = "opcode.0xd6"
+summary = "a public event the client takes part in ends: why, the stats, each objective's last status and the reward earned"
+fields = [
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "end_reason", kind = "unsigned", bits = 32, evidence = "0x14007bb80", open = "Which number does the client read as each way an event ends? The reason names are not proved; the leave reasons of 0x113 fit (opcode.0xd6)." },
+  { name = "elapsed_ms", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "own_stats", kind = "record", record = "public_event_stats", evidence = "0x14007b930", named_by = "opcode.0xd6" },
+  { name = "teams", kind = "array", count_bits = 32, element = "public_event_team_stats", evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "participants", kind = "array", count_bits = 32, element = "public_event_participant_stats", evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "objectives", kind = "array", count_bits = 32, element = "public_event_objective_outcome", evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "reward_tier", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "reward_type", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "bronze_threshold", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "silver_threshold", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "gold_threshold", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+]

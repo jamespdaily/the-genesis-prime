@@ -82,6 +82,7 @@ import genesis_prime/link/dropped
 import genesis_prime/link/hello_reply
 import genesis_prime/link/routing
 import genesis_prime/map/objective_spawn
+import genesis_prime/map/public_event
 import genesis_prime/platform/health/look as look_record
 import genesis_prime/platform/health/looker
 import genesis_prime/platform/recording/fixture as wire_recording_fixture
@@ -248,6 +249,7 @@ pub fn registry() -> List(Entry) {
     cast_proc.gaps(),
     heal_split.gaps(),
     objective_spawn.gaps(),
+    public_event.gaps(),
     wire_recording_fixture.gaps(),
     look_record.gaps(),
     looker.gaps(),

@@ -1027,6 +1027,7 @@ pub fn empty_map_of_world(map map_id: MapId, run run: Int) -> map.State {
     numbers: spawn_support.numbers,
     idle_stop_ms: 60_000,
     sweep_ms: 10_000,
+    creature_sets: creature_set.none(),
   ))
 }
 

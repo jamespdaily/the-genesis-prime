@@ -340,6 +340,18 @@ pub fn all() -> List(ColumnSign) {
       sign: Unread,
       evidence: "no rule reads phases, which holds -1 in 27,763 rows; the loader copies the 4 bytes (0x1407c15c0)",
     ),
+    ColumnSign(
+      table: "PublicEventObjective",
+      column: "count",
+      sign: Signed,
+      evidence: "0x14068ef30 (Lua GetRequiredCount) pushes the required count, the row's own through 0x1405f7a10, as a signed int in its ordinary path; 8 rows of types 0 and 17 hold -1",
+    ),
+    ColumnSign(
+      table: "PublicEventObjective",
+      column: "failureTimeMs",
+      sign: Signed,
+      evidence: "0x14068e020 (Lua GetTotalTime) pushes the column, got by 0x1405f6c80, as a signed int; only the type 13 path of 0x14068ef30 reads it unsigned, and the 2 rows that hold -1 are of types 5 and 6",
+    ),
   ]
 }
 
