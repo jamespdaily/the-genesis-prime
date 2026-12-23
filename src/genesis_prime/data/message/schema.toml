@@ -1874,7 +1874,7 @@ summary = "the server's refusal or report on a line the client sent, on the line
 fields = [
   { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
   { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
-  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
+  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
   { name = "chat_message_id", kind = "unsigned", bits = 16, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
 ]
 

@@ -63,7 +63,7 @@ fn frames(effects: List(Effect)) -> List(Frame) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Send(frame:) -> Ok(frame)
-      group.Log(..) | Shell(..) -> Error(Nil)
+      group.Log(..) | Shell(..) | group.Chats(..) -> Error(Nil)
     }
   })
 }
@@ -72,7 +72,7 @@ fn shell(effects: List(Effect)) -> List(ShellEffect) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Shell(effect:) -> Ok(effect)
-      group.Log(..) | Send(..) -> Error(Nil)
+      group.Log(..) | Send(..) | group.Chats(..) -> Error(Nil)
     }
   })
 }
@@ -479,7 +479,7 @@ pub fn group_feature_tell_with_no_service_is_not_delivered_test() -> Nil {
       assert list.any(effects, fn(effect) {
         case effect {
           group.Log(..) -> True
-          Send(..) | Shell(..) -> False
+          Send(..) | Shell(..) | group.Chats(..) -> False
         }
       })
         as "and the request that was dropped is logged"

@@ -67,6 +67,7 @@ import genesis_prime/data/table/chat_channel.{type ChatChannel} as chat_channel_
 import genesis_prime/data/table/id.{ChatChannelId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/address/map_id.{type MapId}
+import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
   type Address, type ConnectionId, type WatchId,
@@ -132,6 +133,34 @@ pub type Effect {
   /// and writes its system line. The rule gives it last among the effects of a
   /// line, since a command can end the step with an ask.
   RunCommand(command: dev_command.Command)
+  /// A party line that passed the text checks, for the group feature to answer and send
+  /// (genesis_prime/character/group/group `says`). It is the only effect of its line.
+  SaysToParty(line: PartyLine)
+}
+
+/// A party line as the group feature holds it until it is answered: the client's slot, the
+/// item records the speaker's own 0x1c2 carries and what the groups service is told.
+pub type PartyLine {
+  PartyLine(
+    chat_message_id: Int,
+    items: List(ChatItemRecord),
+    spoken: groups_rule.Spoken,
+  )
+}
+
+/// What the group feature has for the client on party chat.
+pub type PartyNews {
+  /// The player's own line reached the group (0x1c2).
+  PartyAccepted(line: PartyLine)
+  /// The player's own line was not sent (0x1d3).
+  PartyRefused(line: PartyLine, result: ChatChannelResult)
+  /// Another member's line (0x1c8).
+  PartyHeard(from: groups_rule.Identity, spoken: groups_rule.Spoken)
+}
+
+/// The frames of a piece of party news, written for the player as it stands now.
+pub fn party_frames(chat _chat: Chat, news _news: PartyNews) -> List(Frame) {
+  []
 }
 
 /// The id of the zone channel in every world and run: the client has no rule

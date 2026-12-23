@@ -21,6 +21,7 @@
 //// - A lost service also expires the join request the player waits on and the one shown.
 
 import genesis_prime/character/character_name
+import genesis_prime/character/chat/chat
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/group_add.{GroupAdd}
@@ -166,6 +167,8 @@ pub type Effect {
   Log(level: LogLevel, text: String)
   Send(frame: Frame)
   Shell(effect: ShellEffect)
+  /// Party chat for the client, which the chat writes as frames (`chat.party_frames`).
+  Chats(news: chat.PartyNews)
 }
 
 /// A character that has not entered the world: no group, no invite, nothing watched.
@@ -347,6 +350,16 @@ pub fn told(
           }
       }
   }
+}
+
+/// The player said `line` on party chat at the monotonic time `now_ms`.
+pub fn says(
+  group group: State,
+  connection _connection: ConnectionId,
+  now_ms _now_ms: Int,
+  line _line: chat.PartyLine,
+) -> #(State, List(Effect)) {
+  #(group, [])
 }
 
 /// The groups service sent a delivery: written for the character the service was told of, and
@@ -705,6 +718,7 @@ fn deliver(
   delivery delivery: groups_rule.Delivery,
 ) -> #(State, List(Effect)) {
   case delivery {
+    groups_rule.SayAnswered(..) | groups_rule.Heard(..) -> #(group, [])
     groups_rule.Invited(invite:, leader_index:, inviter_index:, members:) -> {
       let inviter = case list.drop(members, inviter_index) {
         [card, ..] -> card.details.name

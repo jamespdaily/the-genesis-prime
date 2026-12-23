@@ -39,10 +39,12 @@
 //// - **An answer to no invite** is logged and ignored.
 //// - **Every member of a group is out of the world:** the group is dropped.
 
+import genesis_prime/data/message/chat_format.{type ChatFormat}
 import genesis_prime/data/message/group_action_result.{type GroupActionResult}
 import genesis_prime/data/message/group_character.{type GroupCharacter}
 import genesis_prime/data/message/group_remove_reason.{type GroupRemoveReason}
 import genesis_prime/data/message/group_result.{type GroupResult}
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type QuietServiceInput,
   type QuietServiceStep, type TimerId, type WatchId, CancelServiceTimer,
@@ -117,6 +119,21 @@ pub type Settings {
   Settings(invite_ms: Int, max_size: Int)
 }
 
+/// A party line and what it shows of its speaker, whose identity the command and the delivery
+/// carry beside it: the speaker's unit and the map run it is in, and the line's text with the
+/// formats its readers are told.
+pub type Spoken {
+  Spoken(
+    name: String,
+    faction_id: Int,
+    unit_id: Int,
+    map: MapId,
+    incarnation: Int,
+    text: List(Int),
+    formats: List(ChatFormat),
+  )
+}
+
 /// What a connection tells the service. A tell carries no sender, so the teller names its
 /// connection, and its command names its own character.
 pub type Message {
@@ -148,6 +165,9 @@ pub type Command {
   Kick(from: Identity, group: GroupId, member: Identity)
   /// 0x446.
   Promote(from: Identity, group: GroupId, member: Identity)
+  /// A party line (0x1c3, type 7) for the group `group`, numbered `request` by its connection,
+  /// which `SayAnswered` names.
+  Said(from: Identity, group: GroupId, request: Int, spoken: Spoken)
 }
 
 /// What the service sends a connection: a `Delivery` for the character `to`.
@@ -190,6 +210,11 @@ pub type Delivery {
     flags: Flags,
     from_promotion: Bool,
   )
+  /// The answer to the receiver's `Said` of the number `request`: whether the members were
+  /// sent the line.
+  SayAnswered(request: Int, accepted: Bool)
+  /// Another member's party line.
+  Heard(from: Identity, spoken: Spoken)
 }
 
 /// Where a character in the world is reached, and the watch on that connection.
@@ -337,6 +362,7 @@ fn told(state state: State, message message: Message) -> Done {
       from_present(from, fn() { kick(state:, from:, group:, member:) })
     Promote(from:, group:, member:) ->
       from_present(from, fn() { promote(state:, from:, group:, member:) })
+    Said(..) -> #(state, [])
   }
 }
 
@@ -352,6 +378,7 @@ fn command_name(command command: Command) -> String {
     Disband(..) -> "Disband"
     Kick(..) -> "Kick"
     Promote(..) -> "Promote"
+    Said(..) -> "Said"
   }
 }
 

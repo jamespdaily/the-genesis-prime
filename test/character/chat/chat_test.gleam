@@ -152,7 +152,8 @@ fn runs_a_command(effects: List(chat.Effect)) -> Bool {
       | chat.Unwatch(..)
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
-      | chat.Unhandled(..) -> False
+      | chat.Unhandled(..)
+      | chat.SaysToParty(..) -> False
     }
   })
 }
@@ -172,6 +173,7 @@ fn said_to_the_map(effects: List(chat.Effect)) -> List(chat_tell.Said) {
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
+      | chat.SaysToParty(..)
       | chat.RunCommand(..) -> Error(Nil)
     }
   })
@@ -1528,6 +1530,7 @@ fn unknown_zones_of(effects: List(chat.Effect)) -> List(Int) {
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
+      | chat.SaysToParty(..)
       | chat.RunCommand(..) -> Error(Nil)
     }
   })
@@ -1920,6 +1923,7 @@ pub fn the_memberships_one_player_holds_after_entering_changing_zone_camping_and
         | chat.Watch(..)
         | chat.Unwatch(..)
         | chat.Unhandled(..)
+        | chat.SaysToParty(..)
         | chat.RunCommand(..) -> groups
       }
     })
@@ -2173,6 +2177,7 @@ fn drop_unwatch(effects: List(chat.Effect)) -> List(chat.Effect) {
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
+      | chat.SaysToParty(..)
       | chat.RunCommand(..) -> True
     }
   })
@@ -2723,6 +2728,7 @@ pub fn every_0x1d4_gets_exactly_one_answer_except_an_empty_whisper_to_a_found_ta
         | chat.JoinGroup(..)
         | chat.LeaveGroup(..)
         | chat.Unhandled(..)
+        | chat.SaysToParty(..)
         | chat.RunCommand(..) -> False
       }
     })
