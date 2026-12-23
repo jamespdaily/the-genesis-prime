@@ -37,9 +37,7 @@ import genesis_prime/data/message/tradeskill_current_craft.{
 import genesis_prime/data/message/tradeskill_grid_craft.{
   type TradeskillGridCraft,
 }
-import genesis_prime/data/table/id.{
-  Item2Id, TradeskillAdditiveId, TradeskillId, TradeskillSchematic2Id,
-}
+import genesis_prime/data/table/id.{Item2Id, TradeskillAdditiveId, TradeskillId}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill
@@ -133,16 +131,16 @@ pub type Save {
 pub fn save_text(save: Save) -> String {
   case save {
     SavingStart(start:, ..) ->
-      "the start of a grid craft of " <> named(start.schematic_id)
+      "the start of a grid craft of " <> craft.named(start.schematic_id)
     SavingAdditive(craft:, ..) ->
       "the additive to the grid craft of "
-      <> named(craft.tradeskill_schematic2_id)
+      <> craft.named(craft.tradeskill_schematic2_id)
     SavingFinish(craft:, ..) ->
       "the finish of the grid craft of "
-      <> named(craft.tradeskill_schematic2_id)
+      <> craft.named(craft.tradeskill_schematic2_id)
     SavingAbandon(craft:, ..) ->
       "the abandon of the grid craft of "
-      <> named(craft.tradeskill_schematic2_id)
+      <> craft.named(craft.tradeskill_schematic2_id)
   }
 }
 
@@ -172,10 +170,10 @@ pub fn refusal_text(refusal: Refusal) -> String {
     Catalyst -> "a catalyst is named, and no catalyst is built"
     CraftHeld -> "the character holds a grid craft already"
     IsVariant(schematic_id:) ->
-      named(schematic_id) <> " is a variant, which a finish makes"
-    IsPlain(schematic_id:) -> named(schematic_id) <> " is a plain recipe"
+      craft.named(schematic_id) <> " is a variant, which a finish makes"
+    IsPlain(schematic_id:) -> craft.named(schematic_id) <> " is a plain recipe"
     NotGrid(schematic_id:) ->
-      named(schematic_id)
+      craft.named(schematic_id)
       <> " is of a tradeskill with no grid, a circuit or a rune craft"
     NoCraft -> "the character holds no grid craft"
     FinishRunning -> "the craft's finish cast runs"
@@ -201,31 +199,26 @@ pub fn refusal_text(refusal: Refusal) -> String {
   }
 }
 
-fn named(schematic_id: Int) -> String {
-  "the schematic " <> int.to_string(schematic_id)
-}
-
 fn item(item2_id: Int) -> String {
   "the item " <> int.to_string(item2_id)
 }
 
 fn station_held(at at: At) -> Result(Nil, Refusal) {
-  interaction.station_held(
+  craft.station_held(
     window: at.window,
-    unit_id: at.station,
+    station: at.station,
     player: at.player,
     facts: at.facts,
     tables: at.tables,
   )
-  |> result.map_error(fn(lost) { Shared(craft.StationGone(lost:)) })
+  |> result.map_error(Shared)
 }
 
 fn schematic_row(
   tables tables: table_store.Tables,
   schematic_id schematic_id: Int,
 ) -> Result(TradeskillSchematic2, Refusal) {
-  tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(schematic_id))
-  |> result.replace_error(Shared(craft.NoSchematicRow(schematic_id:)))
+  craft.schematic_row(tables:, schematic_id:) |> result.map_error(Shared)
 }
 
 /// The craft that the press starts: its materials, or why nothing is taken.
@@ -340,7 +333,7 @@ pub fn addition(
   )
   let highest = case int.bitwise_and(skill.flags, hobby_flag) != 0 {
     True -> 1
-    False -> int.max(1, schematic.tier)
+    False -> craft.tier_of(schematic:)
   }
   use <- craft.require(
     additive.tier <= highest,

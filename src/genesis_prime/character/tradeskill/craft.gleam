@@ -146,7 +146,8 @@ pub fn refusal_text(refusal: Refusal) -> String {
   }
 }
 
-fn named(schematic_id: Int) -> String {
+/// The log's name of a recipe.
+pub fn named(schematic_id: Int) -> String {
   "the schematic " <> int.to_string(schematic_id)
 }
 
@@ -167,20 +168,8 @@ pub fn decide(
   schematic_id schematic_id: Int,
   count count: Int,
 ) -> Result(Crafted, Refusal) {
-  use _ <- result.try(
-    interaction.station_held(
-      window:,
-      unit_id: station,
-      player:,
-      facts:,
-      tables:,
-    )
-    |> result.map_error(StationGone),
-  )
-  use schematic <- result.try(
-    tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(schematic_id))
-    |> result.replace_error(NoSchematicRow(schematic_id:)),
-  )
+  use _ <- result.try(station_held(window:, station:, player:, facts:, tables:))
+  use schematic <- result.try(schematic_row(tables:, schematic_id:))
   use <- require(craft_spell.is_plain(schematic:), NotPlain(schematic_id:))
   use <- require(count == craft_count, CountNotOne(schematic_id:, count:))
   use <- require(
@@ -226,6 +215,28 @@ pub fn decide(
   ))
 }
 
+/// Whether the window held is the station's and the station still stands
+/// (`interaction.station_held`).
+pub fn station_held(
+  window window: Option(interaction.OpenWindow),
+  station station: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(Nil, Refusal) {
+  interaction.station_held(window:, unit_id: station, player:, facts:, tables:)
+  |> result.map_error(StationGone)
+}
+
+/// The recipe's row of TradeskillSchematic2.
+pub fn schematic_row(
+  tables tables: table_store.Tables,
+  schematic_id schematic_id: Int,
+) -> Result(TradeskillSchematic2, Refusal) {
+  tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(schematic_id))
+  |> result.replace_error(NoSchematicRow(schematic_id:))
+}
+
 /// Whether the character knows the recipe: it is in the set, or the client learns it for itself
 /// at the book's tiers.
 pub fn knows(
@@ -239,7 +250,7 @@ pub fn knows(
 }
 
 /// The tier a recipe is of: tier 0 takes tier 1.
-fn tier_of(schematic schematic: TradeskillSchematic2) -> Int {
+pub fn tier_of(schematic schematic: TradeskillSchematic2) -> Int {
   int.max(1, schematic.tier)
 }
 
