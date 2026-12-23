@@ -86,6 +86,7 @@ import genesis_prime/data/message/unit_create_bind_point
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
+import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
 import genesis_prime/data/message/unit_create_mailbox
 import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
@@ -1183,6 +1184,7 @@ pub fn pickups_in(frames frames: List(Frame)) -> List(Pickup) {
           Ok(PlayerCreated(..))
           | Ok(GhostCreated(..))
           | Ok(CreatureCreated(..))
+          | Ok(HarvestCreated(..))
           | Ok(ObjectCreated(..))
           | Error(Nil) -> Error(Nil)
         }
@@ -1708,6 +1710,7 @@ pub fn map_times_in(frames frames: List(Frame)) -> List(Int) {
         GhostCreated(unit:) -> unit.tail
         CreatureCreated(unit:) -> unit.tail
         PickupCreated(unit:) -> unit.tail
+        HarvestCreated(unit:) -> unit.tail
         ObjectCreated(tail:, ..) -> tail
       }
       tail.server_time_estimate_start
@@ -1952,7 +1955,7 @@ pub fn observe(others others: Others, frame frame: Frame) -> Others {
 }
 
 /// The unit a 0x262 creates: a player's, a player's ghost (type 23), a creature's, a pickup's
-/// (type 18) or a static object's.
+/// (type 18), a harvest node's (type 5) or a static object's.
 pub type Created {
   PlayerCreated(unit: UnitCreatePlayer)
   GhostCreated(unit: UnitCreateGhost)
@@ -1960,6 +1963,8 @@ pub type Created {
   /// A pickup unit (type 18, the loot pinata): it has no creature and no place of its own
   /// beyond its tail.
   PickupCreated(unit: UnitCreatePinata)
+  /// A harvest node (type 5): a creature that only a gathering tool's use names.
+  HarvestCreated(unit: UnitCreateHarvest)
   ObjectCreated(
     unit_id: Int,
     unit_type: static_object.UnitType,
@@ -1968,7 +1973,8 @@ pub type Created {
 }
 
 /// The unit the body of a 0x262 creates: a player's when the body reads as one,
-/// else a ghost's (type 23), else a creature's, else a static object's of type 4, 8, 10, 11, 12, 13, 14 or 32
+/// else a ghost's (type 23), else a creature's, else a pickup's, else a harvest node's
+/// (`opcode.0x262.harvest`), else a static object's of type 4, 8, 10, 11, 12, 13, 14 or 32
 /// (the type is in the body, `opcode.0x262`, `opcode.0x262.simple`), or `Error(Nil)` for a body
 /// that is none of them.
 pub fn created_unit(body body: BitArray) -> Result(Created, Nil) {
@@ -1982,6 +1988,9 @@ pub fn created_unit(body body: BitArray) -> Result(Created, Nil) {
   })
   |> result.lazy_or(fn() {
     unit_create_pinata.decode(body) |> result.map(PickupCreated)
+  })
+  |> result.lazy_or(fn() {
+    unit_create_harvest.decode(body) |> result.map(HarvestCreated)
   })
   |> result.replace_error(Nil)
   |> result.lazy_or(fn() { object_created(body:) })
@@ -2049,7 +2058,7 @@ fn checklist_object_created(body body: BitArray) -> Result(Created, Nil) {
 /// client's own reader would refuse, so it crashes the bot.
 fn created(others others: Others, body body: BitArray) -> Others {
   let assert Ok(unit) = created_unit(body:)
-    as "0x0262 decodes as a player's, a ghost's, a creature's or a static object's"
+    as "0x0262 decodes as a player's, a ghost's, a creature's, a pickup's, a harvest node's or a static object's"
   case unit {
     PlayerCreated(unit:) -> dict.insert(others, unit.unit_id, placed_at(unit:))
     GhostCreated(unit:) ->
@@ -2057,6 +2066,8 @@ fn created(others others: Others, body body: BitArray) -> Others {
     CreatureCreated(unit:) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     PickupCreated(unit:) ->
+      dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
+    HarvestCreated(unit:) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     ObjectCreated(unit_id:, tail:, ..) ->
       dict.insert(others, unit_id, placed_by_tail(tail:))
@@ -2085,6 +2096,7 @@ pub fn creatures_created_in(
           Ok(PlayerCreated(..))
           | Ok(GhostCreated(..))
           | Ok(PickupCreated(..))
+          | Ok(HarvestCreated(..))
           | Ok(ObjectCreated(..))
           | Error(Nil) -> Error(Nil)
         }
