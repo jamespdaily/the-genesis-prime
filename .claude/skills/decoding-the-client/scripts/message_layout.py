@@ -10,8 +10,9 @@ checked against its reader: a body is built from the schema (arrays of 0 and 2 e
 number 1, so that a count or flag the schema misses makes the client read on) and every read is compared. A message the
 client sends is checked against its writer: the writer runs on a zeroed record, then with single bytes of the record set
 to 1 or to a union's kind, with address 0 mapped so that a null array or text pointer reads as zeros; every run's output
-must read back under the schema, and every array, whole frame and union variant must be written by some run. `both` is
-checked both ways. It prints a line for each message that differs (DIFFERS), that the machine could not run (FAULT)
+must read back under the schema, and every array, whole frame and union variant must be written by some run. Each byte is
+also set to every kind the union's bits hold and the schema has no variant for: a kind the writer then writes is a
+difference, and nothing else of those runs is judged. `both` is checked both ways. It prints a line for each message that differs (DIFFERS), that the machine could not run (FAULT)
 or that the search could not compare (NOT COMPARED), then a summary. Exit 1 for a DIFFERS or a FAULT, 2 for a
 missing client, venv or schema or an unknown id.
 
@@ -189,9 +190,12 @@ class Differs(Exception):
     """The client and the schema disagree at a field."""
 
 
+class UnknownKind(Differs):
+    """The client writes a union item of a kind the schema has no variant for."""
+
+
 class Unfollowable(Exception):
-    """A run the schema cannot be followed through, so it says nothing about the schema: a union item whose kind has no
-    variant, or a count too large to read."""
+    """A run the schema cannot be followed through, so it says nothing about the schema: a count too large to read."""
 
 
 @dataclasses.dataclass
@@ -444,7 +448,8 @@ def read_back(schema, message, written):
         for v in union["variants"]:
             if v["tag"] == tag:
                 return v
-        raise Unfollowable("the zeroed record writes a union item with no variant: %s: kind %d" % (path, tag))
+        raise UnknownKind("field %s: the client writes kind %d, which the union %s has no variant for"
+                          % (path, tag, union["name"]))
 
     walk(schema, message["fields"], take, variant, covered=covered)
     stream.done()
@@ -460,14 +465,20 @@ def check_writer(schema, message, writing):
     base = writing.run(message_id, {}, cap=client_oracle.INSTRUCTION_CAP)
     if base.hresult & 0x80000000:
         raise client_oracle.Fault("the writer fails on a zeroed record with 0x%08x" % base.hresult)
-    seen = set(read_back(schema, message, base))
-    queue = [({}, base)]
-    for pokes, written in queue:  # grows as a run shows a new part
-        if pokes and not wanted - seen:
+    shown = read_back(schema, message, base)
+    seen = set(shown)
+    unions = unions_of(schema, message["fields"])
+    unnamed = {tag for union in unions
+               for tag in set(range(1 << union["tag_bits"])) - {v["tag"] for v in union["variants"]}}
+    unprobed = {union["name"] for union in unions}  # no run searched so far holds an item of these
+    queue = [({}, base, shown)]
+    for pokes, written, shown in queue:  # grows as a run shows a new part
+        if pokes and not wanted - seen and not unprobed:
             break
-        values = sorted({1} | {key[1] for key in wanted - seen if isinstance(key, tuple) and key[1]})
+        unprobed -= {key[0] for key in shown if isinstance(key, tuple)}
+        values = {1} | {key[1] for key in wanted - seen if isinstance(key, tuple) and key[1]}
         for address in sorted(written.reads - set(pokes)):
-            for value in values:
+            for value in sorted(values | unnamed):
                 poked = {**pokes, address: value}
                 try:
                     run = writing.run(message_id, poked)
@@ -476,9 +487,15 @@ def check_writer(schema, message, writing):
                     covered = read_back(schema, message, run)
                 except (client_oracle.Fault, Unfollowable):
                     continue  # a poked byte made a count or a pointer the run cannot follow
+                except UnknownKind:
+                    raise
+                except Differs:
+                    if value in values:
+                        raise
+                    continue  # tried only as a kind: in a count it writes entries the count's bits cannot say
                 if covered - seen:
                     seen |= covered
-                    queue.append((poked, run))
+                    queue.append((poked, run, covered))
     return sorted(parts[key] for key in wanted - seen)
 
 

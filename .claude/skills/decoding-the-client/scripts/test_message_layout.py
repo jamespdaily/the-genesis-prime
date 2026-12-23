@@ -193,6 +193,11 @@ class MessageLayoutTest(unittest.TestCase):
         self.assertIn("NOT COMPARED 0x00C5", lines[0])
         self.assertIn("whole frame planted_frame", lines[0])
 
+    def test_a_union_kind_the_schema_lacks_is_reported(self):
+        # the /who search's kind 5, the guild: the client's writer 0x140c1ed80 writes it
+        without = altered("who_term", lambda rows: [row for row in rows if "tag = 5," not in row])
+        self.assert_differs(0x0959, without, "field terms[0]:", "kind 5", "who_term")
+
     def test_a_reader_that_faults_fails_the_check(self):
         planted = """
 import sys
