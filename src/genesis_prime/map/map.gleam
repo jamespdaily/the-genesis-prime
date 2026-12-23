@@ -1295,6 +1295,7 @@ fn told_by(
     Relay(unit_id:, life:, to:, payload:) ->
       relayed(state:, unit_id:, life:, to:, payload:, now_ms:)
     Expired(unit_id:, life:) -> expired(state:, unit_id:, life:)
+    map_message.Slain(..) -> #(state, Effects([]))
     TellCreature(from:, unit_id:, life:, payload:) ->
       told_creature(state:, from:, unit_id:, life:, payload:)
     PlayerSnapshot(by:, viewer:, generation:, burst:) ->

@@ -381,7 +381,7 @@ fn fights_told(
       | creature.Relay(payload: map_message.KillCredit(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
-      | creature.Expired(..)
+      | creature.Expired(..) | creature.Slain(..)
       | creature.Broadcast(..) -> Error(Nil)
     }
   })
@@ -439,6 +439,7 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
         "PushedOff" <> to
       creature.Snapshot(..) -> "Snapshot" <> to
       creature.Expired(..) -> "Expired" <> to
+      creature.Slain(..) -> "Slain" <> to
     }
   })
 }
@@ -3105,7 +3106,7 @@ fn landed_in(
       | creature.Relay(payload: map_message.KillCredit(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
-      | creature.Expired(..)
+      | creature.Expired(..) | creature.Slain(..)
       | creature.Broadcast(..) -> []
     }
   })
@@ -3482,7 +3483,7 @@ fn armor_taken(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       | creature.Relay(payload: map_message.KillCredit(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
-      | creature.Expired(..)
+      | creature.Expired(..) | creature.Slain(..)
       | creature.Broadcast(..) -> []
     }
   })
@@ -4962,7 +4963,7 @@ fn answers_of(
       | creature.Relay(payload: map_message.KillCredit(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
-      | creature.Expired(..)
+      | creature.Expired(..) | creature.Slain(..)
       | creature.Broadcast(..) -> Error(Nil)
     }
   })

@@ -628,6 +628,9 @@ pub type Outgoing {
   /// until its corpse timer and stops now; the map starts the creature's next life
   /// under the same unit id when it ends (`map_message.Expired`).
   Expired(unit_id: Int, life: Int)
+  /// To the creature's map: a blow killed the creature of `unit_id` and `life`
+  /// (`map_message.Slain`).
+  Slain(unit_id: Int, life: Int)
 }
 
 /// A creature's players in sight, each by its unit address with the generation of the
@@ -2911,8 +2914,8 @@ fn told_by_a_player(
   }
 }
 
-/// What a creature's `Outgoing` means to its map: `Snapshot`, `Broadcast`, `Relay` and
-/// `Expired`, each as the map's tell of the same name.
+/// What a creature's `Outgoing` means to its map: `Snapshot`, `Broadcast`, `Relay`,
+/// `Expired` and `Slain`, each as the map's tell of the same name.
 pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Told {
   case outgoing {
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
@@ -2922,6 +2925,7 @@ pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Told {
     Relay(unit_id:, life:, to:, payload:) ->
       map_message.Relay(unit_id:, life:, to:, payload:)
     Expired(unit_id:, life:) -> map_message.Expired(unit_id:, life:)
+    Slain(unit_id:, life:) -> map_message.Slain(unit_id:, life:)
   }
 }
 
