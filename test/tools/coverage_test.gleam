@@ -27,6 +27,7 @@ import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loader/tbl_file.{type Schema}
 import genesis_prime/data/table/prerequisite
+import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/quest2_reward
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
@@ -261,6 +262,7 @@ fn schema_of(table_name: String) -> Schema {
     "Spell4Effects" -> spell4_effects.schema
     "Creature2" -> creature2.schema
     "Spell4" -> spell4.schema
+    "PublicEventObjective" -> public_event_objective.schema
     _ -> panic as { "no schema is known for the table " <> table_name }
   }
 }
