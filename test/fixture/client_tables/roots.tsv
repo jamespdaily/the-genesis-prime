@@ -2990,7 +2990,8 @@ Spell4	55449	Reap tier 9, two health gates on the struck unit	spell_plan_apply_g
 Creature2	33528	Kel Voreth entrance	portal_test
 Creature2	40771	Kel Voreth exit portal	portal_test
 World	1336	Ruins of Kel Voreth	residence_map_test
-WorldLocation2	40297	Kel Voreth start	portal_test
+WorldLocation2	40297	Kel Voreth start	portal_test, dungeon.requirements
+WorldLocation2	24997	Kel Voreth return place	portal_test, dungeon.requirements
 PathMission	645	a SWAT mission of a target group with no beacon creature	path_mission_test
 PathMission	664	a use mission of type 6, a checklist	path_mission_test
 PathMission	665	a use mission of type 5 with activate mode 1, a checklist	path_mission_test
