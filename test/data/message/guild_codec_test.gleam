@@ -54,8 +54,11 @@ import genesis_prime/data/message/guild_standard.{
   type GuildStandard, GuildStandard,
 }
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
+import genesis_prime/data/message/guild_unit_ids.{GuildUnitIds}
 import genesis_prime/data/message/guild_unit_name.{GuildUnitName}
 import genesis_prime/data/table/guild_permission
+import genesis_prime/platform/socket/frame
+import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -810,6 +813,64 @@ pub fn guild_codec_roster_vector_test() -> Nil {
     encode: guild_member_removed.encode,
     decode: guild_member_removed.decode,
   )
+}
+
+pub fn guild_codec_unit_guild_ids_vector_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // 0x4D4: the unit's id, a count in 8 bits and that many guild ids (reader 0x1400930d0).
+  message_support.assert_vector(
+    name: "vector.opcode.0x4d4.body",
+    body: message_support.hex("040302010288776655443322110100000000000000"),
+    value: GuildUnitIds(unit_id: 0x01020304, guild_ids: [guild_id, 1]),
+    encode: guild_unit_ids.encode,
+    decode: guild_unit_ids.decode,
+  )
+}
+
+pub fn guild_codec_roster_offline_days_vector_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The days since a member was last online are a float below 0 for one who is not in the
+  // world (0x140090590): -1.5 is the bits 0xbfc00000.
+  message_support.assert_vector(
+    name: "vector.opcode.0x4a0.offline_body",
+    body: message_support.hex(
+      "0100e29d5915d18c4844000000400020040000000000002000000040a004f006d00000008000000000050000000000f06f01000080010000c0010000000112401a000200004002000040",
+    ),
+    value: GuildRoster(
+      realm_id: 1,
+      guild_id:,
+      members: [
+        GuildMember(
+          ..member(character_id: 0x42, name: "Jo"),
+          last_online_days: 0xbfc00000,
+        ),
+      ],
+      done: 1,
+    ),
+    encode: guild_roster.encode,
+    decode: guild_roster.decode,
+  )
+}
+
+pub fn guild_roster_of_500_fits_the_message_limit_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A guild holds at most 500 members (a guess the server makes) and a note 32 units; 30 units
+  // is over any character name.
+  let longest =
+    GuildMember(
+      ..member(character_id: all, name: string.repeat("a", 30)),
+      note: string.repeat("a", 32),
+    )
+  let roster =
+    GuildRoster(
+      realm_id: 1,
+      guild_id:,
+      members: list.repeat(longest, 500),
+      done: 1,
+    )
+  let assert Ok(body) = guild_roster.encode(roster) as "0x4A0 encodes"
+  // A frame is its size in 4 bytes, the message id in 2 and the body.
+  assert bit_array.byte_size(body) + 6 <= frame.size_limit
 }
 
 /// Every result number the first guild steps send, with the name the client's GuildLib gives it.

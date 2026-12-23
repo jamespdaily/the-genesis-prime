@@ -22089,6 +22089,11 @@ proof = "Writer 0x1400055b9 (to +0x18c). Searched '+ 0x18c)' in the 76 saved C f
 grade = "fairly sure"
 gap = "Open: the search covered saved C only, not every function; a reader reached through a pointer would not show."
 
+["interaction.kind_70.open"]
+statement = "A click on a guild registrar opens its window in the client itself: SetInteraction sends message 0x7ea {unit id, 70} and then raises the UI event GuildRegistrarOpen with the unit id. The window waits for no message of the server."
+proof = "Saved C 0x1403a71f0.c (made under b94a1e3e5c2b3902), lines 236, 307 and 308: the send, then case 0x46 of the switch on the current kind at game+0x6644. In the executable 0x1403a75a1 mov edx, 0x7ea; 0x1403a763a lea rdx, [the string GuildRegistrarOpen at 0x140afe518]; 0x1403a7644 call 0x1400ea3e0 (2026-12-23, bytes read through client_pe.py)."
+grade = "sure"
+
 ["interaction.kind_83"]
 statement = "Interaction kind 83, TradeskillNode (text 628856 'Harvest'): a unit offers it when its unit type is 5 (Harvest) and its Creature2 row's tradeskillHarvestingInfoId is not 0. The entry: active 0, allowed on a dead unit 0, allowed toward a hostile unit 1, walks to the unit first 1, range 6.0, handler 0x14039d8c0. So a click on a harvest node out of reach walks the player to it, and in reach runs the node's gather (0x14039d8c0). Of the 296 Creature2 rows with a harvesting info, 270 are CreationTypeEnum 5 and 26 are CreationTypeEnum 0; 59 CreationTypeEnum 5 rows have none and so offer no harvest click (the quest objects to destroy)."
 proof = "UpdateUnitActivationStates 0x140479560 (saved C 0x140479560.c, hash fbccdde33901a28e, lines 442-443: unit type word equal to 5 and the creature record's harvesting info id not 0); 0x14047a021 mov byte ptr [rbx+0x306c], 0x1 (0x1914 + 83 x 0x48 = 0x306c). Bytes at 0x140c498a8 (entry 83 of the table 0x140c48150): 53 00 00 00 00 00 01 00 00 01 01 00 ... 00 00 c0 40 (6.0) ... 78 98 09 00 (628856) ... c0 d8 39 40 01 00 00 00 (0x14039d8c0, the handler pointer at 0x140c498e8). The creature record's harvesting info id is Creature2 tradeskillHarvestingInfoId (record Creature2.tradeskillHarvestingInfoId). Counts: `gleam run -m tools/table_rows -- Creature2` joined to `-- TradeskillHarvestingInfo` by a scratch join (scratchpad hv/an.py)."
@@ -22557,6 +22562,16 @@ grade = "sure"
 ["vector.opcode.0x4a0.body"]
 statement = "Message 0x4a0's body read by the client: realm 1, guild 0x1122334455667788, two member records (Jo and Bo) and done 1 are the 1071 bits 0100e29d5915d18c4884000000400020 040000000000002000000040a004f006 d00000008000000000050000000000e0 4f01000080010000c001000000011240 1a000200004002000040003004000000 00000020000000402004f006d0000000 8000000000050000000000e04f010000 80010000c0010000000112401a000200 004002000040 (134 bytes), which the reader takes back as those values, with success."
 proof = "The client's own reader through scripts/client_oracle.py check 0x4a0 on these bytes (2026-12-16): result 'ACCEPTED whole', padding_bits 1, bits_read 1071, total_bits 1072. The reader the client ran, 0x140091f70 reading the identity, a 32-bit count, that many member records and the done bit, is the layout of opcode.0x4a0; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x4a0.offline_body"]
+statement = "Message 0x4a0's body read by the client: realm 1, guild 0x1122334455667788, one member record (Jo, last online -1.5 days, its float bits 0xbfc00000) and done 1 are the 591 bits 0100e29d5915d18c4844000000400020 040000000000002000000040a004f006 d00000008000000000050000000000f0 6f01000080010000c001000000011240 1a000200004002000040 (74 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x4a0 on these bytes (2026-12-23): result 'ACCEPTED whole', padding_bits 1, bits_read 591, total_bits 592. The reader the client ran is 0x140091f70 (its bytes read at 0x140091f70 by the run), the layout of opcode.0x4a0; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
+grade = "sure"
+
+["vector.opcode.0x4d4.body"]
+statement = "Message 0x4d4's body read by the client: unit 0x01020304 with the two guild ids 0x1122334455667788 and 1 are the 168 bits 04030201028877665544332211010000 0000000000 (21 bytes), which the reader takes back as those values, with success."
+proof = "The client's own reader through scripts/client_oracle.py check 0x4d4 on these bytes (2026-12-23): result 'ACCEPTED whole', padding_bits 0, bits_read 168, total_bits 168. The reader the client ran is 0x1400930d0 (its bytes read at 0x1400930d0 by the run), the layout of opcode.0x4d4; test/data/message/guild_codec_test.gleam asserts the bytes against the codec."
 grade = "sure"
 
 ["vector.opcode.0x4a0.empty_body"]
