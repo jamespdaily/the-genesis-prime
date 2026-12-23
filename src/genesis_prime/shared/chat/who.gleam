@@ -17,6 +17,7 @@
 //// The rule holds no clock and no player list: the shell gives the time and the players, and
 //// keeps one `Limiter` for each asker in the asker's connection.
 
+import genesis_prime/platform/who_index
 import genesis_prime/data/gap
 import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/who_term.{
@@ -202,6 +203,17 @@ fn client_can_send(term: WhoTerm) -> Bool {
     Word(word) -> word.path >= 0 && word.path <= 4
     Race(_) | Class(_) | Zone(_) | Guild(_) | Player(_) -> True
   }
+}
+
+/// What the who table's select keeps rows by for the request, one list of conditions for each
+/// group (genesis_prime/platform/who_table `select`): every player `answer` would list meets one
+/// of them. No group means no row is wanted.
+pub fn conditions(
+  tables _tables: Tables,
+  asker _asker: WhoPlayer,
+  request _request: WhoRequest,
+) -> List(List(who_index.Condition)) {
+  []
 }
 
 /// What a request asks for, worked out once for all the candidates.

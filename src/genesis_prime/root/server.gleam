@@ -190,11 +190,12 @@ import genesis_prime/unit/creature/creature_registry.{type CreatureRegistry}
 import genesis_prime/unit/creature/creature_supervisor
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
-  AskPresence, FromMap, FromPresence, SentByChat, SentByFoe, SentByFriend,
+  AskPresence, FromMap, FromPresence, ReadWho, SentByChat, SentByFoe, SentByFriend,
   SentByGroupPeer, SentByGroups, SentByKill, SentByLine, SentByMap, SentByPeer,
-  SentByPlayer, SentByPushOff, SentBySessions, SentByTarget, SentToCharacter,
+  SentByPlayer, SentByPushOff, SentBySessions, SentByTarget, SentByWho,
+  SentToCharacter,
   SentToLink, TellChat, TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove,
-  TellUnit,
+  TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -516,7 +517,9 @@ pub fn directory(settings: Settings) -> Directory {
       | AskGame(TellFriend(..))
       | AskGame(TellGroups(..))
       | AskGame(TellGroupPeer(..))
-      | AskGame(TellUnit(..)) -> Error(Nil)
+      | AskGame(TellUnit(..))
+      | AskGame(TellWhoIndex(..))
+      | AskGame(ReadWho(..)) -> Error(Nil)
     }
   }
 }
@@ -640,6 +643,8 @@ fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
     tell_route.GroupsTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
+    | tell_route.WhoIndexTellKind(..)
+    | tell_route.WhoReadKind(..)
     | tell_route.OtherKind ->
       runtime.log(
         LogError,
@@ -667,6 +672,8 @@ pub fn tell_groups(
     | tell_route.GroupPeerTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
+    | tell_route.WhoIndexTellKind(..)
+    | tell_route.WhoReadKind(..)
     | tell_route.OtherKind ->
       runtime.log(
         LogError,
@@ -728,6 +735,24 @@ fn connection_deliver(
         tell_a_connection(registry: settings.registry, to:, request:)
     }
   }
+}
+
+/// Carries out one `Tell` of a connection's rule to the who index.
+pub fn tell_the_who_index(
+  index _index: Name(
+    Call(who_index.Message(WhoPlayer), who_index.Outgoing(WhoPlayer)),
+  ),
+  request _request: Request,
+) -> Result(Nil, Nil) {
+  Error(Nil)
+}
+
+/// Carries out a connection's `ReadWho`: the message the connection takes for it.
+pub fn read_who_table(
+  table _table: Name(who_table.Command(WhoPlayer)),
+  request _request: Request,
+) -> Result(Message, Nil) {
+  Error(Nil)
 }
 
 /// Carries out one `Tell` of a connection's rule to its own player's unit through the unit
@@ -1592,6 +1617,8 @@ fn recorded_join(request request: Request, writer writer: Writer) -> Request {
     | tell_route.GroupPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
     | tell_route.UnitTellKind(..)
+    | tell_route.WhoIndexTellKind(..)
+    | tell_route.WhoReadKind(..)
     | tell_route.OtherKind -> request
   }
 }
@@ -1606,7 +1633,8 @@ fn stamped_by_the_unit(message message: Message) -> Option(Now) {
     | SentByChat(..)
     | SentByFriend(..)
     | SentByGroups(..)
-    | SentByGroupPeer(..) -> None
+    | SentByGroupPeer(..)
+    | SentByWho(..) -> None
   }
 }
 

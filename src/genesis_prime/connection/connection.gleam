@@ -79,7 +79,7 @@ import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentByFriend, SentByGroupPeer, SentByGroups, SentBySessions, SentToCharacter,
+  SentByFriend, SentByGroupPeer, SentByGroups, SentBySessions, SentByWho, SentToCharacter,
   SentToLink,
 }
 import genesis_prime/unit/message as unit_message
@@ -234,6 +234,10 @@ fn connected(
         ),
         now:,
       )
+    OwnEvent(Woken(message: SentByWho(..))) -> #(
+      Connected(session:),
+      step.Effects(effects: []),
+    )
     OwnEvent(Woken(message: SentByGroupPeer(tell:))) ->
       settled(
         handled: connection_character.group_told(session:, now:, tell:),

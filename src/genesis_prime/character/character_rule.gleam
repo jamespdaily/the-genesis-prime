@@ -124,6 +124,7 @@
 //// | a use of a creature gives a collect item | the bags are asked as for a purchase of no cost: no room is one info log line, `ItemsNotSaved` or `SaveRefused` one warning or error line, and a store that does not answer ends the connection |
 //// | the picked item's Item2 row is missing | cannot happen: the load refuses the list (`creature_drop.select`), and a row that went missing ends the connection as a purchase's does |
 
+import genesis_prime/character/who_list
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/amp_reset
@@ -442,6 +443,8 @@ pub type Out {
   Invited(effect: friend_invite.ShellEffect)
   /// A watch, tell or retry timer of the group feature that the host carries out.
   Grouped(effect: group.ShellEffect)
+  /// A tell of the who list that the host carries out.
+  Listed(effect: who_list.ShellEffect)
   /// A development command line the tables allow, to be run by the host after what came
   /// before it; always the last out of its step.
   RunCommand(command: dev_command.Command)
@@ -597,7 +600,8 @@ fn sent_by(
     | character_message.MailEntered(..)
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
-    | character_message.Presence(..) -> None
+    | character_message.Presence(..)
+    | character_message.WhoEntered -> None
   }
 }
 
@@ -906,6 +910,7 @@ fn taken(
       )
     character_message.Presence(row:, realm:, online:) ->
       presence_read(state:, row:, realm:, online:)
+    character_message.WhoEntered -> #(state, [])
     character_message.MapChange(from:, move:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a map change")
@@ -4854,6 +4859,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Online(..)
     | Invited(..)
     | Grouped(..)
+    | Listed(..)
     | RunCommand(..)
     | Goes(..)
     | StartsReportDeadline(..)

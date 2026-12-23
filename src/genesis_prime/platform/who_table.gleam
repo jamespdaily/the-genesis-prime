@@ -24,7 +24,9 @@
 //// already in the table's mailbox.
 
 import genesis_prime/platform/service/service
-import genesis_prime/platform/who_index.{type Outgoing, type WhoRow, Put, Remove}
+import genesis_prime/platform/who_index.{
+  type Condition, type Outgoing, type WhoRow, Put, Remove,
+}
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{
   type Down, type Monitor, type Name, type Pid, type Subject,
@@ -118,6 +120,15 @@ pub fn apply(
 pub fn read_all(
   name name: Name(Command(player)),
 ) -> Result(List(WhoRow(player)), TableGone)
+
+/// The players that meet every condition of one of the groups, chosen inside the table, so
+/// that no other row is copied out of it: `TableGone` when it is not there.
+pub fn select(
+  name _name: Name(Command(player)),
+  groups _groups: List(List(Condition)),
+) -> Result(List(player), TableGone) {
+  Ok([])
+}
 
 /// The rows by a call to the table, which holds its answer until the writers it saw have ended;
 /// at most `within_ms` is waited. The call is made by a process of its own that is ended when

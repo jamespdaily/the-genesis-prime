@@ -1,5 +1,6 @@
 -module(mailbox_support_ffi).
--export([taken_or_ended/1, queued/1, kept_off_heap/1, call_waiting_from/2, in_a_receive/1, monitored/1, monitored_by/1, linked/1, waiting/1, tagged/2, tagged_by_reference/1]).
+-export([taken_or_ended/1, queued/1, kept_off_heap/1, call_waiting_from/2, in_a_receive/1, monitored/1, monitored_by/1, linked/1, waiting/1, tagged/2, tagged_by_reference/1,
+         rows_callers/1]).
 
 %% Waits until Pid answers sys:suspend, which a process does after taking every
 %% message that was in its mailbox before the request, and then lets it go on
@@ -96,3 +97,10 @@ monitored_by(Pid) ->
         {monitored_by, Watchers} -> [Watcher || Watcher <- Watchers, is_pid(Watcher)];
         undefined -> []
     end.
+
+%% The processes whose `Rows` call of a who table waits in its mailbox: the
+%% owner of each reply subject, {subject, Owner, Tag}, of a message sent to the
+%% table's name, {Name, {rows, Reply}}.
+rows_callers(Pid) ->
+    {messages, Messages} = process_info(Pid, messages),
+    [Owner || {_Name, {rows, {subject, Owner, _Tag}}} <- Messages].

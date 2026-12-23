@@ -23,6 +23,8 @@ genesis_prime/connection/tell_route.RequestKind.FriendTellKind genesis_prime/uni
 genesis_prime/connection/tell_route.RequestKind.GroupPeerTellKind genesis_prime/unit/exchange.GameAsk.TellGroupPeer
 genesis_prime/connection/tell_route.RequestKind.GroupPeerTellKind genesis_prime/unit/exchange.Message.SentByGroupPeer
 genesis_prime/connection/tell_route.RequestKind.GroupsTellKind genesis_prime/unit/exchange.GameAsk.TellGroups
+genesis_prime/connection/tell_route.RequestKind.WhoIndexTellKind genesis_prime/unit/exchange.GameAsk.TellWhoIndex
+genesis_prime/connection/tell_route.RequestKind.WhoReadKind genesis_prime/unit/exchange.GameAsk.ReadWho
 genesis_prime/map/message.Delivered.News genesis_prime/unit/exchange.StaySent.SentByPeer
 genesis_prime/map/message.Delivered.Said genesis_prime/unit/exchange.StaySent.SentByLine
 genesis_prime/map/message.Inbound.StrikeAnswered genesis_prime/map/message.Payload.Struck

@@ -56,6 +56,15 @@ type Held(player) {
   Held(row: WhoRow(player), watch: WatchId)
 }
 
+/// A test of one numeric field of a row's player, which the table's select keeps rows by
+/// (genesis_prime/platform/who_table `select`). `field` is the field's place in the player's
+/// record, counted from 1 with the record's name in the first place.
+pub type Condition {
+  AtLeast(field: Int, value: Int)
+  Below(field: Int, value: Int)
+  OneOf(field: Int, values: List(Int))
+}
+
 /// The rows held by character id, the character each open watch belongs to, and the number the
 /// next watch gets.
 pub opaque type State(player) {

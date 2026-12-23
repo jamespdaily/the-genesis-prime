@@ -810,6 +810,14 @@ pub fn family_rows() -> List(Row) {
       ),
     ),
     Row(
+      module: connection,
+      type_name: "Message",
+      variants: ["SentByWho"],
+      cover: Independent(
+        "the connection reads the who table and sends itself what it read, so it has one sender, and it meets no relation fact",
+      ),
+    ),
+    Row(
       module: platform_connection,
       type_name: "Request",
       variants: ["AskStore", "AskHandOff", "AskSessions"],

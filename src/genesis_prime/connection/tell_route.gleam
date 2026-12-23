@@ -3,6 +3,7 @@
 //// landing is delivered as (genesis_prime/root/server holds the directory; the game's
 //// connection host sends its map tells the same way).
 
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/groups/groups_rule
@@ -10,13 +11,16 @@ import genesis_prime/platform/socket/exchange.{
   AskGame, AskHandOff, AskSessions, AskStore,
 } as _
 import genesis_prime/platform/step/step.{type Address, type Now}
+import genesis_prime/platform/who_index
 import genesis_prime/shared/chat/chat_tell.{type Tell as ChatTell}
+import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/shared/group/group_tell.{type Tell as GroupTell}
 import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun,
   AskPresence, Change, Event, SentByChat, SentByFriend, SentByGroupPeer, Strike,
-  TellChat, TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove, TellUnit,
+  ReadWho, TellChat, TellFriend, TellGroupPeer, TellGroups, TellMap, TellMove,
+  TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail.{type Mail}
 import genesis_prime/unit/message.{type HostTold}
@@ -31,6 +35,8 @@ pub type RequestKind {
   GroupsTellKind(message: groups_rule.Message)
   UnitTellKind(told: HostTold, stamp: Now)
   MapJoinKind(map: MapId, join: map_message.Message)
+  WhoIndexTellKind(message: who_index.Message(WhoPlayer))
+  WhoReadKind(request: WhoRequest, conditions: List(List(who_index.Condition)))
   OtherKind
 }
 
@@ -42,6 +48,9 @@ pub fn kind_of(request request: Request) -> RequestKind {
     AskGame(TellGroupPeer(tell:)) -> GroupPeerTellKind(tell:)
     AskGame(TellGroups(message:)) -> GroupsTellKind(message:)
     AskGame(TellUnit(told:, stamp:, ..)) -> UnitTellKind(told:, stamp:)
+    AskGame(TellWhoIndex(message:)) -> WhoIndexTellKind(message:)
+    AskGame(ReadWho(request:, conditions:)) ->
+      WhoReadKind(request:, conditions:)
     AskGame(AskMap(map:, message: map_message.Join(..) as join)) ->
       MapJoinKind(map:, join:)
     AskGame(AskMap(..))
@@ -67,8 +76,12 @@ pub fn told_to_a_connection(
     ChatTellKind(tell:) -> Ok(SentByChat(tell:))
     FriendTellKind(tell:) -> Ok(SentByFriend(tell:))
     GroupPeerTellKind(tell:) -> Ok(SentByGroupPeer(tell:))
-    GroupsTellKind(..) | UnitTellKind(..) | MapJoinKind(..) | OtherKind ->
-      Error(Nil)
+    GroupsTellKind(..)
+    | UnitTellKind(..)
+    | MapJoinKind(..)
+    | WhoIndexTellKind(..)
+    | WhoReadKind(..)
+    | OtherKind -> Error(Nil)
   }
 }
 
@@ -82,6 +95,8 @@ pub fn told_to_a_unit(request request: Request) -> Result(#(Mail, Now), Nil) {
     | GroupPeerTellKind(..)
     | GroupsTellKind(..)
     | MapJoinKind(..)
+    | WhoIndexTellKind(..)
+    | WhoReadKind(..)
     | OtherKind -> Error(Nil)
   }
 }

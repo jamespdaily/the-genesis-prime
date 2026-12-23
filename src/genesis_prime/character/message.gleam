@@ -362,6 +362,8 @@ pub type Message {
   /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, realm: Int, online: Bool)
+  /// The player is in the world: the who index is told its row.
+  WhoEntered
 }
 
 /// What the unit tells the character happened, in the order the unit made it.

@@ -508,6 +508,8 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [group_effect(effect:)]),
       )
+    [character_rule.Listed(..), ..rest] ->
+      carried_out(session:, original:, now:, outs: rest, written:)
     [character_rule.RunCommand(command:), ..rest] ->
       case rest {
         [] -> connection_chat.Command(session:, written:, command:)
