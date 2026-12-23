@@ -254,6 +254,7 @@ pub fn delivered(
         False -> #(trade, [])
       }
     Show(..) -> #(trade, [])
+    trades_rule.Registered(..) -> #(trade, [])
   }
 }
 

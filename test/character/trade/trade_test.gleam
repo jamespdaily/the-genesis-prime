@@ -197,6 +197,93 @@ pub fn a_late_refusal_of_an_older_invite_does_not_free_the_new_one_test() -> Nil
   assert desk.everyone(accepted) == #([Result(3, 0)], [Result(3, 0)], [])
 }
 
+pub fn the_partner_is_told_of_an_invite_only_once_the_service_holds_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Whom Bo ignores, what each client is written once Ann's tell reaches the service, and what
+  // Bo's 0x18c then writes.
+  let rows = [
+    #(
+      "Bo may trade",
+      [],
+      #([], [Shown(desk.unit_id(ann))], []),
+      #([Result(3, 0)], [Result(3, 0)], []),
+    ),
+    #("Bo ignores Ann", [ann], #([Result(17, 1)], [], []), #([], [], [])),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, ignored, written, accepted) = row
+    let played =
+      desk.desk()
+      |> desk.with_person(number: bo, change: fn(person) {
+        Person(..person, ignored:)
+      })
+      |> desk.invite(from: ann, to: bo)
+      |> desk.deliver_except_tells(from: ann)
+      |> desk.deliver
+    assert desk.everyone(played) == written as name
+
+    let answered =
+      played
+      |> desk.forget
+      |> desk.ask(number: bo, asked: trade.Accepts)
+      |> desk.deliver
+    assert desk.everyone(answered) == accepted as name
+  })
+}
+
+pub fn an_invite_that_ends_before_the_service_holds_it_is_never_told_test() -> Nil {
+  use <- owned_test.run(5000)
+  // What ends Ann's invite before the service's answer to it reaches her, and the result she is
+  // written, with the end flag.
+  let rows: List(#(String, fn(Desk) -> Desk, Int)) = [
+    #(
+      "Ann cancels",
+      fn(invited) {
+        invited
+        |> desk.deliver_except(held: ann)
+        |> desk.ask(number: ann, asked: trade.Cancels)
+      },
+      2,
+    ),
+    #(
+      "Ann leaves the world",
+      fn(invited) {
+        invited
+        |> desk.deliver_except(held: ann)
+        |> desk.leaves_world(number: ann)
+      },
+      1,
+    ),
+    #(
+      "the service ends",
+      fn(invited) {
+        invited
+        |> desk.deliver_except_tells(from: ann)
+        |> desk.service_restarts
+      },
+      13,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, ends, code) = row
+    let played =
+      desk.desk()
+      |> desk.invite(from: ann, to: bo)
+      |> ends
+      |> desk.deliver
+    assert desk.everyone(played) == #([Result(code, 1)], [], []) as name
+    assert !desk.posted_to(played, number: bo) as name
+    assert desk.timer_lengths(played) == [] as name
+
+    let again =
+      played
+      |> desk.forget
+      |> desk.invite(from: ann, to: bo)
+      |> desk.deliver
+    assert desk.everyone(again) == #([], [Shown(desk.unit_id(ann))], []) as name
+  })
+}
+
 pub fn an_invite_from_an_ignored_player_is_not_shown_test() -> Nil {
   use <- owned_test.run(5000)
   let played =
@@ -295,8 +382,18 @@ pub fn a_cancel_or_decline_with_no_trade_changes_nothing_test() -> Nil {
   })
 }
 
+/// Whether the rule told another player's connection of a trade.
+fn tells_partner(outs: List(character_rule.Out)) -> Bool {
+  list.any(outs, fn(out) {
+    case out {
+      character_rule.Traded(trade.TellPartner(..)) -> True
+      _ -> False
+    }
+  })
+}
+
 /// The character's rule after its client invited the player at the unit 102, who stands where
-/// it does: the character, its rules and the invite's facts.
+/// it does, and the service answered that it holds the invite: the character and its rules.
 fn inviting() -> #(character.State, character_rule.Rules) {
   let #(player, rules) = driver.a_medic_at(level: 3)
   let facts = facts_support.at(dict.new(), now_ms: 0)
@@ -317,14 +414,27 @@ fn inviting() -> #(character.State, character_rule.Rules) {
         ),
       ),
     ])
-  assert list.any(outs, fn(out) {
-    case out {
-      character_rule.Traded(trade.TellPartner(..)) -> True
-      _ -> False
-    }
-  })
-    as "the partner is told of the invite"
-  #(invited, rules)
+  let assert [invite] =
+    list.filter_map(outs, fn(out) {
+      case out {
+        character_rule.Traded(trade.TellTrades(
+          message: trades_rule.Message(
+            command: trades_rule.Inviting(invite:),
+            ..,
+          ),
+          ..,
+        )) -> Ok(invite)
+        _ -> Error(Nil)
+      }
+    })
+    as "the service is told of the invite"
+  assert !tells_partner(outs) as "the service has not answered"
+  let #(held, outs) =
+    driver.steps(state: invited, rules:, messages: [
+      character_message.TradeDelivered(trades_rule.Registered(invite:)),
+    ])
+  assert tells_partner(outs) as "the partner is told of the invite"
+  #(held, rules)
 }
 
 /// The result code and end flag of each 0x196 among what the rule wrote.

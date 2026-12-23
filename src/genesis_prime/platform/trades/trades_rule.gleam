@@ -115,6 +115,9 @@ pub type Delivery {
   Show(invite: InviteRef, to: UnitAddress, inviter_unit_id: Int)
   /// 0x196 with `result`; `ended` is its end flag.
   Resulted(invite: InviteRef, result: TradeResult, ended: Bool)
+  /// The service holds the inviter's `Inviting`: the inviter's connection may tell the invited
+  /// player, whose answer then finds the invite.
+  Registered(invite: InviteRef)
 }
 
 /// How long an invite waits for its answer.

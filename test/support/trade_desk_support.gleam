@@ -1,7 +1,7 @@
 //// Players and the trades service, stepped by a test with no process: each player's trade
 //// feature (`character/trade/trade`), the service's rule (`platform/trades/trades_rule`) and the
-//// messages between them, delivered in the order they were sent unless a test holds one player's
-//// back. Player `n` is on the connection `n`, is the character `n`, has the unit at the address of
+//// messages between them, delivered in the order they were sent unless a test holds back those
+//// for one player, or one player's tells to the service. Player `n` is on the connection `n`, is the character `n`, has the unit at the address of
 //// number `n` and unit id `100 + n`, and sees every other player at the place it stands.
 //// Players 1, 2 and 3 are Ann, Bo and Cy, 1 m apart, alive and out of combat.
 ////
@@ -74,6 +74,10 @@ pub opaque type Desk {
     written: Dict(Int, List(Written)),
     timers: Dict(TimerId, Int),
     watched: Dict(WatchId, Int),
+    /// The watch each player's feature holds on the service.
+    watching: Dict(Int, WatchId),
+    /// The player of every message ever posted to one.
+    posted_for: List(Int),
   )
 }
 
@@ -111,6 +115,8 @@ pub fn desk() -> Desk {
     written: dict.new(),
     timers: dict.new(),
     watched: dict.new(),
+    watching: dict.new(),
+    posted_for: [],
   )
 }
 
@@ -214,9 +220,11 @@ fn apply(
         posted(desk, ToService(message))
       trade.Shell(effect: trade.TellPartner(to:, tell:)) ->
         posted(desk, ToPartner(player_at(to), tell))
-      trade.Shell(effect: trade.Watch(..))
-      | trade.Shell(effect: trade.Unwatch(..))
-      | trade.Log(..) -> desk
+      trade.Shell(effect: trade.Watch(watch:, ..)) ->
+        Desk(..desk, watching: dict.insert(desk.watching, number, watch))
+      trade.Shell(effect: trade.Unwatch(..)) ->
+        Desk(..desk, watching: dict.delete(desk.watching, number))
+      trade.Log(..) -> desk
     }
   })
 }
@@ -231,7 +239,11 @@ fn player_at(address) -> Int {
 }
 
 fn posted(desk: Desk, mail: Mail) -> Desk {
-  Desk(..desk, mail: list.append(desk.mail, [mail]))
+  let posted_for = case mail {
+    ToPartner(to:, ..) | ToPlayer(to:, ..) -> [to, ..desk.posted_for]
+    ToService(..) -> desk.posted_for
+  }
+  Desk(..desk, mail: list.append(desk.mail, [mail]), posted_for:)
 }
 
 fn wrote(desk: Desk, number: Int, frame: Frame) -> Desk {
@@ -325,20 +337,73 @@ pub fn deliver(desk: Desk) -> Desk {
 /// Delivers every message except those for the player `held`, which wait, in order, until none
 /// other is left.
 pub fn deliver_except(desk: Desk, held held: Int) -> Desk {
-  let for_held = fn(mail) {
+  deliver_unless(desk, fn(mail) {
     case mail {
       ToPartner(to:, ..) | ToPlayer(to:, ..) -> to == held
       ToService(..) -> False
     }
-  }
-  case list.split_while(desk.mail, for_held) {
+  })
+}
+
+/// Delivers every message except what the player `from` tells the service, which waits, in
+/// order, until none other is left.
+pub fn deliver_except_tells(desk: Desk, from from: Int) -> Desk {
+  deliver_unless(desk, fn(mail) {
+    case mail {
+      ToService(trades_rule.Message(connection:, ..)) ->
+        connection == ConnectionId(from)
+      ToPartner(..) | ToPlayer(..) -> False
+    }
+  })
+}
+
+fn deliver_unless(desk: Desk, waits: fn(Mail) -> Bool) -> Desk {
+  case list.split_while(desk.mail, waits) {
     #(_, []) -> desk
     #(waiting, [next, ..rest]) ->
-      deliver_except(
+      deliver_unless(
         delivered(Desk(..desk, mail: list.append(waiting, rest)), next),
-        held:,
+        waits,
       )
   }
+}
+
+/// The service ends, with what waits for it and all it holds, and a new one starts: each player
+/// who watched it sees the watch end.
+pub fn service_restarts(desk: Desk) -> Desk {
+  let kept =
+    list.filter(desk.mail, fn(mail) {
+      case mail {
+        ToService(..) -> False
+        ToPartner(..) | ToPlayer(..) -> True
+      }
+    })
+  let restarted =
+    Desk(
+      ..desk,
+      service: trades_rule.new(trades_rule.rule().settings),
+      mail: kept,
+      timers: dict.new(),
+      watched: dict.new(),
+      watching: dict.new(),
+    )
+  list.fold(dict.to_list(desk.watching), restarted, fn(desk, entry) {
+    let #(number, watch) = entry
+    let assert Ok(decided) =
+      trade.watch_ended(
+        trade: trade_of(desk, number),
+        watch:,
+        end: step.Crashed,
+      )
+      as "the watch is the feature's"
+    apply(desk, number, decided)
+  })
+}
+
+/// Whether any message was ever posted to player `number`: another player's tell or a delivery
+/// of the service.
+pub fn posted_to(desk: Desk, number number: Int) -> Bool {
+  list.contains(desk.posted_for, number)
 }
 
 /// Fires every timer the service holds, then delivers nothing.
