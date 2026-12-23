@@ -319,7 +319,8 @@ fn standing_door(
 /// Message 0x262 for the object as unit `unit_id`, stamped with
 /// `server_time_estimate_start`, the map's server time (`server_clock.server_time`). A
 /// door the server opens and shuts is created in its `stand`; any other object has
-/// `None` and sends no stat 12, so the client keeps the prop as its area file has it.
+/// `None` and sends no stat 12, so a door of these stands in state 0, which the client shows
+/// as any state but 3 (`0x14046cdc0.door`).
 pub fn create(
   object object: StaticObject,
   unit_id unit_id: Int,

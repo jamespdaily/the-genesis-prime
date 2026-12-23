@@ -15,7 +15,6 @@ import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
   type DungeonEvent, type Step, Counted, Named,
 }
-import genesis_prime/root/content/spawn as content_spawn
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -157,9 +156,7 @@ pub fn a_dungeon_event_row_that_is_missing_or_another_events_fails_the_load_test
 pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
-  let assert Ok(rows) =
-    content_spawn.rows(db: content_support.connect(database:))
-    as "the query ran"
+  let rows = content_support.stored_spawns(database:)
   let tables = character_tables.shared()
   // A door is unit type 4 (`opcode.0x262.type_data`).
   let stored =
