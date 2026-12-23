@@ -7,6 +7,7 @@
 //// supervision: server ─ trades supervisor (temporary; 3 restarts in 60 s) ─ trades service
 ////
 //// invite:  inviter conn ── Inviting ─────────────────────────────▶ trades (the 30 s clock starts)
+////          inviter conn ◀───────────────────────────── Registered ── trades
 ////          inviter conn ── trade_tell.Invite ──▶ invited unit ──▶ invited conn
 ////          invited conn ── Offer (checks passed) ───────────────▶ trades ── Show ──▶ invited ─▶ 0x193
 ////                       ── Refuse (checks failed) ──────────────▶ trades ── Resulted ─▶ inviter ─▶ 0x196
@@ -17,7 +18,8 @@
 //// ```
 ////
 //// One sender's tells arrive in the order sent, so a `Cancel` or a `Leave` of the inviter is
-//// always taken after its `Inviting`.
+//// always taken after its `Inviting`. The inviter tells the invited player only at `Registered`,
+//// so an `Offer` or a `Refuse` is taken after the `Inviting` too.
 ////
 //// What fails, and what a client sees:
 //// - **An invite not answered in 30 s** ends with PlayerCanceled for each side the service
@@ -30,7 +32,8 @@
 //// - **The service is not running:** the same, at once, to the inviter.
 //// - **Crossed invites:** the first `Offer` taken makes the trade. The other's sender is then in
 ////   a trade, and its invite is dropped with no frame: the 0x193 the winner's connection wrote
-////   replaced its client's record, and an end would free the winning trade.
+////   replaced its client's record, and an end would free the winning trade. An invite whose
+////   sender takes that 0x193 before its `Registered` is told to nobody and ends with its time.
 //// - **A message for an invite the service does not hold** (cancelled, expired, or from before a
 ////   restart) changes nothing.
 
@@ -92,7 +95,8 @@ pub type Message {
 
 /// What the teller's character does.
 pub type Command {
-  /// The inviter's, before it tells the invited player: the invite exists and its time starts.
+  /// The inviter's 0x192 passed its checks: the invite exists and its time starts. The service
+  /// answers `Registered`.
   Inviting(invite: InviteRef)
   /// The invited player's checks passed: show it, unless a side is busy. `invited` is the
   /// teller's unit, which `Show` names back, and `inviter_unit_id` the id 0x193 carries.
@@ -210,6 +214,7 @@ fn inviting(state: State, teller: ConnectionId, ref: InviteRef) -> Done {
     [
       Watch(watch:, target: Connection(teller)),
       OwnEffect(StartServiceTimer(timer:, after_ms: state.settings.invite_ms)),
+      send(teller, Registered(invite: ref)),
     ],
   )
 }
