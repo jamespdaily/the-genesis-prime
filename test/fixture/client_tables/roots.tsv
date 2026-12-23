@@ -3055,3 +3055,4 @@ Creature2	26369	a relic node	harvest_node_test (the harvest nodes and gathering 
 Item2	16051	Novice Chainsaw	harvest_node_test (the harvest nodes and gathering tools)
 Item2	17978	Novice Relic Blaster	harvest_node_test (the harvest nodes and gathering tools)
 Quest2	9031	a first mining quest	harvest_tool_grant_test
+Creature2	20408	Titanium Node (Mining tier 2, level 15)	tool_press_test
