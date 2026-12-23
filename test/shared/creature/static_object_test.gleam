@@ -38,6 +38,7 @@ import genesis_prime/shared/creature/static_object.{
   type StaticObject, Health, StaticObject,
 }
 import genesis_prime/shared/unit/player_unit
+import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/sight/frames
 import gleam/list
 import gleam/option.{Some}
@@ -329,7 +330,7 @@ pub fn a_door_is_created_with_its_stand_state_test() -> Nil {
       ..vectors_object(),
       unit_type: static_object.Door,
       level: Some(1),
-      health: Some(Health(value: 52, source: unit_fields.Recorded)),
+      health: Some(Health(value: 52, max: 52)),
     )
   list.each(
     [
