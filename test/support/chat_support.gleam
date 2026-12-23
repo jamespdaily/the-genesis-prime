@@ -158,6 +158,7 @@ pub fn frames_of(effects: List(chat.Effect)) -> List(Frame) {
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
+      | chat.SaysToParty(..)
       | chat.RunCommand(..) -> Error(Nil)
     }
   })
@@ -179,6 +180,7 @@ pub fn tells_of(
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
+      | chat.SaysToParty(..)
       | chat.RunCommand(..) -> Error(Nil)
     }
   })

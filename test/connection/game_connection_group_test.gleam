@@ -18,6 +18,7 @@
 
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/bit_stream.{TextTooLong}
+import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/group_invite.{GroupInvite}
 import genesis_prime/data/message/group_invite_result
 import genesis_prime/data/message/group_invited
@@ -26,7 +27,9 @@ import genesis_prime/data/message/group_left
 import genesis_prime/data/message/group_member_flags_changed
 import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/group_result
+import genesis_prime/data/message/send_chat_line
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/exchange.{FromGame}
 import genesis_prime/platform/step/step.{ConnectionId, LogError, WatchId}
@@ -37,6 +40,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import support/chat_support
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
 import support/groups_desk_support as desk_support
@@ -424,4 +428,87 @@ pub fn game_connection_group_a_refused_rejoin_leaves_the_groups_test() -> Nil {
     )
   let #(_, second) = invited_by_name(state)
   assert second > first as "no late reply to the first names the second"
+}
+
+pub fn two_players_in_different_maps_read_each_others_party_lines_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let elsewhere = MapId(world_id: 870, instance: 0)
+  let desk =
+    desk_support.open(service.started())
+    |> desk_support.enter(number: 1)
+    |> desk_support.enter_in(number: 2, map: elsewhere)
+    |> desk_support.group_up
+  let group_id = joined(desk:, number: 1).group.group_id
+  let desk = desk_support.forget(desk)
+  let leave = fn(desk) {
+    desk_support.send(
+      desk,
+      number: 1,
+      message_id: 0x042B,
+      body: message_support.packed([#(64, group_id), #(1, 0)]),
+    )
+  }
+  let say = fn(desk, number, text) {
+    desk_support.send(
+      desk:,
+      number:,
+      message_id: send_chat_line.message_id,
+      body: chat_support.body(
+        type_id: 7,
+        channel_id: 0,
+        text:,
+        formats: [],
+        message_id: number,
+      ),
+    )
+  }
+  let chat = fn(desk, number) {
+    desk_support.written_among(desk:, number:, ids: [0x01C2, 0x01C8, 0x01D3])
+  }
+  let heard = fn(desk, number) {
+    desk_support.frames(
+      desk:,
+      number:,
+      id: chat_line.message_id,
+      decode: chat_line.decode,
+    )
+    |> list.map(fn(line) {
+      #(
+        line.channel_type,
+        line.sender_name,
+        bit_stream.from_utf16(line.text),
+        line.unit_id,
+      )
+    })
+  }
+  let desk =
+    say(desk, 1, "over here")
+    |> desk_support.until(what: "player 2 hears the line", done: fn(desk) {
+      chat(desk, 1) != [] && chat(desk, 2) != []
+    })
+  assert chat(desk, 1) == [0x01C2] && chat(desk, 2) == [0x01C8]
+  assert heard(desk, 2) == [#(7, "Ab Cd", Ok("over here"), 0)]
+    as "a speaker in another map is named with no unit"
+  let desk =
+    say(desk_support.forget(desk), 2, "coming")
+    |> desk_support.until(what: "player 1 hears the answer", done: fn(desk) {
+      chat(desk, 1) != [] && chat(desk, 2) != []
+    })
+  assert heard(desk, 1) == [#(7, "Cd Ef", Ok("coming"), 0)]
+  assert chat(desk, 2) == [0x01C2]
+
+  // A line typed before the speaker leaves reaches everyone before the departure does.
+  let both = [0x01C2, 0x01C8, 0x042D]
+  let order = fn(desk, number) {
+    desk_support.written_among(desk:, number:, ids: both)
+  }
+  let desk =
+    say(desk_support.forget(desk), 1, "bye")
+    |> leave
+    |> desk_support.until(what: "both are out", done: fn(desk) {
+      list.contains(order(desk, 1), 0x042D)
+      && list.contains(order(desk, 2), 0x042D)
+    })
+  assert order(desk, 1) == [0x01C2, 0x042D]
+  assert order(desk, 2) == [0x01C8, 0x042D]
 }

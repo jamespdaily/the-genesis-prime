@@ -11,6 +11,7 @@ import genesis_prime/character/character_name
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/group_invited
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/groups/groups_rule.{type Addressed}
 import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -26,10 +27,13 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/erlang/process
 import gleam/list
+import gleam/option.{Some}
+import shared/player/departures_support
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
 import support/groups_service_support.{type Groups} as service
 import support/message_support
+import support/place_support
 import tools/open_wait
 
 pub type Player {
@@ -103,11 +107,40 @@ pub fn selecting(number: Int) -> game_connection.State {
 
 /// Starts the player's stand-in connection and takes it into the world.
 pub fn enter(desk desk: Desk, number number: Int) -> Desk {
-  let _stand_in = service.connect(groups: desk.groups, connection: number)
   let character = character_of(number)
-  let #(state, taken) =
+  let entered =
     support.entered_from(in_character_select: selecting(number), character:)
-  let player = Player(state:, name: character.name, written: [], retries: [])
+  seat(desk:, number:, name: character.name, entered:)
+}
+
+/// `enter` for a player saved in the world of `map`, which that map takes.
+pub fn enter_in(desk desk: Desk, number number: Int, map map: MapId) -> Desk {
+  let character =
+    store.Character(
+      ..character_of(number),
+      place: Some(place_support.at(
+        world_id: map.world_id,
+        world_zone_id: 0,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+      )),
+    )
+  let #(state, joining) =
+    support.joining_from(in_character_select: selecting(number), character:)
+  let entered = departures_support.joined_in_map(state:, joining:, map:)
+  seat(desk:, number:, name: character.name, entered:)
+}
+
+fn seat(
+  desk desk: Desk,
+  number number: Int,
+  name name: String,
+  entered entered: #(game_connection.State, ConnectionStep(Request)),
+) -> Desk {
+  let _stand_in = service.connect(groups: desk.groups, connection: number)
+  let #(state, taken) = entered
+  let player = Player(state:, name:, written: [], retries: [])
   Desk(..desk, players: dict.insert(desk.players, number, player))
   |> carry(number:, taken:)
 }
@@ -349,6 +382,12 @@ pub fn grouped(groups: Groups) -> Desk {
   open(groups)
   |> enter(number: 1)
   |> enter(number: 2)
+  |> group_up
+}
+
+/// Player 1 invites player 2, who accepts; every frame it gives is taken.
+pub fn group_up(desk: Desk) -> Desk {
+  desk
   |> invite(from: 1, to: 2)
   |> until(what: "the invite to player 2", done: fn(desk) {
     group_ids(desk:, number: 2) == [0x041F]
@@ -377,6 +416,16 @@ pub fn group_ids(desk desk: Desk, number number: Int) -> List(Int) {
     0x0405, 0x041D, 0x041F, 0x0424, 0x0427, 0x042D, 0x0437, 0x0443, 0x0447,
     0x0450, 0x0456,
   ]
+  written_among(desk:, number:, ids:)
+}
+
+/// The message ids among `ids` of the frames the connection has written since the last
+/// `forget`, in order.
+pub fn written_among(
+  desk desk: Desk,
+  number number: Int,
+  ids ids: List(Int),
+) -> List(Int) {
   list.map(the_player(desk:, number:).written, fn(frame) { frame.message_id })
   |> list.filter(fn(id) { list.contains(ids, id) })
 }

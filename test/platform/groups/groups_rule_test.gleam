@@ -11,6 +11,7 @@ import genesis_prime/data/message/group_action_result
 import genesis_prime/data/message/group_character.{GroupCharacter}
 import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/group_result
+import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/groups/groups_rule.{
   type Delivery, type GroupId, type State, ActionResult, Added, Card,
   FlagsChanged, GroupId, InviteResult, Invited, JoinRequested, Joined, Member,
@@ -20,6 +21,7 @@ import genesis_prime/platform/step/step.{
   CancelServiceTimer, Connection, ConnectionId, LogWarning, OwnEffect, Watch,
 }
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
@@ -1437,4 +1439,141 @@ pub fn groups_rule_every_group_left_reason_is_one_the_client_indexes_test() -> N
       list.contains(indexed, group_remove_reason.to_value(reason))
     })
   })
+}
+
+/// A party line as its speaker's connection gives it.
+fn spoken(number: Int) -> groups_rule.Spoken {
+  groups_rule.Spoken(
+    name: groups.name(number),
+    faction_id: 166,
+    unit_id: number,
+    map: MapId(world_id: 3460, instance: 0),
+    incarnation: 77,
+    text: [0x68, 0x69],
+    formats: [],
+  )
+}
+
+/// The player `number` says a party line for `group` on the connection `connection`, as the
+/// request 5.
+fn say(
+  state state: State,
+  connection connection: Int,
+  number number: Int,
+  group group: GroupId,
+) -> #(State, groups.Step) {
+  groups.told(
+    state:,
+    connection:,
+    command: groups_rule.Said(
+      from: groups.id(number),
+      group:,
+      request: 5,
+      spoken: spoken(number),
+    ),
+  )
+}
+
+pub fn a_party_line_reaches_each_other_online_member_once_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, group) =
+    groups.group_of(
+      state: groups.world([1, 2, 3, 4, 5, 6, 7]),
+      leader: 1,
+      members: [2, 3, 4],
+    )
+  let #(state, _) = groups.group_of(state:, leader: 5, members: [6])
+  let #(state, _) =
+    groups.told(
+      state:,
+      connection: 4,
+      command: groups_rule.Absent(groups.id(4)),
+    )
+  let #(_, said) = say(state:, connection: 1, number: 1, group:)
+  assert groups.to(done: said, number: 1)
+    == [groups_rule.SayAnswered(request: 5, accepted: True)]
+    as "the speaker is answered and not sent its own line"
+  list.each([2, 3], fn(number) {
+    assert groups.to(done: said, number:)
+      == [groups_rule.Heard(group:, from: groups.id(1), spoken: spoken(1))]
+  })
+  assert groups.sent_count(said) == 3
+    as "nothing for the member out of the world, another group or a player in none"
+}
+
+pub fn a_party_line_for_a_group_the_character_has_left_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, group) =
+    groups.group_of(state: groups.world([1, 2, 3, 4]), leader: 1, members: [
+      2,
+      3,
+    ])
+  let told = fn(state, connection, command) {
+    groups.told(state:, connection:, command:).0
+  }
+  let left = told(state, 2, groups_rule.Leave(from: groups.id(2), group:))
+  let kicked =
+    told(
+      state,
+      1,
+      groups_rule.Kick(from: groups.id(1), group:, member: groups.id(2)),
+    )
+  let #(elsewhere, _) = groups.group_of(state: kicked, leader: 4, members: [2])
+  let rows = [
+    #("left", left),
+    #("kicked", kicked),
+    #("now in another group", elsewhere),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, state) = row
+    let #(_, said) = say(state:, connection: 2, number: 2, group:)
+    assert groups.to(done: said, number: 2)
+      == [groups_rule.SayAnswered(request: 5, accepted: False)]
+      as what
+    assert groups.sent_count(said) == 1 as what
+  })
+  // The character is on connection 9 now: its old connection's line is for no one.
+  let replaced = told(state, 9, groups_rule.Present(groups.card(2)))
+  let #(_, stale) = say(state: replaced, connection: 2, number: 2, group:)
+  assert support.sends(stale) == [] as "an old connection"
+}
+
+/// The ids of the `count` groups the service makes for players 1 and 2, one after the other,
+/// in the start numbered `start`.
+fn groups_made(start start: Int, count count: Int) -> List(GroupId) {
+  let state =
+    list.fold(
+      [1, 2],
+      groups_rule.new(groups_rule.rule(start:).settings),
+      fn(state, number) { groups.present(state:, number:).0 },
+    )
+  let #(_, made) =
+    list.fold(groups.numbers(count), #(state, []), fn(so_far, _) {
+      let #(state, group) =
+        groups.group_of(state: so_far.0, leader: 1, members: [2])
+      let #(state, _) =
+        groups.told(
+          state:,
+          connection: 1,
+          command: groups_rule.Disband(from: groups.id(1), group:),
+        )
+      #(state, [group, ..so_far.1])
+    })
+  made
+}
+
+pub fn a_group_id_is_not_used_again_after_the_service_restarts_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The nearest two starts: `runtime.unique_id` gives a later one a higher number.
+  let before = groups_made(start: 7, count: 60)
+  let after = groups_made(start: 8, count: 60)
+  let number = fn(group) {
+    let GroupId(number) = group
+    number
+  }
+  let assert Ok(last) = list.max(list.map(before, number), with: int.compare)
+    as "groups were made before the restart"
+  assert list.length(list.unique(before)) == 60
+  assert list.all(after, fn(group) { number(group) > last })
+    as "every id after the restart is past every one before it, so no other count of groups meets one"
 }

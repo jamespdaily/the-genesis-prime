@@ -107,7 +107,7 @@ pub fn member(number: Int) -> Member {
 
 /// The rule with the settings it ships, and no one in the world.
 pub fn empty() -> State {
-  groups_rule.new(groups_rule.rule().settings)
+  groups_rule.new(groups_rule.rule(start: 0).settings)
 }
 
 pub type Step =
