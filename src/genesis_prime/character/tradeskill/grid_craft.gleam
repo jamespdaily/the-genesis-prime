@@ -23,7 +23,6 @@
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/tradeskill/craft
-import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/item_price
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
@@ -430,13 +429,7 @@ pub fn finish(
     craft.usable_entry(book:, tables:, schematic: base)
     |> result.map_error(Shared),
   )
-  let variant =
-    made(
-      tables:,
-      base:,
-      marker: held.marker,
-      known: set.union(known, tradeskill_book.auto_recipes(book:, tables:)),
-    )
+  let variant = made(tables:, base:, marker: held.marker, known:)
   use award <- result.try(
     craft.award_of(tables:, schematic: base) |> result.map_error(Shared),
   )
