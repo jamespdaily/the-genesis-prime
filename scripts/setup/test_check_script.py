@@ -3461,6 +3461,7 @@ class QuickCheckTest(unittest.TestCase):
             "test_repeat_tests": [".github/workflows/check.yml", "test/genesis_prime_test.gleam"],
             "client-suite": [
                 "test/fixture/client_tables/**", scripts + "/**", ".claude/skills/playing-live/scripts/**",
+                "src/genesis_prime/data/message/schema.toml",
             ],
         }
         for check, paths in reads.items():
