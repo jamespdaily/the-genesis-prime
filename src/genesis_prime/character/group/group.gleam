@@ -16,7 +16,9 @@
 //// ```
 ////
 //// - A party line is held here, not in the chat, which a map change makes anew. It is dropped
-////   when the service answers it, when the service is lost (0x1d3 NotInGroup) and at a camp.
+////   when the service answers it, when the service is lost (0x1d3 NotInGroup) and at a camp,
+////   which answers nothing: the members may have the line, and the client frees a line no
+////   answer reaches after 30 s and shows nothing (`0x140405cb0`).
 //// - A line is told at once, so it keeps its order against a later leave. What the service
 ////   sends back is written as the member frames are, in the order it arrives.
 //// - An invite or a join request goes to the named player's connection first, which holds the
@@ -89,6 +91,8 @@ const party_flags = 1
 
 /// A character's party lines before the groups service hears them: ten at once, then one a
 /// second, a guess the server makes, so that one player cannot fill the one service's mailbox.
+/// It is also the most lines that wait for the service's answer, which bounds the mailbox when
+/// the service is slow.
 const line_burst = 10
 
 const lines_a_second = 1
@@ -378,6 +382,7 @@ pub fn says(
   now_ms now_ms: Int,
   line line: chat.PartyLine,
 ) -> #(State, List(Effect)) {
+  let waiting = dict.size(group.lines)
   case group.group, group.service {
     Some(id), Up(watch:, me:) ->
       case
@@ -387,6 +392,9 @@ pub fn says(
         )
       {
         Error(Nil) -> #(group, [refused_line(line:, result: Throttled)])
+        Ok(_) if waiting >= line_burst -> #(group, [
+          refused_line(line:, result: Throttled),
+        ])
         Ok(allowance) -> {
           let #(WatchId(request), group) = numbered(group:)
           let lines = dict.insert(group.lines, request, line)
@@ -497,7 +505,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Groups",
-      missing: "A character's party lines are limited to ten at once and then one a second, and one more is refused as Throttled: the client states no rate, so the limit is a guess.",
+      missing: "A character's party lines are limited to ten at once, ten unanswered and then one a second, and one more is refused as Throttled: the client states no rate, so the limit is a guess.",
     ),
     gap.Entry(
       area: "Groups",
@@ -803,9 +811,11 @@ fn deliver(
           #(State(..group, lines: dict.delete(group.lines, request)), [answer])
         }
       }
-    groups_rule.Heard(group: _, from:, spoken:) -> #(group, [
-      Chats(chat.PartyHeard(from:, spoken:)),
-    ])
+    groups_rule.Heard(group: id, from:, spoken:) ->
+      case group.group == Some(id) {
+        True -> #(group, [Chats(chat.PartyHeard(from:, spoken:))])
+        False -> #(group, [])
+      }
     groups_rule.Invited(invite:, leader_index:, inviter_index:, members:) -> {
       let inviter = case list.drop(members, inviter_index) {
         [card, ..] -> card.details.name

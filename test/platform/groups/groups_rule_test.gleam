@@ -1539,17 +1539,14 @@ pub fn a_party_line_for_a_group_the_character_has_left_is_refused_test() -> Nil 
 }
 
 /// The ids of the `count` groups the service makes for players 1 and 2, one after the other,
-/// after it started at the system time `filetime`.
-fn groups_made(filetime filetime: Int, count count: Int) -> List(GroupId) {
-  let #(state, _) =
-    groups_rule.step(
-      groups.empty(),
-      support.input_at(filetime:, event: step.OwnEvent(step.Started)),
-    )
+/// in the start numbered `start`.
+fn groups_made(start start: Int, count count: Int) -> List(GroupId) {
   let state =
-    list.fold([1, 2], state, fn(state, number) {
-      groups.present(state:, number:).0
-    })
+    list.fold(
+      [1, 2],
+      groups_rule.new(groups_rule.rule(start:).settings),
+      fn(state, number) { groups.present(state:, number:).0 },
+    )
   let #(_, made) =
     list.fold(groups.numbers(count), #(state, []), fn(so_far, _) {
       let #(state, group) =
@@ -1567,9 +1564,9 @@ fn groups_made(filetime filetime: Int, count count: Int) -> List(GroupId) {
 
 pub fn a_group_id_is_not_used_again_after_the_service_restarts_test() -> Nil {
   use <- owned_test.run(5000)
-  // One step of the system time, 100 ns, between the two starts, and 60 groups made after each.
-  let before = groups_made(filetime: 134_000_000_000_000_000, count: 60)
-  let after = groups_made(filetime: 134_000_000_000_000_001, count: 60)
+  // The nearest two starts: `runtime.unique_id` gives a later one a higher number.
+  let before = groups_made(start: 7, count: 60)
+  let after = groups_made(start: 8, count: 60)
   let number = fn(group) {
     let GroupId(number) = group
     number

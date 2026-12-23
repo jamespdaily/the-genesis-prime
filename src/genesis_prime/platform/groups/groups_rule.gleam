@@ -5,7 +5,7 @@
 ////
 //// A tell goes to the process the connection's watch found, never to whatever holds the name,
 //// so none from before a restart reaches the new service, whose invite and request numbers
-//// start at 1 again; a group's number is never used again (`step.Started`). Each
+//// start at 1 again; a group's number is never used again (`group_id`). Each
 //// `Message` names its connection, and the service drops one whose connection is not the
 //// character's present one. Each delivery names its character (`Addressed`): a camp keeps the
 //// connection, which drops what is for a character it no longer plays.
@@ -89,6 +89,9 @@ pub const disconnected: Flags = 8
 /// The leader's flags, `can_invite` and `can_kick`: a guess that only the leader holds them.
 const leader_flags: Flags = 6
 
+/// How many groups one start of the service has ids for (`group_id`): 2^24.
+const groups_a_start = 16_777_216
+
 /// One invite, numbered by the service; 0x41f carries it and 0x41a answers it.
 pub type InviteId {
   InviteId(Int)
@@ -116,9 +119,10 @@ pub type Roster {
 }
 
 /// How long an invite or a join request waits, a guess the server makes (the client's 30 s
-/// countdown is for display only), and the most members a group holds (`GroupDisplay.sizes`).
+/// countdown is for display only), the most members a group holds (`GroupDisplay.sizes`), and the
+/// number of this start of the service, higher than every earlier start's in the node.
 pub type Settings {
-  Settings(invite_ms: Int, max_size: Int)
+  Settings(invite_ms: Int, max_size: Int, start: Int)
 }
 
 /// A party line and what it shows of its speaker, whose identity the command and the delivery
@@ -238,8 +242,8 @@ pub type JoinRequest {
 }
 
 /// Who is in the world, the groups and who is in each, the invites by number and by invitee
-/// (one each), the join requests, the next number for a group, an invite, a request or a
-/// watch, and what a group's number is added to: the system time the service started at.
+/// (one each), the join requests, the next number for an invite, a request or a watch, and the
+/// groups made since the start.
 pub opaque type State {
   State(
     settings: Settings,
@@ -250,15 +254,17 @@ pub opaque type State {
     invite_of_target: Dict(Identity, InviteId),
     requests: Dict(Token, JoinRequest),
     next_number: Int,
-    group_base: Int,
+    groups_made: Int,
   )
 }
 
-/// The rule as its service shell runs it.
-pub fn rule() -> step.QuietServiceRule(Settings, State, Message, Addressed) {
+/// The rule as its service shell runs it, for the start numbered `start`.
+pub fn rule(
+  start start: Int,
+) -> step.QuietServiceRule(Settings, State, Message, Addressed) {
   Rule(
     name: rule_name,
-    settings: Settings(invite_ms: 30_000, max_size: 5),
+    settings: Settings(invite_ms: 30_000, max_size: 5, start:),
     new:,
     step:,
   )
@@ -275,7 +281,7 @@ pub fn new(settings: Settings) -> State {
     invite_of_target: dict.new(),
     requests: dict.new(),
     next_number: 1,
-    group_base: 0,
+    groups_made: 0,
   )
 }
 
@@ -301,13 +307,7 @@ pub fn step(
 ) -> #(State, QuietServiceStep(Addressed)) {
   case input.event {
     Stopping(..) -> #(state, Effects([Stop]))
-    // A group's number is the start's FILETIME plus the run's counter, so none is used again
-    // after a restart: the BEAM's system time does not go back within a run of the node, a run
-    // makes far fewer than a group in each 100 ns, and a node's end loses every holder of one.
-    step.OwnEvent(step.Started) -> #(
-      State(..state, group_base: input.now.filetime),
-      Effects([]),
-    )
+    step.OwnEvent(step.Started) -> #(state, Effects([]))
     step.OwnEvent(step.Told(message:)) -> stepped(told(state:, message:))
     step.OwnEvent(step.ServiceTimerFired(timer:)) ->
       stepped(expired(state:, timer:))
@@ -971,10 +971,10 @@ fn create_group(
   leader leader: Card,
   second second: Card,
 ) -> Done {
-  let #(state, number) = numbered(state)
+  let state = State(..state, groups_made: state.groups_made + 1)
   let roster =
     Roster(
-      group: GroupId(state.group_base + number),
+      group: group_id(state),
       leader: leader.identity,
       max_size: state.settings.max_size,
       members: [
@@ -1280,6 +1280,14 @@ fn group_of(
 
 fn put_group(state state: State, roster roster: Roster) -> State {
   State(..state, groups: dict.insert(state.groups, roster.group, roster))
+}
+
+/// The id of the last group made: the start's number in the high 40 bits, the groups made since in
+/// the low 24. So no id is used again after a restart of the service, and a late line or copy
+/// never reaches another group; the end of the node ends every holder of an id. A clock would not
+/// do for the start: the system time of Erlang 29 may step back (`multi_time_warp`).
+fn group_id(state: State) -> GroupId {
+  GroupId(state.settings.start * groups_a_start + state.groups_made)
 }
 
 fn numbered(state: State) -> #(State, Int) {

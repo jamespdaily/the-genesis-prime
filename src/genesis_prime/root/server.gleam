@@ -973,19 +973,24 @@ pub fn groups(
 ) -> supervision.ChildSpecification(supervisor.Supervisor) {
   supervisor.new(supervisor.OneForOne)
   |> supervisor.restart_tolerance(intensity: 3, period: 60)
-  |> supervisor.add(service_shell.supervised(
-    name: settings.groups,
-    settings: service_shell.Settings(
-      rule: groups_rule.rule(),
-      reach: connection_reach(settings, fn(_to, addressed) {
-        Ok(SentByGroups(addressed:))
-      }),
-      directory: service.no_asks,
+  |> supervisor.add(
+    service_shell.supervised_from(
+      name: settings.groups,
       shutdown_ms: settings.groups_shutdown_ms,
-      found_at: None,
-      time: settings.service_time,
+      settings: fn() {
+        Ok(service_shell.Settings(
+          rule: groups_rule.rule(start: runtime.unique_id()),
+          reach: connection_reach(settings, fn(_to, addressed) {
+            Ok(SentByGroups(addressed:))
+          }),
+          directory: service.no_asks,
+          shutdown_ms: settings.groups_shutdown_ms,
+          found_at: None,
+          time: settings.service_time,
+        ))
+      },
     ),
-  ))
+  )
   |> supervisor.supervised
   |> supervision.restart(supervision.Temporary)
 }
