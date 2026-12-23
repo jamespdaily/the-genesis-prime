@@ -42,6 +42,8 @@ pub type Kind {
   NoUnitStands
   /// A step past the landing could not go on and names no evidence.
   StuckAfterTheLanding
+  /// A creature the quest needs is made for a group, and the bot plays alone.
+  GroupCreature
 }
 
 /// Every kind, once.
@@ -60,6 +62,7 @@ pub fn all() -> List(Kind) {
     NoSpawnRow,
     NoUnitStands,
     StuckAfterTheLanding,
+    GroupCreature,
   ]
 }
 
@@ -79,6 +82,7 @@ pub fn name(kind kind: Kind) -> String {
     NoSpawnRow -> "no_spawn_row"
     NoUnitStands -> "no_unit_stands"
     StuckAfterTheLanding -> "stuck_after_the_landing"
+    GroupCreature -> "group_creature"
   }
 }
 

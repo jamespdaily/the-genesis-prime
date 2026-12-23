@@ -33,6 +33,9 @@ import bots/socket_read
 import bots/tutorial_bot
 import genesis_prime
 import genesis_prime/data/message/character_list_entry.{type CharacterListEntry}
+import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spline2
+import genesis_prime/data/table/spline2_node
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import gleam/erlang/process
@@ -343,6 +346,14 @@ fn run() -> Result(Int, Refused) {
   let spawns = genesis_prime.load_content(tables:)
   let settings = genesis_prime.settings(tables:, spawns:)
   let fight_rows = row_data.rows(tables:, settings:)
+  // The walk of a creature's path reads its spline, which `load_tables` leaves out.
+  use walked <- result.try(
+    store.read_more(over: tables, from: table_folder.path(), entries: [
+      spline2.entry(),
+      spline2_node.entry(),
+    ])
+    |> result.map_error(fn(error) { Refused(store.describe(error)) }),
+  )
   let live =
     Live(
       poll: game_client.poll,
@@ -353,7 +364,7 @@ fn run() -> Result(Int, Refused) {
   play_rows(
     rows:,
     shell: Shell(
-      setup: fn(row) { row_data.setup(tables:, settings:, row:) },
+      setup: fn(row) { row_data.setup(tables: walked, settings:, row:) },
       run_row: fn(row, setup) {
         row_run.run(
           row:,

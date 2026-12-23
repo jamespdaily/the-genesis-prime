@@ -140,6 +140,7 @@ pub fn the_medic_plan_kills_a_difficulty_4_tank_guardian_before_it_kills_the_med
         bag_index: killer.bag_index,
         cast_ms: killer.lands_ms,
         lingers_ms: killer.wait_ms - killer.lands_ms,
+        strikes_most: killer.strikes_most,
       ),
       aim: fn(_) { Nil },
       reading: fn(game, have) { read_settled(time:, game:, have:) },
