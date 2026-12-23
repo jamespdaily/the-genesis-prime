@@ -75,6 +75,11 @@ def swapped(first: str, second: str):
     return change
 
 
+def run_planted(body: str):
+    """The tool run from a script of the test's own, which may replace its parts before `body` calls them."""
+    return cs.run_oracle("-c", "import sys\nsys.path.insert(0, %r)\nimport client_oracle, message_layout\n" % str(SCRIPTS) + body)
+
+
 def draft(message_id: int) -> tuple[str, dict]:
     done = cs.run_oracle(str(TOOL), "draft", hex(message_id))
     assert done.returncode == 0, done.stderr[-2000:]
@@ -203,12 +208,28 @@ class MessageLayoutTest(unittest.TestCase):
         without = altered("who_term", lambda rows: [row for row in rows if "tag = 5," not in row])
         self.assert_differs(0x0959, without, "field terms[0]:", "kind 5", "who_term")
 
-    def test_a_reader_that_faults_fails_the_check(self):
-        planted = """
-import sys
-sys.path.insert(0, %r)
-import client_oracle, message_layout
+    def test_draft_takes_a_layout_that_changes_at_its_first_number(self):
+        # the readers of 0x76, 0x3dc and 0x775 take 32 bits where that number is 0, and another layout where it is 1
+        done = run_planted("""
+sys.exit(max(message_layout.main(["message_layout.py", "draft", each]) for each in ("0x76", "0x3dc", "0x775")))
+""")
+        self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+        self.assertEqual(done.stdout.count('{ name = "field_1", kind = "unsigned", bits = 32,'), 3, done.stdout)
+        self.assertEqual(done.stdout.count("# when field_1 is 1 the layout changes from at or before field_1"), 3, done.stdout)
 
+    def test_a_draft_that_crashes_names_its_message(self):
+        done = run_planted("""
+def fail(*args):
+    raise KeyError(0)
+
+message_layout.find_parts = fail
+sys.exit(message_layout.main(["message_layout.py", "draft", "0x0817"]))
+""")
+        for words in ("drafting message 0x0817 failed", "Traceback", "KeyError"):
+            self.assertIn(words, done.stderr)
+
+    def test_a_reader_that_faults_fails_the_check(self):
+        done = run_planted("""
 class Planted(message_layout.Reading):
     def __init__(self, image):
         super().__init__(image)
@@ -218,8 +239,7 @@ class Planted(message_layout.Reading):
 
 message_layout.Reading = Planted
 sys.exit(message_layout.main(["message_layout.py", "check", "0x0817", "0x0252"]))
-""" % str(SCRIPTS)
-        done = cs.run_oracle("-c", planted)
+""")
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr[-2000:])
         self.assertIn("FAULT 0x0817", done.stdout)
         self.assertIn("planted", done.stdout)

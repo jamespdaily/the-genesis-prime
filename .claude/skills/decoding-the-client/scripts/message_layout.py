@@ -686,10 +686,14 @@ class Draft:
         lines, names, number = [], {}, 0
         for position in range(low, high + 1):
             for index, kind, at, arrays, one, inside in parts:
-                if at != position:
+                # a comment about a number follows its row, even where the layout changes at the number itself
+                if position != (at if kind == "count" else max(at, index + 1)):
                     continue
                 if kind == "change":
-                    lines.append("  # when %s is 1 the layout changes from here, and only that of 0 is drafted" % names[index][0])
+                    number_name = names[index][0]
+                    since = "here" if at > index else "at or before %s" % number_name
+                    lines.append("  # when %s is 1 the layout changes from %s, and only that of 0 is drafted"
+                                 % (number_name, since))
                     continue
                 if kind == "switch":
                     added = ", ".join("%d bits (%s)" % shape for shape in arrays[0])
@@ -721,7 +725,7 @@ def draft(image, message_id):
     reading = Reading(image)
     row = reading.oracle.table.get(message_id)
     if row is None:
-        raise LookupError("the client registers no message 0x%04X" % message_id)
+        raise ValueError("the client registers no message 0x%04X" % message_id)
     if row.reader:
         probe, address, side = ReaderProbe(reading, message_id), row.reader, "reader"
         base = probe.run(())
@@ -758,14 +762,18 @@ def main(argv):
     try:
         image = ClientPE(Path(exe))
         if args.command == "draft":
-            print(draft(image, args.id))
+            try:
+                print(draft(image, args.id))
+            except Exception:
+                print("message_layout: drafting message 0x%04X failed" % args.id, file=sys.stderr)
+                raise
             return 0
         schema = load_schema(args.schema)
         unknown = set(args.id) - {m["id"] for m in schema.messages}
         if unknown:
-            raise LookupError("not in the schema: %s" % ", ".join("0x%04X" % i for i in sorted(unknown)))
+            raise ValueError("not in the schema: %s" % ", ".join("0x%04X" % i for i in sorted(unknown)))
         return check(image, schema, set(args.id))
-    except (OSError, ValueError, LookupError, client_oracle.Fault) as error:
+    except (OSError, ValueError, client_oracle.Fault) as error:
         print("message_layout: %s" % error, file=sys.stderr)
         return 2
 
