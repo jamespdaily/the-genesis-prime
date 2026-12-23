@@ -19,7 +19,6 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
 import genesis_prime/data/message/trade_result
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/trade/trade_tell
@@ -469,15 +468,10 @@ fn inviting() -> #(character.State, character_rule.Rules) {
   #(held, rules)
 }
 
-/// The frames the rule wrote for the client, its own and those that settle a message of it.
-fn client_frames(outs: List(character_rule.Out)) -> List(Frame) {
-  list.append(driver.link_frames(outs:), driver.settled_frames(outs:))
-}
-
 /// The result code and end flag of each 0x196 among what the rule wrote.
 fn written_results(outs: List(character_rule.Out)) -> List(#(Int, Int)) {
   game_connection_support.decoded(
-    client_frames(outs),
+    driver.all_frames(outs:),
     trade_result.message_id,
     trade_result.decode,
   )
@@ -555,7 +549,8 @@ pub fn a_player_who_left_the_world_takes_no_trade_message_test() -> Nil {
       let name = name <> " after " <> way
       let #(_, outs) = driver.steps(state: left, rules:, messages: [message])
       assert written_results(outs) == results as name
-      assert list.length(client_frames(outs)) == list.length(results) as name
+      assert list.length(driver.all_frames(outs:)) == list.length(results)
+        as name
       assert carried(outs) == [] as name
     })
   })
