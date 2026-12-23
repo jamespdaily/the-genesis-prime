@@ -203,13 +203,15 @@ fn dungeon_rules(
   }
 }
 
-/// A script step needs one death, whatever its row's count.
+/// A step that names its creatures counts their deaths up to its row's count, and needs one
+/// where the row has none.
 fn goal(objective: Objective, step: Step) -> Goal {
   case step {
     dungeon_event.Named(creatures:, ..) ->
-      Goal(objective: Objective(..objective, needed: 1), counts: fn(unit) {
-        list.contains(creatures, unit.creature_id)
-      })
+      Goal(
+        objective: Objective(..objective, needed: int.max(objective.needed, 1)),
+        counts: fn(unit) { list.contains(creatures, unit.creature_id) },
+      )
     dungeon_event.Counted(..) ->
       Goal(objective:, counts: fn(unit) {
         case objective.objective_type {

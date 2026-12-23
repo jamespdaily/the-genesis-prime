@@ -181,7 +181,8 @@ pub fn only_an_event_the_server_can_finish_starts_test() -> Nil {
   // A dungeon's event (PublicEvent 161) starts only with each step's creatures stored.
   let dungeon = news_of.kel_voreth()
   let boss = news_of.kel_voreth_unit
-  let without_trogun = [boss(32_534, 278), boss(32_536, 184)]
+  let pit = boss(51_068, 184)
+  let without_trogun = [pit, boss(32_534, 278), boss(32_536, 184)]
   list.each(
     [
       #("event 161", dungeon, [boss(32_531, 184), ..without_trogun], True),
