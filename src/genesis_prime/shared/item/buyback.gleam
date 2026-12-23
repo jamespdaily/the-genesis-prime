@@ -12,12 +12,12 @@ pub type Buyback {
 }
 
 /// One sale on the buyback list: the id the client names it by, the Item2 sold, the id the
-/// sold stack had (a buy back of an item that does not stack makes it under that id again, and
-/// what the client is sent for the entry comes from it), how many were sold, the words the sold stack held (the entry carries the random-stat word
-/// to the client, and a buy back gives the item all of them again: the countdown of a timed
-/// item does not stop while it is on the list) and what the vendor paid for them all:
-/// `amount` of the currency `currency_type_id` (a CurrencyType row's id), before the
-/// currency's cap.
+/// sold stack had (a buy back of an item that does not stack makes it under that id again,
+/// and what the client is sent for the entry comes from it), how many were sold, the words
+/// the sold stack held (the entry carries the random-stat word to the client, and a buy back
+/// gives the item all of them again: the countdown of a timed item does not stop while it is
+/// on the list) and what the vendor paid for them all: `amount` of the currency
+/// `currency_type_id` (a CurrencyType row's id), before the currency's cap.
 pub type BuybackEntry {
   BuybackEntry(
     buyback_id: Int,

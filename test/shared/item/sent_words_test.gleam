@@ -15,9 +15,7 @@
 //// - The rows are `Item2`, `ItemQuality` and `ItemRuneInstance` of the client's tables.
 
 import genesis_prime/data/table/game_formula
-import genesis_prime/data/table/id.{
-  GameFormulaId, Item2FamilyId, Item2Id, ItemQualityId, ItemRuneInstanceId,
-}
+import genesis_prime/data/table/id.{GameFormulaId, Item2FamilyId, Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/item_quality
 import genesis_prime/data/table/item_rune_instance
@@ -137,12 +135,14 @@ pub fn the_same_item_has_the_same_elements_every_time_and_other_items_differ_tes
     as "an item's elements do not change between two sends"
   assert list.length(list.unique(list.map(guids(), words(1139, _)))) > 1
     as "two items of one row differ by their ids"
-  assert list.map(guids(), first_type(item2_id: 1139, guid: _))
-    != list.map(guids(), fn(guid) {
-      let assert [_, second, ..] = types(words(69_754, guid)) as "eight slots"
+  let second_types = fn(item2_id) {
+    list.map(guids(), fn(guid) {
+      let assert [_, second, ..] = types(words(item2_id, guid)) as "eight slots"
       second
     })
-    as "an item's element is not a matter of its id alone"
+  }
+  assert second_types(69_754) != second_types(74_331)
+    as "the slot 1 both rows leave open differs by the Item2 row, not by the id alone"
 }
 
 pub fn only_armor_and_weapons_are_given_version_1_and_rune_slots_test() -> Nil {
@@ -170,28 +170,19 @@ fn counted(tables tables: table_store.Tables, row row: item2.Item2) -> Int {
   let assert Ok(formula) = game_formula.get(tables:, id: GameFormulaId(1024))
     as "GameFormula 1024 is a row"
   let assert Ok(quality) =
-    item_quality.get(
-      tables:,
-      id: ItemQualityId(item2.item_quality_id(row).value),
-    )
+    item_quality.get(tables:, id: item2.item_quality_id(row))
     as "an armor or weapon has a quality row"
-  let instance =
-    item_rune_instance.get(
-      tables:,
-      id: ItemRuneInstanceId(item2.item_rune_instance_id(row).value),
-    )
-    |> option.from_result
-  let has = case instance {
-    option.Some(instance) -> instance.defined_socket_count
-    option.None -> quality.default_runes
-  }
-  let can_have = case instance {
-    option.Some(instance) ->
+  let #(has, can_have) = case
+    item_rune_instance.get(tables:, id: item2.item_rune_instance_id(row))
+  {
+    Ok(instance) -> #(
+      instance.defined_socket_count,
       case instance.socket_count_max {
         0 -> quality.max_runes
         max -> max
-      }
-    option.None -> quality.max_runes
+      },
+    )
+    Error(Nil) -> #(quality.default_runes, quality.max_runes)
   }
   case row.power_level < formula.dataint01 {
     True -> 0

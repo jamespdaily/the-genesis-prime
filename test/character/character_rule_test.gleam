@@ -1683,7 +1683,7 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
     character_ask.Buying(
       purchase: vendor_purchase.Purchase(
         ..bought,
-        kind: vendor_purchase.BoughtBack(buyback_id: 3),
+        kind: vendor_purchase.BoughtBack(buyback_id: 3, item_guid: 6),
       ),
       facts: facts_support.none(),
       seq: Some(4),

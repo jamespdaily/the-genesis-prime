@@ -978,7 +978,7 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
   let purchase = asked_back(scene:)
   assert purchase
     == Purchase(
-      kind: vendor_purchase.BoughtBack(buyback_id: 2),
+      kind: vendor_purchase.BoughtBack(buyback_id: 2, item_guid: 21),
       satchel: [],
       unit_id: vendor_support.walker_unit,
       item2_id: Item2Id(14_838),
@@ -1154,7 +1154,8 @@ pub fn a_buy_back_works_at_a_vendor_other_than_the_one_sold_to_test() -> Nil {
     as "the entry's Item2 is returned though this vendor does not stock it"
   assert purchase.cost == 40
     as "the entry's price, whatever this vendor sells at"
-  assert purchase.kind == vendor_purchase.BoughtBack(buyback_id: 2)
+  assert purchase.kind
+    == vendor_purchase.BoughtBack(buyback_id: 2, item_guid: 21)
 }
 
 /// One case of the bought item's charges: the row bought and the maxCharges the test gives
@@ -1530,7 +1531,7 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
   let purchase = asked_back(scene:)
   assert purchase
     == Purchase(
-      kind: vendor_purchase.BoughtBack(buyback_id: 5),
+      kind: vendor_purchase.BoughtBack(buyback_id: 5, item_guid: 41),
       satchel: [],
       unit_id: vendor_support.walker_unit,
       item2_id: Item2Id(16_053),
@@ -2415,7 +2416,7 @@ fn purchases_of_each_kind() -> List(
       #(vendor_purchase.Taking(loot_id: 7), change),
       #(vendor_purchase.Given, change),
       #(vendor_purchase.Bought, []),
-      #(vendor_purchase.BoughtBack(buyback_id: 2), []),
+      #(vendor_purchase.BoughtBack(buyback_id: 2, item_guid: 21), []),
     ],
     fn(row) { #(row.0, Purchase(..base, kind: row.0, satchel: row.1)) },
   )
@@ -2579,13 +2580,7 @@ pub fn a_bought_back_armor_asks_the_store_for_the_item_id_it_was_sold_with_test(
         quantity: 1,
         currency_type_id: 1,
         amount: 40,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges: 0,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-          refund: None,
-        ),
+        words: store.plain_words,
       ),
     ])
   let purchase =

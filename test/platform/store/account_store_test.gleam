@@ -10067,20 +10067,6 @@ pub fn a_buy_back_makes_the_row_again_under_its_old_item_id_test() -> Nil {
     account_store_support.holding_stacks(store:, stacks: [#(1, 10)])
   let assert [sold] = stacks
   let #(epoch, _) = account_store_support.login(store:, account:, character_id:)
-  let stack = fn(bag_index) {
-    store.NewStack(
-      location: 1,
-      bag_index:,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
-    )
-  }
   let buy_back = fn(held, cost, bag_index) {
     account_store_support.ask(
       store:,
@@ -10093,7 +10079,7 @@ pub fn a_buy_back_makes_the_row_again_under_its_old_item_id_test() -> Nil {
           held:,
           cost:,
           grow: [],
-          make: [stack(bag_index)],
+          make: [character_support.plain_stack(index: bag_index, count: 1)],
           item2_id: Item2Id(1139),
           reuse_item_guid: Some(sold.item_guid),
           satchel: [],
@@ -10133,7 +10119,7 @@ pub fn a_buy_back_makes_the_row_again_under_its_old_item_id_test() -> Nil {
       held: 1000,
       cost: 0,
       grow: [],
-      make: [stack(3)],
+      make: [character_support.plain_stack(index: 3, count: 1)],
     )
     as "a purchase after the buy back is saved"
   assert fresh.item_guid > sold.item_guid

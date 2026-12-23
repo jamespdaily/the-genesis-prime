@@ -39,9 +39,9 @@ pub const salvage = 5
 /// Crafting (`Item.CodeEnumItemUpdateReason`).
 pub const crafting = 17
 
-/// 0x111 for a stored item, added for `reason`: its every stored word goes to the frame
-/// (see `item_added_frame`), but its random-stat word as `sent_words.of` sends it, with its
-/// rune slot word, and its time left is its moment less `now_unix_ms`.
+/// 0x111 for a stored item, added for `reason`, with its stored words (see
+/// `item_added_frame`), the random-stat and rune slot words as `sent_words.of` gives them,
+/// and as its time left its moment less `now_unix_ms`.
 pub fn held_item_frame(
   tables tables: table_store.Tables,
   item item: store.HeldItem,

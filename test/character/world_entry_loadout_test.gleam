@@ -68,6 +68,7 @@ import gleam/string
 import shared/item/item_charge_support
 import support/character_tables
 import support/client_tables
+import support/vendor_support
 import tools/owned_test
 import unit/cast/cast_support
 import unitest
@@ -1257,20 +1258,7 @@ pub fn a_held_armor_with_no_stat_choice_is_sent_at_world_entry_as_version_1_with
   let character =
     world_entry_support.character(class: 2, faction: 166, level: 1)
   let armor =
-    HeldItem(
-      item_guid: 900,
-      item2_id: Item2Id(1139),
-      location: 1,
-      bag_index: 0,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
-    )
+    vendor_support.in_bag(guid: 900, item2_id: 1139, index: 0, count: 1)
   let #(effects, _) =
     world_entry_support.entry_holding(
       tables: character_tables.shared(),

@@ -155,12 +155,13 @@ pub const message_id = vendor_purchase_message.message_id
 pub const buy_back_message_id = vendor_buyback.message_id
 
 /// What a purchase is: an item of the open vendor's stock (0x00BE), an entry of the
-/// player's buyback list, by the id it was added with (0x00BB), or items a development
-/// command gives. The store is asked the same for all three; they differ in the price, the
-/// reason the client shows, the entry that leaves the list and the words of the reply.
+/// player's buyback list, by the id it was added with (0x00BB) and the id its sold stack
+/// had, or items a development command gives. The store is asked the same for all three;
+/// they differ in the price, the item id the made stack takes, the reason the client shows,
+/// the entry that leaves the list and the words of the reply.
 pub type Kind {
   Bought
-  BoughtBack(buyback_id: Int)
+  BoughtBack(buyback_id: Int, item_guid: Int)
   /// Items a development command gives: a purchase of no cost with no vendor, shown with
   /// the Cheat reason, whose answer writes no credit frame and ends in a system line.
   Given
@@ -361,14 +362,16 @@ pub fn take_back(
         }
         Ok(entry) ->
           asked(
-            kind: BoughtBack(buyback_id: entry.buyback_id),
+            kind: BoughtBack(
+              buyback_id: entry.buyback_id,
+              item_guid: entry.item_guid,
+            ),
             unit_id: window.unit_id,
             item2_id: entry.item2_id,
             items_bought: entry.quantity,
             cost: entry.amount,
             currency_type_id: entry.currency_type_id,
             words: entry.words,
-            sold_as: Some(entry.item_guid),
             materials:,
             items:,
             currencies:,
@@ -435,7 +438,6 @@ fn buy_from(
         currency_type_id: currency.credits_type,
       ),
     ),
-    sold_as: None,
     materials:,
     items:,
     currencies:,
@@ -497,7 +499,6 @@ fn free(
     cost: 0,
     currency_type_id: currency.credits_type,
     words: store.ItemWords(..store.plain_words, charges:),
-    sold_as: None,
     materials:,
     items:,
     currencies:,
@@ -570,7 +571,6 @@ fn asked(
   cost cost: Int,
   currency_type_id currency_type_id: Int,
   words words: store.ItemWords,
-  sold_as sold_as: Option(Int),
   materials materials: List(store.HeldMaterial),
   items items: List(HeldItem),
   currencies currencies: Currencies,
@@ -654,9 +654,9 @@ fn asked(
           satchel: routed.changes,
           // An item that does not stack is sold whole, so its row is gone and its id is
           // free; a sale from a stack may leave the id in use.
-          reuse_item_guid: case limit {
-            1 -> sold_as
-            _ -> None
+          reuse_item_guid: case kind {
+            BoughtBack(item_guid:, ..) if limit == 1 -> Some(item_guid)
+            BoughtBack(..) | Bought | Given | Looted | Taking(..) -> None
           },
         ),
         logged:,
@@ -855,7 +855,7 @@ pub fn answered(
       }
       let #(buyback, removal) = case purchase.kind {
         Bought | Given | Looted | Taking(..) -> #(buyback, [])
-        BoughtBack(buyback_id:) -> #(
+        BoughtBack(buyback_id:, ..) -> #(
           Buyback(
             ..buyback,
             entries: list.filter(buyback.entries, fn(entry) {
@@ -1016,7 +1016,7 @@ pub fn not_bought(purchase purchase: Purchase) -> String {
     <> int.to_string({ purchase.item2_id }.value)
   case purchase.kind {
     Bought -> "the purchase of " <> what <> priced
-    BoughtBack(buyback_id:) ->
+    BoughtBack(buyback_id:, ..) ->
       "the buy back of entry "
       <> int.to_string(buyback_id)
       <> ", "

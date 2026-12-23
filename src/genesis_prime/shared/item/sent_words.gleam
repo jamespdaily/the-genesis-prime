@@ -5,7 +5,8 @@
 //// with no choice still counts as no random stats (0x14040e6d0).
 ////
 //// ```
-//// random-stat word, u64    the stored word, or version 1 with no choice when nothing is stored
+//// random-stat word, u64    the stored word; armor or a weapon with none stored is sent
+////                          version 1 with no choice
 ////
 //// rune slot word, u32
 ////   bits 0..5     slots added to the item, 0
@@ -27,6 +28,7 @@ import genesis_prime/data/table/item_quality
 import genesis_prime/data/table/item_rune_instance
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/digest
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/random_stat_word
 import gleam/bool
@@ -50,6 +52,7 @@ const defined_type_offset = 6
 /// The types a slot the row leaves open may get: the elements, never fusion (0x14040eed0).
 const elements = 6
 
+/// The two words, as an item message carries them.
 pub type SentWords {
   SentWords(random_stats: Int, rune_slots: Int)
 }
@@ -58,7 +61,7 @@ pub type SentWords {
 pub fn requirements() -> List(table_store.Requirement) {
   [
     formula_requirement.row_present(
-      from_table: "the lowest item level with rune slots",
+      from_table: "the lowest power level with rune slots",
       id: rune_level_formula,
     ),
   ]
@@ -143,14 +146,10 @@ fn rune_slots(
         // it for as long as the item keeps its id.
         _ -> {
           let seed = <<item_guid:64, item2.id(item).value:32, slot:8>>
-          crc32(seed) % elements + 1
+          digest.crc32(seed) % elements + 1
         }
       }
       int.bitwise_or(word, int.bitwise_shift_left(kind, 7 + 3 * slot))
     },
   )
 }
-
-/// The CRC-32 of the bytes, the same on every ERTS release and machine.
-@external(erlang, "erlang", "crc32")
-fn crc32(data: BitArray) -> Int
