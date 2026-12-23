@@ -32,8 +32,10 @@
 ////   row lock inside its statement: three; a chat leave, kick, mute, moderator or password
 ////   change's channel row lock, then a member row another transaction holds: two; a pass's
 ////   channel row lock, the old owner's row and the target's row: three; a character's delete's
-////   character row lock, one wait for each of its channels' row locks, then the delete's own
-////   rows: the count of its channels and two); and a server stop shortens the asker's bound after the ask was made,
+////   character row lock, one wait for each of its channels' row locks, its guild's row lock,
+////   then the delete's own rows: the count of its channels and three; a founding's character
+////   row lock, then its guild's name behind another transaction's uncommitted insert of the
+////   same name: two); and a server stop shortens the asker's bound after the ask was made,
 ////   which the worker does not learn, so a worker behind a held row can be ended by the stop
 ////   before its limit, and its backend waits as before, on a node that is stopping.
 //// - **Failures.** `attempt` maps pog's `ConnectionUnavailable`,

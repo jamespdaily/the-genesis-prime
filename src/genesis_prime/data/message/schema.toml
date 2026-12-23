@@ -5743,7 +5743,7 @@ id = 0x0481
 name = "guild_register"
 direction = "client_to_server"
 evidence = "opcode.0x481"
-summary = "the client asks to register a guild at a registrar: the unit id of the registrar (the client sends 0 unless the player's interaction is with a creature of kind 0x46), the guild type, the guild name and the master, council and member rank names in the order GuildLib.Create passes them, the standard as the registration window chose it and one bit for the alternate cost in service tokens, which GuildLib.Create passes as 0"
+summary = "the client asks to register a guild at a registrar: the unit id of the registrar (the client sends 0 unless the player's interaction has the kind the guild type needs: 0x46 for type 1, 0x47 for type 3, 0x54 for type 7), the guild type, the guild name and the master, council and member rank names in the order GuildLib.Create passes them, the standard as the registration window chose it and one bit for the alternate cost in service tokens, which GuildLib.Create passes as 0"
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140091630", named_by = "opcode.0x481" },
   { name = "guild_type", kind = "unsigned", bits = 4, evidence = "0x140091630", named_by = "opcode.0x481" },

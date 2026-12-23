@@ -832,9 +832,9 @@ pub type ClickRefused(own) {
 /// the order of the rest and in whether a static object may be clicked:
 /// - the vendor's order is the client's CheckInteractionTarget (`opcode.0x7ea`): a creature
 ///   only, then the row (`own`), alive, the reach, not Hostile;
-/// - the quest, trainer, station, chair and bank kinds, which the client sends only for a unit that passes each
-///   check (`0x1403e85d0.interaction_check`), are checked alive, not Hostile, the row, the
-///   reach, for a creature or a static object.
+/// - the quest, trainer, station, chair, bank and guild registrar kinds, which the client
+///   sends only for a unit that passes each check (`0x1403e85d0.interaction_check`), are
+///   checked alive, not Hostile, the row, the reach, for a creature or a static object.
 /// `reach` says whether the distance is checked: a trade with a range of its own skips it.
 pub fn click_check(
   click click: Click,

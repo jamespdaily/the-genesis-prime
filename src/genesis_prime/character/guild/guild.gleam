@@ -605,7 +605,7 @@ pub fn gaps() -> List(gap.Entry) {
       "A guild operation other than the roster (0x04B1) is answered UnableToProcess.",
       "Guild perks and their purchase (0x04BD, 0x04B6, 0x04BA) are not built; a guild has none.",
       "The guild bank (0x04A1), its tab names and money, and influence (0x048D) are not built.",
-      "A founder's holomark choice is checked and dropped; a guild's standard is sent as zero (0x0481, 0x04D0).",
+      "A founder's holomark parts are only checked to exist, not matched to a slot; colours are unchecked; a standard is sent as zero (0x0481, 0x04D0).",
       "War parties, arena teams, circles and communities (guild types 2 to 7 of 0x0481) are not built.",
       "A guild's tax flag, its recruitment listing and classification (0x048B, 0x0480, 0x049F) are not built.",
       "PvP ratings and the queue of a guild (0x04C1, 0x04C3) are sent as zero.",

@@ -30,10 +30,11 @@
 ////   5 s): each owed character is sent `Unsettled` and stays owed. An `Enter` meanwhile joins
 ////   them, a roster request is refused with UnableToProcess, and only the retry timer (5 s)
 ////   asks again.
-//// - **A roster read gets no rows:** `Done(UnableToProcess)`. Nothing was written, so nothing
-////   is owed.
+//// - **A roster read gets no certain answer:** `Done(UnableToProcess)`. Nothing was written,
+////   so nothing is owed.
 //// - **A count after a delete gets no certain answer,** or the last settle failed: nobody is
-////   told, and the clients' counts stay old until they next read the roster.
+////   told, and the clients' counts stay old until the next 0x4A3, 0x4A2 or 0x493 reaches
+////   them.
 //// - **A roster request 5 s old** as the service takes it: `Done(UnableToProcess)`, no ask.
 //// - **A connection ends** `Crashed`: its character is offline to the others. `Stopped`: the
 ////   server is stopping, and nothing is sent.

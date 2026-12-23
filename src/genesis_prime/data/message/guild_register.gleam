@@ -3,13 +3,14 @@
 ////
 //// Message 0x0481 (guild_register), client to server: the client asks to
 //// register a guild at a registrar: the unit id of the registrar (the client
-//// sends 0 unless the player's interaction is with a creature of kind 0x46),
-//// the guild type, the guild name and the master, council and member rank
-//// names in the order GuildLib.Create passes them, the standard as the
-//// registration window chose it and one bit for the alternate cost in service
-//// tokens, which GuildLib.Create passes as 0. Its fields are listed in
-//// `schema.toml` with the client's evidence, and the fact file's
-//// `opcode.0x481` names the message.
+//// sends 0 unless the player's interaction has the kind the guild type needs:
+//// 0x46 for type 1, 0x47 for type 3, 0x54 for type 7), the guild type, the
+//// guild name and the master, council and member rank names in the order
+//// GuildLib.Create passes them, the standard as the registration window chose
+//// it and one bit for the alternate cost in service tokens, which
+//// GuildLib.Create passes as 0. Its fields are listed in `schema.toml` with
+//// the client's evidence, and the fact file's `opcode.0x481` names the
+//// message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
