@@ -225,7 +225,8 @@ fn persisted(
   caster caster: Caster,
   now now: Now,
 ) -> #(State, List(Effect)) {
-  cast.persisted(cast:, caster:, now:) |> then_procs(caster:, now:)
+  cast.persisted(cast:, caster:, now:, place_of: fn(_) { Error(Nil) })
+  |> then_procs(caster:, now:)
 }
 
 // ---- reading what a step did ----

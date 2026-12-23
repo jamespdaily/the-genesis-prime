@@ -5072,7 +5072,8 @@ pub fn combat_left(
 /// for the current cast it cleared starts, and a held key repeats, as after any input;
 /// the casts they start are checked in turn. A condition
 /// of a type not read, a roll (none is drawn) and a creature target keep the cast, with
-/// one debug line for the spell.
+/// one debug line for the spell. `place_of` gives where a unit the player sees stands,
+/// which the arc of a caster persistence reads of the cast's primary target.
 ///
 /// The hoverboard's ride 85563 holds Ability Restriction under a persistence
 /// of "under 85562" (Prerequisite 41771), and 85562's SummonMount (type 36) is not read,
@@ -5083,10 +5084,12 @@ pub fn persisted(
   cast cast: State,
   caster caster: Caster,
   now now: Now,
+  place_of place_of: fn(Int) -> Result(Place, Nil),
 ) -> #(State, List(Effect)) {
   use <- settled(cast:, fired: False, own: [])
   let now_ms = now.monotonic_ms
-  let #(cast, ended) = persistence_ended(cast:, caster:, now_ms:, done: [])
+  let #(cast, ended) =
+    persistence_ended(cast:, caster:, now_ms:, place_of:, done: [])
   let #(cast, effects) =
     released(taken: #(cast, ended), caster:, now_ms:)
     |> continued(caster:, now_ms:)
@@ -5097,6 +5100,7 @@ pub fn persisted(
       cast:,
       caster: cast_cost.after_payments(caster:, effects:),
       now_ms:,
+      place_of:,
       done: [],
     )
   #(cast, list.append(effects, more))
@@ -5108,6 +5112,7 @@ fn persistence_ended(
   cast cast: State,
   caster caster: Caster,
   now_ms now_ms: Int,
+  place_of place_of: fn(Int) -> Result(Place, Nil),
   done done: List(Effect),
 ) -> #(State, List(Effect)) {
   let subject = cast_tick.subject_of(cast:, caster:)
@@ -5117,6 +5122,7 @@ fn persistence_ended(
       caster:,
       subject:,
       holders: cast_state.holders(cast:),
+      place_of:,
       logs: [],
     )
   case failing {
@@ -5128,6 +5134,7 @@ fn persistence_ended(
         cast:,
         caster:,
         now_ms:,
+        place_of:,
         done: list.flatten([done, logs, ended]),
       )
     }

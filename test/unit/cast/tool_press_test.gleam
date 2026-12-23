@@ -9,6 +9,10 @@
 ////   (`Spell4.harvest_tools`).
 //// - The node's faction is its Creature2.factionId: 876 for 18563. Creature2
 ////   24105 is of faction 171, which TargetGroup 1879 does not admit.
+//// - Spell4 42389's CasterPersistence is Prerequisite 7295: type 108,
+////   PositionalRequirement 1 (centre 0, range 90), so the node stays within 45
+////   degrees of the way the player faces (`0x14049d940`). A cast whose
+////   persistence fails ends 282.
 //// - Item2 12631's prerequisite 40040 is a tier of Mining: a player without it
 ////   is refused 17 (SpellPreRequisites).
 //// - Creature2 18563 is an Iron Node of TradeskillHarvestingInfo 1 (Mining tier
@@ -24,6 +28,7 @@ import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse} as use_message
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Item2Id, Spell4Id}
+import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
@@ -283,4 +288,43 @@ pub fn a_gather_the_player_may_not_do_is_refused_test() -> Nil {
     && support.started_timers(effects:) == []
     && list.map(support.logs(effects:), fn(log) { log.0 }) == [LogWarning]
     as "a tool used from the bags is dropped with a warning"
+}
+
+pub fn a_gathering_channel_holds_only_while_the_node_is_ahead_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let caster = gatherer(level: 20, tiers: [#(mining, 1)])
+  let target = node(creature_id: iron_node, caster:, metres: 2.0, alive: True)
+  let assert activate.Usable(body:, ..) = target as "the node has a body"
+  let #(state, _) = used(caster:, item: pickaxe, place: tool_slot, target:)
+  // The node stands along +x of the player.
+  let ahead = -1.5707964
+  let behind = 1.5707964
+  let rows = [
+    #(ahead, True, [], "facing the node"),
+    #(behind, True, [282], "turned from it"),
+    #(behind, False, [], "a node gone from the picture has no place to judge"),
+  ]
+  list.each(rows, fn(row) {
+    let #(yaw, seen, results, why) = row
+    let turned =
+      start_place.turned(
+        place: caster.place,
+        facing: Facing(yaw:, pitch: 0.0, roll: 0.0),
+      )
+    let #(_, effects) =
+      cast.persisted(
+        cast: state,
+        caster: cast_state.Caster(..caster, place: turned),
+        now: support.at(ms: 1100),
+        place_of: fn(unit_id) {
+          case seen && unit_id == the_node {
+            True -> Ok(body.place)
+            False -> Error(Nil)
+          }
+        },
+      )
+    assert list.map(support.failed(effects:), fn(failed) { failed.1 })
+      == results
+      as why
+  })
 }

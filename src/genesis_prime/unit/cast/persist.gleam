@@ -17,7 +17,8 @@
 ////   starts. CasterPersistence (282) is checked before TargetPersistence (283), the caster
 ////   the first unit and the cast's primary target the second; TargetPersistence is checked
 ////   only for a cast whose primary target is the caster, since the connection holds no
-////   creature's state. A condition of a type not read, a roll and a creature target keep the
+////   creature's state. A creature in the player's picture does have a place, which the arc
+////   of a caster persistence reads. A condition of a type not read, a roll and a creature target keep the
 ////   cast, with one debug line for the spell.
 //// - **A periodic Proxy's row persistence** is checked after the spell's own caster
 ////   persistence, in row order, and ends the whole cast with 282 when it fails. Ending the
@@ -29,6 +30,7 @@
 ////   column's check passes (`spell_plan.proxy_persistences`).
 
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan.{type Spell}
@@ -65,13 +67,14 @@ pub fn first_failing_persistence(
   caster caster: Caster,
   subject subject: prerequisite.Subject,
   holders holders: List(#(Int, Holder)),
+  place_of place_of: fn(Int) -> Result(Place, Nil),
   logs logs: List(Effect),
 ) -> #(State, List(Effect), Option(#(Int, cast_result.CastResult))) {
   case holders {
     [] -> #(cast, logs, None)
     [#(cast_id, holder), ..rest] -> {
       let #(cast, more, failing) =
-        persistence_of(cast:, caster:, subject:, holder:)
+        persistence_of(cast:, caster:, subject:, holder:, place_of:)
       let logs = list.append(logs, more)
       case failing {
         Some(result) -> #(cast, logs, Some(#(cast_id, result)))
@@ -81,6 +84,7 @@ pub fn first_failing_persistence(
             caster:,
             subject:,
             holders: rest,
+            place_of:,
             logs:,
           )
       }
@@ -94,6 +98,7 @@ fn persistence_of(
   caster caster: Caster,
   subject subject: prerequisite.Subject,
   holder holder: Holder,
+  place_of _place_of: fn(Int) -> Result(Place, Nil),
 ) -> #(State, List(Effect), Option(cast_result.CastResult)) {
   let spell = holder.spell
   // The client tests no persistence gate of type 16, so the subject holds no height for it.
@@ -107,6 +112,7 @@ fn persistence_of(
       subject: prerequisite.Subject(
         ..subject,
         second_unit: Some(holder.primary_target),
+        positions: subject.positions,
       ),
     )
   use <- bool.guard(when: caster_fails, return: #(

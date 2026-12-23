@@ -341,6 +341,7 @@ pub fn a_persistence_end_stops_a_periodic_proxys_ticks_test() -> Nil {
       cast: state,
       caster: support.caster_in_combat(in_combat: False),
       now: support.at(ms: 3100),
+      place_of: fn(_) { Error(Nil) },
     )
   assert support.tick_timers(state:) == 0
     as "text 311216: the cast ends when the persistence fails, and its tick timer is cancelled, so no child follows"
@@ -383,6 +384,7 @@ pub fn a_persistence_end_stops_a_periodic_proxys_ticks_test() -> Nil {
       cast: open_state,
       caster: support.caster_in_combat(in_combat: False),
       now: support.at(ms: 3100),
+      place_of: fn(_) { Error(Nil) },
     )
   assert support.tick_timers(state: open_state) == 0
     && dict.size(open_state.lingering) + dict.size(open_state.casts) == 0
@@ -450,6 +452,7 @@ pub fn a_periodic_proxy_persistence_on_a_state_is_decided_from_the_casters_state
         cast: state,
         caster: in_combat(),
         now: support.at(ms: 3100),
+        place_of: fn(_) { Error(Nil) },
       )
     assert support.tick_timers(state:) == 1
       && support.cancelled_timers(effects: kept) == []
@@ -459,6 +462,7 @@ pub fn a_periodic_proxy_persistence_on_a_state_is_decided_from_the_casters_state
         cast: cast_state.State(..state, restrictions: dict.new()),
         caster: in_combat(),
         now: support.at(ms: 3200),
+        place_of: fn(_) { Error(Nil) },
       )
     assert support.tick_timers(state:) == 0
       && list.length(support.cancelled_timers(effects: ended)) >= 1
@@ -2123,7 +2127,12 @@ pub fn augmented_blade_on_stacks_every_second_after_a_second_and_off_starts_the_
     ])
   let caster = support.caster()
   let checked = fn(state, caster, at) {
-    cast.persisted(cast: state, caster:, now: support.at(ms: at))
+    cast.persisted(
+      cast: state,
+      caster:,
+      now: support.at(ms: at),
+      place_of: fn(_) { Error(Nil) },
+    )
   }
   let #(on_state, on_effects) =
     support.press_as(
