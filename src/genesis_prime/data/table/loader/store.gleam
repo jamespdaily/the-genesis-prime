@@ -274,26 +274,17 @@ pub fn entry(
 /// the last, in the order their file holds them.
 pub fn keeping_file_order(entry: Entry) -> Entry {
   let name = places_name(entry.table)
-  Entry(
-    ..entry,
-    put: fn(bytes, tables) {
-      use read <- result.try(entry.put(bytes, tables))
-      use file <- result.map(tbl_file.places(bytes))
-      put_table(
-        tables: read,
-        name:,
-        table: placed(held: tbl_file.table_of([]), file:),
-      )
-    },
-    put_rows: fn(bytes, tables) {
-      use edited <- result.try(entry.put_rows(bytes, tables))
+  let keeping = fn(put) {
+    fn(bytes, tables) {
+      use edited <- result.try(put(bytes, tables))
       use file <- result.map(tbl_file.places(bytes))
       let held =
         find_table(tables:, name:)
         |> result.lazy_unwrap(fn() { tbl_file.table_of([]) })
       put_table(tables: edited, name:, table: placed(held:, file:))
-    },
-  )
+    }
+  }
+  Entry(..entry, put: keeping(entry.put), put_rows: keeping(entry.put_rows))
 }
 
 /// The place of the row with the id in its table's file, from 0, or an error

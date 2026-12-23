@@ -87,16 +87,21 @@ fn ordered() -> store.Entry {
 /// Runs the body on a value read from a planted file holding `rows` in this order, the entry
 /// keeping it.
 fn with_ordered(rows: List(#(Int, Int)), body: fn(store.Tables) -> a) -> a {
+  with_planted(entry: ordered(), rows:, derivations: [], body:)
+}
+
+/// Runs the body on a value read by `entry` from a planted file of `rows`.
+fn with_planted(
+  entry entry: store.Entry,
+  rows rows: List(#(Int, Int)),
+  derivations derivations: List(store.Derivation),
+  body body: fn(store.Tables) -> a,
+) -> a {
   use folder <- planted_table.in_folder([
     #("LocalizedText", localized_text_file(rows)),
   ])
   let assert Ok(tables) =
-    store.read(
-      from: folder,
-      entries: [ordered()],
-      requirements: [],
-      derivations: [],
-    )
+    store.read(from: folder, entries: [entry], requirements: [], derivations:)
     as "the planted rows load"
   body(tables)
 }
@@ -117,18 +122,12 @@ fn base_rows() -> List(#(Int, Int)) {
 
 /// Runs the body on the base value read from planted files, with the ids derived.
 fn with_base(body: fn(store.Tables) -> a) -> a {
-  use folder <- planted_table.in_folder([
-    #("LocalizedText", localized_text_file(base_rows())),
-  ])
-  let assert Ok(tables) =
-    store.read(
-      from: folder,
-      entries: [localized_text.entry()],
-      requirements: [],
-      derivations: [ids_derivation()],
-    )
-    as "the planted rows load"
-  body(tables)
+  with_planted(
+    entry: localized_text.entry(),
+    rows: base_rows(),
+    derivations: [ids_derivation()],
+    body:,
+  )
 }
 
 fn version_of(tables: store.Tables, row_id: Int) -> Result(Int, Nil) {
