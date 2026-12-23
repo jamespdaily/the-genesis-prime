@@ -80,7 +80,9 @@
 ////   the amount the sale paid, in the currency it paid, at whichever vendor is open. The
 ////   answer is the buy's, with
 ////   the reason 16 (Item.CodeEnumItemUpdateReason Buyback) and then a 0xBD naming the entry,
-////   which leaves the list; an answer that saved nothing leaves the list as it was.
+////   which leaves the list; an answer that saved nothing leaves the list as it was. An item
+////   that does not stack is made again under the id it was sold with, since what it is sent
+////   with comes from that id (genesis_prime/shared/item/sent_words).
 //// - **Given items** are a purchase of no cost in credits with no vendor: the checks of the
 ////   inventory (8 above), the roll and the placement are the buy's, the reason is 4 (Cheat),
 ////   which the client shows as a loot-channel notice (`opcode.0x111.reason_cheat`), and no
@@ -142,7 +144,7 @@ import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
 import gleam/bool
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 
@@ -366,6 +368,7 @@ pub fn take_back(
             cost: entry.amount,
             currency_type_id: entry.currency_type_id,
             words: entry.words,
+            sold_as: Some(entry.item_guid),
             materials:,
             items:,
             currencies:,
@@ -432,6 +435,7 @@ fn buy_from(
         currency_type_id: currency.credits_type,
       ),
     ),
+    sold_as: None,
     materials:,
     items:,
     currencies:,
@@ -493,6 +497,7 @@ fn free(
     cost: 0,
     currency_type_id: currency.credits_type,
     words: store.ItemWords(..store.plain_words, charges:),
+    sold_as: None,
     materials:,
     items:,
     currencies:,
@@ -565,6 +570,7 @@ fn asked(
   cost cost: Int,
   currency_type_id currency_type_id: Int,
   words words: store.ItemWords,
+  sold_as sold_as: Option(Int),
   materials materials: List(store.HeldMaterial),
   items items: List(HeldItem),
   currencies currencies: Currencies,
@@ -646,7 +652,12 @@ fn asked(
           grow:,
           make:,
           satchel: routed.changes,
-          reuse_item_guid: None,
+          // An item that does not stack is sold whole, so its row is gone and its id is
+          // free; a sale from a stack may leave the id in use.
+          reuse_item_guid: case limit {
+            1 -> sold_as
+            _ -> None
+          },
         ),
         logged:,
       ))

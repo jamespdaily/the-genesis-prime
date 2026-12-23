@@ -18,6 +18,12 @@
 -- the satchel's changes nothing. A count or a material the table's checks refuse breaks them at the
 -- statement's end and the statement changes nothing.
 --
+-- `$24` is the item id the made stack takes, -1 for a new one from the table's sequence. A buy
+-- back of an item that does not stack names the id the item was sold under, because what the
+-- client is sent for an item is derived from that id. It is the one insert that gives the id of
+-- a row an earlier request deleted again. An id that a row still holds breaks
+-- `character_item_pkey`, and the statement changes nothing.
+--
 -- The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
 -- runs out and refund it was made with; one row with
 -- no stack when none is made. A place that holds an item breaks the table's
@@ -96,8 +102,9 @@ satchel as (
   returning material_id
 ),
 made as (
-  insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id)
-  select $1, $7, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1), nullif(new_stack.refund_until_unix_ms, -1), nullif(new_stack.refund_unit_price, -1), nullif(new_stack.refund_currency_type_id, -1)
+  insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id)
+  overriding system value
+  select case when $24::bigint > 0 then $24 else nextval(pg_get_serial_sequence('character_item', 'item_guid')) end, $1, $7, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1), nullif(new_stack.refund_until_unix_ms, -1), nullif(new_stack.refund_unit_price, -1), nullif(new_stack.refund_currency_type_id, -1)
   from unnest($11::int[], $12::int[], $13::int[], $14::bigint[], $15::int[], $16::int[], $17::bigint[], $18::bigint[], $19::int[], $20::int[])
     as new_stack (location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id)
   where exists (select 1 from allowed)

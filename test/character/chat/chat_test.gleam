@@ -858,10 +858,14 @@ fn say_linking(
 pub fn chat_link_a_held_item_is_sent_as_item_data_test() -> Nil {
   use <- owned_test.run(5000)
   let sword =
-    chat_support.held(guid: 77, item2_id: 1234, random_stats: 0x0123456789ABCD)
+    chat_support.held(
+      guid: 77,
+      item2_id: 14_838,
+      random_stats: 0x0123456789ABCD,
+    )
   let effects =
     say_linking(formats: [guid_link(start: 4, end: 11, guid: 77)], items: [
-      chat_support.held(guid: 5, item2_id: 99, random_stats: 0),
+      chat_support.held(guid: 5, item2_id: 20_791, random_stats: 0),
       sword,
     ])
   let assert [Said(line:, ..)] = said_to_the_map(effects)
@@ -873,7 +877,7 @@ pub fn chat_link_a_held_item_is_sent_as_item_data_test() -> Nil {
 
 pub fn chat_link_a_guid_not_held_is_dropped_or_kept_as_the_client_reads_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
+  let sword = chat_support.held(guid: 77, item2_id: 14_838, random_stats: 3)
   let effects =
     say_linking(
       formats: [
@@ -896,8 +900,8 @@ pub fn chat_link_a_guid_not_held_is_dropped_or_kept_as_the_client_reads_test() -
 
 pub fn chat_link_the_speakers_own_line_carries_the_item_records_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
-  let shield = chat_support.held(guid: 78, item2_id: 4321, random_stats: 0)
+  let sword = chat_support.held(guid: 77, item2_id: 14_838, random_stats: 3)
+  let shield = chat_support.held(guid: 78, item2_id: 16_053, random_stats: 0)
   let effects =
     say_linking(
       formats: [
@@ -917,13 +921,13 @@ pub fn chat_link_the_speakers_own_line_carries_the_item_records_test() -> Nil {
 
 pub fn chat_link_other_formats_are_relayed_unchanged_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
+  let sword = chat_support.held(guid: 77, item2_id: 14_838, random_stats: 3)
   let formats = [
     Kind1(ChatFormatKind1(start: 1, end: 2, field_4: 3)),
     chat_format.ItemId(chat_format_item_id.ChatFormatItemId(
       start: 0,
       end: 4,
-      item_id: 1234,
+      item_id: 14_838,
     )),
     chat_format.QuestId(chat_format_quest_id.ChatFormatQuestId(
       start: 5,
@@ -2325,12 +2329,19 @@ fn whisper_linking(
 pub fn chat_link_a_whisper_to_another_player_tells_a_held_item_as_item_data_and_answers_with_its_record_test() -> Nil {
   use <- owned_test.run(5000)
   let sword =
-    chat_support.held(guid: 77, item2_id: 1234, random_stats: 0x0123456789ABCD)
+    chat_support.held(
+      guid: 77,
+      item2_id: 14_838,
+      random_stats: 0x0123456789ABCD,
+    )
   let #(chat, effects) =
     whisper_linking(
       target: "Cd Ef",
       formats: [guid_link(start: 4, end: 11, guid: 77)],
-      items: [chat_support.held(guid: 5, item2_id: 99, random_stats: 0), sword],
+      items: [
+        chat_support.held(guid: 5, item2_id: 20_791, random_stats: 0),
+        sword,
+      ],
     )
   let assert chat_tell.Whisper(line:, ..) = the_whisper(effects)
   assert line.formats == [item_link(start: 4, end: 11, item: sword)]
@@ -2344,7 +2355,7 @@ pub fn chat_link_a_whisper_to_another_player_tells_a_held_item_as_item_data_and_
 
 pub fn chat_link_a_whisper_to_oneself_shows_the_item_data_and_the_accept_carries_its_record_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
+  let sword = chat_support.held(guid: 77, item2_id: 14_838, random_stats: 3)
   let #(_, effects) =
     whisper_linking(
       target: "ab cd",
@@ -2362,7 +2373,7 @@ pub fn chat_link_a_whisper_to_oneself_shows_the_item_data_and_the_accept_carries
 
 pub fn chat_link_a_whisper_naming_an_item_the_speaker_does_not_hold_drops_the_link_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
+  let sword = chat_support.held(guid: 77, item2_id: 14_838, random_stats: 3)
   let unheld = [guid_link(start: 0, end: 3, guid: 41)]
   let #(chat, effects) =
     whisper_linking(target: "Cd Ef", formats: unheld, items: [sword])

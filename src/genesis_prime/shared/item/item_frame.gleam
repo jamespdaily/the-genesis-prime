@@ -40,7 +40,8 @@ pub const salvage = 5
 pub const crafting = 17
 
 /// 0x111 for a stored item, added for `reason`: its every stored word goes to the frame
-/// (see `item_added_frame`), and its time left is its moment less `now_unix_ms`.
+/// (see `item_added_frame`), but its random-stat word as `sent_words.of` sends it, with its
+/// rune slot word, and its time left is its moment less `now_unix_ms`.
 pub fn held_item_frame(
   tables tables: table_store.Tables,
   item item: store.HeldItem,
@@ -74,7 +75,8 @@ pub fn held_item_frame(
 }
 
 /// 0x111 for an item the character holds, with full durability, added for `reason`,
-/// carrying the item's random-stat word as stored (`opcode.0x111.shared_item_random_stats`),
+/// carrying the item's random-stat word (`opcode.0x111.shared_item_random_stats`) and rune
+/// slot word (`opcode.0x111.rune_words`; both 0 for an ability),
 /// the charges it has left (`opcode.0x111.charges`; 0 for an ability, which has none) and
 /// its flags byte (`opcode.0x111.shared_item_unnamed`; 0 for an ability) and the milliseconds
 /// it has left to run out (`opcode.0x111.time_left`; 0 for an item that does not, and for an

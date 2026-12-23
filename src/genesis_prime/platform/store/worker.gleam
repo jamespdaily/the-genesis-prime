@@ -2331,7 +2331,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       make:,
       satchel:,
       item2_id:,
-      reuse_item_guid: _,
+      reuse_item_guid:,
     ) ->
       buy_from_vendor(
         pool:,
@@ -2345,6 +2345,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         make:,
         satchel:,
         item2_id:,
+        reuse_item_guid:,
       )
     SellToVendor(
       account_id:,
@@ -3534,6 +3535,7 @@ fn buy_from_vendor(
   make make: List(store.NewStack),
   satchel satchel: List(store.MaterialChange),
   item2_id item2_id: Item2Id,
+  reuse_item_guid reuse_item_guid: Option(Int),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -3565,6 +3567,7 @@ fn buy_from_vendor(
       list.map(satchel, fn(change) { change.material_id }),
       list.map(satchel, fn(change) { change.held }),
       list.map(satchel, fn(change) { change.after }),
+      option.unwrap(reuse_item_guid, -1),
     )
   })
   |> items_answer(saved: fn(rows) {

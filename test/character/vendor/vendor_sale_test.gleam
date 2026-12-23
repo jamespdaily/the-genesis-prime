@@ -1188,7 +1188,12 @@ pub fn selling_a_worn_item_removes_it_with_0x148_reason_vendor_and_adds_a_buybac
   assert_removed(frame: removed, guid: 16)
   assert_entry(
     frame: added,
-    entry: entry(buyback_id: 1, item_id: 13_176, quantity: 1, paid: 78),
+    entry: buyback_entry.BuybackEntry(
+      ..entry(buyback_id: 1, item_id: 13_176, quantity: 1, paid: 78),
+      // 0x14040bd50: a weapon is sent as version 1 with no choice; 13176's quality has no
+      // default rune slot, so its rune word stays 0.
+      random_stats: 0x0100000000000000,
+    ),
   )
   assert buyback.entries
     == [

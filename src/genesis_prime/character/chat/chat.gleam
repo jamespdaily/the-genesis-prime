@@ -700,10 +700,10 @@ fn linked(
 }
 
 /// The record of a held item a link carries (`ReadChatItemRecord` 0x140085790): the guid, the
-/// Item2 id and the random-stat word as message 0x111 carries them
-/// (opcode.0x111.shared_item_random_stats), so the link shows the item as the speaker's bag does.
-/// The crafter's character id is 0, which `BuildChatItemLink` 0x1404112e0 reads as no name lookup. The
-/// rune slots, the 4 + 3x10-bit value, the level-scaling input, the category-143 id and both
+/// Item2 id, and the random-stat and rune slot words as message 0x111 carries them
+/// (`genesis_prime/shared/item/sent_words`), so the link shows the item as the speaker's bag
+/// does. The crafter's character id is 0, which `BuildChatItemLink` 0x1404112e0 reads as no name
+/// lookup. The 4 + 3x10-bit value, the level-scaling input, the category-143 id and both
 /// lists are what 0x111 sends for an item with none, and the client's code reads no use of
 /// fields 7 and 9 (chat_format_item_record.random_stats).
 fn item_record(

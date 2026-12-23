@@ -1411,7 +1411,8 @@ pub type ItemsRequest {
   /// currency, raises each stack of `grow` from its `held_count` to its `new_count`, and
   /// inserts a stack of the Item2 `item2_id` for each of `make`, and sets each material of
   /// `satchel` to its `after` only while the satchel holds its `held`. Answered by `Bought` with
-  /// the amount of that currency left and the rows made.
+  /// the amount of that currency left and the rows made. `reuse_item_guid` is the id the
+  /// made stack takes, the one a bought back item was sold under; `None` gives a new id.
   BuyFromVendor(
     account_id: AccountId,
     character_id: CharacterId,
