@@ -44,8 +44,8 @@ pub fn guild_codec_unknown_guild_frame_is_unhandled_test() -> Nil {
       client_message.GuildOperationRequest(GuildOperationRequest(
         realm_id: 1,
         guild_id: 7,
-        field_3: 0,
-        field_4: 0,
+        rank: 0,
+        data: 0,
         name: "",
         operation: Leave,
       )),

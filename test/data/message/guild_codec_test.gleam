@@ -34,7 +34,9 @@ import genesis_prime/data/message/guild_member_change.{GuildMemberChange}
 import genesis_prime/data/message/guild_member_removed.{GuildMemberRemoved}
 import genesis_prime/data/message/guild_nameplate_change.{GuildNameplateChange}
 import genesis_prime/data/message/guild_operation.{
-  Disband, Invite, Kick, Leave, Other, RequestRoster,
+  AddRank, Demote, Disband, Invite, Kick, Leave, MakeLeader, ModifyRank,
+  NominateOrVote, Other, Promote, RemoveRank, RenameRank, RequestRoster,
+  SetFlags, SetInfo, SetMessageOfTheDay, SetNameplate, SetNote, SetRecruitment,
 }
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
 import genesis_prime/data/message/guild_perk.{GuildPerk}
@@ -300,7 +302,7 @@ fn register_value(
     council_rank_name: council,
     member_rank_name: member,
     standard: standard(),
-    field_8: 0,
+    alternate_cost: 0,
   )
 }
 
@@ -447,12 +449,14 @@ pub fn guild_codec_register_text_limits_test() -> Nil {
 }
 
 fn operation_bits(
+  rank rank: Int,
+  data data: Int,
   name name: List(#(Int, Int)),
   operation operation: Int,
 ) -> BitArray {
   message_support.packed(
     list.flatten([
-      [#(14, 1), #(64, guild_id), #(32, 0), #(64, 0)],
+      [#(14, 1), #(64, guild_id), #(32, rank), #(64, data)],
       name,
       [#(6, operation)],
     ]),
@@ -460,50 +464,56 @@ fn operation_bits(
 }
 
 fn operation_value(
+  rank rank: Int,
+  data data: Int,
   name name: String,
   operation operation: guild_operation.GuildOperation,
 ) -> guild_operation_request.GuildOperationRequest {
-  GuildOperationRequest(
-    realm_id: 1,
-    guild_id:,
-    field_3: 0,
-    field_4: 0,
-    name:,
-    operation:,
-  )
+  GuildOperationRequest(realm_id: 1, guild_id:, rank:, data:, name:, operation:)
 }
 
 pub fn guild_codec_operation_vectors_test() -> Nil {
   use <- owned_test.run(10_000)
   // The writers 0x1400915f0 and 0x140090b40 lay out the guild's identity (14 + 64 bits), a
-  // 32-bit and a 64-bit value the senders set to 0, the name (a wide text; the senders fill it
-  // for kick and invite) and the operation in 6 bits.
+  // rank in 32 bits, a data value in 64 bits, a text and the operation in 6 bits. The numbers
+  // and what each operation fills are the senders' (`opcode.0x4b1`).
   let rows = [
-    #("disband", 1, "", Disband),
-    #("invite", 8, "Jo", Invite),
-    #("kick", 9, "Bo", Kick),
-    #("leave", 10, "", Leave),
-    #("request roster", 11, "", RequestRoster),
-    #("an operation the schema does not name", 2, "", Other(2)),
+    #("disband", 1, 0, 0, "", Disband),
+    #("add rank", 2, 2, 0, "Scout", AddRank),
+    #("remove rank", 3, 2, 0, "", RemoveRank),
+    #("modify rank", 4, 2, 0x800, "", ModifyRank),
+    #("nominate or vote", 5, 0, 1, "", NominateOrVote),
+    #("promote", 6, 0, 0, "Bo", Promote),
+    #("demote", 7, 0, 0, "Bo", Demote),
+    #("invite", 8, 0, 0, "Jo", Invite),
+    #("kick", 9, 0, 0, "Bo", Kick),
+    #("leave", 10, 0, 0, "", Leave),
+    #("request roster", 11, 0, 0, "", RequestRoster),
+    #("rename rank", 15, 1, 0, "Elder", RenameRank),
+    #("set nameplate", 16, 0, 0, "", SetNameplate),
+    #("make leader", 21, 0, 1, "Bo", MakeLeader),
+    #("set message of the day", 27, 0, 0, "Hi", SetMessageOfTheDay),
+    #("set note", 28, 0, 0, "Tank", SetNote),
+    #("set flags", 29, 0, 1, "", SetFlags),
+    #("set info", 33, 0, 0, "We raid", SetInfo),
+    #("set recruitment", 39, 0, 1, "", SetRecruitment),
+    #("an operation the schema does not name", 12, 0, 0, "", Other(12)),
   ]
   list.each(rows, fn(row) {
-    let #(label, number, name, operation) = row
+    let #(label, number, rank, data, name, operation) = row
     assert guild_operation.to_value(operation) == number
       as { label <> ": the operation's number" }
+    let body = operation_bits(rank:, data:, name: text(name), operation: number)
+    let value = operation_value(rank:, data:, name:, operation:)
     message_support.assert_codec(
       name: "0x4B1 " <> label,
-      body: operation_bits(name: text(name), operation: number),
-      value: operation_value(name:, operation:),
+      body:,
+      value:,
       encode: guild_operation_request.encode,
       decode: guild_operation_request.decode,
     )
-    assert client_message.decode(
-        message_id: 0x04B1,
-        body: operation_bits(name: text(name), operation: number),
-      )
-      == Ok(
-        client_message.GuildOperationRequest(operation_value(name:, operation:)),
-      )
+    assert client_message.decode(message_id: 0x04B1, body:)
+      == Ok(client_message.GuildOperationRequest(value))
       as { label <> ": 0x04B1 decodes to the operation message" }
   })
 }
@@ -669,11 +679,8 @@ pub fn guild_codec_guild_data_vector_test() -> Nil {
       "guild_data.field_42",
       "guild_invite.field_5",
       "guild_member.field_14",
-      "guild_operation_request.field_3",
-      "guild_operation_request.field_4",
       "guild_perk.field_1",
       "guild_perk.field_2",
-      "guild_register.field_8",
     ]
     as "the open fields are the ones the reader does not settle, and no other"
 }
