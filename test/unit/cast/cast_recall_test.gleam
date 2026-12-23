@@ -37,9 +37,9 @@
 ////   group of 49882, the Stuck window's house recall) and the prerequisite 37806. Its
 ////   Spell4Effects 82307 is type 22 (HousingTeleport), left out of the plan as 49882's is, and
 ////   201794 is type 17 (500 ms, aimed at the caster), a lasting row. Marked guesses: the go
-////   lists 201794 only, since the client's reading of type 17 is open; the item is in a
-////   residence owner's bag only, so a non-owner's press of its slot is refused as an unknown
-////   spell, as the bind item's is; the client may show one timer for the group the bar and the
+////   lists 201794 only, since the client's reading of type 17 is open; the item is in every
+////   character's bag, and a press without a home casts and moves nobody (the character's rule,
+////   `character_home_rule_test`); the client may show one timer for the group the bar and the
 ////   Stuck window share.
 //// - A cast the caster ends before its end moves nobody: a cancel (0x801) or an interrupt the
 ////   rule knows (`cast.stopped_by_placement`, `cast.died`) cancels the go timer and clears
@@ -964,46 +964,6 @@ pub fn a_bag_press_of_the_recall_item_without_a_bind_point_is_refused_test() -> 
     )
   assert started_spells(effects: with_bind) == [8568]
     as "a player with a bind point is not refused"
-}
-
-pub fn a_press_of_the_house_slot_by_a_non_owner_is_refused_as_unknown_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // A non-owner's bag ends at the Recall Ability item (index 21), so the slot after it holds
-  // no ability. The client never sends the press (the House button needs the item); the
-  // server refuses it as it refuses a bag index that holds no ability (guess).
-  let refused_unknown = [cast_result.to_value(cast_result.SpellUnknown)]
-  let non_owner = support.recall_item_caster()
-  let owner = support.house_item_caster()
-  let forms =
-    wire_forms_of(
-      plans: support.house_item_plans(),
-      bag_index: support.house_item_bag_index,
-    )
-  list.each(forms, fn(form) {
-    let #(wire, pressed_by_form) = form
-    let #(_, refused) = pressed_by_form(non_owner)
-    assert list.unique(support.refusal_results(effects: refused))
-      == refused_unknown
-      as said(wire, ": a non-owner's press is refused as an unknown spell")
-    assert started_spells(effects: refused) == []
-      && support.started_timers(effects: refused) == []
-      as said(wire, ": and nothing is cast")
-    // The same press by an owner, whose bag holds the item at that index, casts it and goes
-    // to the house: the bag is the only difference.
-    let #(state, started) = pressed_by_form(owner)
-    assert started_spells(effects: started) == [38_408]
-      as said(wire, ": an owner's press casts Spell4 38408")
-    let #(_, steps) =
-      support.run_timers_until_as(
-        caster: owner,
-        state:,
-        effects: started,
-        from_ms: pressed_at,
-        until_ms: pressed_at + cast_ms,
-      )
-    assert recalls_of(steps:) == [#(pressed_at + cast_ms, RecallHouse)]
-      as said(wire, ": and its go raises the house recall")
-  })
 }
 
 /// The wire forms of a press of the recall item, each as the effects of its presses and the

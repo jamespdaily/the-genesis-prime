@@ -50,7 +50,6 @@ pub fn start(
     moving: False,
     hidden: set.new(),
     bind_held: False,
-    house_item: False,
     bars: Bars(
       held_tiers: [],
       held_amps: [],

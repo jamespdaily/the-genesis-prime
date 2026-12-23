@@ -90,7 +90,7 @@ pub fn the_spellslinger_book_is_its_bag_then_its_alternates_test() -> Nil {
   let tables = fixture_tables.shared()
   let assert Ok(set) =
     loadout.of(tables:, class_id: ClassId(7), faction_id: 166)
-  let bag = ability_book.bag(loadout: set, level: 1, house_item: False)
+  let bag = ability_book.bag(loadout: set, level: 1)
   assert bag
     == [
       Spell4BaseId(27_638),
@@ -98,8 +98,9 @@ pub fn the_spellslinger_book_is_its_bag_then_its_alternates_test() -> Nil {
       Spell4BaseId(20_325),
       Spell4BaseId(31_213),
       Spell4BaseId(recall_spells.recall_item_base),
+      Spell4BaseId(recall_spells.house_item_base),
     ]
-    as "the fixture's Spellslinger bag: Quick Draw, Charged Shot, Gate, Spell Surge, then the Recall Ability item"
+    as "the fixture's Spellslinger bag: Quick Draw, Charged Shot, Gate, Spell Surge, then the Recall Ability item and the House item"
   assert spell_plan.book(plans: spell_tables.fixture_plans(), bag:)
     == list.append(bag, [Spell4BaseId(52_215), Spell4BaseId(20_685)])
     as "the bag, then the alternate base of each bag ability in bag order (Spell4.spell4IdMechanicAlternateSpell); Gate and Spell Surge name none"
@@ -109,7 +110,7 @@ pub fn the_spellslinger_book_is_its_bag_then_its_alternates_test() -> Nil {
   list.each([1, 2, 3, 4, 5, 7], fn(class_id) {
     let assert Ok(set) =
       loadout.of(tables: real, class_id: ClassId(class_id), faction_id: 166)
-    let bag = ability_book.bag(loadout: set, level: 1, house_item: False)
+    let bag = ability_book.bag(loadout: set, level: 1)
     let book = spell_plan.book(plans:, bag:)
     case class_id {
       7 -> {
