@@ -7,8 +7,8 @@
 //// Enter(row)         ─▶ [Unwatch(old)] [Watch(new)] Put(row)   (Watch only for a new connection)
 //// Exit(id, conn)     ─▶ Unwatch(w) Remove(id)                  (only if the row is conn's)
 //// WatchEnded(w)      ─▶ Remove(id)                             (only if w is a held row's watch)
-//// Started            ─▶ Watch each held row, StartServiceTimer (the rows a restart took from the table)
-//// the timer fires    ─▶ Unwatch(w) Remove(id)                  for each held row no Enter told
+//// Started            ─▶ Watch each held row, start the wait    (the rows a restart took back)
+//// the wait ends      ─▶ Unwatch(w) Remove(id)                  (each held row no Enter told)
 //// ```
 ////
 //// The rows are the index's state and the table's content both: the table is written only from
@@ -43,8 +43,8 @@ pub const resend_ms = 60_000
 const wait_timer = TimerId(1)
 
 /// How long a row the table held waits for its `Enter` before it is dropped, in milliseconds:
-/// two resend periods, so that a connection that goes on has told its row. A live player whose
-/// resend was paused may drop off then, and is back at the next resend.
+/// two resend periods, so that a player still in the world has been told again. A live player
+/// whose resend was paused may drop off then, and is back at the next resend.
 fn wait_ms() -> Int {
   2 * resend_ms
 }
@@ -135,7 +135,8 @@ pub fn new(held held: List(WhoRow(player))) -> State(player) {
 }
 
 /// One input in, the new state and what the shell must do out. `Started` watches the rows the
-/// state holds and starts their wait; `Stopping` stops. An input the shell never gives is a bug, and ends the process.
+/// state holds and starts their wait; `Stopping` stops. An input the shell never gives is a bug,
+/// and ends the process.
 pub fn step(
   state state: State(player),
   input input: QuietServiceInput(Message(player)),
