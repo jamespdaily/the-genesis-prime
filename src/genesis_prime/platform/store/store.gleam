@@ -2055,9 +2055,14 @@ pub type ResidenceAnswer {
 /// What the store answers a `FindCharacterByName`, an `AddFriendship`, a `RetypeFriendship` and
 /// a `RemoveFriendship`.
 pub type FriendshipsAnswer {
-  /// The answer to a find: the character whose folded name it is, its account and the name as
-  /// stored.
-  CharacterFound(character_id: CharacterId, account_id: AccountId, name: String)
+  /// The answer to a find: the character whose folded name it is, its account, the name as
+  /// stored and its Faction2 id.
+  CharacterFound(
+    character_id: CharacterId,
+    account_id: AccountId,
+    name: String,
+    faction_id: Int,
+  )
   /// The answer to a find: no character has the name.
   CharacterNotFound
   /// The entry `friendship_id` is stored: an add made it (the id is the database's, 2^48 or

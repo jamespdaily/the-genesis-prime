@@ -2797,11 +2797,16 @@ where login_name = $1;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type FindCharacterByNameRow {
-  FindCharacterByNameRow(character_id: Int, account_id: Int, name: String)
+  FindCharacterByNameRow(
+    character_id: Int,
+    account_id: Int,
+    name: String,
+    faction_id: Int,
+  )
 }
 
 /// The character with the name `$1`, as the name is folded (`character_name.fold`): the id, the
-/// account and the name as stored. A name that another character holds in any case is the one
+/// account, the name as stored and the faction. A name that another character holds in any case is the one
 /// character, because the unique index on lower(name collate "und-x-icu") (migration 0005) allows
 /// one row for each folded name; the statement compares the same expression, so that index serves
 /// it. No row means no character has the name. It changes nothing and takes no lock: a character
@@ -2819,17 +2824,23 @@ pub fn find_character_by_name(
     use character_id <- decode.field(0, decode.int)
     use account_id <- decode.field(1, decode.int)
     use name <- decode.field(2, decode.string)
-    decode.success(FindCharacterByNameRow(character_id:, account_id:, name:))
+    use faction_id <- decode.field(3, decode.int)
+    decode.success(FindCharacterByNameRow(
+      character_id:,
+      account_id:,
+      name:,
+      faction_id:,
+    ))
   }
 
   "-- The character with the name `$1`, as the name is folded (`character_name.fold`): the id, the
--- account and the name as stored. A name that another character holds in any case is the one
+-- account, the name as stored and the faction. A name that another character holds in any case is the one
 -- character, because the unique index on lower(name collate \"und-x-icu\") (migration 0005) allows
 -- one row for each folded name; the statement compares the same expression, so that index serves
 -- it. No row means no character has the name. It changes nothing and takes no lock: a character
 -- deleted after the answer is met by the write that names it
 -- (character_friendship_other_character_exists).
-select character_id, account_id, name
+select character_id, account_id, name, faction_id
 from character
 where lower(name collate \"und-x-icu\") = $1;
 "

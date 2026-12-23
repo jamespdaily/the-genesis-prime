@@ -91,6 +91,11 @@ const own_account = 7
 
 const other_account = 8
 
+/// The faction of the sender, Dominion, and the other one, Exile (`faction_level`).
+const own_faction = 166
+
+const other_faction = 167
+
 // ---- the parts the tests share ----
 
 fn item(guid: Int, item2_id: Int, bag_index: Int) -> store.HeldItem {
@@ -159,12 +164,17 @@ fn finds(state state: State) -> Bool {
   }
 }
 
-/// The answer of a find that found another character, of the account `account`.
-fn recipient_of_account(account: Int) -> store.FriendshipsAnswer {
+/// The answer of a find that found another character, of the account `account` and the faction
+/// `faction`.
+fn recipient_of(
+  account account: Int,
+  faction faction: Int,
+) -> store.FriendshipsAnswer {
   store.CharacterFound(
     character_id: store.character_id(number: support.recipient_number),
     account_id: store.AccountId(account),
     name: support.recipient,
+    faction_id: faction,
   )
 }
 
@@ -176,6 +186,17 @@ fn decided(
   message message: mail_send.MailSend,
   account account: Int,
 ) -> #(State, List(Out)) {
+  decided_for(state:, rules:, message:, account:, faction: own_faction)
+}
+
+/// `decided` for a recipient of the faction `faction`.
+fn decided_for(
+  state state: State,
+  rules rules: Rules,
+  message message: mail_send.MailSend,
+  account account: Int,
+  faction faction: Int,
+) -> #(State, List(Out)) {
   let #(held, outs) = sent_at_mailbox(state:, rules:, message:)
   case finds(state: held) {
     False -> #(held, outs)
@@ -183,7 +204,7 @@ fn decided(
       support.found_answered(
         state: held,
         rules:,
-        answer: recipient_of_account(account),
+        answer: recipient_of(account:, faction:),
       )
   }
 }
@@ -413,6 +434,44 @@ pub fn a_send_the_client_would_not_make_is_refused_test() -> Nil {
     assert support.settled(outs:) == [1] as what
     assert held.items == state.items as what
     assert held.currencies == state.currencies as what
+  })
+  // Goods stay in the sender's faction, on the same account too, and a mail of text passes: the
+  // server's own rule (a marked guess), as the client holds none.
+  list.each([own_account, other_account], fn(account) {
+    list.each(
+      [
+        #("an item", with([501])),
+        #("credits", support.goods(gift: 1, guids: [], mailbox: box)),
+      ],
+      fn(row) {
+        let #(what, message) = row
+        let what = what <> " to the other faction"
+        let #(held, outs) =
+          decided_for(
+            state:,
+            rules:,
+            message:,
+            account:,
+            faction: other_faction,
+          )
+        assert support.results_of(outs:)
+          == [#(support.send_action, 0, cannot_send_attachments)]
+          as what
+        assert !saves(outs:) as what
+        assert support.settled(outs:) == [1] as what
+        assert held.items == state.items as what
+        assert held.currencies == state.currencies as what
+      },
+    )
+    let #(_, outs) =
+      decided_for(
+        state:,
+        rules:,
+        message: support.goods(gift: 0, guids: [], mailbox: 0),
+        account:,
+        faction: other_faction,
+      )
+    assert saves(outs:) as "a mail of text to the other faction"
   })
   // An item bound to the account goes to a character of the sender's own account.
   let #(_, outs) =

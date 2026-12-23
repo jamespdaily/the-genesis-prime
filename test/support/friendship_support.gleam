@@ -464,6 +464,7 @@ pub fn found(number number: Int, name name: String) -> store.FriendshipsAnswer {
     character_id: store.character_id(number:),
     account_id: store.AccountId(8),
     name:,
+    faction_id: 166,
   )
 }
 

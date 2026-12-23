@@ -1972,6 +1972,7 @@ fn with_mail_player(
       then(mail.Player(
         character_id: state.character_id,
         account_id: rules.account_id,
+        faction_id: state.loaded.faction_id,
         items: state.items,
         credits: currency.credits(currencies: state.currencies),
         bag_size:,

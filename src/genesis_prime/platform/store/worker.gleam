@@ -1084,11 +1084,19 @@ fn friendships(
       )
       case rows {
         [] -> CharacterNotFound
-        [sql.FindCharacterByNameRow(character_id:, account_id:, name:)] ->
+        [
+          sql.FindCharacterByNameRow(
+            character_id:,
+            account_id:,
+            name:,
+            faction_id:,
+          ),
+        ] ->
           CharacterFound(
             character_id: store.character_id(character_id),
             account_id: AccountId(account_id),
             name:,
+            faction_id:,
           )
         _ -> panic as "the unique index allows one character for a folded name"
       }

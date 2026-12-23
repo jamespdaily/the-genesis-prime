@@ -149,7 +149,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Mail recipients",
-      missing: "the recipient's ignore list, the squelch, the level and trial-account results, and the faction of the recipient: a mail and its goods pass between Exiles and Dominion, and a recipient of another realm is result 53 (marked guesses; the client's code holds no rule for either)",
+      missing: "the recipient's ignore list, the squelch, and the level and trial-account results; two rules are marked guesses, since the client's code holds none: items and credits to a character of the other faction are refused (result 158) while a mail of text passes, and a recipient of another realm is result 53",
     ),
     gap.Entry(
       area: "Mail items with a time limit",
@@ -217,6 +217,8 @@ pub type Player {
   Player(
     character_id: store.CharacterId,
     account_id: store.AccountId,
+    /// The Faction2 id of the player.
+    faction_id: Int,
     items: List(store.HeldItem),
     credits: Int,
     /// The usable slots of the bags.
@@ -740,9 +742,10 @@ pub fn find_request(draft draft: Draft) -> store.Request {
 }
 
 /// What the rule does with the answer to the find of the recipient: a name no character has is
-/// result 53, the sender's own character 120, an item that may not be given to that character
-/// 158 (bound to the account, it goes to a character of the sender's own) and too few credits
-/// for the price and the gift 67, in that order.
+/// result 53, the sender's own character 120, items or credits to a character of the other faction
+/// 158, an item that may not be given to that character 158 (bound to the account, it goes to a
+/// character of the sender's own) and too few credits for the price and the gift 67, in that
+/// order.
 pub fn found(
   draft draft: Draft,
   player player: Player,
@@ -752,13 +755,18 @@ pub fn found(
   let refuse = fn(refusal) { Ok(Refused(effects: [send_refused(refusal:)])) }
   case answer {
     store.CharacterNotFound -> refuse(CannotFindPlayer)
-    store.CharacterFound(character_id:, account_id:, ..) -> {
+    store.CharacterFound(character_id:, account_id:, faction_id:, ..) -> {
       use <- bool.lazy_guard(
         when: character_id == player.character_id,
         return: fn() { refuse(CannotMailSelf) },
       )
-      // Nothing checks the recipient's faction: goods pass between Exiles and Dominion (a gap,
-      // listed in `gaps`).
+      // Goods stay in the sender's faction, a mail of text passes (a marked guess, listed in
+      // `gaps`: the client's code holds no rule on it).
+      let carries_goods = draft.items != [] || draft.gift_credits > 0
+      use <- bool.lazy_guard(
+        when: carries_goods && faction_id != player.faction_id,
+        return: fn() { refuse(CannotSendAttachments) },
+      )
       let given =
         list.all(draft.items, fn(item) {
           giving.may_give(

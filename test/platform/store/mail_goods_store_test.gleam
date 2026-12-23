@@ -511,6 +511,66 @@ pub fn two_takes_of_one_item_at_once_give_it_once_test() -> Nil {
   account_store_support.stop(store)
 }
 
+// ---- a take by an older login ----
+
+pub fn a_take_by_an_older_login_moves_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = cast()
+  let Cast(store:, account:, mine:, theirs:, their_epoch: older, ..) = cast
+  let item =
+    db.give_item(
+      store:,
+      character_id: mine,
+      item2_id: tonic,
+      bag_index: 0,
+      stack_count: 3,
+    )
+  let mail_id = mailed(cast:, gift: 70, items: [item])
+  let current =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(theirs),
+    )
+  let take_both = fn(epoch) {
+    let item_answer =
+      db.ask(
+        store:,
+        request: db.take_item_request(
+          account:,
+          character_id: theirs,
+          epoch:,
+          mail_id:,
+          item_guid: item.item_guid,
+          bag_index: 0,
+        ),
+      )
+    let credits_answer =
+      db.ask(
+        store:,
+        request: db.take_credits_request(
+          account:,
+          character_id: theirs,
+          epoch:,
+          mail_id:,
+          gift: 70,
+          credits_held: credits,
+        ),
+      )
+    #(item_answer, credits_answer)
+  }
+  assert take_both(older) == #(store.MailNotHeld, store.MailNotHeld)
+  assert db.bags_of(store:, character_id: theirs) == []
+  assert db.mailed_items(store:) == [#(mail_id, item.item_guid)]
+    as "the item is still in the mail"
+  assert db.gifts(store:) == [#(mail_id, 70)] as "and so are the credits"
+  assert db.credits_of(store:, character_id: theirs) == credits
+  assert take_both(current)
+    == #(store.MailItemTaken, store.MailCreditsTaken(credits: credits + 70))
+    as "the current login takes both"
+  account_store_support.stop(store)
+}
+
 // ---- 13. no cascade ----
 
 pub fn the_database_refuses_to_delete_a_mail_that_holds_an_item_test() -> Nil {
