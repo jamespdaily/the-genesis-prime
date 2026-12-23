@@ -1037,7 +1037,8 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.KeySets(..)
     | store.Residence(..)
     | store.Info(..)
-    | store.Guilds(..) ->
+    | store.Guilds(..)
+    | store.GridCraft(..) ->
       panic as "the scene answers the store's save of a camp and no other ask"
   }
 }

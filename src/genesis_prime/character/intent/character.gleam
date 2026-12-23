@@ -19,6 +19,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
 import genesis_prime/character/trade/trade
+import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/account_item_take_request.{
   type AccountItemTakeRequest,
@@ -88,6 +89,8 @@ pub type Intent {
   /// 0x0857, the learn of the tradeskill `learn`, dropping `replaced` (none when the client
   /// sent 0).
   TradeskillLearn(learn: TradeskillId, replaced: Option(TradeskillId))
+  /// 0x0851, 0x084A or 0x084D: the start, an additive or the abandon of a grid craft.
+  GridCraft(asked: grid_craft.Asked)
   /// 0x0597, the request for a character's name, faction, class, path, level and online state.
   Info(asked: CharacterInfoRequest)
   /// 0x0959, the /who search.

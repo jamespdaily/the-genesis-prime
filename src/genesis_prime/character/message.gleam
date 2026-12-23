@@ -72,6 +72,7 @@ import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/quest/objective_advance.{type Advance}
 import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/trade/trade_tell
 import genesis_prime/shared/unit/copy
@@ -217,6 +218,13 @@ pub type Message {
     station: Int,
     schematic: Int,
     count: Int,
+    facts: unit_facts.Facts,
+  )
+  /// What happened to the grid finish cast of the attached unit, with the facts of that
+  /// moment. One of a unit that is not the attached one is dropped.
+  GridFinish(
+    from: UnitAddress,
+    cast: craft_spell.FinishCast,
     facts: unit_facts.Facts,
   )
   /// A gain of experience from a source the connection still decides (a development

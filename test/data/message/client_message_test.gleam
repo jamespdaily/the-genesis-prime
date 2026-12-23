@@ -176,7 +176,13 @@ import genesis_prime/data/message/trade_accept.{TradeAccept}
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
 import genesis_prime/data/message/trade_decline.{TradeDecline}
 import genesis_prime/data/message/trade_invite.{TradeInvite}
+import genesis_prime/data/message/tradeskill_additive_add.{TradeskillAdditiveAdd}
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
+import genesis_prime/data/message/tradeskill_craft_abandon.{
+  TradeskillCraftAbandon,
+}
+import genesis_prime/data/message/tradeskill_grid_craft.{TradeskillGridCraft}
+import genesis_prime/data/message/tradeskill_grid_finish.{TradeskillGridFinish}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
@@ -825,6 +831,36 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
         schematic_id: 1243,
         count: 1,
       )),
+    ),
+    #(
+      0x0851,
+      client_message.TradeskillGridCraft(message: TradeskillGridCraft(
+        client_cast_id: 0,
+        station_unit_id: 0x12346,
+        schematic_id: 272,
+        count: 1,
+        catalyst_item2_id: 0,
+      )),
+    ),
+    #(
+      0x084A,
+      client_message.TradeskillAdditiveAdd(message: TradeskillAdditiveAdd(
+        station_unit_id: 0x12346,
+        additive_item2_id: 18_022,
+        catalyst_item2_id: 0,
+      )),
+    ),
+    #(
+      0x0850,
+      client_message.TradeskillGridFinish(message: TradeskillGridFinish(
+        client_cast_id: 0x8000280A,
+        station_unit_id: 0x12346,
+        schematic_id: 272,
+      )),
+    ),
+    #(
+      0x084D,
+      client_message.TradeskillCraftAbandon(message: TradeskillCraftAbandon),
     ),
     #(
       0x009B,

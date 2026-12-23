@@ -25,6 +25,23 @@ const plain_flag = 8
 /// The tradeskill whose recipes the client crafts in the grid, never as a plain craft.
 const grid_tradeskill = 22
 
+/// What a unit tells its character of the grid finish cast it runs, the client's cast of the
+/// craft spell that it starts before it sends 0x850. The character takes it only from the unit
+/// it is attached to, and a `Landed` or a `Broke` only for the cast it holds pinned.
+pub type FinishCast {
+  FinishCast(client_cast_id: Int, event: FinishEvent)
+}
+
+/// What happened to a finish cast.
+pub type FinishEvent {
+  /// The cast began, for the recipe and the station the client named.
+  Began(tradeskill_schematic2_id: Int, station_unit_id: Int)
+  /// The cast's last go: the craft is finished at the station it began at.
+  Landed(station_unit_id: Int)
+  /// The cast ended before its last go.
+  Broke
+}
+
 /// What the cast rule needs to know of the recipe a press names: whether the server builds its
 /// craft, and why not when it does not.
 pub type Verdict {

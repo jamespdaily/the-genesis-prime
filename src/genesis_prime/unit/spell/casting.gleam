@@ -1464,7 +1464,7 @@ fn completed(
         alive: player_life.state(life: entered.life) == player_life.Alive,
       )),
     ]
-    cast_state.QuestButton | cast_state.Item(..) -> []
+    cast_state.QuestButton | cast_state.Item(..) | cast_state.GridFinish(..) -> []
   }
 }
 
@@ -1752,6 +1752,7 @@ fn effect_carried(
 ) -> #(unit_state.State, List(Out)) {
   let tables = unit_settings.tables
   case effect {
+    cast_state.FinishTold(..) -> #(entered, [])
     cast_state.Send(frame:) -> #(entered, [out.Write(frame:)])
     cast_state.SendLogged(frame:, kind:, unit_id:) -> #(
       entered,

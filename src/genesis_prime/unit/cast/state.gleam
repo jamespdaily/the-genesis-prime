@@ -43,6 +43,7 @@ import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource.{type Payment, type Resources}
+import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
@@ -377,6 +378,8 @@ pub type Effect {
   /// raises none and tells the client the result 0x853 with pass 0 itself. The connection turns
   /// `from` into the character's message (`spell/casting`).
   Completed(from: PressedFrom)
+  /// What happened to the grid finish cast, for the character.
+  FinishTold(cast: craft_spell.FinishCast)
   /// The first go of a cast of a quest button's spell (`cast.shortcut`), by its Spell4 id, and
   /// the unit the press aimed it at: none for a spell that takes the caster.
   ShortcutCast(spell4_id: Int, target: Option(PressedAt))
@@ -1057,6 +1060,9 @@ pub type PressedFrom {
   /// station, the recipe and the count, and the cast counts no objective. A cast that ends
   /// before its last go tells the client the result 0x853 with pass 0.
   Craft(station_unit_id: Int, schematic_id: Int, count: Int)
+  /// A finish of a grid craft (`opcode.0x850`): the cast's events are told to the character,
+  /// which holds the craft.
+  GridFinish(client_cast_id: Int, station_unit_id: Int)
   /// A press of a rapid transport to a taxi node (`opcode.0x141`): its last go raises
   /// `Completed` with the ride, and the cast counts no objective. `client_cast_id` and
   /// `spell4_id` name the cast, so a last go the player cannot pay is refused to the client
@@ -1076,6 +1082,7 @@ pub fn passed_in_of(live live: Live) -> Option(Float) {
     Some(QuestButton)
     | Some(Recall(..))
     | Some(Craft(..))
+    | Some(GridFinish(..))
     | Some(RapidTransport(..))
     | None -> None
   }
@@ -1100,6 +1107,7 @@ pub fn handed_down(live live: Live) -> Option(PressedFrom) {
     Some(QuestButton)
     | Some(Recall(..))
     | Some(Craft(..))
+    | Some(GridFinish(..))
     | Some(RapidTransport(..))
     | None -> None
   }
@@ -2219,6 +2227,7 @@ pub fn without_cancels(
       | Activated(..)
       | Bound(..)
       | Completed(..)
+      | FinishTold(..)
       | ShortcutCast(..)
       | QuestAdvanced(..) -> True
     }

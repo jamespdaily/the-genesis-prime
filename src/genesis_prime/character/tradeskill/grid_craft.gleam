@@ -20,8 +20,19 @@
 //// - **A refusal tells 0x854 with what the character holds**, and never 0x853, which clears the
 ////   client's craft (`0x1405e6690`).
 
+import genesis_prime/data/message/tradeskill_additive_add.{
+  type TradeskillAdditiveAdd,
+}
+import genesis_prime/data/message/tradeskill_grid_craft.{
+  type TradeskillGridCraft,
+}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/tradeskill_additive.{type TradeskillAdditive}
+import genesis_prime/data/table/tradeskill_schematic2.{type TradeskillSchematic2}
+import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/platform/store/store.{type CurrentCraft}
 import gleam/option.{type Option}
+import gleam/set.{type Set}
 
 /// What the character holds of its grid craft: the craft as the store holds it, and the finish
 /// cast that runs on it.
@@ -35,18 +46,35 @@ pub type Finishing {
   Finishing(client_cast_id: Int, craft_id: Int, additive_count: Int)
 }
 
-/// What a unit tells its character of the finish cast it runs. The character takes it only from
-/// the unit it is attached to, and a `Landed` or a `Broke` only for the cast it holds pinned.
-pub type FinishCast {
-  FinishCast(client_cast_id: Int, event: FinishEvent)
+/// What the client asked of its grid craft.
+pub type Asked {
+  /// 0x851, the start of a craft of a recipe that uses the grid.
+  Starts(press: TradeskillGridCraft)
+  /// 0x84a, one additive added to the craft held.
+  Adds(press: TradeskillAdditiveAdd)
+  /// 0x84d, the craft held is given up.
+  Abandons
 }
 
-/// What happened to a finish cast.
-pub type FinishEvent {
-  /// The cast began, for the recipe and the station the client named.
-  Began(tradeskill_schematic2_id: Int, station_unit_id: Int)
-  /// The cast's last go: the craft is finished at the station it began at.
-  Landed(station_unit_id: Int)
-  /// The cast ended before its last go.
-  Broke
+/// The bytes of entropy that one additive's landing takes.
+pub const landing_bytes = 8
+
+/// Where the marker lies after `additive` is added to a craft whose marker lies at `marker`.
+pub fn landed(
+  marker marker: GridPoint,
+  additive _additive: TradeskillAdditive,
+  entropy _entropy: BitArray,
+) -> GridPoint {
+  marker
+}
+
+/// The recipe that a finish of `base` makes with its marker at `marker`, for a character that
+/// knows the recipes `known`.
+pub fn made(
+  tables _tables: table_store.Tables,
+  base base: TradeskillSchematic2,
+  marker _marker: GridPoint,
+  known _known: Set(Int),
+) -> TradeskillSchematic2 {
+  base
 }

@@ -657,6 +657,7 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Tradeskills(request:) ->
       tradeskills(pool, request)
       |> result.map(ForTradeskills)
+    store.GridCraft(request: _) -> Ok(store.ForGridCraft(store.CraftNotSaved))
     Achievements(request:) ->
       achievements(pool, request)
       |> result.map(ForAchievements)
@@ -4928,6 +4929,7 @@ fn load_character(
           account_currency_rows,
           held_account_currency,
         ),
+        current_craft: None,
         tradeskills: list.map(tradeskill_rows, fn(row) {
           store.HeldTradeskill(
             tradeskill_id: row.tradeskill_id,

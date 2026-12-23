@@ -249,6 +249,10 @@ fn taken(message message: ClientMessage) -> Taken {
     client_message.StuckRecall(message: press) -> ByUnit(unit.Recalling(press:))
     client_message.RapidTransportRequest(message: press) ->
       ByUnit(unit.RapidTransporting(press:))
+    client_message.TradeskillGridCraft(..)
+    | client_message.TradeskillAdditiveAdd(..)
+    | client_message.TradeskillCraftAbandon(..)
+    | client_message.TradeskillGridFinish(..) -> Outside
     client_message.TradeskillCraft(message: press) ->
       ByUnit(unit.Crafting(press:))
     client_message.SendChatLine(message: line) ->

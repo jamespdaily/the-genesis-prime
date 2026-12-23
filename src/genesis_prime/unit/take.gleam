@@ -596,6 +596,7 @@ fn intended(
     intent_unit.PortalChosen(choice:) ->
       portal.answered(entered: state, tables: unit_settings.tables, choice:)
     intent_unit.PortalDialogClosed -> #(state, [])
+    intent_unit.GridFinishing(..) -> #(state, [])
   }
 }
 

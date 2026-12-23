@@ -231,6 +231,7 @@ fn to_character(
     | character_message.GuildAsked(..)
     | character_message.GuildDelivered(..)
     | character_message.TradeDelivered(..)
+    | character_message.GridFinish(..)
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
     | character_message.Presence(..)

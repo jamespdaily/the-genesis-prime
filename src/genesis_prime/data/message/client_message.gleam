@@ -199,7 +199,19 @@ import genesis_prime/data/message/trade_accept.{type TradeAccept}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
 import genesis_prime/data/message/trade_decline.{type TradeDecline}
 import genesis_prime/data/message/trade_invite.{type TradeInvite}
+import genesis_prime/data/message/tradeskill_additive_add.{
+  type TradeskillAdditiveAdd,
+}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
+import genesis_prime/data/message/tradeskill_craft_abandon.{
+  type TradeskillCraftAbandon,
+}
+import genesis_prime/data/message/tradeskill_grid_craft.{
+  type TradeskillGridCraft,
+}
+import genesis_prime/data/message/tradeskill_grid_finish.{
+  type TradeskillGridFinish,
+}
 import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
@@ -307,6 +319,10 @@ pub type ClientMessage {
   VendorSale(message: VendorSale)
   VendorBuyback(message: VendorBuyback)
   VendorSellJunk(message: VendorSellJunk)
+  TradeskillAdditiveAdd(message: TradeskillAdditiveAdd)
+  TradeskillCraftAbandon(message: TradeskillCraftAbandon)
+  TradeskillGridFinish(message: TradeskillGridFinish)
+  TradeskillGridCraft(message: TradeskillGridCraft)
   TradeskillCraft(message: TradeskillCraft)
   TradeskillLearn(message: TradeskillLearn)
   ChallengeChoice(message: ChallengeChoice)
@@ -566,6 +582,34 @@ pub fn decode(
     0x0166 -> decoded(body, message_id, vendor_sale.decode, VendorSale)
     0x00BB -> decoded(body, message_id, vendor_buyback.decode, VendorBuyback)
     0x0167 -> decoded(body, message_id, vendor_sell_junk.decode, VendorSellJunk)
+    0x084A ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_additive_add.decode,
+        TradeskillAdditiveAdd,
+      )
+    0x084D ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_craft_abandon.decode,
+        TradeskillCraftAbandon,
+      )
+    0x0850 ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_grid_finish.decode,
+        TradeskillGridFinish,
+      )
+    0x0851 ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_grid_craft.decode,
+        TradeskillGridCraft,
+      )
     0x0852 ->
       decoded(body, message_id, tradeskill_craft.decode, TradeskillCraft)
     0x0857 ->
@@ -844,6 +888,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     VendorSale(message:) -> vendor_sale.encode(message)
     VendorBuyback(message:) -> vendor_buyback.encode(message)
     VendorSellJunk(message:) -> vendor_sell_junk.encode(message)
+    TradeskillAdditiveAdd(message:) -> tradeskill_additive_add.encode(message)
+    TradeskillCraftAbandon(message:) -> tradeskill_craft_abandon.encode(message)
+    TradeskillGridFinish(message:) -> tradeskill_grid_finish.encode(message)
+    TradeskillGridCraft(message:) -> tradeskill_grid_craft.encode(message)
     TradeskillCraft(message:) -> tradeskill_craft.encode(message)
     TradeskillLearn(message:) -> tradeskill_learn.encode(message)
     ChallengeChoice(message:) -> challenge_choice.encode(message)
@@ -996,6 +1044,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     VendorSale(..) -> vendor_sale.message_id
     VendorBuyback(..) -> vendor_buyback.message_id
     VendorSellJunk(..) -> vendor_sell_junk.message_id
+    TradeskillAdditiveAdd(..) -> tradeskill_additive_add.message_id
+    TradeskillCraftAbandon(..) -> tradeskill_craft_abandon.message_id
+    TradeskillGridFinish(..) -> tradeskill_grid_finish.message_id
+    TradeskillGridCraft(..) -> tradeskill_grid_craft.message_id
     TradeskillCraft(..) -> tradeskill_craft.message_id
     TradeskillLearn(..) -> tradeskill_learn.message_id
     ChallengeChoice(..) -> challenge_choice.message_id
@@ -1140,6 +1192,10 @@ pub fn name(message: ClientMessage) -> String {
     VendorSale(..) -> "vendor_sale"
     VendorBuyback(..) -> "vendor_buyback"
     VendorSellJunk(..) -> "vendor_sell_junk"
+    TradeskillAdditiveAdd(..) -> "tradeskill_additive_add"
+    TradeskillCraftAbandon(..) -> "tradeskill_craft_abandon"
+    TradeskillGridFinish(..) -> "tradeskill_grid_finish"
+    TradeskillGridCraft(..) -> "tradeskill_grid_craft"
     TradeskillCraft(..) -> "tradeskill_craft"
     TradeskillLearn(..) -> "tradeskill_learn"
     ChallengeChoice(..) -> "challenge_choice"

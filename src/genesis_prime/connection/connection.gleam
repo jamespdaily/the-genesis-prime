@@ -717,7 +717,8 @@ fn character_intent(
     | intent_character.AccountItemTake(..)
     | intent_character.ChairSit(..)
     | intent_character.GuildRegister(..)
-    | intent_character.Trade(..) ->
+    | intent_character.Trade(..)
+    | intent_character.GridCraft(..) ->
       connection_link_host.taken(
         session:,
         now:,

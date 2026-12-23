@@ -651,6 +651,7 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       | character_message.Pause
       | character_message.Resume
       | character_message.Forwarded(..)
+      | character_message.GridFinish(..)
       | character_message.Event(..)
       | character_message.Expiring(..)
       | character_message.ItemsGiven(..)

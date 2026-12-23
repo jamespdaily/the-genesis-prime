@@ -62,6 +62,7 @@ import genesis_prime/data/message/rapid_transport_request.{
 import genesis_prime/data/message/recall_action
 import genesis_prime/data/message/stuck_recall
 import genesis_prime/data/message/tradeskill_craft
+import genesis_prime/data/message/tradeskill_grid_finish
 import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{
   type Item2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id, Spell4Id,
@@ -117,16 +118,16 @@ import genesis_prime/unit/cast/state.{
   CannotTell, CastClears, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
   ChargeStep, Child, ClientCast, Completed, CooldownEnds, CooldownKept,
   CooldownModifierEnds, CooldownModifierStarts, Craft, Deflected, Described,
-  Finish, ForcedMoveStart, Frames, GateFails, Go, GoAsked, Healing, Held,
-  HeldKey, HeldProc, Hit, Hold, HoldForCast, Holding, Immune, Item, ItemAtPlace,
-  ItemPress, Lingering, Listed, Live, Log, ModifierEnd, ModifierStart,
-  NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell, NodesEnd,
-  NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer, Passive, Plain,
-  PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt, ProcDue,
-  QuestAdvanceDue, QuestAdvanced, QuestButton, RapidTransport, Reached, Recall,
-  Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send, Shortcut,
-  ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld, Started,
-  StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
+  Finish, ForcedMoveStart, Frames, GateFails, Go, GoAsked, GridFinish, Healing,
+  Held, HeldKey, HeldProc, Hit, Hold, HoldForCast, Holding, Immune, Item,
+  ItemAtPlace, ItemPress, Lingering, Listed, Live, Log, ModifierEnd,
+  ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell,
+  NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer,
+  Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt,
+  ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, RapidTransport, Reached,
+  Recall, Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send,
+  Shortcut, ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld,
+  Started, StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
   TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
   UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
   UnknownRecallAction, UnknownTransportNode, UnreadItemPrerequisite,
@@ -303,6 +304,18 @@ pub fn craft(
   let now_ms = now.monotonic_ms
   craft_pressed(cast:, press:, caster:, activations:, verdict:, now_ms:)
   |> press_settled(cast:, caster:, now_ms:)
+}
+
+/// The caster's 0x850, a press of Finish on a grid craft.
+pub fn grid_finish(
+  cast cast: State,
+  press _press: tradeskill_grid_finish.TradeskillGridFinish,
+  caster _caster: Caster,
+  activations _activations: activate.Activations,
+  verdict _verdict: craft_spell.Verdict,
+  now _now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  Ok(#(cast, []))
 }
 
 /// The caster's 0x141, a press of a rapid transport to a taxi node, decided from the server's
@@ -5739,6 +5752,7 @@ fn start(
         Some(QuestButton)
         | Some(Recall(..))
         | Some(Craft(..))
+        | Some(GridFinish(..))
         | Some(RapidTransport(..))
         | None -> 0
       },
@@ -5797,6 +5811,7 @@ fn start(
         Shortcut(from: Item(..), ..)
         | Shortcut(from: Recall(..), ..)
         | Shortcut(from: Craft(..), ..)
+        | Shortcut(from: GridFinish(..), ..)
         | Shortcut(from: RapidTransport(..), ..) -> WithNothing
         Child(counted_with:, ..) -> counted_with
         Base(..) | Stage(..) | Passive(..) -> WithNothing
@@ -6707,6 +6722,7 @@ fn go(
         -> [Completed(from:)]
         Some(Recall(..)), False
         | Some(Craft(..)), False
+        | Some(GridFinish(..)), _
         | Some(RapidTransport(..)), False
         | Some(QuestButton), _
         | Some(Item(..)), _
@@ -8328,6 +8344,7 @@ fn finish_steps(
         Send(frame:)
       })
     Some(Craft(..)), True
+    | Some(GridFinish(..)), _
     | Some(QuestButton), _
     | Some(Recall(..)), _
     | Some(RapidTransport(..)), _

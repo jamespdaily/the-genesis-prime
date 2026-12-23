@@ -3180,3 +3180,20 @@ PublicEventObjective	3202	Kel Voreth objective	dungeon_event_test
 PublicEventObjective	5178	Kel Voreth objective	dungeon_event_test
 PublicEventObjective	5344	Kel Voreth objective	dungeon_event_test
 Creature2	32533	Forgemaster Trogun, veteran	dungeon_event_test
+TradeskillSchematic2	272	Exo-plate chest base (grid, tradeskill 16, tier 1)	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	273	its variant at (2.5,-1.0), radius 1.0	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	274	its variant at (1.0,-3.5), radius 1.0	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	369	tradeskill 17 grid base, tier 1	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	370	its variant at (1.72,1.0), radius 0.5	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	371	its variant at (2.6,1.5), radius 0.5	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	32	Cooking grid base, tier 1	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	1244	tradeskill tier 2 grid base	grid_craft_test, character_grid_craft_rule_test
+TradeskillSchematic2	1462	circuit recipe	grid_craft_test, character_grid_craft_rule_test
+Item2	18010	additive 30, tech tier 1, vector (0,1) radius 0.4	grid_craft_test, character_grid_craft_rule_test
+Item2	18022	additive 39, tech tier 1, vector (1,0) radius 0.4	grid_craft_test, character_grid_craft_rule_test
+Item2	18046	additive 57, tech tier 1, vector (-1,0)	grid_craft_test, character_grid_craft_rule_test
+Item2	23309	additive 86, vector (2.5,-1.0) radius 1.0	grid_craft_test, character_grid_craft_rule_test
+Item2	18016	additive 35, tech tier 2	grid_craft_test, character_grid_craft_rule_test
+Item2	17761	additive 19, Architect	grid_craft_test, character_grid_craft_rule_test
+Item2	17194	additive 2, Cooking tier 1	grid_craft_test, character_grid_craft_rule_test
+Item2	18669	additive 96, Cooking tier 2	grid_craft_test, character_grid_craft_rule_test

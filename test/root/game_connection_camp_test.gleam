@@ -245,6 +245,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             bind_point_id: 0,
             account_currencies: [],
             tradeskills: [],
+            current_craft: None,
             achievements: [],
             path_missions: [],
             titles: [],

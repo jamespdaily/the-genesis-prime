@@ -669,6 +669,7 @@ pub type Request {
   Schematics(request: SchematicsRequest)
   TaxiNodes(request: TaxiNodesRequest)
   Tradeskills(request: TradeskillsRequest)
+  GridCraft(request: GridCraftRequest)
   Achievements(request: AchievementsRequest)
   PathMissions(request: PathMissionsRequest)
   Titles(request: TitlesRequest)
@@ -1983,6 +1984,7 @@ pub type Answer {
   ForSchematics(answer: SchematicsAnswer)
   ForTaxiNodes(answer: TaxiNodesAnswer)
   ForTradeskills(answer: TradeskillsAnswer)
+  ForGridCraft(answer: GridCraftAnswer)
   ForAchievements(answer: AchievementsAnswer)
   ForPathMissions(answer: PathMissionsAnswer)
   ForTitles(answer: TitlesAnswer)
@@ -2323,6 +2325,7 @@ pub type WorldAnswer {
     bind_point_id: Int,
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
+    current_craft: Option(CurrentCraft),
     achievements: List(HeldAchievement),
     path_missions: List(HeldPathMission),
     titles: List(HeldTitle),

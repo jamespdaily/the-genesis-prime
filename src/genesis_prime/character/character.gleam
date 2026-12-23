@@ -38,6 +38,7 @@ import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/roll/roll
 import genesis_prime/character/seat
 import genesis_prime/character/trade/trade
+import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/who_list
 import genesis_prime/data/table/id.{type Item2Id}
@@ -133,6 +134,8 @@ pub type State {
     /// saved take left them, by TradeskillMaterial id; a play's 0x25E is built from them
     /// (genesis_prime/character/item/supply_satchel).
     materials: List(store.HeldMaterial),
+    /// The grid craft the character holds and the finish cast that runs on it.
+    grid_craft: grid_craft.State,
     /// The ignore and rival entries the character holds, as the store held them at login, by
     /// friendship id; a play's 0x3BE list is built from them and a map change keeps them.
     friendships: List(store.HeldFriendship),

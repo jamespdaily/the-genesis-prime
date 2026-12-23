@@ -651,6 +651,7 @@ fn sent_by(
     | character_message.Recall(from:, ..)
     | character_message.RapidTransport(from:, ..)
     | character_message.Craft(from:, ..)
+    | character_message.GridFinish(from:, ..)
     | character_message.Applied(from:, ..)
     | character_message.Reported(from:, ..)
     | character_message.Camped(from:, ..)
@@ -833,6 +834,7 @@ fn taken(
             facts:,
           )
       }
+    character_message.GridFinish(..) -> #(state, [])
     character_message.Credited(credited:) ->
       gained(state:, rules:, now:, credited:, told: None)
     character_message.HeldChanged(facts:) ->
@@ -3463,6 +3465,7 @@ fn forwarded(
       sold(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.TradeskillLearn(learn:, replaced:) ->
       tradeskill_taken(state:, rules:, seq:, learn:, replaced:)
+    intent_character.GridCraft(..) -> #(state, [])
     intent_character.Chat(..) ->
       panic as "the chat is the character's own and is not forwarded by the unit"
     intent_character.Info(..) ->

@@ -804,7 +804,11 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.GuildOperationRequest(..)
     | client_message.WhoRequest(..)
     | client_message.AccountItemTakeRequest(..)
-    | client_message.BagItemToBank(..) -> Plain
+    | client_message.BagItemToBank(..)
+    | client_message.TradeskillGridCraft(..)
+    | client_message.TradeskillAdditiveAdd(..)
+    | client_message.TradeskillCraftAbandon(..)
+    | client_message.TradeskillGridFinish(..) -> Plain
   }
 }
 

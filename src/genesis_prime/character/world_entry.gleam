@@ -208,6 +208,7 @@ import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/trade/trade
+import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/who_list
@@ -853,6 +854,7 @@ pub fn loaded(
         bind_point_id:,
         account_currencies: held_account_currencies,
         tradeskills:,
+        current_craft: _,
         achievements:,
         path_missions:,
         titles:,
@@ -1769,6 +1771,7 @@ pub fn joined(
               achievements:,
               titles:,
               materials:,
+              grid_craft: grid_craft.State(current: None, finishing: None),
               friendships:,
               invites:,
               group:,
