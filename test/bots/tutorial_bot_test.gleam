@@ -62,6 +62,7 @@ import genesis_prime/data/message/spell_position.{SpellPosition}
 import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
 import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
 import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
+import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
@@ -119,6 +120,7 @@ fn heard(frames: List(Frame)) -> tutorial_bot.Units {
       others: dict.new(),
       spent: set.new(),
       dead: set.new(),
+      corpses: set.new(),
       fighting: set.new(),
       factions: dict.new(),
     ),
@@ -176,6 +178,75 @@ pub fn a_unit_marked_alive_is_not_a_death_test() -> Nil {
   assert tutorial_bot.nearest(units:, from: beast_at, creatures: [battle_beast])
     == Ok(#(0x1001, beast_at))
     as "a 0x88c with the dead bit clear marks the unit alive"
+}
+
+/// The client creates a unit dead when its 0x262 gives it health 0 (`0x140457bc5`).
+pub fn a_creature_created_with_health_0_is_a_corpse_and_no_kill_test() -> Nil {
+  use <- owned_test.run(5000)
+  let units =
+    heard([
+      tutorial_bot_support.created_beast(unit_id: 0x1002),
+      tutorial_bot_support.created_beast(unit_id: 0x1003),
+    ])
+  let before = units.dead
+  let corpse =
+    tutorial_bot_support.created_corpse(
+      unit_id: 0x1001,
+      creature_id: battle_beast,
+    )
+  let units = tutorial_bot.hear(units:, frames: [corpse])
+  assert tutorial_bot.nearest(units:, from: beast_at, creatures: [battle_beast])
+    == Ok(#(0x1002, beast_at))
+    as "the corpse is skipped for the next"
+  let kills = fn(units) {
+    tutorial_bot.kills_since(units:, creatures: [battle_beast], before:)
+  }
+  assert kills(units) == 0 as "a corpse that came in sight is no kill"
+  // The bot's own kill, whose corpse goes out of sight and is created again.
+  let units =
+    tutorial_bot.hear(units:, frames: [
+      death(unit_id: 0x1002, dead: 1),
+      tutorial_bot_support.created_corpse(
+        unit_id: 0x1002,
+        creature_id: battle_beast,
+      ),
+    ])
+  assert kills(units) == 1 as "a kill seen again as a corpse is still the kill"
+  let units =
+    tutorial_bot.hear(units:, frames: [death(unit_id: 0x1001, dead: 0)])
+  assert tutorial_bot.nearest(units:, from: beast_at, creatures: [battle_beast])
+    == Ok(#(0x1001, beast_at))
+    as "a 0x88c with the dead bit clear marks the corpse alive"
+  let units =
+    tutorial_bot.hear(units:, frames: [death(unit_id: 0x1001, dead: 1)])
+  assert kills(units) == 2 as "and its later death is a kill"
+}
+
+/// The types the client creates dead with health 0, and one it never does (`0x140457bc5`).
+pub fn a_static_object_created_with_health_0_is_a_corpse_when_its_type_can_die_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rows = [
+    #(static_unit_type.Turret, 0, True),
+    #(static_unit_type.Turret, 100, False),
+    #(static_unit_type.SimpleCollidable, 0, True),
+    #(static_unit_type.Simple, 0, False),
+  ]
+  list.each(rows, fn(row) {
+    let #(unit_type, health, corpse) = row
+    let units =
+      heard([
+        tutorial_bot_support.created_object(
+          unit_id: 0x1001,
+          unit_type:,
+          creature_id: battle_beast,
+          health:,
+        ),
+      ])
+    assert set.contains(units.corpses, 0x1001) == corpse
+      as {
+        string.inspect(unit_type) <> " with health " <> int.to_string(health)
+      }
+  })
 }
 
 pub fn a_wanted_death_heard_outside_the_slays_own_reads_counts_toward_its_kills_test() -> Nil {
@@ -6180,6 +6251,42 @@ pub fn a_slay_takes_a_solo_creature_though_a_group_one_stands_nearer_test() -> N
     )
   let assert Played(played) = run.ended as "the slay ends in a played run"
   assert played.stopped == None as "the solo creature was killed"
+}
+
+pub fn a_slay_leaves_a_corpse_in_sight_and_kills_the_living_creature_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The corpse lies nearer to the bot than the living creature.
+  let run =
+    slay_after(
+      entry: list.flatten([
+        entry_after_a_death(),
+        [
+          tutorial_bot_support.created_corpse(
+            unit_id: 0x1001,
+            creature_id: battle_beast,
+          ),
+          tutorial_bot_support.moved_to(unit_id: 0x1001, x: 4605.0),
+        ],
+        tutorial_bot_support.standing_at(
+          unit_id: 0x1002,
+          creature_id: battle_beast,
+          x: 4590.0,
+        ),
+      ]),
+      presses: 1,
+      creatures: [battle_beast],
+      answer: fn(_, sent) {
+        case list.any(sent, fn(frame) { frame.message_id == 0x009A }) {
+          True -> [
+            go_of(cast_id: 90, units: [0x1002]),
+            death(unit_id: 0x1002, dead: 1),
+          ]
+          False -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "the slay ends in a played run"
+  assert played.stopped == None as "the living creature was killed"
 }
 
 pub fn a_fight_faces_a_unit_by_the_map_time_its_creation_shows_test() -> Nil {

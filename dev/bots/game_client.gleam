@@ -125,6 +125,7 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/spell/target_mechanic.{type Kind}
+import genesis_prime/shared/unit/unit_fields
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -1965,6 +1966,29 @@ pub type Created {
     unit_type: static_object.UnitType,
     tail: UnitCreateTail,
   )
+}
+
+/// The unit the 0x262 creates lying dead: a creature, a turret (type 13) or a solid object
+/// (type 32) with health 0 (`0x140457bc5`). The other static objects are of types the client
+/// never creates dead, and a player's health is read where its own life is.
+pub fn corpse_created_in(frame frame: Frame) -> Result(Int, Nil) {
+  use created <- result.try(created_unit(body: frame.body))
+  let lying = fn(unit_id, tail) {
+    case unit_fields.stat(tail:, stat_id: unit_fields.health_stat) {
+      Ok(0) | Error(Nil) -> Ok(unit_id)
+      Ok(_) -> Error(Nil)
+    }
+  }
+  case created {
+    CreatureCreated(unit:) -> lying(unit.unit_id, unit.tail)
+    ObjectCreated(unit_id:, unit_type: static_object.Turret, tail:)
+    | ObjectCreated(unit_id:, unit_type: static_object.SimpleCollidable, tail:) ->
+      lying(unit_id, tail)
+    ObjectCreated(..)
+    | PlayerCreated(..)
+    | GhostCreated(..)
+    | PickupCreated(..) -> Error(Nil)
+  }
 }
 
 /// The unit the body of a 0x262 creates: a player's when the body reads as one,

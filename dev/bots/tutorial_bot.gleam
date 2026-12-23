@@ -566,8 +566,11 @@ pub type Units {
     others: game_client.Others,
     /// The units the bot has used up: a unit counts once for an objective.
     spent: Set(Int),
-    /// The units the server marked dead (0x88c), whichever read the news came in.
+    /// The dead units, whichever read the news came in: those the server marked dead (0x88c)
+    /// and the corpses.
     dead: Set(Int),
+    /// The units the bot first saw dead: their 0x262 gave them health 0. None is its kill.
+    corpses: Set(Int),
     /// The units the last 0x89a of each says are in a fight, whichever read the news came in.
     fighting: Set(Int),
     /// The faction each unit's 0x262 gave it, the bot's own unit among them.
@@ -582,6 +585,7 @@ fn no_units() -> Units {
     others: dict.new(),
     spent: set.new(),
     dead: set.new(),
+    corpses: set.new(),
     fighting: set.new(),
     factions: dict.new(),
   )
@@ -1636,9 +1640,11 @@ fn ahead(of now: Int, held held: Int, frames frames: List(Frame)) -> Int {
 }
 
 /// What the units hold after the frames the bot read: each creature created, each unit's
-/// faction, where each unit stands, and every unit a 0x88c marks dead, whichever read it
-/// came in, until a later 0x88c marks it alive.
+/// faction, where each unit stands, and every unit that is dead, whichever read told it
+/// (`learn_death`).
 pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
+  let #(dead, corpses) =
+    list.fold(frames, #(units.dead, units.corpses), learn_death)
   Units(
     ..units,
     creatures: list.fold(frames, units.creatures, learn),
@@ -1646,12 +1652,8 @@ pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
     others: list.fold(frames, units.others, fn(others, frame) {
       game_client.observe(others:, frame:)
     }),
-    dead: list.fold(game_client.deaths_in(frames:), units.dead, fn(dead, state) {
-      case state.1 {
-        True -> set.insert(dead, state.0)
-        False -> set.delete(dead, state.0)
-      }
-    }),
+    dead:,
+    corpses:,
     fighting: list.fold(
       game_client.fight_in(frames:),
       units.fighting,
@@ -1668,14 +1670,45 @@ pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
   )
 }
 
+/// The dead units and the corpses among them after the frame: a 0x88c marks its unit dead, or
+/// alive, and a 0x262 may create it dead (`game_client.corpse_created_in`). A unit the bot
+/// already held dead is no corpse: it may be the bot's own kill seen again.
+fn learn_death(
+  held: #(Set(Int), Set(Int)),
+  frame: Frame,
+) -> #(Set(Int), Set(Int)) {
+  case frame.message_id {
+    0x088C ->
+      list.fold(game_client.deaths_in(frames: [frame]), held, fn(held, state) {
+        let #(unit_id, dead) = state
+        case dead {
+          True -> #(set.insert(held.0, unit_id), held.1)
+          False -> #(set.delete(held.0, unit_id), set.delete(held.1, unit_id))
+        }
+      })
+    0x0262 ->
+      case game_client.corpse_created_in(frame:) {
+        Ok(unit_id) ->
+          case set.contains(held.0, unit_id) {
+            True -> held
+            False -> #(set.insert(held.0, unit_id), set.insert(held.1, unit_id))
+          }
+        Error(Nil) -> held
+      }
+    _ -> held
+  }
+}
+
 /// How many units of the creatures the server has marked dead since `before`, the dead
-/// the bot held then: the quest counts each such unit, whichever fight read its death.
+/// the bot held then: the quest counts each such unit, whichever fight read its death. A
+/// corpse is not counted.
 pub fn kills_since(
   units units: Units,
   creatures creatures: List(Int),
   before before: Set(Int),
 ) -> Int {
   set.difference(units.dead, before)
+  |> set.difference(units.corpses)
   |> set.filter(fn(unit) {
     case dict.get(units.creatures, unit) {
       Ok(creature) -> list.contains(creatures, creature)
