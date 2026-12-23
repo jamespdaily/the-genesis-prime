@@ -31,7 +31,6 @@ import genesis_prime/character/friendship/friendship
 import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/keys/keys
-import genesis_prime/character/mail/mail
 import genesis_prime/character/support/report
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
@@ -356,12 +355,9 @@ pub type Message {
   /// request names one and writes the change. `own_realm` is the realm this server serves, which
   /// the entry and the answers carry.
   Friended(asked: friendship.Asked, own_realm: Int)
-  /// The client's send (0x0168), open (0x0122) or delete (0x011E) of mail, read: the character
-  /// checks it, finds the recipient of a send in the store and has the store save, mark or
-  /// remove the rows. `own_realm` is the realm this server serves.
-  Mailed(asked: mail.Asked, own_realm: Int)
-  /// The player entered the world: the character asks the store for the mails due and the
-  /// client's inbox (0x05A3) is sent. `own_realm` is the realm this server serves.
+  /// The play began: the character has the store bring home the mail nobody can receive and
+  /// list the mails due, and the client's inbox (0x05A3) is sent. `own_realm` is the realm this
+  /// server serves.
   MailEntered(own_realm: Int)
   /// The player entered the world: the group feature watches the groups service and tells it
   /// the character is there. `own_realm` is the realm this server serves.

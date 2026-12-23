@@ -1,4 +1,4 @@
-//// Plain mail between bots on the real tree, over real sockets: the cipher, the 0x038C wrapper
+//// Mail between bots on the real tree, over real sockets: the cipher, the 0x038C wrapper
 //// at kind 11, the connection, the character, the registry's watch and the store, with the
 //// login's entry burst for a recipient that was away. Expected values come from these places.
 //// - `opcode.0x168`, `opcode.0x122`, `opcode.0x11e`: the client sends a plain mail with the
@@ -13,19 +13,35 @@
 ////   it with the sender's character id and the realm, and the answer names the sender.
 //// - `opcode.0x919`: the send's cost leaves the purse by the 0x0919 with the new total.
 //// - The send's cost is the row 860 of GameFormula, `mail_support.cost`.
+//// - With goods: `opcode.0x168` names the mailbox's unit and the item's guid, `0x1403e0630`
+////   prices one stack sent at once at 1000 credits and a sixteenth of its sell price (Item2
+////   14974 sells for 178), `opcode.0x5a3.money_and_attachments` shows the gift and the item,
+////   `opcode.0x126` and `opcode.0x127` take them, answered by 0x05A8 and 0x05A2, and 0x0111 and
+////   0x0148 add and remove the item. The mailbox is the world database's spawn 18691
+////   (`test/fixture/world_data_mail`).
 
 import bots/game_client
+import bots/item_bot
 import bots/mail_bot
 import genesis_prime/data/message/character_info_request
+import genesis_prime/data/message/mail_item_result.{MailItemResult}
+import genesis_prime/data/message/mail_result.{MailResult}
+import genesis_prime/data/message/mail_send.{MailSend}
+import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/dynamic/decode
 import gleam/list
+import pog
 import support/character_info_support as info_support
+import support/character_support
+import support/character_tables
 import support/driven_time
-import support/game_wire_support.{new_player_at_level, plays}
+import support/game_wire_support.{
+  new_player_at_level, only_object_unit, plays, read_settled, send_play,
+}
 import support/login_support
+import support/mail_store_support
 import support/mail_support
 import tools/owned_test
-
-import pog
 
 /// The credits the sender holds before it sends.
 const credits_before = 1000
@@ -177,5 +193,177 @@ pub fn whole_server_mail_bots_send_read_delete_test() -> Nil {
   game_client.close(game: sender)
   game_client.close(game: online)
   game_client.close(game: away)
+  login_support.stop(started)
+}
+
+/// The world database's spawn 18691, a mailbox of World 51, area 2545.
+const mailbox_folder = "test/fixture/world_data_mail"
+
+/// Three metres from that mailbox.
+const beside_the_mailbox = #(3782.516, -843.8738, -2015.106)
+
+/// Item2 14974, which sells for 178 credits.
+const tonic = 14_974
+
+/// An Exile at the mailbox: the mailbox is of an Exile faction, hostile to the support's
+/// Dominion character, and the client's mailbox test leaves a hostile one out.
+fn beside(pool pool: pog.Connection, character character: Int) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "update character set faction_id = 167, race_id = 1 where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the character is an Exile"
+  character_support.move_to(
+    pool:,
+    character_id: character,
+    world_id: 51,
+    world_zone_id: 2545,
+    position: beside_the_mailbox,
+  )
+}
+
+/// How many stacks of the tonic the character's rows hold.
+fn tonics_stored(pool pool: pog.Connection, character character: Int) -> Int {
+  let assert Ok(returned) =
+    pog.query(
+      "select count(*) from character_item where character_id = $1 and item2_id = $2",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.parameter(pog.int(tonic))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(pool)
+    as "the rows were counted"
+  let assert [stacks] = returned.rows
+  stacks
+}
+
+/// The guid and the stack of each 0x0111 among the frames that adds the tonic.
+fn tonics(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  item_bot.answer_in(frames:).added
+  |> list.filter_map(fn(added) {
+    case added.item.item_id == tonic {
+      True -> Ok(#(added.item.item_guid, added.item.stack_count))
+      False -> Error(Nil)
+    }
+  })
+}
+
+// Whole server: goods by mail: no layer below holds the socket, the content load's mailbox as the unit shows it, the store's two transactions and the relog together
+pub fn an_item_and_money_mailed_at_a_mailbox_are_taken_and_kept_over_a_relog_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(
+      folder: mailbox_folder,
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(sender, sender_id) =
+    new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Ab Cd",
+      class_id: 4,
+      level: 10,
+    )
+  let #(receiver, receiver_id) =
+    new_player_at_level(
+      started:,
+      number: 2,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 10,
+    )
+  beside(pool:, character: sender_id)
+  beside(pool:, character: receiver_id)
+  mail_store_support.set_credits_in(
+    pool:,
+    character_id: sender_id,
+    amount: 5000,
+  )
+  let _stack =
+    mail_store_support.give_item_in(
+      pool:,
+      character_id: sender_id,
+      item2_id: tonic,
+      bag_index: 5,
+      stack_count: 20,
+    )
+  send_play(game: sender, character_id: sender_id)
+  let #(entry, have) = game_client.read_entry_kept(game: sender, have: <<>>)
+  let #(settled, have) = read_settled(time:, game: sender, have:)
+  let seen = list.append(entry, settled)
+  let assert [#(guid, 20)] = tonics(frames: entry)
+  // One stack, at once, with 100 credits: 1000 + 178 / 16 and the gift leave the purse.
+  let #(sent, _) =
+    mail_bot.send_message(
+      game: sender,
+      have:,
+      message: MailSend(
+        ..mail_support.goods(
+          gift: 100,
+          guids: [guid],
+          mailbox: only_object_unit(frames: seen),
+        ),
+        recipient_name: "zed qu",
+      ),
+    )
+  assert sent.results == [] as "the send is stored"
+  assert mail_support.credit_totals_in(frames: sent.frames) == [3889]
+  assert list.map(item_bot.answer_in(frames: sent.frames).removed, fn(gone) {
+      gone.item_guid
+    })
+    == [guid]
+    as "0x0148 takes the stack from the sender"
+  // The receiver was away: its entry lists the mail with the gift and the stack.
+  send_play(game: receiver, character_id: receiver_id)
+  let #(entry, have) = game_client.read_entry_kept(game: receiver, have: <<>>)
+  let #(settled, have) = read_settled(time:, game: receiver, have:)
+  let seen = list.append(entry, settled)
+  let assert [mail] = mail_support.mails_in(frames: seen)
+    as "0x05A3 lists the one mail"
+  assert mail.gift_amount == 100
+  assert list.map(mail.attachments, fn(held) {
+      #(held.item_id, held.stack_count)
+    })
+    == [#(tonic, 20)]
+  let box = only_object_unit(frames: seen)
+  let #(taken, have) =
+    mail_bot.take_item(
+      game: receiver,
+      have:,
+      mail_id: mail.mail_id,
+      position: 0,
+      mailbox_unit_id: box,
+    )
+  assert taken.item_results
+    == [MailItemResult(mail_id: mail.mail_id, result: 0, position: 0)]
+  assert tonics(frames: taken.frames) == [#(guid, 20)]
+    as "0x0111 adds the stack under its guid"
+  let #(paid, have) =
+    mail_bot.take_credits(
+      game: receiver,
+      have:,
+      mail_id: mail.mail_id,
+      mailbox_unit_id: box,
+    )
+  assert paid.results
+    == [MailResult(action: 2, mail_id: mail.mail_id, result: 0)]
+  assert mail_support.credit_totals_in(frames: paid.frames) == [100]
+  // The next login finds both in the character, and the mail empty.
+  let #(entry, have) =
+    game_client.camp_and_play(game: receiver, have:, character_id: receiver_id)
+  let #(settled, _) = read_settled(time:, game: receiver, have:)
+  assert tonics(frames: entry) == [#(guid, 20)]
+  let assert [kept] = mail_support.mails_in(frames: list.append(entry, settled))
+  assert kept.gift_amount == 0 && kept.attachments == []
+  assert mail_store_support.credits_in(pool:, character_id: receiver_id) == 100
+  assert tonics_stored(pool:, character: sender_id) == 0
+  game_client.close(game: sender)
+  game_client.close(game: receiver)
   login_support.stop(started)
 }

@@ -376,6 +376,10 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Mail(asked: mail.Opens(message:)))
     client_message.MailDelete(message:) ->
       ByCharacter(character.Mail(asked: mail.Deletes(message:)))
+    client_message.MailTakeItem(message:) ->
+      ByCharacter(character.Mail(asked: mail.TakesItem(message:)))
+    client_message.MailTakeCredits(message:) ->
+      ByCharacter(character.Mail(asked: mail.TakesCredits(message:)))
     client_message.BugReport(message:) ->
       ByCharacter(character.Report(asked: report.ReportsBug(message:)))
     client_message.Suggestion(message:) ->

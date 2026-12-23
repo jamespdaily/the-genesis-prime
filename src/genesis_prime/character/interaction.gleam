@@ -24,6 +24,7 @@
 ////                                   bank or realm bank flag, within reach and not Hostile: the
 ////                                   bank's window is held on the unit and nothing is written
 ////                                ─▶ any other: a log line, nothing written
+//// 0x7EA {unit, 68}               ─▶ nothing: the client opens its mail window itself
 //// 0x7EA {0, 0x65}                ─▶ nothing: the client's own end of an interaction
 //// 0x356 {}                       ─▶ nothing: the client shows a dialog with more than one response
 //// ```
@@ -345,6 +346,10 @@ pub const bank_kind = 66
 /// The kind of a request to open the account's realm bank.
 pub const realm_bank_kind = 67
 
+/// The kind of a click on a mailbox (`opcode.0xb3.doors`): the client opens its mail window
+/// itself (`Mail.OnMailBoxActivate`) and expects no answer.
+const mailbox_kind = 68
+
 /// The kind of a request to open the guild registrar's window (`0x1403a71f0`): the client
 /// opens the window itself and expects no answer.
 pub const registrar_kind = 70
@@ -516,6 +521,8 @@ pub fn take(
             Ok(effects) -> Taken(effects:, window: Closes, logged:)
             Error(declined) -> declined_with(declined:, logged:)
           }
+        kind, _ if kind == mailbox_kind ->
+          Taken(effects: [], window: Closes, logged:)
         kind, _ if kind == registrar_kind ->
           case
             registrar_checked(

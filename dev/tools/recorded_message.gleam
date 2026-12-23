@@ -779,6 +779,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.MailSend(..)
     | client_message.MailOpen(..)
     | client_message.MailDelete(..)
+    | client_message.MailTakeItem(..)
+    | client_message.MailTakeCredits(..)
     | client_message.BugReport(..)
     | client_message.Suggestion(..)
     | client_message.PlayerReport(..)

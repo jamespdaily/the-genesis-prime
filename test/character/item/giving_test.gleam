@@ -19,6 +19,7 @@ import genesis_prime/data/table/item2_family
 import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/reward_property.{ItemAllowances}
+import genesis_prime/shared/unit/faction_level
 import gleam/int
 import gleam/list
 import support/client_tables
@@ -135,4 +136,23 @@ pub fn what_may_be_given_away_matches_the_clients_test_for_every_item_row_test()
   assert answer(allowed, False) == Ok(True)
   assert answer(allowed, True) == Ok(False)
   assert answer(ItemAllowances(..allowed, trading: False), False) == Ok(False)
+}
+
+/// The server's own rule, a marked guess (`giving.goods_may_pass`): the client tests no faction.
+pub fn goods_pass_only_within_a_faction_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let exile = faction_level.exile_faction
+  let dominion = faction_level.dominion_faction
+  list.each(
+    [
+      #(exile, exile, True),
+      #(dominion, dominion, True),
+      #(exile, dominion, False),
+      #(dominion, exile, False),
+    ],
+    fn(row) {
+      let #(from_faction_id, to_faction_id, passes) = row
+      assert giving.goods_may_pass(from_faction_id:, to_faction_id:) == passes
+    },
+  )
 }

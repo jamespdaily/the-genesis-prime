@@ -5,6 +5,10 @@
 //// that is soulbound, and no crafting material without TradeskillMatTrading. The client's
 //// further exception, a soulbound item whose trade time still runs, is never met: the server
 //// writes no item with such a time.
+////
+//// `goods_may_pass` is the server's own rule on whom goods may go to: never between Exiles and
+//// Dominion. It is a marked guess: the client tests no faction (`0x1403ada10`), though its list
+//// of trade errors names one (TargetFaction), and bezgelor refuses such a trade.
 
 import genesis_prime/character/item/item_flags
 import genesis_prime/character/item/supply_satchel
@@ -52,4 +56,12 @@ pub fn may_give(
     && !item_flags.is_soulbound(item_flags:)
     && { allowed.material_trading || !material }
   }
+}
+
+/// Whether goods may pass between two characters, in a trade or a mail, by their Faction2 ids.
+pub fn goods_may_pass(
+  from_faction_id from_faction_id: Int,
+  to_faction_id to_faction_id: Int,
+) -> Bool {
+  from_faction_id == to_faction_id
 }

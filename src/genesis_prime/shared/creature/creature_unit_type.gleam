@@ -51,6 +51,7 @@ pub fn of_creation_type(creation_type number: Int) -> CreatureUnitType {
     creation_type.Turret -> Turret
     creation_type.Harvest -> Harvest
     creation_type.NonPlayer
+    | creation_type.Mailbox
     | creation_type.BindPoint
     | creation_type.SimpleCollidable
     | creation_type.Other(..)

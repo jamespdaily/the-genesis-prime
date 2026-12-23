@@ -149,13 +149,14 @@
 ////                                                (a find wrote nothing; a write or an accept may have
 ////                                                committed, so no frame is sent and the next login
 ////                                                loads the rows)
-//// FindingMailRecipient, SendingMail, ListingMail, OpeningMail, DeletingMail
+//// FindingMailRecipient, SendingMail, TakingMail, ListingMail, OpeningMail, DeletingMail
 ////             an answer of the friendships (the find) or of the mail ─▶ ReadMailRecipient, ReadMailSent,
-////                                        ReadMailListed, ReadMailOpened, ReadMailDeleted
+////                                        ReadMailTaken, ReadMailListed, ReadMailOpened, ReadMailDeleted
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
-////                                                (a send may have committed, so no frame is sent and the
-////                                                credits held are the ones the next login loads)
+////                                                (a send or a take may have committed, so no frame is
+////                                                sent and nothing is asked again; the next login
+////                                                loads the items, the credits and the mail)
 //// SavingReport an answer of the support reports ─▶ ReadReportSaved
 //// FindingReportedPlayer an answer of the friendships (the find) ─▶ ReadReportedPlayerFound   (found: then the save of the report about that character)
 //// SavingPlayerReport an answer of the support reports ─▶ ReadPlayerReportSaved   (saved: then the ignore entry the report asked for, when it asked)
@@ -444,18 +445,21 @@ pub type Kind {
   /// removal (`change`, which holds the whole request, since the answer carries none of it): the
   /// held list and the client's frames wait for the answer.
   Listing(change: friendship.Change)
-  /// The store is asked for the character the mail `draft` is to (`mail.plan` checked it).
-  FindingMailRecipient(draft: mail.Draft)
-  /// The store is asked to save the mail `draft` from the character `sender_id` and to take its
-  /// cost: the credits held and the client's frames wait for the answer.
-  SendingMail(draft: mail.Draft, sender_id: Int)
-  /// The store is asked for the mails due for the character as the play begins, which become
-  /// the client's inbox (0x05A3) of the realm `own_realm`.
-  ListingMail(own_realm: Int)
+  /// The store is asked for the character the mail `draft` is to (`mail.plan` checked it). `facts`
+  /// and `seq` go on to the send, which settles the intent.
+  FindingMailRecipient(draft: mail.Draft, facts: unit_facts.Facts, seq: Int)
+  /// The store is asked to save the mail, take its cost and move its goods into it, in one
+  /// transaction.
+  SendingMail(parcel: mail.Parcel, facts: unit_facts.Facts, seq: Int)
+  /// The store is asked to move one item or the credits of a mail to the character, in one
+  /// transaction.
+  TakingMail(take: mail.Take, facts: unit_facts.Facts, seq: Int)
+  /// The store is asked to bring home the mail nobody can receive and to list the mails due.
+  ListingMail(listing: mail.Listing)
   /// The store is asked to mark the mails the client opened as read.
-  OpeningMail
+  OpeningMail(seq: Int)
   /// The store is asked to remove the mails with these ids, which the client deleted.
-  DeletingMail(mail_ids: List(Int))
+  DeletingMail(mail_ids: List(Int), seq: Int)
   /// The store is asked to save the bug report or suggestion the client sent, which the rule
   /// checked.
   SavingReport
@@ -685,15 +689,32 @@ pub type Reading {
   /// The answer of the write of a friend, ignore or rival entry.
   ReadListing(change: friendship.Change, answer: store.FriendshipsAnswer)
   /// The answer of the find of the recipient of a mail.
-  ReadMailRecipient(draft: mail.Draft, answer: store.FriendshipsAnswer)
+  ReadMailRecipient(
+    draft: mail.Draft,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.FriendshipsAnswer,
+  )
   /// The answer of the save of a mail.
-  ReadMailSent(draft: mail.Draft, sender_id: Int, answer: store.MailAnswer)
+  ReadMailSent(
+    parcel: mail.Parcel,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.MailAnswer,
+  )
+  /// The answer of a take from a mail.
+  ReadMailTaken(
+    take: mail.Take,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.MailAnswer,
+  )
   /// The answer of the list of the mails due.
-  ReadMailListed(own_realm: Int, answer: store.MailAnswer)
+  ReadMailListed(listing: mail.Listing, answer: store.MailAnswer)
   /// The answer of the mark of mails read.
-  ReadMailOpened(answer: store.MailAnswer)
+  ReadMailOpened(seq: Int, answer: store.MailAnswer)
   /// The answer of the removal of mails.
-  ReadMailDeleted(mail_ids: List(Int), answer: store.MailAnswer)
+  ReadMailDeleted(mail_ids: List(Int), seq: Int, answer: store.MailAnswer)
   /// The answer of the find of the character a report about a player names by a typed name.
   ReadReportedPlayerFound(
     facts: report.PlayerFacts,
@@ -798,7 +819,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | FindingMailRecipient(..)
     | SendingMail(..)
     | ListingMail(..)
-    | OpeningMail
+    | OpeningMail(..)
+    | TakingMail(..)
     | DeletingMail(..)
     | SavingReport
     | FindingReportedPlayer(..)
@@ -858,7 +880,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | FindingMailRecipient(..)
     | SendingMail(..)
     | ListingMail(..)
-    | OpeningMail
+    | OpeningMail(..)
+    | TakingMail(..)
     | DeletingMail(..)
     | SavingReport
     | FindingReportedPlayer(..)
@@ -917,7 +940,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | FindingMailRecipient(..)
     | SendingMail(..)
     | ListingMail(..)
-    | OpeningMail
+    | OpeningMail(..)
+    | TakingMail(..)
     | DeletingMail(..)
     | SavingReport
     | FindingReportedPlayer(..)
@@ -1148,15 +1172,20 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsFriendships(fn(answer) { ReadFound(then:, answer:) })
     Listing(change:) ->
       ExpectsFriendships(fn(answer) { ReadListing(change:, answer:) })
-    FindingMailRecipient(draft:) ->
-      ExpectsFriendships(fn(answer) { ReadMailRecipient(draft:, answer:) })
-    SendingMail(draft:, sender_id:) ->
-      ExpectsMail(fn(answer) { ReadMailSent(draft:, sender_id:, answer:) })
-    ListingMail(own_realm:) ->
-      ExpectsMail(fn(answer) { ReadMailListed(own_realm:, answer:) })
-    OpeningMail -> ExpectsMail(fn(answer) { ReadMailOpened(answer:) })
-    DeletingMail(mail_ids:) ->
-      ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, answer:) })
+    FindingMailRecipient(draft:, facts:, seq:) ->
+      ExpectsFriendships(fn(answer) {
+        ReadMailRecipient(draft:, facts:, seq:, answer:)
+      })
+    SendingMail(parcel:, facts:, seq:) ->
+      ExpectsMail(fn(answer) { ReadMailSent(parcel:, facts:, seq:, answer:) })
+    TakingMail(take:, facts:, seq:) ->
+      ExpectsMail(fn(answer) { ReadMailTaken(take:, facts:, seq:, answer:) })
+    ListingMail(listing:) ->
+      ExpectsMail(fn(answer) { ReadMailListed(listing:, answer:) })
+    OpeningMail(seq:) ->
+      ExpectsMail(fn(answer) { ReadMailOpened(seq:, answer:) })
+    DeletingMail(mail_ids:, seq:) ->
+      ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, seq:, answer:) })
     SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
     FindingReportedPlayer(facts:, own_realm:) ->
       ExpectsFriendships(fn(answer) {
@@ -1320,7 +1349,8 @@ fn what(kind kind: Kind) -> String {
     FindingMailRecipient(..) -> "the find of the recipient of a mail"
     SendingMail(..) -> "the send of a mail"
     ListingMail(..) -> "the list of the mails due"
-    OpeningMail -> "the mark of mails read"
+    OpeningMail(..) -> "the mark of mails read"
+    TakingMail(..) -> "a take from a mail"
     DeletingMail(..) -> "the removal of mails"
     SavingReport -> "the save of a bug report or a suggestion"
     FindingReportedPlayer(..) -> "the find of the character a report names"
@@ -1414,7 +1444,8 @@ fn not_asked(kind kind: Kind) -> Next {
       asked_for(kind:, asked: "a find of the recipient of a mail")
     SendingMail(..) -> asked_for(kind:, asked: "a send of a mail")
     ListingMail(..) -> asked_for(kind:, asked: "a list of the mails due")
-    OpeningMail -> asked_for(kind:, asked: "a mark of mails read")
+    OpeningMail(..) -> asked_for(kind:, asked: "a mark of mails read")
+    TakingMail(..) -> asked_for(kind:, asked: "a take from a mail")
     DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
     SavingReport -> asked_for(kind:, asked: "a save of a report")
     FindingReportedPlayer(..) ->

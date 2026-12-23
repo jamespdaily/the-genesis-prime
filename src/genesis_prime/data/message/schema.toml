@@ -6133,7 +6133,7 @@ summary = "one attachment of a mail as message 0x5A3 carries it: the item id and
 fields = [
   { name = "item_id", kind = "unsigned", bits = 18, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
   { name = "stack_count", kind = "unsigned", bits = 32, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
-  { name = "field_3", kind = "unsigned", bits = 32, evidence = "0x1400a9450", open = "What is the attachment's second 32-bit value (record offset +8)? The reader stores it and the Lua builder 0x1406b33f0 does not name it. A plain mail has no attachment, so the server never writes it." },
+  { name = "field_3", kind = "unsigned", bits = 32, evidence = "0x1400a9450", open = "What is the attachment's second 32-bit value (record offset +8)? The reader stores it and neither the Lua builder 0x1406b33f0 nor the removal reads it, so the server writes 0." },
   { name = "random_stat_word", kind = "unsigned", bits = 64, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
   { name = "rune_slots", kind = "unsigned", bits = 32, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
   { name = "rune_value", kind = "unsigned", bits = 64, evidence = "0x1400a9450", named_by = "opcode.0x5a3.attachment_properties" },
@@ -6196,6 +6196,41 @@ fields = [
   { name = "action", kind = "unsigned", bits = 32, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
   { name = "result", kind = "unsigned", bits = 8, evidence = "0x14008e820", named_by = "opcode.0x5a2" },
+]
+
+[[message]]
+id = 0x0126
+name = "mail_take_item"
+direction = "client_to_server"
+evidence = "opcode.0x126"
+summary = "the client takes one attached item of a mail: the mail id, the attachment's position in the mail counted from 0, and the nearest mailbox's unit id (0 when none is near)"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "opcode.0x126", named_by = "opcode.0x126" },
+  { name = "position", kind = "unsigned", bits = 32, evidence = "opcode.0x126", named_by = "opcode.0x126" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x126", named_by = "opcode.0x126" },
+]
+
+[[message]]
+id = 0x0127
+name = "mail_take_credits"
+direction = "client_to_server"
+evidence = "opcode.0x127"
+summary = "the client takes the money a mail carries: the mail id and the nearest mailbox's unit id (0 when none is near)"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "0x140082d90", named_by = "opcode.0x127" },
+  { name = "mailbox_unit_id", kind = "unsigned", bits = 32, evidence = "0x140082d90", named_by = "opcode.0x127" },
+]
+
+[[message]]
+id = 0x05A8
+name = "mail_item_result"
+direction = "server_to_client"
+evidence = "opcode.0x5a8"
+summary = "the result of taking one attached item: the mail id, the result (a GameLib.CodeEnumGenericError number when it is not 0) and the position; on 0 the client removes the attachment at that position and moves the later ones down by one"
+fields = [
+  { name = "mail_id", kind = "unsigned", bits = 64, evidence = "opcode.0x5a8", named_by = "opcode.0x5a8" },
+  { name = "result", kind = "unsigned", bits = 8, evidence = "opcode.0x5a8", named_by = "opcode.0x5a8" },
+  { name = "position", kind = "unsigned", bits = 32, evidence = "opcode.0x5a8", named_by = "opcode.0x5a8" },
 ]
 
 [[message]]

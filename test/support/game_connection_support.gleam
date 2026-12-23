@@ -293,7 +293,7 @@ pub fn answer(
 }
 
 /// The map's answer to the join, taken: the entry as it wrote it. The entry's one store ask, the
-/// read of the character's due mail (`mail.inbox_request`), is answered with no mail by the unit
+/// read of the character's due mail (`mail.listing_request`), is answered with no mail by the unit
 /// driver, which sends nothing; a test that holds the ask itself calls
 /// `unit_driver.hold_the_inbox_ask` first.
 pub fn map_joined(

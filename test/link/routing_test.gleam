@@ -388,9 +388,9 @@ pub fn the_dash_request_is_a_row_taken_inside_0x038c_with_the_player_in_the_worl
 pub fn routing_table_test() -> Nil {
   use <- owned_test.run(5000)
   // Each row: the messages (opcode.0x3b4 and the rest of the friendship's; opcode.0x168,
-  // opcode.0x122, opcode.0x11e for a plain mail; opcode.0x830, opcode.0x833 and opcode.0x6c5 for the bug
-  // report, the suggestion and the report about a player; the seven group requests), the row that
-  // takes them and its name.
+  // opcode.0x122, opcode.0x11e, opcode.0x126 and opcode.0x127 for the mail; opcode.0x830,
+  // opcode.0x833 and opcode.0x6c5 for the bug report, the suggestion and the report about a
+  // player; the seven group requests), the row that takes them and its name.
   list.each(
     [
       #(
@@ -398,7 +398,7 @@ pub fn routing_table_test() -> Nil {
         routing.Friendship,
         "friendship",
       ),
-      #([0x0168, 0x0122, 0x011E], routing.Mail, "mail"),
+      #([0x0168, 0x0122, 0x011E, 0x0126, 0x0127], routing.Mail, "mail"),
       // opcode.0x192, opcode.0x18c, opcode.0x191 and opcode.0x18f: the client sends each from
       // inside 0x038C.
       #([0x0192, 0x018C, 0x0191, 0x018F], routing.Trade, "trade"),
@@ -676,11 +676,13 @@ const owners = [
   #(InsideWorldMessage, 0x03BD, Character, []),
   #(InsideWorldMessage, 0x03C7, Character, []),
   #(InsideWorldMessage, 0x03B3, Character, []),
-  // The send, the open and the delete of a plain mail read no unit fact: the character's
-  // purse and the store answer them.
-  #(InsideWorldMessage, 0x0168, Character, []),
-  #(InsideWorldMessage, 0x0122, Character, []),
-  #(InsideWorldMessage, 0x011E, Character, []),
+  // The mail messages go to the character through the unit, so none passes another: the send,
+  // the open, the delete and the takes of an item and of the credits.
+  #(InsideWorldMessage, 0x0168, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0122, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x011E, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0126, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0127, CharacterAfterUnit, []),
   // The request for the reward rotation of a content type reads no unit fact: the character's
   // quest log and tables answer it.
   #(InsideWorldMessage, 0x07CC, Character, []),

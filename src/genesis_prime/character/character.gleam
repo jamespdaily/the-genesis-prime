@@ -29,6 +29,7 @@ import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Corpse, type Holder}
+import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
 import genesis_prime/character/quest/objective
@@ -192,6 +193,9 @@ pub type State {
     /// The BindPoint id the character is bound at and the client was told (0x25E at entry,
     /// 0x016D after a bind); 0 when it holds none (the client's `HasBindPoint` finds no row).
     bind_point_id: Int,
+    /// The mail the client was listed, with its goods, as the store listed it and the takes and
+    /// deletes since have left it; a map change keeps it (genesis_prime/character/mail/mail).
+    mail: mail.State,
     buttons: Set(objective.Button),
     completing: List(Int),
     gear: Gear,

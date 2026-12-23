@@ -175,7 +175,7 @@ pub type Stop {
 const equipped = 0
 
 /// The location of the inventory.
-const in_bags = 1
+pub const in_bags = 1
 
 /// The locations the client's move check treats as equipping: the worn slots,
 /// 8 and 9 (0x1403ad100).
