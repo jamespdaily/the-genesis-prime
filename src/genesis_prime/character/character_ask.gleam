@@ -103,6 +103,8 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the next
 ////                                                login loads the items the store holds)
+//// Gathering   an answer of the items   ─▶ ReadGathering    (the materials, stacks and experience of
+////                                                         a broken harvest node)
 //// Crafting    an answer of the items   ─▶ ReadCrafting     (the materials taken, the item made and the
 ////             experience added, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
@@ -196,6 +198,7 @@ import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/craft
+import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
@@ -341,6 +344,9 @@ pub type Kind {
   /// The craft `crafted`: the store is asked to take its materials, make its item and add its
   /// experience. The frames and the state wait for the store's answer.
   Crafting(crafted: craft.Crafted, facts: unit_facts.Facts)
+  /// What a broken harvest node gives: the store is asked to add its materials, stacks and
+  /// experience. The frames and the state wait for the store's answer.
+  Gathering(gain: gather.Gain, facts: unit_facts.Facts)
   /// The change of the active path the store is asked to make (`change`: the path, the time of
   /// the change and, for a paid change, the Service Token total, from what the character holds
   /// to what it holds after), for the client's intent `seq`: the frames and the character's path,
@@ -582,6 +588,12 @@ pub type Reading {
     facts: unit_facts.Facts,
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to a gather.
+  ReadGathering(
+    gain: gather.Gain,
+    facts: unit_facts.Facts,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to a change of the active path.
   ReadChanging(
     change: path_window.Change,
@@ -713,6 +725,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
+    | Gathering(..)
     | Changing(..)
     | SavingAchievements(..)
     | SavingPathMissions(..)
@@ -772,6 +785,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
+    | Gathering(..)
     | Changing(..)
     | SavingAchievements(..)
     | SavingPathMissions(..)
@@ -826,6 +840,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
+    | Gathering(..)
     | Changing(..)
     | SavingAchievements(..)
     | SavingPathMissions(..)
@@ -1040,6 +1055,8 @@ fn expects(kind kind: Kind) -> Expects {
       })
     Crafting(crafted:, facts:) ->
       ExpectsItems(fn(answer) { ReadCrafting(crafted:, facts:, answer:) })
+    Gathering(gain:, facts:) ->
+      ExpectsItems(fn(answer) { ReadGathering(gain:, facts:, answer:) })
     Changing(change:, seq:, place:) ->
       ExpectsItems(fn(answer) { ReadChanging(change:, seq:, place:, answer:) })
     Binding(bind_point_id:) ->
@@ -1197,6 +1214,7 @@ fn what(kind kind: Kind) -> String {
       "the opening of the loot bag " <> int.to_string(bag.item_guid)
     Crafting(crafted:, ..) ->
       "the craft of the schematic " <> int.to_string(crafted.schematic_id)
+    Gathering(..) -> "the gather of a harvest node"
     Changing(change:, ..) -> path_window.change_named(change:)
     Binding(bind_point_id:) ->
       "the bind at the bind point " <> int.to_string(bind_point_id)
@@ -1284,6 +1302,7 @@ fn not_asked(kind kind: Kind) -> Next {
     UnlockingGeneric(..) -> asked_for(kind:, asked: "a generic unlock")
     OpeningBag(..) -> asked_for(kind:, asked: "the opening of a loot bag")
     Crafting(..) -> asked_for(kind:, asked: "a craft")
+    Gathering(..) -> asked_for(kind:, asked: "a gather")
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")
     SavingPathMissions(..) -> asked_for(kind:, asked: "a path mission save")

@@ -183,7 +183,7 @@ import genesis_prime/unit/creature/creature_supervisor
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
   AskPresence, FromMap, FromPresence, SentByChat, SentByFoe, SentByFriend,
-  SentByKill, SentByLine, SentByMap, SentByPeer, SentByPlayer, SentByPushOff,
+  SentByGather, SentByKill, SentByLine, SentByMap, SentByPeer, SentByPlayer, SentByPushOff,
   SentBySessions, SentByTarget, SentToCharacter, SentToLink, TellChat,
   TellFriend, TellMap, TellMove, TellUnit,
 }
@@ -807,7 +807,8 @@ pub fn stay_sent(
 /// What a unit takes what a creature or a player told it through the map as: the news of a unit as
 /// `SentByPeer`, a local chat line as `SentByLine`, what another player landed on it as
 /// `SentByPlayer`, the creature's threat, release or strike as `SentByFoe`, the answer to its
-/// strike as `SentByTarget`, the credit for its death as `SentByKill`, and the casts of its that a creature's
+/// strike as `SentByTarget`, the credit for its death as `SentByKill`, a node it broke as
+/// `SentByGather`, and the casts of its that a creature's
 /// ledger replaced as `SentByPushOff`.
 pub fn relayed_sent(delivered delivered: map_message.Delivered) -> StaySent {
   case delivered {
@@ -819,6 +820,8 @@ pub fn relayed_sent(delivered delivered: map_message.Delivered) -> StaySent {
       SentByTarget(answered)
     map_message.Tell(payload: map_message.KillCredit(credit:)) ->
       SentByKill(credit)
+    map_message.Tell(payload: map_message.Gathered(gathered:)) ->
+      SentByGather(gathered)
     map_message.Tell(payload: map_message.Fight(told:)) -> SentByFoe(told)
     map_message.Tell(payload: map_message.PushedOff(pushed:)) ->
       SentByPushOff(pushed)

@@ -44,6 +44,7 @@ import genesis_prime/platform/store/store.{
   type MoveRequest, type QuestRow, type SessionEpoch, SavePlace,
 }
 import genesis_prime/shared/creature/creature_drop.{type Drop, type DropList}
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/item/buyback.{type Buyback}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/loadout.{type Loadout}
@@ -337,6 +338,8 @@ pub type Waiting {
   )
   /// The pick of the item a loot bag the character opens gives, among `drops`.
   WaitingBagOpen(bag: store.HeldItem, drops: List(Drop))
+  /// The items a broken harvest node gives.
+  WaitingGather(gathered: harvest_node.Gathered, facts: unit_facts.Facts)
   /// The number of a random roll the player asked for, drawn in `range`, to be written with the
   /// `realm` the connection serves.
   WaitingRoll(realm: Int, range: roll.Range)

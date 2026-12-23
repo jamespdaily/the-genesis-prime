@@ -12,6 +12,7 @@
 ////   SentByTarget  ─▶ casting.target_taken    ─▶ a strike's answer
 ////   SentByPlayer  ─▶ landing.struck | landing.changed | casting.player_taken | casting.ally_event_taken
 ////   SentByKill    ─▶ ToCharacter(Event(Killed(credit)))
+////   SentByGather  ─▶ ToCharacter(Event(Gathered(gathered)))
 ////   SentByPushOff ─▶ casting.pushed_off_taken ─▶ the nodes of the replaced casts end
 //// ```
 ////
@@ -96,6 +97,17 @@ pub fn taken(
           now:,
         ),
         event: character_message.Killed(credit:),
+      )),
+    ])
+    exchange.SentByGather(gathered:) -> #(entered, [
+      out.ToCharacter(message: character_message.Event(
+        from: entered.address,
+        facts: unit_state.event_facts_of(
+          entered:,
+          tables: unit_settings.tables,
+          now:,
+        ),
+        event: character_message.Gathered(gathered:),
       )),
     ])
   }

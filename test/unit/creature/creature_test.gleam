@@ -553,6 +553,8 @@ fn kinds_of(sent: List(#(Int, creature.Outgoing))) -> List(String) {
         "credit to " <> int.to_string(one.0)
       creature.Relay(payload: map_message.PushedOff(..), ..) ->
         "push off to " <> int.to_string(one.0)
+      creature.Relay(payload: map_message.Gathered(..), ..) ->
+        "gathered to " <> int.to_string(one.0)
       creature.Broadcast(..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Expired(..)
@@ -600,6 +602,7 @@ fn credits(
       creature.Relay(payload: map_message.KillCredit(..), ..) -> True
       creature.Relay(payload: map_message.Struck(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
+      | creature.Relay(payload: map_message.Gathered(..), ..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
@@ -1726,6 +1729,7 @@ pub fn interrupt_armor_modifier_changes_maximum_test() -> Nil {
         | creature.Relay(payload: map_message.Fight(..), ..)
         | creature.Relay(payload: map_message.KillCredit(..), ..)
         | creature.Relay(payload: map_message.PushedOff(..), ..)
+        | creature.Relay(payload: map_message.Gathered(..), ..)
         | creature.Snapshot(..)
         | creature.Expired(..)
         | creature.Broadcast(..) -> []

@@ -37,6 +37,7 @@ import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/start.{type UnitLaunch, type UnitStart}
@@ -49,6 +50,8 @@ pub type Payload {
   Struck(answered: Answered)
   /// The credit for the kill the player's blow made.
   KillCredit(credit: Credit)
+  /// The player's blow broke a harvest node: its items and experience are owed.
+  Gathered(gathered: harvest_node.Gathered)
   /// The creature threatens, releases or strikes the player.
   Fight(told: Fight)
   /// The creature's ledger replaced casts of the player: their nodes on the creature are over

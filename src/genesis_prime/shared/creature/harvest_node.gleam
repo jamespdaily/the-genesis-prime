@@ -5,7 +5,7 @@
 //// `TradeskillHarvestingInfo`).
 
 import genesis_prime/data/table/creature2.{type Creature2}
-import genesis_prime/data/table/id.{TradeskillTierId}
+import genesis_prime/data/table/id.{type Creature2Id, TradeskillTierId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill_harvesting_info
 import genesis_prime/data/table/tradeskill_tier.{type TradeskillTier}
@@ -35,6 +35,12 @@ pub type Unserved {
   Fishing
   /// A tier of a tradeskill that has no gathering.
   OtherTradeskill
+}
+
+/// What the player who broke a node is told: the node's Creature2 row, its level and its
+/// maximum health, which its yield follows.
+pub type Gathered {
+  Gathered(creature_id: Creature2Id, level: Int, max_health: Int)
 }
 
 /// A served node: its tradeskill, its TradeskillTier row and the Prerequisite a player passes
