@@ -12017,58 +12017,41 @@ fn grid_answered(
   save save: grid_craft.Save,
   answer answer: store.GridCraftAnswer,
 ) -> #(State, List(Out)) {
-  case answer {
-    store.CraftNotSaved ->
+  let ended =
+    State(..state, grid_craft: grid_craft.State(current: None, finishing: None))
+  case answer, save {
+    store.CraftNotSaved, _ ->
       grid_not_saved(
         state:,
         save:,
         why: "a later login holds the character, or a row is not as held",
       )
-    store.CraftRefused(constraint:) ->
+    store.CraftRefused(constraint:), _ ->
       grid_not_saved(
         state:,
         save:,
         why: "the store refused it by the constraint " <> constraint,
       )
-    store.CraftStarted(..)
-    | store.AdditiveAdded
-    | store.CraftFinished(..)
-    | store.CraftAbandoned ->
-      case save, answer {
-        grid_craft.SavingStart(start:, facts:, seq:),
-          store.CraftStarted(craft_id:)
-        -> grid_started(state:, rules:, now:, start:, facts:, seq:, craft_id:)
-        grid_craft.SavingAdditive(craft:, credits_after:, seq:),
-          store.AdditiveAdded
-        -> grid_added(state:, craft:, credits_after:, seq:)
-        grid_craft.SavingFinish(crafted:, facts:, ..),
-          store.CraftFinished(made:)
-        ->
-          craft_saved(
-            state: State(
-              ..state,
-              grid_craft: grid_craft.State(current: None, finishing: None),
-            ),
-            rules:,
-            now:,
-            crafted:,
-            facts:,
-            made:,
-          )
-        grid_craft.SavingAbandon(seq:, ..), store.CraftAbandoned ->
-          intent_settled(
-            state: State(
-              ..state,
-              grid_craft: grid_craft.State(current: None, finishing: None),
-            ),
-            seq:,
-            before: [],
-            frames: [grid_craft.frame(current: None)],
-            told: quiet,
-            copied: [],
-          )
-        _, _ -> panic as "the store answers a grid craft save with its own end"
-      }
+    store.CraftStarted(craft_id:), grid_craft.SavingStart(start:, facts:, seq:)
+    -> grid_started(state:, rules:, now:, start:, facts:, seq:, craft_id:)
+    store.AdditiveAdded, grid_craft.SavingAdditive(craft:, credits_after:, seq:)
+    -> grid_added(state:, craft:, credits_after:, seq:)
+    store.CraftFinished(made:), grid_craft.SavingFinish(crafted:, facts:, ..) ->
+      craft_saved(state: ended, rules:, now:, crafted:, facts:, made:)
+    store.CraftAbandoned, grid_craft.SavingAbandon(seq:, ..) ->
+      intent_settled(
+        state: ended,
+        seq:,
+        before: [],
+        frames: [grid_craft.frame(current: None)],
+        told: quiet,
+        copied: [],
+      )
+    store.CraftStarted(..), _
+    | store.AdditiveAdded, _
+    | store.CraftFinished(..), _
+    | store.CraftAbandoned, _
+    -> panic as "the store answers a grid craft save with that save's end"
   }
 }
 

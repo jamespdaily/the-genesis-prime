@@ -334,9 +334,10 @@ pub fn addition(
     additive.trade_skill_id == schematic.trade_skill_id,
     OtherTradeskill(item2_id:, tradeskill_id: additive.trade_skill_id),
   )
-  let assert Ok(skill) =
+  use skill <- result.try(
     tradeskill.get(tables:, id: TradeskillId(schematic.trade_skill_id))
-    as "a stored craft's recipe is of a grid tradeskill, which has its row"
+    |> result.replace_error(NotGrid(schematic.id)),
+  )
   let highest = case int.bitwise_and(skill.flags, hobby_flag) != 0 {
     True -> 1
     False -> int.max(1, schematic.tier)
