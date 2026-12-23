@@ -274,6 +274,14 @@ fn one_kill() -> List(News) {
   [ObjectiveChanged(news_of.kel_voreth_news(445, Active, 1, 1000))]
 }
 
+/// What a player who becomes ready at `at_ms` is sent of the run that has that one kill.
+fn one_kill_join(at_ms: Int) -> List(News) {
+  news_of.kel_voreth_join(at_ms - 6000, [
+    news_of.kel_voreth_news(445, Active, 1, at_ms - 6000),
+    news_of.kel_voreth_news(3202, Active, 0, at_ms - 6000),
+  ])
+}
+
 pub fn a_slain_creature_stays_dead_and_counts_in_one_map_step_test() -> Nil {
   use <- owned_test.run(30_000)
   let state = in_kel_voreth()
@@ -314,11 +322,7 @@ pub fn a_fresh_dungeon_copy_has_a_fresh_event_test() -> Nil {
     spawns.join(state: empty, at_ms:, connection: 1, x: 95.0)
   assert !list.contains(started(taken), first) as "still dead"
   let #(state, taken) = spawns.ready(state:, at_ms:, connection: 1)
-  assert news_of.noticed_to(taken, state, 1)
-    == news_of.kel_voreth_join(at_ms - 6000, [
-      news_of.kel_voreth_news(445, Active, 1, at_ms - 6000),
-      news_of.kel_voreth_news(3202, Active, 0, at_ms - 6000),
-    ])
+  assert news_of.noticed_to(taken, state, 1) == one_kill_join(at_ms)
     as "1 ms short of ten minutes: the run stands"
 
   let at_ms = 10_000 + reset_ms
@@ -355,19 +359,15 @@ pub fn a_boss_that_failed_to_start_is_tried_again_after_the_reset_test() -> Nil 
 pub fn a_wipe_and_a_relog_keep_the_dungeon_events_progress_test() -> Nil {
   use <- owned_test.run(30_000)
   let #(state, _) = slay(state: in_kel_voreth(), at_ms: 7000, spawn: 1)
-  let kept = fn(at_ms) {
-    news_of.kel_voreth_join(at_ms - 6000, [
-      news_of.kel_voreth_news(445, Active, 1, at_ms - 6000),
-      news_of.kel_voreth_news(3202, Active, 0, at_ms - 6000),
-    ])
-  }
   // The player dies, releases and comes back.
   let #(state, _) =
     spawns.life(state:, at_ms: 9000, connection: 1, alive: False)
   let #(state, _) = spawns.leave(state:, at_ms: 9100, connection: 1)
-  assert told_on_arrival(state:, at_ms: 9200, connection: 1) == kept(9200)
+  assert told_on_arrival(state:, at_ms: 9200, connection: 1)
+    == one_kill_join(9200)
   // Its client goes, and a new connection brings it back.
-  assert told_on_arrival(state:, at_ms: 60_000, connection: 2) == kept(60_000)
+  assert told_on_arrival(state:, at_ms: 60_000, connection: 2)
+    == one_kill_join(60_000)
 }
 
 pub fn a_kill_made_before_the_first_player_is_ready_counts_when_it_is_test() -> Nil {

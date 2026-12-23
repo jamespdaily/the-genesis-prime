@@ -16,7 +16,7 @@
 //// Everyone in the map takes part, wherever they stand, and the run goes on with nobody
 //// inside (guesses). Its progress is not counted kill by kill: it is worked out from the
 //// units the copy holds as dead (`Dead`), so a kill told twice adds nothing and a kill
-//// made before its step opens counts when the step opens.
+//// made before its step opens counts when the step opens (this project's own guess).
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
@@ -175,8 +175,10 @@ fn rules_of(
   }
 }
 
-/// A dungeon's event runs when some stored creature counts for each of its steps. A row its
-/// record names that the event lacks crashes the map's start.
+/// A dungeon's event runs when some stored creature counts for each of its steps. One for
+/// each is all it checks, not that enough are stored for the step's count, though a
+/// dungeon's dead do not come back. A row its record names that the event lacks crashes the
+/// map's start; `dungeon_event.requirements` refuses such tables at load.
 fn dungeon_rules(
   event event: Event,
   record record: DungeonEvent,
@@ -334,29 +336,26 @@ fn next_change(tracked: Tracked) -> Option(Int) {
     Idle | Done -> None
     Resting(until_ms:) -> Some(until_ms)
     Running(live) ->
-      [
-        dropped_at(live),
-        limit_at(tracked.rules, live),
-        ..list.map(live.objectives, succeeds_at)
-      ]
-      |> option.values
-      |> earliest
+      case tracked.rules {
+        // The limit is the one time at which a dungeon's run changes by itself.
+        DungeonRun(timer:, within_ms:, ..) -> limit_at(live, timer, within_ms)
+        OpenWorld ->
+          [dropped_at(live), ..list.map(live.objectives, succeeds_at)]
+          |> option.values
+          |> earliest
+      }
   }
 }
 
 /// When a dungeon's timer bonus, still open, fails.
-fn limit_at(rules: Rules, live: Live) -> Option(Int) {
-  case rules {
-    OpenWorld -> None
-    DungeonRun(timer:, within_ms:, ..) ->
-      case
-        list.any(live.objectives, fn(progress) {
-          progress.objective.id == timer.id && progress.status == Active
-        })
-      {
-        True -> Some(live.started_ms + within_ms)
-        False -> None
-      }
+fn limit_at(live: Live, timer: Objective, within_ms: Int) -> Option(Int) {
+  case
+    list.any(live.objectives, fn(progress) {
+      progress.objective.id == timer.id && progress.status == Active
+    })
+  {
+    True -> Some(live.started_ms + within_ms)
+    False -> None
   }
 }
 
@@ -398,27 +397,29 @@ fn change(
     Idle | Done -> #(tracked, [])
     Resting(..) -> #(Tracked(..tracked, run: Idle), [])
     Running(live) ->
-      case tracked.rules, dropped_at(live) {
-        // The limit is the one time at which a dungeon's run changes by itself.
-        DungeonRun(timer:, ..), _ ->
+      case tracked.rules {
+        DungeonRun(timer:, ..) ->
           advance(tracked, live, at_ms, fn(progress) {
             case progress.objective.id == timer.id {
               True -> Progress(..progress, status: Failed)
               False -> progress
             }
           })
-        OpenWorld, Some(drop_ms) if drop_ms <= at_ms -> #(
-          Tracked(..tracked, run: Idle),
-          [],
-        )
-        OpenWorld, _ ->
-          advance(tracked, live, at_ms, fn(progress) {
-            case succeeds_at(progress) {
-              Some(due_ms) if due_ms <= at_ms ->
-                Progress(..progress, status: Succeeded, count: 1)
-              Some(_) | None -> progress
-            }
-          })
+        OpenWorld ->
+          case dropped_at(live) {
+            Some(drop_ms) if drop_ms <= at_ms -> #(
+              Tracked(..tracked, run: Idle),
+              [],
+            )
+            Some(_) | None ->
+              advance(tracked, live, at_ms, fn(progress) {
+                case succeeds_at(progress) {
+                  Some(due_ms) if due_ms <= at_ms ->
+                    Progress(..progress, status: Succeeded, count: 1)
+                  Some(_) | None -> progress
+                }
+              })
+          }
       }
   }
 }
@@ -464,27 +465,28 @@ fn of_the_dead(
   dead dead: List(target_group.Unit),
   at_ms at_ms: Int,
 ) -> fn(Progress) -> Progress {
-  let met = fn(goal: Goal) {
-    list.count(dead, goal.counts) >= goal.objective.needed
-  }
+  let #(met, unmet) =
+    list.split_while(goals, fn(goal) {
+      list.count(dead, goal.counts) >= goal.objective.needed
+    })
+  // The steps reached: each met one and the one after them.
+  let reached = list.append(met, list.take(unmet, 1))
   fn(progress: Progress) {
     case progress.objective.id == timer.id {
       True ->
-        case progress.status == Active && list.all(goals, met) {
+        case progress.status == Active && list.is_empty(unmet) {
           True -> at_count(progress, 1)
           False -> progress
         }
-      False -> {
-        let #(before, from) =
-          list.split_while(goals, fn(goal) {
-            goal.objective.id != progress.objective.id
+      False ->
+        case
+          list.find(reached, fn(goal) {
+            goal.objective.id == progress.objective.id
           })
-        case from, list.all(before, met) {
-          [goal, ..], True ->
-            open_at(progress, list.count(dead, goal.counts), at_ms)
-          _, _ -> progress
+        {
+          Ok(goal) -> open_at(progress, list.count(dead, goal.counts), at_ms)
+          Error(Nil) -> progress
         }
-      }
     }
   }
 }
@@ -498,19 +500,18 @@ fn arrive(
   now_ms: Int,
 ) -> #(Tracked, List(#(UnitAddress, News))) {
   // A dungeon's event takes in everyone; one that is done is told to drop it.
-  let #(joins, hears) = case tracked.rules {
-    DungeonRun(..) -> #(True, True)
-    OpenWorld -> #(
-      within(tracked.anchor, place, radii: 1.0),
-      within(tracked.anchor, place, radii: leave_radii),
-    )
+  let reaches = fn(radii) {
+    case tracked.rules {
+      DungeonRun(..) -> True
+      OpenWorld -> within(tracked.anchor, place, radii:)
+    }
   }
-  let joined = case joins {
+  let joined = case reaches(1.0) {
     True -> join(tracked, player, now_ms)
     False -> Error(Nil)
   }
   result.lazy_unwrap(joined, fn() {
-    case hears {
+    case reaches(leave_radii) {
       True -> #(tracked, [#(player, leave(tracked))])
       False -> #(tracked, [])
     }
@@ -695,13 +696,9 @@ fn opening(tracked: Tracked, now_ms: Int) -> List(Progress) {
   case tracked.rules {
     OpenWorld -> list.map(tracked.event.objectives, as_it_opens(_, Active))
     DungeonRun(goals:, timer:, ..) ->
-      list.index_map(goals, fn(goal, index) {
-        case index {
-          0 -> as_it_opens(goal.objective, Active)
-          _ -> as_it_opens(goal.objective, Inactive)
-        }
-      })
+      list.map(goals, fn(goal) { as_it_opens(goal.objective, Inactive) })
       |> list.append([as_it_opens(timer, Active)])
+      |> list.map(of_the_dead(goals:, timer:, dead: [], at_ms: now_ms))
   }
 }
 
@@ -714,10 +711,9 @@ fn without(
 ) -> Tracked {
   let participants =
     list.filter(live.participants, fn(other) { other != player })
-  // Only an open-world run is dropped for having nobody.
-  let empty_since = case tracked.rules, participants {
-    OpenWorld, [] -> Some(now_ms)
-    OpenWorld, _ | DungeonRun(..), _ -> None
+  let empty_since = case participants {
+    [] -> Some(now_ms)
+    [_, ..] -> None
   }
   Tracked(..tracked, run: Running(Live(..live, participants:, empty_since:)))
 }
@@ -810,13 +806,14 @@ pub fn gaps() -> List(gap.Entry) {
       "an open-world event starts only when each of its objectives is a kill of a group or a timed win on the Public Team, with its targets stored as spawns, so every other event never starts",
       "of the events of dungeons, raids, shiphands, expeditions and other non-open-world types, only Kel Voreth's starts",
       "a sub-event of a parent event, a live event's event, an event with a minimum level and an objective with a parent are not run",
-      "a failure timer other than a timed win's is not run, so an event with one never starts",
+      "in the open world a failure timer other than a timed win's is not run, so an event with one never starts",
       "in the open world an objective that opens after the run starts is not run",
       "a kill objective that names no group, for which the client marks every unit, is not run, so an event with one never starts",
       "what a timed win's end starts, such as a new wave, is not run",
       "in the open world a kill counts only for the player who struck the killing blow, and only when that player is in the event",
       "there are no votes, teams other than the Public Team, stats, medal points, scoreboard, rewards or end lists",
       "a run's progress is lost when its map stops or crashes",
+      "a player still loading when a dungeon's event ends is not told that it ended",
     ],
     fn(missing) { gap.Entry(area: "Public events", missing:) },
   )
