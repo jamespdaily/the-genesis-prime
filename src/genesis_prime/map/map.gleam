@@ -837,6 +837,7 @@ import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_combat.{type Hostile}
 import genesis_prime/shared/creature/creature_kind.{type Kinds}
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/spawn.{type WorldSpawns}
 import genesis_prime/shared/creature/spawn_cell
@@ -890,6 +891,8 @@ pub type Settings {
     numbers: GameNumbers,
     idle_stop_ms: Int,
     sweep_ms: Int,
+    /// The creature-set value of each creature that has one: a kill's unit carries it.
+    creature_sets: creature_set.Sets,
   )
 }
 
@@ -1122,6 +1125,7 @@ pub fn rule(
   numbers numbers: GameNumbers,
   idle_stop_ms idle_stop_ms: Int,
   sweep_ms sweep_ms: Int,
+  creature_sets creature_sets: creature_set.Sets,
 ) -> QuietServiceRule(Settings, State, Message, Outgoing) {
   step.Rule(
     name: rule_name,
@@ -1136,6 +1140,7 @@ pub fn rule(
       numbers:,
       idle_stop_ms:,
       sweep_ms:,
+      creature_sets:,
     ),
     new:,
     step:,

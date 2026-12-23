@@ -23,6 +23,7 @@ import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/player/map_answer
+import genesis_prime/shared/public_event/news
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -440,9 +441,11 @@ pub fn released(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.Tells(
-        map_message.FromCharacter(map_message.Released(unit_id:)),
-      )),
+      Told(
+        message: map_message.Tells(
+          map_message.FromCharacter(map_message.Released(unit_id:)),
+        ),
+      ),
     ),
   )
 }
@@ -722,6 +725,19 @@ pub fn said(message: map_message.Outgoing) -> String {
       <> case in_use {
         True -> " in use"
         False -> " free"
+      }
+    map_message.Noticed(notice: map_message.PublicEvent(news:)) ->
+      case news {
+        news.Left(event_id:, ..) ->
+          "Event left " <> int.to_string(event_id.value)
+        news.Joined(snapshot:) ->
+          "Event joined " <> int.to_string(snapshot.event_id.value)
+        news.ObjectiveChanged(objective:) ->
+          "Event objective "
+          <> int.to_string(objective.id.value)
+          <> " count "
+          <> int.to_string(objective.count)
+        news.Ended(end:) -> "Event ended " <> int.to_string(end.event_id.value)
       }
     map_message.Seen(by:, ..) ->
       "Seen by " <> int.to_string(unit_address.rank(address: by))

@@ -57,6 +57,7 @@ PeriodicQuestGroup
 PeriodicQuestSet
 PeriodicQuestSetCategory
 PositionalRequirement
+PublicEvent
 Quest2Difficulty
 QuestDirection
 QuestDirectionEntry

@@ -51,6 +51,7 @@ pub type Source {
     columns: List(String),
     evidence: String,
     values: fn(store.Tables) -> List(Int),
+    zero: type_count.ZeroMeans,
   )
   /// The message ids a client sends, one entry for each use of an id.
   Cases(evidence: String, ids: List(Int))
@@ -185,6 +186,7 @@ fn prerequisites() -> EngineDeclaration {
           ]
         })
       },
+      zero: type_count.EmptySlot,
     ),
     handled: Decoded(is_read: game_prerequisite.is_read),
     partial: [],
@@ -209,6 +211,7 @@ fn quest_objectives() -> EngineDeclaration {
       values: fn(tables) {
         list.map(quest_objective.all(tables), fn(row) { row.type_ })
       },
+      zero: type_count.EmptySlot,
     ),
     // The handled types are genesis_prime/data/kind/objective_kind `is_counted`, the types a
     // rule advances; the comment below names each rule.
@@ -342,6 +345,7 @@ fn quest_rewards() -> EngineDeclaration {
         let #(reached, _) = split_by_quest_row(tables)
         list.map(reached, fn(row) { row.quest2_reward_type_id })
       },
+      zero: type_count.EmptySlot,
     ),
     handled: Decoded(is_read: quest_reward_kind.is_read),
     partial: [
@@ -455,6 +459,7 @@ fn spell_effects() -> EngineDeclaration {
       values: fn(tables) {
         list.map(spell4_effects.all(tables), fn(row) { row.effect_type })
       },
+      zero: type_count.EmptySlot,
     ),
     handled: Decoded(is_read: effect_kind.is_read),
     unread_rows: unread_effect_rows,
@@ -637,6 +642,7 @@ fn spend_scaled_costs() -> EngineDeclaration {
           spell_plan.spent_emm_ids(row:)
         })
       },
+      zero: type_count.EmptySlot,
     ),
     handled: Decoded(is_read: spend.is_read),
     partial: [],
@@ -669,6 +675,7 @@ fn unit_types() -> EngineDeclaration {
       values: fn(tables) {
         list.map(creature2.all(tables), fn(row) { row.creation_type_enum })
       },
+      zero: type_count.EmptySlot,
     ),
     handled: Listed(ids: [4, 8, 10, 11, 12, 13, 14]),
     partial: [],

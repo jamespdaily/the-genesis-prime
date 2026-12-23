@@ -83,6 +83,8 @@ import genesis_prime/data/table/periodic_quest_set
 import genesis_prime/data/table/periodic_quest_set_category
 import genesis_prime/data/table/positional_requirement
 import genesis_prime/data/table/prerequisite
+import genesis_prime/data/table/public_event
+import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_difficulty
 import genesis_prime/data/table/quest2_reward
@@ -239,6 +241,8 @@ import genesis_prime/root/table_loader/requirement
 ///   what a path mission's kills and uses count
 ///   (genesis_prime/data/world/path_mission_target).
 /// - PathLevel: the path level a total experience reaches (genesis_prime/character/path_gain).
+/// - PublicEvent and PublicEventObjective, with TargetGroup and WorldLocation2: the public
+///   events of a map's world (genesis_prime/data/world/public_event).
 /// - PathSoldierActivate: whether a type 28 objective is a checklist, which a
 ///   prerequisite's progress condition reads (genesis_prime/shared/quest/prerequisite), and
 ///   what a mission of types 5 and 6 counts
@@ -354,6 +358,8 @@ pub fn entries() -> List(store.Entry) {
     periodic_quest_set_category.entry(),
     positional_requirement.entry(),
     prerequisite.entry(),
+    public_event.entry(),
+    public_event_objective.entry(),
     quest2.entry(),
     quest2_difficulty.entry(),
     quest2_reward.entry(),

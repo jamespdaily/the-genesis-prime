@@ -432,6 +432,7 @@ pub fn map_sent(
         ),
       )
     }
+    map_message.PublicEvent(news: _) -> #(entered, [])
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),
     ])
