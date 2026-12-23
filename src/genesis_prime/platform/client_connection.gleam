@@ -140,6 +140,37 @@ pub opaque type Allowance {
   Allowance(bucket: Bucket, thousandths: Int, as_of_ms: Int)
 }
 
+/// A full `bucket` at the monotonic time `now_ms`.
+pub fn allowance(bucket bucket: Bucket, now_ms now_ms: Int) -> Allowance {
+  Allowance(bucket:, thousandths: bucket.burst * 1000, as_of_ms: now_ms)
+}
+
+/// One whole request taken from the bucket, refilled to the monotonic time `now_ms`;
+/// `Error(Nil)` when it holds less than one.
+pub fn spend(
+  allowance allowance: Allowance,
+  now_ms now_ms: Int,
+) -> Result(Allowance, Nil) {
+  let refilled =
+    int.min(
+      allowance.bucket.burst * 1000,
+      allowance.thousandths
+        + int.max(0, now_ms - allowance.as_of_ms)
+        * allowance.bucket.per_second,
+    )
+  case refilled >= 1000 {
+    True ->
+      Ok(
+        Allowance(
+          ..allowance,
+          thousandths: refilled - 1000,
+          as_of_ms: int.max(allowance.as_of_ms, now_ms),
+        ),
+      )
+    False -> Error(Nil)
+  }
+}
+
 /// The link of a connection just accepted at `now`, with the seed's random
 /// source and a full bucket.
 pub fn link(
@@ -155,11 +186,7 @@ pub fn link(
     peer:,
     random: random.new(seed:),
     asks: 0,
-    allowance: Allowance(
-      bucket:,
-      thousandths: bucket.burst * 1000,
-      as_of_ms: now.monotonic_ms,
-    ),
+    allowance: allowance(bucket:, now_ms: now.monotonic_ms),
     ordinal:,
   )
 }
@@ -181,28 +208,9 @@ pub fn charge(
   relinked relinked: fn(Link) -> session,
   ended ended: fn(step.LogLevel, String) -> Handled(session, ask),
 ) -> Result(session, Handled(session, ask)) {
-  let allowance = link.allowance
-  let capacity = allowance.bucket.burst * 1000
-  let refilled =
-    int.min(
-      capacity,
-      allowance.thousandths
-        + int.max(0, now.monotonic_ms - allowance.as_of_ms)
-        * allowance.bucket.per_second,
-    )
-  case refilled >= 1000 {
-    True ->
-      Ok(relinked(
-        Link(
-          ..link,
-          allowance: Allowance(
-            ..allowance,
-            thousandths: refilled - 1000,
-            as_of_ms: int.max(allowance.as_of_ms, now.monotonic_ms),
-          ),
-        ),
-      ))
-    False ->
+  case spend(allowance: link.allowance, now_ms: now.monotonic_ms) {
+    Ok(allowance) -> Ok(relinked(Link(..link, allowance:)))
+    Error(Nil) ->
       Error(ended(LogWarning, "the client sent faster than the rate allows"))
   }
 }

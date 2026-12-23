@@ -11,7 +11,7 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/chat_channel_result.{
-  DoesntExist, InvalidMessageText, NoPermissions, NotInGroup,
+  DoesntExist, InvalidMessageText, NoPermissions,
 }
 import genesis_prime/data/message/chat_format.{type ChatFormat, ItemGuid, Kind1}
 import genesis_prime/data/message/chat_format_article_id
@@ -152,7 +152,8 @@ fn runs_a_command(effects: List(chat.Effect)) -> Bool {
       | chat.Unwatch(..)
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
-      | chat.Unhandled(..) -> False
+      | chat.Unhandled(..)
+      | chat.SaysToParty(..) -> False
     }
   })
 }
@@ -172,6 +173,7 @@ fn said_to_the_map(effects: List(chat.Effect)) -> List(chat_tell.Said) {
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
+      | chat.SaysToParty(..)
       | chat.RunCommand(..) -> Error(Nil)
     }
   })
@@ -753,16 +755,13 @@ pub fn type_6_or_34_in_a_0x1c3_is_refused_with_result_3_test() -> Nil {
   })
 }
 
-pub fn party_is_refused_with_result_8_test() -> Nil {
+pub fn party_is_handed_to_the_group_feature_test() -> Nil {
   use <- owned_test.run(5000)
-  assert_refused(
-    bytes: hello(7),
-    type_id: 7,
-    channel_id: 0,
-    result: NotInGroup,
-    message_id: 1,
-    because: "lua.ChatSystemLib.ChatChannelResult: no group exists, and 8 is the client's own text for that (server choice)",
-  )
+  let #(_, effects) =
+    take(message_id: send_chat_line.message_id, chat: a_chat(), body: hello(7))
+  let assert [chat.SaysToParty(line:)] = effects
+    as "nothing is written or told by the chat: the group feature answers a party line"
+  assert line.chat_message_id == 1
 }
 
 pub fn support_and_instance_are_refused_with_result_3_and_named_as_unhandled_test() -> Nil {
@@ -985,9 +984,18 @@ pub fn every_0x1c3_gets_exactly_one_answer_test() -> Nil {
       frame.message_id == chat_line_accepted.message_id
       || frame.message_id == chat_result.message_id
     })
-  assert list.length(answers) == 1
+  // A party line that passes the checks is handed over, and the group feature answers it
+  // (`party_chat_test`).
+  let handed =
+    list.count(effects, fn(effect) {
+      case effect {
+        chat.SaysToParty(..) -> True
+        _ -> False
+      }
+    })
+  assert list.length(answers) + handed == 1
     as "opcode.0x1c2: every 0x1c3 gets exactly one of 0x1c2 or 0x1d3, whatever its channel, text and slot"
-  assert list.length(chat_support.frames_of(effects)) == 1
+  assert list.length(chat_support.frames_of(effects)) + handed == 1
     as "and no other message to the client"
 }
 
@@ -1528,6 +1536,7 @@ fn unknown_zones_of(effects: List(chat.Effect)) -> List(Int) {
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
+      | chat.SaysToParty(..)
       | chat.RunCommand(..) -> Error(Nil)
     }
   })
@@ -1920,6 +1929,7 @@ pub fn the_memberships_one_player_holds_after_entering_changing_zone_camping_and
         | chat.Watch(..)
         | chat.Unwatch(..)
         | chat.Unhandled(..)
+        | chat.SaysToParty(..)
         | chat.RunCommand(..) -> groups
       }
     })
@@ -2173,6 +2183,7 @@ fn drop_unwatch(effects: List(chat.Effect)) -> List(chat.Effect) {
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
+      | chat.SaysToParty(..)
       | chat.RunCommand(..) -> True
     }
   })
@@ -2723,6 +2734,7 @@ pub fn every_0x1d4_gets_exactly_one_answer_except_an_empty_whisper_to_a_found_ta
         | chat.JoinGroup(..)
         | chat.LeaveGroup(..)
         | chat.Unhandled(..)
+        | chat.SaysToParty(..)
         | chat.RunCommand(..) -> False
       }
     })
