@@ -10,11 +10,15 @@ import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus, Active,
 }
 import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId,
+  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, UnitRaceId,
   WorldLocation2Id,
 }
+import genesis_prime/data/world/public_event.{type Event}
+import genesis_prime/data/world/target_group
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
+import genesis_prime/map/public_event as events
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{type QuietServiceStep, OwnEvent, Told}
 import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
 import genesis_prime/shared/public_event/news.{
@@ -23,6 +27,7 @@ import genesis_prime/shared/public_event/news.{
 import gleam/list
 import gleam/option.{None, Some}
 import map/map_support
+import support/fixture_tables
 import support/map_spawn_support as spawns
 import support/place_support
 
@@ -68,12 +73,26 @@ pub fn leave_then_join(
   elapsed_ms elapsed_ms: Int,
   objectives objectives: List(ObjectiveNews),
 ) -> List(News) {
+  join_of(leave(), 401, 18_766, elapsed_ms, objectives)
+}
+
+/// The leave of the event and the join that follows it, the event shown at `place`.
+fn join_of(
+  leave: News,
+  event_id: Int,
+  place: Int,
+  elapsed_ms: Int,
+  objectives: List(ObjectiveNews),
+) -> List(News) {
   [
-    leave(),
+    leave,
     Joined(
-      Snapshot(event_id: PublicEventId(401), elapsed_ms:, objectives:, places: [
-        WorldLocation2Id(18_766),
-      ]),
+      Snapshot(
+        event_id: PublicEventId(event_id),
+        elapsed_ms:,
+        objectives:,
+        places: [WorldLocation2Id(place)],
+      ),
     ),
   ]
 }
@@ -124,14 +143,7 @@ pub fn kel_voreth_join(
   elapsed_ms elapsed_ms: Int,
   objectives objectives: List(ObjectiveNews),
 ) -> List(News) {
-  [
-    kel_voreth_leave(),
-    Joined(
-      Snapshot(event_id: PublicEventId(161), elapsed_ms:, objectives:, places: [
-        WorldLocation2Id(18_557),
-      ]),
-    ),
-  ]
+  join_of(kel_voreth_leave(), 161, 18_557, elapsed_ms, objectives)
 }
 
 /// The join of a run of Kel Voreth's event with nothing killed: only the Blood Pit and the
@@ -213,4 +225,35 @@ pub fn relay_kill(
       ),
     ),
   )
+}
+
+/// Event 161 as the fixture's rows give it, the one event of World 1336.
+pub fn kel_voreth() -> Event {
+  let assert [event] =
+    public_event.of_world(tables: fixture_tables.shared(), world_id: 1336)
+    as "World 1336 holds event 161 alone"
+  event
+}
+
+/// A creature of Kel Voreth, of faction 691 and this UnitRace.
+pub fn kel_voreth_unit(
+  creature_id creature_id: Int,
+  race race: Int,
+) -> target_group.Unit {
+  target_group.Unit(
+    creature_id: Creature2Id(creature_id),
+    faction_id: Faction2Id(691),
+    unit_race_id: UnitRaceId(race),
+    set_id: 0,
+  )
+}
+
+/// The rule's state after the inputs, each at its time, and what the last one told.
+pub fn run(
+  state: events.State,
+  inputs: List(#(Int, events.Input)),
+) -> #(events.State, List(#(UnitAddress, News))) {
+  list.fold(inputs, #(state, []), fn(taken, input) {
+    events.step(state: taken.0, input: input.1, now_ms: input.0)
+  })
 }

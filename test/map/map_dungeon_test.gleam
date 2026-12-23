@@ -51,8 +51,7 @@ fn entered(map map: MapId) -> State {
 
 /// The state after the creature of spawn 1 told its map it was killed.
 fn kill(state state: State, at_ms at_ms: Int) -> State {
-  let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
-  spawns.slain(state:, at_ms:, unit_id:, life:).0
+  slay(state:, at_ms:, spawn: 1).0
 }
 
 /// The creature of spawn 1 ends, as its corpse timer's stop or a crash ends it.
