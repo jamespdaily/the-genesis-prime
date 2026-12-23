@@ -12,7 +12,10 @@ client sends is checked against its writer: the writer runs on a zeroed record, 
 to 1 or to a union's kind, with address 0 mapped so that a null array or text pointer reads as zeros; every run's output
 must read back under the schema, and every array, whole frame and union variant must be written by some run. Each byte is
 also set to every kind the union's bits hold and the schema has no variant for: a kind the writer then writes is a
-difference, and nothing else of those runs is judged. `both` is checked both ways. It prints a line for each message that differs (DIFFERS), that the machine could not run (FAULT)
+difference, and nothing else of those runs is judged. `both` is checked both ways.
+
+Bytes the client moves as one block carry no field edges: each field in them must start and end on a byte, but whole bytes
+moved between neighbours, two fields merged into one and a field split at a byte are not seen. It prints a line for each message that differs (DIFFERS), that the machine could not run (FAULT)
 or that the search could not compare (NOT COMPARED), then a summary. Exit 1 for a DIFFERS or a FAULT, 2 for a
 missing client, venv or schema or an unknown id.
 
@@ -345,7 +348,8 @@ class Events:
             whole = not self.used and left == width == rest
             inside = kind == "blob" and not self.used and rest <= left  # the event lies wholly within this field
             holds = left == width and left <= rest  # the field lies wholly within this event
-            if not (event.kind == "block" and (holds or inside) or event.kind == "bits" and (inside or whole)):
+            aligned = not (self.used % 8 or width % 8)  # a block is bytes: its fields start and end on one
+            if not (event.kind == "block" and aligned and (holds or inside) or event.kind == "bits" and (inside or whole)):
                 raise self.differs(path, expected, event)
             step = min(left, rest)
             left -= step

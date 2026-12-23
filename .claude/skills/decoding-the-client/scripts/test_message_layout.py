@@ -168,6 +168,11 @@ class MessageLayoutTest(unittest.TestCase):
         self.assert_matches(0x0252)
         self.assert_differs(0x0252, altered(0x0252, widened("pve_quest_id", 32, 31)), "after the last field", "1 bits more")
 
+    def test_a_field_inside_a_block_starts_and_ends_on_a_byte(self):
+        # opcode.0x252: three 32-bit values read as 12 raw bytes; one bit moved between two keeps the total
+        moved = altered(0x0252, lambda rows: widened("pve_quest_id", 32, 31)(widened("pvp_quest_id", 32, 33)(rows)))
+        self.assert_differs(0x0252, moved, "field pvp_quest_id:", "33 bits", "a block")
+
     def test_draft_prints_the_rows_of_an_unbuilt_message(self):
         with self.subTest("a written message: opcode.0x149, a location in 9 bits and a bag index in 32"):
             text, rows = draft(0x0149)
