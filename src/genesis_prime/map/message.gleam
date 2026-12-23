@@ -35,6 +35,7 @@ import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/map_answer.{type Answer}
+import genesis_prime/shared/public_event/news.{type News}
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
@@ -511,6 +512,8 @@ pub type Notice {
   /// connection writes 0x0755 for it when its client shows the unit. Sent to each player that
   /// shows the chair, the holder included.
   ChairInUse(chair_unit_id: Int, in_use: Bool)
+  /// What the map tells the player about a public event.
+  PublicEvent(news: News)
   /// The map's answer to a tell of the player's character, sent to the asker's unit only (a
   /// chair claim's answer goes before the `ChairInUse` of the same step): the unit adds the
   /// facts it holds and hands `answer` to the character unchanged

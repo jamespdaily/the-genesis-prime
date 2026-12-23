@@ -373,17 +373,16 @@ type Condition {
   /// player character or a ghost (`Prerequisite.prerequisiteTypeId.269`, `0x14049cb30`).
   HealthyGamingState(relation: Relation, object_id: Int)
   /// Type 118: the status of a public event objective against the value
-  /// (`Prerequisite.prerequisiteTypeId.118`, `0x1404a0590`). The objective is kept for
-  /// the day the server holds public events.
+  /// (`Prerequisite.prerequisiteTypeId.118`, `0x1404a0590`). The checks do not read the
+  /// map's public events, so every objective has status 0.
   ObjectiveStatus(comparison: Comparison, objective: Int, value: Int)
   /// Type 123: how many of the public event objective are counted, against the value, by the
   /// six comparisons (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
-  /// The server holds no public event, so every objective counts 0; the objective is kept
-  /// for the day it does.
+  /// The checks do not read the map's public events, so every objective counts 0.
   ObjectiveCount(relation: Relation, objective: Int, value: Int)
   /// Type 117: whether the public event in the objectId is active
-  /// (`Prerequisite.prerequisiteTypeId.117`, `0x1404a0540`). The server holds no public
-  /// event, so none is active; the objectId and the value are not read.
+  /// (`Prerequisite.prerequisiteTypeId.117`, `0x1404a0540`). The checks do not read the
+  /// map's public events, so none is active; the objectId and the value are not read.
   PublicEventActive(comparison: Comparison)
   /// Type 232: whether the planes the player is in share a bit with the value, which is the
   /// mask (`Prerequisite.prerequisiteTypeId.232`, `0x14049e610`). The objectId is not read and
@@ -3324,15 +3323,15 @@ fn condition_decided(
           ))
       },
     )
-    // The server holds no public event, so every objective has status 0
+    // The checks do not read the map's public events, so every objective has status 0
     // (`Prerequisite.prerequisiteTypeId.118`).
     ObjectiveStatus(comparison:, value:, ..) -> #(
       rolls,
       equality_verdict(comparison:, equal: value == 0),
     )
-    // The server holds no public event, so every objective counts 0, whoever the unit is; the
-    // value is compared as an unsigned 32-bit number by the six comparisons, any other code
-    // being false (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
+    // The checks do not read the map's public events, so every objective counts 0, whoever
+    // the unit is; the value is compared as an unsigned 32-bit number by the six comparisons,
+    // any other code being false (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
     // A marked guess: the public event manager exists in every session. The client's record
     // says the check fails when the manager is absent; if it is absent in some sessions, the
     // conditions that pass here fail there.
@@ -3340,7 +3339,7 @@ fn condition_decided(
       rolls,
       verdict_of(compare(relation:, measured: 0, value:)),
     )
-    // The server holds no public event, so none is active: comparison 1 fails and
+    // The checks do not read the map's public events, so none is active: comparison 1 fails and
     // comparison 2 passes, whoever the unit is (`Prerequisite.prerequisiteTypeId.117`).
     PublicEventActive(comparison:) -> #(
       rolls,
@@ -3985,7 +3984,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a public event (types 117, 118 and 123): the server holds no public event, so none is ever active (type 117: comparison 1 fails, comparison 2 passes), every objective reads inactive (type 118) and counts 0 (type 123), and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
+      missing: "a public event (types 117, 118 and 123): the checks do not read the map's public events, so to them none is ever active (type 117: comparison 1 fails, comparison 2 passes), every objective reads inactive (type 118) and counts 0 (type 123), and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
     ),
     gap.Entry(
       area: "Prerequisites",

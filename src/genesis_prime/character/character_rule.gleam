@@ -262,6 +262,7 @@ import genesis_prime/shared/creature/creature_drop.{
   type Drop, type DropList, type DropLists,
 }
 import genesis_prime/shared/creature/creature_set.{type Sets}
+import genesis_prime/shared/creature/killed_unit
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/friendship/friend_tell
@@ -3682,7 +3683,13 @@ fn event_taken(
       let assert Ok(row) =
         creature2.get(tables: rules.tables, id: credit.creature_id)
         as "the kill's creature row was read by the experience rule"
-      let slain = killed_unit(rules:, credit:, row:)
+      let slain =
+        killed_unit.of(
+          sets: rules.quests.creature_sets,
+          creature_id: credit.creature_id,
+          faction_id: credit.faction_id,
+          row:,
+        )
       let event =
         objective_event.Killed(
           target: slain,
@@ -3833,25 +3840,6 @@ fn event_taken(
         ),
       )
   }
-}
-
-/// The unit a kill's credit names, as the objectives' groups read it: its Creature2 `row`, the
-/// Faction2 its spawn gave it, the race of its row and the creature set its row of the
-/// creature_set table gives (0 for a creature with none), which a TargetGroup of type 9 reads.
-fn killed_unit(
-  rules rules: Rules,
-  credit credit: Credit,
-  row row: creature2.Creature2,
-) -> target_group.Unit {
-  target_group.Unit(
-    creature_id: credit.creature_id,
-    faction_id: credit.faction_id,
-    unit_race_id: creature2.unit_race_id(row),
-    set_id: creature_set.value_of(
-      sets: rules.quests.creature_sets,
-      creature2_id: credit.creature_id.value,
-    ),
-  )
 }
 
 /// The checklist index of the unit a kill's credit names, as the picture shows it (a dead

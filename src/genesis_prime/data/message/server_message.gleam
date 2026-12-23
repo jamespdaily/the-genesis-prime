@@ -192,6 +192,12 @@ import genesis_prime/data/message/player_path.{type PlayerPath}
 import genesis_prime/data/message/pong.{type Pong}
 import genesis_prime/data/message/premium_tier.{type PremiumTier}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
+import genesis_prime/data/message/public_event_end.{type PublicEventEnd}
+import genesis_prime/data/message/public_event_join.{type PublicEventJoin}
+import genesis_prime/data/message/public_event_leave.{type PublicEventLeave}
+import genesis_prime/data/message/public_event_objective.{
+  type PublicEventObjective,
+}
 import genesis_prime/data/message/quest_log.{type QuestLog}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
@@ -501,6 +507,10 @@ pub type ServerMessage {
   UnitInUseSet(message: UnitInUseSet)
   InstanceSettingsShow(message: InstanceSettingsShow)
   InstanceSettingsHide(message: InstanceSettingsHide)
+  PublicEventJoin(message: PublicEventJoin)
+  PublicEventLeave(message: PublicEventLeave)
+  PublicEventObjective(message: PublicEventObjective)
+  PublicEventEnd(message: PublicEventEnd)
 }
 
 /// Why a body is not a message the server sends.
@@ -1066,6 +1076,18 @@ pub fn decode(
         instance_settings_hide.decode,
         InstanceSettingsHide,
       )
+    0x0112 ->
+      decoded(body, message_id, public_event_join.decode, PublicEventJoin)
+    0x0113 ->
+      decoded(body, message_id, public_event_leave.decode, PublicEventLeave)
+    0x0132 ->
+      decoded(
+        body,
+        message_id,
+        public_event_objective.decode,
+        PublicEventObjective,
+      )
+    0x00D6 -> decoded(body, message_id, public_event_end.decode, PublicEventEnd)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1275,6 +1297,10 @@ pub fn name(message: ServerMessage) -> String {
     UnitInUseSet(..) -> "unit_in_use_set"
     InstanceSettingsShow(..) -> "instance_settings_show"
     InstanceSettingsHide(..) -> "instance_settings_hide"
+    PublicEventJoin(..) -> "public_event_join"
+    PublicEventLeave(..) -> "public_event_leave"
+    PublicEventObjective(..) -> "public_event_objective"
+    PublicEventEnd(..) -> "public_event_end"
   }
 }
 
