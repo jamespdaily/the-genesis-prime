@@ -791,7 +791,15 @@ pub fn guild_character_create_with_no_certain_answer_ends_the_connection_test() 
 pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(player, rules) = driver.a_medic_at(level: 12)
-  let state = State(..player.character, guild: a_member())
+  // The character stands at the level and path its guild feature last told the service, so the
+  // one thing a step can send it is what the message asks.
+  let told = player_at(level: 12)
+  let state =
+    State(
+      ..player.character,
+      loaded: store.Character(..player.character.loaded, path: told.path),
+      guild: a_member(),
+    )
   let request = an_operation(guild_operation.RequestRoster)
   let asked = fn(state) {
     character_rule.step(
