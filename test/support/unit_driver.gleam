@@ -242,7 +242,7 @@ pub fn inbox_answer(
   case taken {
     EffectsThenAsk(
       ask: step.Ask(
-        request: connection_exchange.AskStore(store.Mail(store.ListDueMail(..))),
+        request: connection_exchange.AskStore(store.Mail(store.SettleMail(..))),
         ..,
       ) as ask,
       ..,

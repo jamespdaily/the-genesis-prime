@@ -121,6 +121,8 @@ import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/mail_delete.{MailDelete}
 import genesis_prime/data/message/mail_open.{MailOpen}
 import genesis_prime/data/message/mail_send.{MailSend}
+import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
+import genesis_prime/data/message/mail_take_item.{MailTakeItem}
 import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/movement_mode.{MovementMode}
@@ -451,6 +453,21 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(0x011E, client_message.MailDelete(message: MailDelete(mail_ids: [7]))),
+    #(
+      0x0126,
+      client_message.MailTakeItem(message: MailTakeItem(
+        mail_id: 7,
+        position: 1,
+        mailbox_unit_id: 9,
+      )),
+    ),
+    #(
+      0x0127,
+      client_message.MailTakeCredits(message: MailTakeCredits(
+        mail_id: 7,
+        mailbox_unit_id: 9,
+      )),
+    ),
     #(
       0x03C2,
       client_message.FriendshipRemoveByName(message: FriendshipRemoveByName(

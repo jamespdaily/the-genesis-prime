@@ -460,7 +460,12 @@ pub fn the_set_note(
 /// The store's answer to a find that found the character `number`, whose name it holds as
 /// `name`.
 pub fn found(number number: Int, name name: String) -> store.FriendshipsAnswer {
-  store.CharacterFound(character_id: store.character_id(number:), name:)
+  store.CharacterFound(
+    character_id: store.character_id(number:),
+    account_id: store.AccountId(8),
+    name:,
+    faction_id: 166,
+  )
 }
 
 /// The entry the character holds about `other`, of the client's type `number`.

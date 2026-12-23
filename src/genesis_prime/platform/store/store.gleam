@@ -845,13 +845,15 @@ pub type ReportKind {
   SuggestionKind
 }
 
-/// What the player's mail asks the store.
+/// What the player's mail asks the store. Each write is one transaction that first takes the row
+/// lock of the character that asks, then those of the mails it names by ascending id. It changes
+/// all it names or nothing, and only for the login that holds the character (`session_epoch`).
 pub type MailRequest {
-  /// A plain mail sent, all or none, in one statement in the transaction that holds the sender's
-  /// row lock: only while the login is the character's current one (`session_epoch`) and the
-  /// character holds exactly `credits_held` credits and at least `cost`, the credits are set to
-  /// `credits_held - cost` and one mail row is inserted for `recipient_id` with the sender
-  /// `character_id`, the `subject` and the `body`, due `deliver_after_seconds` after it is sent.
+  /// A mail sent. The credits go from exactly `credits_held` to that less `cost` and
+  /// `gift_credits`; one row is made for `recipient_id`, due `deliver_after_seconds` after it is
+  /// sent and running out `expire_after_days` after it is sent; and each of `items`, still in the
+  /// bags as held (its guid, place, Item2, count and flags, with no moment it runs out), moves
+  /// into the mail at its position in the list, with the words of its own row and no refund.
   /// Answered by `ForMail` with `MailSent`, `MailNotHeld` or `MailRefused`.
   SendMail(
     account_id: AccountId,
@@ -860,13 +862,44 @@ pub type MailRequest {
     recipient_id: CharacterId,
     credits_held: Int,
     cost: Int,
+    gift_credits: Int,
+    items: List(HeldItem),
     subject: String,
     body: String,
     deliver_after_seconds: Int,
+    expire_after_days: Int,
   )
-  /// The mail of the character that is due, whoever sent it: a read that takes no lock and
-  /// changes nothing. Answered by `ForMail` with `DueMail`.
-  ListDueMail(character_id: CharacterId)
+  /// The character's mail put in order, then listed. Each mail it sent whose recipient was
+  /// deleted becomes its own: due at once, unread, from nobody, not returnable and never running
+  /// out. Then every due mail for it is read with its items. Answered by `ForMail` with `DueMail`
+  /// or `MailNotHeld`.
+  SettleMail(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+  )
+  /// One item taken from a due mail of the character into the empty bag slot `bag_index`, under
+  /// its guid. The mail is then read and not returnable. Answered by `ForMail` with
+  /// `MailItemTaken`, `MailNotHeld` or `MailRefused`.
+  TakeMailItem(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    mail_id: Int,
+    item_guid: Int,
+    bag_index: Int,
+  )
+  /// The credits taken from a due mail of the character that holds exactly `gift_credits`: the
+  /// purse goes from exactly `credits_held` to the sum. The mail is then read and not returnable.
+  /// Answered by `ForMail` with `MailCreditsTaken`, `MailNotHeld` or `MailRefused`.
+  TakeMailCredits(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    mail_id: Int,
+    gift_credits: Int,
+    credits_held: Int,
+  )
   /// Marks each due mail of the character in `mail_ids` read, keeping the time of one that is
   /// read already, fenced by the epoch as a send is. Another character's id changes nothing.
   /// Answered by `ForMail` with `MailMarked` or `MailNotHeld`.
@@ -877,8 +910,8 @@ pub type MailRequest {
     mail_ids: List(Int),
   )
   /// Deletes each mail of the character in `mail_ids`, fenced by the epoch as a send is.
-  /// Another character's id, and an id deleted already, change nothing. Answered by `ForMail`
-  /// with `MailRemoved` or `MailNotHeld`.
+  /// Another character's id, an id deleted already and a mail that holds credits or an item change
+  /// nothing. Answered by `ForMail` with `MailRemoved` or `MailNotHeld`.
   DeleteMail(
     account_id: AccountId,
     character_id: CharacterId,
@@ -1018,7 +1051,7 @@ pub type ChatMember {
   )
 }
 
-/// A mail row as the recipient's inbox lists it.
+/// A mail row as the recipient's inbox lists it, with its items in the order of their positions.
 pub type StoredMail {
   StoredMail(
     mail_id: Int,
@@ -1026,6 +1059,19 @@ pub type StoredMail {
     subject: String,
     body: String,
     read: Bool,
+    gift_credits: Int,
+    items: List(MailedItem),
+  )
+}
+
+/// An item in a mail: its guid, its row and count, and the words it keeps (never a refund or a
+/// moment it runs out).
+pub type MailedItem {
+  MailedItem(
+    item_guid: Int,
+    item2_id: Item2Id,
+    stack_count: Int,
+    words: ItemWords,
   )
 }
 
@@ -1925,18 +1971,22 @@ pub type Answer {
   ForGuilds(answer: GuildsAnswer)
 }
 
-/// What the store answers a `SendMail`, a `ListDueMail`, a `MarkMailRead` and a `DeleteMail`.
+/// What the store answers a `MailRequest`.
 pub type MailAnswer {
-  /// The mail `mail_id` is stored and the character's credits are `credits` after the cost.
+  /// The mail `mail_id` is stored with its goods, and the character's credits are `credits`.
   MailSent(mail_id: Int, credits: Int)
-  /// Nothing was stored: a later login raised the character's `session_epoch` past the
-  /// request's, the character holds other credits than `credits_held` or fewer than the cost, or
-  /// the account has no such character.
+  /// The item is in the bags at the slot the request named.
+  MailItemTaken
+  /// The credits are in the purse, which holds `credits`.
+  MailCreditsTaken(credits: Int)
+  /// Nothing was changed: a later login raised the character's `session_epoch` past the
+  /// request's, the account has no such character, or the purse, an item or a mail is not as the
+  /// request names it.
   MailNotHeld
   /// The database refused the write for the constraint of this name
   /// (`character_mail_recipient_exists` when the recipient is gone), so nothing was stored.
   MailRefused(constraint: String)
-  /// The answer to a list: the character's due mail, ids ascending.
+  /// The answer to a settle: the character's due mail, ids ascending.
   DueMail(mails: List(StoredMail))
   /// The answer to a mark: the ids of the character's due mail the request named, read now or
   /// before.
@@ -2008,8 +2058,14 @@ pub type ResidenceAnswer {
 /// What the store answers a `FindCharacterByName`, an `AddFriendship`, a `RetypeFriendship` and
 /// a `RemoveFriendship`.
 pub type FriendshipsAnswer {
-  /// The answer to a find: the character whose folded name it is, with the name as stored.
-  CharacterFound(character_id: CharacterId, name: String)
+  /// The answer to a find: the character whose folded name it is, its account, the name as
+  /// stored and its Faction2 id.
+  CharacterFound(
+    character_id: CharacterId,
+    account_id: AccountId,
+    name: String,
+    faction_id: Int,
+  )
   /// The answer to a find: no character has the name.
   CharacterNotFound
   /// The entry `friendship_id` is stored: an add made it (the id is the database's, 2^48 or
