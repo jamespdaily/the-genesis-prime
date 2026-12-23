@@ -1,10 +1,10 @@
 //// The account inventory's messages against the client vectors of the fact file: the take
 //// request 0x839 as the client's writer 0x14007d840 makes it (`vector.opcode.0x839.body`), and
-//// the list 0x96D, the arrival 0x975 and the removal 0x97C as the client's own reader takes them
-//// back whole (`vector.opcode.0x96d.body`, `vector.opcode.0x975.body`,
-//// `vector.opcode.0x97c.body`, and a changed entitlement 0x973 as
-//// `vector.opcode.0x973.body`). Four fields of a held entry are read by the client and dropped
-//// (0x140006000), so the schema marks each open.
+//// the list 0x96D, the arrival 0x975, the removal 0x97C and the changed entitlement 0x973 as the
+//// client's own reader takes them back whole (`vector.opcode.0x96d.body`,
+//// `vector.opcode.0x975.body`, `vector.opcode.0x97c.body`, `vector.opcode.0x973.body`). Four
+//// fields of a held entry are read by the client and dropped (0x140006000), so the schema marks
+//// each open.
 
 import connection/intent_support
 import genesis_prime/character/intent/character

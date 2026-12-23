@@ -1421,8 +1421,8 @@ pub fn entry_with_account_currencies(
 }
 
 /// `entry_at` for a character whose account the store holds these inventory entries, account
-/// currency totals and stored entitlement counts for: the load's warnings and the entry's effects, in order, and the character
-/// the entry builds.
+/// currency totals and stored entitlement counts for: the load's warnings and the entry's
+/// effects, in order, and the character the entry builds.
 pub fn entry_with_account_items(
   tables tables: table_store.Tables,
   character character: Character,

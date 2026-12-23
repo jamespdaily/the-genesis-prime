@@ -2100,8 +2100,8 @@ pub type WorldAnswer {
   /// and the GenericUnlockEntry ids its account holds (`generic_unlocks`, in id order; none for
   /// an account that holds none) and the entries of its account's inventory
   /// (`account_items`, in entry id order) and the entitlements its account has stored counts of
-  /// (`account_entitlements`, in id order) and the residence it holds (`residence`; `None` for a character
-  /// that holds none)
+  /// (`account_entitlements`, in id order) and the residence it holds (`residence`; `None` for
+  /// a character that holds none)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and its experience on each path (`path_experience`,
   /// 0 on every path for a character with none saved) and the paths it has unlocked

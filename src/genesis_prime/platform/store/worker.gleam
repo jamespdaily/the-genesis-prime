@@ -2562,11 +2562,10 @@ fn turn_in_quest(
     )
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let #(grown, made) = stacks_of(placed:)
+  let columns = stack_columns(placed:)
   let transaction = fn() {
     in_unit(pool, fn(connection) {
       use _ <- result.try(locked_place_save(connection:, save:))
-      let made_words = word_lists(list.map(made, fn(one) { { one.1 }.words }))
       use rewarded <- result.try(
         sql.turn_in_rewards(
           connection,
@@ -2576,18 +2575,18 @@ fn turn_in_quest(
           currency_kind.credits_type,
           credits_held,
           credits_after,
-          list.map(grown, fn(one) { { one.1 }.item_guid }),
-          list.map(grown, fn(one) { { one.0 }.value }),
-          list.map(grown, fn(one) { { one.1 }.held_count }),
-          list.map(grown, fn(one) { { one.1 }.new_count }),
-          list.map(made, fn(one) { { one.0 }.value }),
-          list.map(made, fn(one) { { one.1 }.location }),
-          list.map(made, fn(one) { { one.1 }.bag_index }),
-          list.map(made, fn(one) { { one.1 }.stack_count }),
-          made_words.random_stats,
-          made_words.charges,
-          made_words.item_flags,
-          made_words.expires_at_unix_ms,
+          columns.grown_guids,
+          columns.grown_item2_ids,
+          columns.grown_held_counts,
+          columns.grown_new_counts,
+          columns.made_item2_ids,
+          columns.made_locations,
+          columns.made_bag_indexes,
+          columns.made_stack_counts,
+          columns.made_words.random_stats,
+          columns.made_words.charges,
+          columns.made_words.item_flags,
+          columns.made_words.expires_at_unix_ms,
           list.map(reputations, fn(standing) { standing.faction2_id }),
           list.map(reputations, fn(standing) { standing.value }),
         )
@@ -2877,8 +2876,7 @@ fn claim_daily_login(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let #(grown, made) = stacks_of(placed:)
-  let made_words = word_lists(list.map(made, fn(one) { { one.1 }.words }))
+  let columns = stack_columns(placed:)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     use claimed <- result.try(sql.claim_daily_login(
       connection,
@@ -2890,18 +2888,18 @@ fn claim_daily_login(
       daily_login.streak,
       daily_login.last_login_day,
       daily_login.claimed_through,
-      list.map(grown, fn(one) { { one.1 }.item_guid }),
-      list.map(grown, fn(one) { { one.0 }.value }),
-      list.map(grown, fn(one) { { one.1 }.held_count }),
-      list.map(grown, fn(one) { { one.1 }.new_count }),
-      list.map(made, fn(one) { { one.0 }.value }),
-      list.map(made, fn(one) { { one.1 }.location }),
-      list.map(made, fn(one) { { one.1 }.bag_index }),
-      list.map(made, fn(one) { { one.1 }.stack_count }),
-      made_words.random_stats,
-      made_words.charges,
-      made_words.item_flags,
-      made_words.expires_at_unix_ms,
+      columns.grown_guids,
+      columns.grown_item2_ids,
+      columns.grown_held_counts,
+      columns.grown_new_counts,
+      columns.made_item2_ids,
+      columns.made_locations,
+      columns.made_bag_indexes,
+      columns.made_stack_counts,
+      columns.made_words.random_stats,
+      columns.made_words.charges,
+      columns.made_words.item_flags,
+      columns.made_words.expires_at_unix_ms,
       list.map(held_days, fn(day) { day.login_day }),
       list.map(held_days, fn(day) { day.account_item_id }),
     ))
@@ -2984,29 +2982,6 @@ type TrackClaimOutcome {
   )
 }
 
-/// What claim_reward_track.sql is given for a reward: the Item2 of the stacks, the stacks to
-/// raise and to make, and the AccountItem id of the entry to add, 0 for none.
-type TrackGrant {
-  TrackGrant(
-    item2_number: Int,
-    grow: List(store.StackGrowth),
-    make: List(store.NewStack),
-    account_item_id: Int,
-  )
-}
-
-fn track_grant(reward: store.TrackReward) -> TrackGrant {
-  case reward {
-    store.TrackItem(placed: store.Placed(
-      item2_id: Item2Id(number),
-      grow:,
-      make:,
-    )) -> TrackGrant(item2_number: number, grow:, make:, account_item_id: 0)
-    store.TrackAccountItem(account_item_id:) ->
-      TrackGrant(item2_number: 0, grow: [], make: [], account_item_id:)
-  }
-}
-
 /// A reward track claim: claim_reward_track.sql, in the character's row lock. When it changed
 /// nothing, read_character_epoch.sql and load_character_reward_tracks.sql read the character's
 /// epoch and rows in the same transaction: for the current login, a stored `claimed_mask` that
@@ -3027,9 +3002,12 @@ fn claim_reward_track(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let TrackGrant(item2_number:, grow:, make:, account_item_id:) =
-    track_grant(reward)
-  let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
+  // The stacks of an item reward, or the AccountItem id of the entry to add, 0 for none.
+  let #(placed, account_item_id) = case reward {
+    store.TrackItem(placed:) -> #([placed], 0)
+    store.TrackAccountItem(account_item_id:) -> #([], account_item_id)
+  }
+  let columns = stack_columns(placed:)
   // The bits the claim adds to the mask it expected.
   let added_bits =
     int.bitwise_exclusive_or(row.claimed_mask, expected_claimed_mask)
@@ -3045,18 +3023,18 @@ fn claim_reward_track(
       row.claimed_mask,
       credits_held,
       credits_after,
-      list.map(grow, fn(growth) { growth.item_guid }),
-      list.map(grow, fn(_) { item2_number }),
-      list.map(grow, fn(growth) { growth.held_count }),
-      list.map(grow, fn(growth) { growth.new_count }),
-      list.map(make, fn(_) { item2_number }),
-      list.map(make, fn(stack) { stack.location }),
-      list.map(make, fn(stack) { stack.bag_index }),
-      list.map(make, fn(stack) { stack.stack_count }),
-      made_words.random_stats,
-      made_words.charges,
-      made_words.item_flags,
-      made_words.expires_at_unix_ms,
+      columns.grown_guids,
+      columns.grown_item2_ids,
+      columns.grown_held_counts,
+      columns.grown_new_counts,
+      columns.made_item2_ids,
+      columns.made_locations,
+      columns.made_bag_indexes,
+      columns.made_stack_counts,
+      columns.made_words.random_stats,
+      columns.made_words.charges,
+      columns.made_words.item_flags,
+      columns.made_words.expires_at_unix_ms,
       account_item_id,
     ))
     case claimed.rows {
@@ -3605,7 +3583,7 @@ fn open_bag(
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let Item2Id(item2) = placed.item2_id
-  let made_words = word_lists(list.map(placed.make, fn(stack) { stack.words }))
+  let columns = stack_columns(placed: [placed])
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.open_bag(
       connection,
@@ -3618,16 +3596,16 @@ fn open_bag(
       bag.stack_count,
       bag_after,
       item2,
-      list.map(placed.grow, fn(growth) { growth.item_guid }),
-      list.map(placed.grow, fn(growth) { growth.held_count }),
-      list.map(placed.grow, fn(growth) { growth.new_count }),
-      list.map(placed.make, fn(stack) { stack.location }),
-      list.map(placed.make, fn(stack) { stack.bag_index }),
-      list.map(placed.make, fn(stack) { stack.stack_count }),
-      made_words.random_stats,
-      made_words.charges,
-      made_words.item_flags,
-      made_words.expires_at_unix_ms,
+      columns.grown_guids,
+      columns.grown_held_counts,
+      columns.grown_new_counts,
+      columns.made_locations,
+      columns.made_bag_indexes,
+      columns.made_stack_counts,
+      columns.made_words.random_stats,
+      columns.made_words.charges,
+      columns.made_words.item_flags,
+      columns.made_words.expires_at_unix_ms,
     )
   })
   |> items_answer(saved: fn(rows) {
@@ -3659,8 +3637,7 @@ fn craft_item(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let #(grown, made) = stacks_of(placed:)
-  let made_words = word_lists(list.map(made, fn(one) { { one.1 }.words }))
+  let columns = stack_columns(placed:)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.craft_item(
       connection,
@@ -3677,18 +3654,18 @@ fn craft_item(
       list.map(satchel, fn(change) { change.material_id }),
       list.map(satchel, fn(change) { change.held }),
       list.map(satchel, fn(change) { change.after }),
-      list.map(grown, fn(one) { { one.1 }.item_guid }),
-      list.map(grown, fn(one) { { one.0 }.value }),
-      list.map(grown, fn(one) { { one.1 }.held_count }),
-      list.map(grown, fn(one) { { one.1 }.new_count }),
-      list.map(made, fn(one) { { one.0 }.value }),
-      list.map(made, fn(one) { { one.1 }.location }),
-      list.map(made, fn(one) { { one.1 }.bag_index }),
-      list.map(made, fn(one) { { one.1 }.stack_count }),
-      made_words.random_stats,
-      made_words.charges,
-      made_words.item_flags,
-      made_words.expires_at_unix_ms,
+      columns.grown_guids,
+      columns.grown_item2_ids,
+      columns.grown_held_counts,
+      columns.grown_new_counts,
+      columns.made_item2_ids,
+      columns.made_locations,
+      columns.made_bag_indexes,
+      columns.made_stack_counts,
+      columns.made_words.random_stats,
+      columns.made_words.charges,
+      columns.made_words.item_flags,
+      columns.made_words.expires_at_unix_ms,
     )
   })
   |> items_answer(saved: fn(rows) {
@@ -3817,7 +3794,7 @@ fn buy_from_vendor(
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let Item2Id(item2) = item2_id
-  let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
+  let columns = stack_columns(placed: [store.Placed(item2_id:, grow:, make:)])
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.buy_from_vendor(
       connection,
@@ -3828,19 +3805,19 @@ fn buy_from_vendor(
       held,
       cost,
       item2,
-      list.map(grow, fn(growth) { growth.item_guid }),
-      list.map(grow, fn(growth) { growth.held_count }),
-      list.map(grow, fn(growth) { growth.new_count }),
-      list.map(make, fn(stack) { stack.location }),
-      list.map(make, fn(stack) { stack.bag_index }),
-      list.map(make, fn(stack) { stack.stack_count }),
-      made_words.random_stats,
-      made_words.charges,
-      made_words.item_flags,
-      made_words.expires_at_unix_ms,
-      made_words.refund_until_unix_ms,
-      made_words.refund_unit_price,
-      made_words.refund_currency_type_id,
+      columns.grown_guids,
+      columns.grown_held_counts,
+      columns.grown_new_counts,
+      columns.made_locations,
+      columns.made_bag_indexes,
+      columns.made_stack_counts,
+      columns.made_words.random_stats,
+      columns.made_words.charges,
+      columns.made_words.item_flags,
+      columns.made_words.expires_at_unix_ms,
+      columns.made_words.refund_until_unix_ms,
+      columns.made_words.refund_unit_price,
+      columns.made_words.refund_currency_type_id,
       list.map(satchel, fn(change) { change.material_id }),
       list.map(satchel, fn(change) { change.held }),
       list.map(satchel, fn(change) { change.after }),
@@ -3979,7 +3956,7 @@ fn move_from_satchel(
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let Item2Id(item2) = item2_id
-  let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
+  let columns = stack_columns(placed: [store.Placed(item2_id:, grow:, make:)])
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.move_from_satchel(
       connection,
@@ -3990,19 +3967,19 @@ fn move_from_satchel(
       material.held,
       material.after,
       item2,
-      list.map(grow, fn(growth) { growth.item_guid }),
-      list.map(grow, fn(growth) { growth.held_count }),
-      list.map(grow, fn(growth) { growth.new_count }),
-      list.map(make, fn(stack) { stack.location }),
-      list.map(make, fn(stack) { stack.bag_index }),
-      list.map(make, fn(stack) { stack.stack_count }),
-      made_words.random_stats,
-      made_words.charges,
-      made_words.item_flags,
-      made_words.expires_at_unix_ms,
-      made_words.refund_until_unix_ms,
-      made_words.refund_unit_price,
-      made_words.refund_currency_type_id,
+      columns.grown_guids,
+      columns.grown_held_counts,
+      columns.grown_new_counts,
+      columns.made_locations,
+      columns.made_bag_indexes,
+      columns.made_stack_counts,
+      columns.made_words.random_stats,
+      columns.made_words.charges,
+      columns.made_words.item_flags,
+      columns.made_words.expires_at_unix_ms,
+      columns.made_words.refund_until_unix_ms,
+      columns.made_words.refund_unit_price,
+      columns.made_words.refund_currency_type_id,
     )
   })
   |> items_answer(saved: fn(rows) {
@@ -5330,21 +5307,6 @@ fn made_item(
   }
 }
 
-/// The stacks of `placed` as a statement's lists take them: each stack to raise and each to
-/// make with the Item2 it holds, in the order of `placed`.
-fn stacks_of(
-  placed placed: List(store.Placed),
-) -> #(List(#(Item2Id, store.StackGrowth)), List(#(Item2Id, store.NewStack))) {
-  #(
-    list.flat_map(placed, fn(one) {
-      list.map(one.grow, fn(growth) { #(one.item2_id, growth) })
-    }),
-    list.flat_map(placed, fn(one) {
-      list.map(one.make, fn(stack) { #(one.item2_id, stack) })
-    }),
-  )
-}
-
 /// The stacks of a statement's `grow` and `make` lists, column by column.
 type StackColumns {
   StackColumns(
@@ -5360,8 +5322,17 @@ type StackColumns {
   )
 }
 
+/// Each stack of `placed` to raise and to make, with the Item2 it holds, in the order of
+/// `placed`, as a statement's parallel lists take them.
 fn stack_columns(placed placed: List(store.Placed)) -> StackColumns {
-  let #(grown, made) = stacks_of(placed:)
+  let grown =
+    list.flat_map(placed, fn(one) {
+      list.map(one.grow, fn(growth) { #(one.item2_id, growth) })
+    })
+  let made =
+    list.flat_map(placed, fn(one) {
+      list.map(one.make, fn(stack) { #(one.item2_id, stack) })
+    })
   StackColumns(
     grown_guids: list.map(grown, fn(one) { { one.1 }.item_guid }),
     grown_item2_ids: list.map(grown, fn(one) { { one.0 }.value }),

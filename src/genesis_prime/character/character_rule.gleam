@@ -7505,6 +7505,11 @@ fn account_item_take_answered(
       store.HeldAccountCurrency(account_currency_type_id:, amount:),
     ])
   }
+  let ok_frame = account_inventory.result_frame(result: daily_login.result_ok)
+  // An answer that only tells the client, with nothing to save.
+  let settled = fn(state, frames) {
+    intent_settled(state:, seq:, before: [], frames:, told: quiet, copied: [])
+  }
   let ends = fn(level, why) {
     #(state, [Ends(level:, text: take_named(entry_id:) <> why)])
   }
@@ -7516,10 +7521,7 @@ fn account_item_take_answered(
           account_inventory.removed_frame(entry_id:),
         ])
       }
-      let ok =
-        list.append(removed, [
-          account_inventory.result_frame(result: daily_login.result_ok),
-        ])
+      let ok = list.append(removed, [ok_frame])
       case grant, total {
         store.GrantedItem(placed:), _ ->
           claim_saved(
@@ -7540,25 +7542,15 @@ fn account_item_take_answered(
             ),
           )
         store.GrantedCurrency(account_currency_type_id:, amount:), Some(total)
-        -> {
-          let frames =
-            list.flatten([
-              removed,
-              [
-                listed(account_currency_type_id, total - amount),
-                account_currency.total_frame(account_currency_type_id:, total:),
-                account_inventory.result_frame(result: daily_login.result_ok),
-              ],
-            ])
-          intent_settled(
-            state: holding(state, account_currency_type_id, total),
-            seq:,
-            before: [],
-            frames:,
-            told: quiet,
-            copied: [],
+        ->
+          settled(
+            holding(state, account_currency_type_id, total),
+            list.append(removed, [
+              listed(account_currency_type_id, total - amount),
+              account_currency.total_frame(account_currency_type_id:, total:),
+              ok_frame,
+            ]),
           )
-        }
         store.GrantedCurrency(..), None ->
           panic as "a take of a currency is answered with its total"
         store.GrantedEntitlement(entitlement_id:, ..), Some(stored) -> {
@@ -7571,20 +7563,7 @@ fn account_item_take_answered(
                 id: entitlement_id,
               ),
             )
-          intent_settled(
-            state:,
-            seq:,
-            before: [],
-            frames: list.flatten([
-              removed,
-              [
-                changed,
-                account_inventory.result_frame(result: daily_login.result_ok),
-              ],
-            ]),
-            told: quiet,
-            copied: [],
-          )
+          settled(state, list.append(removed, [changed, ok_frame]))
         }
         store.GrantedEntitlement(..), None ->
           panic as "a take of an entitlement is answered with its stored count"
@@ -7605,20 +7584,13 @@ fn account_item_take_answered(
         | store.GrantedItem(..), _
         -> #(state, [])
       }
-      intent_settled(
-        state: without_entry(state),
-        seq:,
-        before: [],
-        frames: [
-          account_inventory.result_frame(
-            result: account_inventory.result_invalid_account_item,
-          ),
-          account_inventory.removed_frame(entry_id:),
-          ..totals
-        ],
-        told: quiet,
-        copied: [],
-      )
+      settled(without_entry(state), [
+        account_inventory.result_frame(
+          result: account_inventory.result_invalid_account_item,
+        ),
+        account_inventory.removed_frame(entry_id:),
+        ..totals
+      ])
     }
     store.AccountItemNotSaved ->
       ends(
@@ -7637,18 +7609,11 @@ fn account_item_take_answered(
         store.GrantedItem(..) | store.GrantedCurrency(..) ->
           panic as "only a take of an entitlement can pass its most"
       }
-      intent_settled(
-        state:,
-        seq:,
-        before: [],
-        frames: [
-          account_inventory.result_frame(
-            result: account_inventory.result_max_entitlement_count,
-          ),
-        ],
-        told: quiet,
-        copied: [],
-      )
+      settled(state, [
+        account_inventory.result_frame(
+          result: account_inventory.result_max_entitlement_count,
+        ),
+      ])
     }
     store.AccountItemAdded(..) ->
       panic as "a take of an account item is answered with what it took"

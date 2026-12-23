@@ -408,7 +408,7 @@ pub fn a_bank_bag_holding_items_cannot_be_taken_out_test() -> Nil {
     == [#(1, bags, 0), #(2, banked, 0)]
 }
 
-pub fn a_realm_bank_slot_past_20_is_refused_test() -> Nil {
+pub fn a_realm_bank_slot_past_the_accounts_slots_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
   let items = [item(item2_id: shield, guid: 1, at: #(bags, 0))]
   let into = fn(index) {
