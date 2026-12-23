@@ -25,6 +25,9 @@
 ////   with the reason in `item_refusals`. An item's spell of any other kind stays with the
 ////   creature's activate cast (genesis_prime/shared/spell/activate). The load builds the areas
 ////   of the trees of those that are played (`played_item_spells`), after the plans here.
+//// - **A gathering tool's spell** is the item spell of an item of a tool-slot type that damages
+////   (`Spell4.harvest_tools`). It is aimed at the node the press names (`PlayedAtAUnit`,
+////   genesis_prime/unit/cast/tool_press), and its areas are built with the other played ones.
 //// - **A recipe item** teaches the TradeskillSchematic2 recipes its own spell's GiveSchematic
 ////   rows name (`teaching`, `PlayedOnUser.teaches`): the press carries them, no go applies them,
 ////   so the plan leaves the row unread and the refusal leaves it out. Only the item entry has
@@ -41,8 +44,12 @@
 
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{
-  Spell4ConditionsId, Spell4Id, TradeskillSchematic2Id,
+  Item2TypeId, ItemSpecialId, Spell4ConditionsId, Spell4Id,
+  TradeskillSchematic2Id,
 }
+import genesis_prime/data/table/item2
+import genesis_prime/data/table/item2_type
+import genesis_prime/data/table/item_special
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
@@ -56,6 +63,7 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/unit/spell/effect_row_read
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -93,6 +101,8 @@ pub type Shortcuts {
     /// For an item's spell, the action sets the UnlockActionBar rows of its own rows name,
     /// in orderIndex order: the sets the item's use opens. Built as `teaching` is.
     opening: Dict(Int, List(Int)),
+    /// The gathering tools' spells.
+    gathering: set.Set(Int),
   )
 }
 
@@ -103,6 +113,8 @@ pub type ItemSpell {
   PlayedOnUser(spell: Spell, teaches: List(Int), open_sets: List(Int))
   /// The spell is cast on the user and the server does not play it: the reason in words.
   NotBuilt(why: String)
+  /// The spell is a gathering tool's: it is cast at the unit the press names.
+  PlayedAtAUnit(spell: Spell)
   /// The spell is cast at a unit or a place: the creature's activate cast has it.
   OnAUnit
 }
@@ -155,8 +167,12 @@ pub fn item_spell_of(
         open_sets:,
       )
     }
-    Error(Nil), Ok(Aimed(..))
-    | Error(Nil), Ok(NoSpell4Row)
+    Error(Nil), Ok(Aimed(spell:, ..)) ->
+      case set.contains(shortcuts.gathering, spell4_id) {
+        True -> PlayedAtAUnit(spell:)
+        False -> OnAUnit
+      }
+    Error(Nil), Ok(NoSpell4Row)
     | Error(Nil), Ok(CannotBePlanned(..))
     | Error(Nil), Error(Nil)
     -> OnAUnit
@@ -172,14 +188,14 @@ fn cast_as(spell spell: Spell, open_sets open_sets: List(Int)) -> Spell {
   }
 }
 
-/// The plans of the item spells an item's use plays (`PlayedOnUser`), whose trees the areas
-/// are built for (genesis_prime/shared/spell/spell_area `derivation`).
+/// The plans of the item spells an item's use plays (`PlayedOnUser` and `PlayedAtAUnit`),
+/// whose trees the areas are built for (genesis_prime/shared/spell/spell_area `derivation`).
 pub fn played_item_spells(tables tables: table_store.Tables) -> List(Spell) {
   let shortcuts = shortcuts(tables:)
   item_property.spells_on_activate(tables:)
   |> list.filter_map(fn(spell4_id) {
     case item_spell_of(shortcuts:, spell4_id:) {
-      PlayedOnUser(spell:, ..) -> Ok(spell)
+      PlayedOnUser(spell:, ..) | PlayedAtAUnit(spell:) -> Ok(spell)
       NotBuilt(..) | OnAUnit -> Error(Nil)
     }
   })
@@ -245,8 +261,9 @@ fn build(
       }
     })
   let item_ids = item_spells_on_the_user(tables:)
+  let gathering_ids = gathering_tool_spells(tables:, sources:)
   let spells =
-    list.flatten([objective_ids, tool_spells(tables), item_ids])
+    list.flatten([objective_ids, tool_spells(tables), item_ids, gathering_ids])
     |> list.unique
     |> list.map(fn(spell4_id) {
       #(spell4_id, planned(tables:, sources:, spell4_id:))
@@ -276,6 +293,7 @@ fn build(
       |> dict.from_list,
     teaching: named_by(recipe_rows),
     opening: named_by(set_rows),
+    gathering: set.from_list(gathering_ids),
   )
 }
 
@@ -358,6 +376,40 @@ fn item_spells_on_the_user(tables tables: table_store.Tables) -> List(Int) {
     }
   })
 }
+
+/// The spells of the gathering tools: ItemSpecial.spell4IdOnActivate of each item whose type
+/// is worn in the tool slot, where an effect row of the spell damages.
+fn gathering_tool_spells(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+) -> List(Int) {
+  item2.all(tables)
+  |> list.filter_map(fn(item) {
+    use kind <- result.try(item2_type.get(
+      tables:,
+      id: Item2TypeId(item.item2_type_id),
+    ))
+    use <- bool.guard(
+      when: kind.item_slot_id != tool_item_slot,
+      return: Error(Nil),
+    )
+    use special <- result.map(item_special.get(
+      tables:,
+      id: ItemSpecialId(item.item_special_id00),
+    ))
+    special.spell4_id_on_activate
+  })
+  |> list.unique
+  |> list.filter(fn(spell4_id) {
+    spell_plan.effects_of(sources:, spell4_id:)
+    |> list.any(fn(row) {
+      effect_kind.kind_of(effect_type: row.effect_type) == effect_kind.Damage
+    })
+  })
+}
+
+/// ItemSlot 7, WeaponTool (`0x14039d8c0`).
+const tool_item_slot = 7
 
 /// Why an item's use of a planned Caster-kind spell is refused, or `Error(Nil)` when it
 /// plays every row.

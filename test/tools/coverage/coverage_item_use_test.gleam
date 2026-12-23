@@ -95,7 +95,7 @@ fn outcome_of(
     return: Refuses("no Spell4 row"),
   )
   case shortcut_spell.item_spell_of(shortcuts:, spell4_id:) {
-    shortcut_spell.PlayedOnUser(..) -> Plays
+    shortcut_spell.PlayedOnUser(..) | shortcut_spell.PlayedAtAUnit(..) -> Plays
     shortcut_spell.NotBuilt(why:) -> Refuses(why)
     shortcut_spell.OnAUnit ->
       case activate.planned_of(activations:, spell4_id:) {
@@ -272,7 +272,9 @@ pub fn item_use_coverage_plays_the_type_38_items_and_names_the_rest_test() -> Ni
       |> list.map(fn(row) { row.data_bits00 })
     case shortcut_spell.item_spell_of(shortcuts:, spell4_id:) {
       shortcut_spell.PlayedOnUser(teaches:, ..) -> teaches == schematics
-      shortcut_spell.NotBuilt(..) | shortcut_spell.OnAUnit -> False
+      shortcut_spell.NotBuilt(..)
+      | shortcut_spell.PlayedAtAUnit(..)
+      | shortcut_spell.OnAUnit -> False
     }
   })
     as "each spell of the non-proxy items whose recipes all have a row is cast on the user and teaches the schematics its type 38 rows name, in orderIndex order"

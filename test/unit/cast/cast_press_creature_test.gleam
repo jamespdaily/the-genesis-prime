@@ -119,7 +119,12 @@ fn judged(
 fn the_creature_named() -> cast_state.PressTarget {
   OnNamedCreature(
     unit_id: support.creature_in_sight_unit_id,
-    seen: CreatureSeen(alive: True, held: [], body: support.creature_body()),
+    seen: CreatureSeen(
+      alive: True,
+      held: [],
+      body: support.creature_body(),
+      barred: False,
+    ),
   )
 }
 
@@ -439,6 +444,12 @@ fn pressed_at_the_creature(
   effects
 }
 
+/// The creature in sight as a harvest node the caster may not gather.
+fn a_barred_node() -> activate.Target {
+  let assert activate.Usable(..) as node = support.a_creature()
+  activate.Usable(..node, barred: True)
+}
+
 /// The limits of a spell with no minimum and no vertical range, reaching `max` metres.
 fn reaching(max max: Float) -> spell_plan.Limits {
   spell_plan.Limits(min: 0.0, max:, vertical: -1.0)
@@ -458,7 +469,7 @@ fn standing_east(metres metres: Float) -> activate.Body {
   )
 }
 
-pub fn a_press_at_a_dead_creature_is_refused_with_the_life_result_test() -> Nil {
+pub fn a_press_at_a_creature_its_state_or_gate_refuses_starts_no_cast_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(
     [
@@ -501,6 +512,13 @@ pub fn a_press_at_a_dead_creature_is_refused_with_the_life_result_test() -> Nil 
           body: support.creature_body(),
         ),
         crowd_control.target_result(state: crowd_control_state.Stun),
+      ),
+      #(
+        "a harvest node the caster may not gather, pressed with an ability: 181 TradeskillTier (`0x140466b90`)",
+        spell_plan.CannotBeDead,
+        0,
+        a_barred_node(),
+        181,
       ),
     ],
     fn(row) {

@@ -269,6 +269,7 @@ import genesis_prime/data/message/unit_create_bind_point.{
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_door.{type UnitCreateDoor}
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
+import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
 import genesis_prime/data/message/unit_create_mailbox.{type UnitCreateMailbox}
 import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
@@ -380,6 +381,7 @@ pub type ServerMessage {
   UnitCreateCreature(message: UnitCreateCreature)
   UnitCreateStatic(message: UnitCreateStatic)
   UnitCreateDoor(message: UnitCreateDoor)
+  UnitCreateHarvest(message: UnitCreateHarvest)
   UnitCreateMailbox(message: UnitCreateMailbox)
   UnitCreateBindPoint(message: UnitCreateBindPoint)
   UnitCreatePortal(message: UnitCreatePortal)
@@ -611,6 +613,9 @@ pub fn decode(
       })
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_door.decode, UnitCreateDoor)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_harvest.decode, UnitCreateHarvest)
       })
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_mailbox.decode, UnitCreateMailbox)
@@ -1177,6 +1182,7 @@ pub fn name(message: ServerMessage) -> String {
     UnitCreateCreature(..) -> "unit_create_creature"
     UnitCreateStatic(..) -> "unit_create_static"
     UnitCreateDoor(..) -> "unit_create_door"
+    UnitCreateHarvest(..) -> "unit_create_harvest"
     UnitCreateMailbox(..) -> "unit_create_mailbox"
     UnitCreateBindPoint(..) -> "unit_create_bind_point"
     UnitCreatePortal(..) -> "unit_create_portal"

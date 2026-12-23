@@ -64,6 +64,7 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell.{type Tell}
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/player/after_save.{type AfterSave}
@@ -397,6 +398,9 @@ pub type Event {
   /// A creature the player's blow killed gave `credit` (a kill's experience, and the
   /// objectives that count it).
   Killed(credit: Credit)
+  /// The player's blow broke a harvest node: the node's items and experience are owed
+  /// (genesis_prime/character/tradeskill/gather).
+  Gathered(gathered: harvest_node.Gathered)
   /// The player's use of a creature or object, or a cast at a unit, as the unit judged it from
   /// its picture (`objective_event.Event`): counted for the objectives that name it.
   Counted(event: objective_event.Event)

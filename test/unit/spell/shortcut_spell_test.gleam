@@ -326,7 +326,8 @@ pub fn an_item_spell_teaches_the_type_38_recipes_in_order_test() -> Nil {
     {
       shortcut_spell.PlayedOnUser(teaches:, ..) -> Ok(teaches)
       shortcut_spell.NotBuilt(why:) -> Error(why)
-      shortcut_spell.OnAUnit -> Error("cast at a unit")
+      shortcut_spell.OnAUnit | shortcut_spell.PlayedAtAUnit(..) ->
+        Error("cast at a unit")
     }
   }
   let shared = fixture_tables.shared()

@@ -38,6 +38,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/item/worn_gear.{type Gear}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import gleam/dict.{type Dict}
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
@@ -51,6 +52,7 @@ pub type Kind {
   PathKind
   TitleKind
   GuildKind
+  TradeskillsKind
 }
 
 /// What one copy holds.
@@ -86,6 +88,10 @@ pub type Change {
   /// for its own unit to the player's client, holds both on the record its 0x262 for a later
   /// viewer carries, and tells its viewers `unit_news.GuildChanged`.
   GuildChanged(nameplate: Option(Nameplate))
+  /// The tier the client measures for each active tradeskill of the player, by tradeskill id,
+  /// whole: what a prerequisite of type 19 reads and what a gather needs. The unit writes
+  /// nothing.
+  TradeskillsChanged(tiers: Dict(Int, Int))
   /// The player reached `level`: the unit sets stat 10 and its properties, writes 0x938, then
   /// `after_stat` (the points 0x169, the abilities 0x111 and 0x1a0, and the frames the kill that
   /// rose the level made for its objectives, which must follow 0x938: part 0 row C), tells its
@@ -141,6 +147,7 @@ pub type Revisions {
     path: Int,
     title: Int,
     guild: Int,
+    tradeskills: Int,
   )
 }
 
@@ -155,6 +162,7 @@ pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
     PathKind -> revisions.path
     TitleKind -> revisions.title
     GuildKind -> revisions.guild
+    TradeskillsKind -> revisions.tradeskills
   }
 }
 
@@ -173,6 +181,7 @@ pub fn with_revision(
     PathKind -> Revisions(..revisions, path: revision)
     TitleKind -> Revisions(..revisions, title: revision)
     GuildKind -> Revisions(..revisions, guild: revision)
+    TradeskillsKind -> Revisions(..revisions, tradeskills: revision)
   }
 }
 
@@ -187,5 +196,6 @@ pub fn kind_of(change change: Change) -> Kind {
     PathChanged(..) -> PathKind
     TitleChanged(..) -> TitleKind
     GuildChanged(..) -> GuildKind
+    TradeskillsChanged(..) -> TradeskillsKind
   }
 }

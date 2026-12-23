@@ -392,6 +392,22 @@ pub type Outcome {
   Refused(why: Refusal)
 }
 
+/// The outcome of a strike that landed, met the immunity or was deflected, naming the effect
+/// ids of the gates the creature passed. A refusal passes none.
+pub fn with_gates_passed(
+  outcome outcome: Outcome,
+  gates_passed gates_passed: List(Int),
+) -> Outcome {
+  case outcome {
+    Landed(descriptions:, controls:, armor_removed:, stack:, ..) ->
+      Landed(descriptions:, controls:, armor_removed:, gates_passed:, stack:)
+    Immune(controls:, armor_removed:, stack:, ..) ->
+      Immune(controls:, armor_removed:, gates_passed:, stack:)
+    Deflected(..) -> Deflected(gates_passed:)
+    Refused(..) -> outcome
+  }
+}
+
 /// The struck unit's answer to the strike of `key`.
 pub type Answered {
   Answered(key: Key, outcome: Outcome)

@@ -191,7 +191,9 @@ import genesis_prime/character/support/report
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
+import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/schematic_book
+import genesis_prime/character/tradeskill/tool_grant
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendors}
@@ -267,6 +269,7 @@ import genesis_prime/shared/creature/creature_drop.{
   type Drop, type DropList, type DropLists,
 }
 import genesis_prime/shared/creature/creature_set.{type Sets}
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/killed_unit
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
@@ -302,9 +305,10 @@ import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
+import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/unit/copy.{
   BarsChanged, GearChanged, GearKind, GuildChanged, ItemsChanged, LevelChanged,
-  LevelKind, PathChanged, QuestsChanged, TitleChanged,
+  LevelKind, PathChanged, QuestsChanged, TitleChanged, TradeskillsChanged,
 }
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
@@ -333,6 +337,9 @@ pub type Rules {
     drops: DropLists,
     /// What each loot bag with a retail record gives (genesis_prime/shared/item/loot_bag_content).
     bag_contents: BagContents,
+    /// What the harvest nodes give and the tools the quests hand out
+    /// (genesis_prime/shared/tradeskill/harvest_yield).
+    harvest: Harvest,
     loadout: Loadout,
     account_id: AccountId,
     /// The realm's name, the one a whisper's realm name must equal.
@@ -499,6 +506,8 @@ pub fn step(
     Some(_), _ | None, _ -> taken(state:, rules:, now:, message:)
   }
   let after = items_gained(before: state.items, state: after, rules:)
+  let #(after, copied) =
+    tiers_copied(before: state.tradeskills, state: after, rules:)
   // A step tells whatever it changed of the row the who list shows, ahead of its outs, since
   // an ask or a join ends them.
   let #(after, told) =
@@ -523,11 +532,31 @@ pub fn step(
   #(
     after,
     list.flatten([
+      copied,
       told,
       levelled,
       calls_after_quest_state(state: after, rules:, outs:),
     ]),
   )
+}
+
+/// The unit's copy of the tradeskill tiers after a step that changed them: a tradeskill learned
+/// or dropped, or experience that reached a tier.
+fn tiers_copied(
+  before before: List(store.HeldTradeskill),
+  state state: State,
+  rules rules: Rules,
+) -> #(State, List(Out)) {
+  use <- bool.guard(when: state.tradeskills == before, return: #(state, []))
+  let tiers =
+    tradeskill_book.tiers(book: state.tradeskills, tables: rules.tables)
+  use <- bool.guard(
+    when: tradeskill_book.tiers(book: before, tables: rules.tables) == tiers,
+    return: #(state, []),
+  )
+  let #(state, out, _) =
+    copy_sent(state:, change: TradeskillsChanged(tiers:), before: [])
+  #(state, [out])
 }
 
 /// What the who list shows of the player now.
@@ -1591,6 +1620,8 @@ fn read_store(
       )
     character_ask.ReadCrafting(crafted:, facts:, answer:) ->
       craft_answered(state:, rules:, now:, crafted:, facts:, answer:)
+    character_ask.ReadGathering(gain:, facts:, answer:) ->
+      gather_answered(state:, rules:, now:, gain:, facts:, answer:)
     character_ask.ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:) ->
       loot_bag_answered(
         state:,
@@ -2456,6 +2487,7 @@ fn read_map(
     | character_ask.UnlockingGeneric(..)
     | character_ask.OpeningBag(..)
     | character_ask.Crafting(..)
+    | character_ask.Gathering(..)
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
     | character_ask.SavingPathMissions(..)
@@ -4068,6 +4100,8 @@ fn event_taken(
   event event: character_message.Event,
 ) -> #(State, List(Out)) {
   case event {
+    character_message.Gathered(gathered:) ->
+      gather_taken(state:, rules:, gathered:, facts:)
     character_message.Killed(credit:) -> {
       let assert Ok(row) =
         creature2.get(tables: rules.tables, id: credit.creature_id)
@@ -4604,7 +4638,7 @@ fn talked(
           unlock,
         )
         interaction.OpenDialog(unit_id:) -> #(
-          state,
+          tools_owed(state:, rules:, facts:, unit_id:),
           logs,
           list.append(frames, [character_frame.dialog_open_frame(unit_id:)]),
           told,
@@ -4673,6 +4707,32 @@ fn talked(
       )
     None ->
       intent_settled(state:, seq:, before: logs, frames:, told:, copied: [])
+  }
+}
+
+/// The state owing the gathering tools a talk with the unit gives (`tool_grant.owed`), which
+/// the end of the input grants.
+fn tools_owed(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  unit_id unit_id: Int,
+) -> State {
+  case dict.get(facts.units, unit_id) {
+    Ok(unit_facts.Creature(talkable:)) | Ok(unit_facts.Object(talkable:)) -> {
+      let owed =
+        tool_grant.owed(
+          harvest: rules.harvest,
+          tables: rules.tables,
+          view: quest_log.view(log: state.quests),
+          items: state.items,
+          creature_id: talkable.creature_id,
+        )
+        |> list.map(character.Tool)
+        |> list.filter(fn(tool) { !list.contains(state.loot_owed, tool) })
+      State(..state, loot_owed: list.append(state.loot_owed, owed))
+    }
+    Ok(unit_facts.AnotherPlayer) | Error(Nil) -> state
   }
 }
 
@@ -5526,6 +5586,23 @@ fn loot_started(
         False -> loot_started(state:, rules:, now:, facts:)
       }
     }
+    [character.Tool(item2_id:), ..rest] -> {
+      let state = State(..state, loot_owed: rest)
+      case tool_grant.held(items: state.items, item2_id:) {
+        True -> loot_started(state:, rules:, now:, facts:)
+        False ->
+          given(
+            state:,
+            rules:,
+            now:,
+            facts:,
+            item2_id:,
+            count: 1,
+            logged_as: "a talk gives the gathering tool Item2 "
+              <> int.to_string(item2_id.value),
+          )
+      }
+    }
     [character.Taking(loot_id:), ..rest] ->
       loot_take_started(
         state: State(..state, loot_owed: rest),
@@ -6041,6 +6118,18 @@ fn drawn(
       )
     Some(character.Rolling(waiting: character.WaitingRoll(realm:, range:), ..)) ->
       roll_drawn(state: State(..state, rolling: None), realm:, range:, entropy:)
+    Some(character.Rolling(
+      waiting: character.WaitingGather(gathered:, facts:),
+      ..,
+    )) ->
+      gather_drawn(
+        state: State(..state, rolling: None),
+        rules:,
+        now:,
+        gathered:,
+        facts:,
+        entropy:,
+      )
   }
 }
 
@@ -11214,21 +11303,13 @@ fn bag_saved(
         ]
         False -> []
       },
-      list.map(placed.grow, fn(growth) {
-        item_frame.count_changed_frame(
-          guid: growth.item_guid,
-          count: growth.new_count,
-          reason:,
-        )
-      }),
-      list.map(made, fn(stack) {
-        item_frame.held_item_frame(
-          tables: rules.tables,
-          item: stack,
-          now_unix_ms: unix_ms,
-          reason:,
-        )
-      }),
+      item_frame.grown_then_made_frames(
+        tables: rules.tables,
+        grow: placed.grow,
+        made:,
+        now_unix_ms: unix_ms,
+        reason:,
+      ),
     ])
   let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
   #(
@@ -11379,20 +11460,14 @@ fn craft_saved(
       ),
       made,
     )
-  let entry =
-    store.HeldTradeskill(..crafted.entry, experience: crafted.experience_after)
-  let state =
-    State(
-      ..state,
-      materials: supply_satchel.after(
-        held: state.materials,
-        changes: crafted.satchel,
-      ),
-      tradeskills: tradeskill_book.applied(book: state.tradeskills, changes: [
-        entry,
-      ]),
+  let #(state, joined, experience_told) =
+    earned(
+      state:,
+      rules:,
+      entry: crafted.entry,
+      experience_after: crafted.experience_after,
+      satchel: crafted.satchel,
     )
-  let #(state, joined) = auto_recipes_joined(state:, rules:)
   let unix_ms = step.unix_milliseconds(now:)
   let reason = item_frame.crafting
   let frames =
@@ -11400,26 +11475,15 @@ fn craft_saved(
       list.map(crafted.taken, fn(stack) {
         inventory.lowered_frame(stack:, reason:)
       }),
-      list.map(placed.grow, fn(growth) {
-        item_frame.count_changed_frame(
-          guid: growth.item_guid,
-          count: growth.new_count,
-          reason:,
-        )
-      }),
-      list.map(made, fn(stack) {
-        item_frame.held_item_frame(
-          tables: rules.tables,
-          item: stack,
-          now_unix_ms: unix_ms,
-          reason:,
-        )
-      }),
+      item_frame.grown_then_made_frames(
+        tables: rules.tables,
+        grow: placed.grow,
+        made:,
+        now_unix_ms: unix_ms,
+        reason:,
+      ),
       character_frame.supply_satchel_frames(changes: crafted.satchel),
-      case entry.experience == crafted.entry.experience {
-        True -> []
-        False -> [tradeskill_book.frame(entry:)]
-      },
+      experience_told,
       [
         craft_spell.passed_frame(
           schematic_id: crafted.schematic_id,
@@ -11428,8 +11492,57 @@ fn craft_saved(
         ),
       ],
     ])
-  // The unit writes the frames once it holds the items (`items_left`). Recipes that joined with
-  // no item changed still reach the unit's copy, which then carries the frames.
+  earned_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    held_before:,
+    items:,
+    joined:,
+    frames:,
+  )
+}
+
+/// What a saved craft or gather does to the satchel and the book: the state, whether the tier
+/// it reached joined a recipe, and the 0x860 when the experience moved.
+fn earned(
+  state state: State,
+  rules rules: Rules,
+  entry entry: store.HeldTradeskill,
+  experience_after experience_after: Int,
+  satchel satchel: List(store.MaterialChange),
+) -> #(State, Bool, List(Frame)) {
+  let gained = store.HeldTradeskill(..entry, experience: experience_after)
+  let state =
+    State(
+      ..state,
+      materials: supply_satchel.after(held: state.materials, changes: satchel),
+      tradeskills: tradeskill_book.applied(book: state.tradeskills, changes: [
+        gained,
+      ]),
+    )
+  let #(state, joined) = auto_recipes_joined(state:, rules:)
+  let told = case experience_after == entry.experience {
+    True -> []
+    False -> [tradeskill_book.frame(entry: gained)]
+  }
+  #(state, joined, told)
+}
+
+/// What a saved craft or gather leaves: the unit writes the frames once it holds the items
+/// (`items_left`). Recipes that joined with no item changed still reach the unit's copy, which
+/// then carries the frames.
+fn earned_left(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  held_before held_before: List(HeldItem),
+  items items: List(HeldItem),
+  joined joined: Bool,
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
   let #(state, joined_copy, frames) = case joined && items == held_before {
     True -> {
       let #(state, copied, _) = items_copied(state:, items:, before: frames)
@@ -11455,6 +11568,175 @@ fn craft_saved(
       ),
     )
   #(state, list.append(joined_copy, left))
+}
+
+/// A harvest node the player broke (genesis_prime/character/tradeskill/gather): the host
+/// draws the entropy the node's roll takes.
+fn gather_taken(
+  state state: State,
+  rules rules: Rules,
+  gathered gathered: harvest_node.Gathered,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case
+    gather.draw_bytes(tables: rules.tables, harvest: rules.harvest, gathered:)
+  {
+    Error(why) -> #(state, [nothing_gathered(why)])
+    Ok(count) ->
+      draws_or(
+        state:,
+        count:,
+        waiting: character.WaitingGather(gathered:, facts:),
+        otherwise: fn(state) { #(state, []) },
+      )
+  }
+}
+
+fn nothing_gathered(why: gather.Nothing) -> Out {
+  Log(
+    level: LogWarning,
+    text: "nothing is gathered: " <> gather.describe(nothing: why),
+  )
+}
+
+/// The host drew the entropy of a gather: what the node gives is asked of the store as one
+/// write, which takes nothing.
+fn gather_drawn(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  gathered gathered: harvest_node.Gathered,
+  facts facts: unit_facts.Facts,
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  let decided =
+    gather.decide(
+      tables: rules.tables,
+      harvest: rules.harvest,
+      gathered:,
+      held: gather.Held(
+        book: state.tradeskills,
+        materials: state.materials,
+        items: state.items,
+        currencies: state.currencies,
+        logged: state.logged,
+      ),
+      now_unix_ms: step.unix_milliseconds(now:),
+      entropy:,
+    )
+  case decided {
+    Error(why) -> #(state, [nothing_gathered(why)])
+    Ok(gather.Decided(gain:, lines:, logged:)) -> {
+      let #(state, asked) =
+        asks_store(
+          state: State(..state, logged:),
+          request: store.Items(store.CraftItem(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            tradeskill_id: gain.entry.tradeskill_id,
+            experience: gain.entry.experience,
+            experience_after: gain.experience_after,
+            taken: [],
+            satchel: gain.satchel,
+            placed: gain.placed,
+          )),
+          kind: character_ask.Gathering(gain:, facts:),
+        )
+      let lines = list.map(lines, fn(text) { Log(level: LogWarning, text:) })
+      #(state, list.append(lines, asked))
+    }
+  }
+}
+
+/// The store answered a gather. Saved: the satchel's counts, the grown and made stacks and the
+/// experience, told in that order. A save the store did not make changes and tells nothing, with
+/// one warning. Any other answer ends the connection, the state kept.
+fn gather_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  gain gain: gather.Gain,
+  facts facts: unit_facts.Facts,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  case answer {
+    store.StacksMade(made:) ->
+      gather_saved(state:, rules:, now:, gain:, facts:, made:)
+    store.ItemsNotSaved -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the gather was not saved: a later login holds the character, or the bags, the satchel or the experience are not as held",
+      ),
+    ])
+    store.SaveRefused(constraint:) -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the gather was not saved: the store refused it by the constraint "
+          <> constraint,
+      ),
+    ])
+    store.ItemMade(..)
+    | store.ItemsSaved
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..)
+    | store.CurrencySet(..) ->
+      items_answer_ends(
+        state:,
+        named: "the gather of a harvest node",
+        answer:,
+        held: "the bags, the satchel and the experience",
+        asked: "a gather",
+      )
+  }
+}
+
+fn gather_saved(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  gain gain: gather.Gain,
+  facts facts: unit_facts.Facts,
+  made made: List(HeldItem),
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let grow = list.flat_map(gain.placed, fn(placed) { placed.grow })
+  let items = list.append(inventory.grown(items: held_before, grow:), made)
+  let #(state, joined, experience_told) =
+    earned(
+      state:,
+      rules:,
+      entry: gain.entry,
+      experience_after: gain.experience_after,
+      satchel: gain.satchel,
+    )
+  let frames =
+    list.flatten([
+      character_frame.supply_satchel_frames(changes: gain.satchel),
+      item_frame.grown_then_made_frames(
+        tables: rules.tables,
+        grow:,
+        made:,
+        now_unix_ms: step.unix_milliseconds(now:),
+        reason: vendor_purchase.loot_reason,
+      ),
+      experience_told,
+    ])
+  earned_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    held_before:,
+    items:,
+    joined:,
+    frames:,
+  )
 }
 
 /// The client's unlock request for an item (0x0400), decided by `generic_unlock.decide`. A place

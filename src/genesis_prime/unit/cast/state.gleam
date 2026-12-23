@@ -965,7 +965,13 @@ pub type PlacedPoint {
 /// What the caster's picture showed of a creature when a press named it: whether it lives,
 /// the crowd-control states it held and where it stood.
 pub type CreatureSeen {
-  CreatureSeen(alive: Bool, held: List(CrowdControlState), body: activate.Body)
+  CreatureSeen(
+    alive: Bool,
+    held: List(CrowdControlState),
+    body: activate.Body,
+    /// A harvest node the caster may not gather.
+    barred: Bool,
+  )
 }
 
 /// Why a press is refused before it starts a cast: the unit it names, or the spell.

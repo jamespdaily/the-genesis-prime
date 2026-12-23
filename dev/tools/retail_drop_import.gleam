@@ -32,6 +32,7 @@
 ////   reader's checks.
 
 import genesis_prime/platform/digest
+import genesis_prime/shared/creature/creature_unit_type
 import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/int
@@ -154,9 +155,7 @@ fn read_spawned(
     })
   case
     list.any(spawned, fn(row) {
-      result.is_ok(retail_creature_drops.is_fighting(
-        entity_type: row.entity_type,
-      ))
+      creature_unit_type.is_fighting(entity_type: row.entity_type)
     })
   {
     True -> Ok(spawned)

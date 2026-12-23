@@ -155,6 +155,7 @@ pub fn said_to_the_map(
             "Refused(" <> refusal_name(why) <> ") to " <> int.to_string(number)
           map_message.Struck(..) -> "answer to " <> int.to_string(number)
           map_message.KillCredit(..) -> "credit to " <> int.to_string(number)
+          map_message.Gathered(..) -> "gathered to " <> int.to_string(number)
           map_message.PushedOff(..) -> "PushedOff to " <> int.to_string(number)
           map_message.Fight(told: Threatened(unit_id:, life:)) ->
             "Threatened("
