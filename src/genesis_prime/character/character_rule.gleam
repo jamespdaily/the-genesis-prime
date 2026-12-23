@@ -145,6 +145,7 @@ import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
+import genesis_prime/character/group/group
 import genesis_prime/character/info/info
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
@@ -218,6 +219,9 @@ import genesis_prime/data/message/friendship_add_by_identity.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/group_character
+import genesis_prime/data/message/group_place
+import genesis_prime/data/message/group_stat
 import genesis_prime/data/message/housing_result.{HousingResult}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
@@ -242,6 +246,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
+import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/random
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
@@ -258,6 +263,7 @@ import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/friendship/friend_tell
+import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/item/buyback.{type Buyback}
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
@@ -431,6 +437,8 @@ pub type Out {
   /// A watch, unwatch, tell or timer of the friend invites that the host carries out as it does
   /// for the chat's.
   Invited(effect: friend_invite.ShellEffect)
+  /// A watch, tell or retry timer of the group feature that the host carries out.
+  Grouped(effect: group.ShellEffect)
   /// A development command line the tables allow, to be run by the host after what came
   /// before it; always the last out of its step.
   RunCommand(command: dev_command.Command)
@@ -571,6 +579,10 @@ fn sent_by(
     | character_message.Chatted(..)
     | character_message.Told(..)
     | character_message.FriendTold(..)
+    | character_message.GroupEntered(..)
+    | character_message.GroupAsked(..)
+    | character_message.GroupTold(..)
+    | character_message.GroupDelivered(..)
     | character_message.Informed(..)
     | character_message.RotationAsked(..)
     | character_message.RollRequested(..)
@@ -825,6 +837,38 @@ fn taken(
       chat_decided(state:, chat:, effects:)
     }
     character_message.FriendTold(tell:) -> friend_told(state:, tell:)
+    character_message.GroupEntered(own_realm:) ->
+      group_decided(
+        state:,
+        decided: group.entered(
+          group: state.group,
+          connection: rules.connection,
+          card: group_player(state:, rules:, own_realm:).card,
+        ),
+      )
+    character_message.GroupAsked(asked:, own_realm:) ->
+      group_decided(
+        state:,
+        decided: group.asked(
+          group: state.group,
+          player: group_player(state:, rules:, own_realm:),
+          asked:,
+        ),
+      )
+    character_message.GroupTold(tell:, own_realm:) ->
+      group_decided(
+        state:,
+        decided: group.told(
+          group: state.group,
+          player: group_player(state:, rules:, own_realm:),
+          tell:,
+        ),
+      )
+    character_message.GroupDelivered(addressed:) ->
+      group_decided(
+        state:,
+        decided: group.delivered(group: state.group, addressed:),
+      )
     character_message.Informed(asked:, own_realm:) ->
       info_asked(state:, asked:, own_realm:)
     character_message.RotationAsked(content_type:) ->
@@ -2526,15 +2570,107 @@ fn ended_without_a_save(
 pub fn watch_ended(
   state state: State,
   watch watch: step.WatchId,
+  end end: step.EndKind,
 ) -> Result(#(State, List(Out)), Nil) {
-  case friend_invite.watch_ended(invites: state.invites, watch:) {
-    Ok(#(invites, effects)) -> Ok(invite_decided(state:, invites:, effects:))
+  case group.watch_ended(group: state.group, watch:, end:) {
+    Ok(decided) -> Ok(group_decided(state:, decided:))
     Error(Nil) ->
-      case chat.watch_ended(chat: state.chat, watch:) {
-        Ok(#(chat, effects)) -> Ok(chat_decided(state:, chat:, effects:))
-        Error(Nil) -> Error(Nil)
+      case friend_invite.watch_ended(invites: state.invites, watch:) {
+        Ok(#(invites, effects)) ->
+          Ok(invite_decided(state:, invites:, effects:))
+        Error(Nil) ->
+          case chat.watch_ended(chat: state.chat, watch:) {
+            Ok(#(chat, effects)) -> Ok(chat_decided(state:, chat:, effects:))
+            Error(Nil) -> Error(Nil)
+          }
       }
   }
+}
+
+/// The card the group feature shows of this character, with the realm's name and the characters
+/// of this realm it ignores. The member record's other values are sent as 0.
+fn group_player(
+  state state: State,
+  rules rules: Rules,
+  own_realm own_realm: Int,
+) -> group.Player {
+  let stat = group_stat.GroupStat(value_16: 0, value_8: 0)
+  group.Player(
+    connection: rules.connection,
+    card: groups_rule.Card(
+      identity: groups_rule.Identity(
+        realm_id: own_realm,
+        character_id: store.character_id_number(id: state.character_id),
+      ),
+      details: group_character.GroupCharacter(
+        name: state.loaded.name,
+        faction_id: state.loaded.faction_id,
+        race_id: state.loaded.race_id.value,
+        class_id: state.loaded.class_id.value,
+        sex: state.loaded.gender,
+        level: state.loaded.level,
+        effective_level: state.loaded.level,
+        path: state.loaded.path,
+        unnamed_bits: 0,
+        member_id: 0,
+        stat_1: stat,
+        stat_2: stat,
+        stat_3: stat,
+        stat_4: stat,
+        stat_5: stat,
+        mentoring_realm_id: 0,
+        mentoring_character_id: 0,
+        unnamed_value_a: 0,
+        word_1: 0,
+        word_2: 0,
+        word_3: 0,
+        word_4: 0,
+        word_5: 0,
+        word_6: 0,
+        word_7: 0,
+        word_8: 0,
+        word_9: 0,
+        word_10: 0,
+        word_11: 0,
+        word_12: 0,
+        place: group_place.GroupPlace(
+          realm_id: own_realm,
+          zone_id: 0,
+          map_id: 0,
+          phase_id: 0,
+        ),
+        unnamed_flag: 0,
+        unnamed_value_b: 0,
+        unnamed_value_c: 0,
+        entries: [],
+      ),
+    ),
+    realm_name: rules.realm_name,
+    ignored: list.filter_map(state.friendships, fn(entry) {
+      case friendship.is_ignored(entry:) {
+        True -> Ok(entry.other_character_id)
+        False -> Error(Nil)
+      }
+    }),
+  )
+}
+
+/// The group feature's new state and what it decided, as outs in the order made.
+fn group_decided(
+  state state: State,
+  decided decided: #(group.State, List(group.Effect)),
+) -> #(State, List(Out)) {
+  let #(group, effects) = decided
+  let #(logs, frames, carried) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        group.Log(level:, text:) -> AsLine(level:, text:)
+        group.Send(frame:) -> AsFrame(frame:)
+        group.Shell(effect:) -> AsCarried(Grouped(effect:))
+      }
+    })
+  let #(state, written) = writing(state: State(..state, group:), frames:)
+  #(state, list.flatten([logs, written, carried]))
 }
 
 /// The chat's new state and what it decided, as outs in the order made: a write is the
@@ -2644,6 +2780,21 @@ pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
   }
 }
 
+/// What a connection with no player answers a group tell: an invite or a join request is
+/// `NotDelivered`, so its sender is told no player holds the name, and a reply is dropped.
+pub fn group_without_player(tell tell: group_tell.Tell) -> List(Out) {
+  case tell {
+    group_tell.Invite(from:, watch:, inviter: sender, ..)
+    | group_tell.JoinRequest(from:, watch:, requester: sender, ..) -> [
+      Grouped(group.TellConnection(
+        to: from,
+        tell: group_tell.NotDelivered(watch:, sender: sender.identity),
+      )),
+    ]
+    group_tell.NotDelivered(..) -> []
+  }
+}
+
 /// What the connection does with a friend tell when it holds no player in the world: an invite is
 /// answered `Refused` (the invitee is not in the world), a reply is dropped.
 pub fn friend_without_player(tell tell: friend_tell.Tell) -> List(Out) {
@@ -2715,6 +2866,8 @@ fn forwarded(
       panic as "the info request is the character's own and is not forwarded by the unit"
     intent_character.Friendship(..) ->
       panic as "the friendship request is the character's own and is not forwarded by the unit"
+    intent_character.Group(..) ->
+      panic as "the group request is the character's own and is not forwarded by the unit"
     intent_character.Mail(..) ->
       panic as "the mail request is the character's own and is not forwarded by the unit"
     intent_character.Report(..) ->
@@ -4659,6 +4812,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Chatted(..)
     | Online(..)
     | Invited(..)
+    | Grouped(..)
     | RunCommand(..)
     | Goes(..)
     | StartsReportDeadline(..)
@@ -9084,6 +9238,15 @@ fn timer_fired(
           now_ms: now.monotonic_ms,
         ),
       )
+    character_message.GroupRetryTimer ->
+      group_decided(
+        state:,
+        decided: group.retry_due(
+          group: state.group,
+          connection: rules.connection,
+          card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
+        ),
+      )
     character_message.LootHolderTimer -> {
       let loot_holder.Held(holder:, frames:, moves:) =
         loot_holder.due(holder: state.loot_holder, now_ms: now.monotonic_ms)
@@ -9183,7 +9346,15 @@ fn pull(
           let #(state, behind) = left_behind(state:, unit_told: True)
           let #(invites, effects) = friend_invite.left(invites: state.invites)
           let #(state, invited) = invite_decided(state:, invites:, effects:)
-          #(state, list.append(behind, invited))
+          let #(state, ungrouped) =
+            group_decided(
+              state:,
+              decided: group.left(
+                group: state.group,
+                connection: rules.connection,
+              ),
+            )
+          #(state, list.flatten([behind, invited, ungrouped]))
         }
         // A logout ends the connection, and the drops in the holder end with it.
         after_save.Leaving(..) -> #(
