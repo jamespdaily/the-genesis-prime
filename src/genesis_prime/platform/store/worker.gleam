@@ -2750,12 +2750,72 @@ fn reset_amps(
 /// (lock_character_for_save.sql, a statement each, the lower character id first), then
 /// swap_trade.sql, whose snapshot is taken with both locks held. Any count but every stack and
 /// two purses rolls back as `Unchanged`. No account is locked and no realm bank row is touched.
+/// One character as both sides is refused with no statement, since the purse of each side is
+/// worked out from the other's.
 fn swap_trade(
-  pool _pool: Pool,
-  swap _swap: store.TradeSwap,
+  pool pool: Pool,
+  swap swap: store.TradeSwap,
 ) -> Result(ItemsAnswer, Nil) {
-  // A stand-in: nothing is asked of the database.
-  Error(Nil)
+  let store.TradeSwap(inviter:, invited:) = swap
+  use <- bool.guard(
+    inviter.character_id == invited.character_id,
+    Ok(ItemsNotSaved),
+  )
+  let sides = [inviter, invited]
+  let number = fn(side: store.TradeSide) {
+    store.character_id_number(side.character_id)
+  }
+  let account = fn(side: store.TradeSide) {
+    let AccountId(account_id) = side.account_id
+    account_id
+  }
+  let stacks =
+    list.flat_map([#(inviter, invited), #(invited, inviter)], fn(pair) {
+      let #(giver, taker) = pair
+      list.map(giver.gives, fn(given) {
+        let Item2Id(item2) = given.item.item2_id
+        #(given, item2, number(giver), number(taker))
+      })
+    })
+  let moves = list.length(stacks)
+  let owners = list.map(sides, fn(side) { #(account(side), number(side)) })
+  let transaction = fn() {
+    in_unit(pool, fn(connection) {
+      use _ <- result.try(
+        lock_owners(connection, owners) |> result.map_error(Failed),
+      )
+      use swapped <- result.try(
+        sql.swap_trade(
+          connection,
+          list.map(sides, number),
+          list.map(sides, account),
+          list.map(sides, fn(side) {
+            store.session_epoch_number(side.session_epoch)
+          }),
+          list.map(sides, fn(side) { side.credits_held }),
+          list.map(sides, fn(side) { side.credits_given }),
+          list.map(sides, fn(side) { side.most_credits }),
+          currency_kind.credits_type,
+          list.map(stacks, fn(stack) { { stack.0 }.item.item_guid }),
+          list.map(stacks, fn(stack) { stack.2 }),
+          list.map(stacks, fn(stack) { stack.3 }),
+          list.map(stacks, fn(stack) { { stack.0 }.item.bag_index }),
+          list.map(stacks, fn(stack) { { stack.0 }.to_index }),
+          list.map(stacks, fn(stack) { stack.1 }),
+          list.map(stacks, fn(stack) { { stack.0 }.item.stack_count }),
+          list.map(stacks, fn(stack) { { stack.0 }.item.words.item_flags }),
+          list.map(stacks, fn(stack) { { stack.0 }.item.words.random_stats }),
+        )
+        |> result.map_error(Failed),
+      )
+      case swapped.rows {
+        [sql.SwapTradeRow(moved:, paid: 2)] if moved == moves -> Ok(swapped)
+        [] | [_, ..] -> Error(Unchanged)
+      }
+    })
+  }
+  attempt_transaction(transaction)
+  |> items_answer(saved: fn(_) { store.ItemsSaved })
 }
 
 /// The start of a transaction that writes the place with other writes: the character's row lock
@@ -4323,26 +4383,31 @@ fn with_realm_bank(
 }
 
 /// Runs one statement in a transaction that first takes the row lock of each of the characters
-/// `owners` (account id and character id), the lowest character id first whatever the order
-/// given, so two statements that take the same characters the other way round wait for each other
-/// and never deadlock.
+/// `owners` (`lock_owners`), so two statements that take the same characters the other way round
+/// wait for each other and never deadlock.
 fn locked_all(
   pool pool: Pool,
   owners owners: List(#(Int, Int)),
   statement statement: fn(pog.Connection) ->
     Result(pog.Returned(row), pog.QueryError),
 ) -> Result(List(row), Failure) {
-  let in_order =
-    list.sort(owners, fn(one, other) { int.compare(one.1, other.1) })
   attempt(fn() {
     in_transaction(pool, fn(connection) {
-      use _ <- result.try(
-        list.try_each(in_order, fn(owner) {
-          sql.lock_character_for_save(connection, owner.1, owner.0)
-        }),
-      )
+      use _ <- result.try(lock_owners(connection, owners))
       statement(connection)
     })
+  })
+}
+
+/// Takes the row lock of each of the characters `owners` (account id and character id), the
+/// lowest character id first whatever the order given.
+fn lock_owners(
+  connection: pog.Connection,
+  owners: List(#(Int, Int)),
+) -> Result(Nil, pog.QueryError) {
+  list.sort(owners, fn(one, other) { int.compare(one.1, other.1) })
+  |> list.try_each(fn(owner) {
+    sql.lock_character_for_save(connection, owner.1, owner.0)
   })
 }
 

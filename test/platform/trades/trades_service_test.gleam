@@ -284,7 +284,10 @@ fn traders(
   let name = fn(number: Int) {
     let assert [letter] =
       list.drop(
-        ["Ab", "Cd", "Ef", "Gh", "Ij", "Kl", "Mn", "Op", "Qr", "St", "Uv", "Wx"],
+        [
+          "Ab", "Cd", "Ef", "Gh", "Ij", "Kl", "Mn", "Op", "Qr", "St", "Uv", "Wx",
+          "Yz", "Ba", "Dc", "Fe",
+        ],
         number - 1,
       )
       |> list.take(1)
