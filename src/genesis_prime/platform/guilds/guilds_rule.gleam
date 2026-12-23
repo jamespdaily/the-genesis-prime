@@ -120,6 +120,15 @@ pub type Delivery {
   Done(result: Option(GuildResult))
 }
 
+/// The days since a member left the world, as the client reads them: below 0.0 for one not in
+/// the world, never 0.0 (`0x140580d70`).
+pub fn offline_days(
+  last_saved_ms last_saved_ms: Int,
+  now_ms now_ms: Int,
+) -> Float {
+  todo as "the days since a member left"
+}
+
 /// Where a character in the world is reached, its level and, once a settle answered for it,
 /// its guild and member record.
 type Presence {
