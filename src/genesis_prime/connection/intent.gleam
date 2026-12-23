@@ -409,8 +409,9 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.CreateCharacter(..)
     | client_message.ChooseRealm(..)
     | client_message.PremiumLockboxKeyRequest(..)
-    | client_message.TakeMeHomeRequest(..)
-    | client_message.GuildInviteResponse(..) -> Outside
+    | client_message.TakeMeHomeRequest(..) -> Outside
+    client_message.GuildInviteResponse(message:) ->
+      ByCharacter(character.GuildInviteResponse(response: message))
     client_message.GuildRegister(message:) ->
       ByCharacter(character.GuildRegister(register: message))
     client_message.GuildOperationRequest(message:) ->

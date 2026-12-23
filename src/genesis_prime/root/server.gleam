@@ -198,11 +198,12 @@ import genesis_prime/unit/creature/creature_supervisor
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
   AskPresence, FromMap, FromPresence, ReadWho, SentByChat, SentByFoe,
-  SentByFriend, SentByGather, SentByGroupPeer, SentByGroups, SentByGuilds,
-  SentByKill, SentByLine, SentByMap, SentByPeer, SentByPlayer, SentByPushOff,
-  SentBySessions, SentByTarget, SentByTrades, SentByWho, SentToCharacter,
-  SentToLink, TellChat, TellFriend, TellGroupPeer, TellGroups, TellGuilds,
-  TellMap, TellMove, TellTrader, TellTrades, TellUnit, TellWhoIndex,
+  SentByFriend, SentByGather, SentByGroupPeer, SentByGroups, SentByGuildPeer,
+  SentByGuilds, SentByKill, SentByLine, SentByMap, SentByPeer, SentByPlayer,
+  SentByPushOff, SentBySessions, SentByTarget, SentByTrades, SentByWho,
+  SentToCharacter, SentToLink, TellChat, TellFriend, TellGroupPeer, TellGroups,
+  TellGuildPeer, TellGuilds, TellMap, TellMove, TellTrader, TellTrades, TellUnit,
+  TellWhoIndex,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -537,6 +538,7 @@ pub fn directory(settings: Settings) -> Directory {
       | AskGame(TellGroups(..))
       | AskGame(TellGuilds(..))
       | AskGame(TellGroupPeer(..))
+      | AskGame(TellGuildPeer(..))
       | AskGame(TellTrades(..))
       | AskGame(TellTrader(..))
       | AskGame(TellUnit(..))
@@ -684,6 +686,8 @@ fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
       registry.deliver_to(pid, SentByFriend(tell:))
     tell_route.GroupPeerTellKind(tell:) ->
       registry.deliver_to(pid, SentByGroupPeer(tell:))
+    tell_route.GuildPeerTellKind(tell:) ->
+      registry.deliver_to(pid, SentByGuildPeer(tell:))
     tell_route.GroupsTellKind(..)
     | tell_route.GuildsTellKind(..)
     | tell_route.TradesTellKind(..)
@@ -695,7 +699,7 @@ fn tell_the_connection(pid pid: process.Pid, request request: Request) -> Nil {
     | tell_route.OtherKind ->
       runtime.log(
         LogError,
-        "a rule told a connection by name something other than a chat, friend or group tell",
+        "a rule told a connection by name something other than a chat, friend, group or guild tell",
         step.no_one,
       )
   }
@@ -716,6 +720,7 @@ pub fn tell_groups(
     | tell_route.GuildsTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
+    | tell_route.GuildPeerTellKind(..)
     | tell_route.TradesTellKind(..)
     | tell_route.TraderTellKind(..)
     | tell_route.UnitTellKind(..)
@@ -740,6 +745,7 @@ pub fn tell_trades(
     | tell_route.GuildsTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
+    | tell_route.GuildPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
     | tell_route.TraderTellKind(..)
     | tell_route.UnitTellKind(..)
@@ -787,6 +793,7 @@ pub fn tell_guilds(
     tell_route.ChatTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
+    | tell_route.GuildPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
     | tell_route.UnitTellKind(..)
     | tell_route.MapJoinKind(..)
@@ -877,6 +884,7 @@ pub fn tell_the_who_index(
     tell_route.ChatTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
+    | tell_route.GuildPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
     | tell_route.GuildsTellKind(..)
     | tell_route.TradesTellKind(..)
@@ -914,6 +922,7 @@ pub fn read_who_table(
     tell_route.ChatTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
+    | tell_route.GuildPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
     | tell_route.GuildsTellKind(..)
     | tell_route.TradesTellKind(..)
@@ -1877,6 +1886,7 @@ fn recorded_join(request request: Request, writer writer: Writer) -> Request {
     | tell_route.ChatTellKind(..)
     | tell_route.FriendTellKind(..)
     | tell_route.GroupPeerTellKind(..)
+    | tell_route.GuildPeerTellKind(..)
     | tell_route.GroupsTellKind(..)
     | tell_route.GuildsTellKind(..)
     | tell_route.TradesTellKind(..)
@@ -1900,6 +1910,7 @@ fn stamped_by_the_unit(message message: Message) -> Option(Now) {
     | SentByGroups(..)
     | SentByGuilds(..)
     | SentByGroupPeer(..)
+    | SentByGuildPeer(..)
     | SentByTrades(..)
     | SentByWho(..) -> None
   }

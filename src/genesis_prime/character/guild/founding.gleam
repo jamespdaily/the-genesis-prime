@@ -55,6 +55,31 @@ pub type Founder {
   )
 }
 
+/// The three ranks a guild starts with, under these names.
+pub fn ranks(
+  leader leader: String,
+  council council: String,
+  member member: String,
+) -> List(store.GuildRank) {
+  [
+    store.GuildRank(
+      rank_index: 0,
+      name: leader,
+      permissions: leader_permissions,
+    ),
+    store.GuildRank(
+      rank_index: 1,
+      name: council,
+      permissions: council_permissions,
+    ),
+    store.GuildRank(
+      rank_index: 9,
+      name: member,
+      permissions: member_permissions,
+    ),
+  ]
+}
+
 /// What the request founds, or the result it is refused with.
 pub fn checked(
   tables tables: table_store.Tables,
@@ -86,23 +111,12 @@ pub fn checked(
     when: !name_follows_rule_2(request.name),
     return: Error(guild_result.InvalidGuildName),
   )
-  let ranks = [
-    store.GuildRank(
-      rank_index: 0,
-      name: request.master_rank_name,
-      permissions: leader_permissions,
-    ),
-    store.GuildRank(
-      rank_index: 1,
-      name: request.council_rank_name,
-      permissions: council_permissions,
-    ),
-    store.GuildRank(
-      rank_index: 9,
-      name: request.member_rank_name,
-      permissions: member_permissions,
-    ),
-  ]
+  let ranks =
+    ranks(
+      leader: request.master_rank_name,
+      council: request.council_rank_name,
+      member: request.member_rank_name,
+    )
   let names = list.map(ranks, fn(rank) { rank.name })
   use <- bool.guard(
     when: !list.all(names, rank_name_follows_rule_4),

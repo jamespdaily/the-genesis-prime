@@ -247,6 +247,9 @@ pub type Session {
     /// connection's life, so a late reply to a tell of an earlier play never names a new one
     /// (genesis_prime/character/group/group).
     next_group_watch: Int,
+    /// The number of the connection's next guild invite, sent or held, which counts for the
+    /// connection's life (genesis_prime/character/guild/guild_invite).
+    next_guild_invite: Int,
     /// What the connection's life carries from one unit to the next: the counters the unit
     /// holds while it is in the world (`Carried`).
     carried: Carried,
@@ -400,6 +403,24 @@ pub fn report_deadline_of(timer timer: TimerId) -> Result(Int, Nil) {
   let TimerId(number) = timer
   case number >= report_deadline_base {
     True -> Ok(number - report_deadline_base)
+    False -> Error(Nil)
+  }
+}
+
+/// The first timer number of the held guild invites, below the friend invites'. The host reads
+/// one before it asks the unit's cast families, whose range may cover these numbers too.
+const guild_invite_timer_base = 500_000_000
+
+/// The timer of the held guild invite numbered `invite`.
+pub fn guild_invite_timer(invite invite: Int) -> TimerId {
+  TimerId(guild_invite_timer_base + invite)
+}
+
+/// The held invite a guild invite timer is for, when `timer` is one.
+pub fn guild_invite_timer_of(timer timer: TimerId) -> Result(Int, Nil) {
+  let TimerId(number) = timer
+  case number >= guild_invite_timer_base && number < invite_timer_base {
+    True -> Ok(number - guild_invite_timer_base)
     False -> Error(Nil)
   }
 }

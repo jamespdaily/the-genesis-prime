@@ -617,11 +617,11 @@ pub fn player_report_of_a_friend_invite_names_the_character_from_the_held_invite
     ]
     as "the invite's sender is saved as the reported character, the invite's id is no unit, and the ignore bit follows the sender"
   // An id the character holds no invite under, and the invite reports of other sources, which the
-  // server sends no invite for, are refused with a warning and nothing asked.
+  // server holds no invite for, are refused with a warning and nothing asked.
   list.each(
     [
       #("an invite id the character does not hold", 2, 8),
-      #("a guild invite (source 6)", 6, 7),
+      #("a guild invite (source 6), whose id the server sends as 0", 6, 0),
       #("an account friend invite (source 9)", 9, 7),
       #("a chat line with no identity (source 5)", 5, 7),
     ],

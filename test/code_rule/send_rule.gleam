@@ -522,6 +522,7 @@ fn connection_tells(file file: SourceFile) -> List(#(Int, String)) {
     && told.1 != "TellChat"
     && told.1 != "TellFriend"
     && told.1 != "TellGroupPeer"
+    && told.1 != "TellGuildPeer"
     && told.1 != "TellTrader"
     && told.1 != "TellUnit"
   })
