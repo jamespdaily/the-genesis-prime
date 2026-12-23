@@ -44,6 +44,7 @@
 import genesis_prime/character/character_ask
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
+import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/character as connection_character
@@ -79,8 +80,8 @@ import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentByFriend, SentByGroupPeer, SentByGroups, SentByGuilds, SentBySessions,
-  SentByTrades, SentByWho, SentToCharacter, SentToLink,
+  SentByFriend, SentByGroupPeer, SentByGroups, SentByGuildPeer, SentByGuilds,
+  SentBySessions, SentByTrades, SentByWho, SentToCharacter, SentToLink,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -167,6 +168,7 @@ pub fn step(
               next_whisper: 1,
               invite_numbers: friend_invite.first_numbers(),
               next_group_watch: group.new().next_watch,
+              next_guild_invite: guild_invite.first_number(),
               carried: unit_carried.Carried(
                 move_seq: 0,
                 report_seq: 0,
@@ -223,6 +225,11 @@ fn connected(
     OwnEvent(Woken(message: SentByFriend(tell:))) ->
       settled(
         handled: connection_character.friend_told(session:, now:, tell:),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByGuildPeer(tell:))) ->
+      settled(
+        handled: connection_character.guild_told(session:, now:, tell:),
         now:,
       )
     OwnEvent(Woken(message: SentByGroups(addressed:))) ->
@@ -836,6 +843,14 @@ fn character_intent(
           own_realm: session.settings.realm_id,
         ),
       )
+    intent_character.GuildInviteResponse(response:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.GuildInviteAnswered(
+          accepted: response.accepted == 1,
+        ),
+      )
     intent_character.Friendship(asked:) ->
       connection_character.taken(
         session:,
@@ -1051,19 +1066,38 @@ fn timer_due(
                 now:,
                 message: character_message.ReportLate(request:),
               )
-            Error(Nil) ->
-              case connection_state.invite_timer_of(timer:) {
-                Ok(invite) ->
-                  connection_character.taken(
-                    session:,
-                    now:,
-                    message: character_message.Timer(
-                      character_message.InviteTimer(invite:),
-                    ),
-                  )
-                Error(Nil) -> other_timer_fired(session:, now:, timer:)
-              }
+            Error(Nil) -> invite_due(session:, now:, timer:)
           }
+      }
+  }
+}
+
+/// A timer that is no deadline's: a held friend or guild invite's, else one of the rest.
+fn invite_due(
+  session session: Session,
+  now now: Now,
+  timer timer: TimerId,
+) -> exchange.Handled(Session) {
+  case connection_state.guild_invite_timer_of(timer:) {
+    Ok(invite) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.GuildInviteTimer(
+          invite:,
+        )),
+      )
+    Error(Nil) ->
+      case connection_state.invite_timer_of(timer:) {
+        Ok(invite) ->
+          connection_character.taken(
+            session:,
+            now:,
+            message: character_message.Timer(character_message.InviteTimer(
+              invite:,
+            )),
+          )
+        Error(Nil) -> other_timer_fired(session:, now:, timer:)
       }
   }
 }

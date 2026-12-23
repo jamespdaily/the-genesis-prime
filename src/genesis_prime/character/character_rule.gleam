@@ -149,6 +149,7 @@ import genesis_prime/character/generic_unlock
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild
+import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/info/info
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
@@ -280,6 +281,7 @@ import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
+import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/buyback.{type Buyback}
 import genesis_prime/shared/item/gear
@@ -744,6 +746,8 @@ fn sent_by(
     | character_message.GuildEntered(..)
     | character_message.GuildAsked(..)
     | character_message.GuildDelivered(..)
+    | character_message.GuildTold(..)
+    | character_message.GuildInviteAnswered(..)
     | character_message.TradeDelivered(..)
     | character_message.Informed(..)
     | character_message.RotationAsked(..)
@@ -1111,6 +1115,27 @@ fn taken(
           player: guild_player(state:, rules:),
           addressed:,
           now_unix_ms: step.unix_milliseconds(now:),
+        ),
+      )
+    character_message.GuildTold(tell:) ->
+      guild_decided(
+        state:,
+        decided: guild.told(
+          state: state.guild,
+          player: guild_player(state:, rules:),
+          tell:,
+          ignores: ignored_characters(state:),
+        ),
+      )
+    // Taken from a leaving player too: it needs no unit, and the client has closed its window.
+    character_message.GuildInviteAnswered(accepted:) ->
+      guild_decided(
+        state:,
+        decided: guild.invite_answered(
+          state: state.guild,
+          player: guild_player(state:, rules:),
+          accepted:,
+          now_ms: now.monotonic_ms,
         ),
       )
     character_message.TradeDelivered(delivery:) ->
@@ -3332,6 +3357,10 @@ fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
   guild.Player(
     connection: rules.connection,
     character_id: state.character_id,
+    name: state.loaded.name,
+    faction_id: state.loaded.faction_id,
+    account_id: rules.account_id,
+    session_epoch: state.saves.session_epoch,
     level: state.loaded.level,
     path: state.loaded.path,
   )
@@ -3548,7 +3577,10 @@ fn guild_founded(
     }
     store.GuildsSettled(..)
     | store.GuildRosterRead(..)
-    | store.GuildMembersCounted(..) -> #(state, [
+    | store.GuildMembersCounted(..)
+    | store.GuildChanged(..)
+    | store.GuildChangeRefused(..)
+    | store.StaleWriter -> #(state, [
       Ends(level: LogError, text: named <> " was answered as another ask"),
     ])
   }
@@ -3882,6 +3914,13 @@ pub fn group_without_player(tell tell: group_tell.Tell) -> List(Out) {
   }
 }
 
+/// What the connection does with a guild tell when it holds no player in the world: an invite
+/// is refused, a reply is dropped.
+pub fn guild_without_player(tell tell: guild_tell.Tell) -> List(Out) {
+  guild_invite.without_player(tell:)
+  |> list.map(fn(effect) { Guilded(effect: guild.Inviting(effect:)) })
+}
+
 /// What the connection does with a friend tell when it holds no player in the world: an invite is
 /// answered `Refused` (the invitee is not in the world), a reply is dropped.
 pub fn friend_without_player(tell tell: friend_tell.Tell) -> List(Out) {
@@ -3959,6 +3998,8 @@ fn forwarded(
       panic as "the guild request is the character's own and is not forwarded by the unit"
     intent_character.GuildRegister(register:) ->
       guild_registered(state:, rules:, seq:, facts:, register:)
+    intent_character.GuildInviteResponse(..) ->
+      panic as "the guild invite answer is the character's own and is not forwarded by the unit"
     intent_character.Mail(asked:) ->
       mail_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Report(..) ->
@@ -10930,6 +10971,11 @@ fn timer_fired(
           player: guild_player(state:, rules:),
         ),
       )
+    character_message.GuildInviteTimer(invite:) ->
+      guild_decided(
+        state:,
+        decided: guild.invite_due(state: state.guild, number: invite),
+      )
     character_message.LootHolderTimer -> {
       let loot_holder.Held(holder:, frames:, moves:) =
         loot_holder.due(holder: state.loot_holder, now_ms: now.monotonic_ms)
@@ -11042,7 +11088,8 @@ fn pull(
               state:,
               decided: guild.left(
                 state: state.guild,
-                player: guild_player(state:, rules:),
+                connection: rules.connection,
+                character_id: state.character_id,
               ),
             )
           #(state, list.flatten([behind, invited, ungrouped, unguilded]))

@@ -10,6 +10,7 @@ import genesis_prime/character/character_rule.{
 }
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
+import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/world_entry
@@ -682,6 +683,7 @@ fn loaded_after_rest(
       spawns:,
       invite_numbers: friend_invite.first_numbers(),
       next_group_watch: group.new().next_watch,
+      next_guild_invite: guild_invite.first_number(),
       origin: origin(),
       now:,
     )
@@ -719,6 +721,7 @@ pub fn answered(
     spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     invite_numbers: friend_invite.first_numbers(),
     next_group_watch: group.new().next_watch,
+    next_guild_invite: guild_invite.first_number(),
     origin: origin(),
     now: now(),
   )

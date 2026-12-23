@@ -42,6 +42,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
+import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
@@ -68,10 +69,11 @@ import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
+import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/player/place_save
 import genesis_prime/unit/exchange.{
-  type Handled, ReadWho, TellFriend, TellGroupPeer, TellGroups, TellTrader,
-  TellTrades, TellWhoIndex,
+  type Handled, ReadWho, TellFriend, TellGroupPeer, TellGroups, TellGuildPeer,
+  TellTrader, TellTrades, TellWhoIndex,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/int
@@ -263,29 +265,47 @@ pub fn guild_delivered(
   )
 }
 
+/// What another player's connection told this one about a guild invite
+/// (genesis_prime/shared/guild/guild_tell): the character takes it with the player in the
+/// world; with none, the outs of `character_rule.guild_without_player` are carried out.
+pub fn guild_told(
+  session session: Session,
+  now now: Now,
+  tell tell: guild_tell.Tell,
+) -> Handled(Session) {
+  taken_or_without(
+    session:,
+    now:,
+    message: character_message.GuildTold(tell:),
+    without: character_rule.guild_without_player(tell:),
+  )
+}
+
 /// A character the map refused to take back, which no rule steps: its guild feature leaves
-/// here. The effects are the shell's.
+/// here. The effects are the shell's, and the session keeps the next invite's number.
 pub fn guild_left(
   session session: Session,
   held held: guild.State,
   character_id character_id: store.CharacterId,
-) -> List(step.Effect(step.ConnectionEffect(exchange.Request))) {
-  let player =
-    guild.Player(
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  let #(left, effects) =
+    guild.left(
+      state: held,
       connection: client_connection.connection(session.link),
       character_id:,
-      // A character that leaves tells no level and no path.
-      level: 0,
-      path: 0,
     )
-  let #(_, effects) = guild.left(state: held, player:)
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      guild.Shell(effect:) -> Ok(guild_effect(effect:))
-      // `left` only asks the shell.
-      guild.Send(..) | guild.Log(..) | guild.Shows(..) -> Error(Nil)
-    }
-  })
+  let shell =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        guild.Shell(effect:) -> Ok(guild_effect(effect:))
+        // `left` only asks the shell.
+        guild.Send(..) | guild.Log(..) | guild.Shows(..) -> Error(Nil)
+      }
+    })
+  #(
+    Session(..session, next_guild_invite: guild.next_invite(state: left)),
+    shell,
+  )
 }
 
 /// What the trades service sent this connection: the character takes it with the player in the
@@ -1108,6 +1128,7 @@ fn numbers_kept(session session: Session) -> Session {
         next_whisper: chat.next_whisper(chat: character.chat),
         invite_numbers: friend_invite.numbers_of(invites: character.invites),
         next_group_watch: character.group.next_watch,
+        next_guild_invite: guild.next_invite(state: character.guild),
       )
     None -> session
   }
@@ -1246,6 +1267,7 @@ fn guild_effect(
       OwnEffect(StartTimer(timer: connection_state.guild_retry_timer, after_ms:))
     guild.CancelsRetry ->
       OwnEffect(CancelTimer(timer: connection_state.guild_retry_timer))
+    guild.Inviting(effect:) -> guild_invite_effect(effect:)
   }
 }
 
@@ -1260,6 +1282,32 @@ fn trade_effect(
       OwnEffect(step.TellWatched(watch:, request: AskGame(TellTrades(message))))
     trade.TellPartner(to:, tell:) ->
       OwnEffect(step.Tell(to: step.Unit(to), request: AskGame(TellTrader(tell))))
+  }
+}
+
+/// The shell's effect for a watch, tell or timer of a guild invite.
+fn guild_invite_effect(
+  effect effect: guild_invite.ShellEffect,
+) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
+  case effect {
+    guild_invite.Watch(watch:, target:) -> Watch(watch:, target:)
+    guild_invite.Unwatch(watch:) -> Unwatch(watch:)
+    guild_invite.TellWatched(watch:, tell:) ->
+      OwnEffect(step.TellWatched(watch:, request: AskGame(TellGuildPeer(tell))))
+    guild_invite.Tell(to:, tell:) ->
+      OwnEffect(step.Tell(
+        to: step.Connection(to),
+        request: AskGame(TellGuildPeer(tell)),
+      ))
+    guild_invite.StartsTimer(invite:, after_ms:) ->
+      OwnEffect(StartTimer(
+        timer: connection_state.guild_invite_timer(invite:),
+        after_ms:,
+      ))
+    guild_invite.CancelsTimer(invite:) ->
+      OwnEffect(
+        CancelTimer(timer: connection_state.guild_invite_timer(invite:)),
+      )
   }
 }
 

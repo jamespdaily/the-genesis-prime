@@ -2,6 +2,7 @@
 //// ask in a worker of its own (genesis_prime/platform/store/worker); these types are
 //// the ask's contract, so a rule can hold them.
 
+import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/table/id.{
   type CharacterCustomizationLabelId, type ClassId, type Item2Id, type RaceId,
   CharacterCustomizationLabelId,
@@ -671,7 +672,7 @@ pub type Request {
 
 /// What the guilds service and a founder's connection ask the store.
 pub type GuildsRequest {
-  /// Raises the guild writer's epoch, so that a write naming an older one changes nothing,
+  /// Raises the guilds service's writer epoch, so that a write naming an older one changes nothing,
   /// then reads each character's standing, in one transaction. Answered by `ForGuilds` with
   /// `GuildsSettled`.
   SettleGuilds(characters: List(CharacterId))
@@ -695,6 +696,37 @@ pub type GuildsRequest {
     held: Int,
     cost: Int,
   )
+  /// One change of a guild's members that the guilds service asks for the character under its
+  /// current login, in one transaction that writes nothing once a settle raised the writer's
+  /// epoch past `epoch`. Answered by `ForGuilds` with `GuildChanged`, `GuildChangeRefused` or
+  /// `StaleWriter`.
+  ChangeGuild(
+    epoch: Int,
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    change: GuildChange,
+  )
+}
+
+/// A change of one guild's members, asked by a character.
+pub type GuildChange {
+  /// The character joins at the invite of `inviter`.
+  Join(guild: GuildId, inviter: CharacterId)
+  /// The character leaves.
+  Leave(guild: GuildId)
+  /// The character removes the member named `name`.
+  Kick(guild: GuildId, name: String)
+  /// The character ends the guild.
+  Disband(guild: GuildId)
+}
+
+/// What a change wrote. `member_count` is the guild's after it.
+pub type GuildChangeDone {
+  MemberJoined(standing: GuildStanding)
+  MemberLeft(member: GuildMemberRow, member_count: Int)
+  MemberKicked(member: GuildMemberRow, member_count: Int)
+  Disbanded
 }
 
 /// One rank of a guild: its place (0 the leader's), its name and its permission bits.
@@ -758,6 +790,11 @@ pub type GuildsAnswer {
   /// The database refused a row for the constraint of this name, which nothing the rule keeps
   /// breaks: a bug of the server's, so nothing was changed.
   GuildRefused(constraint: String)
+  GuildChanged(done: GuildChangeDone)
+  /// The change is one the guild's rules refuse: nothing was changed.
+  GuildChangeRefused(result: GuildResult)
+  /// A settle raised the writer's epoch before the change ran: nothing was changed.
+  StaleWriter
 }
 
 /// What the player's bug reports and suggestions ask the store.

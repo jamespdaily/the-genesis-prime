@@ -10,6 +10,7 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
+import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/connection/connection as game_connection
@@ -2168,6 +2169,7 @@ pub fn mapped_logging(
     | AskGame(exchange.TellGroups(..))
     | AskGame(exchange.TellGuilds(..))
     | AskGame(exchange.TellGroupPeer(..))
+    | AskGame(exchange.TellGuildPeer(..))
     | AskGame(exchange.TellTrades(..))
     | AskGame(exchange.TellTrader(..))
     | AskGame(exchange.TellWhoIndex(..))
@@ -4749,6 +4751,7 @@ pub fn session_in(
     next_whisper: 1,
     invite_numbers: friend_invite.first_numbers(),
     next_group_watch: group.new().next_watch,
+    next_guild_invite: guild_invite.first_number(),
     carried: unit_carried.Carried(
       move_seq: 0,
       report_seq: 0,

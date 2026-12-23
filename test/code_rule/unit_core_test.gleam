@@ -326,13 +326,14 @@ pub fn no_unit_module_builds_a_map_ask_test() -> Nil {
 /// (`unit/exchange` `GameAsk`), by name: a request to the map is one variant, `TellMap`, so a
 /// new tell of the map is a variant of the map's `Told`, never a new one here. The groups
 /// service is no map and holds no connection's state, so its tell and the group tell between
-/// two connections are variants of their own. So are the tells of the guilds and the trades
+/// two connections are variants of their own, as the guild invite's tell is. So are the tells of the guilds and the trades
 /// service, the trade tell to another player's unit, the tell of the who index and the read of
 /// the who table: none goes to a map.
 const game_asks = [
   "AskMap", "AskMapRun", "AskPresence", "AskTrades", "TellMap", "TellMove",
   "TellChat", "TellFriend", "TellUnit", "TellGroups", "TellGroupPeer",
   "TellTrades", "TellTrader", "TellWhoIndex", "ReadWho", "TellGuilds",
+  "TellGuildPeer",
 ]
 
 /// The variants of `GameAsk` that are not in the fixed list, and those of it that are missing.
@@ -359,6 +360,7 @@ pub fn the_exchange_variants_equal_the_fixed_list_test() -> Nil {
       "TellBroadcast", "AskMapRun", "AskPresence", "AskTrades", "TellMove",
       "TellChat", "TellFriend", "TellUnit", "TellGroups", "TellGroupPeer",
       "TellTrades", "TellTrader", "TellWhoIndex", "ReadWho", "TellGuilds",
+      "TellGuildPeer",
     ]
     as "a request built like a map tell is off the list, and each missing one is reported"
   let exchange =

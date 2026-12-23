@@ -696,6 +696,7 @@ fn host_timer(timer timer: step.TimerId) -> Bool {
   || result.is_ok(connection_state.deadline_of(timer:))
   || result.is_ok(connection_state.report_deadline_of(timer:))
   || result.is_ok(connection_state.invite_timer_of(timer:))
+  || result.is_ok(connection_state.guild_invite_timer_of(timer:))
 }
 
 fn answered_join(

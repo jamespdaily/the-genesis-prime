@@ -9,7 +9,9 @@
 //// the watch ends Crashed ──▶ view unsettled, watch again, tell Enter
 ////   and that watch ends before any delivery ──▶ retry timer (5 s) ──▶ watch, tell Enter
 //// the watch ends Stopped ──▶ nothing (the server is stopping)
-//// camp ──▶ tell Absent, stop watching, leave the channel
+//// camp ──▶ tell Absent, stop watching, leave the channel, end the invites
+//// leave, kick, disband, an accepted invite ──▶ tell Change; its `Done` ends it
+//// invite ──▶ `guild_invite`, whose effects are carried out here
 //// ```
 ////
 //// Founding is the connection's own store ask, not the service's:
@@ -26,10 +28,13 @@
 ////   nameplate again.
 //// - A delivery is taken only while the watch is up, and only for the character played. A
 ////   notice (a member's change) that comes while the view is unsettled is dropped.
+//// - One change or invite is out at a time, and the roster apart from them: a second is
+////   refused with UnableToProcess.
 //// - With no service at the world entry, or `Unsettled` before the first standing, 0x497 goes
 ////   with a count of 0, so the client's guild window does not wait; a later standing adds the
 ////   guild with 0x493.
 
+import genesis_prime/character/guild/guild_invite
 import genesis_prime/data/gap
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/bit_stream
@@ -38,6 +43,7 @@ import genesis_prime/data/message/guild_bank_state.{
   type GuildBankState, GuildBankState,
 }
 import genesis_prime/data/message/guild_data.{type GuildData, GuildData}
+import genesis_prime/data/message/guild_invite as invite_message
 import genesis_prime/data/message/guild_joined.{GuildJoined}
 import genesis_prime/data/message/guild_list.{GuildList}
 import genesis_prime/data/message/guild_member.{type GuildMember, GuildMember}
@@ -56,23 +62,28 @@ import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{
   type GuildStandardPart, GuildStandardPart,
 }
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Addressed, type Command, type Member, Absent, Done, Enter, FromCharacter,
-  MemberChanged, MemberGone, Notice, Roster, RosterPart, Standing, Unsettled,
+  type Addressed, type Command, type Member, Absent, Change, ChangeRequest, Done,
+  Enter, FromCharacter, MemberChanged, MemberGone, Notice, Roster, RosterPart,
+  RosterRequest, Standing, Unsettled,
 }
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type EndKind, type LogLevel, type WatchId, LogInfo, WatchId,
 }
 import genesis_prime/platform/store/store.{
-  type CharacterId, type GuildId, type GuildMemberRow, type GuildStanding,
-  GuildId,
+  type AccountId, type CharacterId, type GuildId, type GuildMemberRow,
+  type GuildStanding, type SessionEpoch, GuildId, GuildStanding,
 }
+import genesis_prime/shared/guild/guild_tell.{type Tell}
 import genesis_prime/shared/unit/copy.{type Nameplate, Nameplate}
 import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/string
 
 /// The one watch a connection holds on the guilds service. A camp stops watching it, so the
 /// number is free again at the next entry.
@@ -113,6 +124,10 @@ pub type State {
     path: Int,
     /// The number of the last Enter sent.
     enter_number: Int,
+    /// The invite sent and the one held.
+    invites: guild_invite.Invites,
+    /// A change asked of the service is out, ended by its `Done`.
+    change_out: Bool,
   )
 }
 
@@ -121,6 +136,10 @@ pub type Player {
   Player(
     connection: ConnectionId,
     character_id: CharacterId,
+    name: String,
+    faction_id: Int,
+    account_id: AccountId,
+    session_epoch: SessionEpoch,
     level: Int,
     path: Int,
   )
@@ -136,6 +155,7 @@ pub type ShellEffect {
   LeaveChannel(guild: GuildId)
   StartsRetry(after_ms: Int)
   CancelsRetry
+  Inviting(effect: guild_invite.ShellEffect)
 }
 
 /// What one step of the feature decided, in order.
@@ -147,8 +167,14 @@ pub type Effect {
   Shows(guild: Option(Nameplate))
 }
 
-/// A character that has not entered the world.
+/// A character that has not entered the world, on a connection that has had no invite.
 pub fn new() -> State {
+  starting(next_invite: guild_invite.first_number())
+}
+
+/// A character that has not entered the world, on a connection whose next guild invite takes
+/// the number `next_invite`.
+pub fn starting(next_invite next_invite: Int) -> State {
   State(
     service: Unwatched,
     guild: None,
@@ -159,7 +185,14 @@ pub fn new() -> State {
     level: 0,
     path: 0,
     enter_number: 0,
+    invites: guild_invite.starting(next_number: next_invite),
+    change_out: False,
   )
+}
+
+/// The number the connection's next guild invite takes.
+pub fn next_invite(state state: State) -> Int {
+  state.invites.next_number
 }
 
 /// The character entered the world: the service is watched and told, unless it was told before.
@@ -197,13 +230,17 @@ fn entering(state: State, player: Player, arrived: Bool) -> #(State, Effect) {
 }
 
 fn tell(player: Player, command: Command) -> Effect {
+  tell_as(player.connection, player.character_id, command)
+}
+
+fn tell_as(
+  connection: ConnectionId,
+  character: CharacterId,
+  command: Command,
+) -> Effect {
   Shell(TellGuilds(
     watch: service_watch,
-    message: FromCharacter(
-      connection: player.connection,
-      character: player.character_id,
-      command:,
-    ),
+    message: FromCharacter(connection:, character:, command:),
   ))
 }
 
@@ -225,11 +262,12 @@ pub fn changed(
 /// The character left the world for character select.
 pub fn left(
   state state: State,
-  player player: Player,
+  connection connection: ConnectionId,
+  character_id character_id: CharacterId,
 ) -> #(State, List(Effect)) {
   let service = case state.service {
     Up(..) -> [
-      tell(player, Absent),
+      tell_as(connection, character_id, Absent),
       Shell(Unwatch(watch: service_watch)),
     ]
     Down -> [Shell(CancelsRetry)]
@@ -239,11 +277,16 @@ pub fn left(
     Some(guild) -> [Shell(LeaveChannel(guild.guild_id))]
     None -> []
   }
-  #(new(), list.append(service, channel))
+  let #(state, invited) =
+    inviting(state, guild_invite.left(invites: state.invites))
+  #(
+    starting(next_invite: next_invite(state)),
+    list.flatten([service, channel, invited]),
+  )
 }
 
-/// The client's 0x4B1. Only the roster is answered by the guild's service; every other
-/// operation is one the server has not built.
+/// The client's 0x4B1. The roster, an invite, a leave, a kick and a disband are answered;
+/// every other operation is one the server has not built.
 pub fn operated(
   state state: State,
   player player: Player,
@@ -252,48 +295,60 @@ pub fn operated(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let refused = fn(code) {
-    #(state, [
-      notice(
-        realm_id,
-        guild_id: request.guild_id,
-        rank_index: 0,
-        name: "",
-        result: code,
-      ),
-    ])
+    refusal(state, realm_id, request.guild_id, "", code)
+  }
+  // What every built operation asks first: this realm, and a view that holds.
+  let built = fn(carry_out: fn() -> #(State, List(Effect))) {
+    use <- bool.lazy_guard(when: request.realm_id != realm_id, return: fn() {
+      refused(guild_result.NotInThatGuild)
+    })
+    case state.service, state.settled {
+      Up(..), True -> carry_out()
+      Up(..), False | Down, _ | Unwatched, _ ->
+        refused(guild_result.UnableToProcess)
+    }
+  }
+  let guild = GuildId(request.guild_id)
+  let change = fn(change) {
+    built(fn() { asked_change(state, player, change, now_ms) })
   }
   case request.operation {
     guild_operation.RequestRoster -> {
-      use <- bool.lazy_guard(when: request.realm_id != realm_id, return: fn() {
-        refused(guild_result.NotInThatGuild)
-      })
-      case state.service, state.settled {
-        Up(..), True ->
-          case state.roster_out {
-            True -> #(state, [
-              Log(LogInfo, "a roster request while one is out is dropped"),
-            ])
-            False -> #(State(..state, roster_out: True), [
-              tell(
-                player,
-                Roster(guild: GuildId(request.guild_id), sent_ms: now_ms),
-              ),
-            ])
-          }
-        Up(..), False | Down, _ | Unwatched, _ ->
-          refused(guild_result.UnableToProcess)
+      use <- built
+      case state.roster_out {
+        True -> #(state, [
+          Log(LogInfo, "a roster request while one is out is dropped"),
+        ])
+        False -> #(State(..state, roster_out: True), [
+          tell(player, Roster(guild:, sent_ms: now_ms)),
+        ])
       }
     }
-    guild_operation.Disband
-    | guild_operation.AddRank
+    guild_operation.Invite -> {
+      use <- built
+      invite(state, player, request)
+    }
+    guild_operation.Leave -> change(store.Leave(guild:))
+    guild_operation.Disband -> change(store.Disband(guild:))
+    // The database holds no text with the unit 0, so no member has such a name.
+    guild_operation.Kick ->
+      case string.contains(request.name, "\u{0000}") {
+        True ->
+          refusal(
+            state,
+            realm_id,
+            request.guild_id,
+            request.name,
+            guild_result.CharacterNotInYourGuild,
+          )
+        False -> change(store.Kick(guild:, name: request.name))
+      }
+    guild_operation.AddRank
     | guild_operation.RemoveRank
     | guild_operation.ModifyRank
     | guild_operation.NominateOrVote
     | guild_operation.Promote
     | guild_operation.Demote
-    | guild_operation.Invite
-    | guild_operation.Kick
-    | guild_operation.Leave
     | guild_operation.RenameRank
     | guild_operation.SetNameplate
     | guild_operation.MakeLeader
@@ -304,6 +359,146 @@ pub fn operated(
     | guild_operation.SetRecruitment
     | guild_operation.Other(..) -> refused(guild_result.UnableToProcess)
   }
+}
+
+/// A request refused with `result` about `name`; the state is as it was.
+fn refusal(
+  state: State,
+  realm_id: Int,
+  guild_id: Int,
+  name: String,
+  result: GuildResult,
+) -> #(State, List(Effect)) {
+  #(state, [notice(realm_id, guild_id:, rank_index: 0, name:, result:)])
+}
+
+/// Whether a change or an invite is out.
+fn busy(state: State) -> Bool {
+  state.change_out || option.is_some(state.invites.sent)
+}
+
+/// The change told to the service, unless a change or an invite is out. The service refuses
+/// one for a guild the character is not in.
+fn asked_change(
+  state: State,
+  player: Player,
+  change: store.GuildChange,
+  now_ms: Int,
+) -> #(State, List(Effect)) {
+  let guild_name =
+    option.map(state.guild, fn(guild) { guild.name }) |> option.unwrap("")
+  case busy(state) {
+    True ->
+      refusal(
+        state,
+        state.realm_id,
+        number(change.guild),
+        "",
+        guild_result.UnableToProcess,
+      )
+    False -> #(State(..state, change_out: True), [
+      change_told(player, change, guild_name, now_ms),
+    ])
+  }
+}
+
+fn change_told(
+  player: Player,
+  change: store.GuildChange,
+  guild_name: String,
+  now_ms: Int,
+) -> Effect {
+  tell(
+    player,
+    Change(
+      change:,
+      guild_name:,
+      account_id: player.account_id,
+      session_epoch: player.session_epoch,
+      sent_ms: now_ms,
+    ),
+  )
+}
+
+/// An invite by name, checked against the view: the character's guild, its rank's right to
+/// invite, room in the guild and nothing else out.
+fn invite(
+  state: State,
+  player: Player,
+  request: GuildOperationRequest,
+) -> #(State, List(Effect)) {
+  let refused = fn(name, code) {
+    refusal(state, state.realm_id, request.guild_id, name, code)
+  }
+  case state.guild {
+    None -> refused("", guild_result.NotInAGuild)
+    Some(guild) -> {
+      use <- bool.lazy_guard(
+        when: number(guild.guild_id) != request.guild_id,
+        return: fn() { refused("", guild_result.NotInThatGuild) },
+      )
+      let may =
+        list.any(guild.ranks, fn(rank) {
+          rank.rank_index == guild.member.rank_index
+          && guild_change.may_invite(permissions: rank.permissions)
+        })
+      case may, guild.member_count >= guild_change.member_cap, busy(state) {
+        False, _, _ -> refused("", guild_result.RankLacksSufficientPermissions)
+        True, True, _ ->
+          refused(request.name, guild_result.CannotInviteGuildFull)
+        True, False, True -> refused("", guild_result.UnableToProcess)
+        True, False, False ->
+          inviting(
+            state,
+            guild_invite.start(
+              invites: state.invites,
+              from: player.connection,
+              inviter: player.character_id,
+              inviter_name: player.name,
+              guild: guild.guild_id,
+              guild_name: guild.name,
+              faction_id: player.faction_id,
+              name: request.name,
+            ),
+          )
+      }
+    }
+  }
+}
+
+/// The invite rule's new state and what it decided, as the feature's effects.
+fn inviting(
+  state: State,
+  decided: #(guild_invite.Invites, List(guild_invite.Effect)),
+) -> #(State, List(Effect)) {
+  let #(invites, effects) = decided
+  let effects =
+    list.map(effects, fn(effect) {
+      case effect {
+        guild_invite.Shell(effect:) -> Shell(Inviting(effect:))
+        guild_invite.Said(guild:, name:, result:) ->
+          notice(
+            state.realm_id,
+            guild_id: number(guild),
+            rank_index: 0,
+            name:,
+            result:,
+          )
+        guild_invite.Shown(invitation:) ->
+          sent(
+            invite_message.message_id,
+            invite_message.GuildInvite(
+              guild_name: invitation.guild_name,
+              inviter_name: invitation.inviter_name,
+              flags: 0,
+              guild_type: guild_kind.guild,
+              field_5: 0,
+            ),
+            invite_message.encode,
+          )
+      }
+    })
+  #(State(..state, invites:), effects)
 }
 
 /// The service told this connection something. One that comes while the watch is down, or for a
@@ -328,7 +523,7 @@ pub fn delivered(
           }
         Unsettled -> empty_list(State(..state, settled: False))
         MemberChanged(guild:, member:, member_count:, online_count:) ->
-          noticed(state, guild, [
+          noticed(counted(state, guild, member_count), guild, [
             sent(
               guild_member_change.message_id,
               GuildMemberChange(
@@ -342,7 +537,7 @@ pub fn delivered(
             ),
           ])
         MemberGone(guild:, member:, member_count:, online_count:) ->
-          noticed(state, guild, [
+          noticed(counted(state, guild, member_count), guild, [
             sent(
               guild_member_removed.message_id,
               GuildMemberRemoved(
@@ -382,27 +577,50 @@ pub fn delivered(
               guild_roster.encode,
             ),
           ])
-        Done(result:) -> {
+        Done(ends:, guild:, name:, result:) -> {
           let shown = case result {
             Some(code) -> [
               notice(
                 state.realm_id,
-                guild_id: case state.guild {
-                  Some(guild) -> number(guild.guild_id)
-                  None -> 0
-                },
+                guild_id: number(guild),
                 rank_index: 0,
-                name: "",
+                name: subject(player, code, name),
                 result: code,
               ),
             ]
             None -> []
           }
-          #(State(..state, roster_out: False), shown)
+          let state = case ends {
+            RosterRequest -> State(..state, roster_out: False)
+            ChangeRequest -> State(..state, change_out: False)
+          }
+          #(state, shown)
         }
       }
     }
     Up(..) | Down | Unwatched -> #(state, [])
+  }
+}
+
+/// The name the client's text of a request's end is about: the player that could not join for
+/// the two results that name it (LocalizedText rows 470405 and 470457), else `name`.
+fn subject(player: Player, result: GuildResult, name: String) -> String {
+  let of_player =
+    result == guild_result.CharacterCannotJoinMoreGuilds
+    || result == guild_result.CannotInviteGuildFull
+  case of_player {
+    True -> player.name
+    False -> name
+  }
+}
+
+/// The view with the member count a notice of the guild gave, which an invite is checked
+/// against.
+fn counted(state: State, guild: GuildId, member_count: Int) -> State {
+  case state.guild {
+    Some(shown) if shown.guild_id == guild ->
+      State(..state, guild: Some(GuildStanding(..shown, member_count:)))
+    Some(_) | None -> state
   }
 }
 
@@ -571,19 +789,29 @@ pub fn watch_ended(
       case end, again {
         step.Stopped, _ -> Ok(#(state, []))
         step.Crashed, False -> {
-          let state = State(..state, settled: False, roster_out: False)
+          let state =
+            State(..state, settled: False, roster_out: False, change_out: False)
           Ok(watching(state:, player:, again: True))
         }
         step.Crashed, True -> {
           let #(state, effects) =
-            empty_list(State(..state, service: Down, roster_out: False))
+            empty_list(
+              State(
+                ..state,
+                service: Down,
+                roster_out: False,
+                change_out: False,
+              ),
+            )
           Ok(#(
             state,
             list.append(effects, [Shell(StartsRetry(after_ms: retry_ms))]),
           ))
         }
       }
-    Up(..), False | Down, _ | Unwatched, _ -> Error(Nil)
+    Up(..), False | Down, _ | Unwatched, _ ->
+      guild_invite.watch_ended(invites: state.invites, watch:)
+      |> result.map(inviting(state, _))
   }
 }
 
@@ -598,11 +826,104 @@ pub fn retry_due(
   }
 }
 
+/// What another player's connection told this one about a guild invite. `ignores` are the
+/// characters the player ignores.
+pub fn told(
+  state state: State,
+  player player: Player,
+  tell tell: Tell,
+  ignores ignores: List(Int),
+) -> #(State, List(Effect)) {
+  case tell {
+    guild_tell.Invite(invitation:, invitee: name) -> {
+      let invitee =
+        guild_invite.Invitee(
+          name: player.name,
+          faction_id: player.faction_id,
+          in_guild: option.is_some(state.guild),
+          settled: state.settled,
+          ignores: list.contains(
+            ignores,
+            store.character_id_number(invitation.inviter),
+          ),
+        )
+      inviting(
+        state,
+        guild_invite.invited(
+          invites: state.invites,
+          invitation:,
+          name:,
+          invitee:,
+        ),
+      )
+    }
+    guild_tell.Held(..)
+    | guild_tell.Refused(..)
+    | guild_tell.Declined(..)
+    | guild_tell.Expired(..) ->
+      inviting(
+        state,
+        guild_invite.replied(
+          invites: state.invites,
+          own: player.character_id,
+          tell:,
+        ),
+      )
+  }
+}
+
+/// The client's answer to the guild invite it was shown (0x0490). An accept asks the service
+/// for the join; one it cannot ask now is told both players.
+pub fn invite_answered(
+  state state: State,
+  player player: Player,
+  accepted accepted: Bool,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(invites, answered, effects) =
+    guild_invite.answered(invites: state.invites, accepted:)
+  let #(state, effects) = inviting(state, #(invites, effects))
+  case answered {
+    guild_invite.NothingHeld | guild_invite.Declined -> #(state, effects)
+    guild_invite.Accepted(held:) -> {
+      let guild = held.invitation.guild
+      case state.service, busy(state) {
+        Up(..), False -> {
+          let join = store.Join(guild:, inviter: held.invitation.inviter)
+          let asked =
+            change_told(player, join, held.invitation.guild_name, now_ms)
+          #(State(..state, change_out: True), list.append(effects, [asked]))
+        }
+        Up(..), True | Down, _ | Unwatched, _ -> {
+          let unable =
+            notice(
+              state.realm_id,
+              guild_id: number(guild),
+              rank_index: 0,
+              name: "",
+              result: guild_result.UnableToProcess,
+            )
+          let expired = Shell(Inviting(guild_invite.expired(held)))
+          #(state, list.append(effects, [unable, expired]))
+        }
+      }
+    }
+  }
+}
+
+/// The timer of the held invite numbered `number` fired.
+pub fn invite_due(
+  state state: State,
+  number number: Int,
+) -> #(State, List(Effect)) {
+  inviting(state, guild_invite.due(invites: state.invites, number:))
+}
+
 /// The server's gaps in what a connection does about guilds, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
-      "A guild operation other than the roster (0x04B1) is answered UnableToProcess.",
+      "A guild operation other than the roster, invite, leave, kick and disband (0x04B1) is answered UnableToProcess.",
       "Guild perks and their purchase (0x04BD, 0x04B6, 0x04BA) are not built; a guild has none.",
       "The guild bank (0x04A1), its tab names and money, and influence (0x048D) are not built.",
       "A founder's holomark parts are only checked to exist, not matched to a slot; colours are unchecked; a standard is sent as zero (0x0481, 0x04D0).",

@@ -6,18 +6,24 @@
 
 import genesis_prime/data/message/guild_result
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Delivery, Absent, CharacterGone, Done, MemberChanged, MemberGone, Notice,
-  Roster, RosterPart, Standing, Unsettled,
+  type Delivery, Absent, Change, ChangeRequest, CharacterGone, Done, Member,
+  MemberChanged, MemberGone, Notice, Roster, RosterPart, RosterRequest, Standing,
+  Unsettled,
 }
 import genesis_prime/platform/step/step.{type EndKind, OwnEvent}
 import genesis_prime/platform/store/store.{GuildId}
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import support/guilds_rule_support as support
 import tools/owned_test
 
 const guild = 7
+
+/// The end of a roster request of the guild of these tests.
+fn roster_done(result: Option(guild_result.GuildResult)) -> Delivery {
+  Done(ends: RosterRequest, guild: GuildId(guild), name: "", result:)
+}
 
 /// The character `number` of the guild of these tests, of two members.
 fn of_the_guild(number: Int, rank rank: Int) -> store.CharacterStanding {
@@ -375,7 +381,7 @@ pub fn guild_rule_failed_settle_keeps_them_owed_and_refuses_changes_test() -> Ni
       )
     assert roster.ask == None
     assert support.sent(roster)
-      == [#(1, 1, Done(Some(guild_result.UnableToProcess)))]
+      == [#(1, 1, roster_done(Some(guild_result.UnableToProcess)))]
 
     let retried = support.fired(state: roster.state, ms: 5001, timer:)
     assert support.settling(retried) == [1, 2] as "both are still owed"
@@ -430,7 +436,7 @@ pub fn guild_rule_store_not_running_answers_unable_to_process_test() -> Nil {
         outcome: failure,
       )
     assert support.sent(failed)
-      == [#(1, 1, Done(Some(guild_result.UnableToProcess)))]
+      == [#(1, 1, roster_done(Some(guild_result.UnableToProcess)))]
     assert support.timers(failed) == [] && failed.ask == None
       as "a read writes nothing, so nothing is settled"
   })
@@ -441,7 +447,7 @@ pub fn guild_rule_change_waiting_too_long_is_refused_without_a_store_ask_test() 
   let late = asking_roster(ms: 5001, sent_ms: 0)
   assert late.ask == None
   assert support.sent(late)
-    == [#(1, 1, Done(Some(guild_result.UnableToProcess)))]
+    == [#(1, 1, roster_done(Some(guild_result.UnableToProcess)))]
   let in_time = asking_roster(ms: 5000, sent_ms: 0)
   let assert Some(step.Ask(request: store.Guilds(store.ReadGuildRoster(id)), ..)) =
     in_time.ask
@@ -468,7 +474,7 @@ pub fn guild_rule_roster_goes_in_parts_done_on_the_last_test() -> Nil {
     RosterPart(members: first, done: False, ..),
     RosterPart(members: second, done: False, ..),
     RosterPart(members: third, done: True, ..),
-    Done(None),
+    Done(ends: RosterRequest, result: None, ..),
   ] = support.sent_to(read, number: 1)
     as "three parts, done on the last, then the request is over"
   assert #(list.length(first), list.length(second), list.length(third))
@@ -505,7 +511,19 @@ pub fn guild_rule_roster_goes_in_parts_done_on_the_last_test() -> Nil {
           ),
         )
       assert refused.ask == None
-      assert support.sent(refused) == [#(number, number, Done(Some(refusal)))]
+      assert support.sent(refused)
+        == [
+          #(
+            number,
+            number,
+            Done(
+              ends: RosterRequest,
+              guild: GuildId(id),
+              name: "",
+              result: Some(refusal),
+            ),
+          ),
+        ]
     },
   )
 }
@@ -745,4 +763,498 @@ pub fn guild_rule_a_known_member_takes_its_own_record_test() -> Nil {
   let assert [MemberChanged(member: seen, ..)] =
     support.sent_to(done, number: 2)
   assert seen.row.level == 13
+}
+
+/// Members 1 and 2 of the guild and character 3 in none, all in the world.
+fn two_and_one() -> guilds_rule.State {
+  let #(state, _, _) = two_online()
+  let #(state, _, _) =
+    support.present(state:, ms: 2, number: 3, standing: support.in_none(3))
+  state
+}
+
+/// The character `number` asks the change at `ms`, having sent it at `sent_ms`.
+fn asks(
+  state state: guilds_rule.State,
+  number number: Int,
+  change change: store.GuildChange,
+  sent_ms sent_ms: Int,
+  ms ms: Int,
+) -> support.Stepped {
+  support.at(
+    state:,
+    ms:,
+    event: support.from(
+      on: number,
+      number:,
+      command: Change(
+        change:,
+        guild_name: "Guild7",
+        account_id: store.AccountId(number),
+        session_epoch: support.session_epoch(),
+        sent_ms:,
+      ),
+    ),
+  )
+}
+
+fn store_answers(
+  stepped stepped: support.Stepped,
+  answer answer: store.GuildsAnswer,
+) -> support.Stepped {
+  support.answered(
+    state: stepped.state,
+    ms: 11,
+    ask: support.ask_id(stepped),
+    outcome: step.Answer(store.ForGuilds(answer)),
+  )
+}
+
+/// The end of the change the actor had out.
+fn change_done(
+  name: String,
+  result: Option(guild_result.GuildResult),
+) -> Delivery {
+  Done(ends: ChangeRequest, guild: GuildId(guild), name:, result:)
+}
+
+fn said(result: guild_result.GuildResult, name: String, rank: Int) -> Delivery {
+  Notice(guild: GuildId(guild), result:, name:, rank_index: rank)
+}
+
+/// The standing that leaves a character in no guild.
+const in_no_guild = Standing(guild: None, online_count: 0, enter_number: 1)
+
+/// The four changes of these tests: who asks each and what, the store's answer to it, the
+/// characters it may have touched and the name its end shows.
+fn changes() -> List(
+  #(String, Int, store.GuildChange, store.GuildChangeDone, List(Int), String),
+) {
+  let joined = support.standing(3, guild:, rank: 9, members: 3)
+  let second = support.member(2, rank: 9)
+  [
+    #(
+      "join",
+      3,
+      store.Join(guild: GuildId(guild), inviter: support.character(1)),
+      store.MemberJoined(joined),
+      [1, 2, 3],
+      "Guild7",
+    ),
+    #(
+      "kick",
+      1,
+      store.Kick(guild: GuildId(guild), name: "Member2"),
+      store.MemberKicked(second, member_count: 1),
+      [1, 2],
+      "Member2",
+    ),
+    #(
+      "leave",
+      2,
+      store.Leave(guild: GuildId(guild)),
+      store.MemberLeft(second, member_count: 1),
+      [1, 2],
+      "Guild7",
+    ),
+    #(
+      "disband",
+      1,
+      store.Disband(guild: GuildId(guild)),
+      store.Disbanded,
+      [1, 2],
+      "Guild7",
+    ),
+  ]
+}
+
+/// What each of the characters 1, 2 and 3 is sent once the store has committed the change.
+fn committed(change: String) -> List(List(Delivery)) {
+  let third =
+    MemberChanged(
+      guild: GuildId(guild),
+      member: Member(row: support.member(3, rank: 9), last_online_days: 0.0),
+      member_count: 3,
+      online_count: 3,
+    )
+  let second_gone =
+    MemberGone(
+      guild: GuildId(guild),
+      member: support.character(2),
+      member_count: 1,
+      online_count: 1,
+    )
+  let disbanded = [
+    said(guild_result.GuildDisbanded, "Guild7", 0),
+    in_no_guild,
+  ]
+  case change {
+    "join" -> {
+      let joined = [third, said(guild_result.InviteAccepted, "Member3", 9)]
+      [
+        joined,
+        joined,
+        [
+          Standing(
+            guild: Some(support.standing(3, guild:, rank: 9, members: 3)),
+            online_count: 3,
+            enter_number: 1,
+          ),
+          change_done("Guild7", Some(guild_result.YouJoined)),
+        ],
+      ]
+    }
+    "kick" -> [
+      [
+        second_gone,
+        said(guild_result.KickedMember, "Member2", 9),
+        change_done("Member2", None),
+      ],
+      [said(guild_result.KickedYou, "Guild7", 0), in_no_guild],
+      [],
+    ]
+    "leave" -> [
+      [second_gone, said(guild_result.MemberQuit, "Member2", 9)],
+      [in_no_guild, change_done("Guild7", Some(guild_result.YouQuit))],
+      [],
+    ]
+    "disband" -> [
+      list.append(disbanded, [change_done("Guild7", None)]),
+      disbanded,
+      [],
+    ]
+    _ -> panic as "a change of these tests"
+  }
+}
+
+pub fn guild_rule_notices_follow_the_committed_answer_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(changes(), fn(row) {
+    let #(name, actor, change, done, _, _) = row
+    let asked =
+      asks(state: two_and_one(), number: actor, change:, sent_ms: 10, ms: 10)
+    assert support.sent(asked) == [] as name
+    let assert Some(step.Ask(request:, ..)) = asked.ask as name
+    assert request
+      == store.Guilds(store.ChangeGuild(
+        epoch: 1,
+        account_id: store.AccountId(actor),
+        character_id: support.character(actor),
+        session_epoch: support.session_epoch(),
+        change:,
+      ))
+      as name
+    let answered =
+      store_answers(stepped: asked, answer: store.GuildChanged(done))
+    assert list.map([1, 2, 3], support.sent_to(answered, number: _))
+      == committed(name)
+      as name
+    assert answered.ask == None as name
+  })
+}
+
+pub fn guild_rule_refusal_goes_only_to_the_actor_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let kick = store.Kick(guild: GuildId(guild), name: "Member2")
+  let refusal = guild_result.CannotKickHigherOrEqualRankedMember
+  let asked =
+    asks(state: two_and_one(), number: 1, change: kick, sent_ms: 10, ms: 10)
+  let refused =
+    store_answers(stepped: asked, answer: store.GuildChangeRefused(refusal))
+  assert support.sent(refused)
+    == [#(1, 1, change_done("Member2", Some(refusal)))]
+    as "a refusal of the store"
+  assert refused.ask == None
+
+  let not_running =
+    support.answered(
+      state: asked.state,
+      ms: 11,
+      ask: support.ask_id(asked),
+      outcome: step.NotRunning,
+    )
+  assert support.sent(not_running)
+    == [#(1, 1, change_done("Member2", Some(guild_result.UnableToProcess)))]
+    as "nothing was sent to the store, so nobody is owed"
+  assert not_running.ask == None
+
+  // Refused before the store.
+  let leave = store.Leave(guild: GuildId(guild))
+  let join = store.Join(guild: GuildId(guild), inviter: support.character(1))
+  let entered =
+    support.at(
+      state: support.new(),
+      ms: 0,
+      event: support.from(
+        on: 3,
+        number: 3,
+        command: guilds_rule.Enter(level: 12, arrived: True, enter_number: 1),
+      ),
+    )
+  let failed = {
+    let settling = support.enter(state: two_and_one(), ms: 5, number: 4)
+    support.answered(
+      state: settling.state,
+      ms: 6,
+      ask: support.ask_id(settling),
+      outcome: step.NoAnswerInTime,
+    ).state
+  }
+  list.each(
+    [
+      #("late", two_and_one(), 2, leave, 6000, guild_result.UnableToProcess),
+      #("no guild", two_and_one(), 3, leave, 10, guild_result.NotInAGuild),
+      #(
+        "another guild",
+        two_and_one(),
+        2,
+        store.Leave(guild: GuildId(8)),
+        10,
+        guild_result.NotInThatGuild,
+      ),
+      #(
+        "before the first settle",
+        entered.state,
+        3,
+        join,
+        10,
+        guild_result.UnableToProcess,
+      ),
+      #("a settle failed", failed, 3, join, 10, guild_result.UnableToProcess),
+    ],
+    fn(row) {
+      let #(name, state, number, change, ms, result) = row
+      let refused = asks(state:, number:, change:, sent_ms: 0, ms:)
+      let guild_of = change.guild
+      assert support.sent(refused)
+        == [
+          #(
+            number,
+            number,
+            Done(
+              ends: ChangeRequest,
+              guild: guild_of,
+              name: "Guild7",
+              result: Some(result),
+            ),
+          ),
+        ]
+        as name
+      assert refused.ask == None as name
+    },
+  )
+
+  // The store reads whether a joiner has a guild.
+  let member =
+    asks(state: two_and_one(), number: 2, change: join, sent_ms: 10, ms: 10)
+  assert member.ask != None && support.sent(member) == []
+}
+
+/// The ends of requests among what a step sends.
+fn ends(stepped: support.Stepped) -> List(#(Int, Delivery)) {
+  list.filter_map(support.sent(stepped), fn(sent) {
+    case sent {
+      #(_, to, Done(..) as done) -> Ok(#(to, done))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn guild_rule_unknown_commit_owes_the_actor_and_online_members_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let outcomes = [
+    #("unavailable", step.Answer(store.Unavailable)),
+    #("ended before its answer", step.EndedBeforeAnswer),
+    #("no answer in time", step.NoAnswerInTime),
+    #("a stale writer", step.Answer(store.ForGuilds(store.StaleWriter))),
+  ]
+  list.each(changes(), fn(row) {
+    let #(change_name, actor, change, _, touched, shown) = row
+    list.each(outcomes, fn(row) {
+      let #(outcome_name, outcome) = row
+      let name = change_name <> ", " <> outcome_name
+      let asked =
+        asks(state: two_and_one(), number: actor, change:, sent_ms: 10, ms: 10)
+      let doubted =
+        support.answered(
+          state: asked.state,
+          ms: 11,
+          ask: support.ask_id(asked),
+          outcome:,
+        )
+      list.each([1, 2, 3], fn(number) {
+        assert support.sent_to(doubted, number:)
+          == case list.contains(touched, number) {
+            True -> [Unsettled]
+            False -> []
+          }
+          as name
+      })
+      assert support.settling(doubted) == touched as name
+
+      let standings =
+        list.map(touched, fn(number) {
+          case number {
+            3 -> support.in_none(3)
+            1 -> of_the_guild(1, rank: 0)
+            _ -> of_the_guild(2, rank: 9)
+          }
+        })
+      let settled =
+        support.answered(
+          state: doubted.state,
+          ms: 12,
+          ask: support.ask_id(doubted),
+          outcome: support.settled(standings),
+        )
+      assert ends(settled) == [#(actor, change_done(shown, None))] as name
+      list.each(touched, fn(number) {
+        assert list.count(support.sent_to(settled, number:), fn(delivery) {
+            case delivery {
+              Standing(..) -> True
+              _ -> False
+            }
+          })
+          == 1
+          as name
+      })
+
+      let unsettled =
+        support.answered(
+          state: doubted.state,
+          ms: 12,
+          ask: support.ask_id(doubted),
+          outcome: step.NoAnswerInTime,
+        )
+      assert ends(unsettled)
+        == [
+          #(actor, change_done(shown, Some(guild_result.UnableToProcess))),
+        ]
+        as name
+      let assert [#(timer, 5000)] = support.timers(unsettled) as name
+      let retried = support.fired(state: unsettled.state, ms: 5012, timer:)
+      let after =
+        support.answered(
+          state: retried.state,
+          ms: 5013,
+          ask: support.ask_id(retried),
+          outcome: support.settled(standings),
+        )
+      assert ends(after) == [] as name
+    })
+  })
+}
+
+pub fn guild_rule_failed_settle_after_doubt_leaves_only_the_retry_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Character 3 levels, so the timer of 0 ms runs behind a change already in the mailbox.
+  let levelled =
+    support.at(
+      state: two_and_one(),
+      ms: 10,
+      event: support.from(
+        on: 3,
+        number: 3,
+        command: guilds_rule.Enter(level: 13, arrived: False, enter_number: 2),
+      ),
+    )
+  let assert [#(due, 0)] = support.timers(levelled)
+  let asked =
+    asks(
+      state: levelled.state,
+      number: 2,
+      change: store.Leave(guild: GuildId(guild)),
+      sent_ms: 10,
+      ms: 10,
+    )
+  let unanswered = fn(stepped: support.Stepped) {
+    support.answered(
+      state: stepped.state,
+      ms: 11,
+      ask: support.ask_id(stepped),
+      outcome: step.NoAnswerInTime,
+    )
+  }
+  let failed = unanswered(unanswered(asked))
+  let assert [#(_, 5000)] = support.timers(failed) as "the retry timer"
+  let fired = support.fired(state: failed.state, ms: 12, timer: due)
+  assert fired.ask == None && support.sent(fired) == []
+    as "only the retry timer asks the store again"
+}
+
+pub fn guild_rule_settle_after_doubt_sends_each_member_one_standing_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let numbers =
+    int.range(from: 500, to: 0, with: [], run: fn(all, number) {
+      [number, ..all]
+    })
+  let #(state, timer) =
+    list.fold(numbers, #(support.new(), []), fn(done, number) {
+      let entered =
+        support.at(
+          state: done.0,
+          ms: 0,
+          event: support.from(
+            on: number,
+            number:,
+            command: guilds_rule.Enter(
+              level: 12,
+              arrived: True,
+              enter_number: 1,
+            ),
+          ),
+        )
+      #(entered.state, list.append(done.1, support.timers(entered)))
+    })
+  let assert [#(timer, 0)] = timer as "one settle answers every entry"
+  let standings =
+    list.map(numbers, fn(number) {
+      let rank = case number {
+        1 -> 0
+        _ -> 9
+      }
+      support.in_guild(
+        number,
+        standing: support.standing(number, guild:, rank:, members: 500),
+      )
+    })
+  let settling = support.fired(state:, ms: 1, timer:)
+  let present =
+    support.answered(
+      state: settling.state,
+      ms: 2,
+      ask: support.ask_id(settling),
+      outcome: support.settled(standings),
+    )
+  let asked =
+    asks(
+      state: present.state,
+      number: 2,
+      change: store.Leave(guild: GuildId(guild)),
+      sent_ms: 10,
+      ms: 10,
+    )
+  let doubted =
+    support.answered(
+      state: asked.state,
+      ms: 11,
+      ask: support.ask_id(asked),
+      outcome: step.NoAnswerInTime,
+    )
+  let settled =
+    support.answered(
+      state: doubted.state,
+      ms: 12,
+      ask: support.ask_id(doubted),
+      outcome: support.settled(standings),
+    )
+  assert list.length(support.sent(settled)) == 501
+    as "a standing to each and the actor's end, no record to every member"
+  assert list.count(support.sent(settled), fn(sent) {
+      case sent {
+        #(_, _, Standing(..)) -> True
+        _ -> False
+      }
+    })
+    == 500
 }

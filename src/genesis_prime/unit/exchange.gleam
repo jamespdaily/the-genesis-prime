@@ -32,6 +32,7 @@ import genesis_prime/shared/combat/strike_tell.{
 import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/shared/group/group_tell.{type Tell as GroupTell}
+import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/trade/trade_tell
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
@@ -118,6 +119,10 @@ pub type GameAsk {
   /// character's name, about an invite or a join request (genesis_prime/shared/group/group_tell).
   /// Never asked, and never told to a map.
   TellGroupPeer(tell: GroupTell)
+  /// What a `Tell` effect sends the connection of another player, or the connection that holds a
+  /// character's name, about a guild invite (genesis_prime/shared/guild/guild_tell). Never
+  /// asked, and never told to a map.
+  TellGuildPeer(tell: guild_tell.Tell)
   /// What a `Tell` effect sends the unit of the connection's own player, which is a process
   /// of its own: the link's, the character's or the decoded client message it takes
   /// (genesis_prime/unit/message `HostTold`), with the time `stamp` of the input the rule was
@@ -186,6 +191,9 @@ pub type Message {
   SentByGroups(addressed: groups_rule.Addressed)
   /// What the guilds service tells this connection's player.
   SentByGuilds(addressed: guilds_rule.Addressed)
+  /// What the connection of another player sent it without waiting: a guild invite, or a reply
+  /// to the invite this player sent (genesis_prime/shared/guild/guild_tell).
+  SentByGuildPeer(tell: guild_tell.Tell)
   /// What the trades service tells this connection's player.
   SentByTrades(delivery: trades_rule.Delivery)
   /// What another connection tells this one about an invite or a join request.

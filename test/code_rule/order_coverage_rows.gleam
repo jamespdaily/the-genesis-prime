@@ -821,7 +821,9 @@ pub fn family_rows() -> List(Row) {
     Row(
       module: connection,
       type_name: "Message",
-      variants: ["SentByGroups", "SentByGroupPeer", "SentByGuilds"],
+      variants: [
+        "SentByGroups", "SentByGroupPeer", "SentByGuilds", "SentByGuildPeer",
+      ],
       cover: Independent(
         "what the groups service, the guilds service or an inviter's connection sends, each from its one sender in the order sent and outside the map",
       ),
