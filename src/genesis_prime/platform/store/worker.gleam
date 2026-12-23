@@ -178,6 +178,8 @@ const character_name_follows_rule_0 = "character_name_follows_rule_0"
 /// refused is a name another guild holds.
 const guild_name_per_type = "guild_name_per_type"
 
+const guild_rank_name = "guild_rank_name"
+
 /// The table's check that a saved health is not below 0 (migration 0017).
 const character_health_is_not_negative = "character_health_is_not_negative"
 
@@ -415,6 +417,8 @@ pub fn mapped_constraints() -> List(String) {
     account_key_binding_action_id_fits_14_bits,
     character_key_binding_action_id_fits_14_bits,
     character_input_key_set_is_3_or_4,
+    guild_name_per_type,
+    guild_rank_name,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -5936,6 +5940,8 @@ fn found_guild(
     Error(Unreachable) -> Error(Nil)
     Error(Refused(constraint:, ..)) if constraint == guild_name_per_type ->
       Ok(store.GuildNameHeld)
+    Error(Refused(constraint:, ..)) if constraint == guild_rank_name ->
+      Ok(store.RankNamesAlike)
     Error(Refused(constraint:, ..)) -> Ok(store.GuildRefused(constraint:))
     Error(Unexpected(error:)) -> exit_with(error)
   }

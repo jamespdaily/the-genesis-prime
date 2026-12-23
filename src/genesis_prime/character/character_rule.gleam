@@ -3143,21 +3143,20 @@ fn guild_founded(
       founding_refused(state:, seq:, result: guild_result.AtMaxGuildCount)
     store.GuildNameHeld ->
       founding_refused(state:, seq:, result: guild_result.GuildNameUnavailable)
-    store.FounderNotHeld ->
-      intent_settled(
-        state:,
-        seq:,
-        before: [
-          Log(
-            level: LogWarning,
-            text: named
-              <> " saved nothing: a later login or a newer save holds the character, or it holds other credits",
-          ),
-        ],
-        frames: [],
-        told: quiet,
-        copied: [],
-      )
+    store.RankNamesAlike ->
+      founding_refused(state:, seq:, result: guild_result.DuplicateRankName)
+    store.FounderNotHeld -> {
+      let #(state, outs) =
+        founding_refused(state:, seq:, result: guild_result.UnableToProcess)
+      #(state, [
+        Log(
+          level: LogWarning,
+          text: named
+            <> " saved nothing: a later login or a newer save holds the character, or it holds other credits",
+        ),
+        ..outs
+      ])
+    }
     store.GuildRefused(constraint:) -> {
       let #(state, outs) =
         founding_refused(state:, seq:, result: guild_result.UnableToProcess)

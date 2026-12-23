@@ -683,8 +683,8 @@ pub type GuildsRequest {
   /// Founds a guild with its ranks and its founder as the member of rank 0, and takes `cost` of
   /// the currency from the founder, all or none, while the login is the character's current
   /// one, the character holds `held` and is in no guild, and no guild has the name. Answered by
-  /// `ForGuilds` with `GuildFounded`, `FounderInGuild`, `GuildNameHeld`, `FounderNotHeld` or
-  /// `GuildRefused`.
+  /// `ForGuilds` with `GuildFounded`, `FounderInGuild`, `GuildNameHeld`, `RankNamesAlike`,
+  /// `FounderNotHeld` or `GuildRefused`.
   FoundGuild(
     account_id: AccountId,
     character_id: CharacterId,
@@ -750,6 +750,8 @@ pub type GuildsAnswer {
   FounderInGuild
   /// Another guild has the name: nothing was changed.
   GuildNameHeld
+  /// Two of the new guild's rank names are one name to the database: nothing was changed.
+  RankNamesAlike
   /// The login is no longer the character's current one, or the character does not hold
   /// `held`: nothing was changed.
   FounderNotHeld

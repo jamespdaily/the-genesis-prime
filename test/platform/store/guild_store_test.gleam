@@ -456,6 +456,39 @@ pub fn guild_store_delete_refuses_the_leader_and_removes_a_member_test() -> Nil 
   account_store_support.stop(store)
 }
 
+pub fn guild_store_rank_names_only_the_database_finds_alike_are_told_apart_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(first, _) = two_founders(store:)
+  // A Greek capital sigma that ends a word lowers to the final sigma in the index's collation,
+  // and to the other sigma a letter at a time.
+  let upper = "\u{039F}\u{0394}\u{039F}\u{03A3}"
+  let lower = "\u{03BF}\u{03B4}\u{03BF}\u{03C2}"
+  assert string.lowercase(upper) != string.lowercase(lower)
+    as "the founding check lets the two through"
+  let assert store.Guilds(store.FoundGuild(..) as founding) =
+    guild_store_support.found(
+      founder: first,
+      name: "Iron Oak",
+      held: guild_store_support.credits,
+    )
+  let assert [master, council, member] = guild_store_support.ranks()
+  let ranks = [
+    store.GuildRank(..master, name: upper),
+    store.GuildRank(..council, name: lower),
+    member,
+  ]
+  assert account_store_support.ask(
+      store:,
+      request: store.Guilds(store.FoundGuild(..founding, ranks:)),
+    )
+    == ForGuilds(store.RankNamesAlike)
+  assert guild_store_support.held_credits(store:, number: first.number)
+    == guild_store_support.credits
+    as "nothing was taken"
+  account_store_support.stop(store)
+}
+
 pub fn guild_store_survives_a_store_restart_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())

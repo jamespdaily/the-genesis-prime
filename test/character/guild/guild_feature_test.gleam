@@ -889,3 +889,29 @@ pub fn guild_character_rule_tells_a_level_up_and_a_path_change_test() -> Nil {
     )
   assert told_by(saved) == [Enter(level: 4, arrived: False, enter_number: 3)]
 }
+
+pub fn guild_character_create_answers_what_the_store_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules, _) = founding()
+  list.each(
+    [
+      #(store.FounderInGuild, guild_result.AtMaxGuildCount),
+      #(store.GuildNameHeld, guild_result.GuildNameUnavailable),
+      #(store.RankNamesAlike, guild_result.DuplicateRankName),
+      #(store.FounderNotHeld, guild_result.UnableToProcess),
+      #(
+        store.GuildRefused(constraint: "guild_name_follows_rule_2"),
+        guild_result.UnableToProcess,
+      ),
+    ],
+    fn(row) {
+      let #(answer, result) = row
+      let #(after, outs) =
+        answered(state, rules, Answered(store.ForGuilds(answer)))
+      let why = string.inspect(answer)
+      assert results(written(outs)) == [result] as why
+      assert after.currencies == state.currencies && after.guild.guild == None
+        as why
+    },
+  )
+}
