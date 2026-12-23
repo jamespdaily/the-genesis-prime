@@ -5,8 +5,10 @@
 ////   delete, sale, deposit or use of it. [client]
 //// - Item error 2, PlayerBusy, in 0x56A. [client]
 
+import character/item/item_flags_support
 import character/world_entry_support
 import genesis_prime/character/character
+import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/inventory
@@ -25,6 +27,7 @@ import genesis_prime/data/message/item_split.{ItemSplit}
 import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/data/message/supply_satchel_move_in.{SupplySatchelMoveIn}
 import genesis_prime/data/message/vendor_sale.{VendorSale} as _vendor_sale_message
+import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{HeldItem}
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/unit/copy
@@ -32,6 +35,7 @@ import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/player/copies
 import gleam/dict
+import gleam/function
 import gleam/list
 import gleam/option.{Some}
 import gleam/set
@@ -83,7 +87,7 @@ fn traded(outs: List(character_rule.Out)) -> List(trades_rule.Command) {
 /// A character holding two stacks of rations-and-boots, in an open trade in which it offers the
 /// first: its state, its rules, what its unit held before the offer and what the offer's step
 /// decided.
-fn offering() {
+fn offering(as_held: fn(store.HeldItem) -> store.HeldItem) {
   let tables = fixture_tables.shared()
   let character =
     world_entry_support.character(class: 4, faction: 167, level: 3)
@@ -94,7 +98,7 @@ fn offering() {
     )
   }
   let items = [
-    held(trade_desk_support.stacking, offered, 0, 5),
+    as_held(held(trade_desk_support.stacking, offered, 0, 5)),
     held(trade_desk_support.tradable, free, 1, 1),
   ]
   let #(_, played, entered) =
@@ -123,9 +127,85 @@ fn offering() {
   #(state, rules, copies.Copies(..entered.copies, items:), outs)
 }
 
+/// The copies of the items a step gives the unit, each with its revision, in order.
+fn items_copies(outs: List(character_rule.Out)) -> List(#(Int, copy.Change)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.ToUnit(unit_message.Copy(change:, revision:, ..)) ->
+        case change {
+          copy.ItemsChanged(..) -> Ok(#(revision, change))
+          _ -> Error(Nil)
+        }
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The refund window of the offered stack ends, which sets bit 3 of its flags
+/// (`item_refund.closed_at`): the stack is not the one offered, and one step gives the unit the
+/// items and takes the offer back. A unit takes no copy whose revision is not above the last.
+pub fn an_offered_stack_another_flow_changes_is_taken_back_in_copies_the_unit_takes_in_order_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let now_ms = step.unix_milliseconds(now: world_entry_support.now())
+  let #(state, rules, unit, outs) =
+    offering(item_flags_support.refunding(item: _, until: now_ms))
+  let #(_, changed) =
+    driver.steps(state:, rules:, messages: [
+      character_message.Expiring(facts: facts_beside_the_partner()),
+    ])
+  let assert [trades_rule.WithdrawItem(item_guid:, ..)] = traded(changed)
+    as "the service is told the stack is taken back"
+  assert item_guid == offered
+  let last =
+    list.fold(items_copies(list.append(outs, changed)), unit, fn(held, given) {
+      let #(revision, change) = given
+      let assert copies.Applied(copies: taken, ..) =
+        copies.take(copies: held, revision:, change:)
+        as "each copy is above the one before"
+      taken
+    })
+  assert list.map(copies.usable(last), fn(item) { item.item_guid })
+    == [offered, free]
+}
+
+/// A swap opens the check that counts what quests ask the character to hold, as a loot does.
+pub fn a_swap_has_what_the_character_holds_counted_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules, _, outs) = offering(function.identity)
+  let assert [trades_rule.OfferItem(invite:, item:)] = traded(outs)
+  let assert Ok(session_epoch) = store.session_epoch(number: 1)
+  let side = fn(number, gives) {
+    store.TradeSide(
+      account_id: store.AccountId(number),
+      character_id: store.character_id(number:),
+      session_epoch:,
+      credits_held: 0,
+      credits_given: 0,
+      most_credits: 0,
+      gives:,
+    )
+  }
+  let swap =
+    store.TradeSwap(
+      inviter: side(1, [store.GivenStack(item:, to_index: 0)]),
+      invited: side(2, []),
+    )
+  let answered = fn(outcome) { character_message.Answered(outcome:) }
+  let go = trades_rule.Answered(trades_rule.Go(swap:, settle_by_ms: 3000))
+  let #(after, _) =
+    driver.steps(state:, rules:, messages: [
+      character_message.TradeDelivered(trades_rule.Settle(invite:, attempt: 1)),
+      answered(character_ask.Readied(delivery: go)),
+      answered(character_ask.Answered(answer: store.ForItems(store.ItemsSaved))),
+    ])
+  assert list.map(after.items, fn(item) { item.item_guid }) == [free]
+  assert list.map(after.probing, fn(probing) { probing.trigger })
+    == [character_message.HeldChange]
+}
+
 pub fn an_offered_item_cannot_be_moved_split_deleted_sold_mailed_banked_or_used_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(state, rules, unit, outs) = offering()
+  let #(state, rules, unit, outs) = offering(function.identity)
   let at = fn(bag_index) { ItemPlace(location: 1, bag_index:) }
   let requests = [
     #(
@@ -245,17 +325,7 @@ pub fn an_offered_item_cannot_be_moved_split_deleted_sold_mailed_banked_or_used_
   let assert [character_rule.Ask(..)] = friendship_support.asks_of(deleted)
 
   // The unit is told which stacks are offered, and no use takes one.
-  let assert [change] =
-    list.filter_map(outs, fn(out) {
-      case out {
-        character_rule.ToUnit(unit_message.Copy(change:, revision:, ..)) ->
-          case change {
-            copy.ItemsChanged(..) -> Ok(#(revision, change))
-            _ -> Error(Nil)
-          }
-        _ -> Error(Nil)
-      }
-    })
+  let assert [change] = items_copies(outs)
     as "the offer's step gives the unit its items anew"
   let #(revision, items_changed) = change
   let assert copy.ItemsChanged(offered: held_back, ..) = items_changed

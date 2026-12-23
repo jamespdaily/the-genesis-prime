@@ -71,6 +71,7 @@ import genesis_prime/data/message/trade_item_removed.{TradeItemRemoved}
 import genesis_prime/data/message/trade_money_changed.{TradeMoneyChanged}
 import genesis_prime/data/message/trade_result.{TradeResult as ResultMessage}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
@@ -108,7 +109,8 @@ import gleam/set.{type Set}
 /// 0x140b7a00c). No height of its own is tested.
 const trade_limits = spell_plan.Limits(min: 0.0, max: 6.0, vertical: -1.0)
 
-/// How long after writing a change its own client's commit is refused (a marked guess).
+/// How long the client's commit is refused after it was written a change by the partner, or one
+/// that took this side's own commit back (a marked guess).
 const commit_wait_ms = 1000
 
 /// The one watch the feature holds on the trades service. The other watch ids of a connection
@@ -315,6 +317,10 @@ fn asked_in_world(
     }
     AddsItem(item_guid:) ->
       on_deal(trade, fn(_, invite, deal) {
+        use <- bool.guard(
+          !beside_partner(trade, player),
+          #(deal, [result_frame(ErrorAddingItem)]),
+        )
         adds(connection, holdings, invite, deal, item_guid)
       })
     RemovesItem(item_guid:) ->
@@ -324,7 +330,7 @@ fn asked_in_world(
     SetsMoney(amount:) ->
       on_deal(trade, fn(_, invite, deal) {
         use <- bool.guard(
-          amount > holdings.credits,
+          amount > holdings.credits || !beside_partner(trade, player),
           #(deal, [result_frame(ErrorAddingItem)]),
         )
         #(Deal(..deal, credits: amount), [
@@ -337,7 +343,7 @@ fn asked_in_world(
           Some(at) -> now.monotonic_ms - at < commit_wait_ms
           None -> False
         }
-        case waits {
+        case waits || !beside_partner(trade, player) {
           True -> #(deal, [
             result_frame(
               trades_rule.uncommitted_code(party: party(invite, player.unit)),
@@ -487,16 +493,7 @@ fn invites(
         ),
         fn() { refused(TargetNotAllowedToTrade) },
       )
-      let range =
-        activate.range_of(
-          limits: trade_limits,
-          caster: activate.Body(
-            place: player.facts.place,
-            radius: player.hit_radius,
-          ),
-          target: activate.Body(place:, radius: hit_radius),
-        )
-      use <- bool.lazy_guard(range != activate.Within, fn() {
+      use <- bool.lazy_guard(!in_range(player, place, hit_radius), fn() {
         refused(ErrorInitiating)
       })
       let #(trade, watch) = watching(trade, player.connection)
@@ -525,6 +522,29 @@ fn invites(
 /// Whether the player's own state bars a trade.
 fn barred(player: Player) -> Bool {
   player.facts.life.dead || player.facts.life.in_combat || player.riding
+}
+
+fn in_range(player: Player, place: Place, hit_radius: Float) -> Bool {
+  activate.range_of(
+    limits: trade_limits,
+    caster: activate.Body(place: player.facts.place, radius: player.hit_radius),
+    target: activate.Body(place:, radius: hit_radius),
+  )
+  == activate.Within
+}
+
+/// Whether the checks of the invite still hold with the trade open. The client makes them again
+/// itself and cancels the trade when one fails, so only a client that does not is refused here.
+fn beside_partner(trade: Trade, player: Player) -> Bool {
+  let partner =
+    option.map(trade.record, fn(record) {
+      dict.get(player.facts.units, record.partner_unit_id)
+    })
+  case partner {
+    Some(Ok(AnotherPlayer(place: Some(place), hit_radius:, ..))) ->
+      !barred(player) && in_range(player, place, hit_radius)
+    Some(Ok(_)) | Some(Error(Nil)) | None -> False
+  }
 }
 
 /// Another player's connection invited this one.
@@ -679,27 +699,31 @@ pub fn is_open(trade state: State) -> Bool {
 }
 
 /// The guids of the stacks offered in the open trade, which no other flow may move, split,
-/// delete, sell, bank or use.
-pub fn offered(trade state: State) -> Set(Int) {
+/// delete, sell, bank or use: those that `items`, what the character holds, has as they were
+/// offered, since `changed` takes back every other at the end of the step.
+pub fn offered(trade state: State, items items: List(HeldItem)) -> Set(Int) {
   case state {
     InWorld(Trade(record: Some(Record(deal: Some(deal), ..)), ..)) ->
-      set.from_list(list.map(deal.offered, fn(item) { item.item_guid }))
+      deal.offered
+      |> list.filter(list.contains(items, _))
+      |> list.map(fn(item) { item.item_guid })
+      |> set.from_list
     InWorld(..) | Left -> set.new()
   }
 }
 
 /// Whether the offered stacks are not the ones the unit was last given.
-pub fn offered_unsent(trade state: State) -> Bool {
+pub fn offered_unsent(trade state: State, items items: List(HeldItem)) -> Bool {
   case state {
-    InWorld(trade:) -> offered(state) != trade.copied
+    InWorld(trade:) -> offered(state, items) != trade.copied
     Left -> False
   }
 }
 
-/// The unit is given the offered stacks with the items it is given now.
-pub fn offered_sent(trade state: State) -> State {
+/// The unit is given `items` now, and with them which of them are offered.
+pub fn offered_sent(trade state: State, items items: List(HeldItem)) -> State {
   case state {
-    InWorld(trade:) -> InWorld(Trade(..trade, copied: offered(state)))
+    InWorld(trade:) -> InWorld(Trade(..trade, copied: offered(state, items)))
     Left -> Left
   }
 }

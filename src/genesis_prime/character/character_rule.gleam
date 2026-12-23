@@ -561,7 +561,9 @@ pub fn step(
       )
     False -> #(after, [])
   }
-  let #(after, locked) = case trade.offered_unsent(trade: after.trade) {
+  let #(after, locked) = case
+    trade.offered_unsent(trade: after.trade, items: after.items)
+  {
     True -> {
       let #(after, locked, _) =
         items_copied(state: after, items: after.items, before: [])
@@ -3541,7 +3543,7 @@ fn unless_offered(
   refused refused: fn(Int) -> #(State, List(Out)),
   taken taken: fn() -> #(State, List(Out)),
 ) -> #(State, List(Out)) {
-  let offered = trade.offered(trade: state.trade)
+  let offered = trade.offered(trade: state.trade, items: state.items)
   case list.find(guids, set.contains(offered, _)) {
     Ok(guid) -> refused(guid)
     Error(Nil) -> taken()
@@ -7445,7 +7447,7 @@ fn sold(
       [],
       item_lookup.without(
         items: state.items,
-        guids: trade.offered(trade: state.trade),
+        guids: trade.offered(trade: state.trade, items: state.items),
       ),
     )
   }
@@ -9843,7 +9845,8 @@ fn items_copied(
   items items: List(HeldItem),
   before before: List(Frame),
 ) -> #(State, List(Out), List(Wait)) {
-  let state = State(..state, trade: trade.offered_sent(trade: state.trade))
+  let state =
+    State(..state, trade: trade.offered_sent(trade: state.trade, items:))
   let #(state, out, wait) =
     copy_sent(
       state:,
@@ -9852,7 +9855,7 @@ fn items_copied(
         answered: state.spend_answered,
         schematics: state.schematics,
         generic_unlocks: set.from_list(state.generic_unlocks),
-        offered: trade.offered(trade: state.trade),
+        offered: trade.offered(trade: state.trade, items:),
       ),
       before:,
     )

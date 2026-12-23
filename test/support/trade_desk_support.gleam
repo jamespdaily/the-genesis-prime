@@ -335,7 +335,7 @@ pub fn after(desk: Desk, ms ms: Int) -> Desk {
 
 /// The guids player `number` has offered.
 pub fn offered(desk: Desk, number number: Int) -> Set(Int) {
-  trade.offered(trade_of(desk, number))
+  trade.offered(trade_of(desk, number), items: person(desk, number:).items)
 }
 
 /// The store ask player `number` has out.

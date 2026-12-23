@@ -16,8 +16,9 @@ import genesis_prime/character/trade/trade
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
 import gleam/list
 import gleam/set
+import support/place_support
 import support/trade_desk_support.{
-  type Desk, Added, Money, Person, Removed, Result,
+  type Desk, type Person, Added, Money, Person, Removed, Result,
 } as desk
 import support/worn_item_support
 import tools/owned_test
@@ -141,6 +142,32 @@ pub fn a_ninth_item_or_a_second_offer_of_one_item_is_refused_test() -> Nil {
     let refused = played |> desk.forget |> desk.does(ann, trade.AddsItem(guid))
     assert desk.both(refused) == #([Result(14, 0)], [])
     assert set.size(desk.offered(refused, ann)) == 8
+  })
+}
+
+/// The client cancels its open trade when a check of the invite fails (`0x1403ada10`), so one
+/// that goes on is refused each offer and commit. 8.5 m is past 6.0 m and the two hit circles.
+pub fn an_offer_or_a_commit_that_an_invite_would_be_refused_for_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  let states: List(#(String, fn(Person) -> Person)) = [
+    #("too far", fn(person) {
+      Person(..person, place: place_support.east_of_live(8.5))
+    }),
+    #("dead", fn(person) { Person(..person, dead: True) }),
+    #("fighting", fn(person) { Person(..person, in_combat: True) }),
+    #("riding", fn(person) { Person(..person, riding: True) }),
+  ]
+  let asks = [
+    #(trade.AddsItem(21), Result(14, 0)),
+    #(trade.SetsMoney(5), Result(14, 0)),
+    #(trade.Commits, Result(9, 0)),
+  ]
+  list.each(states, fn(state) {
+    let #(name, change) = state
+    let played = desk.opened() |> desk.with_person(number: bo, change:)
+    list.each(asks, fn(ask) {
+      assert desk.both(desk.does(played, bo, ask.0)) == #([], [ask.1]) as name
+    })
   })
 }
 

@@ -123,8 +123,13 @@ pub fn a_ready_that_differs_from_the_shown_offer_is_not_swapped_test() -> Nil {
     assert desk.replies(played, ann) == [NotSwapped] as what
     assert desk.replies(played, bo) == [NotSwapped] as what
     assert desk.store_ask(played, ann) == Error(Nil) as what
-    // The trade is open with both offers.
-    assert desk.offered(played, ann) == set.from_list([11]) as what
+    // The trade is open with both offers. A stack counts as offered while it is held as it was
+    // offered, so Ann holds hers so again.
+    let held_again =
+      desk.with_person(played, number: ann, change: fn(person) {
+        Person(..person, items:)
+      })
+    assert desk.offered(held_again, ann) == set.from_list([11]) as what
     assert desk.timer_lengths(played) == [] as what
   })
   // As shown, with the purse at its cap to the credit: the store is asked.
