@@ -164,12 +164,13 @@ pub fn the_live_spawn_rows_have_an_index_on_world_and_id_test() -> Nil {
   // as an older one runs anywhere on the server (`indcheckxmin`). The test databases are copies of
   // one that was migrated beside other runs, so the copy builds the index again, with nobody else
   // in it.
-  let _ =
-    database_support.printed(
+  assert database_support.printed(
       shared:,
       database:,
       query: "reindex index spawn_page",
     )
+    == "REINDEX"
+    as "the index was built again"
   let plan =
     database_support.printed(
       shared:,
