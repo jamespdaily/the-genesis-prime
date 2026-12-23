@@ -16,7 +16,7 @@ import root/ask_support
 import support/driven_time
 import support/event_wait
 import support/game_wire_support.{
-  type Seat, Seat, new_player, send_play, wait_for_frame,
+  type Seat, Seat, new_player, read_settled, send_play, wait_for_frame,
 }
 import support/login_support
 import tools/owned_test
@@ -58,19 +58,27 @@ fn told_of_the_others(seat: Seat) -> Seat {
   wait_for_frame(seat:, message_id: 0x0262).1
 }
 
-/// Sends the zone the client's terrain gives (0xF2) and settles the seat: every
-/// message the server wrote so far is read, so the next read starts after it.
-fn reported(seat seat: Seat, zone zone: Int, number number: Int) -> Seat {
+/// Sends the zone the client's terrain gives (0xF2) and settles the seat. The connection
+/// hands 0xF2 to the unit's own process, which tells it the zone later, so a pong comes
+/// before the player's zone is known and its channel joined; the quiet comes after.
+fn reported(
+  time time: driven_time.Time,
+  seat seat: Seat,
+  zone zone: Int,
+) -> Seat {
   let assert Ok(body) =
     terrain_loaded.encode(TerrainLoaded(world_zone_id: zone))
   game_client.send_world(game: seat.game, message_id: 0x00F2, body:)
-  written_to(seat:, number:).1
+  settled(time:, seat:).1
 }
 
-/// The frames the server wrote to the seat up to its answer to a ping.
-fn written_to(seat seat: Seat, number number: Int) -> #(List(Frame), Seat) {
-  let #(frames, have) =
-    game_client.read_until_pong(game: seat.game, have: seat.have, number:)
+/// The frames the server wrote to the seat until nothing more can happen before the driven
+/// clock moves.
+fn settled(
+  time time: driven_time.Time,
+  seat seat: Seat,
+) -> #(List(Frame), Seat) {
+  let #(frames, have) = read_settled(time:, game: seat.game, have: seat.have)
   #(frames, Seat(..seat, have:))
 }
 
@@ -107,20 +115,20 @@ pub fn say_yell_emote_whisper_and_zone_reach_the_right_players_on_the_whole_serv
   let other_zone = seat_at(seats, 3)
   // Each client reports its zone, the third walks out of sight, which the
   // speaker learns by the unit's removal.
-  let speaker = reported(seat: speaker, zone: 6009, number: 1)
-  let neighbour = reported(seat: neighbour, zone: 6009, number: 1)
-  let far = reported(seat: far, zone: 6009, number: 1)
-  let other_zone = reported(seat: other_zone, zone: 648, number: 1)
+  let speaker = reported(time:, seat: speaker, zone: 6009)
+  let neighbour = reported(time:, seat: neighbour, zone: 6009)
+  let far = reported(time:, seat: far, zone: 6009)
+  let other_zone = reported(time:, seat: other_zone, zone: 648)
   let away =
     game_client.moves_body(client_clock: 0, commands: [
       game_client.position_command(x: 5000.0, y: 0.0, z: 0.0),
     ])
   game_client.send_world(game: far.game, message_id: 0x0637, body: away)
   let #(_, speaker) = wait_for_frame(seat: speaker, message_id: 0x0355)
-  let speaker = written_to(seat: speaker, number: 2).1
-  let neighbour = written_to(seat: neighbour, number: 2).1
-  let far = written_to(seat: far, number: 2).1
-  let other_zone = written_to(seat: other_zone, number: 2).1
+  let speaker = settled(time:, seat: speaker).1
+  let neighbour = settled(time:, seat: neighbour).1
+  let far = settled(time:, seat: far).1
+  let other_zone = settled(time:, seat: other_zone).1
 
   // Say, yell and emote reach the player in sight and no one else.
   let speaker =
@@ -147,7 +155,7 @@ pub fn say_yell_emote_whisper_and_zone_reach_the_right_players_on_the_whole_serv
         Seat(..speaker, have:)
       },
     )
-  let speaker = written_to(seat: speaker, number: 3).1
+  let speaker = settled(time:, seat: speaker).1
   let #(heard, neighbour) = heard_lines(seat: neighbour, count: 3)
   assert chat_lines(heard)
     == [
@@ -171,7 +179,7 @@ pub fn say_yell_emote_whisper_and_zone_reach_the_right_players_on_the_whole_serv
       ),
     ]
     as "the player in sight reads the say, the yell and the emote, each on its own channel (the server's choice)"
-  let #(far_heard, far) = written_to(seat: far, number: 3)
+  let #(far_heard, far) = settled(time:, seat: far)
   assert chat_lines(far_heard) == []
     as "a player out of sight, under the same top zone, hears no say"
   let #(other_heard, other_zone) = heard_lines(seat: other_zone, count: 3)
@@ -232,7 +240,7 @@ pub fn say_yell_emote_whisper_and_zone_reach_the_right_players_on_the_whole_serv
       chat_message_id: 8,
     )
   let speaker = Seat(..speaker, have: speaker_have)
-  let speaker = written_to(seat: speaker, number: 5).1
+  let speaker = settled(time:, seat: speaker).1
   let #(neighbour_heard, _) = heard_lines(seat: neighbour, count: 1)
   let #(far_heard, _) = heard_lines(seat: far, count: 1)
   let zone_line = fn(frames) {
@@ -250,7 +258,7 @@ pub fn say_yell_emote_whisper_and_zone_reach_the_right_players_on_the_whole_serv
     as "the player in sight under the same top zone hears the zone line (the server's choice)"
   assert zone_line(far_heard) == expected
     as "and so does the one out of sight: zone reach is the top zone, not sight"
-  let #(other_heard, _) = written_to(seat: other_zone, number: 5)
+  let #(other_heard, _) = settled(time:, seat: other_zone)
   assert zone_line(other_heard) == []
     as "a player under another top zone, though in sight, hears no zone line"
   list.each(seats, fn(seat) { game_client.close(game: seat.game) })
@@ -262,13 +270,13 @@ pub fn a_member_whose_connection_crashes_leaves_its_groups_and_later_lines_reach
   use <- owned_test.run(60_000)
   let time = driven_time.new()
   let #(started, seats) = four_players(time:)
-  let speaker = reported(seat: seat_at(seats, 0), zone: 6009, number: 1)
-  let doomed = reported(seat: seat_at(seats, 1), zone: 6009, number: 1)
+  let speaker = reported(time:, seat: seat_at(seats, 0), zone: 6009)
+  let doomed = reported(time:, seat: seat_at(seats, 1), zone: 6009)
   assert doomed.zone_channel == speaker.zone_channel
     as "the member that will crash shares the speaker's zone channel"
-  let survivor = reported(seat: seat_at(seats, 2), zone: 6009, number: 1)
-  let speaker = written_to(seat: speaker, number: 2).1
-  let survivor = written_to(seat: survivor, number: 2).1
+  let survivor = reported(time:, seat: seat_at(seats, 2), zone: 6009)
+  let speaker = settled(time:, seat: speaker).1
+  let survivor = settled(time:, seat: survivor).1
   let assert Ok(pid) = registry.find_named(started.settings.registry, "ann qu")
     as "the member is in its name group"
   let gone = process.monitor(pid)
