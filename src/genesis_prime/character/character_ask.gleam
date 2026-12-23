@@ -118,6 +118,12 @@
 ////                                                (the write may have committed; no frame, the next
 ////                                                login loads the items, the materials and the
 ////                                                experience the store holds)
+//// GridCrafting an answer of the grid craft ─▶ ReadGridCraft (a start, an additive, a finish or
+////             an abandon: saved, not saved, refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the next
+////                                                login loads what the store holds)
 //// Changing    an answer of the items   ─▶ ReadChanging   (the total after or saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -206,6 +212,7 @@ import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
+import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
@@ -363,6 +370,9 @@ pub type Kind {
   /// The craft `crafted`: the store is asked to take its materials, make its item and add its
   /// experience. The frames and the state wait for the store's answer.
   Crafting(crafted: craft.Crafted, facts: unit_facts.Facts)
+  /// One of the four saves of a grid craft: the frames and the state wait for the store's
+  /// answer.
+  GridCrafting(save: grid_craft.Save)
   /// What a broken harvest node gives: the store is asked to add its materials, stacks and
   /// experience. The frames and the state wait for the store's answer.
   Gathering(gain: gather.Gain, facts: unit_facts.Facts)
@@ -620,6 +630,8 @@ pub type Reading {
     facts: unit_facts.Facts,
     answer: store.ItemsAnswer,
   )
+  /// The answer to a save of a grid craft.
+  ReadGridCraft(save: grid_craft.Save, answer: store.GridCraftAnswer)
   /// The answer of the items to a gather.
   ReadGathering(
     gain: gather.Gain,
@@ -765,6 +777,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
+    | GridCrafting(..)
     | Gathering(..)
     | Changing(..)
     | SavingAchievements(..)
@@ -828,6 +841,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
+    | GridCrafting(..)
     | Gathering(..)
     | Changing(..)
     | SavingAchievements(..)
@@ -886,6 +900,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
+    | GridCrafting(..)
     | Gathering(..)
     | Changing(..)
     | SavingAchievements(..)
@@ -948,6 +963,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         store.ForSchematics(answer:), ExpectsSchematics(read:) ->
           ReadStore(reading: read(answer))
         store.ForTradeskills(answer:), ExpectsTradeskills(read:) ->
+          ReadStore(reading: read(answer))
+        store.ForGridCraft(answer:), ExpectsGridCraft(read:) ->
           ReadStore(reading: read(answer))
         store.ForTaxiNodes(answer:), ExpectsTaxiNodes(read:) ->
           ReadStore(reading: read(answer))
@@ -1031,6 +1048,7 @@ type Expects {
   ExpectsMove(read: fn(store.MoveAnswer) -> Reading)
   ExpectsSchematics(read: fn(store.SchematicsAnswer) -> Reading)
   ExpectsTradeskills(read: fn(store.TradeskillsAnswer) -> Reading)
+  ExpectsGridCraft(read: fn(store.GridCraftAnswer) -> Reading)
   ExpectsTaxiNodes(read: fn(store.TaxiNodesAnswer) -> Reading)
   ExpectsBind(read: fn(store.BindAnswer) -> Reading)
   ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
@@ -1117,6 +1135,8 @@ fn expects(kind kind: Kind) -> Expects {
       })
     Crafting(crafted:, facts:) ->
       ExpectsItems(fn(answer) { ReadCrafting(crafted:, facts:, answer:) })
+    GridCrafting(save:) ->
+      ExpectsGridCraft(fn(answer) { ReadGridCraft(save:, answer:) })
     Gathering(gain:, facts:) ->
       ExpectsItems(fn(answer) { ReadGathering(gain:, facts:, answer:) })
     Changing(change:, seq:, place:) ->
@@ -1284,6 +1304,7 @@ fn what(kind kind: Kind) -> String {
       "the opening of the loot bag " <> int.to_string(bag.item_guid)
     Crafting(crafted:, ..) ->
       "the craft of the schematic " <> int.to_string(crafted.schematic_id)
+    GridCrafting(save:) -> grid_craft.save_text(save)
     Gathering(..) -> "the gather of a harvest node"
     Changing(change:, ..) -> path_window.change_named(change:)
     Binding(bind_point_id:) ->
@@ -1375,6 +1396,7 @@ fn not_asked(kind kind: Kind) -> Next {
     UnlockingGeneric(..) -> asked_for(kind:, asked: "a generic unlock")
     OpeningBag(..) -> asked_for(kind:, asked: "the opening of a loot bag")
     Crafting(..) -> asked_for(kind:, asked: "a craft")
+    GridCrafting(..) -> asked_for(kind:, asked: "a grid craft")
     Gathering(..) -> asked_for(kind:, asked: "a gather")
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) -> asked_for(kind:, asked: "an achievement save")

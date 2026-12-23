@@ -367,6 +367,8 @@ pub type Waiting {
   )
   /// The pick of the item a loot bag the character opens gives, among `drops`.
   WaitingBagOpen(bag: store.HeldItem, drops: List(Drop))
+  /// Where an accepted additive moves the marker of the grid craft held.
+  WaitingAdditive(addition: grid_craft.Addition, seq: Int)
   /// The items a broken harvest node gives.
   WaitingGather(gathered: harvest_node.Gathered, facts: unit_facts.Facts)
   /// The number of a random roll the player asked for, drawn in `range`, to be written with the
