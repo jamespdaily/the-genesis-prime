@@ -35,7 +35,6 @@
 //// right after row 3 and the verdict ends the run after row 5, so rows 4 and 5 print after a
 //// judged failure.
 
-import argv
 import bots/frame_reader
 import bots/friend_bot
 import bots/game_client.{type Game}
@@ -261,15 +260,7 @@ fn with_slots(settings: Settings) -> Settings {
 }
 
 pub fn main() -> Nil {
-  let first = case argv.load().arguments {
-    [] -> 0
-    [number] ->
-      case int.parse(number) {
-        Ok(first) -> first
-        Error(Nil) -> panic as "the argument is the number of the first account"
-      }
-    _ -> panic as "the only argument is the number of the first account"
-  }
+  let first = load_player.first_account()
   load_run.start_clients()
   let peer = load_run.start_peer()
   let started =
@@ -434,14 +425,10 @@ fn create_targets(
   })
 }
 
-/// The player's game connection with its character in the world and the auth connection that
-/// goes with it. A frame the server still writes after the entry's last message (0x01BC) is
-/// taken here, so a burst's count of other frames is its own; no message ends those writes,
-/// so this waits for the time, not an event, and what it waits for is not measured.
+/// A player in the world, with what the server wrote at its entry already taken, so a burst's
+/// count of other frames is its own.
 fn enter(account account: Account, ports ports: Ports) -> Player {
-  let #(game, auth, _character_id, kept) = load_player.enter(account:, ports:)
-  process.sleep(1000)
-  let #(_late, have) = game_client.drain(game:, have: kept)
+  let #(game, auth, have) = load_player.enter_settled(account:, ports:)
   Player(login_name: account.login_name, game:, auth:, have:)
 }
 

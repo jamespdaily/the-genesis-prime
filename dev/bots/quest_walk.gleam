@@ -308,9 +308,10 @@ pub fn walk_all(
 }
 
 /// What the walker leaves out or stops at, for the coverage measure. The counts are the
-/// walker's lines of one whole-world run over the world database (5,194 Quest2 rows); the
-/// 278 lost fights and 76 of the 82 missed presses are from a later run of the 423 quests
-/// that run had stopped for the walker's own reasons.
+/// walker's lines of one whole-world run over the world database (5,194 Quest2 rows), but
+/// for the fights: those are from a run of 43 of the 423 quests that run had stopped for the
+/// walker's own reasons, and quest 10541 from the committed walk
+/// (`test/fixture/quest_walk/baseline.tsv`).
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
@@ -327,11 +328,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest walk",
-      missing: "the fight bot stops 82 quests at a press with no go or miss on its target, among them the fourth kill of quest 5864, whose targets include creature 25993, and a press on a unit of creature 73465 in quest 10541, which completes when walked alone; why the press misses is open",
+      missing: "the fight bot learns that a unit is dead from 0x88c alone, so it presses a creature whose 0x262 creates it dead (health 0) as if it lived: the press hits nothing and the quest stops at the bot's own check, as quest 4714 does when quest 4713 has just killed a creature 20905 in the same world; quest 10541 of the committed walk stops at a press on a unit of creature 73465 that hits nothing, though it completes when walked alone, and that cause is open",
     ),
     gap.Entry(
       area: "Quest walk",
-      missing: "the fight bot loses the fight of 278 quests: its unit dies 3 times on the quest, so the walk states nothing for them past the accept; it fights with its level-1 abilities at every level, and why it loses is not measured",
+      missing: "the fight bot loses fights: its unit dies 3 times on the quest, so the walk states nothing for it past the accept; 2 of the 43 fight quests walked with the followed target, the level's gear and the rests end so (quests 3889 and 3913), and the other 380 of those 423 quests are not walked with them; it fights with its level-1 abilities at every level, and why it loses the two is not measured",
     ),
     gap.Entry(
       area: "Quest walk",

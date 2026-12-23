@@ -163,6 +163,17 @@ pub fn the_live_spawn_rows_have_an_index_on_world_and_id_test() -> Nil {
     |> string.replace("$1::int", "21")
     |> string.replace("$2::int", "48")
     |> string.replace("$3::int", "5000")
+  // Postgres passes over an index that was built while another transaction was open, for as long
+  // as an older one runs anywhere on the server (`indcheckxmin`). The test databases are copies of
+  // one that was migrated beside other runs, so the copy builds the index again, with nobody else
+  // in it.
+  assert database_support.printed(
+      shared:,
+      database:,
+      query: "reindex index spawn_page",
+    )
+    == ""
+    as "the index was built again, which psql's quiet mode prints nothing for"
   let plan =
     database_support.printed(
       shared:,

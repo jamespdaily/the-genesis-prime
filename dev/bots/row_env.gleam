@@ -61,6 +61,7 @@ pub fn env(
         False -> Nil
       }
     },
+    now:,
     rows:,
     settled: fn(_) {
       panic as "settled was called on a real clock: the turret flow, which waits on the server's processes, is never played over a real socket (silence.Open)"

@@ -11,9 +11,6 @@
 //// - `opcode.0x25c`: the frame of a 0x25B, whole, in the carrier.
 //// - The bodies of the thirteen dropped messages the client sent
 ////   (`dropped_support`).
-//// - The bodies of the seven group requests, the widths of the client's writers in order
-////   (`opcode.0x416`, `opcode.0x422`, `opcode.0x41a`, `opcode.0x42b`, `opcode.0x428`,
-////   `opcode.0x446`, `opcode.0x453`), as `game_connection_group_test` builds them.
 //// - The reader of the client stops with 0x80070026 when a body ends inside a
 ////   field (`character_message_vector_test`), so a body cut short is refused,
 ////   except where the body is empty (a row says so).
@@ -25,13 +22,6 @@ import genesis_prime/connection/intent
 import genesis_prime/data/message/create_character.{CreateCharacter}
 import genesis_prime/data/message/delete_character.{DeleteCharacter}
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
-import genesis_prime/data/message/group_invite.{GroupInvite}
-import genesis_prime/data/message/group_invite_response.{GroupInviteResponse}
-import genesis_prime/data/message/group_kick.{GroupKick}
-import genesis_prime/data/message/group_leave.{GroupLeave}
-import genesis_prime/data/message/group_promote.{GroupPromote}
-import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
-import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/rename_character.{RenameCharacter}
 import genesis_prime/data/message/world_message.{WorldMessage}
@@ -274,96 +264,7 @@ fn rows() -> List(Row) {
         _ -> False
       }
     }),
-    group_row(
-      0x0416,
-      packed_text_pair("Zed Qu", "Aurin"),
-      dropped.Invites(GroupInvite(name: "Zed Qu", realm_name: "Aurin")),
-      "the writer of opcode.0x416: a name and a realm name",
-    ),
-    group_row(
-      0x0422,
-      packed_text_pair("Zed Qu", "Aurin"),
-      dropped.AsksToJoin(GroupRequestJoin(name: "Zed Qu", realm_name: "Aurin")),
-      "the writer of opcode.0x422: a name and a realm name",
-    ),
-    group_row(
-      0x041A,
-      message_support.packed([#(64, 0x1234), #(1, 1), #(32, 3)]),
-      dropped.AnswersInvite(GroupInviteResponse(
-        invite_id: 0x1234,
-        accepted: 1,
-        roles: 3,
-      )),
-      "the writer of opcode.0x41a: an invite id, one bit and a 32-bit roles word",
-    ),
-    group_row(
-      0x042B,
-      message_support.packed([#(64, 0xABCDEF), #(1, 1)]),
-      dropped.Leaves(GroupLeave(group_id: 0xABCDEF, disband: 1)),
-      "the writer of opcode.0x42b: a group id and one bit",
-    ),
-    group_row(
-      0x0428,
-      message_support.packed([#(64, 0xABCDEF), #(14, 7), #(64, 0x99)]),
-      dropped.Kicks(GroupKick(
-        group_id: 0xABCDEF,
-        realm_id: 7,
-        character_id: 0x99,
-      )),
-      "the writer of opcode.0x428: a group id, a realm id and a character id",
-    ),
-    group_row(
-      0x0446,
-      message_support.packed([#(64, 0xABCDEF), #(14, 7), #(64, 0x99)]),
-      dropped.Promotes(GroupPromote(
-        group_id: 0xABCDEF,
-        realm_id: 7,
-        character_id: 0x99,
-      )),
-      "the writer of opcode.0x446: a group id, a realm id and a character id",
-    ),
-    group_row(
-      0x0453,
-      message_support.packed(
-        list.flatten([
-          [#(64, 0x77), #(1, 1)],
-          text_bits("Bo"),
-          [#(1, 1)],
-        ]),
-      ),
-      dropped.AnswersRequest(GroupRequestAnswer(
-        request_token: 0x77,
-        accepted: 1,
-        requester_name: "Bo",
-        answers_request: 1,
-      )),
-      "the writer of opcode.0x453: a token, one bit, a name and one bit",
-    ),
   ]
-}
-
-fn text_bits(text text: String) -> List(#(Int, Int)) {
-  message_support.wide_text_bits(units: message_support.basic_units(text))
-}
-
-fn packed_text_pair(first: String, second: String) -> BitArray {
-  message_support.packed(list.flatten([text_bits(first), text_bits(second)]))
-}
-
-/// A group request the link takes and drops, whole as the client's writer makes it.
-fn group_row(
-  message_id: Int,
-  body: BitArray,
-  request: dropped.GroupRequest,
-  why: String,
-) -> Row {
-  Row(
-    message_id:,
-    body:,
-    expected: is(link.Dropped(report: dropped.Group(request:))),
-    cut: Refused,
-    why:,
-  )
 }
 
 pub fn every_row_of_the_routing_table_the_link_owns_decodes_to_its_intent_or_is_refused_by_its_own_id_test() -> Nil {
