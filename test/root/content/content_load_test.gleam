@@ -806,7 +806,9 @@ pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> 
   // (`a_database_that_answers_late_is_waited_for_and_loaded_from_test` counts the started); it
   // places the talk, use and choice stands of other worlds' circles too, which start nowhere.
   // The ids term holds every stored row's id and every placed row's, started or not, so a
-  // quest's used objects of either are kept.
+  // quest's used objects of either are kept. The fixture holds the whole PublicEvent table and the
+  // rows it reaches, so marker 9200 (World 426, the anchor of PublicEvent 154) is read and
+  // objective 4535 places Creature2 12526 there, one of the started rows.
   let database = database_support.new_database(on: database_support.shared())
   let #(loaded, key) = content_support.load(database:)
   assert loaded == Ok(Nil)
@@ -839,8 +841,8 @@ pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> 
   })
     as "each placed row the two worlds' terms hold is in the term"
   assert [list.length(placed_ids), list.length(above_the_stored(started))]
-    == [101, 86]
-    as "the term holds 101 placed ids, the 86 the two worlds' terms start and the 15 of the talk, use and choice stands at the circles of other worlds, in no term of these two"
+    == [102, 87]
+    as "the term holds 102 placed ids, the 87 the two worlds' terms start and the 15 of the talk, use and choice stands at the circles of other worlds, in no term of these two"
   assert above_the_stored(started) != []
     as "the load places rows in the migrated database's worlds"
 }
@@ -1393,7 +1395,7 @@ create view content_import as select file, rows, imported_at, case when nextval(
   assert content_support.terms(key) == [] as "a refused load puts no term"
 }
 
-pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_85_less_the_38_receiver_stands_they_serve_test() -> Nil {
+pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_87_less_the_38_receiver_stands_they_serve_test() -> Nil {
   // deadline: the shared load takes about 20 s and this test's own load as long, with the import
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")

@@ -23,10 +23,10 @@ pub fn the_gaps_name_the_prerequisite_quests_the_type_33_objective_the_fight_sto
   assert says(["type 33", "9097", "9101"])
     as "a gap names the quests that stop at the type 33 objective"
   assert says([
-    "0x88c alone", "health 0", "4714", "4713", "20905", "10541", "73465",
-    "is open",
+    "does not wait", "lies dead until its respawn", "release time", "73743",
+    "10540", "10541",
   ])
-    as "a gap names the corpse the bot presses and the two quests a missed press stops"
+    as "a gap names the used up units the walker does not wait for"
   assert says([
     "dies 3 times", "2 of the 43", "3889", "3913", "380 of those 423",
     "is not measured",

@@ -367,6 +367,11 @@ const armor_family = 1
 
 const weapon_family = 2
 
+/// Whether the Item2Family is armor or weapons.
+pub fn is_armor_or_weapon(family family: Int) -> Bool {
+  family == armor_family || family == weapon_family
+}
+
 const unrated_family = 26
 
 /// Item2.flags bit 3: the item scales with the wearer's level.

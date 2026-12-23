@@ -24,6 +24,14 @@ const pve_track = 5
 
 const reward_item = 90_844
 
+/// The reward of one stack of the test's item made at a place of the bags.
+fn item_at(bag_index bag_index: Int) -> store.TrackReward {
+  store.TrackItem(account_store_support.one_new_stack(
+    item2: reward_item,
+    bag_index:,
+  ))
+}
+
 /// The credits the character holds, read straight from the table, 0 for no row.
 fn credits_of(store store: Store, character_id character_id: Int) -> Int {
   let assert Ok(returned) =
@@ -50,7 +58,7 @@ fn claim(
   epoch epoch: store.SessionEpoch,
   expected expected: Int,
   row row: store.HeldRewardTrack,
-  placed placed: store.Placed,
+  reward reward: store.TrackReward,
   credits_held credits_held: Int,
   credits_after credits_after: Int,
 ) -> store.ItemsAnswer {
@@ -63,7 +71,7 @@ fn claim(
         session_epoch: epoch,
         expected_claimed_mask: expected,
         row:,
-        placed:,
+        reward:,
         credits_held:,
         credits_after:,
       )),
@@ -93,7 +101,7 @@ pub fn claiming_a_milestone_stores_the_bit_the_item_and_the_credits_in_one_trans
     == Ok(Nil)
   let after =
     HeldRewardTrack(reward_track_id: pve_track, points: 5000, claimed_mask: 16)
-  let assert RewardTrackClaimed(made: [made], credits: 500_000, row:) =
+  let assert RewardTrackClaimed(made: [made], credits: 500_000, row:, ..) =
     claim(
       store:,
       account:,
@@ -101,10 +109,7 @@ pub fn claiming_a_milestone_stores_the_bit_the_item_and_the_credits_in_one_trans
       epoch:,
       expected: 0,
       row: after,
-      placed: account_store_support.one_new_stack(
-        item2: reward_item,
-        bag_index: 0,
-      ),
+      reward: item_at(0),
       credits_held: 0,
       credits_after: 500_000,
     )
@@ -139,12 +144,14 @@ pub fn claiming_a_milestone_stores_the_bit_the_item_and_the_credits_in_one_trans
       epoch:,
       expected: 16,
       row: later,
-      placed: Placed(
-        item2_id: Item2Id(reward_item),
-        grow: [
-          StackGrowth(item_guid: 987_654_321, held_count: 1, new_count: 2),
-        ],
-        make: [],
+      reward: store.TrackItem(
+        Placed(
+          item2_id: Item2Id(reward_item),
+          grow: [
+            StackGrowth(item_guid: 987_654_321, held_count: 1, new_count: 2),
+          ],
+          make: [],
+        ),
       ),
       credits_held: 500_000,
       credits_after: 500_000,
@@ -173,10 +180,7 @@ pub fn claiming_a_milestone_stores_the_bit_the_item_and_the_credits_in_one_trans
       epoch:,
       expected: 16,
       row: later,
-      placed: account_store_support.one_new_stack(
-        item2: reward_item,
-        bag_index: 1,
-      ),
+      reward: item_at(1),
       credits_held: 100,
       credits_after: 500_000,
     )
@@ -205,10 +209,7 @@ pub fn claiming_a_milestone_stores_the_bit_the_item_and_the_credits_in_one_trans
       epoch:,
       expected: 16,
       row: later,
-      placed: account_store_support.one_new_stack(
-        item2: reward_item,
-        bag_index: 1,
-      ),
+      reward: item_at(1),
       credits_held: 500_000,
       credits_after: 500_000,
     )
@@ -229,10 +230,7 @@ pub fn claiming_a_milestone_stores_the_bit_the_item_and_the_credits_in_one_trans
       epoch:,
       expected: 0,
       row: pvp,
-      placed: account_store_support.one_new_stack(
-        item2: reward_item,
-        bag_index: 2,
-      ),
+      reward: item_at(2),
       credits_held: 500_000,
       credits_after: 500_000,
     )
@@ -245,6 +243,43 @@ pub fn claiming_a_milestone_stores_the_bit_the_item_and_the_credits_in_one_trans
     )
     == Ok(pvp)
     as "the row of the PvP track is stored"
+  // A choice of an account item puts an entry in the account's inventory with the bit.
+  let chosen =
+    HeldRewardTrack(reward_track_id: 3, points: 1000, claimed_mask: 2)
+  let entry_of = store.TrackAccountItem(account_item_id: 2486)
+  assert account_store_support.account_items_of(store:, account:) == []
+    as "an item choice adds no entry"
+  let assert RewardTrackClaimed(made: [], row: stored, held_items:, ..) =
+    claim(
+      store:,
+      account:,
+      character_id: mine,
+      epoch:,
+      expected: 0,
+      row: chosen,
+      reward: entry_of,
+      credits_held: 500_000,
+      credits_after: 500_000,
+    )
+    as "the account item claim is saved and makes no stack"
+  assert stored == chosen
+  let assert [entry] = held_items as "the answer carries the entry with its id"
+  assert entry.account_item_id == 2486
+  assert account_store_support.account_items_of(store:, account:) == [entry]
+  // Credits other than held refuse the claim, and no entry is added.
+  assert claim(
+      store:,
+      account:,
+      character_id: mine,
+      epoch:,
+      expected: 2,
+      row: HeldRewardTrack(..chosen, claimed_mask: 6),
+      reward: entry_of,
+      credits_held: 100,
+      credits_after: 500_000,
+    )
+    == ItemsNotSaved
+  assert account_store_support.account_items_of(store:, account:) == [entry]
   account_store_support.stop(store)
 }
 
@@ -277,10 +312,7 @@ pub fn a_claim_of_a_bit_already_stored_changes_nothing_and_says_so_test() -> Nil
       epoch:,
       expected: 0,
       row: stored,
-      placed: account_store_support.one_new_stack(
-        item2: reward_item,
-        bag_index: 0,
-      ),
+      reward: item_at(0),
       credits_held: 0,
       credits_after: 500_000,
     )
@@ -318,15 +350,26 @@ pub fn a_claim_of_a_bit_already_stored_changes_nothing_and_says_so_test() -> Nil
       epoch:,
       expected: 0,
       row: HeldRewardTrack(reward_track_id: 4, points: 1000, claimed_mask: 16),
-      placed: account_store_support.one_new_stack(
-        item2: reward_item,
-        bag_index: 0,
-      ),
+      reward: item_at(0),
       credits_held: 0,
       credits_after: 0,
     )
     == ItemsNotSaved
     as "a mask that moved by another milestone's bit is not an already made claim"
+  // Nor does an account item choice of the claimed bit add an entry.
+  assert claim(
+      store:,
+      account:,
+      character_id: mine,
+      epoch:,
+      expected: 0,
+      row: stored,
+      reward: store.TrackAccountItem(account_item_id: 2486),
+      credits_held: 0,
+      credits_after: 500_000,
+    )
+    == RewardTrackAlreadyClaimed(row: stored)
+  assert account_store_support.account_items_of(store:, account:) == []
   account_store_support.stop(store)
 }
 
@@ -367,10 +410,7 @@ pub fn a_claim_after_the_login_is_not_current_is_not_saved_test() -> Nil {
         points: 5000,
         claimed_mask: 16,
       ),
-      placed: account_store_support.one_new_stack(
-        item2: reward_item,
-        bag_index: 0,
-      ),
+      reward: item_at(0),
       credits_held: 0,
       credits_after: 500_000,
     )
@@ -414,10 +454,7 @@ pub fn a_claim_after_the_login_is_not_current_is_not_saved_test() -> Nil {
       epoch: old_epoch,
       expected: 0,
       row: stored,
-      placed: account_store_support.one_new_stack(
-        item2: reward_item,
-        bag_index: 0,
-      ),
+      reward: item_at(0),
       credits_held: 0,
       credits_after: 0,
     )
@@ -436,10 +473,7 @@ pub fn a_claim_after_the_login_is_not_current_is_not_saved_test() -> Nil {
         points: 5000,
         claimed_mask: 16,
       ),
-      placed: account_store_support.one_new_stack(
-        item2: reward_item,
-        bag_index: 0,
-      ),
+      reward: item_at(0),
       credits_held: 0,
       credits_after: 500_000,
     )

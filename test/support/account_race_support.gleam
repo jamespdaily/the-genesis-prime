@@ -182,11 +182,17 @@ pub fn asked_over_the_token_row(
   scene scene: Scene,
   requests requests: List(store.Request),
 ) -> List(store.Answer) {
-  let open =
-    table_lock_support.hold_open(
-      pool: scene.store.pool,
-      work: lock_the_token_row(scene),
-    )
+  asked_over(scene:, lock: lock_the_token_row(scene), requests:)
+}
+
+/// The answers to `requests`, in the order given, each started while a transaction of the
+/// test holds what `lock` takes, and all of them waiting before it is released.
+pub fn asked_over(
+  scene scene: Scene,
+  lock lock: fn(pog.Connection) -> Nil,
+  requests requests: List(store.Request),
+) -> List(store.Answer) {
+  let open = table_lock_support.hold_open(pool: scene.store.pool, work: lock)
   let replies = list.map(requests, fn(request) { start(scene:, request:) })
   await_waiting(scene:, count: list.length(requests))
   table_lock_support.release_lock(open)

@@ -26081,6 +26081,41 @@ proof = "Saved C 0x1403f8070.c and 0x14068f2f0.c (both b94a1e3e5c2b3902): both g
 grade = "fairly sure"
 gap = "Read from the decompile, not run."
 
+["0x14007b490"]
+name = "ReadPublicEventObjectiveUpdate"
+statement = "Reads one public event objective update, the body of message 0x132 and each entry of message 0x112: objective id (15 bits); its state (ReadPublicEventObjectiveState); busy flag (1 bit); elapsed time in ms, notification mode (32 bits each); a 32-bit count and that many WorldLocation2 ids (32 bits each); a 32-bit count and that many pairs of WorldSocket id (14 bits) and WorldLocation2 id (17 bits)."
+proof = "Saved C 0x14007b490.c (8eb22adb6de47956) in read order; the pair reader is 0x14007b430."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x14007b620"]
+name = "ReadPublicEventJoin"
+statement = "Reads message 0x112: event id (14 bits); team (14 bits); elapsed time in ms (32 bits); busy flag (1 bit); a 32-bit count and that many objective updates (ReadPublicEventObjectiveUpdate); a 32-bit count and that many WorldLocation2 ids (32 bits each); reward type and three reward thresholds (32 bits each); a WorldSocket id (14 bits)."
+proof = "Saved C 0x14007b620.c (8eb22adb6de47956) in read order."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x14007a220"]
+name = "ReadPublicEventLeave"
+statement = "Reads message 0x113: event id (14 bits), then leave reason (32 bits)."
+proof = "Saved C 0x14007a220.c (8eb22adb6de47956) in read order."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x14007bb80"]
+name = "ReadPublicEventEnd"
+statement = "Reads message 0xd6: event id (14 bits); end reason and elapsed time in ms (32 bits each); the player's stats (ReadPublicEventStats); a 32-bit count of team entries, each a team (14 bits) and stats; a 32-bit count of participant entries, each a team (14 bits), unit id (32 bits), realm and character id, class and path (32 bits each) and stats; a 32-bit count of objectives, each an id (15 bits) and a status (32 bits); reward tier, reward type and three reward thresholds (32 bits each)."
+proof = "Saved C 0x14007bb80.c (8eb22adb6de47956) in read order; the team entry reader is 0x14007b9e0 and the participant entry reader 0x14007ba50."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x14068ef30"]
+name = "LuaPublicEventObjectiveGetRequiredCount"
+statement = "Lua PublicEventObjective:GetRequiredCount. Types 24, 25 and 30 give 0; types 27 and 32 give the required count (PublicEventObjectiveRequiredCount), read unsigned, times a constant. Any other type gives 100 when either of two tests of the objective holds or publicEventObjectiveFlags has bit 0x4000; else type 13 gives the failure time in seconds, read unsigned, and the rest give the required count as a signed int."
+proof = "Saved C 0x14068ef30.c (8eb22adb6de47956); name from the Lua method table 0x140c5cc80."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The two tests (method table slots 0x1d8 and 0x1e0) were not read."
+
 ["0x14007b930"]
 name = "ReadPublicEventStats"
 statement = "Reads a public event stats block, shared by messages 0xd6, 0x130 and 0x137: a 32-bit mask, a 5-bit number of values, then that many 32-bit values. A set bit of the mask means the stat is present, and the values follow in bit order. Stat ids 0 to 13 are bits 0 to 13, ids 100 to 103 are bits 14 to 17, and ids 200 to 205 are bits 18 to 23."
@@ -27331,3 +27366,23 @@ statement = "Leaves ground placement mode: the client drops the spell the player
 proof = "Saved C 0x1403a1510.c (hash 8eb22adb6de47956): game 0x6ce8 (the spell being placed, record opcode.0x9b) = 0, 0x6cf0 to 0x6d00 and 0x6d20 reset, the list at 0x6348 emptied; no send. 0x1403a1600 is true when the placed spell's targeting is 4, 7 or 8. 0x1403b9920 lines 37 to 41: only in the set 0 path, and only when the placed spell's id equals the slot's (shortcut 0x114). Spell4Base 25520 has spell4TargetMechanicId 1, whose targetType is 0."
 grade = "fairly sure"
 gap = "Twelve saved C files call it; only 0x1403b9920, 0x1403b9c60 and the four cast functions (0x1403998e0, 0x14039a040, 0x14039ac90, 0x14039b340) were read for when. That the list at 0x6348 holds the preview shapes is read from 0x14053a210, which fills it from the placed spell's rows."
+
+["vector.opcode.0x839.body"]
+statement = "Message 0x839's body as the client's writer makes it for the held entry id 0x0123456789ABCDEF: the 8 bytes efcdab89 67452301."
+proof = "The client's writer WriteUint64Body 0x14007d840 run on the query process's emulator (2026-12-22), with a planted stream object (chunk pointer at 8, bit offset 0 at 0x10), chunk (end at 0x18, write pointer at 0x20 over 64 zero bytes) and record (the id), calls followed: result 0 and those bytes in the buffer."
+grade = "sure"
+
+["vector.opcode.0x96d.body"]
+statement = "Message 0x96D's body read by the client: a count of 2, then the entry id 0x0123456789ABCDEF, AccountItem 2485, the 5-bit number 0x15, the flag 1, realm 7 and character 153, then the entry id 2, AccountItem 0x11223344 and four zeros, are the bytes 02000000 efcdab89 67452301 b5090000 f5019009 00000000 00002000 00000000 00004034 23120100 00000000 00000000 00 (49 bytes, 392 bits), which the reader takes back whole."
+proof = "The client's own reader, scripts/client_oracle.py check 0x96d on these bytes (2026-12-22): result 'ACCEPTED whole', bits_read 392, total_bits 392. The bytes are the values packed in the widths of record 0x1400a9c20 after the 32-bit count; test/data/message/account_item_message_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x975.body"]
+statement = "Message 0x975's body read by the client: one entry with no count, the entry id 0x0123456789ABCDEF, AccountItem 2485, the 5-bit number 0x15, the flag 1, realm 7 and character 153, is the bytes efcdab89 67452301 b5090000 f5019009 00000000 000000 (23 bytes, 180 bits), which the reader takes back whole."
+proof = "The client's own reader, scripts/client_oracle.py check 0x975 on these bytes (2026-12-22): result 'ACCEPTED whole', bits_read 180, total_bits 184. The bytes are the values packed in the widths of record 0x1400a9c20, which the reader of 0x975 reaches by 0x14008062b jmp 0x1400a9c20; test/data/message/account_item_message_test.gleam asserts them."
+grade = "sure"
+
+["vector.opcode.0x97c.body"]
+statement = "Message 0x97C's body read by the client for the entry id 0x0123456789ABCDEF: the 8 bytes efcdab89 67452301, which the reader takes back whole."
+proof = "The client's own reader, scripts/client_oracle.py check 0x97c on these bytes (2026-12-22): result 'ACCEPTED whole', bits_read 64, total_bits 64. The reader is ReadUint64Body, and the handler compares the number it read at 0x140004c83 cmp qword ptr [rax], rdx."
+grade = "sure"

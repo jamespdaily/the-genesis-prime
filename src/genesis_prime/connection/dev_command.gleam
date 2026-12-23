@@ -194,6 +194,16 @@ pub fn run(
         ),
         command: "!currency account",
       )
+    dev_command.AddAccountItem(account_item_id:) ->
+      in_world(
+        session:,
+        now:,
+        written:,
+        message: character_message.AccountItemGiven(
+          account_item_id: account_item_id.value,
+        ),
+        command: "!account-item",
+      )
     dev_command.GiveItem(item2_id:, count:) ->
       given(session:, now:, written:, item2_id:, count:)
     dev_command.CompleteQuest(quest2_id:) ->
