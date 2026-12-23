@@ -350,7 +350,7 @@ pub const landing_bytes = 8
 /// Where the marker lies after `additive` is added to a craft whose marker lies at `marker`: the
 /// marker plus the additive's vector plus a point inside the additive's radius, every part of
 /// that circle as likely as any other of its size. No client code draws the point, so how it is
-/// spread is a marked guess.
+/// spread is a marked guess, the same as bezgelor's (`crafting/grid.ex`, `apply_additive`).
 pub fn landed(
   marker marker: GridPoint,
   additive additive: TradeskillAdditive,
@@ -578,7 +578,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crafting",
-      missing: "how an additive's landing spreads inside its radius: an even spread over the circle's area is a marked guess",
+      missing: "how an additive's landing spreads inside its radius: an even spread over the circle's area is a marked guess, the same as bezgelor's (crafting/grid.ex)",
     ),
     gap.Entry(
       area: "Crafting",

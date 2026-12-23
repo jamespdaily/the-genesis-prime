@@ -35,6 +35,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
+import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/float32
@@ -54,19 +55,25 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/platform/store/store.{type CurrentCraft, CurrentCraft}
+import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/item/item_frame
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/craft_spell
+import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/sight/shown
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set
+import map/map_support
 import shared/item/item_charge_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import support/path_unlock_support
+import support/place_support
 import support/planted_table.{Integer}
 import support/trainer_support as trainers
 import tools/owned_test
@@ -555,6 +562,171 @@ pub fn a_grid_craft_start_takes_the_materials_and_tells_the_craft_at_the_origin_
     list.filter(after.items, fn(item) { item.item_guid == 9001 })
     as "the bag stack stays"
   assert stack.stack_count == 2 as "and holds what was not taken"
+}
+
+/// The commands the outs give the trades service.
+fn traded(outs outs: List(Out)) -> List(trades_rule.Command) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.Traded(effect: trade.TellTrades(message:, ..)) ->
+        Ok(message.command)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The bench's character in an open trade with a player beside it, in which it has offered as
+/// `asked` says, and the trade.
+fn offering(
+  bench bench: Bench,
+  asked asked: trade.Asked,
+) -> #(State, trades_rule.InviteRef) {
+  let facts = facts_support.at(picture: bench.picture, now_ms: 500)
+  let partner =
+    unit_facts.AnotherPlayer(
+      address: Some(map_support.address(number: 2)),
+      place: Some(facts.place),
+      hit_radius: place_support.player_hit_radius,
+      faction_id: bench.state.loaded.faction_id,
+    )
+  let sends = fn(asked) {
+    character_message.Forwarded(
+      seq: 1,
+      intent: intent_character.Trade(asked),
+      facts: unit_facts.Facts(
+        ..facts,
+        units: dict.insert(facts.units, 102, partner),
+      ),
+    )
+  }
+  let #(state, outs) =
+    step(state: bench.state, bench:, message: sends(trade.Invites(102)))
+  let assert [trades_rule.Inviting(invite:)] = traded(outs:)
+    as "the service is told of the invite"
+  let #(state, _) =
+    driver.steps(state:, rules: bench.rules, messages: [
+      character_message.TradeDelivered(trades_rule.Registered(invite:)),
+      character_message.TradeDelivered(trades_rule.Resulted(
+        invite,
+        trades_rule.PlayerAcceptedInvite,
+      )),
+    ])
+  let #(state, outs) = step(state:, bench:, message: sends(asked))
+  let assert [_] = traded(outs:) as "the offer is told"
+  #(state, invite)
+}
+
+/// The trades service takes back both commits at a stack taken back or credits offered anew
+/// (`trade_offer_test`), so the command is what the partner's safety hangs on.
+pub fn a_grid_craft_start_that_takes_an_offered_stack_takes_it_back_from_the_trade_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bench =
+    on_the_fixture(
+      Setup(
+        ..setup(),
+        satchel: [store.HeldMaterial(material_id: metal_id, count: 4)],
+        bags: [#(14_974, 4), #(14_974, 5)],
+      ),
+    )
+  // The start takes the four of the first stack (guid 9001) and none of the second.
+  list.each([#(9001, True), #(9002, False)], fn(row) {
+    let #(item_guid, taken_back) = row
+    let #(state, invite) = offering(bench:, asked: trade.AddsItem(item_guid:))
+    let #(asking, outs) =
+      step(
+        state:,
+        bench:,
+        message: asked(bench:, asked: grid_craft.Starts(start(schematic: base))),
+      )
+    let assert store.StartCraft(taken: [stack], ..) = the_ask(outs:)
+      as "a start that takes one stack"
+    assert stack.item_guid == 9001 as "the first in the bag"
+    assert traded(outs:) == [] as "the offer stands while nothing is saved"
+    let #(after, told) =
+      saved(state: asking, bench:, answer: store.CraftStarted(craft_id:))
+    assert after.grid_craft.current != None as "the craft is held"
+    assert traded(outs: told)
+      == case taken_back {
+        True -> [trades_rule.WithdrawItem(invite:, item_guid:)]
+        False -> []
+      }
+      as "only a stack the start took is taken back"
+  })
+}
+
+pub fn a_grid_craft_additive_that_takes_offered_credits_takes_them_back_from_the_trade_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The purse holds 100 and the additive costs 7, so it leaves 93.
+  let bench = on_the_fixture(crafting_at(x: 0.0, y: 0.0))
+  list.each([#(94, True), #(93, False)], fn(row) {
+    let #(amount, taken_back) = row
+    let #(state, invite) = offering(bench:, asked: trade.SetsMoney(amount:))
+    let #(asking, outs) = added(state:, bench:, item2: east_additive)
+    assert traded(outs:) == [] as "the offer stands while nothing is saved"
+    let #(_, told) = saved(state: asking, bench:, answer: store.AdditiveAdded)
+    assert traded(outs: told)
+      == case taken_back {
+        True -> [trades_rule.OfferCredits(invite:, amount: 0)]
+        False -> []
+      }
+      as "credits the purse no longer holds are offered as none"
+  })
+}
+
+/// A stack keeps its own soulbound bit and does not join one without it, so a player can hold
+/// one material in both. The client counts a material by its Item2 and its place and reads no
+/// flag (`0x1403ac840`), so a start counts both; it takes the lower place first.
+pub fn a_grid_craft_start_takes_bound_and_unbound_stacks_of_one_material_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bench =
+    on_the_fixture(
+      Setup(
+        ..setup(),
+        satchel: [store.HeldMaterial(material_id: metal_id, count: 4)],
+        bags: [#(14_974, 2), #(14_974, 3)],
+      ),
+    )
+  list.each([9001, 9002], fn(bound) {
+    let items =
+      list.map(bench.state.items, fn(item) {
+        case item.item_guid == bound {
+          True ->
+            store.HeldItem(
+              ..item,
+              words: store.ItemWords(
+                ..item.words,
+                item_flags: item_property.soulbound_bit,
+              ),
+            )
+          False -> item
+        }
+      })
+    let #(asking, outs) =
+      step(
+        state: State(..bench.state, items:),
+        bench:,
+        message: asked(bench:, asked: grid_craft.Starts(start(schematic: base))),
+      )
+    let assert store.StartCraft(taken:, ..) = the_ask(outs:) as "a start"
+    assert list.map(taken, fn(stack) { #(stack.item_guid, stack.sold_count) })
+      == [#(9001, 2), #(9002, 2)]
+      as "four of the five held, from both stacks"
+    let #(after, _) =
+      saved(state: asking, bench:, answer: store.CraftStarted(craft_id:))
+    assert list.filter_map(after.items, fn(item) {
+        case item.item2_id == Item2Id(14_974) {
+          True -> Ok(#(item.item_guid, item.stack_count, item.words.item_flags))
+          False -> Error(Nil)
+        }
+      })
+      == [
+        #(9002, 1, case bound {
+          9002 -> item_property.soulbound_bit
+          _ -> 0
+        }),
+      ]
+      as "one is left, as bound as it was"
+  })
 }
 
 /// Asserts a request the server refuses: nothing asked, nothing drawn, the client told the craft
