@@ -10124,13 +10124,12 @@ pub fn a_buy_back_makes_the_row_again_under_its_old_item_id_test() -> Nil {
     as "a purchase after the buy back is saved"
   assert fresh.item_guid > sold.item_guid
     as "a stack that is not a buy back gets a fresh id"
-  let before =
-    account_store_support.bought_state(store:, account:, character_id:)
   assert buy_back(1000, 0, 4)
     == ForItems(SaveRefused(constraint: "character_item_pkey"))
     as "an id that is held is not given twice"
+  // Read last: the read is a login, and a request of an earlier login is refused for that alone.
   assert account_store_support.bought_state(store:, account:, character_id:)
-    == before
+    == #(1000, [back, fresh])
     as "the refused buy back changed nothing"
   account_store_support.stop(store)
 }

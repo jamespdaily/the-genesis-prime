@@ -1535,7 +1535,7 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
       satchel: [],
       unit_id: vendor_support.walker_unit,
       item2_id: Item2Id(16_053),
-      reuse_item_guid: None,
+      reuse_item_guid: Some(41),
       items_bought: 1,
       cost: 60,
       currency_type_id: 7,
@@ -1587,7 +1587,7 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
           ),
         ],
         item2_id: Item2Id(16_053),
-        reuse_item_guid: None,
+        reuse_item_guid: Some(41),
         satchel: [],
       ),
     )
