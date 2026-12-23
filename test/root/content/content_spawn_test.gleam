@@ -40,12 +40,17 @@ fn rows_of_a_migrated_database() -> List(spawn.Row) {
 pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
-  assert list.length(rows) == 28
-    as "migration 0008 inserts the 27 Daguns and migration 0072 the Coldburrow Xenobreeder, and nothing else"
-  let #(xenobreeders, daguns) =
+  assert list.length(rows) == 29
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder and migration 0103 the plot's exit pad, and nothing else"
+  let #(xenobreeders, others) =
     list.partition(rows, fn(row) { row.creature_id == 36_884 })
+  let #(pads, daguns) =
+    list.partition(others, fn(row) { row.creature_id == 6153 })
+  assert list.map(pads, fn(row) { #(row.entity_type, row.world_id) })
+    == [#(10, 1229)]
+    as "the exit pad is one Simple of the plot's world 1229"
   assert list.length(xenobreeders) == 1 && list.length(daguns) == 27
-    as "one of them is a Coldburrow Xenobreeder and 27 are not"
+    as "one of them is a Coldburrow Xenobreeder, one the exit pad and 27 neither"
   assert list.all(xenobreeders, fn(row) {
     row.entity_type == 0
     && row.world_id == 426
@@ -72,6 +77,7 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
   assert list.map(rows, fn(row) { row.id })
     == [
       SpawnId(28),
+      SpawnId(29),
       ..{
         int.range(from: 1, to: 28, with: [], run: fn(ids, number) {
           [SpawnId(number), ..ids]
@@ -79,7 +85,7 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
         |> list.reverse
       }
     ]
-    as "in world and id order: the Xenobreeder of world 426, which the identity column gave 28, then the Daguns of world 3460 from 1"
+    as "in world and id order: the Xenobreeder of world 426, which the identity column gave 28, the exit pad of world 1229, given 29, then the Daguns of world 3460 from 1"
 }
 
 pub fn each_world_is_put_before_the_next_is_judged_and_a_world_with_no_spawn_gets_its_empty_term_test() -> Nil {

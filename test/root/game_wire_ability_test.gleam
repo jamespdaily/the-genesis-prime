@@ -96,8 +96,8 @@ pub fn a_medic_that_levels_from_3_to_4_holds_fissure_castable_and_a_relog_at_4_h
       added.held_item.item.item_id,
       added.held_item.reason,
     )
-    == #(4, 6, 26_038, 49)
-    as "opcode.0x111.ability_level_up: SpellLevel 614's base at the slot after the bag of 6 (three abilities, the innate, the Recall Ability item, the House item), reason 49"
+    == #(4, 7, 26_038, 49)
+    as "opcode.0x111.ability_level_up: SpellLevel 614's base at the slot after the bag of 7 (three abilities, the innate, the Recall Ability item, the House item, the Escape House item), reason 49"
   let assert Ok(tiers) = ability_tiers.decode(book.body)
   assert tiers.tiers
     == list.map([0, 1, 2, 3], fn(action_set_index) {
@@ -130,7 +130,7 @@ pub fn a_medic_that_levels_from_3_to_4_holds_fissure_castable_and_a_relog_at_4_h
   game_client.press_ability(
     game:,
     client_cast_id: 50,
-    bag_index: 6,
+    bag_index: 7,
     target: other.unit_id,
   )
   // The unit writes the confirm and the child's start through the link, which the connection's
@@ -168,7 +168,7 @@ pub fn a_medic_that_levels_from_3_to_4_holds_fissure_castable_and_a_relog_at_4_h
   assert confirmed.yaw == float32.to_bits(facing_the_creature)
     && child_started.yaw == float32.to_bits(facing_the_creature)
     as "opcode.0x7fd, opcode.0x7ff: the yaw the client turns the picture by is the facing the Medic had at the press (the client's own yaw is the caster's facing, a marked guess)"
-  // The relog at level 4 holds the same abilities and the two recall items, the new one in slot 6.
+  // The relog at level 4 holds the same abilities and the three items of the recall bar, the new one in slot 7.
   let #(second_entry, _) =
     game_client.camp_and_play(game:, have:, character_id: character)
   assert location_4_items(frames: second_entry)
@@ -179,9 +179,10 @@ pub fn a_medic_that_levels_from_3_to_4_holds_fissure_castable_and_a_relog_at_4_h
       #(3, 46_615),
       #(4, recall_spells.recall_item_base),
       #(5, recall_spells.house_item_base),
-      #(6, 26_038),
+      #(6, recall_spells.escape_item_base),
+      #(7, 26_038),
     ]
-    as "the entry's location-4 items are the level-1 three, the innate, the Recall Ability item, the House item and Fissure's base in slot 6: a relog holds the book a rise made"
+    as "the entry's location-4 items are the level-1 three, the innate, the Recall Ability, House and Escape House items and Fissure's base in slot 7: a relog holds the book a rise made"
   game_client.close(game:)
   login_support.stop(started)
 }

@@ -170,8 +170,8 @@ pub fn a_changed_row_keeps_its_id_and_a_removed_row_is_deleted_and_server_choice
       database:,
       sql: "select count(*) from spawn where source = 'server_choice'",
     )
-    == 27
-    as "the 27 Daguns, a server choice, are left alone"
+    == 28
+    as "the 27 Daguns and the plot's exit pad, server choices, are left alone"
 }
 
 /// A folder holding `text` as spawn.tsv, and the import of it into a new

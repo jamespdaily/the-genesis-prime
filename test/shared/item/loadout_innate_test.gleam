@@ -57,13 +57,14 @@ pub fn a_loadouts_bag_is_its_three_abilities_in_order_then_the_innate_and_the_ba
             innate_base,
             recall_spells.recall_item_base,
             recall_spells.house_item_base,
+            recall_spells.escape_item_base,
           ]),
           Spell4BaseId,
         )
         as {
           "0x14077dfa0: class "
           <> int.to_string(class_id)
-          <> "'s bag is its three abilities, then the innate's Spell4Base at index 3, then the Recall Ability item and the House item"
+          <> "'s bag is its three abilities, then the innate's Spell4Base at index 3, then the Recall Ability item, the House item and the Escape House item"
         }
     })
   })

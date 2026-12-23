@@ -29,7 +29,7 @@ import genesis_prime/platform/store/store.{
   Character, CharacterLoaded, ForResidence, ForWorld, HeldResidence,
   LoadCharacter, ResidenceSettled, World,
 }
-import genesis_prime/unit/exchange.{type Request, AskMapRun, FromMap}
+import genesis_prime/unit/exchange.{type Request, AskMap, AskMapRun, FromMap}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import platform/store/account_store_support
@@ -269,7 +269,7 @@ pub fn the_exit_pad_does_what_escape_house_does_test() -> Nil {
       taken: moving,
       outcome: step.Answer(FromGame(FromMap(Left))),
     )
-  let assert AskGame(AskMapRun(message: Join(place:, ..), ..)) =
+  let assert AskGame(AskMap(message: Join(place:, ..), ..)) =
     support.ask_request(joining)
     as "once the player has left, a map is asked to take it"
   assert place == the_place_left() as "at the place it came from"
@@ -349,7 +349,10 @@ pub fn a_character_lost_before_the_next_save_logs_in_at_the_last_saved_pair_test
         outcome: step.Answer(FromGame(FromMap(Left))),
       )
     list.each([moving, joining], fn(taken) {
-      let assert AskGame(AskMapRun(..)) = support.ask_request(taken)
+      let assert True = case support.ask_request(taken) {
+        AskGame(AskMap(..)) | AskGame(AskMapRun(..)) -> True
+        _ -> False
+      }
         as "the move asks only maps"
     })
     assert stored_pair(stored:) == before as "the last saved pair loads"
