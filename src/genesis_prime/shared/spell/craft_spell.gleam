@@ -41,8 +41,8 @@ pub type FinishCast {
 
 /// What happened to a finish cast.
 pub type FinishEvent {
-  /// The cast began, for the recipe and the station the client named.
-  Began(tradeskill_schematic2_id: Int, station_unit_id: Int)
+  /// The cast began, for the recipe the client named.
+  Began(tradeskill_schematic2_id: Int)
   /// The cast's last go: the craft is finished at the station it began at.
   Landed(station_unit_id: Int)
   /// The cast ended before its last go.

@@ -11975,7 +11975,7 @@ fn grid_finish_told(
       grid_craft: grid_craft.unpinned(state: state.grid_craft, client_cast_id:),
     )
   case cast.event {
-    craft_spell.Began(tradeskill_schematic2_id:, ..) ->
+    craft_spell.Began(tradeskill_schematic2_id:) ->
       case
         grid_craft.began(
           state: state.grid_craft,

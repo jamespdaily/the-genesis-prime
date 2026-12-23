@@ -124,10 +124,7 @@ pub fn a_finish_cast_that_breaks_or_is_refused_tells_no_0x853_test() -> Nil {
     == [
       craft_spell.FinishCast(
         client_cast_id:,
-        event: craft_spell.Began(
-          tradeskill_schematic2_id: grid,
-          station_unit_id: station,
-        ),
+        event: craft_spell.Began(tradeskill_schematic2_id: grid),
       ),
     ]
     as "the character is told the cast began on the recipe"

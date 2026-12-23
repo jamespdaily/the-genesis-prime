@@ -415,7 +415,6 @@ fn began(state state: State, bench bench: Bench) -> #(State, List(Out)) {
       bench:,
       event: craft_spell.Began(
         tradeskill_schematic2_id: craft.tradeskill_schematic2_id,
-        station_unit_id: trainers.unit,
       ),
     ),
   )

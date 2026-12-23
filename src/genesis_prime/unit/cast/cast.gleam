@@ -352,10 +352,7 @@ pub fn grid_finish(
       began: [
         FinishTold(cast: craft_spell.FinishCast(
           client_cast_id:,
-          event: craft_spell.Began(
-            tradeskill_schematic2_id: press.schematic_id,
-            station_unit_id:,
-          ),
+          event: craft_spell.Began(tradeskill_schematic2_id: press.schematic_id),
         )),
       ],
       failed: [],
