@@ -1,8 +1,8 @@
 //// The abilities a character holds at a level, as the ability bag the client's press names
 //// by index: the class's level-1 abilities, its innate, the Recall Ability item, the House
-//// item, the Escape House item, then each ability the level has reached. The bag is a function of the class and the
-//// level, so a character that levels in a session and one that logs in at that level hold the
-//// same bag in the same order, and nothing about the bag is saved.
+//// item, the Escape House item, then each ability the level has reached. The bag is a function
+//// of the class and the level, so a character that levels in a session and one that logs in at
+//// that level hold the same bag in the same order, and nothing about the bag is saved.
 ////
 //// ```
 //// Loadout (abilities, innate, later) + level ─▶ bag(level) ─▶ 0x0111 per slot, 0x01A0 of the book

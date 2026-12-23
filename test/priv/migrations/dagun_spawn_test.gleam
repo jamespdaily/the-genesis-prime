@@ -33,7 +33,7 @@ fn points(
     database:,
     sql: "select x || ' ' || y || ' ' || z from spawn where source = '"
       <> source
-      <> "' order by id",
+      <> "' and world_id = 3460 order by id",
   )
   |> string.split("\n")
   |> list.map(fn(line) {

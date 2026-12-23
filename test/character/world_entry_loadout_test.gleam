@@ -887,9 +887,9 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
   let ids = cast_support.ids(frames:)
   let #(before_tiers, from_tiers) =
     list.split_while(ids, fn(id) { id != 0x01A0 })
-  assert list.count(before_tiers, fn(id) { id == 0x0111 }) == 9
+  assert list.count(before_tiers, fn(id) { id == 0x0111 }) == 10
     && !list.contains(from_tiers, 0x0111)
-    as "every item added, the three saved and the six bag items, comes before the tiers (0x1a0) and the action set"
+    as "every item added, the three saved and the seven bag items, comes before the tiers (0x1a0) and the action set"
   assert played.gear.weapon == Some(Item2Id(81_353))
     as "casting reads the weapon from the item held at location 0, index 16 (0x1403afb10)"
 

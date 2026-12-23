@@ -6633,8 +6633,8 @@ fn go(
         ]
         False -> []
       }
-      // A recall's, an escape's, a craft's or a rapid transport's last go raises its completion, as the
-      // activation is applied: a cast stopped before it moves nobody and makes nothing.
+      // A recall's, an escape's, a craft's or a rapid transport's last go raises its completion,
+      // as the activation is applied: a cast stopped before it moves nobody and makes nothing.
       let recalled = case live.pressed, live.gone == go_count {
         Some(Recall(..) as from), True
         | Some(Escape as from), True
