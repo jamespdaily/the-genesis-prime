@@ -275,11 +275,13 @@ pub fn a_cancel_or_decline_with_no_trade_changes_nothing_test() -> Nil {
   use <- owned_test.run(5000)
   // The client sends 0x18f as its window loads and every frame a partner is invalid, and both
   // as the crafting window closes (trading.lua:135, 489-497).
-  let ended =
+  let cancelled =
     shown()
     |> desk.ask(number: ann, asked: trade.Cancels)
     |> desk.deliver
-    |> desk.forget
+  assert desk.everyone(cancelled) == #([Result(2, 1)], [Result(2, 1)], [])
+    as "the trade that was there is over"
+  let ended = desk.forget(cancelled)
   list.each([desk.desk(), ended], fn(idle) {
     list.each([trade.Cancels, trade.Declines, trade.Accepts], fn(asked) {
       let played = desk.ask(idle, number: ann, asked:)
