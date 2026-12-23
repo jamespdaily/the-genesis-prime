@@ -2,6 +2,7 @@
 //// writes and a founder's founding, each one unit of work.
 
 import genesis_prime/data/table/id.{ClassId}
+import genesis_prime/platform/store/service_writer
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{type CharacterId, AccountId}
 import genesis_prime/platform/store/unit_of_work.{
@@ -18,6 +19,9 @@ import pog
 pub const guild_name_per_type = "guild_name_per_type"
 
 pub const guild_rank_name = "guild_rank_name"
+
+/// The guilds service's row of the writer epochs.
+const service = "guilds"
 
 /// Runs one of the guild requests; `Error(Nil)` when the database is away.
 pub fn run(
@@ -84,9 +88,9 @@ fn roster_row(row: sql.LoadGuildRosterRow) -> store.GuildMemberRow {
   )
 }
 
-/// Raises the guild writer's epoch (raise_guild_writer_epoch.sql) and then reads each
-/// character's standing, in one transaction, so the standings are read after every write that
-/// named an older epoch has committed or will change nothing.
+/// Raises the guilds service's writer epoch and then reads each character's standing
+/// (`service_writer.settle`), so the standings are read after every write that named an older
+/// epoch has committed or will change nothing.
 fn settle_guilds(
   pool: Pool,
   characters: List(CharacterId),
@@ -94,22 +98,10 @@ fn settle_guilds(
   let ids = list.map(characters, store.character_id_number)
   use answers <- result.map(
     unit_of_work.query(fn() {
-      unit_of_work.in_transaction(pool, fn(connection) {
-        use raised <- result.try(sql.raise_guild_writer_epoch(connection))
-        let epoch = case raised.rows {
-          [sql.RaiseGuildWriterEpochRow(epoch:)] -> epoch
-          _ -> panic as "the writer's table holds one row"
-        }
-        use standings <- result.try(sql.load_guild_standings(connection, ids))
-        use ranks <- result.map(sql.load_guild_ranks(
-          connection,
-          list.map(standings.rows, fn(row) { row.guild_id }) |> list.unique,
-        ))
-        unit_of_work.one(#(epoch, standings.rows, ranks.rows))
-      })
+      service_writer.settle(pool:, service:, read: standings_of(_, ids))
     }),
   )
-  let #(epoch, standings, ranks) = case answers {
+  let #(epoch, #(standings, ranks)) = case answers {
     [answer] -> answer
     _ -> panic as "a settle gives one answer"
   }
@@ -124,6 +116,23 @@ fn settle_guilds(
       store.CharacterStanding(character_id:, standing:)
     }),
   )
+}
+
+/// The member records of those of the characters `ids` that are in a guild, and the ranks of
+/// their guilds.
+fn standings_of(
+  connection: pog.Connection,
+  ids: List(Int),
+) -> Result(
+  #(List(sql.LoadGuildStandingsRow), List(sql.LoadGuildRanksRow)),
+  pog.QueryError,
+) {
+  use standings <- result.try(sql.load_guild_standings(connection, ids))
+  use ranks <- result.map(sql.load_guild_ranks(
+    connection,
+    list.map(standings.rows, fn(row) { row.guild_id }) |> list.unique,
+  ))
+  #(standings.rows, ranks.rows)
 }
 
 fn standing(

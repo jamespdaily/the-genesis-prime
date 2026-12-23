@@ -119,6 +119,7 @@ effectful_modules = [
   { module = "genesis_prime/platform/store/sql", reason = "the queries squirrel generates, run on pog's pool" },
   { module = "genesis_prime/platform/store/unit_of_work", reason = "runs a worker's unit of work in a transaction on pog's pool" },
   { module = "genesis_prime/platform/store/guild_requests", reason = "runs the guild requests of a store worker on the database pool" },
+  { module = "genesis_prime/platform/store/service_writer", reason = "raises and holds a service's writer epoch in the database" },
   { module = "genesis_prime/map/registry", reason = "the registry actor that finds a map by its id and starts it under the map supervisor, monitoring each" },
   { module = "genesis_prime/platform/group_registry", reason = "starts OTP's pg scope under a supervisor, and joins, leaves and looks in it for the connections and the creatures" },
   { module = "genesis_prime/unit/creature/creature_registry", reason = "the creatures' scope under the world supervisor: joins a creature's process by its address and finds and tells it" },

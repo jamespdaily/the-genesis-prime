@@ -183,7 +183,7 @@ pub fn guild_store_settle_fences_a_write_with_the_old_epoch_test() -> Nil {
       let assert Ok(_) =
         pog.transaction(store.pool, fn(connection) {
           let assert Ok(_) =
-            pog.query("select epoch from guild_writer for share")
+            pog.query("select epoch from service_writer for share")
             |> pog.execute(connection)
           process.send(held, release)
           open_wait.selected(

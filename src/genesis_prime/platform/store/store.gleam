@@ -671,7 +671,7 @@ pub type Request {
 
 /// What the guilds service and a founder's connection ask the store.
 pub type GuildsRequest {
-  /// Raises the guild writer's epoch, so that a write naming an older one changes nothing,
+  /// Raises the guilds service's writer epoch, so that a write naming an older one changes nothing,
   /// then reads each character's standing, in one transaction. Answered by `ForGuilds` with
   /// `GuildsSettled`.
   SettleGuilds(characters: List(CharacterId))

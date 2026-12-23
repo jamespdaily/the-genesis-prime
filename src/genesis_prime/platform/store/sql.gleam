@@ -2375,6 +2375,50 @@ returning item_guid;
   |> pog.execute(db)
 }
 
+/// Removes the guild `$1` and, by their foreign keys, its ranks and members.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn delete_guild(
+  db: pog.Connection,
+  arg_1: Int,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- Removes the guild `$1` and, by their foreign keys, its ranks and members.
+delete from \"character\".guild
+where guild_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// Removes the character `$2` from the guild `$1`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn delete_guild_member(
+  db: pog.Connection,
+  guild_id: Int,
+  arg_2: Int,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- Removes the character `$2` from the guild `$1`.
+delete from \"character\".guild_member
+where guild_id = $1 and character_id = $2;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `delete_mail` query
 /// defined in `./src/genesis_prime/platform/store/sql/delete_mail.sql`.
 ///
@@ -2639,6 +2683,84 @@ where lower(name collate \"und-x-icu\") = $1;
 "
   |> pog.query
   |> pog.parameter(pog.text(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `find_guild_member_by_name` query
+/// defined in `./src/genesis_prime/platform/store/sql/find_guild_member_by_name.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type FindGuildMemberByNameRow {
+  FindGuildMemberByNameRow(
+    character_id: Int,
+    rank_index: Int,
+    name: String,
+    gender: Int,
+    class_id: Int,
+    path: Int,
+    level: Int,
+    last_saved_ms: Int,
+    note: String,
+  )
+}
+
+/// The member of the guild `$1` whose character has the name `$2`, whatever its case: its
+/// record and what its row says of it.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn find_guild_member_by_name(
+  db: pog.Connection,
+  member_guild_id: Int,
+  arg_2: String,
+) -> Result(pog.Returned(FindGuildMemberByNameRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    use rank_index <- decode.field(1, decode.int)
+    use name <- decode.field(2, decode.string)
+    use gender <- decode.field(3, decode.int)
+    use class_id <- decode.field(4, decode.int)
+    use path <- decode.field(5, decode.int)
+    use level <- decode.field(6, decode.int)
+    use last_saved_ms <- decode.field(7, decode.int)
+    use note <- decode.field(8, decode.string)
+    decode.success(FindGuildMemberByNameRow(
+      character_id:,
+      rank_index:,
+      name:,
+      gender:,
+      class_id:,
+      path:,
+      level:,
+      last_saved_ms:,
+      note:,
+    ))
+  }
+
+  "-- The member of the guild `$1` whose character has the name `$2`, whatever its case: its
+-- record and what its row says of it.
+select
+  member.character_id,
+  member.rank_index,
+  character.name,
+  character.gender,
+  character.class_id,
+  character.path,
+  character.level,
+  (extract(epoch from character.last_saved_at) * 1000)::bigint as last_saved_ms,
+  member.note
+from \"character\".guild_member as member
+join character on character.character_id = member.character_id
+where member.guild_id = $1
+  and lower(character.name collate \"und-x-icu\") = lower($2::text collate \"und-x-icu\");
+"
+  |> pog.query
+  |> pog.parameter(pog.int(member_guild_id))
+  |> pog.parameter(pog.text(arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -4820,6 +4942,45 @@ order by member.character_id, member.joined_at, member.channel_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_guild_membership` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_guild_membership.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadGuildMembershipRow {
+  LoadGuildMembershipRow(guild_id: Int, rank_index: Int, permissions: Int)
+}
+
+/// The guild the character `$1` is in, with its rank there and the rank's permission word.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_guild_membership(
+  db: pog.Connection,
+  arg_1: Int,
+) -> Result(pog.Returned(LoadGuildMembershipRow), pog.QueryError) {
+  let decoder = {
+    use guild_id <- decode.field(0, decode.int)
+    use rank_index <- decode.field(1, decode.int)
+    use permissions <- decode.field(2, decode.int)
+    decode.success(LoadGuildMembershipRow(guild_id:, rank_index:, permissions:))
+  }
+
+  "-- The guild the character `$1` is in, with its rank there and the rank's permission word.
+select member.guild_id, member.rank_index, rank.permissions
+from \"character\".guild_member as member
+join \"character\".guild_rank as rank
+  on rank.guild_id = member.guild_id and rank.rank_index = member.rank_index
+where member.character_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_guild_ranks` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_guild_ranks.sql`.
 ///
@@ -5410,6 +5571,48 @@ for no key update;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `lock_character_of_login` query
+/// defined in `./src/genesis_prime/platform/store/sql/lock_character_of_login.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LockCharacterOfLoginRow {
+  LockCharacterOfLoginRow(character_id: Int)
+}
+
+/// Takes the row lock of the character `$1` of the account `$2` until the transaction ends,
+/// while its login is the one of the session epoch `$3`. No row means it is not.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn lock_character_of_login(
+  db: pog.Connection,
+  character_id: Int,
+  account_id: Int,
+  session_epoch: Int,
+) -> Result(pog.Returned(LockCharacterOfLoginRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    decode.success(LockCharacterOfLoginRow(character_id:))
+  }
+
+  "-- Takes the row lock of the character `$1` of the account `$2` until the transaction ends,
+-- while its login is the one of the session epoch `$3`. No row means it is not.
+select character_id
+from character
+where character_id = $1 and account_id = $2 and session_epoch = $3
+for no key update;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(account_id))
+  |> pog.parameter(pog.int(session_epoch))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `lock_chat_channel` query
 /// defined in `./src/genesis_prime/platform/store/sql/lock_chat_channel.sql`.
 ///
@@ -5504,6 +5707,44 @@ from (
   |> pog.execute(db)
 }
 
+/// A row you get from running the `lock_guild` query
+/// defined in `./src/genesis_prime/platform/store/sql/lock_guild.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LockGuildRow {
+  LockGuildRow(guild_id: Int)
+}
+
+/// Takes the row lock of the guild `$1` until the transaction ends, so the changes of one guild
+/// run one after another. No row means there is no such guild.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn lock_guild(
+  db: pog.Connection,
+  guild_id: Int,
+) -> Result(pog.Returned(LockGuildRow), pog.QueryError) {
+  let decoder = {
+    use guild_id <- decode.field(0, decode.int)
+    decode.success(LockGuildRow(guild_id:))
+  }
+
+  "-- Takes the row lock of the guild `$1` until the transaction ends, so the changes of one guild
+-- run one after another. No row means there is no such guild.
+select guild_id
+from \"character\".guild
+where guild_id = $1
+for update;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `lock_guild_of_character` query
 /// defined in `./src/genesis_prime/platform/store/sql/lock_guild_of_character.sql`.
 ///
@@ -5542,6 +5783,46 @@ for update of guild;
   |> pog.query
   |> pog.parameter(pog.int(member_character_id))
   |> pog.parameter(pog.int(character_account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `lock_service_writer` query
+/// defined in `./src/genesis_prime/platform/store/sql/lock_service_writer.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LockServiceWriterRow {
+  LockServiceWriterRow(epoch: Int)
+}
+
+/// The writer row of the service `$1` while its epoch is `$2`, held until the transaction ends
+/// so that no settle raises the epoch under the write. No row means a settle came first.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn lock_service_writer(
+  db: pog.Connection,
+  service: String,
+  epoch: Int,
+) -> Result(pog.Returned(LockServiceWriterRow), pog.QueryError) {
+  let decoder = {
+    use epoch <- decode.field(0, decode.int)
+    decode.success(LockServiceWriterRow(epoch:))
+  }
+
+  "-- The writer row of the service `$1` while its epoch is `$2`, held until the transaction ends
+-- so that no settle raises the epoch under the write. No row means a settle came first.
+select epoch
+from \"character\".service_writer
+where service = $1 and epoch = $2
+for share;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(service))
+  |> pog.parameter(pog.int(epoch))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -6531,37 +6812,42 @@ returning character_id;
   |> pog.execute(db)
 }
 
-/// A row you get from running the `raise_guild_writer_epoch` query
-/// defined in `./src/genesis_prime/platform/store/sql/raise_guild_writer_epoch.sql`.
+/// A row you get from running the `raise_service_writer_epoch` query
+/// defined in `./src/genesis_prime/platform/store/sql/raise_service_writer_epoch.sql`.
 ///
 /// > 🐿️ This type definition was generated automatically using v4.7.0 of the
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
-pub type RaiseGuildWriterEpochRow {
-  RaiseGuildWriterEpochRow(epoch: Int)
+pub type RaiseServiceWriterEpochRow {
+  RaiseServiceWriterEpochRow(epoch: Int)
 }
 
-/// Raises the guild writer's epoch and returns it. A write that was asked before this and names
-/// the older epoch changes nothing, and this statement waits for one that holds the row.
+/// Raises the writer epoch of the service `$1` and returns it. A write that was asked before
+/// this and names the older epoch changes nothing, and this statement waits for one that holds
+/// the row.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
-pub fn raise_guild_writer_epoch(
+pub fn raise_service_writer_epoch(
   db: pog.Connection,
-) -> Result(pog.Returned(RaiseGuildWriterEpochRow), pog.QueryError) {
+  service: String,
+) -> Result(pog.Returned(RaiseServiceWriterEpochRow), pog.QueryError) {
   let decoder = {
     use epoch <- decode.field(0, decode.int)
-    decode.success(RaiseGuildWriterEpochRow(epoch:))
+    decode.success(RaiseServiceWriterEpochRow(epoch:))
   }
 
-  "-- Raises the guild writer's epoch and returns it. A write that was asked before this and names
--- the older epoch changes nothing, and this statement waits for one that holds the row.
-update \"character\".guild_writer
+  "-- Raises the writer epoch of the service `$1` and returns it. A write that was asked before
+-- this and names the older epoch changes nothing, and this statement waits for one that holds
+-- the row.
+update \"character\".service_writer
 set epoch = epoch + 1
+where service = $1
 returning epoch;
 "
   |> pog.query
+  |> pog.parameter(pog.text(service))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
