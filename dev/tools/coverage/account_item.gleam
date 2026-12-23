@@ -16,7 +16,16 @@ pub fn report(tables tables: store.Tables) -> String {
     list.count(measured.taken, fn(one) {
       case one.1 {
         account_inventory.GrantsItem(..) -> True
-        account_inventory.GrantsCurrency(..) -> False
+        account_inventory.GrantsCurrency(..)
+        | account_inventory.GrantsEntitlement(..) -> False
+      }
+    })
+  let entitlements =
+    list.count(measured.taken, fn(one) {
+      case one.1 {
+        account_inventory.GrantsEntitlement(..) -> True
+        account_inventory.GrantsItem(..)
+        | account_inventory.GrantsCurrency(..) -> False
       }
     })
   let refused =
@@ -44,7 +53,8 @@ pub fn report(tables tables: store.Tables) -> String {
         <> "):",
       "- gives an item: " <> int.to_string(items),
       "- gives an account currency: "
-        <> int.to_string(list.length(measured.taken) - items),
+        <> int.to_string(list.length(measured.taken) - items - entitlements),
+      "- gives an account entitlement: " <> int.to_string(entitlements),
       ..refused
     ],
     "\n",

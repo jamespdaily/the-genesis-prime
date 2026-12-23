@@ -51,6 +51,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/string
 import root/ask_support
 import shared/creature/creature_path_support as support
+import support/character_tables
 import support/client_tables
 import support/place_support
 import support/route_walk_support as route_support
@@ -671,6 +672,7 @@ pub fn a_ghost_wears_the_characters_own_bone_values_test() -> Nil {
   let Frame(message_id:, body:) =
     frames.own_unit_frame(
       entered:,
+      tables: character_tables.shared(),
       now: Now(monotonic_ms: 700, filetime: 0),
       written: player_life.GhostCreated(place: at(x: 1.0, y: 2.0, z: 3.0)),
     )
@@ -804,6 +806,7 @@ pub fn a_player_unit_with_the_largest_name_bones_and_visuals_encodes_test() -> N
   let Frame(body: ghost_body, ..) =
     frames.own_unit_frame(
       entered:,
+      tables: character_tables.shared(),
       now: Now(monotonic_ms: 700, filetime: 0),
       written: player_life.GhostCreated(place: at(x: 1.0, y: 2.0, z: 3.0)),
     )

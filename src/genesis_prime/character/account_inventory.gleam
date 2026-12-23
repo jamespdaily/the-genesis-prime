@@ -3,11 +3,18 @@
 ////
 //// ```
 //// world entry ─▶ 0x096D (the entries) ─▶ 0x0966 (each currency a held item names)
+////             ─▶ 0x0968 (each entitlement the account has a stored count of)
 //// new entry   ─▶ 0x0975              ─▶ 0x0966 (the currency it names, if any)
 ////
 //// 0x0839 (entry id) ─▶ held? ─▶ grant_of(row) ─▶ prerequisite ─▶ unlock held? ─▶ bag room? ─▶ store
 ////                      no: 0x0970 8, 0x097C
 //// ```
+////
+//// - **An entitlement is told as given plus stored**
+////   (genesis_prime/shared/player/account_entitlement): by 0x0973 after a take, and by 0x0968 at
+////   world entry and when the store refuses a take for a count the server did not know. The take
+////   refuses one that would pass `Entitlement.maxCount`, which the store checks again in the
+////   take's own write.
 ////
 //// - **The order at world entry and for a new entry is the client's** (`opcode.0x96d.order`,
 ////   `AccountItem.accountCurrencyEnum.shown_total`): a held entry of a currency adds 1 to the
@@ -22,6 +29,9 @@ import genesis_prime/character/daily_login
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/quest/quest
 import genesis_prime/data/gap
+import genesis_prime/data/message/account_entitlement_changed.{
+  AccountEntitlementChanged,
+}
 import genesis_prime/data/message/account_item_added.{AccountItemAdded}
 import genesis_prime/data/message/account_item_entry.{
   type AccountItemEntry, AccountItemEntry,
@@ -30,13 +40,19 @@ import genesis_prime/data/message/account_item_list.{AccountItemList}
 import genesis_prime/data/message/account_item_removed.{AccountItemRemoved}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/table/account_item.{type AccountItem}
-import genesis_prime/data/table/id.{type Item2Id, AccountItemId, Item2Id}
+import genesis_prime/data/table/entitlement
+import genesis_prime/data/table/id.{
+  type Item2Id, AccountItemId, EntitlementId, Item2Id,
+}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/account_currency_frame
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/quest/prerequisite
+import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -50,6 +66,9 @@ const operation_take_item = 3
 /// The result of a take of an entry the account does not hold (`lua.AccountInventory.result_texts`).
 pub const result_invalid_account_item = 8
 
+/// The result of a take that would pass the entitlement's maxCount.
+pub const result_max_entitlement_count = 14
+
 /// The result of a take whose prerequisite the player does not meet.
 pub const result_prerequisite = 20
 
@@ -57,17 +76,29 @@ pub const result_prerequisite = 20
 /// entries it holds (`AccountItem.accountCurrencyEnum.shown_total`).
 const first_total_currency = 5
 
+/// The `AccountItem.entitlementScopeEnum` of the account's entitlements: the client looks such
+/// a one up in the account's list and any other as a character's (`0x1404e2120`).
+const account_scope = 2
+
+/// The currency that is Fortune Coins, which the account takes none of while it holds
+/// entitlement 49 (`0x1404e34b0`).
+const fortune_coin_currency = 5
+
 /// What a take of a row gives.
 pub type Grant {
   GrantsItem(item2_id: Item2Id)
   GrantsCurrency(account_currency_type_id: Int, amount: Int)
+  /// `count` more of an account entitlement, of which the table allows `max_count`.
+  GrantsEntitlement(entitlement_id: Int, count: Int, max_count: Int)
 }
 
 /// Why the server refuses every take of a row.
 pub type Unsupported {
   PrerequisiteNotRead(types: List(Int))
   ItemNotInTables(item2_id: Int)
-  EntitlementNotTaken
+  CharacterEntitlement
+  CharacterSlots
+  EntitlementNotInTables(entitlement_id: Int)
   CurrencyNotTakeable(account_currency_type_id: Int)
   InstantEventNotRun
   GrantsNothing
@@ -79,11 +110,37 @@ pub fn grant_of(
   tables tables: table_store.Tables,
   row row: AccountItem,
 ) -> Result(Grant, Unsupported) {
-  case row.entitlement_id, unread_types(tables:, row:) {
-    0, [] -> grant_of_read(tables:, row:)
-    0, types -> Error(PrerequisiteNotRead(types:))
-    _, _ -> Error(EntitlementNotTaken)
+  case unread_types(tables:, row:), row.entitlement_id {
+    [], 0 -> grant_of_read(tables:, row:)
+    [], _ -> entitlement_grant(tables:, row:)
+    types, _ -> Error(PrerequisiteNotRead(types:))
   }
+}
+
+/// A row that names an entitlement. Character slots are not given: character select does not
+/// count the ones taken.
+fn entitlement_grant(
+  tables tables: table_store.Tables,
+  row row: AccountItem,
+) -> Result(Grant, Unsupported) {
+  let entitlement_id = row.entitlement_id
+  use <- bool.guard(
+    when: row.entitlement_scope_enum != account_scope,
+    return: Error(CharacterEntitlement),
+  )
+  use <- bool.guard(
+    when: entitlement_id == account_entitlement.base_character_slots_id,
+    return: Error(CharacterSlots),
+  )
+  entitlement.get(tables:, id: EntitlementId(entitlement_id))
+  |> result.map(fn(named) {
+    GrantsEntitlement(
+      entitlement_id:,
+      count: row.entitlement_count,
+      max_count: named.max_count,
+    )
+  })
+  |> result.replace_error(EntitlementNotInTables(entitlement_id:))
 }
 
 fn grant_of_read(
@@ -115,7 +172,9 @@ pub fn describe(why why: Unsupported) -> String {
       "its prerequisite has a condition type the server does not read "
       <> string.join(list.map(types, int.to_string), ", ")
     ItemNotInTables(..) -> "its Item2 id has no row"
-    EntitlementNotTaken -> "it gives an entitlement"
+    CharacterEntitlement -> "it gives a character's entitlement"
+    CharacterSlots -> "it gives character slots"
+    EntitlementNotInTables(..) -> "its Entitlement id has no row"
     CurrencyNotTakeable(..) ->
       "it gives a currency the client counts from the held entries (1 to 4)"
     InstantEventNotRun -> "it runs an instant event"
@@ -135,12 +194,16 @@ pub type Refusal {
   Refused(why: Unsupported)
   PrerequisiteNotMet(prerequisite_id: Int)
   UnlockAlreadyHeld
+  PastMaxCount(entitlement_id: Int)
+  FortuneCoinsBlocked
 }
 
 /// The take of the entry `entry_id` of the entries the account holds, judged in turn: the entry,
 /// what its row gives, the row's prerequisite on the player (`asker`, with the unlocks the account
-/// holds, which types 245 reads, and whether it is dead, which type 12 reads) and an unlock set
-/// the account holds whole. The room in the bags is the caller's to judge.
+/// holds, which types 245 reads, and whether it is dead, which type 12 reads), an unlock set
+/// the account holds whole, and what the account's entitlement counts (`counts`, given plus
+/// stored) forbid: an entitlement past its maxCount, and Fortune Coins. The room in the bags is
+/// the caller's to judge.
 pub fn take(
   tables tables: table_store.Tables,
   held held: List(store.HeldAccountItem),
@@ -148,6 +211,7 @@ pub fn take(
   asker asker: quest.Asker,
   dead dead: Bool,
   generic_unlocks generic_unlocks: List(Int),
+  counts counts: Dict(Int, Int),
 ) -> Result(Take, Refusal) {
   use entry <- result.try(
     list.find(held, fn(one) { one.entry_id == entry_id })
@@ -178,12 +242,36 @@ pub fn take(
         Ok(entries) -> list.all(entries, list.contains(generic_unlocks, _))
         Error(Nil) -> False
       }
-    GrantsCurrency(..) -> False
+    GrantsCurrency(..) | GrantsEntitlement(..) -> False
   }
-  case unlock_held {
-    True -> Error(UnlockAlreadyHeld)
-    False ->
-      Ok(Take(entry_id:, keeps_entry: daily_login.is_multi_claim(row:), grant:))
+  use <- bool.guard(when: unlock_held, return: Error(UnlockAlreadyHeld))
+  use Nil <- result.try(allowed_by_counts(grant:, counts:))
+  Ok(Take(entry_id:, keeps_entry: daily_login.is_multi_claim(row:), grant:))
+}
+
+fn allowed_by_counts(
+  grant grant: Grant,
+  counts counts: Dict(Int, Int),
+) -> Result(Nil, Refusal) {
+  let held = fn(id) { account_entitlement.count(counts:, id:) }
+  case grant {
+    GrantsEntitlement(entitlement_id:, count:, max_count:) -> {
+      use <- bool.guard(
+        when: held(entitlement_id) + count > max_count,
+        return: Error(PastMaxCount(entitlement_id:)),
+      )
+      Ok(Nil)
+    }
+    GrantsCurrency(account_currency_type_id:, ..)
+      if account_currency_type_id == fortune_coin_currency
+    -> {
+      use <- bool.guard(
+        when: held(account_entitlement.no_fortune_coins_id) > 0,
+        return: Error(FortuneCoinsBlocked),
+      )
+      Ok(Nil)
+    }
+    GrantsCurrency(..) | GrantsItem(..) -> Ok(Nil)
   }
 }
 
@@ -193,8 +281,11 @@ pub fn result_code(refusal refusal: Refusal) -> Int {
     NotHeld -> result_invalid_account_item
     Refused(why: PrerequisiteNotRead(..)) | PrerequisiteNotMet(..) ->
       result_prerequisite
-    RowNotInTables(..) | Refused(..) | UnlockAlreadyHeld ->
-      daily_login.result_generic_fail
+    PastMaxCount(..) -> result_max_entitlement_count
+    RowNotInTables(..)
+    | Refused(..)
+    | UnlockAlreadyHeld
+    | FortuneCoinsBlocked -> daily_login.result_generic_fail
   }
 }
 
@@ -213,6 +304,9 @@ pub fn refusal_text(refusal refusal: Refusal) -> String {
     PrerequisiteNotMet(prerequisite_id:) ->
       "prerequisite " <> int.to_string(prerequisite_id) <> " does not hold"
     UnlockAlreadyHeld -> "the account holds every unlock of the item"
+    PastMaxCount(..) -> "the entitlement would pass its maxCount"
+    FortuneCoinsBlocked ->
+      "the account holds the entitlement that stops Fortune Coins"
   }
 }
 
@@ -341,14 +435,17 @@ fn totals_frames(
   }
 }
 
-/// The frames of world entry: 0x096D with every entry held, then the totals they name. An
-/// account that holds none is sent neither.
+/// The frames of world entry: 0x096D with every entry held and the totals they name, then
+/// 0x0968 with each entitlement the account has a stored count of. Each is sent on its own
+/// condition: an account that holds no entry is still sent its entitlements.
 pub fn entry_frames(
   tables tables: table_store.Tables,
   held held: List(store.HeldAccountItem),
   account_currencies account_currencies: AccountCurrencies,
+  given given: Dict(Int, Int),
+  stored stored: Dict(Int, Int),
 ) -> List(Frame) {
-  case held {
+  let entries = case held {
     [] -> []
     _ -> [
       Frame(
@@ -361,6 +458,30 @@ pub fn entry_frames(
       ..totals_frames(tables:, held:, account_currencies:)
     ]
   }
+  let entitlements = case dict.is_empty(stored) {
+    True -> []
+    False -> [
+      account_entitlement.list_frame(counts: dict.take(
+        account_entitlement.counts(given:, stored:),
+        dict.keys(stored),
+      )),
+    ]
+  }
+  list.append(entries, entitlements)
+}
+
+/// The 0x0973 that sets one entitlement's count.
+pub fn changed_frame(
+  entitlement_id entitlement_id: Int,
+  count count: Int,
+) -> Frame {
+  Frame(
+    message_id: account_entitlement_changed.message_id,
+    body: bit_stream.must(
+      AccountEntitlementChanged(entitlement_id:, count:),
+      account_entitlement_changed.encode,
+    ),
+  )
 }
 
 /// The frames of entries the account gained while in the world: one 0x0975 each, then the totals
@@ -414,7 +535,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Account inventory",
-      missing: "a take of a row with an entitlement: every one is refused, so no entitlement is given or counted",
+      missing: "the effects of a taken entitlement: it is counted, told to the client and read by prerequisite type 273, and only the realm bank's slots (entitlement 75) are applied, so no title, lasting buff or other slot an entitlement gives is",
     ),
     gap.Entry(
       area: "Account inventory",
@@ -431,10 +552,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Account inventory",
       missing: "an item whose prerequisite refuses a player who has its pet flair or costume unlocked (types 190 and 275) is given to that player too, since the server stores no unlock of either",
-    ),
-    gap.Entry(
-      area: "Account inventory",
-      missing: "a take of a currency 5 item is not refused while the account holds entitlement 49, since no entitlement of an account is stored",
     ),
     gap.Entry(
       area: "Account inventory",

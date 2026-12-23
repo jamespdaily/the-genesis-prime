@@ -339,8 +339,10 @@ pub fn a_creature_names_a_viewer_by_its_address_and_an_unseen_of_an_earlier_addr
   assert list.filter_map(creature_news_support.to_the_map(snapshot), fn(sent) {
       case sent {
         creature.Snapshot(by:, generation:, ..) -> Ok(#(by, generation))
-        creature.Broadcast(..) | creature.Relay(..) | creature.Expired(..) ->
-          Error(Nil)
+        creature.Broadcast(..)
+        | creature.Relay(..)
+        | creature.Expired(..)
+        | creature.Slain(..) -> Error(Nil)
       }
     })
     == [#(later, generation.after(generation: generation.first()))]
@@ -466,8 +468,10 @@ fn snapshots(
     case sent {
       creature.Snapshot(by:, generation:, burst:, ..) ->
         Ok(#(unit_address.rank(address: by), generation, burst))
-      creature.Broadcast(..) | creature.Relay(..) | creature.Expired(..) ->
-        Error(Nil)
+      creature.Broadcast(..)
+      | creature.Relay(..)
+      | creature.Expired(..)
+      | creature.Slain(..) -> Error(Nil)
     }
   })
 }
@@ -556,6 +560,7 @@ fn kinds_of(sent: List(#(Int, creature.Outgoing))) -> List(String) {
       creature.Broadcast(..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Expired(..)
+      | creature.Slain(..)
       | creature.Snapshot(..) -> "other"
     }
   })
@@ -581,8 +586,11 @@ pub fn a_creature_answers_the_caster_before_it_tells_any_viewer_its_health_and_d
     ]
     as "the answer goes first, one sender in one order: the caster's connection knows the strike before it is told the health it left, so it can hold the news for the go (genesis_prime/unit/spell/strike); the killer's credit follows its answer"
   assert creature_news_support.said_to_the_map(raw)
-    == ["answer to 2", "credit to 2", "0x937(0) to all", "0x88c to all"]
-    as "to the map, in one step so in one stream: the answer and the credit to the caster, then the health and the death once for every viewer"
+    == [
+      "slain 7 of life 3", "answer to 2", "credit to 2", "0x937(0) to all",
+      "0x88c to all",
+    ]
+    as "to the map, in one step so in one stream: the kill, then the answer and the credit to the caster, then the health and the death once for every viewer"
   assert support.effects_of(taken)
     |> list.any(fn(effect) {
       effect
@@ -603,6 +611,7 @@ fn credits(
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
+      | creature.Slain(..)
       | creature.Broadcast(..) -> False
     }
   })
@@ -1728,6 +1737,7 @@ pub fn interrupt_armor_modifier_changes_maximum_test() -> Nil {
         | creature.Relay(payload: map_message.PushedOff(..), ..)
         | creature.Snapshot(..)
         | creature.Expired(..)
+        | creature.Slain(..)
         | creature.Broadcast(..) -> []
       }
     })
@@ -1927,6 +1937,7 @@ fn flown_to(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       creature.Broadcast(..)
       | creature.Relay(..)
       | creature.Expired(..)
+      | creature.Slain(..)
       | creature.Snapshot(..) -> Error(Nil)
     }
   })
@@ -2844,6 +2855,7 @@ fn released_unit_7(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       creature.Relay(..)
       | creature.Snapshot(..)
       | creature.Expired(..)
+      | creature.Slain(..)
       | creature.Broadcast(..) -> Error(Nil)
     }
   })
@@ -5358,4 +5370,54 @@ pub fn a_dead_creature_keeps_its_ledger_for_the_gate_test() -> Nil {
     as "the contrast: with no cast held the gate fails"
   assert list.all(health_news(survived), fn(news) { news.1 == 52 })
     as "and the same blow is not dealt: the Beast lives"
+}
+
+/// The kills the step tells the map, by unit and life.
+fn slain(taken: QuietServiceStep(creature.Outgoing)) -> List(#(Int, Int)) {
+  list.filter_map(creature_news_support.to_the_map(taken), fn(sent) {
+    case sent {
+      creature.Slain(unit_id:, life:) -> Ok(#(unit_id, life))
+      creature.Snapshot(..)
+      | creature.Broadcast(..)
+      | creature.Relay(..)
+      | creature.Expired(..) -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_killed_creature_tells_its_map_once_and_a_despawned_one_does_not_test() -> Nil {
+  use <- owned_test.run(5000)
+  // No viewer: the map is told all the same.
+  let #(standing, _) =
+    feed(state: creature(), at_ms: 5000, event: OwnEvent(Started))
+  let strike = fn(state, at_ms, damage, cast_id) {
+    feed_raw(
+      state:,
+      at_ms:,
+      event: OwnEvent(Told(strike_of(damage:, cast_id:))),
+    )
+  }
+  let #(_, taken) = strike(standing, 5500, 10, 1)
+  assert slain(taken) == [] as "a blow that leaves it standing kills nothing"
+  let #(killed, taken) = strike(standing, 6000, 60, 2)
+  assert slain(taken) == [#(7, 3)] as "its unit and life, once"
+  let assert [creature.Slain(..), ..] = creature_news_support.to_the_map(taken)
+    as "before anything else the kill sends"
+  let #(_, taken) = strike(killed, 6100, 60, 3)
+  assert slain(taken) == [] as "a strike on the corpse"
+  let #(_, taken) =
+    feed_raw(
+      state: killed,
+      at_ms: 66_000,
+      event: OwnEvent(step.ServiceTimerFired(timer: corpse_timer)),
+    )
+  assert slain(taken) == [] as "nor when the corpse goes"
+
+  let #(_, taken) =
+    feed_raw(
+      state: standing,
+      at_ms: 6000,
+      event: OwnEvent(Told(despawn_at(delay_ms: 0, went_at_ms: 6000))),
+    )
+  assert slain(taken) == [] as "a despawn is no kill"
 }

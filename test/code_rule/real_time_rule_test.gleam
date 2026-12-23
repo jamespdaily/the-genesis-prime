@@ -1907,8 +1907,19 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
         "world-data",
         True,
       ),
+      #(
+        "over_retail_non_routed_spawns_55_unit_chords_at_six_angles_stay_within_two_test",
+        "world-data",
+        True,
+      ),
+      #(
+        "every_spell_whose_target_row_masks_no_state_passes_the_target_check_test",
+        "world-data",
+        True,
+      ),
+      #("the_bound_contains_the_sampled_walk_test", "world-data", True),
     ]
-    as "the eleven tests over the runner's limit are listed, each in its part, with a CI time over it"
+    as "the fourteen tests over the runner's limit are listed, each in its part, with a CI time over it"
   assert list.all(real, fn(row) { row.reason != "" })
     as "each listed test states its reason"
   let limits = real_time_rule.part_limits(check_text: source.read("check"))

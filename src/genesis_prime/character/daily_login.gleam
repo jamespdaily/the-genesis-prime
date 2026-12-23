@@ -207,8 +207,8 @@ pub fn claim(
   }
 }
 
-/// A claim part way through its days: the placements, kept days and unread days (newest first)
-/// and the bags after them.
+/// A claim part way through its days: the placements (one for each Item2), kept days and unread
+/// days (newest first) and the bags after them.
 type Claiming(bags) {
   Claiming(
     placed: List(store.Placed),
@@ -232,7 +232,7 @@ fn claim_day(
   }
   case placement {
     Ok(#(one, bags)) ->
-      Claiming(..so_far, placed: [one, ..so_far.placed], bags:)
+      Claiming(..so_far, placed: joined(placed: so_far.placed, one:), bags:)
     Error(failure) ->
       Claiming(
         ..so_far,
@@ -255,6 +255,58 @@ fn claim_day(
           item_placement.Unread(..) | item_placement.NoRoom -> so_far.unread
         },
       )
+  }
+}
+
+/// The placements with `one` added to the entry of its Item2, so the save names each stack once.
+fn joined(
+  placed placed: List(store.Placed),
+  one one: store.Placed,
+) -> List(store.Placed) {
+  case list.any(placed, fn(other) { other.item2_id == one.item2_id }) {
+    False -> [one, ..placed]
+    True ->
+      list.map(placed, fn(other) {
+        case other.item2_id == one.item2_id {
+          False -> other
+          True -> {
+            let grown = list.fold(one.grow, other, with_growth)
+            store.Placed(..grown, make: list.append(grown.make, one.make))
+          }
+        }
+      })
+  }
+}
+
+/// The entry after a later day grows a stack of its Item2. Guid 0 is a stack the claim is still
+/// to make, the one that held that count, so its new count rises. A held stack keeps the count
+/// the database holds and takes the latest new count.
+fn with_growth(entry: store.Placed, growth: store.StackGrowth) -> store.Placed {
+  case growth.item_guid {
+    0 ->
+      store.Placed(
+        ..entry,
+        make: list.map(entry.make, fn(stack) {
+          case stack.stack_count == growth.held_count {
+            True -> store.NewStack(..stack, stack_count: growth.new_count)
+            False -> stack
+          }
+        }),
+      )
+    guid ->
+      case list.any(entry.grow, fn(held) { held.item_guid == guid }) {
+        False -> store.Placed(..entry, grow: list.append(entry.grow, [growth]))
+        True ->
+          store.Placed(
+            ..entry,
+            grow: list.map(entry.grow, fn(held) {
+              case held.item_guid == guid {
+                True -> store.StackGrowth(..held, new_count: growth.new_count)
+                False -> held
+              }
+            }),
+          )
+      }
   }
 }
 

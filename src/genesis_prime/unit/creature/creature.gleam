@@ -62,7 +62,8 @@
 ////                                    then the hit rule on its health (genesis_prime/unit/creature/creature_life)
 ////                                    alive: Relay(c0, Struck(Landed | Deflected))   Broadcast(Shield(s'), Health(h', dead))
 ////                                    landed: the fight takes StruckBy (genesis_prime/unit/creature/creature_fight)
-////                                    killed: Broadcast(Died); StartServiceTimer(corpse, respawn_ms); the fight takes Killed
+////                                    killed: Send(map, Slain(unit, life)) first; Broadcast(Died);
+////                                            StartServiceTimer(corpse, respawn_ms); the fight takes Killed
 ////                                            Relay(c0, KillCredit(unit, creature row, faction, level)), once, for the blow that killed it
 ////                                    dead:  Relay(c0, Struck(Refused(Dead)))
 ////                                    walking home: Relay(c0, Struck(Refused(Returning)))
@@ -628,6 +629,9 @@ pub type Outgoing {
   /// until its corpse timer and stops now; the map starts the creature's next life
   /// under the same unit id when it ends (`map_message.Expired`).
   Expired(unit_id: Int, life: Int)
+  /// To the creature's map: a blow killed the creature of `unit_id` and `life`
+  /// (`map_message.Slain`).
+  Slain(unit_id: Int, life: Int)
 }
 
 /// A creature's players in sight, each by its unit address with the generation of the
@@ -1814,6 +1818,19 @@ fn hit_by(
     Some(..), None | None, _ -> []
   }
   let credit = credit_for(state:, tell:, reaction:, now_ms:)
+  // The map is told of the kill first, so it holds it before anything else the kill does.
+  let slain = case reaction.corpse_for_ms {
+    Some(..) -> {
+      let creature = state.settings.creature
+      [
+        to_the_map(
+          state:,
+          message: Slain(unit_id: creature.unit_id, life: creature.life),
+        ),
+      ]
+    }
+    None -> []
+  }
   let state =
     State(
       ..state,
@@ -1867,6 +1884,7 @@ fn hit_by(
     state,
     Effects(
       list.flatten([
+        slain,
         answer,
         credit,
         news,
@@ -2911,8 +2929,8 @@ fn told_by_a_player(
   }
 }
 
-/// What a creature's `Outgoing` means to its map: `Snapshot`, `Broadcast`, `Relay` and
-/// `Expired`, each as the map's tell of the same name.
+/// What a creature's `Outgoing` means to its map: `Snapshot`, `Broadcast`, `Relay`,
+/// `Expired` and `Slain`, each as the map's tell of the same name.
 pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Told {
   case outgoing {
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->
@@ -2922,6 +2940,7 @@ pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Told {
     Relay(unit_id:, life:, to:, payload:) ->
       map_message.Relay(unit_id:, life:, to:, payload:)
     Expired(unit_id:, life:) -> map_message.Expired(unit_id:, life:)
+    Slain(unit_id:, life:) -> map_message.Slain(unit_id:, life:)
   }
 }
 
