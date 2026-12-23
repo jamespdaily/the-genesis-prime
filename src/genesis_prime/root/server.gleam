@@ -1103,23 +1103,29 @@ fn alone(
   |> supervision.restart(supervision.Temporary)
 }
 
-/// The groups subtree (`alone`): a restart loses every group.
+/// The groups subtree (`alone`): a restart loses every group, and its start has a new number,
+/// which the new groups' ids are made from.
 pub fn groups(
   settings: Settings,
 ) -> supervision.ChildSpecification(supervisor.Supervisor) {
-  alone(service_shell.supervised(
-    name: settings.groups,
-    settings: service_shell.Settings(
-      rule: groups_rule.rule(),
-      reach: connection_reach(settings, fn(_to, addressed) {
-        Ok(SentByGroups(addressed:))
-      }),
-      directory: service.no_asks,
+  alone(
+    service_shell.supervised_from(
+      name: settings.groups,
       shutdown_ms: settings.groups_shutdown_ms,
-      found_at: None,
-      time: settings.service_time,
+      settings: fn() {
+        Ok(service_shell.Settings(
+          rule: groups_rule.rule(start: runtime.unique_id()),
+          reach: connection_reach(settings, fn(_to, addressed) {
+            Ok(SentByGroups(addressed:))
+          }),
+          directory: service.no_asks,
+          shutdown_ms: settings.groups_shutdown_ms,
+          found_at: None,
+          time: settings.service_time,
+        ))
+      },
     ),
-  ))
+  )
 }
 
 /// The trades subtree (`alone`): a restart ends every trade, which the players see.

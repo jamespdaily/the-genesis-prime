@@ -11,6 +11,16 @@
 ////
 //// A map change and a map crash keep all of it; a camp clears it.
 ////
+//// ```
+//// party line ──▶ the limit ──▶ Said(group, request) ──▶ groups ── SayAnswered ──▶ 0x1c2 or 0x1d3
+//// ```
+////
+//// - A party line is held here, not in the chat, which a map change makes anew. It is dropped
+////   when the service answers it, when the service is lost (0x1d3 NotInGroup) and at a camp,
+////   which answers nothing: the members may have the line, and the client frees a line no
+////   answer reaches after 30 s and shows nothing (`0x140405cb0`).
+//// - A line is told at once, so it keeps its order against a later leave. What the service
+////   sends back is written as the member frames are, in the order it arrives.
 //// - An invite or a join request goes to the named player's connection first, which holds the
 ////   ignore list, through a watch on the name (`group_tell`). A watch that ends shows that no
 ////   player holds the name (0x41d or 0x456, PlayerNotFound).
@@ -21,8 +31,10 @@
 //// - A lost service also expires the join request the player waits on and the one shown.
 
 import genesis_prime/character/character_name
+import genesis_prime/character/chat/chat
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/chat_channel_result.{NotInGroup, Throttled}
 import genesis_prime/data/message/group_add.{GroupAdd}
 import genesis_prime/data/message/group_info.{GroupInfo}
 import genesis_prime/data/message/group_invite.{type GroupInvite}
@@ -49,6 +61,7 @@ import genesis_prime/data/message/group_request_answer.{type GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{type GroupRequestJoin}
 import genesis_prime/data/message/group_request_result.{GroupRequestResult}
 import genesis_prime/data/message/group_result.{type GroupResult}
+import genesis_prime/platform/client_connection.{type Allowance}
 import genesis_prime/platform/groups/groups_rule.{
   type Addressed, type Card, type Command, type GroupId, type Identity,
   type InviteId,
@@ -60,6 +73,8 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/shared/group/group_tell
 import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -73,6 +88,14 @@ const retry_ms = 5000
 
 /// The group flags of an ordinary party: bit 0 set, bit 1 (a raid) clear (`GroupFlags.bits`).
 const party_flags = 1
+
+/// A character's party lines before the groups service hears them: ten at once, then one a
+/// second, a guess the server makes, so that one player cannot fill the one service's mailbox.
+/// It is also the most lines that wait for the service's answer, which bounds the mailbox when
+/// the service is slow.
+const line_burst = 10
+
+const lines_a_second = 1
 
 /// The bits of 0x41a's roles word the client writes (0x140742c60).
 const roles_limit = 8
@@ -104,8 +127,10 @@ pub type PeerTell {
 }
 
 /// The group the client shows, the invite it shows, the watch on the service, the tells to
-/// other connections, the number of the next watch, the member whose group the player waits
-/// to join and the requester whose join request the client shows.
+/// other connections, the number of the next watch or party line, the member whose group the
+/// player waits to join, the requester whose join request the client shows, the party lines
+/// not yet answered by their numbers and what is left of the limit on them, from the first
+/// line on.
 pub type State {
   State(
     service: ServiceWatch,
@@ -115,6 +140,8 @@ pub type State {
     next_watch: Int,
     asked_to_join: Option(String),
     request_shown: Option(String),
+    lines: Dict(Int, chat.PartyLine),
+    allowance: Option(Allowance),
   )
 }
 
@@ -166,6 +193,8 @@ pub type Effect {
   Log(level: LogLevel, text: String)
   Send(frame: Frame)
   Shell(effect: ShellEffect)
+  /// Party chat for the client, which the chat writes as frames (`chat.party_frame`).
+  Chats(news: chat.PartyNews)
 }
 
 /// A character that has not entered the world: no group, no invite, nothing watched.
@@ -178,6 +207,8 @@ pub fn new() -> State {
     next_watch: first_watch,
     asked_to_join: None,
     request_shown: None,
+    lines: dict.new(),
+    allowance: None,
   )
 }
 
@@ -209,13 +240,7 @@ pub fn left(
 ) -> #(State, List(Effect)) {
   let service = case group.service {
     Up(watch:, me:) -> [
-      Shell(TellGroups(
-        watch:,
-        message: groups_rule.Message(
-          connection:,
-          command: groups_rule.Absent(me),
-        ),
-      )),
+      tell_groups(watch:, connection:, command: groups_rule.Absent(me)),
       Shell(Unwatch(watch:)),
     ]
     Down(..) -> [Shell(CancelsRetry)]
@@ -349,6 +374,69 @@ pub fn told(
   }
 }
 
+/// The player said `line` on party chat at the monotonic time `now_ms`: it is told to the
+/// service for the group the client is in now, or refused.
+pub fn says(
+  group group: State,
+  connection connection: ConnectionId,
+  now_ms now_ms: Int,
+  line line: chat.PartyLine,
+) -> #(State, List(Effect)) {
+  case group.group, group.service {
+    Some(id), Up(watch:, me:) -> {
+      let throttled = #(group, [refused_line(line:, result: Throttled)])
+      case
+        client_connection.spend(
+          allowance: line_allowance(group, now_ms),
+          now_ms:,
+        )
+      {
+        Ok(allowance) -> {
+          use <- bool.guard(
+            when: dict.size(group.lines) >= line_burst,
+            return: throttled,
+          )
+          let #(WatchId(request), group) = numbered(group:)
+          let lines = dict.insert(group.lines, request, line)
+          let said =
+            groups_rule.Said(from: me, group: id, request:, spoken: line.spoken)
+          #(State(..group, lines:, allowance: Some(allowance)), [
+            tell_groups(watch:, connection:, command: said),
+          ])
+        }
+        Error(Nil) -> throttled
+      }
+    }
+    None, _ | Some(_), Down(..) | Some(_), Unwatched -> #(group, [
+      refused_line(line:, result: NotInGroup),
+    ])
+  }
+}
+
+fn line_allowance(group: State, now_ms: Int) -> Allowance {
+  case group.allowance {
+    Some(allowance) -> allowance
+    None ->
+      case
+        client_connection.bucket(
+          burst: line_burst,
+          per_second: lines_a_second,
+          longest_wait_ms: 0,
+        )
+      {
+        Ok(bucket) -> client_connection.allowance(bucket:, now_ms:)
+        Error(refused) -> panic as client_connection.describe_refusal(refused:)
+      }
+  }
+}
+
+fn refused_line(
+  line line: chat.PartyLine,
+  result result: chat_channel_result.ChatChannelResult,
+) -> Effect {
+  Chats(chat.PartyRefused(line:, result:))
+}
+
 /// The groups service sent a delivery: written for the character the service was told of, and
 /// dropped for any other.
 pub fn delivered(
@@ -411,11 +499,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Groups",
-      missing: "A member's health, shield, mana, effective level and phases are never sent (0x0466), so the group frames show them as 0; party chat, ready checks, loot rules, markers, mentoring, roles, referrals (0x044F) and raids are not built.",
+      missing: "A member's health, shield, mana, effective level and phases are never sent (0x0466), so the group frames show them as 0; ready checks, loot rules, markers, mentoring, roles, referrals (0x044F) and raids are not built.",
     ),
     gap.Entry(
       area: "Groups",
       missing: "A member who enters the world with a changed level or other card value is shown so to itself: the other members are not sent the change (0x0466 and the like), so they keep what they were last sent.",
+    ),
+    gap.Entry(
+      area: "Groups",
+      missing: "A character's party lines are limited to ten at once, ten unanswered and then one a second, and one more is refused as Throttled: the client states no rate, so the limit is a guess.",
     ),
     gap.Entry(
       area: "Groups",
@@ -433,14 +525,17 @@ fn present(
   let #(watch, group) = numbered(group:)
   #(State(..group, service: Up(watch:, me: card.identity)), [
     Shell(Watch(watch:, target: step.Groups)),
-    Shell(TellGroups(
-      watch:,
-      message: groups_rule.Message(
-        connection:,
-        command: groups_rule.Present(card),
-      ),
-    )),
+    tell_groups(watch:, connection:, command: groups_rule.Present(card)),
   ])
+}
+
+/// Tells the service `command` through the watch on it.
+fn tell_groups(
+  watch watch: WatchId,
+  connection connection: ConnectionId,
+  command command: Command,
+) -> Effect {
+  Shell(TellGroups(watch:, message: groups_rule.Message(connection:, command:)))
 }
 
 fn numbered(group group: State) -> #(WatchId, State) {
@@ -472,6 +567,11 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
         request_result(name:, result: group_result.ExpiredInvitee)
       }),
     ])
+  let unsent =
+    group.lines
+    |> dict.to_list
+    |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+    |> list.map(fn(held) { refused_line(line: held.1, result: NotInGroup) })
   let group =
     State(
       ..group,
@@ -480,6 +580,7 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
       invite: None,
       asked_to_join: None,
       request_shown: None,
+      lines: dict.new(),
     )
   #(
     group,
@@ -487,6 +588,7 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
       out,
       closed,
       expired,
+      unsent,
       [Shell(StartsRetry(after_ms: retry_ms))],
     ]),
   )
@@ -600,13 +702,7 @@ fn to_service(
 ) -> #(State, List(Effect)) {
   case group.service {
     Up(watch:, me:) -> #(group, [
-      Shell(TellGroups(
-        watch:,
-        message: groups_rule.Message(
-          connection: player.connection,
-          command: command(me),
-        ),
-      )),
+      tell_groups(watch:, connection: player.connection, command: command(me)),
     ])
     Down(..) | Unwatched -> #(group, [
       Log(LogInfo, "a group request while the groups service is not watched"),
@@ -705,6 +801,23 @@ fn deliver(
   delivery delivery: groups_rule.Delivery,
 ) -> #(State, List(Effect)) {
   case delivery {
+    groups_rule.SayAnswered(request:, accepted:) ->
+      case dict.get(group.lines, request) {
+        // A line of a stay before a camp.
+        Error(Nil) -> #(group, [])
+        Ok(line) -> {
+          let answer = case accepted {
+            True -> Chats(chat.PartyAccepted(line:))
+            False -> refused_line(line:, result: NotInGroup)
+          }
+          #(State(..group, lines: dict.delete(group.lines, request)), [answer])
+        }
+      }
+    groups_rule.Heard(group: id, from:, spoken:) ->
+      case group.group == Some(id) {
+        True -> #(group, [Chats(chat.PartyHeard(from:, spoken:))])
+        False -> #(group, [])
+      }
     groups_rule.Invited(invite:, leader_index:, inviter_index:, members:) -> {
       let inviter = case list.drop(members, inviter_index) {
         [card, ..] -> card.details.name
