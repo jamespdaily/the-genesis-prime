@@ -33,7 +33,10 @@
 ////                      a write line: waits until the server has written the
 ////                        bytes recorded, then compares them (`compare`)
 ////                      the closing line: the client's close was sent at its
-////                        input line; a server close is awaited
+////                        input line; a server close is awaited; then every
+////                        shell of the player is awaited to end, so a unit,
+////                        which ends by the end of its connection, has ended
+////                        before the caller takes the server down
 //// ```
 ////
 //// A session whose header holds a manifest of the content its server ran over
@@ -274,7 +277,8 @@ pub type Failure {
   /// another shell of the player (the unit's).
   TookAnotherShellsLine(connection: String, line: Int, taken: Input)
   /// The shells of the player still had work in flight at `line` after
-  /// `wait_ms`: a message sent between them not taken, or a step not finished.
+  /// `wait_ms`: a message sent between them not taken, or a step not finished,
+  /// or, at the closing line, a unit's shell that had not ended.
   WorkNeverEnded(connection: String, line: Int)
   /// The server ended the connection where the recording goes on: `reason` is what the
   /// socket said, and `logged` the log lines the connection wrote (its refusal of a
@@ -317,8 +321,8 @@ pub type Action {
   /// (`compare_frames`).
   Expect(connection: String, line: Int, bytes: BitArray)
   /// Waits for the end of the connection, which the closing line says `by`
-  /// ended: a client's close has been sent, so only the shell's own end is
-  /// awaited; a server's close is awaited on the socket.
+  /// ended: a client's close has been sent, so only the end of the player's
+  /// shells is awaited; a server's close is awaited on the socket first.
   AwaitEnd(connection: String, line: Int, by: Side)
 }
 
@@ -2315,7 +2319,7 @@ fn await_end(
         )
       {
         Ok(Nil) ->
-          await_shell_end(
+          await_shells_end(
             table:,
             wait_ms: replay.wait_ms,
             client:,
@@ -2356,7 +2360,14 @@ fn await_end(
             )
           {
             Ok(Some(mismatch)) -> Error(mismatch_failure(connection, mismatch))
-            Ok(None) -> Ok(client)
+            Ok(None) ->
+              await_shells_end(
+                table:,
+                wait_ms: replay.wait_ms,
+                client:,
+                connection:,
+                line:,
+              )
             Error(replay_table.NotInTime) | Error(replay_table.TableEnded) ->
               Error(TableLost)
           }
@@ -2371,34 +2382,45 @@ fn await_end(
   }
 }
 
-/// Waits until the connection's shell has ended, which it must within `wait_ms`
-/// once it has taken the client's close: a shell that took the close and stays
-/// open is a connection that did not end where the recording says it did. A
-/// connection whose shell never asked for a `Now` has none to wait for.
-fn await_shell_end(
+/// Waits until every shell of the connection's player has ended, by its monitor:
+/// the connection's own, then each other that took an input, which is a unit's.
+/// A unit ends by itself, after the connection, as it takes the end of its watch
+/// on it; a server taken down before that would give it `Stopping`, which the
+/// recording holds no time for.
+fn await_shells_end(
   table table: Subject(replay_table.Command),
   wait_ms wait_ms: Int,
   client client: Client,
   connection connection: String,
   line line: Int,
 ) -> Result(Client, Failure) {
-  case replay_table.shell_of(table:, connection:, within_ms: wait_ms) {
-    Ok(Some(shell)) -> {
-      let monitor = process.monitor(shell)
-      let ended =
-        process.new_selector()
-        |> process.select_specific_monitor(monitor, fn(_down) { Nil })
-        |> process.selector_receive(within: wait_ms)
-      process.demonitor_process(monitor)
-      case ended {
-        Ok(Nil) -> Ok(client)
-        Error(Nil) -> Error(StillOpen(connection:, line:))
+  case
+    replay_table.shell_of(table:, connection:, within_ms: wait_ms),
+    replay_table.shells_of(table:, connection:, within_ms: wait_ms)
+  {
+    Ok(own), Ok(shells) -> {
+      use <- bool.guard(
+        when: !list.all(option.values([own]), has_ended(_, wait_ms)),
+        return: Error(StillOpen(connection:, line:)),
+      )
+      case list.all(shells, has_ended(_, wait_ms)) {
+        True -> Ok(client)
+        False -> Error(WorkNeverEnded(connection:, line:))
       }
     }
-    Ok(None) -> Ok(client)
-    Error(replay_table.NotInTime) | Error(replay_table.TableEnded) ->
-      Error(TableLost)
+    _, _ -> Error(TableLost)
   }
+}
+
+/// Whether the process has ended, or ends within `wait_ms`.
+fn has_ended(shell: Pid, wait_ms: Int) -> Bool {
+  let monitor = process.monitor(shell)
+  let down =
+    process.new_selector()
+    |> process.select_specific_monitor(monitor, fn(_down) { Nil })
+    |> process.selector_receive(within: wait_ms)
+  process.demonitor_process(monitor)
+  down == Ok(Nil)
 }
 
 /// The failure of an input the shell took that matches no recorded one.
