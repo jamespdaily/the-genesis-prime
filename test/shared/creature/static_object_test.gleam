@@ -12,8 +12,8 @@
 ////   index; stat 0 and stat 10 go when the spawn records them, and a type 32
 ////   object always has stat 0 above 0; both factions are the spawn's, 0 included;
 ////   the second tagged value carries the spawn's `active_prop_id` and WorldSocket
-////   id, 0 and 0 for none (`0x14043e900`); Base Health (property 7) goes for a
-////   recorded health only, as for a creature (`opcode.0x262.creature`).
+////   id, 0 and 0 for none (`0x14043e900`); Base Health (property 7) goes for every
+////   object with a health, at its maximum (`opcode.0x262.creature`).
 //// - `opcode.0x262.unit_fields`: a player's and a creature's tagged value is 0
 ////   and 0, the unit's own world unit.
 //// - The vectors of types 4, 12, 14, 8 and 13: the type 10 vector above with the
@@ -27,10 +27,13 @@
 ////   encoder).
 
 import genesis_prime/data/message/unit_create_player
-import genesis_prime/data/message/unit_create_static
+import genesis_prime/data/message/unit_create_static.{UnitCreateStatic}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{
   type StaticObject, Health, StaticObject,
 }
@@ -39,6 +42,7 @@ import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/sight/frames
 import gleam/list
 import gleam/option.{Some}
+import gleam/set
 import map/map_support
 import shared/creature/spawn_support
 import support/message_support
@@ -113,7 +117,7 @@ pub fn a_static_object_is_created_as_the_vector_of_its_type_test() -> Nil {
       unit_type: static_object.SimpleCollidable,
       creature_id: Creature2Id(73_500),
       level: Some(3),
-      health: Some(Health(value: 442, source: unit_fields.Recorded)),
+      health: Some(Health(value: 442, max: 442)),
       faction_id: 1441,
       base_faction_id: 1441,
     )
@@ -128,15 +132,28 @@ pub fn a_static_object_is_created_as_the_vector_of_its_type_test() -> Nil {
       unit_type: static_object.SimpleCollidable,
       creature_id: Creature2Id(73_500),
       level: Some(1),
-      health: Some(Health(value: 52, source: unit_fields.ClientDefault)),
+      health: Some(Health(value: 52, max: 52)),
       faction_id: 1441,
       base_faction_id: 1441,
     )
-  assert encoded(client_default, 0x2004)
-    == message_support.hex(
-      "04 20 00 00 20 c7 47 00 00 02 40 03 00 00 a0 08 00 00 00 00 00 00 00 10 02 00 70 60 18 00 5a 8b 18 00 d8 74 88 03 00 00 fe 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 5a 84 16 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00 00 00 00 00 00 00 00 08 00 00 00 00 00 00 00 a0 f8 0c 00 00",
+  // The vector holds no property, while the server sends every type 32 object its
+  // maximum as property 7, so it is compared with the create less that property.
+  let assert Ok(created) =
+    unit_create_static.decode(encoded(client_default, 0x2004))
+    as "the client's reader reads the object"
+  assert unit_create_static.encode(
+      UnitCreateStatic(
+        ..created,
+        tail: UnitCreateTail(..created.tail, properties: []),
+      ),
     )
-    as "type 32 with the client's Base Health: stat 0 = 52 and stat 10 = 1, no property, the client computes its own"
+    == Ok(message_support.hex(
+      "04 20 00 00 20 c7 47 00 00 02 40 03 00 00 a0 08 00 00 00 00 00 00 00 10 02 00 70 60 18 00 5a 8b 18 00 d8 74 88 03 00 00 fe 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 5a 84 16 00 00 00 00 00 00 00 00 00 00 00 00 08 00 00 00 00 00 00 00 00 00 08 00 00 00 00 00 00 00 a0 f8 0c 00 00",
+    ))
+    as "type 32 with the client's creature values: stat 0 = 52 and stat 10 = 1"
+  assert created.tail.properties
+    == [UnitProperty(property_id: 7, base: 0x42500000, value: 0x42500000)]
+    as "and Base Health 52.0, its maximum, in both words"
 }
 
 pub fn door_and_mailbox_create_has_creature_id_only_test() -> Nil {
@@ -209,6 +226,41 @@ pub fn collectible_and_turret_create_has_checklist_index_test() -> Nil {
     as "type 13: the Creature2 id, then the 8-bit checklist index 255"
 }
 
+pub fn a_static_object_creature_has_the_same_maximum_health_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 13670 is the lowest creature id with a type 32 spawn row (world
+  // database spawn row 233, captured 101, level 1) and a Stamina above 0: its
+  // maximum is property 7 (73.93) + 14 x property 40 (1.935), 101, with the
+  // captured row and without. 101.0 is 0x42CA0000 as a 32-bit float.
+  let row = fn(number, captured) {
+    spawn.Row(
+      ..spawn_support.health_row(
+        number:,
+        creature_id: 13_670,
+        display: 23_157,
+        level: 1,
+        captured:,
+      ),
+      entity_type: 32,
+    )
+  }
+  let objects =
+    spawn_support.objects_in(spawn_support.selected_from_client(
+      rows: [row(1, option.None), row(2, Some(101.0))],
+      vendor_creatures: set.new(),
+    ))
+  assert list.map(objects, fn(object) { object.health })
+    == [Some(Health(value: 101, max: 101)), Some(Health(value: 101, max: 101))]
+    as "current and maximum of each object"
+  list.each(objects, fn(object) {
+    let assert Ok(sent) = unit_create_static.decode(encoded(object, 0x2001))
+      as "the client's reader reads the object"
+    assert sent.tail.properties
+      == [UnitProperty(property_id: 7, base: 0x42CA0000, value: 0x42CA0000)]
+      as "Base Health 101.0 in both words"
+  })
+}
+
 pub fn a_players_and_a_creatures_0x262_claim_no_world_object_test() -> Nil {
   use <- owned_test.run(5000)
   let player =
@@ -257,7 +309,7 @@ pub fn a_static_objects_create_carries_no_stat_15_test() -> Nil {
           ..vectors_object(),
           unit_type:,
           level: Some(1),
-          health: Some(Health(value: 52, source: unit_fields.Recorded)),
+          health: Some(Health(value: 52, max: 52)),
         ),
         unit_id: 0x2001,
         stand: option.None,
@@ -278,7 +330,7 @@ pub fn a_door_is_created_with_its_stand_state_test() -> Nil {
       ..vectors_object(),
       unit_type: static_object.Door,
       level: Some(1),
-      health: Some(Health(value: 52, source: unit_fields.Recorded)),
+      health: Some(Health(value: 52, max: 52)),
     )
   list.each(
     [

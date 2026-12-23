@@ -12,8 +12,8 @@ import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
-import genesis_prime/shared/unit/unit_fields
 import gleam/dict
 import gleam/float
 import gleam/int
@@ -76,9 +76,9 @@ pub fn each_kel_voreth_boss_has_one_spawn_on_its_anchor_at_its_level_test() -> N
       && near(start_place.z(spawned.place), anchor.position2)
       as "the boss stands on its anchor"
     assert spawned.level == 25 as "the boss has its creature's level"
-    assert spawned.health_source == unit_fields.ClientDefault
+    assert spawned.health_source == creature_spawn.ClientDefault
       && spawned.health > 0
-      as "no health is recorded, so the boss has the client's Base Health"
+      as "no health is recorded, so the boss has the formula's health"
   })
 }
 

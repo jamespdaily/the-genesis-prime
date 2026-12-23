@@ -67,6 +67,7 @@ fn node_spawn(creature_id creature_id: Int, faction faction: Int) -> Spawn {
     creature_id: Creature2Id(creature_id),
     level: 10,
     health: 7700,
+    max_health: 7700,
     faction_id: faction,
     base_faction_id: faction,
     unit_type: creature_unit_type.Harvest,

@@ -427,7 +427,8 @@ pub fn a_table_missing_a_row_the_rules_read_fails_the_load_by_name_test() -> Nil
 // `Creature2Tier`, `UnitProperty2`).
 const beast_bases = [
   #(0, 10.466758728027344),
-  #(7, 52.6204948425293),
+  // The formula's 52.6204948425293 plus 14 x the Stamina below, one 32-bit float.
+  #(7, 66.62049865722656),
   #(26, 0.0),
   #(27, 0.0),
   #(28, 0.0),
@@ -479,7 +480,7 @@ pub fn creature_bases_match_virtual_battle_beast_test() -> Nil {
   })
   let properties = unit_properties.of_creature(bases:, level: 1)
   assert unit_properties.value(properties:, property: base_health)
-    == 52.6204948425293
+    == 66.62049865722656
     as "a creature's value starts at its base"
 }
 
