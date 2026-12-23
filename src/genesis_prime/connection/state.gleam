@@ -39,6 +39,7 @@ import genesis_prime/shared/creature/creature_drop.{type DropLists}
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
@@ -724,6 +725,9 @@ pub fn character_rules(
     realm_name: session.settings.realm_name,
     connection: client_connection.connection(session.link),
     dev_commands: session.settings.game.dev_commands,
+    given_entitlements: account_entitlement.given(
+      character_slots: session.settings.game.character_slots,
+    ),
     drops: session.settings.drops,
     bag_contents: session.settings.bag_contents,
     bind_places: session.settings.bind_places,

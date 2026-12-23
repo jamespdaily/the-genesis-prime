@@ -31,6 +31,7 @@ import genesis_prime/data/table/id.{RewardPropertyId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/reward_property as reward_property_table
 import genesis_prime/data/table/reward_property_premium_modifier
+import genesis_prime/shared/item/bank_place
 import gleam/int
 import gleam/list
 
@@ -167,14 +168,19 @@ pub type ItemAllowances {
     trading: Bool,
     /// Whether a crafting material may go to another holder.
     material_trading: Bool,
+    /// The usable slots of the account's realm bank, which its entitlements widen
+    /// (genesis_prime/shared/item/bank_place `realm_bank_slots`).
+    realm_bank_slots: Int,
   )
 }
 
-/// The item allowances of the premium system at the tier.
+/// The item allowances of the premium system at the tier, for an account that holds
+/// `extra_realm_bank_slots` of the entitlement SharedRealmBankSlots.
 pub fn item_allowances(
   tables tables: table_store.Tables,
   system system: Int,
   tier tier: Int,
+  extra_realm_bank_slots extra_realm_bank_slots: Int,
 ) -> ItemAllowances {
   let values = premium_values(tables:, system:, tier:)
   let value = fn(property_id) { sum_of(values:, property_id:) }
@@ -183,6 +189,7 @@ pub fn item_allowances(
     bank_bag_slots: value(bank_bag_slots_property),
     trading: value(trading_property) > 0,
     material_trading: value(material_trading_property) > 0,
+    realm_bank_slots: bank_place.realm_bank_slots(extra: extra_realm_bank_slots),
   )
 }
 
