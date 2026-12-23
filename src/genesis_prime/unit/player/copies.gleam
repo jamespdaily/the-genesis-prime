@@ -136,9 +136,7 @@ pub fn entering(
 
 /// The held items a use may take: those not offered in the open trade.
 pub fn usable(copies copies: Copies) -> List(HeldItem) {
-  list.filter(copies.items, fn(item) {
-    !set.contains(copies.offered, item.item_guid)
-  })
+  item_lookup.without(items: copies.items, guids: copies.offered)
 }
 
 /// One use of `item` predicted, numbered by a `ref` above every unconfirmed one and the last
@@ -202,13 +200,7 @@ pub fn take(
             ),
             change:,
           )
-        ItemsChanged(
-          items:,
-          answered:,
-          schematics:,
-          generic_unlocks:,
-          offered:,
-        ) ->
+        ItemsChanged(items:, answered:, schematics:, generic_unlocks:, offered:) ->
           items_taken(
             copies: Copies(
               ..copies,

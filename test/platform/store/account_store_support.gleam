@@ -20,6 +20,7 @@ import genesis_prime/platform/store/store.{
   SpendItem, SplitItem, TurnInQuest, UnlockPath, World,
 }
 import genesis_prime/platform/store/worker
+import gleam/crypto
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
@@ -145,9 +146,9 @@ pub fn insert_account(
 fn game_account_id_of(login_name: String) -> guid.Guid {
   let assert Ok(game_account_id) = case login_name {
     "login-1" -> guid.from_text("01234567-89ab-cdef-0123-456789abcdef")
-    _ -> guid.from_text("76543210-89ab-cdef-0123-456789abcdef")
+    _ -> guid.from_wire(crypto.hash(crypto.Md5, <<login_name:utf8>>))
   }
-    as "the text is a GUID"
+    as "the text or the hash of 16 bytes is a GUID"
   game_account_id
 }
 

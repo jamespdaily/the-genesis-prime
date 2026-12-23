@@ -352,13 +352,23 @@ type Invite {
   Invite(inviter: Side, stage: Stage)
 }
 
-/// An open trade as one of its sides tells the service of it.
+/// An open trade: its invite, with the invited side and the deal its stage holds.
 type Dealt {
-  Dealt(invite: Invite, invited: Side, deal: Deal, party: Party)
+  Dealt(invite: Invite, invited: Side, deal: Deal)
 }
 
 /// The most stacks one side may offer (`kMaxTradeItems`, `0x1403adc30`).
 pub const most_offered = 8
+
+/// Whether a side offering `offered` may add the stack `item_guid`: it is not offered yet and a
+/// slot is free.
+pub fn may_add(
+  offered offered: List(HeldItem),
+  item_guid item_guid: Int,
+) -> Bool {
+  list.length(offered) < most_offered
+  && !list.any(offered, fn(item) { item.item_guid == item_guid })
+}
 
 /// The least time the store is asked with.
 const least_store_ms = 1000
@@ -463,10 +473,10 @@ fn open_trade(
   state: State,
   ref: InviteRef,
   teller: ConnectionId,
-) -> Result(Dealt, Nil) {
+) -> Result(#(Dealt, Party), Nil) {
   case dict.get(state.invites, ref) {
     Ok(Invite(inviter:, stage: Open(invited:, deal:)) as invite) -> {
-      let dealt = fn(party) { Ok(Dealt(invite:, invited:, deal:, party:)) }
+      let dealt = fn(party) { Ok(#(Dealt(invite:, invited:, deal:), party)) }
       case inviter.connection == teller, invited.connection == teller {
         True, _ -> dealt(Inviter)
         False, True -> dealt(Invited)
@@ -520,10 +530,8 @@ fn item_added(
 ) -> fn(Party, Deal) -> Result(#(Deal, Change), Nil) {
   fn(party, deal: Deal) {
     let offer = offer_of(deal, party)
-    let held =
-      list.any(offer.items, fn(other) { other.item_guid == item.item_guid })
     use <- bool.guard(
-      held || list.length(offer.items) >= most_offered,
+      !may_add(offered: offer.items, item_guid: item.item_guid),
       Error(Nil),
     )
     let offer = Offered(..offer, items: list.append(offer.items, [item]))
@@ -566,8 +574,8 @@ fn changed(
 ) -> Decided {
   case open_trade(state, ref, teller) {
     Error(Nil) -> #(state, [])
-    Ok(dealt) ->
-      case dealt.deal.phase, change(dealt.party, dealt.deal) {
+    Ok(#(dealt, party)) ->
+      case dealt.deal.phase, change(party, dealt.deal) {
         Swapping(..), _ | _, Error(Nil) -> #(state, [])
         Dealing, Ok(#(deal, change)) | Settling(..), Ok(#(deal, change)) -> {
           let taken_back =
@@ -610,7 +618,7 @@ fn committed(
 ) -> Decided {
   case open_trade(state, ref, teller) {
     Error(Nil) -> #(state, [])
-    Ok(Dealt(invite:, invited:, deal:, party:) as dealt) ->
+    Ok(#(Dealt(invite:, invited:, deal:) as dealt, party)) ->
       case deal.phase {
         Swapping(..) -> #(state, [])
         Dealing | Settling(..) if seen != deal.version -> {
@@ -748,7 +756,7 @@ fn ready(
   let not_taken = #(state, [answered(waiting.caller, NotSwapped)])
   case open_trade(state, ref, teller) {
     Error(Nil) -> not_taken
-    Ok(Dealt(deal:, party:, ..) as dealt) ->
+    Ok(#(Dealt(deal:, ..) as dealt, party)) ->
       case deal.phase {
         Settling(attempt: current, timer:, inviter:, invited:)
           if current == attempt
@@ -868,7 +876,7 @@ fn done(
   outcome: Outcome,
 ) -> Decided {
   case open_trade(state, ref, teller) {
-    Ok(Dealt(invite:, invited:, deal:, party: Inviter)) ->
+    Ok(#(Dealt(invite:, invited:, deal:), Inviter)) ->
       case deal.phase {
         Swapping(attempt: current, invited: held, swap:) if current == attempt -> {
           let over =
@@ -886,7 +894,7 @@ fn done(
         }
         Swapping(..) | Settling(..) | Dealing -> #(state, [])
       }
-    Ok(Dealt(party: Invited, ..)) | Error(Nil) -> #(state, [])
+    Ok(#(_, Invited)) | Error(Nil) -> #(state, [])
   }
 }
 
@@ -1065,7 +1073,7 @@ fn timed_out(state: State, timer: TimerId) -> Decided {
       case invite.stage {
         // Only an attempt that waits for its `Ready`s has a timer once the trade is open.
         Open(invited:, deal:) -> {
-          let dealt = Dealt(invite:, invited:, deal:, party: Inviter)
+          let dealt = Dealt(invite:, invited:, deal:)
           not_swapped(state, ref, dealt, deal, [])
         }
         Sent(..) | Shown(..) ->
@@ -1098,7 +1106,7 @@ fn dropped_where(state: State, is_gone: fn(Side) -> Bool) -> Decided {
         False
       -> {
         let phase = Swapping(attempt:, invited: None, swap:)
-        let dealt = Dealt(invite:, invited:, deal:, party: Invited)
+        let dealt = Dealt(invite:, invited:, deal:)
         let deal = Deal(..deal, phase:)
         #(kept(done.0, ref, dealt, deal), answered_if(held, Unknown))
       }

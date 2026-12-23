@@ -1,9 +1,19 @@
-//// Finding a held item in the character's items: by the place it is held at, or by its guid.
+//// Finding held items among the character's: by the place one is held at, by its guid, or all but
+//// some guids.
 
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/platform/store/store.{type HeldItem}
 import gleam/list
 import gleam/option.{type Option}
+import gleam/set.{type Set}
+
+/// The items but those held under `guids`.
+pub fn without(
+  items items: List(HeldItem),
+  guids guids: Set(Int),
+) -> List(HeldItem) {
+  list.filter(items, fn(item) { !set.contains(guids, item.item_guid) })
+}
 
 /// The item held under `guid`, if any.
 pub fn held_with_guid(
