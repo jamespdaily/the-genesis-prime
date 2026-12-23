@@ -328,7 +328,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest walk",
-      missing: "the fight bot learns that a unit is dead from 0x88c alone, so it presses a creature whose 0x262 creates it dead (health 0) as if it lived: the press hits nothing and the quest stops at the bot's own check, as quest 4714 does when quest 4713 has just killed a creature 20905 in the same world; quest 10541 of the committed walk stops at a press on a unit of creature 73465 that hits nothing, though it completes when walked alone, and that cause is open",
+      missing: "the walker does not wait for a unit an earlier player used up: a quest is set aside as having no unit in sight when every creature it wants lies dead until its respawn, or when its quest object is away for the release time after a use, as projector 73743 is for quest 10541 when quest 10540 has just used it; quest 10541 completes when walked alone",
     ),
     gap.Entry(
       area: "Quest walk",
