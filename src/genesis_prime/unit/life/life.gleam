@@ -59,7 +59,7 @@
 ////                              TellMap(True) ─▶ Tell(map, LifeChanged(P, True))
 ////   0x15a {P, 2, 0} (Holocrypt) ─▶ the coming back's frames and news, GoToHolocrypt: Leave, then
 ////                              the join with `alive` True; no LifeChanged
-////                              in a dungeon, the only choice, and to the dungeon's start
+////                              in a dungeon, the only choice; in a built one, to its start
 ////   an entry with saved health 0 ─▶ Join(.., alive: False) (`entry_health.saved_dead`); no tell
 ////   ```
 ////

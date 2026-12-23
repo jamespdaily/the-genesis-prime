@@ -12,7 +12,8 @@
 ////
 //// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/world/dungeon
 ////   `is_dungeon`).
-//// - **What is killed stays dead** until the reset, as bezgelor keeps it in an instance.
+//// - **What is killed stays dead** until the reset: bezgelor's own choice for an instance, a
+////   marked guess.
 //// - **The reset** after 10 minutes with no player inside is bezgelor's time, a marked
 ////   guess. It has no timer: the next join checks the time.
 //// - **Kept in the map's memory:** an empty copy's map runs on, idle, until the server
@@ -91,6 +92,8 @@ pub fn gaps() -> List(gap.Entry) {
     [
       "a dungeon's copy is not saved, so a server restart or a lost map brings back what was killed in it",
       "a dungeon has no completion, and its loot and boss attacks are those of any creature",
+      "a death in a dungeon does not offer Exit Instance",
+      "a player who logs out in a dungeon and returns after its reset stands where it left, past creatures that live again",
     ],
     fn(missing) { gap.Entry(area: "Dungeons", missing:) },
   )

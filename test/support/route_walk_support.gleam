@@ -489,8 +489,10 @@ pub fn said(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
     case sent.1 {
       creature.Broadcast(news: PeerNews(news:, ..), ..) ->
         Ok(creature_news_support.name_of(news))
-      creature.Relay(..) | creature.Snapshot(..) | creature.Expired(..) | creature.Slain(..) ->
-        Error(Nil)
+      creature.Relay(..)
+      | creature.Snapshot(..)
+      | creature.Expired(..)
+      | creature.Slain(..) -> Error(Nil)
     }
   })
 }

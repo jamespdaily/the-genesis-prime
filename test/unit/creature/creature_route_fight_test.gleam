@@ -395,7 +395,10 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
             _ -> True
           }
         })
-      creature.Broadcast(..) | creature.Relay(..) | creature.Expired(..) | creature.Slain(..) -> True
+      creature.Broadcast(..)
+      | creature.Relay(..)
+      | creature.Expired(..)
+      | creature.Slain(..) -> True
     }
   })
     as "a late viewer is sent no route for a corpse"
