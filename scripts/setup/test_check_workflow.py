@@ -132,7 +132,7 @@ def nightly_part(name: str) -> str:
     """The one part the nightly job `name` runs: the argument of its `./check part` step."""
     runs = [field(step, "run") for step in steps(job(name, NIGHTLY)) if "./check" in field(step, "run")]
     assert len(runs) == 1 and runs[0].startswith("./check part "), "%s runs one part: %s" % (name, runs)
-    return runs[0][len("./check part "):]
+    return runs[0][len("./check part "):].split()[0]
 
 
 class CheckWorkflowTest(unittest.TestCase):
@@ -443,12 +443,12 @@ class NightlyWorkflowTest(unittest.TestCase):
 
     def test_the_nightly_runs_the_world_data_part_with_the_whole_data_switch_and_no_other_part(self):
         nightly = job("world-data", NIGHTLY)
-        self.assertNotIn("matrix", nightly, "one job, no leg of the pull request gate's matrix")
+        self.assertRegex(nightly, r'(?m)^      fail-fast: false$', "a red share does not stop the others")
         runs = [field(step, "run") for step in steps(nightly) if "./check" in field(step, "run")]
-        self.assertEqual(runs, ["./check part world-data"])
-        step = next(step for step in steps(nightly) if field(step, "run") == "./check part world-data")
+        self.assertEqual(runs, ["./check part world-data ${{ matrix.share }}"])
+        step = next(step for step in steps(nightly) if field(step, "run") == runs[0])
         self.assertEqual(field(step, "GENESIS_WHOLE_DATA"), '"1"')
-        self.assertEqual(len(nightly_jobs()), 3, "the nightly is three jobs: the world data and the two bot measures")
+        self.assertEqual(len(nightly_jobs()), 3, "the nightly is three jobs: the world data, in shares, and the two bot measures")
 
     def test_no_pull_request_leg_sets_the_whole_data_switch(self):
         self.assertNotIn("GENESIS_WHOLE_DATA", WORKFLOW.read_text())
@@ -477,7 +477,7 @@ class NightlyWorkflowTest(unittest.TestCase):
         for name in nightly_jobs():
             with self.subTest(name):
                 part = nightly_part(name)
-                step = next(step for step in steps(job(name, NIGHTLY)) if field(step, "run") == "./check part " + part)
+                step = next(step for step in steps(job(name, NIGHTLY)) if field(step, "run").startswith("./check part " + part))
                 self.assertEqual(field(step, "GENESIS_WHOLE_DATA"), '"1"' if part == "world-data" else "")
                 self.assertNotIn("GENESIS_WHOLE_DATA", job(name, NIGHTLY).replace(step, ""), "the switch is set on the step of the part")
 
