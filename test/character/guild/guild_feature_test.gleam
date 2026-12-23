@@ -375,7 +375,7 @@ pub fn guild_character_drops_a_delivery_that_is_stale_or_for_another_test() -> N
     == [guild_member_change.message_id]
 }
 
-pub fn guild_character_level_or_path_change_enters_again_test() -> Nil {
+pub fn guild_character_level_up_enters_again_test() -> Nil {
   use <- owned_test.run(10_000)
   let changed = fn(state, level, path) {
     guild.changed(state:, player: Player(..player_at(level:), path:))
