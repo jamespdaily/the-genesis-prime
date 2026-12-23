@@ -98,8 +98,8 @@ pub type Effect {
   Send(frame: Frame)
   /// Log this as a warning: a request the real client would not send.
   Warn(text: String)
-  /// Tell the guilds service, by its name. A tell that finds none is dropped, since the
-  /// service reads the rows anew at its start.
+  /// Tell the guilds service, through a watch opened for the tell. With no service the
+  /// tell is dropped with a line: the service reads the rows anew at its start.
   TellGuilds(message: guilds_rule.Message)
 }
 
@@ -315,12 +315,11 @@ pub fn deleted(
           delete_result.DeleteFailed,
           0,
         )
-        store.CharacterDeletedFromGuild(guild_id:, member_count:) -> #(
+        store.CharacterDeletedFromGuild(guild_id:) -> #(
           [
             TellGuilds(guilds_rule.CharacterGone(
               guild: guild_id,
               character: store.character_id(character_id),
-              member_count:,
             )),
           ],
           delete_result.DeleteOk,

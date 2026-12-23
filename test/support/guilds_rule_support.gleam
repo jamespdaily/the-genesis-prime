@@ -85,9 +85,29 @@ pub fn from(
   )
 }
 
-/// The character `number`, on its own connection, entering at level 12 as told at `ms`.
+/// The character `number`, on its own connection, entering at level 12 as told at `ms`, as
+/// `enter_on` does.
 pub fn enter(state state: State, ms ms: Int, number number: Int) -> Stepped {
-  at(state:, ms:, event: from(on: number, number:, command: Enter(12, ms)))
+  enter_on(state:, ms:, on: number, number:)
+}
+
+/// The character `number` entering on the connection `on`, then the firing of the settle's
+/// timer when the entry started one: the effects of both steps, the state and the ask of the
+/// last.
+pub fn enter_on(
+  state state: State,
+  ms ms: Int,
+  on on: Int,
+  number number: Int,
+) -> Stepped {
+  let told = at(state:, ms:, event: from(on:, number:, command: Enter(12, ms)))
+  case list.find(timers(told), fn(timer) { timer.1 == 0 }) {
+    Ok(#(timer, _)) -> {
+      let settling = fired(state: told.state, ms:, timer:)
+      Stepped(..settling, effects: list.append(told.effects, settling.effects))
+    }
+    Error(Nil) -> told
+  }
 }
 
 /// The store's answer `answer` to the ask `ask`.

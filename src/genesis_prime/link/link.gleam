@@ -84,6 +84,10 @@ pub const claim_retries = 5
 /// whenever a claim opens it again.
 pub const sessions_watch = WatchId(1)
 
+/// The watch character select opens on the guilds service for one tell, closed in the same
+/// step.
+pub const guilds_watch = WatchId(3)
+
 /// The timer the connection waits on before it claims again; one runs at a time.
 pub const claim_timer = TimerId(1)
 
@@ -479,28 +483,33 @@ fn select_step(
 ) -> #(State, List(Out)) {
   #(
     State(..state, stage: InCharacterSelect(holder:, select: selected.0)),
-    list.map(selected.1, select_out(state:, effect: _)),
+    list.flat_map(selected.1, select_out(state:, effect: _)),
   )
 }
 
-/// What character select's effect is as the link's output: a write under the cipher, a
-/// warning as a log line, the ask as the store's.
+/// What character select's effect is as the link's outputs: a write under the cipher, a
+/// warning as a log line, the ask as the store's, a tell of the guilds service between the
+/// opening and the closing of a watch on it.
 fn select_out(
   state state: State,
   effect effect: character_select.Effect,
-) -> Out {
+) -> List(Out) {
   case effect {
-    character_select.Send(frame:) -> write(state:, frame:)
-    character_select.Warn(text:) -> Log(level: step.LogWarning, text:)
-    character_select.TellGuilds(message:) ->
+    character_select.Send(frame:) -> [write(state:, frame:)]
+    character_select.Warn(text:) -> [Log(level: step.LogWarning, text:)]
+    character_select.TellGuilds(message:) -> [
+      Do(Watch(watch: guilds_watch, target: step.Guilds)),
       Do(
         OwnEffect(step.Tell(
           to: step.Guilds,
           request: AskGame(exchange.TellGuilds(message:)),
         )),
-      )
-    character_select.Ask(request:) ->
-      Ask(request: AskStore(store.Select(request)))
+      ),
+      Do(Unwatch(watch: guilds_watch)),
+    ]
+    character_select.Ask(request:) -> [
+      Ask(request: AskStore(store.Select(request))),
+    ]
   }
 }
 
@@ -756,7 +765,7 @@ fn claimed(
         )
       #(
         State(..state, stage: InCharacterSelect(holder:, select:)),
-        list.map(effects, select_out(state:, effect: _)),
+        list.flat_map(effects, select_out(state:, effect: _)),
       )
     }
   }
@@ -1210,7 +1219,7 @@ fn refused(
         )
       #(State(..state, stage: InCharacterSelect(holder:, select:)), [
         Log(level: step.LogWarning, text: warning),
-        ..list.map(effects, select_out(state:, effect: _))
+        ..list.flat_map(effects, select_out(state:, effect: _))
       ])
     }
     ClaimingSession(holder:, retries:, resume: ResumePlaying) -> #(

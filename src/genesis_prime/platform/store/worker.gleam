@@ -125,29 +125,30 @@ import genesis_prime/platform/store/store.{
   AchievementsNotHeld, AchievementsRefused, AchievementsSaved, ActionSetRefused,
   ActionSlotRow, ActiveQuest, AddFriendship, Added, AlreadyStored, AmpRow, Bind,
   BindNotHeld, BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath,
-  Character, CharacterCreated, CharacterDeleted, CharacterDeletedFromGuild, CharacterFound, CharacterLoaded,
-  CharacterNotFound, CharacterRenamed, ChargesFilled, CreateCharacter,
-  CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
-  Deleted, ExperienceRefused, FillCharges, FindAccount, FindCharacterByName,
-  ForAchievements, ForBind, ForFriendships, ForInfo, ForItems, ForLogin, ForMove,
-  ForPathMissions, ForSchematics, ForSelect, ForTradeskills, ForWorld, Friend,
-  FriendAndRival, FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
+  Character, CharacterCreated, CharacterDeleted, CharacterDeletedFromGuild,
+  CharacterFound, CharacterLoaded, CharacterNotFound, CharacterRenamed,
+  ChargesFilled, CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet,
+  DeleteCharacter, DeleteItem, Deleted, ExperienceRefused, FillCharges,
+  FindAccount, FindCharacterByName, ForAchievements, ForBind, ForFriendships,
+  ForInfo, ForItems, ForLogin, ForMove, ForPathMissions, ForSchematics,
+  ForSelect, ForTradeskills, ForWorld, Friend, FriendAndRival,
+  FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
   FriendshipRefused, FriendshipSaved, Friendships, GuildLeaderRefused,
-  HealthRefused, HeldCurrency,
-  HeldItem, Ignore, Info, InfoNotFound, ItemMade, ItemWords, Items,
-  ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
-  ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveFromSatchel,
-  MoveItems, MoveToSatchel, NameBreaksRule, NameStands, NameTaken, NeedsRename,
-  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
-  NotHeld, NotTheAccounts, NothingSaved, PathMissions, PathMissionsAlreadyStored,
-  PathMissionsNotHeld, PathMissionsRefused, PathMissionsSaved, PlaceRefused,
-  PlaceSaved, QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter,
-  Renamed, RetypeFriendship, Rival, SaveAchievements, SaveBindPoint,
-  SavePathMissions, SavePlace, SaveRefused, SaveTradeskills, SchematicRefused,
-  Schematics, Select, SellToVendor, SetAccountCurrency, SetCurrency,
-  SetFriendshipNote, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
-  TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
-  TurnedIn, Unavailable, UnlockPath, UnsetItem, UsedSpawn, World,
+  HealthRefused, HeldCurrency, HeldItem, Ignore, Info, InfoNotFound, ItemMade,
+  ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters,
+  Listed, ListedCharacter, LoadCharacter, Login, MergeItems, Move,
+  MoveFromSatchel, MoveItems, MoveToSatchel, NameBreaksRule, NameStands,
+  NameTaken, NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot,
+  NoSuchAccount, NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved,
+  PathMissions, PathMissionsAlreadyStored, PathMissionsNotHeld,
+  PathMissionsRefused, PathMissionsSaved, PlaceRefused, PlaceSaved,
+  QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
+  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePathMissions,
+  SavePlace, SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
+  SellToVendor, SetAccountCurrency, SetCurrency, SetFriendshipNote, SpendItem,
+  SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
+  TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
+  UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/dynamic/decode
@@ -5684,19 +5685,12 @@ fn delete_character(
             case deleted.rows, rows {
               [], _ -> Ok(one(NoSuchCharacter))
               [_], [] -> Ok(one(CharacterDeleted))
-              [_], [sql.LockGuildOfCharacterRow(guild_id:, ..)] -> {
-                use counted <- result.map(sql.count_guild_members(
-                  connection,
-                  guild_id,
-                ))
-                let assert [sql.CountGuildMembersRow(member_count:)] =
-                  counted.rows
-                  as "a count gives one row"
-                one(CharacterDeletedFromGuild(
-                  guild_id: store.GuildId(guild_id),
-                  member_count:,
-                ))
-              }
+              [_], [sql.LockGuildOfCharacterRow(guild_id:, ..)] ->
+                Ok(
+                  one(
+                    CharacterDeletedFromGuild(guild_id: store.GuildId(guild_id)),
+                  ),
+                )
               _, _ ->
                 panic as "a character id is unique, and it is in one guild at most"
             }
@@ -5723,11 +5717,19 @@ fn guilds(
     store.SettleGuilds(characters:) -> settle_guilds(pool, characters)
     store.ReadGuildRoster(guild_id: store.GuildId(guild_id)) -> {
       use rows <- result.map(
-        query(fn() {
-          in_transaction(pool, sql.load_guild_roster(_, guild_id))
-        }),
+        query(fn() { in_transaction(pool, sql.load_guild_roster(_, guild_id)) }),
       )
       store.GuildRosterRead(list.map(rows, roster_row))
+    }
+    store.CountGuildMembers(guild_id: store.GuildId(guild_id)) -> {
+      use rows <- result.map(
+        query(fn() {
+          in_transaction(pool, sql.count_guild_members(_, guild_id))
+        }),
+      )
+      let assert [sql.CountGuildMembersRow(member_count:)] = rows
+        as "a count gives one row"
+      store.GuildMembersCounted(member_count:)
     }
     store.FoundGuild(..) -> found_guild(pool, request)
   }

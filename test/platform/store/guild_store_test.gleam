@@ -500,9 +500,13 @@ pub fn guild_store_delete_refuses_the_leader_and_removes_a_member_test() -> Nil 
   assert count(store:, query: "select count(*) from character") == 2
   assert delete(second)
     == store.ForSelect(
-      store.Deleted(store.CharacterDeletedFromGuild(guild_id:, member_count: 1)),
+      store.Deleted(store.CharacterDeletedFromGuild(guild_id:)),
     )
-  assert count(store:, query: "select count(*) from guild_member") == 1
+  assert account_store_support.ask(
+      store:,
+      request: store.Guilds(store.CountGuildMembers(guild_id)),
+    )
+    == store.ForGuilds(store.GuildMembersCounted(member_count: 1))
   account_store_support.stop(store)
 }
 

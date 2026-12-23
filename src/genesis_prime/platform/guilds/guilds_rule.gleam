@@ -9,16 +9,19 @@
 ////
 //// **Settle** is how the service learns the truth: one store transaction raises the guild
 //// writer's epoch and reads each owed character's standing. A character is owed from its
-//// `Enter` until a settle has answered for it.
+//// `Enter` until a settle has answered for it, its camp or its connection's end. The first
+//// `Enter` starts a timer of 0 ms, whose firing lies behind the entries already in the
+//// mailbox, so one settle answers them all.
 ////
 //// ```
-//// enter:   conn ── Enter ──▶ guilds ── SettleGuilds(owed) ──▶ store
-////          store ── GuildsSettled ──▶ guilds ── Standing ──▶ each owed
+//// enter:   conn ── Enter ──▶ guilds ── timer 0 ms ──▶ guilds
+////          guilds ── SettleGuilds(owed) ──▶ store ── GuildsSettled ──▶ guilds ── Standing ──▶ each owed
 ////                 ── MemberChanged, Notice(MemberOnline) ──▶ the guild's other members online
 //// roster:  conn ── Roster ──▶ guilds ── ReadGuildRoster ──▶ store
 ////          guilds ── RosterPart ... RosterPart(done) ──▶ conn; Done(None) ──▶ conn
 //// camp:    conn ── Absent ──▶ guilds ── MemberChanged, Notice(MemberOffline) ──▶ the others
-//// delete:  link ── CharacterGone ──▶ guilds ── MemberGone ──▶ the guild's members online
+//// delete:  link ── CharacterGone ──▶ guilds ── CountGuildMembers ──▶ store
+////          store ── GuildMembersCounted ──▶ guilds ── MemberGone ──▶ the members online
 //// ```
 ////
 //// What fails, and what a client sees. The times are guesses the server makes.
@@ -28,20 +31,22 @@
 ////   asks again.
 //// - **A roster read gets no rows:** `Done(UnableToProcess)`. Nothing was written, so nothing
 ////   is owed.
+//// - **A count after a delete gets no certain answer,** or the last settle failed: nobody is
+////   told, and the clients' counts stay old until they next read the roster.
 //// - **A roster request 5 s old** as the service takes it: `Done(UnableToProcess)`, no ask.
 //// - **A connection ends** `Crashed`: its character is offline to the others. `Stopped`: the
 ////   server is stopping, and nothing is sent.
 //// - **A message from a connection that is not the character's present one** is dropped.
-////   `Enter` takes the place instead.
+////   An `Enter` from a newer connection, one with a higher number, takes the place.
 //// - **The service crashes:** its supervisor restarts it holding nothing. Each connection's
 ////   watch ends, so each enters again and is sent its standing.
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type Now, type ServiceInput, type ServiceStep, type TimerId,
-  type WatchId, Ask, AskId, Connection, Effects, EffectsThenAsk, Log, LogInfo,
-  LogLine, LogWarning, OwnEffect, Rule, Send, StartServiceTimer, Stop, Stopping,
-  TimerId, Unwatch, Watch, WatchId,
+  type WatchId, Ask, AskId, Connection, ConnectionId, Effects, EffectsThenAsk,
+  Log, LogInfo, LogLine, LogWarning, OwnEffect, Rule, Send, StartServiceTimer,
+  Stop, Stopping, TimerId, Unwatch, Watch, WatchId,
 }
 import genesis_prime/platform/store/store.{
   type CharacterId, type GuildId, type GuildMemberRow, type GuildStanding,
@@ -74,8 +79,8 @@ pub type Message {
     character: CharacterId,
     command: Command,
   )
-  /// Character select deleted a member of `guild`, which has `member_count` members left.
-  CharacterGone(guild: GuildId, character: CharacterId, member_count: Int)
+  /// Character select deleted a member of `guild`.
+  CharacterGone(guild: GuildId, character: CharacterId)
 }
 
 /// What a character's connection tells. `sent_ms` is the sender's monotonic clock.
@@ -144,6 +149,8 @@ type Asking {
   /// The settle of every owed character.
   Settling
   ReadingRoster(character: CharacterId, guild: GuildId)
+  /// The count of the members left after `character` was deleted.
+  Counting(guild: GuildId, character: CharacterId)
 }
 
 pub opaque type State {
@@ -155,6 +162,8 @@ pub opaque type State {
     /// The members of each guild a standing named, as last counted.
     member_counts: Dict(GuildId, Int),
     asking: Option(#(step.AskId, Asking)),
+    /// The timer of 0 ms that settles the owed characters runs.
+    settle_due: Option(TimerId),
     /// The last settle failed, and the retry timer runs.
     retrying: Option(TimerId),
     /// The number of the next watch and the next ask.
@@ -192,6 +201,7 @@ pub fn new(settings: Settings) -> State {
     owed: [],
     member_counts: dict.new(),
     asking: None,
+    settle_due: None,
     retrying: None,
     next_number: 1,
   )
@@ -214,7 +224,8 @@ pub fn step(
     Stopping(..) -> #(state, Effects([Stop]))
     step.OwnEvent(step.Started) -> done(#(state, []))
     step.OwnEvent(step.Told(message:)) -> told(state:, message:, now:)
-    step.OwnEvent(step.ServiceTimerFired(timer:)) -> retry(state:, timer:, now:)
+    step.OwnEvent(step.ServiceTimerFired(timer:)) ->
+      timer_fired(state:, timer:, now:)
     step.OwnEvent(step.ServiceAnswered(ask:, outcome:)) ->
       done(answered(state:, ask:, outcome:, now:))
     step.WatchEnded(watch:, end:) ->
@@ -272,10 +283,9 @@ fn told(
   now now: Now,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
   case message {
-    CharacterGone(guild:, character:, member_count:) ->
-      done(gone(state:, guild:, character:, member_count:))
+    CharacterGone(guild:, character:) -> gone(state:, guild:, character:, now:)
     FromCharacter(connection:, character:, command: Enter(level:, ..)) ->
-      enter(state:, connection:, character:, level:, now:)
+      done(enter(state:, connection:, character:, level:))
     FromCharacter(connection:, character:, command:) ->
       case dict.get(state.online, character) {
         Ok(presence) if presence.connection == connection ->
@@ -288,30 +298,46 @@ fn told(
             }
             Enter(..) -> panic as "an entry is taken from any connection"
           }
-        _ ->
-          done(
-            #(state, [
-              Log(LogLine(
-                level: LogInfo,
-                text: "the guilds service dropped a message from a connection that is not the character's",
-                about: step.no_one,
-              )),
-            ]),
-          )
+        _ -> done(dropped(state))
       }
   }
 }
 
-/// The character entered, levelled or watched again: its connection is watched, it is owed its
-/// standing, and it is settled unless the last settle failed.
+fn dropped(state: State) -> Done {
+  #(state, [
+    Log(LogLine(
+      level: LogInfo,
+      text: "the guilds service dropped a message from a connection that is not the character's",
+      about: step.no_one,
+    )),
+  ])
+}
+
+/// The character entered, levelled or watched again: its connection is watched and it is owed
+/// its standing. An older connection's entry, taken late, is dropped: connection numbers only
+/// rise.
 fn enter(
   state state: State,
   connection connection: ConnectionId,
   character character: CharacterId,
   level level: Int,
-  now now: Now,
-) -> #(State, ServiceStep(store.Request, Addressed)) {
-  let #(state, presence, effects) = case dict.get(state.online, character) {
+) -> Done {
+  let ConnectionId(number) = connection
+  case dict.get(state.online, character) {
+    Ok(Presence(connection: ConnectionId(present), ..)) if present > number ->
+      dropped(state)
+    held -> taken_in(state:, connection:, character:, level:, held:)
+  }
+}
+
+fn taken_in(
+  state state: State,
+  connection connection: ConnectionId,
+  character character: CharacterId,
+  level level: Int,
+  held held: Result(Presence, Nil),
+) -> Done {
+  let #(state, presence, effects) = case held {
     Ok(held) if held.connection == connection -> #(
       state,
       Presence(..held, level:),
@@ -336,36 +362,49 @@ fn enter(
       online: dict.insert(state.online, character, presence),
       owed: list.unique([character, ..state.owed]),
     )
-  case state.retrying {
-    Some(_) ->
-      done(#(state, list.append(effects, send(state, character, Unsettled))))
-    None ->
-      ask(
-        state:,
-        effects:,
-        request: store.SettleGuilds(state.owed),
-        asking: Settling,
-        now:,
+  case state.retrying, state.settle_due {
+    Some(_), _ -> #(
+      state,
+      list.append(effects, send(state, character, Unsettled)),
+    )
+    None, Some(_) -> #(state, effects)
+    None, None -> {
+      let #(state, number) = numbered(state)
+      let timer = TimerId(number)
+      #(
+        State(..state, settle_due: Some(timer)),
+        list.append(effects, [
+          OwnEffect(StartServiceTimer(timer:, after_ms: 0)),
+        ]),
       )
+    }
   }
 }
 
-fn retry(
+/// The settle of the entries, or the retry of a failed one. With nobody owed any more, nothing
+/// is asked.
+fn timer_fired(
   state state: State,
   timer timer: TimerId,
   now now: Now,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
-  case state.retrying == Some(timer), state.owed {
-    False, _ -> done(#(state, []))
-    True, [] -> done(#(State(..state, retrying: None), []))
-    True, owed ->
+  let settles = state.settle_due == Some(timer)
+  let retries = state.retrying == Some(timer)
+  let state = case settles, retries {
+    True, _ -> State(..state, settle_due: None)
+    False, True if state.owed == [] -> State(..state, retrying: None)
+    False, _ -> state
+  }
+  case settles || retries, state.owed {
+    True, [_, ..] ->
       ask(
         state:,
         effects: [],
-        request: store.SettleGuilds(owed),
+        request: store.SettleGuilds(state.owed),
         asking: Settling,
         now:,
       )
+    _, _ -> done(#(state, []))
   }
 }
 
@@ -389,6 +428,12 @@ fn answered(
     ReadingRoster(character:, ..), _ -> #(state, [
       warning("the guilds service could not read a roster"),
       ..send(state, character, Done(Some(guild_result.UnableToProcess)))
+    ])
+    Counting(guild:, character:),
+      step.Answer(store.ForGuilds(store.GuildMembersCounted(member_count:)))
+    -> removed(state:, guild:, character:, member_count:)
+    Counting(..), _ -> #(state, [
+      warning("the guilds service could not count a guild's members"),
     ])
   }
 }
@@ -513,7 +558,10 @@ fn roster(
     done(#(state, send(state, character, Done(Some(code)))))
   }
   let late = now.monotonic_ms - sent_ms > state.settings.request_ms
-  case late || state.retrying != None, presence.member {
+  // A character whose first settle has not run yet has no known guild.
+  let unsettled =
+    presence.member == None && list.contains(state.owed, character)
+  case late || state.retrying != None || unsettled, presence.member {
     True, _ -> refuse(guild_result.UnableToProcess)
     False, None -> refuse(guild_result.NotInAGuild)
     False, Some(#(own, _)) if own != guild -> refuse(guild_result.NotInThatGuild)
@@ -620,34 +668,51 @@ fn offline(
   }
 }
 
-/// Character select deleted a member: the others drop its record.
+/// Character select deleted a member: the members online are to drop its record, with the
+/// count the store has now, since two deletes may tell of themselves in the wrong order.
 fn gone(
   state state: State,
   guild guild: GuildId,
   character character: CharacterId,
-  member_count member_count: Int,
-) -> Done {
+  now now: Now,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
   let unwatched = case dict.get(state.online, character) {
     Ok(presence) -> [Unwatch(presence.watch)]
     Error(Nil) -> []
   }
   let state = forget(state, character)
+  case state.retrying, online_members(state, guild) {
+    None, [_, ..] ->
+      ask(
+        state:,
+        effects: unwatched,
+        request: store.CountGuildMembers(guild),
+        asking: Counting(guild:, character:),
+        now:,
+      )
+    _, _ -> done(#(state, unwatched))
+  }
+}
+
+fn removed(
+  state state: State,
+  guild guild: GuildId,
+  character character: CharacterId,
+  member_count member_count: Int,
+) -> Done {
   let state =
     State(
       ..state,
       member_counts: dict.insert(state.member_counts, guild, member_count),
     )
-  let removed =
+  let gone =
     MemberGone(
       guild:,
       member: character,
       member_count:,
       online_count: online_count(state, guild),
     )
-  #(
-    state,
-    list.append(unwatched, to_others(state, guild, character, [removed])),
-  )
+  #(state, to_others(state, guild, character, [gone]))
 }
 
 /// The characters in the world that the service knows as members of the guild.

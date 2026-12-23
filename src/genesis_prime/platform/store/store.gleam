@@ -678,6 +678,8 @@ pub type GuildsRequest {
   /// The members of the guild, in the order of their character ids. Answered by `ForGuilds`
   /// with `GuildRosterRead`.
   ReadGuildRoster(guild_id: GuildId)
+  /// How many members the guild has. Answered by `ForGuilds` with `GuildMembersCounted`.
+  CountGuildMembers(guild_id: GuildId)
   /// Founds a guild with its ranks and its founder as the member of rank 0, and takes `cost` of
   /// the currency from the founder, all or none, while the login is the character's current
   /// one, the character holds `held` and is in no guild, and no guild has the name. Answered by
@@ -742,6 +744,7 @@ pub type GuildsAnswer {
   /// The writer's epoch is `epoch` now, and each character's standing as it was read after it.
   GuildsSettled(epoch: Int, standings: List(CharacterStanding))
   GuildRosterRead(members: List(GuildMemberRow))
+  GuildMembersCounted(member_count: Int)
   GuildFounded(guild_id: GuildId)
   /// The founder is in a guild already: nothing was changed.
   FounderInGuild
@@ -2397,7 +2400,7 @@ pub type DeleteAnswer {
   CharacterDeleted
   /// The character was deleted and with it its membership of `guild_id`, which has
   /// `member_count` members left.
-  CharacterDeletedFromGuild(guild_id: GuildId, member_count: Int)
+  CharacterDeletedFromGuild(guild_id: GuildId)
   /// The character leads a guild, so nothing was deleted.
   GuildLeaderRefused
   /// The account has no such character; nothing was deleted.

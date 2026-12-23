@@ -137,16 +137,7 @@ pub fn guild_rule_old_connection_exit_keeps_the_newer_one_test() -> Nil {
       number: 1,
       standing: of_the_guild(1, rank: 0),
     )
-  let moved =
-    support.at(
-      state:,
-      ms: 1,
-      event: support.from(
-        on: 9,
-        number: 1,
-        command: guilds_rule.Enter(level: 12, sent_ms: 1),
-      ),
-    )
+  let moved = support.enter_on(state:, ms: 1, on: 9, number: 1)
   let done =
     support.answered(
       state: moved.state,
@@ -168,6 +159,92 @@ pub fn guild_rule_old_connection_exit_keeps_the_newer_one_test() -> Nil {
     assert support.sent(late) == [] && late.ask == None
       as "what the old connection says is dropped"
   })
+
+  // Connection numbers only rise, so a lower one's entry is one taken late.
+  let stale = support.enter_on(state: gone.state, ms: 4, on: 1, number: 1)
+  assert support.watches(stale) == []
+    && support.unwatched(stale) == []
+    && support.sent(stale) == []
+    && stale.ask == None
+    as "a late entry of the old connection does not take the place"
+
+  // With a settle that failed in between, the owed standing goes to the newer connection.
+  let entered = support.enter(state: support.new(), ms: 0, number: 1)
+  let failed =
+    support.answered(
+      state: entered.state,
+      ms: 1,
+      ask: support.ask_id(entered),
+      outcome: step.NotRunning,
+    )
+  let assert [#(timer, _)] = support.timers(failed)
+  let newer = support.enter_on(state: failed.state, ms: 2, on: 9, number: 1)
+  let older = support.enter_on(state: newer.state, ms: 3, on: 1, number: 1)
+  let retried = support.fired(state: older.state, ms: 5001, timer:)
+  let healed =
+    support.answered(
+      state: retried.state,
+      ms: 5002,
+      ask: support.ask_id(retried),
+      outcome: support.settled([of_the_guild(1, rank: 0)]),
+    )
+  let assert [#(9, 1, Standing(..))] = support.sent(healed)
+    as "to the newer connection"
+  Nil
+}
+
+/// The service after each character 1 to `count` entered on its own connection with no timer
+/// fired yet, and the steps.
+fn entered_unsettled(
+  count count: Int,
+) -> #(guilds_rule.State, List(support.Stepped)) {
+  let #(state, steps) =
+    int.range(
+      from: 1,
+      to: count + 1,
+      with: #(support.new(), []),
+      run: fn(so_far, number) {
+        let told =
+          support.at(
+            state: so_far.0,
+            ms: 0,
+            event: support.from(
+              on: number,
+              number:,
+              command: guilds_rule.Enter(level: 12, sent_ms: 0),
+            ),
+          )
+        #(told.state, [told, ..so_far.1])
+      },
+    )
+  #(state, list.reverse(steps))
+}
+
+pub fn guild_rule_entries_in_the_mailbox_are_settled_by_one_ask_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, steps) = entered_unsettled(count: 500)
+  assert list.all(steps, fn(told) { told.ask == None })
+    as "an entry asks nothing itself"
+  let assert [#(timer, 0)] = list.flat_map(steps, support.timers)
+    as "the first entry starts the one timer"
+  let asked = support.fired(state:, ms: 1, timer:)
+  assert list.length(support.settling(asked)) == 500 as "one ask for all"
+
+  // One that camped and one whose connection ended are owed nothing.
+  let #(state, steps) = entered_unsettled(count: 3)
+  let assert [_, second, _] = steps
+  let assert [#(watch, _)] = support.watches(second)
+  let assert [#(timer, 0)] = list.flat_map(steps, support.timers)
+  let camped =
+    support.at(
+      state:,
+      ms: 1,
+      event: support.from(on: 1, number: 1, command: Absent),
+    )
+  let ended =
+    support.ended(state: camped.state, ms: 2, watch:, end: step.Crashed)
+  let asked = support.fired(state: ended.state, ms: 3, timer:)
+  assert support.settling(asked) == [3]
 }
 
 pub fn guild_rule_connection_end_sends_member_offline_test() -> Nil {
@@ -440,18 +517,35 @@ pub fn guild_offline_days_are_negative_and_never_zero_test() -> Nil {
 pub fn guild_rule_deleted_member_is_removed_for_the_others_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _, _) = two_online()
-  let gone =
+  let gone_from = fn(id) {
     support.at(
       state:,
       ms: 10,
       event: OwnEvent(
         step.Told(CharacterGone(
-          guild: GuildId(guild),
+          guild: GuildId(id),
           character: support.character(3),
-          member_count: 2,
         )),
       ),
     )
+  }
+  let told = gone_from(guild)
+  let assert Some(step.Ask(
+    request: store.Guilds(store.CountGuildMembers(counted_guild)),
+    ..,
+  )) = told.ask
+    as "the store is asked for the count it has now"
+  assert counted_guild == GuildId(guild) && support.sent(told) == []
+  let answered_with = fn(outcome) {
+    support.answered(
+      state: told.state,
+      ms: 11,
+      ask: support.ask_id(told),
+      outcome:,
+    )
+  }
+  let gone =
+    answered_with(step.Answer(store.ForGuilds(store.GuildMembersCounted(2))))
   let removed =
     MemberGone(
       guild: GuildId(guild),
@@ -462,4 +556,8 @@ pub fn guild_rule_deleted_member_is_removed_for_the_others_test() -> Nil {
   assert support.sent_to(gone, number: 1) == [removed]
     && support.sent_to(gone, number: 2) == [removed]
   assert gone.ask == None
+  assert support.sent(answered_with(step.NoAnswerInTime)) == []
+    as "with no certain count nobody is told"
+  assert gone_from(8).ask == None
+    as "a guild with no member in the world asks nothing"
 }
