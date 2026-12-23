@@ -2,7 +2,7 @@
 
 A planted copy of the repository's scripts holds a planted scripts/setup/environment.sh (it records that it
 was loaded) and a planted `gleam` first on the PATH (it records its working folder and arguments in
-PLANT_DIR/calls, stays while PLANT_DIR/hold exists, writes the report it was given a path for, as unitest does when a
+PLANT_DIR/calls and its ERL_FLAGS in PLANT_DIR/flags, stays while PLANT_DIR/hold exists, writes the report it was given a path for, as unitest does when a
 run ends, and exits with status 1 when it was given a test PLANT_FAILING_TESTS names).
 A run names its tests from the files, so the planted repository holds test files of its own.
 
@@ -33,6 +33,7 @@ for argument in "$@"; do
 done"""
 
 GLEAM_STUB = """#!/bin/sh
+echo "$ERL_FLAGS" >>"$PLANT_DIR/flags"
 echo "$PWD|$*|loaded=${PLANT_ENVIRONMENT_LOADED:-no}" >>"$PLANT_DIR/calls"
 while [ -e "$PLANT_DIR/hold" ]; do sleep 0.05; done
 %s
@@ -78,25 +79,28 @@ class RunTestsTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("".join("pub fn %s() -> Nil {\n  Nil\n}\n\n" % name for name in names))
 
-    def environment(self, failing: str = "", **settings: str) -> dict[str, str]:
-        # The load of the machine that runs these tests decides nothing unless a test sets the limit.
-        return {
+    def environment(self, failing: str = "", **settings: str | None) -> dict[str, str]:
+        """The run's environment; a setting given as None is left out, so its default holds."""
+        # One place, and the machine's free memory decides nothing, unless a test sets them.
+        chosen = {
             "PATH": "%s:%s:/usr/bin:/bin" % (self.root / "tools", Path(sys.executable).parent),
             "HOME": str(self.root),
             "TMPDIR": str(self.temporary),
             "PLANT_DIR": str(self.dir),
             "PLANT_FAILING_TESTS": failing,
-            "GENESIS_TEST_LOAD_LIMIT": "100000",
+            "GENESIS_TEST_PLACES": "1",
+            "GENESIS_TEST_FREE_FLOOR": "0",
             **settings,
         }
+        return {name: value for name, value in chosen.items() if value is not None}
 
-    def run_script(self, *files: str, failing: str = "", **settings: str) -> subprocess.CompletedProcess:
+    def run_script(self, *files: str, failing: str = "", **settings: str | None) -> subprocess.CompletedProcess:
         return subprocess.run(
             ["scripts/workflow/run_tests", *files], cwd=self.repository,
             env=self.environment(failing, **settings), capture_output=True, text=True, timeout=60,
         )
 
-    def start_held(self, file: str, **settings: str) -> subprocess.Popen:
+    def start_held(self, file: str, **settings: str | None) -> subprocess.Popen:
         """A run whose planted gleam has started and stays until `release`."""
         (self.dir / "hold").touch()
         started = len(self.calls()) + 1
@@ -202,11 +206,25 @@ class RunTestsTest(unittest.TestCase):
             done = self.run_script("test/a_test.gleam", GENESIS_TEST_WAIT_SECONDS="0")
             self.assertEqual(done.returncode, 0, done.stderr)
 
-    def test_no_run_starts_while_the_load_is_over_the_limit(self):
-        done = self.run_script("test/a_test.gleam", GENESIS_TEST_LOAD_LIMIT="0", GENESIS_TEST_WAIT_SECONDS="0")
+    def test_no_run_starts_while_free_memory_is_under_the_floor(self):
+        done = self.run_script("test/a_test.gleam", GENESIS_TEST_FREE_FLOOR="101", GENESIS_TEST_WAIT_SECONDS="0")
         self.assertEqual(done.returncode, 75, done.stderr)
-        self.assertIn("load", done.stderr)
+        self.assertIn("free memory", done.stderr)
         self.assertEqual(self.calls(), [])
+        # A reading that is always 0 would hold every run back.
+        done = self.run_script("test/a_test.gleam", GENESIS_TEST_FREE_FLOOR="1", GENESIS_TEST_WAIT_SECONDS="0")
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_a_run_has_three_schedulers_unless_a_setting_or_the_callers_own_flags_say_otherwise(self):
+        for settings, flags in (
+            ({}, "+S 3:3"),
+            ({"GENESIS_TEST_CORES": "5"}, "+S 5:5"),
+            # The VM takes the later of two +S flags.
+            ({"ERL_FLAGS": "+S 6:6 +x"}, "+S 3:3 +S 6:6 +x"),
+        ):
+            with self.subTest(settings=settings):
+                self.assertEqual(self.run_script("test/a_test.gleam", **settings).returncode, 0)
+                self.assertEqual((self.dir / "flags").read_text().splitlines()[-1], flags)
 
     def start_waiting(self, file: str, waiting: int) -> subprocess.Popen:
         """A run that has joined the line behind a held run, which then has `waiting` runs in it."""
@@ -253,12 +271,17 @@ class RunTestsTest(unittest.TestCase):
         self.assertEqual(self.run_script("test/c_test.gleam", GENESIS_TEST_WAIT_SECONDS="0").returncode, 0)
         self.assertEqual(self.tickets(), [], "the killed run's ticket is cleared away")
 
-    def test_two_places_let_two_runs_go_at_once(self):
-        two = {"GENESIS_TEST_PLACES": "2", "GENESIS_TEST_WAIT_SECONDS": "0"}
-        self.start_held("test/a_test.gleam", **two)
-        self.start_held("test/b_test.gleam", **two)
-        self.assertEqual(self.run_script("test/c_test.gleam", **two).returncode, 75, "a third run has no place")
-        self.assertEqual(len(self.calls()), 2)
+    def test_as_many_runs_go_at_once_as_there_are_places_four_unless_set(self):
+        for places, runs in (("2", 2), (None, 4)):
+            with self.subTest(places=places):
+                before = len(self.calls())
+                settings = {"GENESIS_TEST_PLACES": places, "GENESIS_TEST_WAIT_SECONDS": "0"}
+                held = [self.start_held("test/a_test.gleam", **settings) for _ in range(runs)]
+                refused = self.run_script("test/c_test.gleam", **settings)
+                self.assertEqual(refused.returncode, 75, "one run more has no place")
+                self.assertEqual(len(self.calls()) - before, runs)
+                self.release()
+                self.assertEqual([run.wait(timeout=30) for run in held], [0] * runs)
 
 
 class RemovedOptionTest(unittest.TestCase):
