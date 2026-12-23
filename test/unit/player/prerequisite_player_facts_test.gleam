@@ -192,8 +192,13 @@ pub fn the_checker_comes_from_the_entered_player_test() -> Nil {
   assert checker.items == [held]
     as "the items the unit reads, its copy of what the character holds"
   assert checker.book
-    == [Spell4BaseId(8740), Spell4BaseId(2823), Spell4BaseId(7575)]
-    as "the ability book is the abilities in bar order (0x1403bb170), then the Recall Ability item every bag holds"
+    == [
+      Spell4BaseId(8740),
+      Spell4BaseId(2823),
+      Spell4BaseId(7575),
+      Spell4BaseId(22_919),
+    ]
+    as "the ability book is the abilities in bar order (0x1403bb170), then the Recall Ability item and the House item every bag holds"
   assert checker.world_difficulty == prerequisite.world_difficulty
     as "the world difficulty is the one 0xF1 tells the client"
 }

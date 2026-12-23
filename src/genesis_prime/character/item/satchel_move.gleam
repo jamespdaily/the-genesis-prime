@@ -397,6 +397,7 @@ pub fn answered(
       refusal(moving:),
     ])
     store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.CurrencySet(..)

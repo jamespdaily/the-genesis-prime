@@ -122,19 +122,25 @@ pub fn seeing(
 pub fn press(
   state state: game_connection.State,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  connection_support.read(state:, bytes: right_click())
+}
+
+/// `press` at the monotonic time `ms`, for a test that then fires the cast's timers.
+pub fn press_at(
+  state state: game_connection.State,
+  ms ms: Int,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  connection_support.at(state:, ms:, event: OwnEvent(step.Read(right_click())))
+}
+
+fn right_click() -> BitArray {
   let assert Ok(body) =
     cast_activate.encode(CastActivate(
       client_cast_id: clients_cast_id,
       target_unit_id: terminal_unit,
     ))
     as "the message fits"
-  connection_support.read(
-    state:,
-    bytes: connection_support.world_message(
-      message_id: cast_activate.message_id,
-      body:,
-    ),
-  )
+  connection_support.world_message(message_id: cast_activate.message_id, body:)
 }
 
 /// The cast id the server's 0x7fd named, which the client's 0x805 answers.

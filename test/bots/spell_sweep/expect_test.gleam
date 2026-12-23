@@ -165,8 +165,8 @@ pub fn expect_effect_types_from_raw_rows_test() -> Nil {
 }
 
 /// A class's bag at level 50 holds 28 abilities, the 3 abilities an AMP gates and the Recall
-/// item, 32 slots; at level 1 it holds 5 (the level-1 abilities, the innate and the Recall
-/// item). Each class of 1, 2, 3, 4, 5 and 7 is counted.
+/// Ability and House items, 33 slots; at level 1 it holds 6 (the level-1 abilities, the innate
+/// and the two items). Each class of 1, 2, 3, 4, 5 and 7 is counted.
 pub fn expect_bag_count_per_class_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -180,15 +180,15 @@ pub fn expect_bag_count_per_class_test() -> Nil {
         gated: spell_tables.gated_rows_of(tables:, class_id:, level: 50),
         level: 50,
       )
-      == 32
-      as "28 abilities, the 3 abilities an AMP gates and the Recall item at level 50"
+      == 33
+      as "28 abilities, the 3 abilities an AMP gates and the Recall Ability and House items at level 50"
     assert expect.bag_slots(
         abilities:,
         gated: spell_tables.gated_rows_of(tables:, class_id:, level: 1),
         level: 1,
       )
-      == 5
-      as "the level-1 abilities, the innate and the Recall item at level 1"
+      == 6
+      as "the level-1 abilities, the innate and the Recall Ability and House items at level 1"
   })
 }
 

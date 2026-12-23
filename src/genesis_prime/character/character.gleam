@@ -53,6 +53,7 @@ import genesis_prime/shared/player/place_save
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report.{type Report}
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
 
@@ -156,14 +157,13 @@ pub type State {
     /// it; `None` before one is settled (the client's `HousingLib.IsResidenceOwner` is true once
     /// the residence id it holds is not 0).
     residence: Option(store.HeldResidence),
+    /// Whether the home a housing quest owes (`owes_home`) has been asked of the store in this
+    /// stay, which a map change keeps: it is asked once, so a refused settle is asked again only
+    /// at the next login.
+    home_asked: Bool,
     /// The BindPoint id the character is bound at and the client was told (0x25E at entry,
     /// 0x016D after a bind); 0 when it holds none (the client's `HasBindPoint` finds no row).
     bind_point_id: Int,
-    /// Whether the character's ability bag holds the House item of the recall bar, fixed at
-    /// each join by whether the character then held a residence (the item is sent with 0x010E);
-    /// a `!settle` in play leaves it as it was, since it sends no 0x010E
-    /// (genesis_prime/shared/spell/ability_book).
-    house_item: Bool,
     buttons: Set(objective.Button),
     completing: List(Int),
     gear: Gear,
@@ -343,9 +343,10 @@ pub type Waiting {
 }
 
 /// Whether the end of an input has something to complete for the character: a quest the server
-/// owes, a title the load found missing, the creatures a kill owes achievement credit for, the
-/// kills and uses not yet counted for the path missions, or an item a kill owes. The
-/// connection fires the completion only when this holds, so the facts are built only then.
+/// owes, a home a housing quest owes, a title the load found missing, the creatures a kill owes
+/// achievement credit for, the kills and uses not yet counted for the path missions, or an item
+/// a kill owes. The connection fires the completion only when this holds, so the facts are built
+/// only then.
 pub fn owes_completion(state state: State) -> Bool {
   case
     state.completing,
@@ -354,9 +355,27 @@ pub fn owes_completion(state state: State) -> Bool {
     state.path_book.owed,
     state.loot_owed
   {
-    [], [], [], [], [] -> False
+    [], [], [], [], [] -> owes_home(state:)
     _, _, _, _, _ -> True
   }
+}
+
+/// The quests "Housing of the Future", both of level 14: Quest2 9160 for the Exile and 9159 for
+/// the Dominion (LevelUpUnlock 124 and LocalizedText 552563 name the call that offers it).
+const housing_quests = [9160, 9159]
+
+/// Whether the character is owed a home: it holds no residence, its log holds a housing quest
+/// that is accepted, achieved or completed (states 1 to 3), and this stay has not asked yet. That
+/// the quest taken is what gives the home is the server's design: no client row says it.
+pub fn owes_home(state state: State) -> Bool {
+  state.residence == None
+  && !state.home_asked
+  && list.any(housing_quests, fn(quest_id) {
+    case quest_log.stored_state(log: state.quests, quest_id:) {
+      1 | 2 | 3 -> True
+      _ -> False
+    }
+  })
 }
 
 /// What the unit reads of the quest log, as a copy: the view and the Spell4 ids of the buttons

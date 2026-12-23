@@ -194,6 +194,7 @@ import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
+import genesis_prime/character/world_entry
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
@@ -217,6 +218,7 @@ import genesis_prime/data/message/friendship_add_by_identity.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/housing_result.{HousingResult}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_state
@@ -241,7 +243,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/random
-import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
   LogWarning,
@@ -645,10 +647,11 @@ fn taken(
         False -> dropped(state:, what: "a bind")
         True -> bind_taken(state:, rules:, bind_point_id:)
       }
-    character_message.Recall(from:, action:, health:, alive:, map:) ->
+    character_message.Recall(from:, action:, source:, health:, alive:, map:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a recall")
-        True -> recall_taken(state:, rules:, action:, health:, alive:, map:)
+        True ->
+          recall_taken(state:, rules:, action:, source:, health:, alive:, map:)
       }
     character_message.RapidTransport(
       from:,
@@ -958,6 +961,7 @@ fn recall_taken(
   state state: State,
   rules rules: Rules,
   action action: RecallAction,
+  source source: character_message.RecallSource,
   health health: Int,
   alive alive: Bool,
   map map: MapId,
@@ -995,14 +999,22 @@ fn recall_taken(
       case
         alive,
         residence_map.go_outcome(
+          tables: rules.tables,
           current: map,
           place: entry,
           residence: state.residence,
+          character_id: state.character_id,
         )
       {
         False, _ -> refused("a house recall was refused: the player is dead")
         True, residence_map.Refused ->
-          refused("a house recall was refused: the player holds no residence")
+          case source {
+            character_message.Pressed ->
+              refused(
+                "a house recall was refused: the player holds no residence",
+              )
+            character_message.Hologram -> not_a_homeowner_told(state:)
+          }
         True, residence_map.Stays -> #(state, [
           Log(
             level: LogInfo,
@@ -1032,6 +1044,26 @@ fn recall_taken(
         <> " moved nobody: the client sends none",
       )
   }
+}
+
+/// The housing result that tells the player of a hologram use that it is no homeowner: 0x0536
+/// with result 5 (`HousingLib.HousingResult.no_home`, HousingResult_Neighbor_PlayerNotAHomeowner),
+/// whose empty name makes the client print "You are not a homeowner." The handler reads neither
+/// the realm nor the 64-bit id (`opcode.0x536`), so both are 0.
+fn not_a_homeowner_told(state state: State) -> #(State, List(Out)) {
+  let body =
+    bit_stream.must(
+      HousingResult(realm: 0, field_2: 0, name: "", result: 5),
+      housing_result.encode,
+    )
+  let #(state, written) =
+    writing(state:, frames: [
+      Frame(message_id: housing_result.message_id, body:),
+    ])
+  #(state, [
+    Log(level: LogInfo, text: "a hologram use told a player with no home"),
+    ..written
+  ])
 }
 
 /// The unit asked to move to `place` in another world: the character's chat groups are left
@@ -1380,7 +1412,10 @@ fn read_store(
       key_set_kind_saved(state:, kind:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
-    character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
+    character_ask.ReadSettling(asker: character_ask.DevCommand, answer:) ->
+      settle_answered(state:, answer:)
+    character_ask.ReadSettling(asker: character_ask.HousingQuest, answer:) ->
+      home_answered(state:, answer:)
     character_ask.ReadSavingTitle(
       title_id:,
       received_unix_seconds:,
@@ -2181,7 +2216,7 @@ fn read_map(
     | character_ask.SavingKeySet
     | character_ask.SavingKeySetKind(..)
     | character_ask.Accepting(..)
-    | character_ask.Settling
+    | character_ask.Settling(..)
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
   }
@@ -2864,6 +2899,7 @@ fn amp_reset_answered(
     | store.SaveRefused(..)
     | store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -3101,12 +3137,7 @@ fn builder_player(
     level:,
     class_id: state.loaded.class_id,
     points_total: ability_points.total(tables:, level:),
-    book: ability_book.book(
-      tables:,
-      loadout: rules.loadout,
-      level:,
-      house_item: state.house_item,
-    ),
+    book: ability_book.book(tables:, loadout: rules.loadout, level:),
     gates: ability_book.gates(loadout: rules.loadout, level:),
     dead: facts.life.dead,
     in_combat: facts.life.in_combat,
@@ -3185,7 +3216,6 @@ fn gained(
             plans: spell_plan.plans_with_later(tables:),
             from_level:,
             to_level: progress.level,
-            house_item: state.house_item,
             held_amps: limited_action_set.held_amps(
               saved: state.action_sets,
               set: _,
@@ -4180,7 +4210,16 @@ fn completing(
           )
       }
     }
-    [], None, None -> titles_reconciled(state:, rules:, now:, facts:)
+    [], None, None ->
+      case character.owes_home(state:) {
+        True ->
+          settle_asked(
+            state: State(..state, home_asked: True),
+            rules:,
+            asker: character_ask.HousingQuest,
+          )
+        False -> titles_reconciled(state:, rules:, now:, facts:)
+      }
     _, _, _ -> #(state, [])
   }
 }
@@ -5106,6 +5145,7 @@ fn cash_taken_answered(
     | store.SaveRefused(..) as answer
     | store.ItemsSaved as answer
     | store.ItemMade(..) as answer
+    | store.StacksMade(..) as answer
     | store.Bought(..) as answer
     | store.Sold(..) as answer
     | store.TurnedIn(..) as answer
@@ -5143,6 +5183,7 @@ fn currency_set_missed(
     store.CurrencySet(..)
     | store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -5546,6 +5587,7 @@ fn fare_paid_answered(
     | store.SaveRefused(..) as answer
     | store.ItemsSaved as answer
     | store.ItemMade(..) as answer
+    | store.StacksMade(..) as answer
     | store.Bought(..) as answer
     | store.Sold(..) as answer
     | store.TurnedIn(..) as answer
@@ -5932,7 +5974,6 @@ fn wearer_of(
     world_id: start_place.world_id(place),
     zone: start_place.world_zone_id(place),
     items: state.items,
-    house_item: state.house_item,
     tradeskills: state.tradeskills,
     achievements: state.achievements,
     loadout: rules.loadout,
@@ -6738,6 +6779,7 @@ fn unlock_answered(
     | store.SaveRefused(..)
     | store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -6786,6 +6828,7 @@ fn items_answer_ends(
       store.CurrencySet(..)
       | store.ItemsSaved
       | store.ItemMade(..)
+      | store.StacksMade(..)
       | store.Bought(..)
       | store.Sold(..)
       | store.TurnedIn(..)
@@ -7026,6 +7069,7 @@ fn daily_login_answered(
     | store.SaveRefused(..)
     | store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -7232,6 +7276,7 @@ fn reward_track_claim_answered(
     | store.SaveRefused(..)
     | store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -7409,6 +7454,7 @@ fn change_answered(
     | store.ItemsNotSaved
     | store.SaveRefused(..)
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -7565,25 +7611,65 @@ fn grant_asked(
   ])
 }
 
-/// A development command's `!settle`: the info line, then the store is asked to settle the
-/// character on the Skyplot property, with the epoch of its login as the fence. The residence is
-/// the character's only at the answer (`settle_answered`).
+/// The store is asked to settle the character on the Skyplot property, with the epoch of its
+/// login as the fence. The residence is the character's only at the answer.
+fn settle_asked(
+  state state: State,
+  rules rules: Rules,
+  asker asker: character_ask.SettleAsker,
+) -> #(State, List(Out)) {
+  asks_store(
+    state:,
+    request: store.Residence(store.SettleCharacter(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      housing_property_info_id: skyplot_property.skyplot(tables: rules.tables).property_id,
+    )),
+    kind: character_ask.Settling(asker:),
+  )
+}
+
+/// A development command's `!settle`: the info line, then the settle is asked
+/// (`settle_answered` reads its answer).
 fn settle_chosen(
   state state: State,
   rules rules: Rules,
 ) -> #(State, List(Out)) {
   let #(state, asked) =
-    asks_store(
-      state:,
-      request: store.Residence(store.SettleCharacter(
-        account_id: rules.account_id,
-        character_id: state.character_id,
-        session_epoch: state.saves.session_epoch,
-        housing_property_info_id: skyplot_property.skyplot(tables: rules.tables).property_id,
-      )),
-      kind: character_ask.Settling,
-    )
+    settle_asked(state:, rules:, asker: character_ask.DevCommand)
   #(state, [Log(level: LogInfo, text: "dev command !settle"), ..asked])
+}
+
+/// The store's answer to the settle a housing quest asked. The residence is the character's and
+/// the client is sent its housing basics (0x010E), which make it take the player as a
+/// homeowner. A character a later login holds, or a property the database refused, changes
+/// nothing: it is logged, and play goes on; the next login asks again.
+fn home_answered(
+  state state: State,
+  answer answer: store.ResidenceAnswer,
+) -> #(State, List(Out)) {
+  case answer {
+    store.ResidenceSettled(residence:)
+    | store.ResidenceAlreadySettled(residence:) ->
+      writing(state: State(..state, residence: Some(residence)), frames: [
+        world_entry.housing_basics_frame(residence),
+      ])
+    store.ResidenceNotHeld -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the home of a housing quest was not saved: a later login or a newer save holds the character",
+      ),
+    ])
+    store.ResidenceRefused(constraint:) -> #(state, [
+      Log(
+        level: LogError,
+        text: "the home of a housing quest was refused by the constraint "
+          <> constraint
+          <> "; nothing was saved",
+      ),
+    ])
+  }
 }
 
 /// A development command's `!title`: the grant of the CharacterTitle `title_id`
@@ -8015,12 +8101,10 @@ fn nothing_said(
 }
 
 /// The store's answer to a `!settle`. A residence the store made, or the one the character
-/// already held, is the character's now and told on one system line: no message carries the
-/// residence id (`HousingLib.IsResidenceOwner` reads a 64-bit id the client keeps, not 0), so the
-/// line is all the client is sent. The ability bag's House item comes with the next join, since
-/// each join sends the whole bag and `house_item` is the join's (`world_entry.joined`). A
-/// character a later login holds, or a property the database refused, changes nothing: it is
-/// logged and told on one system line, and play goes on.
+/// already held, is the character's now and told on one system line; the client is sent its
+/// housing basics at the next join (`world_entry`). A character a later login holds, or a
+/// property the database refused, changes nothing: it is logged and told on one system line,
+/// and play goes on.
 fn settle_answered(
   state state: State,
   answer answer: store.ResidenceAnswer,
@@ -8421,6 +8505,7 @@ fn spend_answered(
         [],
       )
     store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -8610,6 +8695,7 @@ fn move_answered(
         store.ItemsNotSaved
         | store.SaveRefused(..)
         | store.ItemMade(..)
+        | store.StacksMade(..)
         | store.Bought(..)
         | store.Sold(..)
         | store.TurnedIn(..)
@@ -8854,6 +8940,7 @@ fn grant_answered(
       )
     store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
@@ -9901,6 +9988,7 @@ fn loot_bag_answered(
         why: "the store refused it by the constraint " <> constraint,
       )
     store.ItemMade(..), _
+    | store.StacksMade(..), _
     | store.ItemsSaved, _
     | store.Bought(..), _
     | store.Sold(..), _
@@ -10056,17 +10144,19 @@ fn craft_taken(
     Ok(crafted) ->
       asks_store(
         state: State(..state, logged: crafted.logged),
-        request: store.Items(store.CraftItem(
-          account_id: rules.account_id,
-          character_id: state.character_id,
-          session_epoch: state.saves.session_epoch,
-          tradeskill_id: crafted.tradeskill_id,
-          experience: crafted.entry.experience,
-          experience_after: crafted.experience_after,
-          taken: crafted.taken,
-          satchel: crafted.satchel,
-          placed: crafted.placed,
-        )),
+        request: store.Items(
+          store.CraftItem(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            tradeskill_id: crafted.tradeskill_id,
+            experience: crafted.entry.experience,
+            experience_after: crafted.experience_after,
+            taken: crafted.taken,
+            satchel: crafted.satchel,
+            placed: [crafted.placed],
+          ),
+        ),
         kind: character_ask.Crafting(crafted:, facts:),
       )
   }
@@ -10105,44 +10195,31 @@ fn craft_answered(
   facts facts: unit_facts.Facts,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let placed = crafted.placed
-  case answer, placed.make {
-    store.ItemMade(item_guid:), [stack] ->
-      craft_saved(state:, rules:, now:, crafted:, facts:, made: [
-        store.HeldItem(
-          item_guid:,
-          item2_id: placed.item2_id,
-          location: stack.location,
-          bag_index: stack.bag_index,
-          stack_count: stack.stack_count,
-          words: stack.words,
-        ),
-      ])
-    store.ItemsSaved, [] ->
-      craft_saved(state:, rules:, now:, crafted:, facts:, made: [])
-    store.ItemsNotSaved, _ ->
+  case answer {
+    store.StacksMade(made:) ->
+      craft_saved(state:, rules:, now:, crafted:, facts:, made:)
+    store.ItemsNotSaved ->
       craft_refused(
         state:,
         schematic: crafted.schematic_id,
         why: "a later login holds the character, or the bags, the satchel or the experience are not as held",
       )
-    store.SaveRefused(constraint:), _ ->
+    store.SaveRefused(constraint:) ->
       craft_refused(
         state:,
         schematic: crafted.schematic_id,
         why: "the store refused it by the constraint " <> constraint,
       )
-    store.ItemMade(..), _
-    | store.ItemsSaved, _
-    | store.Bought(..), _
-    | store.Sold(..), _
-    | store.TurnedIn(..), _
-    | store.DailyLoginClaimed(..), _
-    | store.RewardTrackClaimed(..), _
-    | store.RewardTrackAlreadyClaimed(..), _
-    | store.DailyLoginAlreadyClaimed(..), _
-    | store.CurrencySet(..), _
-    ->
+    store.ItemMade(..)
+    | store.ItemsSaved
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..)
+    | store.CurrencySet(..) ->
       items_answer_ends(
         state:,
         named: "the craft of the schematic "
@@ -10513,6 +10590,7 @@ fn generic_unlock_answered(
     store.ItemsNotSaved
     | store.SaveRefused(..)
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.TurnedIn(..)
