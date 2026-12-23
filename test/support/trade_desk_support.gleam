@@ -201,6 +201,11 @@ pub fn leaves_world(desk: Desk, number number: Int) -> Desk {
   apply(desk, number, trade.left(trade: trade_of(desk, number)))
 }
 
+/// The character of player `number` enters the world again, where its trade feature starts new.
+pub fn enters_world(desk: Desk, number number: Int) -> Desk {
+  Desk(..desk, trades: dict.insert(desk.trades, number, trade.new()))
+}
+
 fn apply(
   desk: Desk,
   number: Int,

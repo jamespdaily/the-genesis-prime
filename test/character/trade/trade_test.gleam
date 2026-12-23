@@ -18,8 +18,11 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
 import genesis_prime/data/message/trade_result
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/trade/trade_tell
 import genesis_prime/shared/unit/unit_facts
 import gleam/dict
 import gleam/list
@@ -219,9 +222,10 @@ pub fn the_partner_is_told_of_an_invite_only_once_the_service_holds_it_test() ->
 
 pub fn an_invite_that_ends_before_the_service_holds_it_is_never_told_test() -> Nil {
   use <- owned_test.run(5000)
-  // What ends Ann's invite before the service's answer to it reaches her, and the result she is
-  // written, with the end flag.
-  let rows: List(#(String, fn(Desk) -> Desk, Int)) = [
+  // What ends Ann's invite before the service's answer to it reaches her, the result she is
+  // written, with the end flag, and what comes before she invites again.
+  let stays = fn(played) { played }
+  let rows: List(#(String, fn(Desk) -> Desk, Int, fn(Desk) -> Desk)) = [
     #(
       "Ann cancels",
       fn(invited) {
@@ -230,6 +234,7 @@ pub fn an_invite_that_ends_before_the_service_holds_it_is_never_told_test() -> N
         |> desk.ask(number: ann, asked: trade.Cancels)
       },
       2,
+      stays,
     ),
     #(
       "Ann leaves the world",
@@ -239,6 +244,7 @@ pub fn an_invite_that_ends_before_the_service_holds_it_is_never_told_test() -> N
         |> desk.leaves_world(number: ann)
       },
       1,
+      desk.enters_world(_, number: ann),
     ),
     #(
       "the service ends",
@@ -248,10 +254,11 @@ pub fn an_invite_that_ends_before_the_service_holds_it_is_never_told_test() -> N
         |> desk.service_restarts
       },
       13,
+      stays,
     ),
   ]
   list.each(rows, fn(row) {
-    let #(name, ends, code) = row
+    let #(name, ends, code, before_again) = row
     let played =
       desk.desk()
       |> desk.invite(from: ann, to: bo)
@@ -263,6 +270,7 @@ pub fn an_invite_that_ends_before_the_service_holds_it_is_never_told_test() -> N
 
     let again =
       played
+      |> before_again
       |> desk.forget
       |> desk.invite(from: ann, to: bo)
       |> desk.deliver
@@ -368,20 +376,28 @@ pub fn a_cancel_or_decline_with_no_trade_changes_nothing_test() -> Nil {
   })
 }
 
+/// What the rule has the connection carry out for the trade feature.
+fn carried(outs: List(character_rule.Out)) -> List(trade.ShellEffect) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.Traded(effect:) -> Ok(effect)
+      _ -> Error(Nil)
+    }
+  })
+}
+
 /// Whether the rule told another player's connection of a trade.
 fn tells_partner(outs: List(character_rule.Out)) -> Bool {
-  list.any(outs, fn(out) {
-    case out {
-      character_rule.Traded(trade.TellPartner(..)) -> True
+  list.any(carried(outs), fn(effect) {
+    case effect {
+      trade.TellPartner(..) -> True
       _ -> False
     }
   })
 }
 
-/// The character's rule after its client invited the player at the unit 102, who stands where
-/// it does, and the service answered that it holds the invite: the character and its rules.
-fn inviting() -> #(character.State, character_rule.Rules) {
-  let #(player, rules) = driver.a_medic_at(level: 3)
+/// Facts that hold Bo's unit, unit id 102, where the player stands.
+fn facts_beside_bo() -> unit_facts.Facts {
   let facts = facts_support.at(dict.new(), now_ms: 0)
   let partner =
     unit_facts.AnotherPlayer(
@@ -389,27 +405,57 @@ fn inviting() -> #(character.State, character_rule.Rules) {
       place: Some(facts.place),
       hit_radius: place_support.player_hit_radius,
     )
-  let #(invited, outs) =
-    driver.steps(state: player.character, rules:, messages: [
-      character_message.Forwarded(
-        seq: 1,
-        intent: intent_character.Trade(trade.Invites(desk.unit_id(bo))),
-        facts: unit_facts.Facts(
-          ..facts,
-          units: dict.from_list([#(desk.unit_id(bo), partner)]),
+  unit_facts.Facts(
+    ..facts,
+    units: dict.from_list([#(desk.unit_id(bo), partner)]),
+  )
+}
+
+/// The client's 0x192 naming Bo's unit, as the player's unit forwards it.
+fn invites_bo() -> character_message.Message {
+  character_message.Forwarded(
+    seq: 1,
+    intent: intent_character.Trade(trade.Invites(desk.unit_id(bo))),
+    facts: facts_beside_bo(),
+  )
+}
+
+/// The two ways a character leaves the world while its player plays on: what ends the stay of
+/// the character whose unit is `unit`.
+fn leaving(unit: UnitAddress) -> List(#(String, character_message.Message)) {
+  [
+    #("a camp", character_message.Save(then: after_save.Camped)),
+    #(
+      "a map change",
+      character_message.MapChange(
+        from: unit,
+        move: character_message.Move(
+          place: place_support.live_character_place(),
+          health: None,
+          told: None,
+          kind: character_message.Ordered,
         ),
       ),
-    ])
+    ),
+  ]
+}
+
+/// The character's rule after its client invited the player at the unit 102, who stands where
+/// it does, and the service answered that it holds the invite: the character and its rules.
+fn inviting() -> #(character.State, character_rule.Rules) {
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  let #(invited, outs) =
+    driver.steps(state: player.character, rules:, messages: [invites_bo()])
   let assert [invite] =
-    list.filter_map(outs, fn(out) {
-      case out {
-        character_rule.Traded(trade.TellTrades(
+    list.filter_map(carried(outs), fn(effect) {
+      case effect {
+        trade.TellTrades(
           message: trades_rule.Message(
             command: trades_rule.Inviting(invite:),
             ..,
           ),
           ..,
-        )) -> Ok(invite)
+        ) -> Ok(invite)
         _ -> Error(Nil)
       }
     })
@@ -423,10 +469,15 @@ fn inviting() -> #(character.State, character_rule.Rules) {
   #(held, rules)
 }
 
+/// The frames the rule wrote for the client, its own and those that settle a message of it.
+fn client_frames(outs: List(character_rule.Out)) -> List(Frame) {
+  list.append(driver.link_frames(outs:), driver.settled_frames(outs:))
+}
+
 /// The result code and end flag of each 0x196 among what the rule wrote.
 fn written_results(outs: List(character_rule.Out)) -> List(#(Int, Int)) {
   game_connection_support.decoded(
-    driver.link_frames(outs:),
+    client_frames(outs),
     trade_result.message_id,
     trade_result.decode,
   )
@@ -436,32 +487,17 @@ fn written_results(outs: List(character_rule.Out)) -> List(#(Int, Int)) {
 pub fn a_camp_or_a_map_change_ends_the_trade_for_the_partner_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(invited, rules) = inviting()
-  let leaving = [
-    #("a camp", character_message.Save(then: after_save.Camped)),
-    #(
-      "a map change",
-      character_message.MapChange(
-        from: invited.unit,
-        move: character_message.Move(
-          place: place_support.live_character_place(),
-          health: None,
-          told: None,
-          kind: character_message.Ordered,
-        ),
-      ),
-    ),
-  ]
-  list.each(leaving, fn(row) {
+  list.each(leaving(invited.unit), fn(row) {
     let #(name, message) = row
     let #(_, outs) = driver.steps(state: invited, rules:, messages: [message])
     assert written_results(outs) == [#(1, 1)]
       as { name <> " ends the client's own record" }
-    assert list.any(outs, fn(out) {
-      case out {
-        character_rule.Traded(trade.TellTrades(
+    assert list.any(carried(outs), fn(effect) {
+      case effect {
+        trade.TellTrades(
           message: trades_rule.Message(command: trades_rule.Leave, ..),
           ..,
-        )) -> True
+        ) -> True
         _ -> False
       }
     })
@@ -476,4 +512,111 @@ pub fn a_camp_or_a_map_change_ends_the_trade_for_the_partner_test() -> Nil {
     assert desk.everyone(played) == #([Result(1, 1)], [Result(1, 1)], [])
     assert desk.timer_lengths(played) == []
   })
+}
+
+pub fn a_player_who_left_the_world_takes_no_trade_message_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  let unit = player.character.unit
+  let invite = trades_rule.InviteRef(map_support.address(number: bo), 1)
+  // What reaches the character once it has left, and the results its client is then written,
+  // each with the end flag: the client made a record as it sent its own 0x192.
+  let rows = [
+    #(
+      "a Show",
+      character_message.TradeDelivered(trades_rule.Show(
+        invite:,
+        to: unit,
+        inviter_unit_id: desk.unit_id(bo),
+      )),
+      [],
+    ),
+    #(
+      "a peer's invite",
+      character_message.Event(
+        from: unit,
+        facts: facts_beside_bo(),
+        event: character_message.TradeTold(trade_tell.Invite(
+          invite:,
+          inviter_unit_id: desk.unit_id(bo),
+          inviter_character_id: bo,
+        )),
+      ),
+      [],
+    ),
+    #("the client's own 0x192", invites_bo(), [#(1, 1)]),
+  ]
+  list.each(leaving(unit), fn(way) {
+    let #(way, message) = way
+    let #(left, _) =
+      driver.steps(state: player.character, rules:, messages: [message])
+    list.each(rows, fn(row) {
+      let #(name, message, results) = row
+      let name = name <> " after " <> way
+      let #(_, outs) = driver.steps(state: left, rules:, messages: [message])
+      assert written_results(outs) == results as name
+      assert list.length(client_frames(outs)) == list.length(results) as name
+      assert carried(outs) == [] as name
+    })
+  })
+
+  // Bo leaves while what he tells the service waits, so the service shows him Ann's invite
+  // before it learns that he left.
+  let played =
+    desk.desk()
+    |> desk.invite(from: ann, to: bo)
+    |> desk.deliver_except_tells(from: bo)
+    |> desk.leaves_world(number: bo)
+    |> desk.deliver
+  assert desk.everyone(played) == #([Result(1, 1)], [], [])
+}
+
+pub fn an_invite_its_senders_client_no_longer_holds_is_never_shown_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Ann's invite is still on its way to Cy when Bo's is shown to Ann, whose client then holds
+  // Bo's record in place of its own, and declines it.
+  let played =
+    desk.desk()
+    |> desk.invite(from: ann, to: cy)
+    |> desk.deliver_except(held: cy)
+    |> desk.invite(from: bo, to: ann)
+    |> desk.deliver_except(held: cy)
+    |> desk.ask(number: ann, asked: trade.Declines)
+    |> desk.deliver_except(held: cy)
+  assert desk.timer_lengths(played) == []
+  let reached =
+    played
+    |> desk.forget
+    |> desk.deliver
+  assert desk.everyone(reached) == #([], [], [])
+
+  let again =
+    reached
+    |> desk.ask(number: cy, asked: trade.Accepts)
+    |> desk.deliver
+    |> desk.forget
+    |> desk.invite(from: ann, to: bo)
+    |> desk.deliver
+  assert desk.everyone(again) == #([], [Shown(desk.unit_id(ann))], [])
+  let cancelled =
+    again
+    |> desk.forget
+    |> desk.ask(number: ann, asked: trade.Cancels)
+    |> desk.deliver
+  assert desk.everyone(cancelled) == #([Result(2, 1)], [Result(2, 1)], [])
+}
+
+pub fn an_invite_sent_while_a_record_is_held_leaves_that_trade_alone_test() -> Nil {
+  use <- owned_test.run(5000)
+  let played =
+    shown()
+    |> desk.invite(from: bo, to: cy)
+    |> desk.deliver
+  assert desk.everyone(played) == #([], [], [])
+
+  let accepted =
+    played
+    |> desk.ask(number: bo, asked: trade.Accepts)
+    |> desk.deliver
+  assert desk.everyone(accepted) == #([Result(3, 0)], [Result(3, 0)], [])
 }
