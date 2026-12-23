@@ -786,6 +786,7 @@ const owners = [
   // The take of an account inventory entry, whose prerequisite reads whether the player is dead
   // and where the player stands.
   #(InsideWorldMessage, 0x0839, CharacterAfterUnit, [LifeFact, PlaceFact]),
+  #(InsideWorldMessage, 0x0959, Character, []),
 ]
 
 pub fn routing_rows_name_their_owner_test() -> Nil {

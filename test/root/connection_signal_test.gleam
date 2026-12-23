@@ -22,11 +22,15 @@
 import bots/socket_read
 import genesis_prime/platform/address/map_id
 import genesis_prime/platform/service/service
+import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/platform/socket/registry
 import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step.{type Address, ConnectionId, Sessions}
 import genesis_prime/platform/step/watch
+import genesis_prime/platform/who_index
+import genesis_prime/root/server
+import genesis_prime/unit/exchange.{TellWhoIndex} as _
 import gleam/erlang/atom
 import gleam/erlang/process.{type Pid}
 import gleam/int
@@ -1338,6 +1342,77 @@ pub fn a_rule_that_tells_a_creature_directly_is_logged_and_sends_nothing_test() 
       "a rule told a creature directly, which a connection does not: a creature is told through its map",
     ]
     as "and one error line says the rule has a bug"
+}
+
+// Whole server: a real shell carries a tell to the who index through the settings' deliver, and one that finds no index is dropped with no log line
+pub fn a_tell_to_a_missing_who_index_is_dropped_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let time = driven_time.new()
+  use <- unitest.tag("serial")
+  let lines = process.new_subject()
+  let delivered = process.new_subject()
+  let missing = process.new_name("who_index_never_started")
+  let exit =
+    AskGame(
+      TellWhoIndex(message: who_index.Exit(
+        character_id: 42,
+        connection: ConnectionId(1),
+      )),
+    )
+  let server =
+    start_telling(
+      time:,
+      locate: fn(_address) { Error(Nil) },
+      deliver: fn(address, _request) {
+        let sent = server.tell_the_who_index(missing, exit)
+        process.send(delivered, #(address, sent))
+        sent
+      },
+    )
+  let client = ask_support.connect(server)
+  let _id = accepted_id(client)
+  // Only this test's connection is read: another test's connection or Ranch
+  // listener logging at the same time is no line of this one.
+  let assert [connection] = ask_support.connections(server)
+    as "one connection process"
+  let capture = log_capture.start_with_metadata(from: connection, into: lines)
+  command_then_pong(
+    client:,
+    letter: signalling_rule.tell_who_index_command,
+    n: 0,
+    pong: 1,
+  )
+  let _settled = mailbox_support.settled(connection)
+  assert already_there.drained(
+      delivered,
+      because: "settled(connection) follows the handler of the tell, which delivered by the hook",
+    )
+    == [#(step.WhoIndex, Error(Nil))]
+    as "the tell reached the settings' deliver, and the send found no index"
+  // The connection goes on.
+  command_then_pong(
+    client:,
+    letter: signalling_rule.pong_command,
+    n: 2,
+    pong: 2,
+  )
+  let gone = process.monitor(connection)
+  ask_support.stop(server)
+  let _reason =
+    ask_support.ended(
+      watched: gone,
+      what: "the connection to end when the tree stopped",
+    )
+  log_capture.stop(capture)
+  assert list.filter(
+      already_there.drained(
+        lines,
+        because: "the connection's own DOWN, taken after the tree's stop, follows every log line it wrote",
+      ),
+      fn(line) { line.0 == "warning" || line.0 == "error" },
+    )
+    == []
+    as "a dropped tell logs nothing"
 }
 
 // Whole server: a real shell sends a tell through the target of its own watch only, and logs nothing for a watch that found no process

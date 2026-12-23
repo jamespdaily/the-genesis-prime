@@ -129,11 +129,9 @@ pub fn random_ground_and_places_end_on_the_ground_or_unchanged_test() -> Nil {
 /// within half a unit of the ground, to a place on it: the path's places, read every unit along its legs, are within 2 of the
 /// ground, the reach at which the client lifts a unit to it (`unit.ground_lift`, UpdateUnitWorldMatrix 0x1405b5070). A chord
 /// that leaves the grid or ends in the hole is not walked on the ground and is left out; one that crosses the hole has the
-/// places over it left out, as `worst_off` does. The rule keeps the path within its tolerance only where it reads the ground,
-/// so a start that is off the ground, or a ground that bends between two reads (a hill in a chunk beside one at its corner,
-/// where the chord passes a flat cell between them, walked 2.18 from the ground in a run of this test), is outside it:
-/// columns keep the steps along one axis, and the start stays near the ground. A step of 2 or more is outside it too: a
-/// path that climbs it is more than 2 above the lower side just before the step, whatever the path.
+/// places over it left out, as `worst_off` does. The ground is columns, so its steps run along one axis, and the start stays
+/// near the ground: a start that is off it is outside the rule. A step of 2 or more is outside it too: a path that climbs it
+/// is more than 2 above the lower side just before the step, whatever the path.
 pub fn a_chord_of_55_units_over_ground_with_hills_and_a_hole_stays_within_two_of_it_test() -> Nil {
   use <- owned_test.run(60_000)
   assert terrain.height_at(

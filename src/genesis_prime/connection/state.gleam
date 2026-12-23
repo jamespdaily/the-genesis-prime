@@ -379,6 +379,9 @@ pub const challenge_timer = TimerId(21)
 /// The timer a connection waits on before it watches the groups service again.
 pub const group_retry_timer = TimerId(22)
 
+/// The timer that tells the who index the player's row again.
+pub const who_resend_timer = TimerId(23)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -442,6 +445,7 @@ const stay_timers = [
   loot_holder_timer,
   challenge_timer,
   daily_login_timer,
+  who_resend_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -957,6 +961,7 @@ fn carried_save(
         | character_rule.StartsDailyLoginTimer(..)
         | character_rule.Invited(..)
         | character_rule.Grouped(..)
+        | character_rule.Listed(..)
         | character_rule.MovesDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.Online(..)

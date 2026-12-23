@@ -115,6 +115,9 @@ import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{VendorSale} as vendor_sale_message
 import genesis_prime/data/message/vendor_sell_junk.{VendorSellJunk}
+import genesis_prime/data/message/who_request.{WhoRequest}
+import genesis_prime/data/message/who_term.{Race}
+import genesis_prime/data/message/who_term_race.{WhoTermRace}
 import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/link/intent/reader
 import genesis_prime/link/routing.{AtWorld, InsideWorldMessage}
@@ -763,6 +766,21 @@ fn rows() -> List(Row) {
       character.AccountItemTake(request: AccountItemTakeRequest(entry_id: 41)),
       Refused,
       "0x0839, the take of the account inventory entry 41",
+    ),
+    Row(
+      0x0959,
+      bit_stream.must(
+        WhoRequest(terms: [Race(WhoTermRace(race_id: 1))], group_values: []),
+        who_request.encode,
+      ),
+      character.Who(
+        request: WhoRequest(
+          terms: [Race(WhoTermRace(race_id: 1))],
+          group_values: [],
+        ),
+      ),
+      Refused,
+      "0x0959, a who search for race 1",
     ),
     Row(
       0x0416,
