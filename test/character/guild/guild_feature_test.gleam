@@ -43,14 +43,16 @@ import genesis_prime/platform/guilds/guilds_rule.{
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{GuildId}
-import genesis_prime/shared/unit/copy.{Nameplate}
+import genesis_prime/shared/unit/copy.{type Nameplate, GuildChanged, Nameplate}
+import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/message as unit_message
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/string
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
+import support/game_connection_support
 import support/guilds_rule_support as guilds
 import support/path_change_support
 import support/path_unlock_support
@@ -743,8 +745,15 @@ pub fn guild_character_create_sends_data_result_currency_and_enters_test() -> Ni
   assert joined.guild.member_count == 1 && joined.member.rank_index == 0
   assert results(frames) == [guild_result.YouCreated]
   assert currency.credits(currencies: state.currencies) == 5
-  let ids = list.map(frames, fn(frame) { frame.message_id })
-  assert list.contains(ids, 0x0919) as "the new credits are told"
+  let order = [
+    guild_joined.message_id,
+    guild_result_notice.message_id,
+    0x0919,
+  ]
+  assert list.map(frames, fn(frame) { frame.message_id })
+    |> list.filter(list.contains(order, _))
+    == order
+    as "the guild, then the result, then the new credits"
   let shell =
     list.filter_map(outs, fn(out) {
       case out {
@@ -831,6 +840,52 @@ pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil
   )
 }
 
+pub fn guild_character_create_answers_what_the_store_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules, _) = founding()
+  list.each(
+    [
+      #(store.FounderInGuild, guild_result.AtMaxGuildCount),
+      #(store.GuildNameHeld, guild_result.GuildNameUnavailable),
+      #(store.RankNamesAlike, guild_result.DuplicateRankName),
+      #(store.FounderNotHeld, guild_result.UnableToProcess),
+      #(
+        store.GuildRefused(constraint: "guild_name_follows_rule_2"),
+        guild_result.UnableToProcess,
+      ),
+    ],
+    fn(row) {
+      let #(answer, result) = row
+      let #(after, outs) =
+        answered(state, rules, Answered(store.ForGuilds(answer)))
+      let why = string.inspect(answer)
+      assert results(written(outs)) == [result] as why
+      assert after.currencies == state.currencies && after.guild.guild == None
+        as why
+    },
+  )
+}
+
+/// The guild nameplates the outs copy to the unit.
+fn copied_nameplates(outs: List(Out)) -> List(Option(Nameplate)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Copy(change: GuildChanged(nameplate:), ..)) ->
+        Ok(nameplate)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn guild_character_new_unit_is_told_the_nameplate_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _) = a_founder(level: founding_level, credits: 0)
+  let #(_, outs) =
+    character_rule.attached(state: State(..state, guild: a_member()))
+  assert copied_nameplates(outs) == [Some(Nameplate(7, "Guild7"))]
+    as "a map change makes a new unit, which shows no guild until it is told"
+}
+
 /// The commands the character's outs tell the guilds service, in order.
 fn told_by(outs: List(Out)) -> List(Command) {
   told(
@@ -890,28 +945,22 @@ pub fn guild_character_rule_tells_a_level_up_and_a_path_change_test() -> Nil {
   assert told_by(saved) == [Enter(level: 4, arrived: False, enter_number: 3)]
 }
 
-pub fn guild_character_create_answers_what_the_store_refused_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let #(state, rules, _) = founding()
-  list.each(
-    [
-      #(store.FounderInGuild, guild_result.AtMaxGuildCount),
-      #(store.GuildNameHeld, guild_result.GuildNameUnavailable),
-      #(store.RankNamesAlike, guild_result.DuplicateRankName),
-      #(store.FounderNotHeld, guild_result.UnableToProcess),
-      #(
-        store.GuildRefused(constraint: "guild_name_follows_rule_2"),
-        guild_result.UnableToProcess,
+pub fn guild_viewer_writes_the_guild_of_a_unit_it_shows_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(_, taken) =
+    game_connection_support.feed(
+      game_connection_support.viewer_showing_unit_9(),
+      game_connection_support.news_sent_by_a_peer(
+        unit_id: 9,
+        news: unit_news.GuildChanged(
+          guild_name: "The Dawn Guard",
+          guild_type: 1,
+          guild_ids: [7],
+        ),
       ),
-    ],
-    fn(row) {
-      let #(answer, result) = row
-      let #(after, outs) =
-        answered(state, rules, Answered(store.ForGuilds(answer)))
-      let why = string.inspect(answer)
-      assert results(written(outs)) == [result] as why
-      assert after.currencies == state.currencies && after.guild.guild == None
-        as why
-    },
-  )
+    )
+  assert game_connection_support.heard(taken, game_connection_support.keyed())
+    |> list.map(fn(frame) { frame.message_id })
+    == [0x04AE, 0x04D4]
+    as "a player already in view shows the guild founded beside it"
 }

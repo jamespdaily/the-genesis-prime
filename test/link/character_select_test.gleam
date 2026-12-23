@@ -51,9 +51,9 @@ import genesis_prime/platform/step/step.{Now}
 import genesis_prime/platform/store/store.{
   type Character, AccountId, Character, CharacterCreated, CharacterDeleted,
   CharacterRenamed, CreateCharacter as StoreCreate, CreateForNoSuchAccount,
-  DeleteCharacter as StoreDelete, ListCharacters, LookEntry, NameBreaksRule,
-  NameStands, NameTaken, NeedsRename, NewCharacter, NewNameBreaksRule,
-  NewNameTaken, NoFreeSlot, NoSuchCharacter, NotRenamable,
+  DeleteCharacter as StoreDelete, GuildLeaderRefused, ListCharacters, LookEntry,
+  NameBreaksRule, NameStands, NameTaken, NeedsRename, NewCharacter,
+  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchCharacter, NotRenamable,
   RenameCharacter as StoreRename,
 }
 import gleam/int
@@ -720,6 +720,16 @@ pub fn a_character_the_account_does_not_have_is_0x00e6_result_1_with_a_warning_t
     as "the real client deletes only a listed character, so the request is logged once"
   assert string.contains(text, "5") as "the warning names the character's id"
   assert !character_select.waiting(state)
+}
+
+pub fn a_guild_leaders_delete_is_refused_as_the_guild_masters_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(asking, _) = delete(5)
+  let assert Ok(#(_, effects)) =
+    character_select.deleted(asking, GuildLeaderRefused)
+  assert character_support.delete_result_in(sent(effects))
+    == DeleteCharacterResult(result: delete_result.GuildMaster, data: 1)
+    as "the client is told it leads one guild"
 }
 
 pub fn a_delete_answer_with_no_delete_asked_is_none_character_select_takes_test() -> Nil {
