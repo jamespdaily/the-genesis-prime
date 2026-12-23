@@ -5,10 +5,18 @@
 
 import genesis_prime/data/table/id.{
   type PublicEventId, type PublicEventObjectiveId, type WorldLocation2Id,
+  WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/public_event as event_table
+import genesis_prime/data/table/public_event_objective as objective_table
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/target_group
-import gleam/option.{type Option}
+import gleam/dict
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// The PublicEventTeam row 1, "Public Team": the team every player of an open-world event
 /// is on.
@@ -73,11 +81,95 @@ pub type Event {
   )
 }
 
-/// The events of the world `world_id`. A row an event names that the tables lack crashes the
-/// load.
+/// The events of the world `world_id`, in the order of their rows. A WorldLocation2 row or a
+/// TargetGroup row an event names that the tables lack crashes the load.
 pub fn of_world(
-  tables _tables: table_store.Tables,
-  world_id _world_id: Int,
+  tables tables: table_store.Tables,
+  world_id world_id: Int,
 ) -> List(Event) {
-  []
+  let objectives =
+    list.group(objective_table.all(tables), fn(row) { row.public_event_id })
+  event_table.all(tables)
+  |> list.filter(fn(row) { row.world_id == world_id })
+  |> list.map(fn(row) {
+    event(
+      tables:,
+      row:,
+      objectives: dict.get(objectives, row.id)
+        |> result.unwrap([])
+        |> list.sort(fn(left, right) { int.compare(left.id, right.id) }),
+    )
+  })
+}
+
+fn event(
+  tables tables: table_store.Tables,
+  row row: event_table.PublicEvent,
+  objectives objectives: List(objective_table.PublicEventObjective),
+) -> Event {
+  let place = case row.world_location2_id, objectives {
+    0, [first, ..] -> first.world_location2_id
+    own, _ -> own
+  }
+  Event(
+    id: event_table.id(row),
+    event_type: row.public_event_type_enum,
+    parent: row.public_event_id_parent,
+    live_event: row.live_event_id_lifetime,
+    min_level: row.min_player_level,
+    failure_time_ms: row.failure_time_ms,
+    anchor: case place {
+      0 -> None
+      _ -> Some(anchor(tables:, place: WorldLocation2Id(place)))
+    },
+    objectives: list.map(objectives, fn(row) { objective(tables:, row:) }),
+  )
+}
+
+/// position0 and position2 are the ground's two axes; position1 is the height.
+fn anchor(
+  tables tables: table_store.Tables,
+  place place: WorldLocation2Id,
+) -> Anchor {
+  let assert Ok(row) = world_location2.get(tables:, id: place)
+  Anchor(
+    world_location: place,
+    x: row.position0,
+    z: row.position2,
+    radius: row.radius,
+  )
+}
+
+fn objective(
+  tables tables: table_store.Tables,
+  row row: objective_table.PublicEventObjective,
+) -> Objective {
+  Objective(
+    id: objective_table.id(row),
+    objective_type: objective_type(tables:, row:),
+    flags: row.public_event_objective_flags,
+    team: row.public_event_team_id,
+    parent: row.public_event_objective_id_parent,
+    live_event: row.live_event_id_counter,
+    needed: row.count,
+    failure_time_ms: row.failure_time_ms,
+    world_location: WorldLocation2Id(row.world_location2_id),
+  )
+}
+
+/// A kill of a group that names none holds no unit.
+fn objective_type(
+  tables tables: table_store.Tables,
+  row row: objective_table.PublicEventObjective,
+) -> ObjectiveType {
+  case row.public_event_objective_type_enum {
+    0 -> {
+      let rows = target_group.rows_of(tables:)
+      let assert True = row.object_id == 0 || result.is_ok(rows(row.object_id))
+        as "the TargetGroup a kill objective names has a row"
+      KillTargetGroup(targets: target_group.load(group: row.object_id, rows:))
+    }
+    13 -> TimedWin
+    other -> OtherObjective(type_number: other)
+  }
 }

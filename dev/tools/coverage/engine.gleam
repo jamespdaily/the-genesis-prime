@@ -17,11 +17,13 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/prerequisite
+import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/map/public_event
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/shared/quest/prerequisite as game_prerequisite
@@ -848,6 +850,87 @@ pub fn handled_client_message_ids() -> List(Int) {
   ])
 }
 
+/// The public event objective engine: the `publicEventObjectiveTypeEnum` column
+/// of PublicEventObjective, whose values the client registers under the names
+/// below (`PublicEventObjective.publicEventObjectiveTypeEnum`). Type 0 is a type
+/// like any other. A type is handled when the event rule runs it
+/// (genesis_prime/map/public_event `handled_types`).
+fn public_event_objectives() -> EngineDeclaration {
+  let fact_key = "PublicEventObjective.publicEventObjectiveTypeEnum"
+  EngineDeclaration(
+    name: "Public event objectives",
+    source: TableColumns(
+      table: "PublicEventObjective",
+      columns: ["publicEventObjectiveTypeEnum"],
+      evidence: "the client's column name in PublicEventObjective.tbl (game_table.schema); the client registers the kind's names (PublicEventObjective.publicEventObjectiveTypeEnum)",
+      values: fn(tables) {
+        list.map(public_event_objective.all(tables), fn(row) {
+          row.public_event_objective_type_enum
+        })
+      },
+      zero: type_count.ATypeLikeAnyOther,
+    ),
+    handled: Listed(ids: public_event.handled_types()),
+    partial: list.map(public_event.handled_types(), fn(type_number) {
+      Missing(
+        type_number:,
+        reason: "only in an event the start rule starts",
+        fact_key:,
+      )
+    }),
+    unread_rows: no_unread_rows,
+    unreachable_rows: no_unreachable_rows,
+    unread_starting_rows: no_unread_starting_rows,
+    missing: list.map(unrun_objective_kinds, fn(kind) {
+      let #(type_number, name) = kind
+      Missing(
+        type_number:,
+        reason: "an objective of kind "
+          <> name
+          <> " is not run, so an event with one never starts",
+        fact_key:,
+      )
+    }),
+    starting_abilities: None,
+  )
+}
+
+/// The objective kinds with rows that the event rule does not run, each with the
+/// name the client registers for it.
+const unrun_objective_kinds = [
+  #(1, "KillEventUnit"),
+  #(2, "CollectItem"),
+  #(3, "ActivateTargetGroup"),
+  #(4, "ActivateTargetGroupChecklist"),
+  #(5, "Script"),
+  #(6, "ParticipantsInTriggerVolume"),
+  #(7, "InteractDepot"),
+  #(8, "KillEventObjectiveUnit"),
+  #(9, "ScriptWithoutCount"),
+  #(10, "KillOtherTeam"),
+  #(11, "ControlPointDefend"),
+  #(12, "DefendObjectiveUnits"),
+  #(14, "KillClusterTargetGroup"),
+  #(15, "KillClusterEventUnit"),
+  #(16, "KillClusterEventObjectiveUnit"),
+  #(17, "TalkTo"),
+  #(18, "TalkToChecklist"),
+  #(19, "Turnstile"),
+  #(20, "Exterminate"),
+  #(21, "ResourcePool"),
+  #(22, "VirtualCollect"),
+  #(23, "ContestedArea"),
+  #(24, "State"),
+  #(25, "ScriptWithoutMax"),
+  #(26, "GatherResource"),
+  #(27, "CapturePointDefend"),
+  #(28, "28, which has no registered name,"),
+  #(30, "CapturePoint"),
+  #(31, "BombDeployment"),
+  #(32, "VictoryPool"),
+  #(34, "HardMode"),
+]
+
 /// Every engine's declaration, in the order they print.
 pub fn all() -> List(EngineDeclaration) {
   [
@@ -858,5 +941,6 @@ pub fn all() -> List(EngineDeclaration) {
     unit_types(),
     messages(),
     spend_scaled_costs(),
+    public_event_objectives(),
   ]
 }
