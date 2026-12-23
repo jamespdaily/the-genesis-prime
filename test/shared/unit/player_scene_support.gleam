@@ -730,7 +730,8 @@ fn told_name(told told: map_message.Told) -> String {
     map_message.Snapshot(..)
     | map_message.Broadcast(..)
     | map_message.Relay(..)
-    | map_message.Expired(..) -> "TellMap"
+    | map_message.Expired(..)
+    | map_message.Slain(..) -> "TellMap"
   }
 }
 

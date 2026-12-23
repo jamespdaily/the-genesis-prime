@@ -9,7 +9,9 @@
 ////   (0x0966 with the total before, 0x0967 with the total after, both before the 0x0970).
 //// - `opcode.0x96d` and `opcode.0x96d.order`: the next login's burst lists the entries left, and
 ////   then the totals of the currencies they name.
-//// - AccountItem 1 gives Item2 175 to a living player, 2485 five of currency 14 and 2486 seven.
+//// - AccountItem 1 gives Item2 175 to a living player, 2485 five of currency 14, 2486 seven and
+////   3085 one of entitlement 75, told by 0x0973 and by the next login's 0x0968 (`opcode.0x973`,
+////   `opcode.0x968`).
 //// The setting `dev_commands` is on, as the play container sets it. Every wait is for bytes the
 //// server writes, with a deadline a passing test never reaches.
 
@@ -48,6 +50,8 @@ const id_currency_list = 0x0966
 
 const id_currency_total = 0x0967
 
+const id_entitlement_changed = 0x0973
+
 /// The ids of the account inventory's frames and of what a take gives, in the order written.
 fn told(frames frames: List(Frame)) -> List(Int) {
   list.map(frames, fn(frame) { frame.message_id })
@@ -59,6 +63,7 @@ fn told(frames frames: List(Frame)) -> List(Int) {
       id_items_added,
       id_currency_list,
       id_currency_total,
+      id_entitlement_changed,
     ],
     _,
   ))
@@ -112,6 +117,8 @@ pub fn an_account_item_given_taken_and_read_again_after_a_relog_test() -> Nil {
   let #(item, have) = give(have, "1", 1)
   let #(coins, have) = give(have, "2485", 2)
   let #(more_coins, have) = give(have, "2486", 3)
+  // And one of an entitlement, the realm bank's slots.
+  let #(slots, have) = give(have, "3085", 4)
 
   take(game:, entry_id: item)
   let #(taken, have) = read_settled(time:, game:, have:)
@@ -122,9 +129,16 @@ pub fn an_account_item_given_taken_and_read_again_after_a_relog_test() -> Nil {
   assert added.held_item.item.item_id == 175 as "row 1 gives Item2 175"
 
   take(game:, entry_id: coins)
-  let #(taken, _) = read_settled(time:, game:, have:)
+  let #(taken, have) = read_settled(time:, game:, have:)
   assert told(taken)
     == [id_removed, id_currency_list, id_currency_total, id_result]
+
+  take(game:, entry_id: slots)
+  let #(taken, _) = read_settled(time:, game:, have:)
+  assert told(taken) == [id_removed, id_entitlement_changed, id_result]
+  let assert [changed] =
+    entry_support.account_entitlement_changes(frames: taken)
+  assert #(changed.entitlement_id, changed.count) == #(75, 1)
 
   game_client.close(game:)
   login_support.await_no_game_connection(started)
@@ -150,6 +164,14 @@ pub fn an_account_item_given_taken_and_read_again_after_a_relog_test() -> Nil {
     })
     == [#(14, 5)]
     as "the taken currency was saved"
+  let assert [entitlements] =
+    entry_support.account_entitlement_lists(frames: second)
+    as "opcode.0x968: the burst holds the stored entitlements"
+  assert list.map(entitlements.entitlements, fn(held) {
+      #(held.entitlement_id, held.count)
+    })
+    == [#(75, 1)]
+    as "the taken entitlement was saved, its last entry gone"
   game_client.close(game: next)
   login_support.stop(started)
 }

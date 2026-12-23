@@ -1,16 +1,20 @@
 //// Every row of the client's AccountItem table against what a take of it does. Expected values
-//// were worked out from the table itself (2,219 rows): 55 rows name an entitlement; rows 22, 30
-//// and 31 name account currencies 1 to 3, row 5 an instant event, row 170 nothing at all, and
-//// rows 62 and 378 an Item2 the client's own table does not hold. How many of the rest the
-//// server takes is the coverage measure's to say.
+//// were worked out from the table itself (2,219 rows): 65 rows are refused. 55 rows name an
+//// entitlement, of which 7 are a character's (`entitlementScopeEnum` not 2), 2 give character
+//// slots (entitlement 12) and 11 a prerequisite of type 270; with the 38 other rows of types 270
+//// and 241 that makes 49 rows of an unread prerequisite. Rows 22, 30 and 31 name account
+//// currencies 1 to 3, row 5 an instant event, row 170 nothing at all, and rows 62 and 378 an
+//// Item2 the client's own table does not hold. Every other row is taken.
 
 import genesis_prime/character/account_inventory.{
-  CurrencyNotTakeable, EntitlementNotTaken, GrantsCurrency, GrantsItem,
-  GrantsNothing, InstantEventNotRun, ItemNotInTables, PrerequisiteNotRead,
+  CharacterEntitlement, CharacterSlots, CurrencyNotTakeable, GrantsCurrency,
+  GrantsEntitlement, GrantsItem, GrantsNothing, InstantEventNotRun,
+  ItemNotInTables, PrerequisiteNotRead,
 }
 import genesis_prime/character/quest/quest
 import genesis_prime/data/table/account_item
-import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/entitlement
+import genesis_prime/data/table/id.{EntitlementId, Item2Id}
 import gleam/int
 import gleam/list
 import gleam/result
@@ -47,16 +51,32 @@ pub fn every_account_item_row_is_taken_or_listed_as_a_gap_test() -> Nil {
   assert list.filter(measured.taken, fn(one) {
       let assert Ok(row) = list.find(rows, fn(row) { row.id == one.0 })
       let given = case one.1 {
-        GrantsItem(item2_id: Item2Id(item2_id)) -> #(item2_id, 0, 0)
+        GrantsItem(item2_id: Item2Id(item2_id)) -> #(item2_id, 0, 0, 0, 0)
         GrantsCurrency(account_currency_type_id:, amount:) -> #(
           0,
           account_currency_type_id,
           amount,
+          0,
+          0,
         )
+        GrantsEntitlement(entitlement_id:, count:, max_count:) -> {
+          let assert Ok(named) =
+            entitlement.get(tables:, id: EntitlementId(entitlement_id))
+            as "a taken entitlement has its row"
+          assert max_count == named.max_count
+          #(0, 0, 0, entitlement_id, count)
+        }
       }
-      let named = case row.account_currency_enum {
-        0 -> #(row.item2_id, 0, 0)
-        currency -> #(row.item2_id, currency, row.account_currency_amount)
+      let named = case row.account_currency_enum, row.entitlement_id {
+        0, 0 -> #(row.item2_id, 0, 0, 0, 0)
+        0, id -> #(row.item2_id, 0, 0, id, row.entitlement_count)
+        currency, _ -> #(
+          row.item2_id,
+          currency,
+          row.account_currency_amount,
+          0,
+          0,
+        )
       }
       given != named
     })
@@ -76,13 +96,27 @@ pub fn every_account_item_row_is_taken_or_listed_as_a_gap_test() -> Nil {
     })
     |> list.sort(int.compare)
   }
-  let entitlements =
-    list.filter(rows, fn(row) { row.entitlement_id != 0 })
-    |> list.map(fn(row) { row.id })
-    |> list.sort(int.compare)
-  assert list.length(entitlements) == 55
-  assert refused_as(fn(why) { why == EntitlementNotTaken }) == entitlements
-    as "every entitlement row is listed"
+  assert list.length(measured.refused) == 65
+  assert list.count(measured.taken, fn(one) {
+      case one.1 {
+        GrantsEntitlement(..) -> True
+        _ -> False
+      }
+    })
+    == 35
+    as "55 entitlement rows less the 20 refused"
+  assert refused_as(fn(why) { why == CharacterEntitlement })
+    == [2, 3, 20, 21, 23, 93, 2584]
+  assert refused_as(fn(why) { why == CharacterSlots }) == [32, 133]
+  assert list.length(
+      refused_as(fn(why) {
+        case why {
+          PrerequisiteNotRead(..) -> True
+          _ -> False
+        }
+      }),
+    )
+    == 49
   assert refused_as(fn(why) {
       case why {
         CurrencyNotTakeable(..) -> True

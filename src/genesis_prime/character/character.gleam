@@ -55,6 +55,7 @@ import genesis_prime/shared/player/place_save
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report.{type Report}
+import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
@@ -156,6 +157,10 @@ pub type State {
     /// The entries of the account's inventory, in entry id order, as the store held them at
     /// login and as a take or a new entry changed them since.
     account_items: List(store.HeldAccountItem),
+    /// The account's stored count of each entitlement, by Entitlement id, as the store held them
+    /// at login and as a take saved them since; the counts the server gives are not in it
+    /// (genesis_prime/shared/player/account_entitlement).
+    account_entitlements: Dict(Int, Int),
     /// The TaxiNode ids the character has unlocked, in id order, as the store held them at login
     /// and as a click on a flight path creature saved them since; a play's 0x188 is built from
     /// them and the kind of a click on a flight path creature reads them

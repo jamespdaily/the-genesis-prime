@@ -28,10 +28,6 @@ pub type Kind {
   RealmBank
 }
 
-/// The slots of the realm bank of an account that holds the unlock and no
-/// SharedRealmBankSlots entitlement (`player.realm_bank_capacity`).
-pub const realm_bank_usable_slots = 20
-
 /// Whether the realm bank takes the item, as the client's `CanGiveItemTo` (0x14056a2b0) has it
 /// for the same account: nothing without the Trading reward property, no bag worn in a bag
 /// slot (`worn_bag`) and no item whose own flags hold bit 7; then every account-bound item, and of the others none that is

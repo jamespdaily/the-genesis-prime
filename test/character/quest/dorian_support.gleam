@@ -91,6 +91,7 @@ pub fn a_player_at_dorian_holding(
       realm_name: "Test Realm",
       connection: ConnectionId(1),
       dev_commands: False,
+      given_entitlements: world_entry_support.given_entitlements(),
       bind_places: dict.new(),
       beaconed_missions: set.new(),
       ending_by_ms: option.None,
