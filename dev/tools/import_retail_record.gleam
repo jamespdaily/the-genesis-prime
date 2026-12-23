@@ -347,9 +347,7 @@ fn read_spawned(
   let spawned =
     returned.rows
     |> list.filter(fn(row) {
-      result.is_ok(creature_unit_type.of_entity_type(
-        entity_type: row.entity_type,
-      ))
+      creature_unit_type.is_fighting(entity_type: row.entity_type)
     })
     |> list.map(fn(row) {
       retail_creature_spell.Spawned(

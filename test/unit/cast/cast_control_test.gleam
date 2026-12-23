@@ -773,6 +773,7 @@ pub fn the_restriction_ends_with_0x880_when_its_cast_ends_test() -> Nil {
       cast: state,
       caster: support.caster_in_combat(in_combat: False),
       now: support.at(ms: 3000),
+      place_of: fn(_) { Error(Nil) },
     )
   let assert [ending] =
     support.frames_of(
@@ -1277,6 +1278,7 @@ pub fn a_caster_aimed_state_of_any_kind_is_told_and_ends_test() -> Nil {
       cast: state,
       caster: support.caster_in_combat(in_combat: False),
       now: support.at(ms: 3000),
+      place_of: fn(_) { Error(Nil) },
     )
   assert ended_state(effects: ended).state == Stun
     as "a row with flag 2 lasts until its cast's node ends, which the end of its persistence brings"
@@ -1636,6 +1638,7 @@ pub fn a_state_that_lands_at_or_after_the_aura_end_keeps_the_node_until_removed_
         cast: state,
         caster: support.caster_in_combat(in_combat: False),
         now: support.at(ms: go_ms + 500),
+        place_of: fn(_) { Error(Nil) },
       )
     assert support.controls_ended(effects: finished) == end_told(cast_id:)
       as "the cast's own end (its persistence failing) still tells the creature"
@@ -1719,6 +1722,7 @@ pub fn a_cast_finish_or_cancel_tells_each_creature_holding_its_until_removed_sta
         cast: state,
         caster: fighting_over,
         now: support.at(ms: 1500),
+        place_of: fn(_) { Error(Nil) },
       )
     }),
     #("a lingering cast whose persistence fails", lingering, fn(_, state, _) {
@@ -1726,6 +1730,7 @@ pub fn a_cast_finish_or_cancel_tells_each_creature_holding_its_until_removed_sta
         cast: state,
         caster: fighting_over,
         now: support.at(ms: 1500),
+        place_of: fn(_) { Error(Nil) },
       )
     }),
     #(

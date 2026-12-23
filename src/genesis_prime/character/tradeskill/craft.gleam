@@ -266,7 +266,7 @@ fn award_of(
 /// tier. The cap is bezgelor's (`tradeskills/rules.ex`, `max_xp` and `add_xp`: the client's
 /// progress bar stops at the top tier); what the client holds or shows above that is unread. An
 /// entry already above the cap keeps what it holds.
-fn experience_after(
+pub fn experience_after(
   tables tables: table_store.Tables,
   tradeskill_id tradeskill_id: Int,
   held held: Int,

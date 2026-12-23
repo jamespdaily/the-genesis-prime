@@ -102,7 +102,7 @@ fn stay_sent() -> List(Row) {
     Row(
       module: connection,
       type_name: "StaySent",
-      variants: ["SentByKill", "SentByPushOff"],
+      variants: ["SentByKill", "SentByPushOff", "SentByGather"],
       cover: Independent(
         "the unit registry finds a process by the address alone and never reads the kind of send, so a send to an earlier address meets no unit whatever its kind (the lookup is checked in world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test)",
       ),
@@ -415,6 +415,14 @@ fn payload_rows() -> List(Row) {
       variants: ["Struck", "KillCredit"],
       cover: Owner(
         "map/world_relay_test.the_caster_is_told_the_answer_the_credit_and_the_health_news_in_that_order_while_the_maps_sends_are_held_back_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Payload",
+      variants: ["Gathered"],
+      cover: Owner(
+        "character/character_gather_rule_test.a_gathered_node_asks_the_store_for_its_rolled_yield_and_experience_test",
       ),
     ),
     Row(

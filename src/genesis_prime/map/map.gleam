@@ -1895,7 +1895,8 @@ fn relayed(
         }
         map_message.Struck(..)
         | map_message.Fight(..)
-        | map_message.PushedOff(..) -> #(state, [])
+        | map_message.PushedOff(..)
+        | map_message.Gathered(..) -> #(state, [])
       }
       #(state, Effects([sent, ..told]))
     }

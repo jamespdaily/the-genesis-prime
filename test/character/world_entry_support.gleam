@@ -52,6 +52,7 @@ import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/sprint as sprint_rule
+import genesis_prime/shared/tradeskill/harvest_yield
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/movement/movement
@@ -122,6 +123,7 @@ pub fn character_rules(
     numbers: spawn_support.numbers,
     drops: creature_drop.none(),
     bag_contents: loot_bag_content.none(),
+    harvest: harvest_yield.none(),
     loadout: character.loadout,
     account_id: AccountId(7),
     quests: quest_rules(),

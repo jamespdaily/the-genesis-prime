@@ -438,8 +438,8 @@ pub fn the_default_attack_gap_names_what_is_left_test() -> Nil {
     "Silence", "Subdue", "never changes",
   ])
     as "an entry says the unarmed attack while disarmed or subdued is not mirrored, and that Silence never changes the choice"
-  assert says(["tradeskill node", "UseItem", "0xE3"])
-    as "an entry says a tradeskill node target is not mirrored: the client uses the item and sends no 0xE3"
+  assert !says(["tradeskill node"])
+    as "no entry says a tradeskill node target is not mirrored: a gathering tool's use is served"
   assert !says(["the Warrior's and the Stalker's armed attacks"])
     as "no entry says the Warrior's and the Stalker's armed attacks are not built: they plan"
   assert !says(["type 221"])

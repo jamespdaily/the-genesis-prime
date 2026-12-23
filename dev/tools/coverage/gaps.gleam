@@ -56,6 +56,7 @@ import genesis_prime/character/seat
 import genesis_prime/character/support/report
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
+import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/item_price
@@ -190,6 +191,7 @@ pub fn registry() -> List(Entry) {
     schematic_book.gaps(),
     tradeskill_book.gaps(),
     craft.gaps(),
+    gather.gaps(),
     achievement_book.gaps(),
     title_grant.gaps(),
     path_log.gaps(),
