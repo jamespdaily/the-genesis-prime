@@ -318,6 +318,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Roll(request:))
     client_message.AmpResetRequest(message: request) ->
       ByCharacter(character.AmpReset(request:))
+    client_message.AccountItemTakeRequest(message: request) ->
+      ByCharacter(character.AccountItemTake(request:))
     client_message.ChairSitRequest(message: request) ->
       ByCharacter(character.ChairSit(request:))
     client_message.EmoteRequest(message: request) ->

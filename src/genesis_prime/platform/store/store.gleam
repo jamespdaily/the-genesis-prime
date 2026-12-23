@@ -547,8 +547,8 @@ pub const no_daily_login =
     claimed_through: 0,
   )
 
-/// One login day's reward that stays in the account inventory (`account_daily_login_held`): the
-/// login day and the AccountItem id the day's row names.
+/// One login day's reward that goes to the account inventory (`account_item`): the login day
+/// and the AccountItem id the day's row names.
 pub type HeldDailyDay {
   HeldDailyDay(login_day: Int, account_item_id: Int)
 }
@@ -638,7 +638,7 @@ pub type NewCharacter {
 
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
-/// items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
+/// items', the account's items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
 /// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's and the player's residence's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
@@ -646,6 +646,7 @@ pub type Request {
   World(request: WorldRequest)
   Move(request: MoveRequest)
   Items(request: ItemsRequest)
+  AccountItems(request: AccountItemsRequest)
   Schematics(request: SchematicsRequest)
   TaxiNodes(request: TaxiNodesRequest)
   Tradeskills(request: TradeskillsRequest)
@@ -1187,6 +1188,62 @@ pub type SchematicsRequest {
   )
 }
 
+/// One entry of the account's inventory (`account.account_item`): the id the client is sent
+/// for it and the AccountItem id it holds.
+pub type HeldAccountItem {
+  HeldAccountItem(entry_id: Int, account_item_id: Int)
+}
+
+/// What the account inventory asks the store.
+pub type AccountItemsRequest {
+  /// The account's entry `entry_id` taken, all or none, in one transaction that holds the
+  /// character's row lock and then the account's: only while the login is the character's
+  /// current one, the account holds the entry and each stack of `grant` is raised from what the
+  /// request holds, the entry is deleted (kept when `keeps_entry`) and `grant` given. Answered
+  /// by `AccountItemTaken`, `AccountItemGone` when the account no longer holds the entry
+  /// (nothing is changed) and `AccountItemNotSaved` when the login is no longer current or a
+  /// row was not as held.
+  TakeAccountItem(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    entry_id: Int,
+    keeps_entry: Bool,
+    grant: AccountItemGrant,
+  )
+  /// A new entry of `account_item_id` in the account's inventory. Answered by
+  /// `AccountItemAdded`.
+  AddAccountItem(account_id: AccountId, account_item_id: Int)
+}
+
+/// What a take gives.
+pub type AccountItemGrant {
+  /// Items put into the character's bags, as `BuyFromVendor` puts them.
+  GrantedItem(placed: Placed)
+  /// An amount (not a total) added to the account's currency.
+  GrantedCurrency(account_currency_type_id: Int, amount: Int)
+}
+
+/// What the store answers the account inventory.
+pub type AccountItemsAnswer {
+  /// The take is saved: `made` the new stacks, each with the guid the database gave it, and
+  /// `total` what the account holds of the granted currency after it (`None` for items).
+  AccountItemTaken(made: List(HeldItem), total: Option(Int))
+  /// The account no longer holds the entry: nothing was changed, and `total` is what the
+  /// account holds of the currency the take would have added to (`None` for items).
+  AccountItemGone(total: Option(Int))
+  /// Nothing was saved: a later login raised the character's `session_epoch`, a row was not as
+  /// the request held it, or the account has no such character.
+  AccountItemNotSaved
+  /// The database refused the take under `constraint`; nothing was saved.
+  AccountItemSaveRefused(constraint: String)
+  /// The entry is added. `account_currencies` is every total the account holds.
+  AccountItemAdded(
+    held: HeldAccountItem,
+    account_currencies: List(HeldAccountCurrency),
+  )
+}
+
 /// What the player's unlocked flight path nodes ask the store.
 pub type TaxiNodesRequest {
   /// Stores that the character has unlocked the flight path node `taxi_node_id` (a TaxiNode
@@ -1556,8 +1613,8 @@ pub type ItemsRequest {
   /// row lock: only while the login is the character's current one and the account's
   /// `claimed_through` is exactly `expected_claimed_through` (a missing row reads as 0), the
   /// account's daily login row is set to `daily_login`, each stack of `placed` is raised and
-  /// made as `BuyFromVendor` does it, and each day of `held_days` is kept in the account
-  /// inventory. Answered by `DailyLoginClaimed` with the rows made and the row stored, by
+  /// made as `BuyFromVendor` does it, and each day of `held_days` adds an entry to the account
+  /// inventory, the earliest day first. Answered by `DailyLoginClaimed` with the rows made and the row stored, by
   /// `DailyLoginAlreadyClaimed` with the stored row when another claim moved `claimed_through`
   /// first (nothing is changed), and by `ItemsNotSaved` when the login is no longer current.
   ClaimDailyLogin(
@@ -1572,7 +1629,8 @@ pub type ItemsRequest {
   /// A reward track milestone claimed, all or none, in one transaction that holds the character's
   /// row lock: only while the login is the character's current one and the track's
   /// `claimed_mask` is exactly `expected_claimed_mask` (a missing row reads as 0), the track's
-  /// row is set to `row`, each stack of `placed` is raised and made as `BuyFromVendor` does it,
+  /// row is set to `row`, `reward` is given (items as `BuyFromVendor` puts them, or an entry of
+  /// the account's inventory),
   /// and the character's credits are set to `credits_after` when they are held as
   /// `credits_held` (a claim that pays none sends both equal and writes no credits). Answered by
   /// `RewardTrackClaimed` with the rows made, the credits held after and the row stored, by
@@ -1586,7 +1644,7 @@ pub type ItemsRequest {
     session_epoch: SessionEpoch,
     expected_claimed_mask: Int,
     row: HeldRewardTrack,
-    placed: Placed,
+    reward: TrackReward,
     credits_held: Int,
     credits_after: Int,
   )
@@ -1641,6 +1699,14 @@ pub type ItemsRequest {
 /// The stacks that grow and the stacks that are made to hold one Item2 a request gives.
 pub type Placed {
   Placed(item2_id: Item2Id, grow: List(StackGrowth), make: List(NewStack))
+}
+
+/// What a reward track milestone's claim gives.
+pub type TrackReward {
+  /// Items put into the character's bags.
+  TrackItem(placed: Placed)
+  /// An entry of the account's inventory.
+  TrackAccountItem(account_item_id: Int)
 }
 
 /// A held stack a sale sells from: the item `item_guid`, at `location`, held with
@@ -1724,6 +1790,7 @@ pub type Answer {
   ForWorld(answer: WorldAnswer)
   ForMove(answer: MoveAnswer)
   ForItems(answer: ItemsAnswer)
+  ForAccountItems(answer: AccountItemsAnswer)
   ForSchematics(answer: SchematicsAnswer)
   ForTaxiNodes(answer: TaxiNodesAnswer)
   ForTradeskills(answer: TradeskillsAnswer)
@@ -2014,7 +2081,8 @@ pub type WorldAnswer {
   /// for a satchel that holds none) and its ignore and rival entries
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
   /// and the GenericUnlockEntry ids its account holds (`generic_unlocks`, in id order; none for
-  /// an account that holds none) and the residence it holds (`residence`; `None` for a character
+  /// an account that holds none) and the entries of its account's inventory
+  /// (`account_items`, in entry id order) and the residence it holds (`residence`; `None` for a character
   /// that holds none)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and its experience on each path (`path_experience`,
@@ -2050,6 +2118,7 @@ pub type WorldAnswer {
     materials: List(HeldMaterial),
     daily_login: HeldDailyLogin,
     generic_unlocks: List(Int),
+    account_items: List(HeldAccountItem),
     friendships: List(HeldFriendship),
     residence: Option(HeldResidence),
     rest_experience: Int,
@@ -2128,14 +2197,27 @@ pub type ItemsAnswer {
   )
   /// A daily login claim's rows are saved: `made` the new stacks, each with the guid the database
   /// gave it, and `daily_login` the account's row after the claim.
-  DailyLoginClaimed(made: List(HeldItem), daily_login: HeldDailyLogin)
+  /// `held_items` are the account inventory entries the claim made, and `account_currencies`
+  /// every total the account holds.
+  DailyLoginClaimed(
+    made: List(HeldItem),
+    daily_login: HeldDailyLogin,
+    held_items: List(HeldAccountItem),
+    account_currencies: List(HeldAccountCurrency),
+  )
   /// A daily login claim found the account's `claimed_through` moved since the request's
   /// `expected_claimed_through`: nothing was changed, and `daily_login` is the row stored.
   DailyLoginAlreadyClaimed(daily_login: HeldDailyLogin)
   /// A reward track claim's rows are saved: `made` the new stacks, each with the guid the database
   /// gave it, `credits` what the character holds of credits after the claim, and `row` the
   /// track's row after it.
-  RewardTrackClaimed(made: List(HeldItem), credits: Int, row: HeldRewardTrack)
+  RewardTrackClaimed(
+    made: List(HeldItem),
+    credits: Int,
+    row: HeldRewardTrack,
+    held_items: List(HeldAccountItem),
+    account_currencies: List(HeldAccountCurrency),
+  )
   /// A reward track claim found the bit it adds already stored by the character's current login:
   /// nothing was changed, and `row` is the row stored.
   RewardTrackAlreadyClaimed(row: HeldRewardTrack)

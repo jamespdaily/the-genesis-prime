@@ -10,9 +10,11 @@
 -- to `$13` at the same position (an item's guid, its Item2, the count it is held with, the count
 -- it holds after) is raised, and a stack is inserted for each position of the lists `$14` to
 -- `$21` (an Item2, a location, a bag index, a count, the item's random-stat word, its charges,
--- its flags byte and the Unix milliseconds it runs out, -1 for never). It returns one row for
+-- its flags byte and the Unix milliseconds it runs out, -1 for never). When the AccountItem id
+-- `$22` is not 0, an entry of it is added to the account's inventory. It returns one row for
 -- each stack made, each with the row the track now holds (its points and mask) and the credits
--- held after; one row with no stack when none is made; and none when it changed nothing. A place
+-- held after and the id of the entry added, when one is; one row with no stack when none is
+-- made; and none when it changed nothing. A place
 -- that holds an item breaks the table's `character_item_one_per_slot` at the statement's end and
 -- the statement changes nothing. Whether a stack may hold its new count is the Item2's
 -- maxStackCount, which the rule checks.
@@ -78,6 +80,13 @@ raised as (
     and exists (select 1 from stored)
   returning held.item_guid
 ),
+kept as (
+  insert into account_item (account_id, account_item_id)
+  select $2, $22
+  from stored
+  where $22::int <> 0
+  returning account_item_row_id
+),
 made as (
   insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
   select $1, new_stack.item2_id, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1)
@@ -99,7 +108,8 @@ select
   made.random_stats,
   made.charges,
   made.item_flags,
-  made.expires_at_unix_ms
+  made.expires_at_unix_ms,
+  coalesce((select array_agg(kept.account_item_row_id) from kept), '{}') as entry_ids
 from stored
 left join made on true
 order by made.item_guid;

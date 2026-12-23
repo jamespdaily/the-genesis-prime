@@ -9,9 +9,10 @@
 -- held with, the count it holds after) is raised, a stack is inserted for each position of the
 -- lists `$13` to `$20` (an Item2, a location, a bag index, a count, the item's random-stat word,
 -- its charges, its flags byte and the Unix milliseconds it runs out, -1 for never), and each
--- login day of the list `$21` is kept in the account inventory with the account item at the
--- same position of the list `$22`. It returns one row with the row stored and no stack when none
--- is made, and none when it changed nothing. A place that holds an item breaks the table's
+-- login day of the list `$21` adds an entry to the account inventory of the account item at the
+-- same position of the list `$22`, the earliest day first. It returns one row for each stack
+-- made, each with the row stored and the ids and account items of the entries added; one row
+-- with no stack when none is made; and none when it changed nothing. A place that holds an item breaks the table's
 -- `character_item_one_per_slot` at the statement's end and the statement changes nothing.
 --
 -- It runs after lock_character_for_save.sql in one transaction, so it waits for a login that
@@ -66,12 +67,12 @@ raised as (
   returning held.item_guid
 ),
 kept as (
-  insert into account_daily_login_held (account_id, login_day, account_item_id)
-  select $2, day.login_day, day.account_item_id
+  insert into account_item (account_id, account_item_id)
+  select $2, day.account_item_id
   from unnest($21::int[], $22::int[]) as day (login_day, account_item_id)
   where exists (select 1 from stored)
-  on conflict (account_id, login_day) do nothing
-  returning login_day
+  order by day.login_day
+  returning account_item_row_id, account_item_id
 ),
 made as (
   insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
@@ -95,7 +96,9 @@ select
   made.random_stats,
   made.charges,
   made.item_flags,
-  made.expires_at_unix_ms
+  made.expires_at_unix_ms,
+  coalesce((select array_agg(kept.account_item_row_id order by kept.account_item_row_id) from kept), '{}') as entry_ids,
+  coalesce((select array_agg(kept.account_item_id order by kept.account_item_row_id) from kept), '{}') as entry_account_item_ids
 from stored
 left join made on true
 order by made.item_guid;

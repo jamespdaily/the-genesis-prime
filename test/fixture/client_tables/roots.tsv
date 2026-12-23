@@ -3012,6 +3012,19 @@ Creature2	50991	Blood Pit Necromancer, which migration 0102 stands in the Ruins 
 WorldLocation2	25145	the anchor of Grond's spawn	kel_voreth_spawn_test
 WorldLocation2	25324	the anchor of Drokk's spawn	kel_voreth_spawn_test
 WorldLocation2	25325	the anchor of Trogun's spawn	kel_voreth_spawn_test
+AccountItem	1	account item of one bag item with prerequisite 22	character_account_inventory_rule_test
+AccountItem	2	account item of an entitlement	character_account_inventory_rule_test
+AccountItem	5	account item that runs an instant event	character_account_inventory_rule_test
+AccountItem	10	account item of a prerequisite type not read	character_account_inventory_rule_test
+AccountItem	22	account item of currency 1	character_account_inventory_rule_test
+AccountItem	28	account item claimable more than once	character_account_inventory_rule_test
+AccountItem	62	account item of an Item2 the tables do not hold	character_account_inventory_rule_test
+AccountItem	170	account item that grants nothing	character_account_inventory_rule_test
+AccountItem	591	account item of an unlock item	character_account_inventory_rule_test
+AccountItem	866	account item of prerequisite type 241	character_account_inventory_rule_test
+AccountItem	2485	account item of 5 of currency 14	character_account_inventory_rule_test
+AccountItem	2486	account item of 7 of currency 14	character_account_inventory_rule_test
+Prerequisite	40550	not on worlds 3460, 1537 or 1634	character_account_inventory_rule_test
 Creature2	33528	Kel Voreth entrance	portal_test
 Creature2	40771	Kel Voreth exit portal	portal_test, kel_voreth_spawn_test, content_spawn_test
 World	1336	Ruins of Kel Voreth	residence_map_test, kel_voreth_spawn_test, content_spawn_test
