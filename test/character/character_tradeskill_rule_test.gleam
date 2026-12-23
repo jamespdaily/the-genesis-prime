@@ -288,7 +288,7 @@ pub fn a_tradeskill_ask_resolves_by_outcome_test() -> Nil {
         True,
         learned,
         [],
-        "Saved: the book holds the entry active, one 0x0860 {1, 0, 1} settles the intent, and the unit is asked for no copy",
+        "Saved: the book holds the entry active, one 0x0860 {1, 0, 1} settles the intent, and nothing else is told",
       ),
       Outcome(
         Answered(ForTradeskills(TradeskillsAlreadyStored)),
@@ -373,7 +373,15 @@ pub fn a_tradeskill_ask_resolves_by_outcome_test() -> Nil {
         }
         as { row.why <> ": the book" }
       assert settled(outs) == row.settled as row.why
-      assert others(outs) == row.others as row.why
+      assert list.filter(others(outs), fn(out) { tiers_told(outs: [out]) == [] })
+        == row.others
+        as row.why
+      assert tiers_told(outs:)
+        == case row.held {
+          True -> [dict.from_list([#(1, 1), #(12, 2)])]
+          False -> []
+        }
+        as { row.why <> ": the unit's copy of the tiers" }
     },
   )
 }

@@ -839,8 +839,8 @@ pub fn the_load_puts_every_stored_and_placed_spawn_id_in_the_ids_term_test() -> 
   })
     as "each placed row the two worlds' terms hold is in the term"
   assert [list.length(placed_ids), list.length(above_the_stored(started))]
-    == [102, 86]
-    as "the term holds 102 placed ids, the 86 the two worlds' terms start and the 16 of the talk, use and choice stands at the circles of other worlds, in no term of these two"
+    == [105, 86]
+    as "the term holds 105 placed ids, the 86 the two worlds' terms start and the 19 of the talk, use and choice stands at the circles of other worlds, in no term of these two"
   assert above_the_stored(started) != []
     as "the load places rows in the migrated database's worlds"
 }

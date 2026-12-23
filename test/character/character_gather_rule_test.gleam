@@ -480,26 +480,37 @@ fn picture_of(creature creature: Int) -> shown.Picture {
   ])
 }
 
+/// A talk with the person, then the end of its input, which starts what the talk owes.
 fn talked(
   state state: State,
   rules rules: Rules,
   creature creature: Int,
 ) -> #(State, List(Out)) {
-  character_rule.step(
-    state:,
-    rules:,
-    now: world_entry_support.now(),
-    message: character_message.Forwarded(
-      seq: 1,
-      intent: intent_character.Interaction(
-        asked: interaction.RequestAsked(request: InteractionRequest(
-          unit_id: 40,
-          kind: 37,
-        )),
+  let facts = facts_support.at(picture: picture_of(creature:), now_ms: 1000)
+  let #(state, talk) =
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Forwarded(
+        seq: 1,
+        intent: intent_character.Interaction(
+          asked: interaction.RequestAsked(request: InteractionRequest(
+            unit_id: 40,
+            kind: 37,
+          )),
+        ),
+        facts:,
       ),
-      facts: facts_support.at(picture: picture_of(creature:), now_ms: 1000),
-    ),
-  )
+    )
+  let #(state, owed) =
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Completing(facts:),
+    )
+  #(state, list.append(talk, owed))
 }
 
 /// The Item2 of each item the outs ask the store to give.
