@@ -163,6 +163,7 @@ fn run_row(
       entry:,
       env: tutorial_bot.Env(
         advance: fn(ms) { driven_time.advance(time:, ms:) },
+        now: fn() { driven_time.now(time:).monotonic_ms },
         rows: row_data.rows(tables:, settings: started.settings),
         settled: fn(unit_id) {
           character_support.marker_creature_settled(
