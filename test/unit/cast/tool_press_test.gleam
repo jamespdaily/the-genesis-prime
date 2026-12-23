@@ -12,7 +12,9 @@
 //// - Spell4 42389's CasterPersistence is Prerequisite 7295: type 108,
 ////   PositionalRequirement 1 (centre 0, range 90), so the node stays within 45
 ////   degrees of the way the player faces (`0x14049d940`). A cast whose
-////   persistence fails ends 282.
+////   persistence fails ends 282. The client never tests a caster persistence itself
+////   (`Spell4.prerequisiteIdCasterPersistence`), so testing it as the cast runs is the
+////   server's choice.
 //// - Item2 12631's prerequisite 40040 is a tier of Mining: a player without it
 ////   is refused 17 (SpellPreRequisites).
 //// - Creature2 18563 is an Iron Node of TradeskillHarvestingInfo 1 (Mining tier

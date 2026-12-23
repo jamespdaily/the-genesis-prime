@@ -5,6 +5,9 @@
 ////   to word the results 282 and 283 (`Spell4.prerequisiteIdCasterPersistence`,
 ////   `0x1405648a0`). The connection calls `cast.persisted` at the end of each input of a player
 ////   in the world, which is exact and needs no timer or interval (the tables give none).
+////   Type 108's arc is the client's rule (`Prerequisite.prerequisiteTypeId.108`), but the
+////   client never tests a caster persistence itself, so when the server tests it during the
+////   cast is the server's own choice.
 ////   Each live or lingering cast, lowest id first, whose spell's condition fails ends
 ////   (checked again after each end, since one can break another's): 0x7f9 {cast id, 282 or
 ////   283, the caster, 0}, which destroys the nodes the cast holds so its buff goes and leaves
@@ -17,9 +20,10 @@
 ////   starts. CasterPersistence (282) is checked before TargetPersistence (283), the caster
 ////   the first unit and the cast's primary target the second; TargetPersistence is checked
 ////   only for a cast whose primary target is the caster, since the connection holds no
-////   creature's state. A creature in the player's picture does have a place, which the arc
-////   of a caster persistence reads. A condition of a type not read, a roll and a creature target keep the
-////   cast, with one debug line for the spell.
+////   creature's state. The arc of a caster persistence does read where a creature of the
+////   player's picture stands; for a primary target with no place, a node gone from the picture
+////   among them, it is not read. A condition of a type not read, a roll and a creature
+////   target's persistence keep the cast, with one debug line for the spell.
 //// - **A periodic Proxy's row persistence** is checked after the spell's own caster
 ////   persistence, in row order, and ends the whole cast with 282 when it fails. Ending the
 ////   whole cast is the server's guess: the client reads no effect row's persistence
@@ -32,6 +36,7 @@
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{LogDebug}
+import genesis_prime/shared/combat/area
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/unit/cast/cost as cast_cost
@@ -98,7 +103,7 @@ fn persistence_of(
   caster caster: Caster,
   subject subject: prerequisite.Subject,
   holder holder: Holder,
-  place_of _place_of: fn(Int) -> Result(Place, Nil),
+  place_of place_of: fn(Int) -> Result(Place, Nil),
 ) -> #(State, List(Effect), Option(cast_result.CastResult)) {
   let spell = holder.spell
   // The client tests no persistence gate of type 16, so the subject holds no height for it.
@@ -112,7 +117,12 @@ fn persistence_of(
       subject: prerequisite.Subject(
         ..subject,
         second_unit: Some(holder.primary_target),
-        positions: subject.positions,
+        positions: target_positions(
+          held: subject.positions,
+          caster:,
+          primary_target: holder.primary_target,
+          place_of:,
+        ),
       ),
     )
   use <- bool.guard(when: caster_fails, return: #(
@@ -158,6 +168,28 @@ fn persistence_of(
     True -> Some(cast_result.PrereqTargetPersistence)
     False -> None
   })
+}
+
+/// Where the caster column's two units stand, which the arc of a gathering tool's channel
+/// reads (`Prerequisite.prerequisiteTypeId.108`): the caster at its pose and the cast's
+/// primary target where `place_of` puts it. A primary target with no place, such as a node
+/// gone from the player's picture, leaves the two not placed: there is nothing to measure the
+/// arc to, so it is not read and the cast is kept.
+fn target_positions(
+  held held: prerequisite.Positions,
+  caster caster: Caster,
+  primary_target primary_target: Int,
+  place_of place_of: fn(Int) -> Result(Place, Nil),
+) -> prerequisite.Positions {
+  use <- bool.guard(when: primary_target == caster.unit_id, return: held)
+  case place_of(primary_target) {
+    Ok(place) ->
+      prerequisite.Placed(
+        first: area.pose_of(place: caster.place),
+        second: area.pose_of(place:),
+      )
+    Error(Nil) -> prerequisite.NotPlaced
+  }
 }
 
 /// The persistences of the spell's periodic Proxies checked in row order, up to the first
