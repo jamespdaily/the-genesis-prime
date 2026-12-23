@@ -21,6 +21,7 @@ import genesis_prime/platform/step/step.{
   CancelServiceTimer, Connection, ConnectionId, LogWarning, OwnEffect, Watch,
 }
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
@@ -1494,7 +1495,7 @@ pub fn a_party_line_reaches_each_other_online_member_once_test() -> Nil {
     as "the speaker is answered and not sent its own line"
   list.each([2, 3], fn(number) {
     assert groups.to(done: said, number:)
-      == [groups_rule.Heard(from: groups.id(1), spoken: spoken(1))]
+      == [groups_rule.Heard(group:, from: groups.id(1), spoken: spoken(1))]
   })
   assert groups.sent_count(said) == 3
     as "nothing for the member out of the world, another group or a player in none"
@@ -1537,28 +1538,45 @@ pub fn a_party_line_for_a_group_the_character_has_left_is_refused_test() -> Nil 
   assert support.sends(stale) == [] as "an old connection"
 }
 
-/// The group the service makes for players 1 and 2 after it started at the system time
-/// `filetime`, and the one it makes for 3 and 4 after it.
-fn groups_made(filetime filetime: Int) -> List(GroupId) {
+/// The ids of the `count` groups the service makes for players 1 and 2, one after the other,
+/// after it started at the system time `filetime`.
+fn groups_made(filetime filetime: Int, count count: Int) -> List(GroupId) {
   let #(state, _) =
     groups_rule.step(
       groups.empty(),
       support.input_at(filetime:, event: step.OwnEvent(step.Started)),
     )
   let state =
-    list.fold([1, 2, 3, 4], state, fn(state, number) {
+    list.fold([1, 2], state, fn(state, number) {
       groups.present(state:, number:).0
     })
-  let #(state, first) = groups.group_of(state:, leader: 1, members: [2])
-  let #(_, second) = groups.group_of(state:, leader: 3, members: [4])
-  [first, second]
+  let #(_, made) =
+    list.fold(groups.numbers(count), #(state, []), fn(so_far, _) {
+      let #(state, group) =
+        groups.group_of(state: so_far.0, leader: 1, members: [2])
+      let #(state, _) =
+        groups.told(
+          state:,
+          connection: 1,
+          command: groups_rule.Disband(from: groups.id(1), group:),
+        )
+      #(state, [group, ..so_far.1])
+    })
+  made
 }
 
 pub fn a_group_id_is_not_used_again_after_the_service_restarts_test() -> Nil {
   use <- owned_test.run(5000)
-  // A tenth of a microsecond later: the soonest a system time tells two starts apart by more
-  // than the groups either made.
-  let before = groups_made(filetime: 134_000_000_000_000_000)
-  let after = groups_made(filetime: 134_000_000_000_000_100)
-  assert list.length(list.unique(list.append(before, after))) == 4
+  // One step of the system time, 100 ns, between the two starts, and 60 groups made after each.
+  let before = groups_made(filetime: 134_000_000_000_000_000, count: 60)
+  let after = groups_made(filetime: 134_000_000_000_000_001, count: 60)
+  let number = fn(group) {
+    let GroupId(number) = group
+    number
+  }
+  let assert Ok(last) = list.max(list.map(before, number), with: int.compare)
+    as "groups were made before the restart"
+  assert list.length(list.unique(before)) == 60
+  assert list.all(after, fn(group) { number(group) > last })
+    as "every id after the restart is past every one before it, so no other count of groups meets one"
 }

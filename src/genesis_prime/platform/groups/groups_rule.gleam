@@ -215,8 +215,8 @@ pub type Delivery {
   /// The answer to the receiver's `Said` of the number `request`: whether the members were
   /// sent the line.
   SayAnswered(request: Int, accepted: Bool)
-  /// Another member's party line.
-  Heard(from: Identity, spoken: Spoken)
+  /// Another member's party line, said to the group `group`.
+  Heard(group: GroupId, from: Identity, spoken: Spoken)
 }
 
 /// Where a character in the world is reached, and the watch on that connection.
@@ -1242,7 +1242,11 @@ fn said(
       let others =
         list.filter(roster.members, fn(member) { member.card.identity != from })
       let heard =
-        to_members(state:, members: others, delivery: Heard(from:, spoken:))
+        to_members(
+          state:,
+          members: others,
+          delivery: Heard(group:, from:, spoken:),
+        )
       #(state, list.append(answer(True), heard))
     }
     _ -> #(state, answer(False))

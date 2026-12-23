@@ -803,7 +803,7 @@ fn deliver(
           #(State(..group, lines: dict.delete(group.lines, request)), [answer])
         }
       }
-    groups_rule.Heard(from:, spoken:) -> #(group, [
+    groups_rule.Heard(group: _, from:, spoken:) -> #(group, [
       Chats(chat.PartyHeard(from:, spoken:)),
     ])
     groups_rule.Invited(invite:, leader_index:, inviter_index:, members:) -> {

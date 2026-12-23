@@ -277,7 +277,11 @@ pub fn a_member_writes_the_line_with_the_speakers_name_text_and_links_test() -> 
       delivered(
         state:,
         rules:,
-        delivery: groups_rule.Heard(from: groups.id(2), spoken:),
+        delivery: groups_rule.Heard(
+          group: groups_rule.GroupId(the_group),
+          from: groups.id(2),
+          spoken:,
+        ),
       )
     let assert [frame] = driver.link_frames(outs) as "one frame"
     assert frame.message_id == 0x01C8
@@ -295,6 +299,42 @@ pub fn a_member_writes_the_line_with_the_speakers_name_text_and_links_test() -> 
   let away = heard(Spoken(..spoken, map: MapId(world_id: 870, instance: 0)))
   assert away.unit_id == 0 && away.sender_name == "Bo"
     as "a reader in another map holds no unit of that id"
+}
+
+pub fn a_party_line_of_a_group_the_reader_does_not_hold_is_dropped_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules) = a_member()
+  let mine = driver.speaker()
+  let spoken =
+    Spoken(
+      name: "Bo",
+      faction_id: mine.faction_id,
+      unit_id: 9,
+      map: mine.map,
+      incarnation: mine.incarnation,
+      text: [0x61],
+      formats: [],
+    )
+  let rows = [
+    #("its own group", Some(the_group), 1),
+    #("another group", Some(the_group + 1), 0),
+    #("no group", None, 0),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, held, written) = row
+    let held = option.map(held, groups_rule.GroupId)
+    let #(_, outs) =
+      delivered(
+        state: State(..state, group: group.State(..state.group, group: held)),
+        rules:,
+        delivery: groups_rule.Heard(
+          group: groups_rule.GroupId(the_group),
+          from: groups.id(2),
+          spoken:,
+        ),
+      )
+    assert list.length(driver.link_frames(outs)) == written as what
+  })
 }
 
 pub fn a_party_line_passes_the_text_checks_of_say_test() -> Nil {
@@ -357,9 +397,44 @@ pub fn a_player_who_floods_party_chat_is_held_back_before_the_service_test() -> 
     assert refusals(driver.link_frames(outs))
       == list.repeat(#(8, party, 0, Throttled), typed - heard)
       as what
-    state
+    // The service answers each line before the next row, so only the rate holds a line back.
+    list.fold(told(outs), state, fn(state, line) {
+      answered(state:, rules:, request: line.1, accepted: True).0
+    })
   })
   Nil
+}
+
+pub fn a_party_line_is_refused_while_ten_wait_for_the_service_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules) = a_member()
+  // One line every two seconds, which the rate allows for good.
+  let say = fn(state, number) {
+    says_at(
+      state:,
+      rules:,
+      ms: number * 2000,
+      type_id: party,
+      text: [0x61],
+      formats: [],
+      slot: number,
+    )
+  }
+  let #(state, requests) =
+    list.fold(groups.numbers(10), #(state, []), fn(so_far, number) {
+      let #(state, outs) = say(so_far.0, number)
+      let assert [#(_, request, _)] = told(outs)
+        as "a line is told while fewer than ten wait"
+      #(state, [request, ..so_far.1])
+    })
+  let #(state, eleventh) = say(state, 11)
+  assert told(eleventh) == []
+    && refusals(driver.link_frames(eleventh)) == [#(11, party, 0, Throttled)]
+    as "the service, which answers none, is told no more"
+  let assert [request, ..] = requests as "ten were told"
+  let state = answered(state:, rules:, request:, accepted: True).0
+  let #(_, after) = say(state, 12)
+  assert list.length(told(after)) == 1 as "an answer makes room for one"
 }
 
 pub fn an_instance_chat_line_stays_unhandled_test() -> Nil {
