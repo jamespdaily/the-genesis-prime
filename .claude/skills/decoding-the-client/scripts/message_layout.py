@@ -198,7 +198,8 @@ class UnknownKind(Differs):
 
 
 class Unfollowable(Exception):
-    """A run the schema cannot be followed through, so it says nothing about the schema: a count too large to read."""
+    """What the tool cannot follow, so it says nothing about the schema: a count too large to read, or a whole frame in a
+    body to build."""
 
 
 @dataclasses.dataclass
@@ -402,6 +403,8 @@ def built_body(schema, fields, entries, turn):
     def take(path, kind, width, role, field):
         nonlocal value, size
         answer = None
+        if kind == "frame":
+            raise Unfollowable("field %s: the tool builds no whole frame for a reader to take" % path)
         if kind == "text":
             # WriteWideText's short form (record 0x140336040): a 0 bit, the count in 7 bits, 16 bits for each unit
             raw = entries << 1 | sum(ord("a") << (8 + 16 * i) for i in range(entries))

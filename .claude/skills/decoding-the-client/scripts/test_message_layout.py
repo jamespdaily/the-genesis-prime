@@ -203,6 +203,13 @@ class MessageLayoutTest(unittest.TestCase):
         self.assertIn("NOT COMPARED 0x00C5", lines[0])
         self.assertIn("whole frame planted_frame", lines[0])
 
+    def test_a_whole_frame_in_a_read_message_is_reported_by_name(self):
+        schema = altered(0x0817, appended("planted_frame", 'kind = "whole_frame"'))
+        code, lines, summary = check(0x0817, schema=schema)
+        self.assertEqual(len(lines), 1, summary)
+        self.assertIn("NOT COMPARED 0x0817 spell_threshold_index", lines[0])
+        self.assertIn("field planted_frame:", lines[0])
+
     def test_a_union_kind_the_schema_lacks_is_reported(self):
         # the /who search's kind 5, the guild: the client's writer 0x140c1ed80 writes it
         without = altered("who_term", lambda rows: [row for row in rows if "tag = 5," not in row])
