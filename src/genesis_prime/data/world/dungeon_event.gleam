@@ -1,8 +1,30 @@
-//// What no client row gives of a dungeon's public event.
+//// What no client row gives of a dungeon's public event: the order of its steps, which
+//// creature completes a script step, the time of its timer bonus and the points of its
+//// medals. The map's event rule (genesis_prime/map/public_event) runs a record with the
+//// event's own rows.
+////
+//// - **One record: Kel Voreth's, PublicEvent 161.** Whether its shape fits a second
+////   dungeon is not known.
+//// - **The order** 445 (the Blood Pit), 444 (Grond), 446 (Drokk), 449 (Trogun) is retail
+////   guides' and bezgelor's. No row gives it: none has a parent or a display order. The
+////   text of 445 says the Blood Pit is fought through first.
+//// - **449** is a script objective with no count. Creature2 32531 and 32533 are described
+////   "e449 - Forgemaster Trogun - Normal / Veteran", so the death of either completes it.
+//// - **3202** reads "within 40 minutes". That the limit itself is too late is a guess.
+//// - **A row with a count of -1** (1695) never completes, so it is in no list.
+//// - **The rows not run** stay out of the tracker, so it shows no goal that cannot be
+////   finished: a guess of what a player should see.
+//// - **The medals' points** are bezgelor's guess. With none, the client shows each medal
+////   as reached.
 
+import genesis_prime/data/gap
 import genesis_prime/data/table/id.{
-  type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
+  type Creature2Id, type PublicEventId, type PublicEventObjectiveId, Creature2Id,
+  PublicEventId, PublicEventObjectiveId,
 }
+import gleam/int
+import gleam/list
+import gleam/result
 
 /// One step of the event.
 pub type Step {
@@ -35,19 +57,70 @@ pub type DungeonEvent {
   )
 }
 
+const kel_voreth =
+  DungeonEvent(
+    event_id: PublicEventId(161),
+    steps: [
+      Counted(PublicEventObjectiveId(445)),
+      Counted(PublicEventObjectiveId(444)),
+      Counted(PublicEventObjectiveId(446)),
+      Named(
+        PublicEventObjectiveId(449),
+        creatures: [Creature2Id(32_531), Creature2Id(32_533)],
+      ),
+    ],
+    timer: TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000),
+    medals: Medals(bronze: 4250, silver: 6750, gold: 8350),
+    unrun: [
+      PublicEventObjectiveId(447),
+      PublicEventObjectiveId(448),
+      PublicEventObjectiveId(450),
+      PublicEventObjectiveId(451),
+      PublicEventObjectiveId(453),
+      PublicEventObjectiveId(456),
+      PublicEventObjectiveId(457),
+      PublicEventObjectiveId(459),
+      PublicEventObjectiveId(461),
+      PublicEventObjectiveId(845),
+      PublicEventObjectiveId(846),
+      PublicEventObjectiveId(847),
+      PublicEventObjectiveId(869),
+      PublicEventObjectiveId(975),
+      PublicEventObjectiveId(976),
+      PublicEventObjectiveId(977),
+      PublicEventObjectiveId(5178),
+      PublicEventObjectiveId(5344),
+    ],
+  )
+
 /// The events of the dungeons the server runs.
 pub fn all() -> List(DungeonEvent) {
-  []
+  [kel_voreth]
 }
 
-/// The record of the event.
+/// The record of the event, `Error(Nil)` for an event that has none.
 pub fn of_event(event_id: PublicEventId) -> Result(DungeonEvent, Nil) {
-  case all() {
-    [] -> Error(Nil)
-    [record, ..] ->
-      case record.event_id == event_id {
-        True -> Ok(record)
-        False -> Error(Nil)
-      }
-  }
+  list.find(all(), fn(record) { record.event_id == event_id })
+}
+
+/// The points of the event's medals, each 0 for an event with no record.
+pub fn medals(event_id: PublicEventId) -> Medals {
+  of_event(event_id)
+  |> result.map(fn(record) { record.medals })
+  |> result.unwrap(Medals(bronze: 0, silver: 0, gold: 0))
+}
+
+/// What a dungeon's event does not do.
+pub fn gaps() -> List(gap.Entry) {
+  let unrun =
+    list.fold(all(), 0, fn(total, record) { total + list.length(record.unrun) })
+  list.map(
+    [
+      int.to_string(unrun)
+        <> " goals of Kel Voreth's event are not run, so its tracker shows none of them, which is a guess of what a player should see",
+      "the points of Kel Voreth's medals are another server's guess, and no medal points are counted",
+      "the doors of a dungeon are not opened or shut by its event",
+    ],
+    fn(missing) { gap.Entry(area: "Dungeons", missing:) },
+  )
 }

@@ -872,11 +872,11 @@ fn public_event_objectives() -> EngineDeclaration {
     ),
     handled: Listed(ids: public_event.handled_types()),
     partial: list.map(public_event.handled_types(), fn(type_number) {
-      Missing(
-        type_number:,
-        reason: "only in an event the start rule starts",
-        fact_key:,
-      )
+      let reason = case type_number {
+        9 | 25 -> "only as a step or the timer bonus a dungeon's record names"
+        _ -> "only in an event the start rule starts"
+      }
+      Missing(type_number:, reason:, fact_key:)
     }),
     unread_rows: no_unread_rows,
     unreachable_rows: no_unreachable_rows,
@@ -906,7 +906,6 @@ const unrun_objective_kinds = [
   #(6, "ParticipantsInTriggerVolume"),
   #(7, "InteractDepot"),
   #(8, "KillEventObjectiveUnit"),
-  #(9, "ScriptWithoutCount"),
   #(10, "KillOtherTeam"),
   #(11, "ControlPointDefend"),
   #(12, "DefendObjectiveUnits"),
@@ -921,7 +920,6 @@ const unrun_objective_kinds = [
   #(22, "VirtualCollect"),
   #(23, "ContestedArea"),
   #(24, "State"),
-  #(25, "ScriptWithoutMax"),
   #(26, "GatherResource"),
   #(27, "CapturePointDefend"),
   #(28, "28, which has no registered name,"),

@@ -30,10 +30,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import support/fixture_tables
 import support/place_support
-import support/public_event_support.{
-  fresh_kel_voreth_join as fresh_join, kel_voreth_join as join_news,
-  kel_voreth_leave as leave_news, kel_voreth_news as objective,
-}
+import support/public_event_support as news_of
 import tools/owned_test
 
 /// The time the first player is ready.
@@ -142,7 +139,7 @@ fn changed(
   count count: Int,
   elapsed_ms elapsed_ms: Int,
 ) -> News {
-  ObjectiveChanged(objective(id:, status:, count:, elapsed_ms:))
+  ObjectiveChanged(news_of.kel_voreth_news(id:, status:, count:, elapsed_ms:))
 }
 
 /// The end of a run in which every step succeeded.
@@ -168,9 +165,9 @@ pub fn a_dungeon_event_starts_at_the_first_ready_player_and_takes_in_everyone_te
     run(dungeon(), [
       #(start, Loaded(player: address(1), place: place(50_000.0))),
     ])
-  assert told(news, 1) == fresh_join(0)
+  assert told(news, 1) == news_of.fresh_kel_voreth_join(0)
   let #(state, news) = run(state, [#(6000, loaded(2))])
-  assert told(news, 2) == fresh_join(5000)
+  assert told(news, 2) == news_of.fresh_kel_voreth_join(5000)
   assert told(news, 1) == []
   // Nobody leaves it by walking away.
   let #(_, news) =
@@ -322,7 +319,8 @@ pub fn a_dungeon_run_with_nobody_inside_goes_on_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(camped, news) =
     run(started(), [#(1500, Removed(player: address(1), why: Camped))])
-  assert told(news, 1) == [leave_news()] as "a player who goes elsewhere"
+  assert told(news, 1) == [news_of.kel_voreth_leave()]
+    as "a player who goes elsewhere"
   let #(state, news) =
     run(started(), [#(1500, Removed(player: address(1), why: Ended))])
   assert news == [] as "a player whose client is gone"
@@ -333,9 +331,9 @@ pub fn a_dungeon_run_with_nobody_inside_goes_on_test() -> Nil {
   assert news == []
   let #(back, news) = run(state, [#(201_000, loaded(1))])
   assert told(news, 1)
-    == join_news(200_000, [
-      objective(445, Active, 1, 200_000),
-      objective(3202, Active, 0, 200_000),
+    == news_of.kel_voreth_join(200_000, [
+      news_of.kel_voreth_news(445, Active, 1, 200_000),
+      news_of.kel_voreth_news(3202, Active, 0, 200_000),
     ])
   // The last boss dies with nobody inside: the run ends and nobody is told.
   let #(state, news) =
@@ -345,7 +343,7 @@ pub fn a_dungeon_run_with_nobody_inside_goes_on_test() -> Nil {
     ])
   assert news == []
   let #(_, news) = run(state, [#(204_000, loaded(1))])
-  assert told(news, 1) == [leave_news()]
+  assert told(news, 1) == [news_of.kel_voreth_leave()]
 }
 
 pub fn a_finished_dungeon_event_is_not_told_to_a_later_join_test() -> Nil {
@@ -353,8 +351,8 @@ pub fn a_finished_dungeon_event_is_not_told_to_a_later_join_test() -> Nil {
   let #(state, _) =
     run(started(), [#(2000, Dead([trogun(), ..all_but_trogun()]))])
   let #(state, news) = run(state, [#(3000, loaded(2))])
-  assert news == [#(address(2), leave_news())]
+  assert news == [#(address(2), news_of.kel_voreth_leave())]
   // Long after: an open-world event would rest and then start again.
   let #(_, news) = run(state, [#(limit * 2, loaded(3))])
-  assert news == [#(address(3), leave_news())]
+  assert news == [#(address(3), news_of.kel_voreth_leave())]
 }

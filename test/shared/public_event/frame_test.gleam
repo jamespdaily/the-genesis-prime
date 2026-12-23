@@ -3,7 +3,8 @@
 //// them: the join is written here bit by bit, and the others are read back with the
 //// generated decoders. The values no news carries are those the server sends: team 1, an
 //// objective's resource pool 3 and no dynamic count, an end reason of 1, and no stats,
-//// team, participant, reward or socket.
+//// team, participant, reward or socket. A dungeon's event carries the points of its
+//// medals, another server's guess, and every other event 0.
 
 import genesis_prime/data/message/bit_stream.{type Writer}
 import genesis_prime/data/message/public_event_end

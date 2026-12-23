@@ -173,7 +173,9 @@
 ////                                 removal too: the viewers saw it removed and see no new unit)
 //// Slain(u, w) of the creature that runs (a dungeon's copy only, genesis_prime/map/dungeon_copy)
 ////                              ─▶ no start above happens for the spawn until the copy has stood
-////                                 empty for its reset time
+////                                 empty for its reset time; the events are told the copy's dead
+////                                 A join into the fresh copy: new events, and a spawn that did
+////                                 not start is tried again
 //// ```
 ////
 //// A creature that lay dead until its corpse timer and the next life the map starts, in the
@@ -989,7 +991,8 @@ pub type SpawnState {
   /// The creature crashed: the unit was sent `Gone`, and the spawn's restart
   /// timer runs.
   WaitingForRestart
-  /// The creature did not start: the spawn stays empty for the run.
+  /// The creature did not start: the spawn stays empty for the run, or until a dungeon's
+  /// copy is fresh.
   Failed
 }
 
@@ -1304,7 +1307,8 @@ fn told_by(
     Relay(unit_id:, life:, to:, payload:) ->
       relayed(state:, unit_id:, life:, to:, payload:, now_ms:)
     Expired(unit_id:, life:) -> expired(state:, unit_id:, life:)
-    map_message.Slain(unit_id:, life:) -> killed(state:, unit_id:, life:)
+    map_message.Slain(unit_id:, life:) ->
+      killed(state:, unit_id:, life:, now_ms:)
     TellCreature(from:, unit_id:, life:, payload:) ->
       told_creature(state:, from:, unit_id:, life:, payload:)
     PlayerSnapshot(by:, viewer:, generation:, burst:) ->
@@ -2302,19 +2306,38 @@ fn expired(
 }
 
 /// A creature told it was killed: the spawn of that unit and life, in any state that runs
-/// one, is killed for a dungeon's copy. A `Slain` of another life changes nothing.
+/// one, is killed for a dungeon's copy, and the events are told the copy's dead in the same
+/// step. A `Slain` of another life changes nothing.
 fn killed(
   state state: State,
   unit_id unit_id: Int,
   life life: Int,
+  now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case running(state:, unit_id:, life:) {
-    Ok(#(spawn, _)) -> #(
-      State(..state, copy: dungeon_copy.killed(copy: state.copy, spawn:)),
-      Effects([]),
-    )
+    Ok(#(spawn, _)) -> {
+      let state =
+        State(..state, copy: dungeon_copy.killed(copy: state.copy, spawn:))
+      let dead = dead_units(state)
+      use <- bool.guard(when: dead == [], return: #(state, Effects([])))
+      let #(state, told) =
+        events_step(state:, input: public_event.Dead(units: dead), now_ms:)
+      #(state, Effects(told))
+    }
     Error(Nil) -> #(state, Effects([]))
   }
+}
+
+/// The unit of each stored spawn the dungeon's copy holds as killed. A run-only spawn is
+/// no stored one, so it never counts.
+fn dead_units(state: State) -> List(target_group.Unit) {
+  use spawn <- list.filter_map(dungeon_copy.slain(state.copy))
+  use spawn <- result.map(dict.get(state.settings.spawns.by_id, spawn))
+  target_unit(
+    settings: state.settings,
+    creature_id: spawn.creature_id,
+    faction_id: Faction2Id(spawn.faction_id),
+  )
 }
 
 /// The unit of a join is running and watched under `watch`: the player enters the map
@@ -4190,10 +4213,9 @@ fn joined(
       without(state:, address:, player:, why: Camped, now_ms:)
     Error(Nil) -> #(state, [])
   }
-  let state = case dict.is_empty(state.players) {
-    True ->
-      State(..state, copy: dungeon_copy.joined_empty(copy: state.copy, now_ms:))
-    False -> state
+  let #(state, reset) = case dict.is_empty(state.players) {
+    True -> joined_empty(state:, now_ms:)
+    False -> #(state, [])
   }
   let #(state, joining) =
     joined_new(
@@ -4209,7 +4231,24 @@ fn joined(
       stamp:,
       writer:,
     )
-  #(state, effects_after(removal:, joining:))
+  #(state, effects_after(removal: list.append(removal, reset), joining:))
+}
+
+/// A join that finds no player: when the dungeon's copy is fresh with it, the events are
+/// new and a spawn whose creature did not start is tried again.
+fn joined_empty(
+  state state: State,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let copy = dungeon_copy.joined_empty(copy: state.copy, now_ms:)
+  use <- bool.guard(when: copy == state.copy, return: #(state, []))
+  let spawns =
+    dict.filter(state.spawns, fn(_, spawn_state) { spawn_state != Failed })
+  events_step(
+    state: State(..state, copy:, spawns:),
+    input: public_event.Reset,
+    now_ms:,
+  )
 }
 
 /// The step with the effects of a removal carried out first.

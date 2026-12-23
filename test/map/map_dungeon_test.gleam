@@ -26,10 +26,7 @@ import gleam/list
 import map/map_support
 import shared/creature/spawn_support
 import support/map_spawn_support as spawns
-import support/public_event_support.{
-  fresh_kel_voreth_join as fresh_join, kel_voreth_join as join_news,
-  kel_voreth_news as objective, noticed, noticed_to,
-}
+import support/public_event_support as news_of
 import tools/owned_test
 
 /// One character's copy of the dungeon.
@@ -254,7 +251,7 @@ fn told_on_arrival(
   connection connection: Int,
 ) -> List(News) {
   let #(state, taken) = arrive(state:, at_ms:, connection:)
-  noticed_to(taken, state, connection)
+  news_of.noticed_to(taken, state, connection)
 }
 
 /// The creature of the spawn tells its map it was killed.
@@ -269,7 +266,7 @@ fn slay(
 
 /// The Blood Pit's step with one kill, 1000 ms after the run started.
 fn one_kill() -> List(News) {
-  [ObjectiveChanged(objective(445, Active, 1, 1000))]
+  [ObjectiveChanged(news_of.kel_voreth_news(445, Active, 1, 1000))]
 }
 
 pub fn a_slain_creature_stays_dead_and_counts_in_one_map_step_test() -> Nil {
@@ -277,7 +274,7 @@ pub fn a_slain_creature_stays_dead_and_counts_in_one_map_step_test() -> Nil {
   let state = in_kel_voreth()
 
   let #(state, taken) =
-    public_event_support.relay_kill(
+    news_of.relay_kill(
       state:,
       at_ms: 6500,
       spawn: 1,
@@ -285,18 +282,19 @@ pub fn a_slain_creature_stays_dead_and_counts_in_one_map_step_test() -> Nil {
       creature_id: 51_068,
       faction_id: 691,
     )
-  assert noticed(taken) == [] as "the killer's credit adds nothing to the event"
+  assert news_of.noticed(taken) == []
+    as "the killer's credit adds nothing to the event"
 
   let #(state, taken) = slay(state:, at_ms: 7000, spawn: 1)
-  assert noticed_to(taken, state, 1) == one_kill()
+  assert news_of.noticed_to(taken, state, 1) == one_kill()
   let #(state, taken) = slay(state:, at_ms: 7000, spawn: 1)
-  assert noticed(taken) == [] as "the same kill told twice"
+  assert news_of.noticed(taken) == [] as "the same kill told twice"
   let #(dead, taken) = expire(state:, at_ms: 7000)
   assert started(taken) == [] && dormant(dead) as "the spawn stays dead"
 
   let #(state, taken) = slay(state:, at_ms: 7000, spawn: 2)
-  assert noticed_to(taken, state, 1)
-    == [ObjectiveChanged(objective(445, Active, 2, 1000))]
+  assert news_of.noticed_to(taken, state, 1)
+    == [ObjectiveChanged(news_of.kel_voreth_news(445, Active, 2, 1000))]
     as "two spawns of one kind count as two"
 }
 
@@ -311,10 +309,10 @@ pub fn a_fresh_dungeon_copy_has_a_fresh_event_test() -> Nil {
     spawns.join(state: empty, at_ms:, connection: 1, x: 95.0)
   assert !list.contains(started(taken), first) as "still dead"
   let #(state, taken) = spawns.ready(state:, at_ms:, connection: 1)
-  assert noticed_to(taken, state, 1)
-    == join_news(at_ms - 6000, [
-      objective(445, Active, 1, at_ms - 6000),
-      objective(3202, Active, 0, at_ms - 6000),
+  assert news_of.noticed_to(taken, state, 1)
+    == news_of.kel_voreth_join(at_ms - 6000, [
+      news_of.kel_voreth_news(445, Active, 1, at_ms - 6000),
+      news_of.kel_voreth_news(3202, Active, 0, at_ms - 6000),
     ])
     as "1 ms short of ten minutes: the run stands"
 
@@ -323,7 +321,8 @@ pub fn a_fresh_dungeon_copy_has_a_fresh_event_test() -> Nil {
     spawns.join(state: empty, at_ms:, connection: 1, x: 95.0)
   assert list.contains(started(taken), first) as "the spawn lives again"
   let #(state, taken) = spawns.ready(state:, at_ms:, connection: 1)
-  assert noticed_to(taken, state, 1) == fresh_join(0) as "and so does the run"
+  assert news_of.noticed_to(taken, state, 1) == news_of.fresh_kel_voreth_join(0)
+    as "and so does the run"
 }
 
 pub fn a_boss_that_failed_to_start_is_tried_again_after_the_reset_test() -> Nil {
@@ -352,9 +351,9 @@ pub fn a_wipe_and_a_relog_keep_the_dungeon_events_progress_test() -> Nil {
   use <- owned_test.run(30_000)
   let #(state, _) = slay(state: in_kel_voreth(), at_ms: 7000, spawn: 1)
   let kept = fn(at_ms) {
-    join_news(at_ms - 6000, [
-      objective(445, Active, 1, at_ms - 6000),
-      objective(3202, Active, 0, at_ms - 6000),
+    news_of.kel_voreth_join(at_ms - 6000, [
+      news_of.kel_voreth_news(445, Active, 1, at_ms - 6000),
+      news_of.kel_voreth_news(3202, Active, 0, at_ms - 6000),
     ])
   }
   // The player dies, releases and comes back.

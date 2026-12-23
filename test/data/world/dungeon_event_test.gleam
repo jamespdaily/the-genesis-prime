@@ -4,7 +4,10 @@
 //// and 449 are the steps, 3202 the timer bonus, 1695 has a count of -1 and 18 are not run.
 
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{PublicEventId, PublicEventObjectiveId}
+import genesis_prime/data/table/id.{
+  type Creature2Id, PublicEventId, PublicEventObjectiveId,
+}
+import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/dungeon_event.{
   type DungeonEvent, type Step, Counted, Named,
@@ -24,6 +27,15 @@ fn rows_of(
 ) -> List(public_event_objective.PublicEventObjective) {
   public_event_objective.all(client_tables.shared())
   |> list.filter(fn(row) { row.public_event_id == record.event_id.value })
+}
+
+fn are_creatures(tables: store.Tables, creatures: List(Creature2Id)) -> Nil {
+  assert creatures != []
+  list.each(creatures, fn(creature) {
+    let assert Ok(_) = creature2.get(tables:, id: creature)
+      as int.to_string(creature.value)
+    Nil
+  })
 }
 
 pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -> Nil {
@@ -46,14 +58,7 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
     list.each(record.steps, fn(step) {
       case step {
         Counted(..) -> Nil
-        Named(creatures:, ..) -> {
-          assert creatures != []
-          list.each(creatures, fn(creature) {
-            let assert Ok(_) = creature2.get(tables:, id: creature)
-              as int.to_string(creature.value)
-            Nil
-          })
-        }
+        Named(creatures:, ..) -> are_creatures(tables, creatures)
       }
     })
     let medals = record.medals

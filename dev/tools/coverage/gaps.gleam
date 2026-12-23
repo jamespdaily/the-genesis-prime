@@ -76,6 +76,7 @@ import genesis_prime/data/message/spell_missed
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/vendor_items
 import genesis_prime/data/world/combatant
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/target_group
 import genesis_prime/link/character_select
 import genesis_prime/link/dropped
@@ -252,6 +253,7 @@ pub fn registry() -> List(Entry) {
     objective_spawn.gaps(),
     public_event.gaps(),
     dungeon_copy.gaps(),
+    dungeon_event.gaps(),
     wire_recording_fixture.gaps(),
     look_record.gaps(),
     looker.gaps(),
