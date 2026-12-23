@@ -732,7 +732,7 @@ fn messages() -> EngineDeclaration {
       ),
       Missing(
         type_number: 0x0192,
-        reason: "the invite is answered, but its items and credits are not offered, committed or swapped (the client's 0x18d, an item offered, 0x190, the commit, 0x194, an item taken back, and 0x197, the credits, are not taken), and whether either side rides is not read, since no player of this server rides",
+        reason: "whether either side rides is not read, since no player of this server rides",
         fact_key: "opcode.0x192",
       ),
       Missing(

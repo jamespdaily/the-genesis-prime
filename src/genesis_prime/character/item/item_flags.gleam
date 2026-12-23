@@ -17,12 +17,8 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldItem, type ItemPlace}
 import genesis_prime/shared/item/item_property.{type ItemPropertyError}
 import genesis_prime/shared/item/item_refund
-import gleam/int
 import gleam/list
 import gleam/result
-
-/// Bit 0: the item is bound to its owner (`opcode.0x111.shared_item_unnamed`).
-const soulbound = 1
 
 /// The location of the worn slots. The client's confirm tests locations 0, 8 and 9
 /// (`0x1403c17d0.equip_confirm`); the move check refuses a move to any place from 3 to 99,
@@ -32,11 +28,6 @@ const equipped_location = 0
 /// The locations the client's move sender asks to confirm for: it names the soulbound and the
 /// refund the move forfeits (`0x1403c17d0`).
 const confirming_locations = [0, 8, 9]
-
-/// Whether the byte holds the soulbound bit.
-pub fn is_soulbound(item_flags item_flags: Int) -> Bool {
-  int.bitwise_and(item_flags, soulbound) != 0
-}
 
 /// The bits a move of the item to `to` adds to its flags byte, none it already holds: the
 /// soulbound bit when the place is a worn slot and the item's row binds on equip, as the
@@ -61,8 +52,11 @@ pub fn set_by_move(
     True ->
       item_property.binds_on_equip(tables:, item2_id: item.item2_id.value)
       |> result.map(fn(binds) {
-        case binds && !is_soulbound(item_flags: item.words.item_flags) {
-          True -> soulbound + forfeit
+        case
+          binds
+          && !item_property.is_soulbound(item_flags: item.words.item_flags)
+        {
+          True -> item_property.soulbound_bit + forfeit
           False -> forfeit
         }
       })

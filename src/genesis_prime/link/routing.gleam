@@ -150,8 +150,12 @@ import genesis_prime/data/message/title_show_request
 import genesis_prime/data/message/toggle_weapons
 import genesis_prime/data/message/trade_accept
 import genesis_prime/data/message/trade_cancel
+import genesis_prime/data/message/trade_commit
 import genesis_prime/data/message/trade_decline
 import genesis_prime/data/message/trade_invite
+import genesis_prime/data/message/trade_item_add
+import genesis_prime/data/message/trade_item_remove
+import genesis_prime/data/message/trade_money_set
 import genesis_prime/data/message/tradeskill_additive_add
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/tradeskill_craft_abandon
@@ -335,7 +339,8 @@ pub type Feature {
   Guild
   /// The /who search.
   Who
-  /// The player trade's invite, accept, decline and cancel, 0x192, 0x18C, 0x191 and 0x18F
+  /// The player trade's invite, accept, decline and cancel, 0x192, 0x18C, 0x191 and 0x18F,
+  /// and its offers and commit, 0x18D, 0x194, 0x197 and 0x190
   /// (genesis_prime/character/trade/trade).
   Trade
   /// A report or request taken and dropped (genesis_prime/link/dropped).
@@ -1283,6 +1288,38 @@ const table = [
   ),
   Row(
     trade_cancel.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    trade_item_add.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    trade_commit.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    trade_item_remove.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    trade_money_set.message_id,
     InsideWorldMessage,
     Trade,
     CharacterAfterUnit,

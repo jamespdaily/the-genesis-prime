@@ -1605,6 +1605,13 @@ pub type ItemMove {
 /// guid, place, count and, for a spend or a delete, charges). The account's id is in the
 /// statement, as for a load.
 pub type ItemsRequest {
+  /// Moves each side's given stacks and credits to the other, all or none, in one transaction
+  /// (swap_trade.sql): only while both logins hold their characters, both purses hold exactly
+  /// `credits_held`, each stack is as `item` holds it, and no purse that gets credits passes its
+  /// `most_credits`. The stacks keep their guids and lose their refunds, and none are merged.
+  /// `ItemsSaved` or `ItemsNotSaved`. An asker that gets neither must not ask again: credits may
+  /// have come back to the same amounts, and the same swap would pass a second time.
+  SwapTrade(swap: TradeSwap)
   /// Moves the character's items, all or none, only when each item is at the
   /// place its move leaves, and sets each move's `flags_set` bits in its item's flags byte in
   /// the same statement. The statement is one UPDATE under the character_item table's
@@ -1933,6 +1940,30 @@ pub type ItemsRequest {
   /// `ItemsNotSaved` when the login is no longer current, the save's number is not above the
   /// stored one or the credits are held otherwise (nothing is changed).
   ResetAmps(place_save: MoveRequest, credits_held: Int, credits_after: Int)
+}
+
+/// The swap of an open trade (`SwapTrade`): the inviter's side and the invited's.
+pub type TradeSwap {
+  TradeSwap(inviter: TradeSide, invited: TradeSide)
+}
+
+/// One side of a swap, as its login holds it: the whole purse `credits_held`, what it gives of
+/// it, the most it may hold after when it gets any, and the stacks it gives.
+pub type TradeSide {
+  TradeSide(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    credits_held: Int,
+    credits_given: Int,
+    most_credits: Int,
+    gives: List(GivenStack),
+  )
+}
+
+/// A stack in the giver's inventory, and the inventory slot of the other side it goes to.
+pub type GivenStack {
+  GivenStack(item: HeldItem, to_index: Int)
 }
 
 /// The stacks that grow and the stacks that are made to hold one Item2 a request gives.

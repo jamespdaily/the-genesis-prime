@@ -413,6 +413,7 @@ fn changed_by_the_character(
           answered: scene.character.spend_answered,
           schematics: scene.character.schematics,
           generic_unlocks: set.from_list(scene.character.generic_unlocks),
+          offered: set.new(),
         ),
         before:,
       ),

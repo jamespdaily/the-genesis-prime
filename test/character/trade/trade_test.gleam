@@ -403,6 +403,7 @@ fn facts_beside_bo() -> unit_facts.Facts {
       address: Some(map_support.address(number: bo)),
       place: Some(facts.place),
       hit_radius: place_support.player_hit_radius,
+      faction_id: 166,
     )
   unit_facts.Facts(
     ..facts,

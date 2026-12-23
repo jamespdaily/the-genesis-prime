@@ -126,7 +126,7 @@ import genesis_prime/shared/player/after_save.{
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
-  type Answer, type Request, FromMap, FromPresence,
+  type Answer, type Request, FromMap, FromPresence, FromTrades,
 }
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/start as unit_start
@@ -199,6 +199,8 @@ fn outside_the_world(
         | option.Some(character_ask.SavingKeySetKind(..))
         | option.Some(character_ask.Accepting(..))
         | option.Some(character_ask.Settling(..))
+        | option.Some(character_ask.Readying)
+        | option.Some(character_ask.Swapping(..))
         | option.Some(character_ask.Summoning(..))
         | option.Some(character_ask.Loading)
         | option.Some(character_ask.Joining)
@@ -1097,6 +1099,7 @@ pub fn entry_answered(
     | step.Answer(FromHandOff(..))
     | step.Answer(FromSessions(..))
     | step.Answer(FromGame(FromPresence(..)))
+    | step.Answer(FromGame(FromTrades(..)))
     | step.NotRunning
     | step.NoAnswerInTime
     | step.EndedBeforeAnswer
@@ -1161,6 +1164,7 @@ fn entry_not_answered(
     character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
+    | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.SaveUnanswered(..)

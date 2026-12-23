@@ -176,6 +176,14 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the next
 ////                                                login loads what the table holds)
+//// Readying    an answer of the trades service ─▶ ReadTrades   (Go, Swapped, NotSwapped, Unknown)
+////             not running, ended, no answer in time
+////                                     ─▶ ReadTrades(Unknown)   the trade feature ends the
+////                                                connection, the place saved
+//// Swapping    an answer of the items   ─▶ ReadSwap   (saved, not saved, refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ ReadSwap(Error)   the service is told Unknown, then the
+////                                                connection ends, the place saved
 //// Summoning   an answer of the map     ─▶ ReadMap   (Summoned, or NotSummoned with its reason)
 ////             not running, ended, no answer in time
 ////                                     ─▶ NotAnswered   one system line "not summoned", the player goes on
@@ -229,6 +237,7 @@ import genesis_prime/platform/store/store.{
   type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
   HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
 }
+import genesis_prime/platform/trades/trades_rule.{type InviteRef}
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save.{type AfterSave}
@@ -477,6 +486,12 @@ pub type Kind {
   LoadingKeySet(set_id: Int)
   /// The store is asked to replace the key set the client sent.
   SavingKeySet
+  /// The trades service is asked `Ready` for an attempt of the open trade: nothing moves, and
+  /// no answer ends the connection, the swap perhaps stored.
+  Readying
+  /// The store is asked for the swap the trades service allowed this side, the inviter, which
+  /// tells the service how it ended.
+  Swapping(invite: InviteRef, attempt: Int, swap: store.TradeSwap)
   /// The store is asked to keep the kind of key set the client chose (3 or 4).
   SavingKeySetKind(kind: Int)
   /// The accept of a held friend invite the store is asked to write, both friendship rows in
@@ -503,6 +518,8 @@ pub type Outcome {
   Answered(answer: store.Answer)
   /// The map answered.
   Mapped(answer: map_message.Outgoing)
+  /// The trades service answered.
+  Readied(delivery: trades_rule.Delivery)
   /// A process the ask did not ask answered.
   Misdirected
   /// The asked process was not running.
@@ -740,6 +757,13 @@ pub type Reading {
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence, with who asked for it.
   ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
+  /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
+  ReadSwap(
+    invite: InviteRef,
+    attempt: Int,
+    swap: store.TradeSwap,
+    answer: Result(store.ItemsAnswer, Nil),
+  )
 }
 
 /// What an ended ask does next.
@@ -750,6 +774,8 @@ pub type Next {
   ReadWorld(answer: store.WorldAnswer)
   /// The map's answer, which the rule of the kind reads (`Summoning`, `LeavingMap`, `Joining`).
   ReadMap(answer: map_message.Outgoing)
+  /// The trades service's answer to a `Ready` (`Readying`), which the trade feature reads.
+  ReadTrades(delivery: trades_rule.Delivery)
   /// No map holds the player (the map was not running, or ended before it answered): the leave
   /// is done, as if the map had said `Left`.
   NoMapHolds
@@ -829,7 +855,9 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | SavingKeySet
     | SavingKeySetKind(..)
     | Accepting(..)
-    | Settling(..) -> None
+    | Settling(..)
+    | Readying
+    | Swapping(..) -> None
   }
 }
 
@@ -891,6 +919,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | SavingKeySetKind(..)
     | Accepting(..)
     | Settling(..)
+    | Readying
+    | Swapping(..)
     | Summoning(..) -> True
   }
 }
@@ -902,6 +932,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     LeavingMap(..) -> next_of_the_map_or_entry(kind:, ask: Leave, outcome:)
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
+    Readying -> next_of_the_trades(kind:, outcome:)
     TurningIn(..)
     | ResettingAmps(..)
     | SavingPlace(..)
@@ -950,7 +981,19 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | SavingKeySet
     | SavingKeySetKind(..)
     | Accepting(..)
-    | Settling(..) -> next_of_the_store(kind:, outcome:)
+    | Settling(..)
+    | Swapping(..) -> next_of_the_store(kind:, outcome:)
+  }
+}
+
+/// No answer to a `Ready` is read as the service's own `Unknown`: the swap may be stored.
+fn next_of_the_trades(kind kind: Kind, outcome outcome: Outcome) -> Next {
+  case outcome {
+    Readied(delivery:) -> ReadTrades(delivery:)
+    StoppedWaiting -> Stopped
+    NotRunning | EndedBeforeAnswer | NoAnswerInTime ->
+      ReadTrades(trades_rule.Answered(trades_rule.Unknown))
+    Answered(..) | Mapped(..) | Misdirected -> not_asked(kind:)
   }
 }
 
@@ -970,7 +1013,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           SaveUnanswered(outcome: save_retry.StoppedWaiting, saved: NotSaved)
         None -> Stopped
       }
-    Mapped(..) -> not_asked(kind:)
+    Mapped(..) | Readied(..) -> not_asked(kind:)
     Answered(answer:) ->
       case answer, expects(kind:) {
         store.Unavailable, _ ->
@@ -1016,6 +1059,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForAccountItems(answer:), ExpectsAccountItems(read:) ->
           ReadStore(reading: read(answer))
+        store.ForItems(answer:), ExpectsSwap(read:) ->
+          ReadStore(reading: read(Ok(answer)))
         store.ForItems(..), _
         | store.ForAccountItems(..), _
         | store.ForMail(..), _
@@ -1069,6 +1114,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
 /// that group: an answer of any other group is none the kind asked for.
 type Expects {
   ExpectsItems(read: fn(store.ItemsAnswer) -> Reading)
+  /// The items' answer to a swap, or none: the trades service is told of either.
+  ExpectsSwap(read: fn(Result(store.ItemsAnswer, Nil)) -> Reading)
   ExpectsMove(read: fn(store.MoveAnswer) -> Reading)
   ExpectsSchematics(read: fn(store.SchematicsAnswer) -> Reading)
   ExpectsTradeskills(read: fn(store.TradeskillsAnswer) -> Reading)
@@ -1198,6 +1245,9 @@ fn expects(kind kind: Kind) -> Expects {
     LoadingKeySet(set_id:) ->
       ExpectsKeySets(fn(answer) { ReadKeySetLoaded(set_id:, answer:) })
     SavingKeySet -> ExpectsKeySets(fn(answer) { ReadKeySetSaved(answer:) })
+    Readying -> ExpectsNone
+    Swapping(invite:, attempt:, swap:) ->
+      ExpectsSwap(fn(answer) { ReadSwap(invite:, attempt:, swap:, answer:) })
     SavingKeySetKind(kind:) ->
       ExpectsKeySets(fn(answer) { ReadKeySetKindSaved(kind:, answer:) })
     Accepting(invite:) ->
@@ -1273,6 +1323,7 @@ fn next_of_the_map_or_entry(
           Unanswered(text: "the store is unavailable")
         Summon, _ | Leave, _ | Load, _ | Join, _ -> not_asked(kind:)
       }
+    Readied(..) -> not_asked(kind:)
     Mapped(answer:) ->
       case ask, answer {
         Summon, map_message.Summoned(..)
@@ -1357,6 +1408,8 @@ fn what(kind kind: Kind) -> String {
     SavingPlayerReport(..) -> "the save of a report about a player"
     LoadingKeySet(..) -> "the load of a key set"
     SavingKeySet -> "the save of a key set"
+    Readying -> "the Ready of a trade"
+    Swapping(..) -> "the swap of a trade"
     SavingKeySetKind(..) -> "the save of the kind of key set"
     Accepting(..) -> "the write of an accepted friend invite"
     Settling(asker: DevCommand) -> "dev command !settle"
@@ -1388,9 +1441,32 @@ fn without_answer(
   saved saved: Saved,
   outcome outcome: save_retry.Outcome,
 ) -> Next {
-  case saved_then(kind:) {
-    Some(_) -> SaveUnanswered(outcome:, saved:)
-    None -> Lost(text: what(kind:) <> ": " <> why)
+  case expects(kind:) {
+    // Nobody knows whether the swap is stored, which the trades service is told before the end.
+    ExpectsSwap(read:) -> ReadStore(reading: read(Error(Nil)))
+    ExpectsItems(..)
+    | ExpectsGridCraft(..)
+    | ExpectsMove(..)
+    | ExpectsSchematics(..)
+    | ExpectsTradeskills(..)
+    | ExpectsTaxiNodes(..)
+    | ExpectsBind(..)
+    | ExpectsInfo(..)
+    | ExpectsResidence(..)
+    | ExpectsAchievements(..)
+    | ExpectsPathMissions(..)
+    | ExpectsTitles(..)
+    | ExpectsFriendships(..)
+    | ExpectsMail(..)
+    | ExpectsSupport(..)
+    | ExpectsKeySets(..)
+    | ExpectsAccountItems(..)
+    | ExpectsGuilds(..)
+    | ExpectsNone ->
+      case saved_then(kind:) {
+        Some(_) -> SaveUnanswered(outcome:, saved:)
+        None -> Lost(text: what(kind:) <> ": " <> why)
+      }
   }
 }
 
@@ -1454,6 +1530,8 @@ fn not_asked(kind kind: Kind) -> Next {
       asked_for(kind:, asked: "a save of a report about a player")
     LoadingKeySet(..) -> asked_for(kind:, asked: "a load of a key set")
     SavingKeySet -> asked_for(kind:, asked: "a save of a key set")
+    Readying -> asked_for(kind:, asked: "a Ready of a trade")
+    Swapping(..) -> asked_for(kind:, asked: "a swap of a trade")
     SavingKeySetKind(..) ->
       asked_for(kind:, asked: "a save of the kind of key set")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")

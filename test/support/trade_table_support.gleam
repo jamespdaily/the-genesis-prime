@@ -11,7 +11,6 @@
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/trade_invited
-import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/socket/exchange.{AskGame, FromGame} as _
@@ -199,42 +198,49 @@ fn unit_of(table: Table, number: Int) -> unit_state.State {
 /// picture and among its viewers, at the place it stands itself.
 fn sees(table: Table, number: Int, other other: Int) -> Table {
   let player = the_player(table, number)
-  let address = unit_of(table, other).address
   let state =
-    unit_driver.with_unit(state: player.state, change: fn(unit) {
-      let place = movement.place(state: unit.movement)
-      unit_state.State(
-        ..unit,
-        unit_id: unit_id(number),
-        shown: dict.insert(
-          unit.shown,
-          unit_id(other),
-          shown.ShownPlayer(
-            player_state_support.a_player()
-            |> at_place(place),
-          ),
-        ),
-        viewers: dict.insert(
-          unit.viewers,
-          address,
-          player_address.Viewer(
-            unit_id: unit_id(other),
-            generation: support.viewer_sight(other),
-          ),
-        ),
-      )
-    })
+    seeing(
+      player.state,
+      number:,
+      other:,
+      address: unit_of(table, other).address,
+    )
   Table(
     ..table,
     players: dict.insert(table.players, number, Player(..player, state:)),
   )
 }
 
-fn at_place(
-  state: player_state.PlayerState,
-  place: Place,
-) -> player_state.PlayerState {
-  player_state.PlayerState(..state, place: Some(place))
+/// The connection of player `number` whose unit has the unit id `100 + number` and shows the
+/// unit of player `other`, at `address`, where it stands itself, of the same faction.
+pub fn seeing(
+  state: game_connection.State,
+  number number: Int,
+  other other: Int,
+  address address: UnitAddress,
+) -> game_connection.State {
+  unit_driver.with_unit(state:, change: fn(unit) {
+    let place = movement.place(state: unit.movement)
+    let partner =
+      player_state.PlayerState(
+        ..player_state_support.a_player(),
+        place: Some(place),
+        faction_id: support.world_character().faction_id,
+      )
+    unit_state.State(
+      ..unit,
+      unit_id: unit_id(number),
+      shown: dict.insert(unit.shown, unit_id(other), shown.ShownPlayer(partner)),
+      viewers: dict.insert(
+        unit.viewers,
+        address,
+        player_address.Viewer(
+          unit_id: unit_id(other),
+          generation: support.viewer_sight(other),
+        ),
+      ),
+    )
+  })
 }
 
 fn carry(

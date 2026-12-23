@@ -20,6 +20,7 @@
 import genesis_prime/platform/store/store.{
   type HeldItem, type ItemWords, type Refund, HeldItem, ItemWords, Refund,
 }
+import genesis_prime/shared/item/item_property
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -144,15 +145,17 @@ fn forfeit(item item: HeldItem) -> HeldItem {
   )
 }
 
-/// Whether two stacks may join: only when they hold the same open refund or neither holds one.
-/// Two stacks with different refunds are swapped instead (the client has one deadline for each
-/// stack).
+/// Whether two stacks may join: only when they hold the same open refund or neither holds one,
+/// and both are bound or neither is. Other stacks are swapped instead (the client has one
+/// deadline and one soulbound bit for each stack).
 pub fn joinable(
   first first: ItemWords,
   second second: ItemWords,
   now_unix_ms now_unix_ms: Int,
 ) -> Bool {
   open(words: first, now_unix_ms:) == open(words: second, now_unix_ms:)
+  && item_property.is_soulbound(item_flags: first.item_flags)
+  == item_property.is_soulbound(item_flags: second.item_flags)
 }
 
 /// The refund the stack of a join keeps: the one both hold, else none (the same rule as

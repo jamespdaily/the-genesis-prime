@@ -197,12 +197,12 @@ import genesis_prime/unit/creature/creature_registry.{type CreatureRegistry}
 import genesis_prime/unit/creature/creature_supervisor
 import genesis_prime/unit/exchange.{
   type Answer, type Message, type Request, type StaySent, AskMap, AskMapRun,
-  AskPresence, FromMap, FromPresence, ReadWho, SentByChat, SentByFoe,
-  SentByFriend, SentByGather, SentByGroupPeer, SentByGroups, SentByGuilds,
-  SentByKill, SentByLine, SentByMap, SentByPeer, SentByPlayer, SentByPushOff,
-  SentBySessions, SentByTarget, SentByTrades, SentByWho, SentToCharacter,
-  SentToLink, TellChat, TellFriend, TellGroupPeer, TellGroups, TellGuilds,
-  TellMap, TellMove, TellTrader, TellTrades, TellUnit, TellWhoIndex,
+  AskPresence, AskTrades, FromMap, FromPresence, FromTrades, ReadWho, SentByChat,
+  SentByFoe, SentByFriend, SentByGather, SentByGroupPeer, SentByGroups,
+  SentByGuilds, SentByKill, SentByLine, SentByMap, SentByPeer, SentByPlayer,
+  SentByPushOff, SentBySessions, SentByTarget, SentByTrades, SentByWho,
+  SentToCharacter, SentToLink, TellChat, TellFriend, TellGroupPeer, TellGroups,
+  TellGuilds, TellMap, TellMove, TellTrader, TellTrades, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail as unit_mail
 import genesis_prime/unit/registry.{type UnitRegistry} as unit_registry
@@ -530,6 +530,10 @@ pub fn directory(settings: Settings) -> Directory {
         reply(FromGame(FromPresence(online:)))
         Ok(service.ToService(pid: process.self()))
       }
+      AskGame(AskTrades(message:)) ->
+        service.call(settings.trades, message, fn(delivery) {
+          reply(FromGame(FromTrades(delivery)))
+        })
       AskGame(TellMap(..))
       | AskGame(TellMove(..))
       | AskGame(TellChat(..))

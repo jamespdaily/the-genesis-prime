@@ -148,6 +148,7 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
       answered: 0,
       schematics: set.new(),
       generic_unlocks: set.new(),
+      offered: set.new(),
     )
   let gear_change = copy.GearChanged(gear: a_weapon_gear())
   let path_change = PathChanged(path: 2)
@@ -392,6 +393,7 @@ fn a_unit_holding(revisions revisions: Revisions) -> Copies {
     schematics: set.new(),
     tradeskill_tiers: dict.new(),
     generic_unlocks: set.new(),
+    offered: set.new(),
   )
 }
 
@@ -4827,7 +4829,12 @@ pub fn a_kill_the_character_takes_gives_the_counted_event_the_index_of_the_dead_
   assert killed_with([
       #(
         7,
-        unit_facts.AnotherPlayer(address: None, place: None, hit_radius: 0.5),
+        unit_facts.AnotherPlayer(
+          address: None,
+          place: None,
+          hit_radius: 0.5,
+          faction_id: 166,
+        ),
       ),
     ])
     == []

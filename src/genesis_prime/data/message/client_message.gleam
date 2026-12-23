@@ -199,8 +199,12 @@ import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
 import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
 import genesis_prime/data/message/trade_accept.{type TradeAccept}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
+import genesis_prime/data/message/trade_commit.{type TradeCommit}
 import genesis_prime/data/message/trade_decline.{type TradeDecline}
 import genesis_prime/data/message/trade_invite.{type TradeInvite}
+import genesis_prime/data/message/trade_item_add.{type TradeItemAdd}
+import genesis_prime/data/message/trade_item_remove.{type TradeItemRemove}
+import genesis_prime/data/message/trade_money_set.{type TradeMoneySet}
 import genesis_prime/data/message/tradeskill_additive_add.{
   type TradeskillAdditiveAdd,
 }
@@ -308,6 +312,10 @@ pub type ClientMessage {
   OwnAuctionsRequest(message: OwnAuctionsRequest)
   OwnCommodityOrdersRequest(message: OwnCommodityOrdersRequest)
   CreddExchangeRequest(message: CreddExchangeRequest)
+  TradeItemAdd(message: TradeItemAdd)
+  TradeCommit(message: TradeCommit)
+  TradeItemRemove(message: TradeItemRemove)
+  TradeMoneySet(message: TradeMoneySet)
   TradeCancel(message: TradeCancel)
   TradeAccept(message: TradeAccept)
   TradeDecline(message: TradeDecline)
@@ -559,6 +567,11 @@ pub fn decode(
         credd_exchange_request.decode,
         CreddExchangeRequest,
       )
+    0x018D -> decoded(body, message_id, trade_item_add.decode, TradeItemAdd)
+    0x0190 -> decoded(body, message_id, trade_commit.decode, TradeCommit)
+    0x0194 ->
+      decoded(body, message_id, trade_item_remove.decode, TradeItemRemove)
+    0x0197 -> decoded(body, message_id, trade_money_set.decode, TradeMoneySet)
     0x018F -> decoded(body, message_id, trade_cancel.decode, TradeCancel)
     0x018C -> decoded(body, message_id, trade_accept.decode, TradeAccept)
     0x0191 -> decoded(body, message_id, trade_decline.decode, TradeDecline)
@@ -882,6 +895,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     OwnCommodityOrdersRequest(message:) ->
       own_commodity_orders_request.encode(message)
     CreddExchangeRequest(message:) -> credd_exchange_request.encode(message)
+    TradeItemAdd(message:) -> trade_item_add.encode(message)
+    TradeCommit(message:) -> trade_commit.encode(message)
+    TradeItemRemove(message:) -> trade_item_remove.encode(message)
+    TradeMoneySet(message:) -> trade_money_set.encode(message)
     TradeCancel(message:) -> trade_cancel.encode(message)
     TradeAccept(message:) -> trade_accept.encode(message)
     TradeDecline(message:) -> trade_decline.encode(message)
@@ -1040,6 +1057,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     OwnAuctionsRequest(..) -> own_auctions_request.message_id
     OwnCommodityOrdersRequest(..) -> own_commodity_orders_request.message_id
     CreddExchangeRequest(..) -> credd_exchange_request.message_id
+    TradeItemAdd(..) -> trade_item_add.message_id
+    TradeCommit(..) -> trade_commit.message_id
+    TradeItemRemove(..) -> trade_item_remove.message_id
+    TradeMoneySet(..) -> trade_money_set.message_id
     TradeCancel(..) -> trade_cancel.message_id
     TradeAccept(..) -> trade_accept.message_id
     TradeDecline(..) -> trade_decline.message_id
@@ -1190,6 +1211,10 @@ pub fn name(message: ClientMessage) -> String {
     OwnAuctionsRequest(..) -> "own_auctions_request"
     OwnCommodityOrdersRequest(..) -> "own_commodity_orders_request"
     CreddExchangeRequest(..) -> "credd_exchange_request"
+    TradeItemAdd(..) -> "trade_item_add"
+    TradeCommit(..) -> "trade_commit"
+    TradeItemRemove(..) -> "trade_item_remove"
+    TradeMoneySet(..) -> "trade_money_set"
     TradeCancel(..) -> "trade_cancel"
     TradeAccept(..) -> "trade_accept"
     TradeDecline(..) -> "trade_decline"

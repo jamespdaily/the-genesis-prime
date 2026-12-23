@@ -74,6 +74,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
 
 /// The number of the watch a notice to an online recipient is told through: above the
 /// connection's own watches (1 and 2) and below the whispers' (100 and up), a server choice.
@@ -220,6 +221,8 @@ pub type Player {
     /// The Faction2 id of the player.
     faction_id: Int,
     items: List(store.HeldItem),
+    /// The guids of the stacks offered in an open trade, which no mail takes.
+    offered: Set(Int),
     credits: Int,
     /// The usable slots of the bags.
     bag_size: Int,
@@ -535,6 +538,7 @@ fn checked_draft(
   use items <- result.try(named_items(
     guids: item_guids(message.item_ids),
     held: player.items,
+    offered: player.offered,
   ))
   let in_reach = case items, message.gift_amount {
     [], 0 -> True
@@ -582,14 +586,19 @@ fn item_guids(item_ids item_ids: BitArray) -> List(Int) {
 }
 
 /// The bag items the send names, as they are held. An item named twice or not in the bags is
-/// refused, and so is one with a time limit.
+/// refused, and so are one with a time limit and one offered in an open trade.
 fn named_items(
   guids guids: List(Int),
   held held: List(store.HeldItem),
+  offered offered: Set(Int),
 ) -> Result(List(store.HeldItem), Refusal) {
   use <- bool.guard(
     when: list.unique(guids) != guids,
     return: Error(InvalidInventorySlot),
+  )
+  use <- bool.guard(
+    when: list.any(guids, set.contains(offered, _)),
+    return: Error(Busy),
   )
   list.try_map(guids, fn(guid) {
     let found =

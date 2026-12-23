@@ -61,7 +61,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store.{type AccountId}
 import genesis_prime/unit/exchange.{
-  type Answer, type LinkMail, type Request, FromMap, FromPresence,
+  type Answer, type LinkMail, type Request, FromMap, FromPresence, FromTrades,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/int
@@ -656,7 +656,8 @@ fn key_taken(
     | step.Answer(FromStore(..))
     | step.Answer(FromSessions(..))
     | step.Answer(FromGame(FromMap(..)))
-    | step.Answer(FromGame(FromPresence(..))) ->
+    | step.Answer(FromGame(FromPresence(..)))
+    | step.Answer(FromGame(FromTrades(..))) ->
       told(
         state:,
         reason: disconnect_reason.LostUserServer,
@@ -712,7 +713,8 @@ fn claim_answered(
     step.Answer(FromStore(..))
     | step.Answer(FromHandOff(..))
     | step.Answer(FromGame(FromMap(..)))
-    | step.Answer(FromGame(FromPresence(..))) ->
+    | step.Answer(FromGame(FromPresence(..)))
+    | step.Answer(FromGame(FromTrades(..))) ->
       told(
         state:,
         reason: disconnect_reason.LostUserServer,
@@ -847,7 +849,8 @@ fn select_answered(
       failed(step.LogError, "Sessions' answer is none a store ask gets")
     step.Answer(FromGame(FromMap(..))) ->
       failed(step.LogError, "a map's answer is none a store ask gets")
-    step.Answer(FromGame(FromPresence(..))) ->
+    step.Answer(FromGame(FromPresence(..)))
+    | step.Answer(FromGame(FromTrades(..))) ->
       failed(step.LogError, "the registry's answer is none a store ask gets")
     step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->
       failed(

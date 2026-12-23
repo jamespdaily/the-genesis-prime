@@ -267,6 +267,7 @@ fn placed(
     size:,
     item2_id:,
     amount: left,
+    item_flags: 0,
     unix_ms: now_unix_ms,
   ))
   #(list.append(first, placed.grow), placed.make)

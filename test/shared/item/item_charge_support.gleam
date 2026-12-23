@@ -555,7 +555,8 @@ pub fn applied(
     | store.ClaimRewardTrack(..)
     | store.OpenBag(..)
     | store.CraftItem(..)
-    | store.ResetAmps(..) -> panic as "only a spend or a delete is applied"
+    | store.ResetAmps(..)
+    | store.SwapTrade(..) -> panic as "only a spend or a delete is applied"
   }
 }
 

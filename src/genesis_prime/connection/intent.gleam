@@ -171,6 +171,18 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Trade(asked: trade.Declines))
     client_message.TradeCancel(message: _) ->
       ByCharacter(character.Trade(asked: trade.Cancels))
+    client_message.TradeItemAdd(message: offer) ->
+      ByCharacter(
+        character.Trade(asked: trade.AddsItem(item_guid: offer.item_guid)),
+      )
+    client_message.TradeItemRemove(message: offer) ->
+      ByCharacter(
+        character.Trade(asked: trade.RemovesItem(item_guid: offer.item_guid)),
+      )
+    client_message.TradeMoneySet(message: offer) ->
+      ByCharacter(character.Trade(asked: trade.SetsMoney(amount: offer.amount)))
+    client_message.TradeCommit(message: _) ->
+      ByCharacter(character.Trade(asked: trade.Commits))
     client_message.GroupInvite(message: invite) ->
       ByCharacter(character.Group(asked: group.Invites(invite:)))
     client_message.GroupRequestJoin(message: request) ->

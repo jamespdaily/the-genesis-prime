@@ -243,7 +243,12 @@ fn fact_of(
 ) -> Fact {
   case shown {
     ShownPlayer(state:) ->
-      AnotherPlayer(address:, place: state.place, hit_radius: state.hit_radius)
+      AnotherPlayer(
+        address:,
+        place: state.place,
+        hit_radius: state.hit_radius,
+        faction_id: state.faction_id,
+      )
     ShownObject(
       creature_id:,
       faction_id:,

@@ -65,12 +65,14 @@ pub type Change {
   /// answered, whether it saved it or refused it (0 before the first), and the
   /// TradeskillSchematic2 ids of the recipes the character holds, which a use of a recipe item
   /// reads (the unit refuses an item that teaches nothing new), and the GenericUnlockEntry ids
-  /// the account holds, which a prerequisite of type 245 reads (an unlocked dye).
+  /// the account holds, which a prerequisite of type 245 reads (an unlocked dye). `offered` are
+  /// the guids offered in the open trade, which no use takes.
   ItemsChanged(
     items: List(HeldItem),
     answered: Int,
     schematics: Set(Int),
     generic_unlocks: Set(Int),
+    offered: Set(Int),
   )
   /// What the worn items give, whole: the unit writes the look and the properties that follow
   /// it, then the standing spells.

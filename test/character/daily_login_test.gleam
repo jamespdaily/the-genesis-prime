@@ -501,6 +501,7 @@ fn claimed_into(
           size:,
           item2_id: Item2Id(item2_id),
           amount:,
+          item_flags: 0,
           unix_ms: clock,
         )
       },
@@ -602,6 +603,7 @@ pub fn a_growth_of_a_planned_stack_leaves_the_full_one_test() -> Nil {
         size: 16,
         item2_id: Item2Id(of_thirty),
         amount:,
+        item_flags: 0,
         unix_ms: clock,
       )
       as "the bags have room"

@@ -27,6 +27,10 @@ pub const base_character_slots_id = 12
 /// (`0x1404e34b0`, `AccountItemLib`'s canClaim).
 pub const no_fortune_coins_id = 49
 
+/// Entitlement 15, `EconomyParticipation`: without it the client starts no trade
+/// (`trading.lua:350`).
+pub const economy_participation_id = 15
+
 /// The counts every account is given on a server of `character_slots`, by Entitlement id.
 pub fn given(character_slots character_slots: Int) -> Dict(Int, Int) {
   dict.from_list([
@@ -35,6 +39,7 @@ pub fn given(character_slots character_slots: Int) -> Dict(Int, Int) {
       character_slots - game_settings.client_base_character_slots,
     ),
     #(bank_place.unlock_entitlement_id, 1),
+    #(economy_participation_id, 1),
   ])
 }
 
