@@ -49,6 +49,7 @@ import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/creature/creature_registry
 import gleam/bool
@@ -1583,6 +1584,25 @@ pub fn world_with_spawns_in(
   tables tables: table_store.Tables,
   time time: driven_time.Time,
 ) -> login_support.Started {
+  world_with_objects_in(
+    world_id:,
+    spawns:,
+    objects: [],
+    respawn_ms:,
+    tables:,
+    time:,
+  )
+}
+
+/// As `world_with_spawns_in`, with these static objects in that world too.
+pub fn world_with_objects_in(
+  world_id world_id: Int,
+  spawns spawns: List(creature_spawn.Spawn),
+  objects objects: List(static_object.StaticObject),
+  respawn_ms respawn_ms: Int,
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+) -> login_support.Started {
   login_support.start_with(time:, change: fn(settings) {
     server.Settings(
       ..settings,
@@ -1592,7 +1612,12 @@ pub fn world_with_spawns_in(
       ),
       world: server.World(
         ..settings.world,
-        spawns: spawn_support.key_in(world_id:, spawns:, respawn_ms:),
+        spawns: spawn_support.key_in_with_objects(
+          world_id:,
+          spawns:,
+          objects:,
+          respawn_ms:,
+        ),
       ),
     )
   })

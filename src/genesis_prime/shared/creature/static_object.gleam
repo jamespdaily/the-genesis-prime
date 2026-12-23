@@ -87,6 +87,23 @@ pub type UnitType {
   SimpleCollidable
 }
 
+/// Whether a door the server opens and shuts is closed or open: stat 12 of its 0x262, the
+/// unit's stand state, and the state a 0x93c changes it to. The client shows the door's
+/// prop by whether the state is 3 (`0x14046cdc0.door`). That 3 is closed and 4 is open is
+/// another server's, not read in the client: a guess.
+pub type DoorStand {
+  DoorClosed
+  DoorOpen
+}
+
+/// The stand state of a closed or an open door.
+pub fn stand_state(stand: DoorStand) -> Int {
+  case stand {
+    DoorClosed -> 3
+    DoorOpen -> 4
+  }
+}
+
 /// One static object's spawn and the values its 0x262 carries, so the 0x262
 /// needs no table at run time.
 pub type StaticObject {
@@ -282,10 +299,13 @@ fn float_of(bits bits: Int) -> Result(Float, Nil) {
 }
 
 /// Message 0x262 for the object as unit `unit_id`, stamped with
-/// `server_time_estimate_start`, the map's server time (`server_clock.server_time`).
+/// `server_time_estimate_start`, the map's server time (`server_clock.server_time`). A
+/// door the server opens and shuts is created in its `stand`; any other object has
+/// `None` and sends no stat 12, so the client keeps the prop as its area file has it.
 pub fn create(
   object object: StaticObject,
   unit_id unit_id: Int,
+  stand _stand: Option(DoorStand),
   server_time_estimate_start server_time_estimate_start: Int,
 ) -> Created {
   let Creature2Id(creature_id) = object.creature_id

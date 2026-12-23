@@ -10,13 +10,18 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/public_event_objective
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
   type DungeonEvent, type Step, Counted, Named,
 }
+import genesis_prime/root/content/spawn as content_spawn
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import support/character_tables
 import support/client_tables
+import support/content_support
+import support/database_support
 import support/fixture_tables
 import support/planted_table
 import tools/owned_test
@@ -145,4 +150,61 @@ pub fn a_dungeon_event_row_that_is_missing_or_another_events_fails_the_load_test
       }
     },
   )
+}
+
+pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(rows) =
+    content_spawn.rows(db: content_support.connect(database:))
+    as "the query ran"
+  let tables = character_tables.shared()
+  // A door is unit type 4 (`opcode.0x262.type_data`).
+  let stored =
+    list.filter(rows, fn(row) {
+      row.entity_type == 4
+      && dungeon.is_dungeon(tables:, world_id: row.world_id)
+    })
+  let ruled =
+    list.flat_map(dungeon_event.all(), fn(record) {
+      list.map(record.doors, fn(door) { door.creature.value })
+    })
+  list.each(stored, fn(row) {
+    assert list.contains(ruled, row.creature_id)
+      as { "a rule for " <> int.to_string(row.creature_id) }
+  })
+  list.each(ruled, fn(creature) {
+    assert list.any(stored, fn(row) { row.creature_id == creature })
+      as { "a stored door of " <> int.to_string(creature) }
+  })
+  list.each(dungeon_event.all(), fn(record) {
+    let steps = list.map(record.steps, step_objective)
+    list.each(record.doors, fn(door) {
+      case door.opened_by {
+        Some(objective) -> {
+          assert list.contains(steps, objective.value)
+            as "a door opens on a step, which a finished run has done"
+        }
+        None -> Nil
+      }
+    })
+  })
+  // Each door claims one prop of World 1336's area files, on the world's own socket 0.
+  assert list.map(stored, fn(row) {
+      #(row.world_object_id, row.creature_id, row.world_id, row.world_socket_id)
+    })
+    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+    == [
+      #(1_376_282, 32_778, 1336, 0),
+      #(1_382_663, 32_779, 1336, 0),
+      #(2_697_115, 34_155, 1336, 0),
+      #(2_697_119, 34_155, 1336, 0),
+      #(2_697_123, 34_155, 1336, 0),
+      #(2_697_132, 34_155, 1336, 0),
+      #(2_697_135, 34_155, 1336, 0),
+      #(2_697_136, 34_155, 1336, 0),
+      #(2_697_141, 34_155, 1336, 0),
+      #(2_697_142, 34_155, 1336, 0),
+      #(4_709_293, 54_221, 1336, 0),
+    ]
 }

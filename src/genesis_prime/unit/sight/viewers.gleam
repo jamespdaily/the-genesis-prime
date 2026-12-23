@@ -452,6 +452,7 @@ pub fn map_sent(
         False -> []
       },
     )
+    map_message.DoorStands(unit_id: _, stand: _) -> #(entered, [])
     map_message.ObjectsUnseen(unit_ids:) -> {
       let #(refused, named) =
         list.partition(unit_ids, fn(unit_id) {

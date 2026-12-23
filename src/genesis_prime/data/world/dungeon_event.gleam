@@ -30,6 +30,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
 import gleam/int
 import gleam/list
+import gleam/option.{type Option}
 import gleam/result
 
 /// One step of the event.
@@ -50,6 +51,16 @@ pub type Medals {
   Medals(bronze: Int, silver: Int, gold: Int)
 }
 
+/// A door of the dungeon that its event opens and shuts: every stored unit of the
+/// creature, each of which claims a prop of the dungeon's area files.
+pub type Door {
+  Door(
+    creature: Creature2Id,
+    /// The step whose success opens it; `None` for one that stands open from the start.
+    opened_by: Option(PublicEventObjectiveId),
+  )
+}
+
 /// One dungeon's event.
 pub type DungeonEvent {
   DungeonEvent(
@@ -60,6 +71,8 @@ pub type DungeonEvent {
     medals: Medals,
     /// The rows that are not run.
     unrun: List(PublicEventObjectiveId),
+    /// A door with no record here is never sent a stand state.
+    doors: List(Door),
   )
 }
 
@@ -77,6 +90,7 @@ const kel_voreth =
     ],
     timer: TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000),
     medals: Medals(bronze: 4250, silver: 6750, gold: 8350),
+    doors: [],
     unrun: [
       PublicEventObjectiveId(447),
       PublicEventObjectiveId(448),

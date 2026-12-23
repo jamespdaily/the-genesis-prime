@@ -52,3 +52,11 @@ pub fn unit_in_use_frame(unit_id unit_id: Int, in_use in_use: Bool) -> Frame {
     )
   Frame(message_id: unit_in_use_set.message_id, body:)
 }
+
+/// Message 0x93c: the unit `unit_id` now stands in `stand_state`, with no emote beside it.
+pub fn stand_state_frame(
+  unit_id _unit_id: Int,
+  stand_state _stand_state: Int,
+) -> Frame {
+  Frame(message_id: 0x093c, body: <<>>)
+}

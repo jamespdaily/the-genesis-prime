@@ -3339,6 +3339,7 @@ fn objects_decided(
   use <- bool.guard(when: was == now, return: #(state, []))
   let server_time_estimate_start =
     server_clock.server_time(origin_ms: state.started_ms, monotonic_ms: now_ms)
+  let doors = public_event.doors(state.events)
   let #(state, entered) =
     list.map_fold(in_order(set.difference(now, was)), state, fn(state, spawn) {
       let #(state, unit_id) = unit_of(state:, spawn:)
@@ -3348,7 +3349,12 @@ fn objects_decided(
         state,
         #(
           spawn,
-          static_object.create(object:, unit_id:, server_time_estimate_start:),
+          static_object.create(
+            object:,
+            unit_id:,
+            stand: option.from_result(dict.get(doors, object.creature_id)),
+            server_time_estimate_start:,
+          ),
         ),
       )
     })
