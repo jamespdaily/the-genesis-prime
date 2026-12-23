@@ -58,6 +58,11 @@ pub fn is_dungeon(
   }
 }
 
+/// The built dungeon that is the world, or `Error(Nil)` for any other.
+pub fn by_world(world_id world_id: Int) -> Result(Dungeon, Nil) {
+  list.find(dungeons, fn(dungeon) { dungeon.world_id == world_id })
+}
+
 /// The dungeon the portal of this Creature2 row leads into.
 pub fn by_entrance(
   creature_id creature_id: Creature2Id,

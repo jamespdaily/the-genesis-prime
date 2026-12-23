@@ -17,6 +17,7 @@ import genesis_prime/unit/life/player_life.{
   type Effect, type Life, CancelTimer, Regeneration, StartTimer, ToClient,
   ToViewers,
 }
+import genesis_prime/unit/life/resurrection
 import gleam/list
 import gleam/option.{None, Some}
 import shared/creature/spawn_support
@@ -206,3 +207,6 @@ pub fn dead() -> Life {
   assert player_life.state(life:) == player_life.Dead
   life
 }
+
+/// The choices a dead player in an open world is offered: Wake Here and the Holocrypt.
+pub const open_world = [resurrection.WakeHere, resurrection.Holocrypt]

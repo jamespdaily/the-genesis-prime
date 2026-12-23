@@ -642,6 +642,7 @@ pub fn select_rows_3_test() -> Nil {
         taxi_nodes: [],
         generic_unlocks: [],
         account_items: [],
+        account_entitlements: [],
         friendships: [],
         residence: None,
         rest_experience: 0,

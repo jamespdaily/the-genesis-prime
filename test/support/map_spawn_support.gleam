@@ -1151,3 +1151,19 @@ pub fn with_a_spawn_in_each_state() -> SpawnStates {
     units: list.map([1, 2, 3, 4], fn(spawn) { creature_of(state:, spawn:) }),
   )
 }
+
+/// A creature's tell that a player's blow killed it, at time `at_ms`.
+pub fn slain(
+  state state: State,
+  at_ms at_ms: Int,
+  unit_id unit_id: Int,
+  life life: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(
+      Told(message: map_message.Tells(map_message.Slain(unit_id:, life:))),
+    ),
+  )
+}

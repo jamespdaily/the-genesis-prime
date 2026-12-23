@@ -98,7 +98,8 @@
 ////                            EndCasts: each own cast ─▶ 0x7fe                     0x7fe (those told its start)
 ////                                                    ─▶ 0x247 type 22 P           0x247 type 22 P
 ////                                                    ─▶ 0x262 ghost (type 23)
-////                                                    ─▶ 0x1b3 {ghost, 0, 0, 1, 3, 0, 0, 0}
+////                                                    ─▶ 0x1b3 {ghost, 0, 0, 1, 3, 0, 0, 0}, the 3 the
+////                                                       choices: 2 in a dungeon
 ////                                                    ─▶ 0x636 ghost
 //// 0x637 while dead      ─▶  decoded and dropped (genesis_prime/connection/connection): the body, the map,
 ////                            viewers and fighters untouched
@@ -209,7 +210,8 @@
 //// - **The window's values** are the server's choices (`death.server_choices`):
 ////   no cost, penalty, cooldown or forced release, since any cost disables Wake
 ////   Here with no currency sent (`death.window`); the choices Wake Here and
-////   Holocrypt, flags 1 and 2 (`lua.GameLib.RezType`).
+////   Holocrypt, flags 1 and 2 (`lua.GameLib.RezType`), and in a dungeon the
+////   Holocrypt alone (genesis_prime/unit/life/resurrection `offered`).
 //// - **0x15a** names P's own unit, a choice offered and 0 (`opcode.0x15a`); any
 ////   other, or one while alive, is refused with no change. P comes back at full
 ////   health and full shield (the server's choice, `death.server_choices`) where
@@ -511,10 +513,6 @@ pub type Controlled {
   ControlBody
   ControlGhost
 }
-
-/// The choices 0x1b3 offers: Wake Here (1) and Holocrypt (2), the two built
-/// (`lua.GameLib.RezType`; the server's choice).
-pub const offered_choices = 3
 
 /// The Wake Here cost in credits, the death penalty, the Wake Here cooldown and
 /// the forced-release countdown 0x1b3 carries: 0 each. The server's choice

@@ -33,11 +33,28 @@ pub fn life_effects(
       // The client's combat log options can hide the death entry (kind 22) and the line
       // of a state the armor met (kind 1).
       player_life.ToClient(written: player_life.OwnDeathLogged as written) ->
-        logged(entered:, now:, kind: combat_log_options.death, written:)
+        logged(
+          entered:,
+          unit_settings:,
+          now:,
+          kind: combat_log_options.death,
+          written:,
+        )
       player_life.ToClient(written: player_life.OwnStateBlocked(..) as written) ->
-        logged(entered:, now:, kind: combat_log_options.cc_state, written:)
+        logged(
+          entered:,
+          unit_settings:,
+          now:,
+          kind: combat_log_options.cc_state,
+          written:,
+        )
       player_life.ToClient(written:) -> [
-        out.Write(connection_frames.own_unit_frame(entered:, now:, written:)),
+        out.Write(connection_frames.own_unit_frame(
+          entered:,
+          tables: unit_settings.tables,
+          now:,
+          written:,
+        )),
       ]
       player_life.ToViewers(news:) -> [
         unit_tell.broadcast(entered:, news:),
@@ -93,6 +110,7 @@ pub fn life_changed(
 /// A line of the player's combat log about its own unit, unless its options hide `kind`.
 fn logged(
   entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
   now now: Now,
   kind kind: Int,
   written written: player_life.Written,
@@ -102,6 +120,11 @@ fn logged(
     kind:,
     unit_id: entered.unit_id,
     own_unit_id: entered.unit_id,
-    frame: connection_frames.own_unit_frame(entered:, now:, written:),
+    frame: connection_frames.own_unit_frame(
+      entered:,
+      tables: unit_settings.tables,
+      now:,
+      written:,
+    ),
   )
 }

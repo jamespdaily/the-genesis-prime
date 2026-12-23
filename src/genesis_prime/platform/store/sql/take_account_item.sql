@@ -1,14 +1,17 @@
 -- A take of the entry `$4` of the inventory of the account `$2` by its character `$1`, all or
 -- none, in one statement. Nothing is written unless the character is still held by the login
--- that takes (its `session_epoch` is `$3`), the account holds the entry and each stack to raise
--- is the character's, of its Item2, with the count it is held with. The entry is then deleted,
+-- that takes (its `session_epoch` is `$3`), the account holds the entry, each stack to raise
+-- is the character's, of its Item2, with the count it is held with, and, when the entitlement
+-- id `$20` is not 0, the account's stored count of it with `$21` added is at most `$22`. That
+-- count is then raised by `$21`, or stored at it when the account has none. The entry is deleted,
 -- or kept when `$5` is true. When the currency id `$6` is not 0, the amount `$7` is added to the
 -- account's total of it, which is made at that amount when the account has no row. Each stack of
 -- the lists `$8` to `$11` at the same position (an item's guid, its Item2, the count it is held
 -- with, the count it holds after) is raised, and a stack is inserted for each position of the
 -- lists `$12` to `$19` (an Item2, a location, a bag index, a count, the item's random-stat word,
 -- its charges, its flags byte and the Unix milliseconds it runs out, -1 for never). It returns
--- one row for each stack made, each with the account's total of the currency after the take; one
+-- one row for each stack made, each with the account's total of the currency and its stored
+-- count of the entitlement after the take (each empty when the take does not change it); one
 -- row with no stack when none is made; and none when it changed nothing. A place that holds an
 -- item breaks the table's `character_item_one_per_slot` at the statement's end and the
 -- statement changes nothing.
@@ -36,6 +39,17 @@ allowed as (
         and held.item2_id = grown.item2_id
         and held.stack_count = grown.held_count
     ) = (select count(*) from grown)
+    and (
+      $20::int = 0
+      or coalesce(
+        (
+          select stored.entitlement_count
+          from account_entitlement as stored
+          where stored.account_id = $2 and stored.entitlement_id = $20::int
+        ),
+        0
+      ) + $21::int <= $22::int
+    )
 ),
 taken as (
   delete from account_item as entry
@@ -52,6 +66,15 @@ granted as (
   on conflict (account_id, account_currency_type_id) do update
     set amount = account_currency.amount + excluded.amount
   returning amount
+),
+entitled as (
+  insert into account_entitlement (account_id, entitlement_id, entitlement_count)
+  select $2, $20::int, $21::int
+  from allowed
+  where $20::int <> 0
+  on conflict (account_id, entitlement_id) do update
+    set entitlement_count = account_entitlement.entitlement_count + excluded.entitlement_count
+  returning entitlement_count
 ),
 raised as (
   update character_item as held
@@ -73,6 +96,7 @@ made as (
 )
 select
   granted.amount as total,
+  entitled.entitlement_count as entitlement_total,
   made.item_guid,
   made.item2_id,
   made.location,
@@ -84,5 +108,6 @@ select
   made.expires_at_unix_ms
 from allowed
 left join granted on true
+left join entitled on true
 left join made on true
 order by made.item_guid;
