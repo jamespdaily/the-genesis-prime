@@ -27,6 +27,7 @@ import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
+import genesis_prime/character/trade/trade
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
 import genesis_prime/data/message/account_item_take_request.{
@@ -725,6 +726,34 @@ fn rows() -> List(Row) {
       character.ChairSit(request: sit),
       Refused,
       "0x014E, the request to sit in the chair of unit 7",
+    ),
+    Row(
+      0x0192,
+      <<7:32-little>>,
+      character.Trade(asked: trade.Invites(partner_unit_id: 7)),
+      Refused,
+      "0x0192, the invite of the player at unit 7",
+    ),
+    Row(
+      0x018C,
+      <<>>,
+      character.Trade(asked: trade.Accepts),
+      NothingToCut,
+      "0x018C, the accept of the invite",
+    ),
+    Row(
+      0x0191,
+      <<>>,
+      character.Trade(asked: trade.Declines),
+      NothingToCut,
+      "0x0191, the decline of the invite",
+    ),
+    Row(
+      0x018F,
+      <<>>,
+      character.Trade(asked: trade.Cancels),
+      NothingToCut,
+      "0x018F, the cancel of the trade",
     ),
     Row(
       0x0151,

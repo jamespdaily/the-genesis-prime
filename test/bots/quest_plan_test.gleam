@@ -3386,16 +3386,17 @@ pub fn a_run_stopped_on_an_unreadable_check_has_no_refusals_and_keeps_its_stop_t
   // deadline: 10 s measured: an edited row over the fixture tables
   use <- owned_test.run(60_000)
   // A Prerequisite row that nests itself cannot be loaded (a row the tables lack fails the
-  // check with code 12 instead). 3480 is edited to name 4106, and 4106 to nest itself, so the
+  // check with code 12 instead). 2239 is a row no other fixture row names, since a creature's
+  // would fail the load itself. 3480 is edited to name it, and it to nest itself, so the
   // check of 3480 cannot be made: the plan stops with the check's words, and the account of the
   // log is that same stop, not a partial count (`ChecksUnreadable`).
   fixture_tables.changes(
     edits: [
-      #("Quest2", 3480, [#("prerequisiteId", Integer(4106))]),
-      #("Prerequisite", 4106, [
+      #("Quest2", 3480, [#("prerequisiteId", Integer(2239))]),
+      #("Prerequisite", 2239, [
         #("prerequisiteTypeId0", Integer(11)),
         #("prerequisiteComparisonId0", Integer(1)),
-        #("objectId0", Integer(4106)),
+        #("objectId0", Integer(2239)),
         #("prerequisiteTypeId1", Integer(0)),
       ]),
     ],
@@ -3409,7 +3410,7 @@ pub fn a_run_stopped_on_an_unreadable_check_has_no_refusals_and_keeps_its_stop_t
       let assert Stop(reason: quest_plan.UnreadableCheck(why:) as reason) =
         quest_plan.next(sources:, log:)
         as "the plan stops on the check that cannot be made"
-      assert string.contains(why, "4106")
+      assert string.contains(why, "2239")
         as {
           "the stop names the Prerequisite row that cannot be loaded: " <> why
         }

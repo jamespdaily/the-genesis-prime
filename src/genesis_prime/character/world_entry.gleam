@@ -206,6 +206,7 @@ import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
+import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/who_list
@@ -1753,6 +1754,7 @@ pub fn joined(
               friendships:,
               invites:,
               group:,
+              trade: trade.new(),
               who:,
               reward_tracks:,
               daily_login:,

@@ -163,7 +163,8 @@ def check_postgres(machine: Machine) -> list[Missing]:
         fix = "run Postgres %d at %s:%s (found major version %d)" % (POSTGRES_MAJOR, host, port, major)
         return [Missing(part, "major version %d" % major, fix)]
     missing = []
-    offset = float(epoch) - (before + after) / 2
+    # The clock was read at some moment of the call, which a slow machine makes seconds long.
+    offset = float(epoch) - min(max(float(epoch), before), after)
     if abs(offset) > CLOCK_TOLERANCE_SECONDS:
         fix = "set this machine's clock, or the server's, from the network time (sudo sntp -sS time.apple.com)"
         missing.append(Missing("%s clock within %g second of this machine's" % (part, CLOCK_TOLERANCE_SECONDS),

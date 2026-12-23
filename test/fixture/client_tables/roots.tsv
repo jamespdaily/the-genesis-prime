@@ -2987,6 +2987,10 @@ Spell4	55446	Reap tier 6, two health gates on the struck unit	spell_plan_apply_g
 Spell4	55447	Reap tier 7, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55448	Reap tier 8, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55449	Reap tier 9, two health gates on the struck unit	spell_plan_apply_gate_test
+Creature2	32778	Grond's Gate, a door migration 0107 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32779	To Act 2 Gate, a door migration 0107 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	34155	Drokk - Door, a door migration 0107 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	54221	Post Drokk Forcefield, a door migration 0107 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
 Creature2	32534	Grond the Corpsemaker, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
 Creature2	32536	Slavemaster Drokk, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
 Creature2	32531	Forgemaster Trogun, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
@@ -3149,3 +3153,29 @@ Item2	74331	(weapon, rune instance 2: two slots, the first typed 7)	sent_words_t
 Item2	84804	(armor, rune instance 139: one slot typed 12, level 5)	sent_words_test
 Item2	6167	item held in the bag	quest_reputation_test
 GameFormula	1024	lowest item power level with rune slots	sent_words_test
+PublicEvent	161	Ruins of Kel Voreth	dungeon_event_test
+PublicEventObjective	444	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	445	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	446	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	447	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	448	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	449	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	450	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	451	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	453	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	456	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	457	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	459	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	461	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	845	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	846	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	847	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	869	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	975	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	976	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	977	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	1695	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	3202	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	5178	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	5344	Kel Voreth objective	dungeon_event_test
+Creature2	32533	Forgemaster Trogun, veteran	dungeon_event_test

@@ -375,6 +375,7 @@ pub fn a_creature_with_a_set_row_is_created_with_its_set_value_test() -> Nil {
         place: place_support.live_character_place(),
       ),
       unit_id: 3,
+      stand: option.None,
       server_time_estimate_start: 0,
     )
     as "a simple static object is created as the checklist message"

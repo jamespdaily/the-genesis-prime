@@ -63,6 +63,11 @@ pub fn named_data_checks() -> List(NamedCheck) {
       reason: "reads every tier 2 to 9 row of every ability of the six classes against the tier plans (checks the plans)",
     ),
     NamedCheck(
+      path: "test/character/item/giving_test.gleam",
+      test_name: "what_may_be_given_away_matches_the_clients_test_for_every_item_row_test",
+      reason: "reads what every Item2 row gives of its binding against what may be given away (checks the table)",
+    ),
+    NamedCheck(
       path: "test/character/character_account_inventory_table_test.gleam",
       test_name: "every_account_item_row_is_taken_or_listed_as_a_gap_test",
       reason: "reads every AccountItem row against what a take of it does, and counts the taken and the refused ones (checks the table)",

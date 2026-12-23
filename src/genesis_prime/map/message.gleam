@@ -522,6 +522,9 @@ pub type Notice {
   /// connection writes 0x0755 for it when its client shows the unit. Sent to each player that
   /// shows the chair, the holder included.
   ChairInUse(chair_unit_id: Int, in_use: Bool)
+  /// The door `unit_id` now stands as `stand`: the connection writes 0x93c when its
+  /// client shows the unit. Sent to each player the map showed the door.
+  DoorStands(unit_id: Int, stand: static_object.DoorStand)
   /// What the map tells the player about a public event.
   PublicEvent(news: News)
   /// The map's answer to a tell of the player's character, sent to the asker's unit only (a
