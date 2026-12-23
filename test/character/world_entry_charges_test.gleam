@@ -32,6 +32,7 @@ import shared/item/item_charge_support
 import support/bank_support
 import support/character_intent_support
 import support/character_support
+import support/character_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
 import tools/owned_test
@@ -246,6 +247,7 @@ pub fn a_migrated_stack_grows_and_splits_with_its_rows_charges_test() -> Nil {
     as "the split passes every check"
   let #(made, _) =
     inventory.answered(
+      tables: character_tables.shared(),
       items: entry.items,
       moving:,
       answer: ItemMade(item_guid: 77),

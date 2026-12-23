@@ -129,6 +129,7 @@ import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/amp_reset
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency
+import genesis_prime/character/account_inventory
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Release, type Wait, Settled, Wait}
 import genesis_prime/character/challenge/challenge
@@ -275,6 +276,7 @@ import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/item/reward_property
+import genesis_prime/shared/player/account_currency_frame
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/map_answer
@@ -555,6 +557,7 @@ fn sent_by(
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.AccountCurrencySet(..)
+    | character_message.AccountItemGiven(..)
     | character_message.Settle
     | character_message.DailyLoginEntered
     | character_message.DailyLoginRequested
@@ -619,6 +622,15 @@ fn taken(
       currency_chosen(state:, rules:, currency_type_id:, amount:)
     character_message.AccountCurrencySet(account_currency_type_id:, total:) ->
       account_currency_chosen(state:, rules:, account_currency_type_id:, total:)
+    character_message.AccountItemGiven(account_item_id:) ->
+      asks_store(
+        state:,
+        request: store.AccountItems(store.AddAccountItem(
+          account_id: rules.account_id,
+          account_item_id:,
+        )),
+        kind: character_ask.GivingAccountItem,
+      )
     character_message.Settle -> settle_chosen(state:, rules:)
     character_message.PathExperienceAdd(amount:) ->
       path_gain_chosen(state:, rules:, amount:)
@@ -1355,8 +1367,34 @@ fn read_store(
       unlock_answered(state:, unlock:, seq:, answer:)
     character_ask.ReadClaimingDailyLogin(placed:, answer:) ->
       daily_login_answered(state:, rules:, now:, placed:, answer:)
-    character_ask.ReadClaimingRewardTrack(placed:, credits_held:, answer:) ->
-      reward_track_claim_answered(state:, now:, placed:, credits_held:, answer:)
+    character_ask.ReadClaimingRewardTrack(grow:, credits_held:, answer:) ->
+      reward_track_claim_answered(
+        state:,
+        rules:,
+        now:,
+        grow:,
+        credits_held:,
+        answer:,
+      )
+    character_ask.ReadTakingAccountItem(
+      seq:,
+      entry_id:,
+      keeps_entry:,
+      grant:,
+      answer:,
+    ) ->
+      account_item_take_answered(
+        state:,
+        rules:,
+        now:,
+        seq:,
+        entry_id:,
+        keeps_entry:,
+        grant:,
+        answer:,
+      )
+    character_ask.ReadGivingAccountItem(answer:) ->
+      account_item_given(state:, rules:, answer:)
     character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
       generic_unlock_answered(
         state:,
@@ -1372,6 +1410,7 @@ fn read_store(
     character_ask.ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:) ->
       loot_bag_answered(
         state:,
+        rules:,
         now:,
         bag:,
         bag_after:,
@@ -2225,6 +2264,8 @@ fn read_map(
     | character_ask.Unlocking(..)
     | character_ask.ClaimingDailyLogin(..)
     | character_ask.ClaimingRewardTrack(..)
+    | character_ask.TakingAccountItem(..)
+    | character_ask.GivingAccountItem
     | character_ask.UnlockingGeneric(..)
     | character_ask.OpeningBag(..)
     | character_ask.Crafting(..)
@@ -2904,6 +2945,15 @@ fn forwarded(
       path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
     intent_character.PathChange(request:) ->
       path_change_asked(state:, rules:, now:, seq:, facts:, request:)
+    intent_character.AccountItemTake(request:) ->
+      account_item_take_requested(
+        state:,
+        rules:,
+        now:,
+        seq:,
+        facts:,
+        entry_id: request.entry_id,
+      )
   }
 }
 
@@ -4141,7 +4191,10 @@ fn talked(
           logs,
           list.append(frames, [
             character_frame.vendor_items_frame(unit_id:, vendor:),
-            character_frame.buyback_list_frame(entries: state.buyback.entries),
+            character_frame.buyback_list_frame(
+              tables: rules.tables,
+              entries: state.buyback.entries,
+            ),
           ]),
           told,
           unlock,
@@ -5929,6 +5982,7 @@ fn turn_in_answered(
 ) -> #(State, List(Out)) {
   case
     quest_turn_in.answered(
+      tables: rules.tables,
       turn_in:,
       items: state.items,
       currencies: state.currencies,
@@ -7186,14 +7240,35 @@ fn daily_login_answered(
 ) -> #(State, List(Out)) {
   let unix_ms = step.unix_milliseconds(now:)
   case answer {
-    store.DailyLoginClaimed(made:, daily_login: held) ->
+    store.DailyLoginClaimed(
+      made:,
+      daily_login: held,
+      held_items:,
+      account_currencies:,
+    ) -> {
+      let #(state, added) =
+        account_items_added(
+          state: State(..state, daily_login: held),
+          rules:,
+          added: held_items,
+          account_currencies:,
+        )
       claim_saved(
-        state: State(..state, daily_login: held),
+        state:,
         now:,
+        seq: None,
         grow: list.flat_map(placed, fn(one) { one.grow }),
         made:,
-        frames: daily_login.claimed_frames(placed:, made:, held:, unix_ms:),
+        frames: daily_login.claimed_frames(
+          tables: rules.tables,
+          placed:,
+          made:,
+          held:,
+          added:,
+          unix_ms:,
+        ),
       )
+    }
     store.DailyLoginAlreadyClaimed(daily_login: stored) -> {
       // The stored row is counted for today as the character's own row is, with the cap of the
       // last reward day, not the character's own count.
@@ -7222,12 +7297,302 @@ fn daily_login_answered(
   }
 }
 
+/// The entries the account's inventory gained while in the world: held, their currencies' totals
+/// as the store answered them, and the frames that tell them (`account_inventory.added_frames`).
+fn account_items_added(
+  state state: State,
+  rules rules: Rules,
+  added added: List(store.HeldAccountItem),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+) -> #(State, List(Frame)) {
+  let state =
+    State(
+      ..state,
+      account_items: list.append(state.account_items, added),
+      account_currencies: account_currency.saved(
+        account_currencies: state.account_currencies,
+        totals: account_currencies,
+      ),
+    )
+  #(
+    state,
+    account_inventory.added_frames(
+      tables: rules.tables,
+      added:,
+      account_currencies: state.account_currencies,
+    ),
+  )
+}
+
+/// The client's 0x0839: the take of an entry of the account's inventory. `account_inventory.take`
+/// judges the entry, its row and the player as the unit stands, then an item needs room in the
+/// bags. A take that passes asks the store, and nothing changes before its answer. A refused take
+/// is answered with its result, and the client is told to drop an entry the account does not hold.
+fn account_item_take_requested(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  entry_id entry_id: Int,
+) -> #(State, List(Out)) {
+  let named = take_named(entry_id:)
+  case
+    account_inventory.take(
+      tables: rules.tables,
+      held: state.account_items,
+      entry_id:,
+      asker: asker_of(state:, rules:, place: facts.place),
+      dead: facts.life.dead,
+      generic_unlocks: state.generic_unlocks,
+    )
+  {
+    Error(refusal) -> {
+      let removed = case refusal {
+        account_inventory.NotHeld -> [
+          account_inventory.removed_frame(entry_id:),
+        ]
+        account_inventory.RowNotInTables(..)
+        | account_inventory.Refused(..)
+        | account_inventory.PrerequisiteNotMet(..)
+        | account_inventory.UnlockAlreadyHeld -> []
+      }
+      intent_settled(
+        state:,
+        seq:,
+        before: [
+          Log(
+            level: LogWarning,
+            text: named <> ": " <> account_inventory.refusal_text(refusal:),
+          ),
+        ],
+        frames: [
+          account_inventory.result_frame(result: account_inventory.result_code(
+            refusal:,
+          )),
+          ..removed
+        ],
+        told: quiet,
+        copied: [],
+      )
+    }
+    Ok(account_inventory.Take(entry_id:, keeps_entry:, grant:)) -> {
+      let asked = fn(grant) {
+        asks_store(
+          state:,
+          request: store.AccountItems(store.TakeAccountItem(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            entry_id:,
+            keeps_entry:,
+            grant:,
+          )),
+          kind: character_ask.TakingAccountItem(
+            seq:,
+            entry_id:,
+            keeps_entry:,
+            grant:,
+          ),
+        )
+      }
+      case grant {
+        account_inventory.GrantsCurrency(account_currency_type_id:, amount:) ->
+          asked(store.GrantedCurrency(account_currency_type_id:, amount:))
+        account_inventory.GrantsItem(item2_id:) ->
+          placed_item(
+            state:,
+            rules:,
+            now:,
+            seq: Some(seq),
+            item2_id:,
+            amount: 1,
+            named:,
+            then: fn(placed) { asked(store.GrantedItem(placed:)) },
+          )
+      }
+    }
+  }
+}
+
+/// What the log calls the take of an entry.
+fn take_named(entry_id entry_id: Int) -> String {
+  "the take of account inventory entry " <> int.to_string(entry_id)
+}
+
+/// The store answered a take. Taken: the entry leaves the list unless it can be taken again, the
+/// result Ok is told, then the item joins the bags or the currency's total rises. The client's
+/// window starts waiting for the bag only once Ok arrives, so Ok goes before the item. A
+/// currency's old total goes first, as the entry's removal lowers the total the client shows
+/// (`opcode.0x966.order`). An entry another login took is told as gone, with the total the
+/// account holds. A take the store did not save ends the connection, the state kept.
+fn account_item_take_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  entry_id entry_id: Int,
+  keeps_entry keeps_entry: Bool,
+  grant grant: store.AccountItemGrant,
+  answer answer: store.AccountItemsAnswer,
+) -> #(State, List(Out)) {
+  let without_entry = fn(state: State) {
+    State(
+      ..state,
+      account_items: list.filter(state.account_items, fn(held) {
+        held.entry_id != entry_id
+      }),
+    )
+  }
+  // The state with a currency's total as the store answered it, and the 0x0966 of one total.
+  let holding = fn(state: State, account_currency_type_id, amount) {
+    State(
+      ..state,
+      account_currencies: account_currency.saved_total(
+        account_currencies: state.account_currencies,
+        account_currency_type_id:,
+        amount:,
+      ),
+    )
+  }
+  let listed = fn(account_currency_type_id, amount) {
+    account_currency_frame.list_frame(totals: [
+      store.HeldAccountCurrency(account_currency_type_id:, amount:),
+    ])
+  }
+  let ends = fn(level, why) {
+    #(state, [Ends(level:, text: take_named(entry_id:) <> why)])
+  }
+  case answer {
+    store.AccountItemTaken(made:, total:) -> {
+      let #(state, removed) = case keeps_entry {
+        True -> #(state, [])
+        False -> #(without_entry(state), [
+          account_inventory.removed_frame(entry_id:),
+        ])
+      }
+      let ok =
+        list.append(removed, [
+          account_inventory.result_frame(result: daily_login.result_ok),
+        ])
+      case grant, total {
+        store.GrantedItem(placed:), _ ->
+          claim_saved(
+            state:,
+            now:,
+            seq: Some(seq),
+            grow: placed.grow,
+            made:,
+            frames: list.append(
+              ok,
+              item_frame.placed_frames(
+                tables: rules.tables,
+                made:,
+                grow: placed.grow,
+                now_unix_ms: step.unix_milliseconds(now:),
+                reason: item_frame.script,
+              ),
+            ),
+          )
+        store.GrantedCurrency(account_currency_type_id:, amount:), Some(total)
+        -> {
+          let frames =
+            list.flatten([
+              removed,
+              [
+                listed(account_currency_type_id, total - amount),
+                account_currency.total_frame(account_currency_type_id:, total:),
+                account_inventory.result_frame(result: daily_login.result_ok),
+              ],
+            ])
+          intent_settled(
+            state: holding(state, account_currency_type_id, total),
+            seq:,
+            before: [],
+            frames:,
+            told: quiet,
+            copied: [],
+          )
+        }
+        store.GrantedCurrency(..), None ->
+          panic as "a take of a currency is answered with its total"
+      }
+    }
+    store.AccountItemGone(total:) -> {
+      let #(state, totals) = case grant, total {
+        store.GrantedCurrency(account_currency_type_id:, ..), Some(amount) -> #(
+          holding(state, account_currency_type_id, amount),
+          [listed(account_currency_type_id, amount)],
+        )
+        store.GrantedCurrency(..), None | store.GrantedItem(..), _ -> #(
+          state,
+          [],
+        )
+      }
+      intent_settled(
+        state: without_entry(state),
+        seq:,
+        before: [],
+        frames: [
+          account_inventory.result_frame(
+            result: account_inventory.result_invalid_account_item,
+          ),
+          account_inventory.removed_frame(entry_id:),
+          ..totals
+        ],
+        told: quiet,
+        copied: [],
+      )
+    }
+    store.AccountItemNotSaved ->
+      ends(
+        LogWarning,
+        ": a later login holds the character, or the bags are not as the server held them",
+      )
+    store.AccountItemSaveRefused(constraint:) ->
+      ends(
+        LogError,
+        ": the store refused the change by the constraint " <> constraint,
+      )
+    store.AccountItemAdded(..) ->
+      panic as "a take of an account item is answered with what it took"
+  }
+}
+
+/// The store answered a new entry of the account's inventory: it is held and told.
+fn account_item_given(
+  state state: State,
+  rules rules: Rules,
+  answer answer: store.AccountItemsAnswer,
+) -> #(State, List(Out)) {
+  case answer {
+    store.AccountItemAdded(held:, account_currencies:) -> {
+      let #(state, frames) =
+        account_items_added(state:, rules:, added: [held], account_currencies:)
+      event_outs(state:, told: Told(..quiet, frames:))
+    }
+    store.AccountItemSaveRefused(constraint:) -> #(state, [
+      Log(
+        level: LogError,
+        text: "a new account item: the store refused it by the constraint "
+          <> constraint,
+      ),
+    ])
+    store.AccountItemTaken(..)
+    | store.AccountItemGone(..)
+    | store.AccountItemNotSaved ->
+      panic as "a new account item is answered with its entry"
+  }
+}
+
 /// A claim of items the store saved: the stacks that grew and the stacks made join the bags, the
 /// client's copy of them is made, `frames` are told and the items' timer is set for what the bags
-/// now hold.
+/// now hold. The intent `seq`, when one asked, is settled with `frames` once the unit holds
+/// the new items.
 fn claim_saved(
   state state: State,
   now now: Now,
+  seq seq: Option(Int),
   grow grow: List(store.StackGrowth),
   made made: List(store.HeldItem),
   frames frames: List(Frame),
@@ -7235,18 +7600,20 @@ fn claim_saved(
   let before = state.items
   let items = list.append(inventory.grown(items: before, grow:), made)
   let state = State(..state, items:)
-  let #(state, copied) = case items != before {
-    True -> {
-      let #(state, out, _) = items_copied(state:, items:, before: [])
-      #(state, out)
-    }
-    False -> #(state, [])
+  let #(state, copied, waits) = case items != before {
+    True -> items_copied(state:, items:, before: [])
+    False -> #(state, [], [])
   }
-  let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
-  #(
-    state,
-    list.flatten([copied, told, items_timer(before:, after: items, now:)]),
-  )
+  let #(state, told) =
+    settled_or_written(
+      state:,
+      seq:,
+      before: copied,
+      frames:,
+      told: quiet,
+      copied: waits,
+    )
+  #(state, list.append(told, items_timer(before:, after: items, now:)))
 }
 
 /// The client's 0x7CE: the claim of a reward track milestone. `contract_track.claim` holds the
@@ -7294,53 +7661,104 @@ fn reward_track_claim_requested(
         },
         contract_track.refusal_text(refusal: why),
       )
-    Ok(claim) ->
-      case inventory.size(items: state.items, tables: rules.tables) {
-        Error(why) -> #(state, [
-          Ends(
-            level: LogError,
-            text: "the reward track claim, whose bags are not read: "
-              <> inventory.describe(refusal: why),
-          ),
-        ])
-        Ok(size) ->
-          case
-            item_placement.place(
-              tables: rules.tables,
-              items: state.items,
-              size:,
-              item2_id: Item2Id(claim.item2_id),
-              amount: claim.amount,
-              unix_ms: step.unix_milliseconds(now:),
-            )
-          {
-            Error(item_placement.NoRoom) ->
-              event_outs(
-                state:,
-                told: Told(..quiet, frames: [
-                  character_frame.generic_error_frame(
-                    code: inventory.inventory_full,
-                  ),
-                ]),
-              )
-            Error(item_placement.Unread(text:)) ->
-              refused(LogError, "the item is not read: " <> text)
-            Ok(#(placed, _)) ->
-              asks_store(
-                state:,
-                request: store.Items(store.ClaimRewardTrack(
-                  account_id: rules.account_id,
-                  character_id: state.character_id,
-                  session_epoch: state.saves.session_epoch,
-                  expected_claimed_mask: claim.expected_mask,
-                  row: claim.row,
-                  placed:,
-                  credits_held:,
-                  credits_after: claim.credits_after,
-                )),
-                kind: character_ask.ClaimingRewardTrack(placed:, credits_held:),
-              )
-          }
+    Ok(claim) -> {
+      let asked = fn(reward, grow) {
+        asks_store(
+          state:,
+          request: store.Items(store.ClaimRewardTrack(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            expected_claimed_mask: claim.expected_mask,
+            row: claim.row,
+            reward:,
+            credits_held:,
+            credits_after: claim.credits_after,
+          )),
+          kind: character_ask.ClaimingRewardTrack(grow:, credits_held:),
+        )
+      }
+      case claim.choice {
+        contract_track.ChosenAccountItem(account_item_id:) ->
+          asked(store.TrackAccountItem(account_item_id:), [])
+        contract_track.ChosenItem(item2_id:, amount:) ->
+          placed_item(
+            state:,
+            rules:,
+            now:,
+            seq: None,
+            item2_id: Item2Id(item2_id),
+            amount:,
+            named: "the reward track claim",
+            then: fn(placed) { asked(store.TrackItem(placed:), placed.grow) },
+          )
+      }
+    }
+  }
+}
+
+/// An item of a claim or a take placed in the bags, and `then` told where. No room is answered
+/// with the 0x106 code 27 (a full bag) as a quest turn-in is, and nothing changes; an item the
+/// tables do not read is logged as an error, and bags not read end the connection. `named` is
+/// what the log calls the claim.
+fn placed_item(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Option(Int),
+  item2_id item2_id: Item2Id,
+  amount amount: Int,
+  named named: String,
+  then then: fn(store.Placed) -> #(State, List(Out)),
+) -> #(State, List(Out)) {
+  case inventory.size(items: state.items, tables: rules.tables) {
+    Error(why) -> #(state, [
+      Ends(
+        level: LogError,
+        text: named
+          <> ", whose bags are not read: "
+          <> inventory.describe(refusal: why),
+      ),
+    ])
+    Ok(size) ->
+      case
+        item_placement.place(
+          tables: rules.tables,
+          items: state.items,
+          size:,
+          item2_id:,
+          amount:,
+          unix_ms: step.unix_milliseconds(now:),
+        )
+      {
+        Error(item_placement.NoRoom) ->
+          settled_or_written(
+            state:,
+            seq:,
+            before: [],
+            frames: [
+              character_frame.generic_error_frame(
+                code: inventory.inventory_full,
+              ),
+            ],
+            told: quiet,
+            copied: [],
+          )
+        Error(item_placement.Unread(text:)) ->
+          settled_or_written(
+            state:,
+            seq:,
+            before: [
+              Log(
+                level: LogError,
+                text: named <> ": the item is not read: " <> text,
+              ),
+            ],
+            frames: [],
+            told: quiet,
+            copied: [],
+          )
+        Ok(#(placed, _)) -> then(placed)
       }
   }
 }
@@ -7358,14 +7776,16 @@ fn with_reward_track(
   ]
 }
 
-/// The store answered a reward track claim. Saved: the item joins the bags, the credits and the
-/// track's row are held as saved, and the client is told the item, the credits when they rose and
-/// the track's state. A bit another sitting stored first leaves the bags and the credits alone: the
-/// stored row is held and sent. A claim the store did not save ends the connection, the state kept.
+/// The store answered a reward track claim. Saved: the item joins the bags, or the entry the
+/// account's inventory, the credits and the track's row are held as saved, and the client is told
+/// the item or the entry, the credits when they rose and the track's state. A bit another sitting
+/// stored first leaves the bags and the credits alone: the stored row is held and sent. A claim the
+/// store did not save ends the connection, the state kept.
 fn reward_track_claim_answered(
   state state: State,
+  rules rules: Rules,
   now now: Now,
-  placed placed: store.Placed,
+  grow grow: List(store.StackGrowth),
   credits_held credits_held: Int,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
@@ -7376,28 +7796,45 @@ fn reward_track_claim_answered(
     )
   }
   case answer {
-    store.RewardTrackClaimed(made:, credits:, row:) ->
-      claim_saved(
-        state: State(
-          ..with_row(state, row),
-          currencies: currency.with_amount(
-            currencies: state.currencies,
-            currency_type_id: currency.credits_type,
-            total: credits,
+    store.RewardTrackClaimed(
+      made:,
+      credits:,
+      row:,
+      held_items:,
+      account_currencies:,
+    ) -> {
+      let #(state, added) =
+        account_items_added(
+          state: State(
+            ..with_row(state, row),
+            currencies: currency.with_amount(
+              currencies: state.currencies,
+              currency_type_id: currency.credits_type,
+              total: credits,
+            ),
           ),
-        ),
+          rules:,
+          added: held_items,
+          account_currencies:,
+        )
+      claim_saved(
+        state:,
         now:,
-        grow: placed.grow,
+        seq: None,
+        grow:,
         made:,
         frames: contract_track.claimed_frames(
-          placed:,
+          tables: rules.tables,
+          grow:,
           made:,
+          added:,
           credits_before: credits_held,
           credits_after: credits,
           row:,
           now_unix_ms: step.unix_milliseconds(now:),
         ),
       )
+    }
     store.RewardTrackAlreadyClaimed(row:) -> {
       let #(state, told) =
         event_outs(
@@ -8815,6 +9252,7 @@ fn move_answered(
   let held_before = state.items
   let #(items, effects) =
     inventory.answered(
+      tables: rules.tables,
       items: state.items,
       moving:,
       answer:,
@@ -8886,6 +9324,7 @@ fn satchel_move_answered(
   let held_before = state.items
   let #(items, materials, effects) =
     satchel_move.answered(
+      tables: rules.tables,
       items: state.items,
       materials: state.materials,
       moving:,
@@ -8931,6 +9370,7 @@ fn buy_answered(
     effects:,
   ) =
     vendor_purchase.answered(
+      tables: rules.tables,
       purchase:,
       items: state.items,
       currencies: state.currencies,
@@ -8986,6 +9426,7 @@ fn sale_answered(
   let held_before = state.items
   let #(items, currencies, buyback, effects) =
     vendor_sale.answered(
+      tables: rules.tables,
       sale:,
       items: state.items,
       currencies: state.currencies,
@@ -10098,6 +10539,7 @@ fn bag_taken(
 /// tells DbFailure. Any other answer ends the connection, the state kept.
 fn loot_bag_answered(
   state state: State,
+  rules rules: Rules,
   now now: Now,
   bag bag: HeldItem,
   bag_after bag_after: Int,
@@ -10107,7 +10549,7 @@ fn loot_bag_answered(
 ) -> #(State, List(Out)) {
   case answer, placed.make {
     store.ItemMade(item_guid:), [stack] ->
-      bag_saved(state:, now:, bag:, bag_after:, placed:, made: [
+      bag_saved(state:, rules:, now:, bag:, bag_after:, placed:, made: [
         store.HeldItem(
           item_guid:,
           item2_id: placed.item2_id,
@@ -10118,7 +10560,7 @@ fn loot_bag_answered(
         ),
       ])
     store.ItemsSaved, [] ->
-      bag_saved(state:, now:, bag:, bag_after:, placed:, made: [])
+      bag_saved(state:, rules:, now:, bag:, bag_after:, placed:, made: [])
     store.ItemsNotSaved, _ ->
       bag_not_saved(
         state:,
@@ -10187,6 +10629,7 @@ fn bag_not_saved(
 /// The saved opening of `bag`: the items change, and the client is told in order.
 fn bag_saved(
   state state: State,
+  rules rules: Rules,
   now now: Now,
   bag bag: HeldItem,
   bag_after bag_after: Int,
@@ -10238,7 +10681,12 @@ fn bag_saved(
         )
       }),
       list.map(made, fn(stack) {
-        item_frame.held_item_frame(item: stack, now_unix_ms: unix_ms, reason:)
+        item_frame.held_item_frame(
+          tables: rules.tables,
+          item: stack,
+          now_unix_ms: unix_ms,
+          reason:,
+        )
       }),
     ])
   let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
@@ -10419,7 +10867,12 @@ fn craft_saved(
         )
       }),
       list.map(made, fn(stack) {
-        item_frame.held_item_frame(item: stack, now_unix_ms: unix_ms, reason:)
+        item_frame.held_item_frame(
+          tables: rules.tables,
+          item: stack,
+          now_unix_ms: unix_ms,
+          reason:,
+        )
       }),
       character_frame.supply_satchel_frames(changes: crafted.satchel),
       case entry.experience == crafted.entry.experience {

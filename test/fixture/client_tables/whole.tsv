@@ -42,7 +42,9 @@ Item2Family
 Item2Type
 ItemBudget
 ItemProficiency
+ItemQuality
 ItemRandomStat
+ItemRuneInstance
 ItemSlot
 ItemStat
 LevelDifferentialAttribute

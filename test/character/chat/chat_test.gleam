@@ -31,6 +31,7 @@ import genesis_prime/data/message/chat_line.{type ChatLine, ChatLine}
 import genesis_prime/data/message/chat_line_accepted.{ChatLineAccepted}
 import genesis_prime/data/message/chat_result.{ChatResult}
 import genesis_prime/data/message/chat_zone_named.{ChatZoneNamed}
+import genesis_prime/data/message/item_added
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/message/whisper_failed.{
@@ -47,6 +48,7 @@ import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Line, Said, Speaker}
+import genesis_prime/shared/item/item_frame
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -856,10 +858,14 @@ fn say_linking(
 pub fn chat_link_a_held_item_is_sent_as_item_data_test() -> Nil {
   use <- owned_test.run(5000)
   let sword =
-    chat_support.held(guid: 77, item2_id: 1234, random_stats: 0x0123456789ABCD)
+    chat_support.held(
+      guid: 77,
+      item2_id: 14_838,
+      random_stats: 0x0123456789ABCD,
+    )
   let effects =
     say_linking(formats: [guid_link(start: 4, end: 11, guid: 77)], items: [
-      chat_support.held(guid: 5, item2_id: 99, random_stats: 0),
+      chat_support.held(guid: 5, item2_id: 20_791, random_stats: 0),
       sword,
     ])
   let assert [Said(line:, ..)] = said_to_the_map(effects)
@@ -871,7 +877,7 @@ pub fn chat_link_a_held_item_is_sent_as_item_data_test() -> Nil {
 
 pub fn chat_link_a_guid_not_held_is_dropped_or_kept_as_the_client_reads_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
+  let sword = chat_support.held(guid: 77, item2_id: 14_838, random_stats: 3)
   let effects =
     say_linking(
       formats: [
@@ -894,8 +900,8 @@ pub fn chat_link_a_guid_not_held_is_dropped_or_kept_as_the_client_reads_test() -
 
 pub fn chat_link_the_speakers_own_line_carries_the_item_records_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
-  let shield = chat_support.held(guid: 78, item2_id: 4321, random_stats: 0)
+  let sword = chat_support.held(guid: 77, item2_id: 14_838, random_stats: 3)
+  let shield = chat_support.held(guid: 78, item2_id: 16_053, random_stats: 0)
   let effects =
     say_linking(
       formats: [
@@ -915,13 +921,13 @@ pub fn chat_link_the_speakers_own_line_carries_the_item_records_test() -> Nil {
 
 pub fn chat_link_other_formats_are_relayed_unchanged_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
+  let sword = chat_support.held(guid: 77, item2_id: 14_838, random_stats: 3)
   let formats = [
     Kind1(ChatFormatKind1(start: 1, end: 2, field_4: 3)),
     chat_format.ItemId(chat_format_item_id.ChatFormatItemId(
       start: 0,
       end: 4,
-      item_id: 1234,
+      item_id: 14_838,
     )),
     chat_format.QuestId(chat_format_quest_id.ChatFormatQuestId(
       start: 5,
@@ -2323,12 +2329,19 @@ fn whisper_linking(
 pub fn chat_link_a_whisper_to_another_player_tells_a_held_item_as_item_data_and_answers_with_its_record_test() -> Nil {
   use <- owned_test.run(5000)
   let sword =
-    chat_support.held(guid: 77, item2_id: 1234, random_stats: 0x0123456789ABCD)
+    chat_support.held(
+      guid: 77,
+      item2_id: 14_838,
+      random_stats: 0x0123456789ABCD,
+    )
   let #(chat, effects) =
     whisper_linking(
       target: "Cd Ef",
       formats: [guid_link(start: 4, end: 11, guid: 77)],
-      items: [chat_support.held(guid: 5, item2_id: 99, random_stats: 0), sword],
+      items: [
+        chat_support.held(guid: 5, item2_id: 20_791, random_stats: 0),
+        sword,
+      ],
     )
   let assert chat_tell.Whisper(line:, ..) = the_whisper(effects)
   assert line.formats == [item_link(start: 4, end: 11, item: sword)]
@@ -2342,7 +2355,7 @@ pub fn chat_link_a_whisper_to_another_player_tells_a_held_item_as_item_data_and_
 
 pub fn chat_link_a_whisper_to_oneself_shows_the_item_data_and_the_accept_carries_its_record_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
+  let sword = chat_support.held(guid: 77, item2_id: 14_838, random_stats: 3)
   let #(_, effects) =
     whisper_linking(
       target: "ab cd",
@@ -2360,7 +2373,7 @@ pub fn chat_link_a_whisper_to_oneself_shows_the_item_data_and_the_accept_carries
 
 pub fn chat_link_a_whisper_naming_an_item_the_speaker_does_not_hold_drops_the_link_test() -> Nil {
   use <- owned_test.run(5000)
-  let sword = chat_support.held(guid: 77, item2_id: 1234, random_stats: 3)
+  let sword = chat_support.held(guid: 77, item2_id: 14_838, random_stats: 3)
   let unheld = [guid_link(start: 0, end: 3, guid: 41)]
   let #(chat, effects) =
     whisper_linking(target: "Cd Ef", formats: unheld, items: [sword])
@@ -2799,4 +2812,37 @@ fn said_to(
     incarnation: reader.incarnation,
     said:,
   )
+}
+
+pub fn a_chat_link_carries_the_same_item_words_as_the_bag_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Item2 1139: armor with one rune slot (`0x14040efb0`).
+  let armor = chat_support.held(guid: 77, item2_id: 1139, random_stats: 0)
+  let in_bag =
+    item_frame.held_item_frame(
+      tables: character_tables.shared(),
+      item: armor,
+      now_unix_ms: 0,
+      reason: 0,
+    )
+  let assert Ok(bag) = item_added.decode(in_bag.body) as "0x111 decodes"
+  let effects =
+    say_linking(formats: [guid_link(start: 4, end: 11, guid: 77)], items: [
+      armor,
+    ])
+  let assert [Said(line:, ..)] = said_to_the_map(effects)
+  let assert [
+    chat_format.ItemRecord(chat_format_item_record.ChatFormatItemRecord(
+      item: linked,
+      ..,
+    )),
+  ] = line.formats
+    as "the link is sent as item data"
+  assert linked.random_stats == 0x0100000000000000
+    as "0x14040bd50: armor is linked as version 1"
+  assert list.contains([128, 256, 384, 512, 640, 768], linked.rune_slots)
+    as "opcode.0x111.rune_words: the link types the armor's slot with an element"
+  assert #(linked.random_stats, linked.rune_slots)
+    == #(bag.held_item.item.random_stats, bag.held_item.item.rune_slots)
+    as "the link shows the item the bag holds"
 }

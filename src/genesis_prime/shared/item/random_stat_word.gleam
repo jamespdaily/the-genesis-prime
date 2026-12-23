@@ -25,13 +25,17 @@ const version = 1
 /// so an item that rolled nothing keeps the word that means none.
 pub fn of_choices(choices choices: List(Int)) -> Int {
   use <- bool.guard(list.all(choices, fn(choice) { choice == 0 }), 0)
-  list.index_fold(
-    choices,
-    int.bitwise_shift_left(version, 56),
-    fn(word, choice, index) {
-      int.bitwise_or(word, int.bitwise_shift_left(choice, 8 * index))
-    },
-  )
+  list.index_fold(choices, versioned(word: 0), fn(word, choice, index) {
+    int.bitwise_or(word, int.bitwise_shift_left(choice, 8 * index))
+  })
+}
+
+/// `word`, or version 1 with no choice for the word 0 that means none: the client counts
+/// it as holding no data (`has_data`) but builds rune data only for a word with a version
+/// (0x14040bd50).
+pub fn versioned(word word: Int) -> Int {
+  use <- bool.guard(word != 0, word)
+  int.bitwise_shift_left(version, 56)
 }
 
 /// Whether the client reads the word as holding data: its version is not 0 and
