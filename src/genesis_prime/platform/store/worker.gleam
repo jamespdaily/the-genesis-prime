@@ -1349,11 +1349,13 @@ fn friendship_changed(
 /// too and answers `MailRefused`. `Error(Nil)` when the database is away.
 ///
 /// ```
-/// SendMail        ─▶ send_mail ─ not held: back ─▶ move_items_to_mail ─ fewer than named: back
+/// SendMail        ─▶ send_mail (its debit is cost + gift_credits) ─ not held: back
+///                 ─▶ move_items_to_mail ─ fewer than named: back
 /// SettleMail      ─▶ bring_mail_home ─ not held: back ─▶ list_due_mail ─▶ list_due_mail_items
 /// TakeMailItem    ─▶ lock_mail ─▶ take_mail_item ─ no row: back
 /// TakeMailCredits ─▶ lock_mail ─▶ set_currency ─ no row: back ─▶ empty_mail_gift ─ no row: back
-/// MarkMailRead, DeleteMail ─▶ their one statement
+/// MarkMailRead    ─▶ lock_mail ─▶ mark_mail_read
+/// DeleteMail      ─▶ lock_mail ─▶ delete_mail
 /// ```
 fn mail(
   pool: Pool,
@@ -5592,8 +5594,9 @@ type CreateRow {
 }
 
 /// Deletes the account's character with the id, which the statement names the account for too,
-/// after the character's row lock (lock_character_for_save.sql, so a join of the character
-/// that is in flight ends first), the row locks of its custom chat channels
+/// after the character's row lock (lock_character_for_delete.sql, so a join of the character and a
+/// mail to it that are in flight end first; no row ends the delete before it changes anything),
+/// the row locks of its custom chat channels
 /// (lock_character_chat_channels.sql): the delete removes member rows, and the table's trigger
 /// that keeps a channel whole must decide on rows no leave, kick, pass or join is changing,
 /// and the row lock of its guild (lock_guild_of_character.sql). The guild and the rank are
@@ -5612,11 +5615,12 @@ fn delete_character(
   use answers <- result.map(
     query(fn() {
       in_transaction(pool, fn(connection) {
-        use _ <- result.try(sql.lock_character_for_save(
+        use held <- result.try(sql.lock_character_for_delete(
           connection,
           character_id,
           account_id,
         ))
+        use <- bool.guard(held.rows == [], Ok(one(NoSuchCharacter)))
         use _ <- result.try(sql.lock_character_chat_channels(
           connection,
           character_id,
