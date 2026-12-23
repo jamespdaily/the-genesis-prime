@@ -253,6 +253,8 @@ pub type Settings {
     guilds: Name(Call(guilds_rule.Message, guilds_rule.Addressed)),
     /// How long the guilds service has to stop.
     guilds_shutdown_ms: Int,
+    /// How long the guilds service waits (`guilds_rule.Settings`).
+    guilds_limits: guilds_rule.Settings,
     /// Where the game connections are found, made once with
     /// `registry.new`.
     registry: Registry(Message),
@@ -1061,6 +1063,7 @@ pub fn guilds(
   |> supervisor.add(service_shell.supervised(
     name: settings.guilds,
     settings: guilds_service.settings(
+      limits: settings.guilds_limits,
       reach: connection_reach(settings, fn(_to, addressed) {
         Ok(SentByGuilds(addressed:))
       }),

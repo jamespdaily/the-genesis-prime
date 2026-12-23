@@ -13,6 +13,7 @@ import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/platform/client_connection.{type Bucket}
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/group_registry
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/login/sts_connection
@@ -165,6 +166,7 @@ pub fn settings_over(
       guilds: process.new_name("guilds"),
       groups_shutdown_ms: 1500,
       guilds_shutdown_ms: 1500,
+      guilds_limits: guilds_rule.rule().settings,
       registry: registry.new(),
       service_time:,
       who: server.Who(

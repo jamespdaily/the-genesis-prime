@@ -41,6 +41,7 @@ import genesis_prime/platform/client_connection.{type Bucket}
 import genesis_prime/platform/digest
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/group_registry
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/health/health.{type Target, LookSettings, Target}
 import genesis_prime/platform/health/look
 import genesis_prime/platform/health/looker
@@ -605,6 +606,7 @@ pub fn settings(
     guilds: process.new_name("guilds"),
     groups_shutdown_ms: 5000,
     guilds_shutdown_ms: 5000,
+    guilds_limits: guilds_rule.rule().settings,
     registry: registry.new(),
     service_time: service_shell.real_time(),
     who: who(),

@@ -29,12 +29,16 @@ import platform/store/guild_store_support
 import root/ask_support
 import support/driven_time
 import support/login_support
+import support/mailbox_support
 import tools/open_wait
 import tools/owned_test
 
 const realm = 1
 
 const now_unix_ms = 1_700_000_000_000
+
+/// A wait of the service's that no passing test reaches.
+const beyond_the_test_ms = 600_000
 
 /// A guild of two members, the first its leader: the ids of the two characters and of the
 /// guild.
@@ -148,10 +152,17 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
   let #(leader, member, guild_id) = a_guild_of_two(store:)
   // The service's clock is the test's: the settle's timer of 0 ms fires when the test moves it.
   let time = driven_time.new()
+  let settings = login_support.servers_settings_on(time:)
+  // The store's answer and a roster request are waited for past the test's end.
   let settings =
     server.Settings(
-      ..login_support.servers_settings_on(time:),
+      ..settings,
       store: store.name,
+      guilds_limits: guilds_rule.Settings(
+        ..settings.guilds_limits,
+        ask_ms: beyond_the_test_ms,
+        request_ms: beyond_the_test_ms,
+      ),
     )
   let assert Ok(tree) =
     supervisor.new(supervisor.OneForOne)
@@ -184,7 +195,9 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
 
   let assert Ok(old) = process.named(settings.guilds)
   process.kill(old)
-  let _new = ask_support.await_new_pid(name: settings.guilds, not: old)
+  let new = ask_support.await_new_pid(name: settings.guilds, not: old)
+  // The new service has read the clock once it takes a message, so the advance finds it.
+  let _ = mailbox_support.settled(new)
   // The connection's watch ends with the service, and it enters again.
   let assert Ok(#(one, effects)) =
     guild.watch_ended(

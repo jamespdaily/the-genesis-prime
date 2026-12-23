@@ -27,6 +27,7 @@
 
 import envoy
 import genesis_prime
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/migration.{Recorded}
 import genesis_prime/platform/readiness
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
@@ -235,6 +236,7 @@ pub fn main() -> Nil {
       guilds: process.new_name("guilds"),
       groups_shutdown_ms: 3000,
       guilds_shutdown_ms: 3000,
+      guilds_limits: guilds_rule.rule().settings,
       tree_restarts: case mode {
         GivesUp -> gives_up_restarts
         Serving

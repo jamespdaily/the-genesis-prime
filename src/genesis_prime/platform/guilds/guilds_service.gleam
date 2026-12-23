@@ -5,6 +5,7 @@ import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/service/service.{type Reach, type Sent}
 import genesis_prime/platform/service/shell as service_shell
 import genesis_prime/platform/step/deadline.{type Deadline}
+import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
 import gleam/option.{None}
 
@@ -18,8 +19,9 @@ pub type Settings =
     guilds_rule.Addressed,
   )
 
-/// The guilds rule, with `directory` to carry its store asks.
+/// The guilds rule with the waits `limits`, and `directory` to carry its store asks.
 pub fn settings(
+  limits limits: guilds_rule.Settings,
   reach reach: Reach(guilds_rule.Addressed),
   directory directory: fn(store.Request, Deadline, fn(store.Answer) -> Nil) ->
     Result(Sent, Nil),
@@ -27,7 +29,7 @@ pub fn settings(
   time time: service_shell.ServiceTime,
 ) -> Settings {
   service_shell.Settings(
-    rule: guilds_rule.rule(),
+    rule: step.Rule(..guilds_rule.rule(), settings: limits),
     reach:,
     directory:,
     shutdown_ms:,
