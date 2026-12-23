@@ -392,6 +392,12 @@ pub fn judging_the_worlds_one_at_a_time_holds_less_than_judging_all_rows_at_once
   // the same direction is measured by hand (world 51 alone held 575 MiB of main heap at
   // its judged mark against 991 MiB for all rows). A change of the rows' size moves
   // both heaps, so the bound is chosen again by that bisection.
+  //
+  // The one-time builds the judging reads come first: one that ran inside the bounded
+  // process would be counted on its heap, and the test would fail when it runs first.
+  let _tables = character_tables.content_tables()
+  let _formulas = rating_support.formulas()
+  let _kinds = spawn_support.kinds()
   assert heap_bound.within(words: heap_words, body: started_by_world)
     == Ok(3 * rows_each)
     as "the world-by-world judging of all three worlds ends within the bound"
