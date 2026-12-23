@@ -69,7 +69,7 @@ import sys
 import tempfile
 import time
 import unittest
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from unittest import mock
 
@@ -544,6 +544,37 @@ class PostgresTest(PlantedTestCase):
         self.assertIn(POSTGRES_MAJOR, missing.part)
         self.assert_found(missing, "17")
         self.assert_fix(missing, POSTGRES_MAJOR)
+
+    def test_a_postgres_clock_is_wrong_only_outside_the_time_its_question_took(self):
+        rows = [
+            # clock ahead by, seconds before the answer, seconds after it, what is reported
+            ("the same clock, a quick answer", 0.0, 0.0, 0.0, None),
+            ("the same clock, a connection that took 2.4 s", 0.0, 2.4, 0.0, None),
+            ("the same clock, a psql that took 2.4 s to end", 0.0, 0.0, 2.4, None),
+            ("ahead by less than the tolerance", 0.9, 0.0, 0.0, None),
+            ("ahead by more", 1.5, 0.0, 0.0, "+1.5 seconds"),
+            ("behind by more", -1.5, 0.0, 0.0, "-1.5 seconds"),
+            ("ahead by an hour, a slow answer", 3600.0, 2.4, 0.0, "+3600.0 seconds"),
+        ]
+        for why, ahead, before, after, reported in rows:
+            with self.subTest(why):
+                machine = self.plant(postgres_clock_offset=ahead)
+                now = [1_000_000.0]
+
+                def slow_run(argv, run=machine.run, now=now, before=before, after=after):
+                    now[0] += before
+                    answer = run(argv)
+                    now[0] += after
+                    return answer
+
+                with mock.patch("time.time", lambda now=now: now[0]):
+                    result = setup_check.check_postgres(replace(machine, run=slow_run))
+                if reported is None:
+                    self.assertEqual(result, [])
+                else:
+                    missing = self.only(result)
+                    self.assert_part(missing, "clock")
+                    self.assertIn(reported, missing.found)
 
     def test_a_postgres_built_without_icu_is_named_with_what_to_run_instead(self):
         missing = self.only(setup_check.check_postgres(self.plant(postgres_icu=False)))
