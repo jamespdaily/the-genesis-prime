@@ -1029,6 +1029,7 @@ fn put_worlds(
         list.map(spawns, fn(spawn) { spawn.id }),
         list.map(objects, fn(object) { object.id }),
       )),
+      beaconed: set.new(),
     ),
   )
   content_class_resource.put(key:, classes: class_resource_support.classes())

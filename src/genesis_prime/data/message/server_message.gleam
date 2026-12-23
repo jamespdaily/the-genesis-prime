@@ -168,6 +168,7 @@ import genesis_prime/data/message/path_episode_progress.{
   type PathEpisodeProgress,
 }
 import genesis_prime/data/message/path_experience.{type PathExperience}
+import genesis_prime/data/message/path_mission_update.{type PathMissionUpdate}
 import genesis_prime/data/message/path_unlock_result.{type PathUnlockResult}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
@@ -319,6 +320,7 @@ pub type ServerMessage {
   PlayerPath(message: PlayerPath)
   PathClear(message: PathClear)
   PathEpisodeProgress(message: PathEpisodeProgress)
+  PathMissionUpdate(message: PathMissionUpdate)
   PathCurrentEpisode(message: PathCurrentEpisode)
   PathChangeResult(message: PathChangeResult)
   PathUnlockResult(message: PathUnlockResult)
@@ -631,6 +633,8 @@ pub fn decode(
         path_episode_progress.decode,
         PathEpisodeProgress,
       )
+    0x06BB ->
+      decoded(body, message_id, path_mission_update.decode, PathMissionUpdate)
     0x06BF ->
       decoded(body, message_id, path_current_episode.decode, PathCurrentEpisode)
     0x06B3 ->
@@ -1062,6 +1066,7 @@ pub fn name(message: ServerMessage) -> String {
     PlayerPath(..) -> "player_path"
     PathClear(..) -> "path_clear"
     PathEpisodeProgress(..) -> "path_episode_progress"
+    PathMissionUpdate(..) -> "path_mission_update"
     PathCurrentEpisode(..) -> "path_current_episode"
     PathChangeResult(..) -> "path_change_result"
     PathUnlockResult(..) -> "path_unlock_result"

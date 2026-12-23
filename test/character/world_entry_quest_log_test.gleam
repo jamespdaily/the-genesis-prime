@@ -449,6 +449,7 @@ pub fn a_used_spawn_the_loaded_world_lacks_is_dropped_at_load_and_reported_test(
         ],
         spawns: spawn_id.LoadedSpawns(
           ids: set.from_list([SpawnId(5), SpawnId(7), SpawnId(placed)]),
+          beaconed: set.new(),
         ),
         unset:,
       )

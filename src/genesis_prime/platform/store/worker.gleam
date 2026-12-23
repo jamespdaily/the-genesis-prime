@@ -116,8 +116,9 @@ import genesis_prime/platform/store/store.{
   type FriendshipType, type FriendshipsAnswer, type FriendshipsRequest,
   type HeldItem, type ItemFill, type ItemWords, type ItemsAnswer,
   type ItemsRequest, type ListedCharacter, type MoveAnswer, type MoveRequest,
-  type Naming, type NewCharacter, type NewItem, type QuestRow, type RenameAnswer,
-  type Request, type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
+  type Naming, type NewCharacter, type NewItem, type PathMissionsAnswer,
+  type PathMissionsRequest, type QuestRow, type RenameAnswer, type Request,
+  type SchematicsAnswer, type SchematicsRequest, type SelectAnswer,
   type SelectRequest, type TradeskillsAnswer, type TradeskillsRequest,
   type UnsetItem, type WorldAnswer, type WorldRequest, AbilityTierRow, Account,
   AccountFound, AccountId, Achievements, AchievementsAlreadyStored,
@@ -129,22 +130,23 @@ import genesis_prime/platform/store/store.{
   CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
   Deleted, ExperienceRefused, FillCharges, FindAccount, FindCharacterByName,
   ForAchievements, ForBind, ForFriendships, ForInfo, ForItems, ForLogin, ForMove,
-  ForSchematics, ForSelect, ForTradeskills, ForWorld, Friend, FriendAndRival,
-  FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
+  ForPathMissions, ForSchematics, ForSelect, ForTradeskills, ForWorld, Friend,
+  FriendAndRival, FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
   FriendshipRefused, FriendshipSaved, Friendships, HealthRefused, HeldCurrency,
   HeldItem, Ignore, Info, InfoNotFound, ItemMade, ItemWords, Items,
   ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
   ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveFromSatchel,
   MoveItems, MoveToSatchel, NameBreaksRule, NameStands, NameTaken, NeedsRename,
   NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
-  NotHeld, NotTheAccounts, NothingSaved, PlaceRefused, PlaceSaved,
-  QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
-  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePlace,
-  SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
-  SellToVendor, SetAccountCurrency, SetCurrency, SetFriendshipNote, SpendItem,
-  SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
-  TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
-  UnlockPath, UnsetItem, UsedSpawn, World,
+  NotHeld, NotTheAccounts, NothingSaved, PathMissions, PathMissionsAlreadyStored,
+  PathMissionsNotHeld, PathMissionsRefused, PathMissionsSaved, PlaceRefused,
+  PlaceSaved, QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter,
+  Renamed, RetypeFriendship, Rival, SaveAchievements, SaveBindPoint,
+  SavePathMissions, SavePlace, SaveRefused, SaveTradeskills, SchematicRefused,
+  Schematics, Select, SellToVendor, SetAccountCurrency, SetCurrency,
+  SetFriendshipNote, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
+  TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
+  TurnedIn, Unavailable, UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/dynamic/decode
@@ -280,6 +282,17 @@ const character_achievement_word_b_in_range =
 const character_achievement_completed_filetime_is_not_negative =
   "character_achievement_completed_filetime_is_not_negative"
 
+/// The checks of the character_path_mission table (migration 0100) that a save can break: a
+/// mission id is 1 to 32,767 and each of its two words is one 32-bit word. A save that a check
+/// refuses answers `PathMissionsRefused` with the check's name.
+const character_path_mission_id_in_range = "character_path_mission_id_in_range"
+
+const character_path_mission_objective_word_in_range =
+  "character_path_mission_objective_word_in_range"
+
+const character_path_mission_state_word_in_range =
+  "character_path_mission_state_word_in_range"
+
 /// The foreign key and the checks of the character_friendship table (migration 0074) that an add
 /// can break: the character the entry names exists, it is not the owner and the note fits the
 /// client's text rule. A write one of them refuses answers `FriendshipRefused` with its name.
@@ -376,6 +389,9 @@ pub fn mapped_constraints() -> List(String) {
     character_achievement_word_a_in_range,
     character_achievement_word_b_in_range,
     character_achievement_completed_filetime_is_not_negative,
+    character_path_mission_id_in_range,
+    character_path_mission_objective_word_in_range,
+    character_path_mission_state_word_in_range,
     character_friendship_other_character_exists,
     character_friendship_not_self,
     character_friendship_note_fits_the_client,
@@ -629,6 +645,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Achievements(request:) ->
       achievements(pool, request)
       |> result.map(ForAchievements)
+    PathMissions(request:) ->
+      path_missions(pool, request)
+      |> result.map(ForPathMissions)
     store.Titles(request:) ->
       titles(pool, request)
       |> result.map(store.ForTitles)
@@ -820,6 +839,58 @@ fn achievements(
       }
     },
     refused: AchievementsRefused,
+  )
+}
+
+/// Runs the player's path mission save: one transaction, the character's row lock
+/// (lock_character_for_save.sql) and then save_character_path_missions.sql, which names the
+/// account, the character, the epoch, the rows and the four path experience totals, so a
+/// completed mission and the experience it gave are stored together. Values stored are
+/// `PathMissionsSaved`, values the database already holds `PathMissionsAlreadyStored`, a
+/// character another login holds `PathMissionsNotHeld`, and a refusal of a check
+/// `PathMissionsRefused` (the transaction rolled back); `Error(Nil)` when the database is away.
+fn path_missions(
+  pool: Pool,
+  request: PathMissionsRequest,
+) -> Result(PathMissionsAnswer, Nil) {
+  let SavePathMissions(
+    account_id:,
+    character_id:,
+    session_epoch:,
+    missions:,
+    path_experience:,
+  ) = request
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let attempted =
+    locked(pool:, account_id:, character_id:, statement: fn(connection) {
+      sql.save_character_path_missions(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        list.map(missions, fn(row) { row.path_mission_id }),
+        list.map(missions, fn(row) { row.completed }),
+        list.map(missions, fn(row) { row.objective_word }),
+        list.map(missions, fn(row) { row.state_word }),
+        path_experience.soldier,
+        path_experience.settler,
+        path_experience.scientist,
+        path_experience.explorer,
+      )
+    })
+  one_row_answer(
+    attempted,
+    answer: fn(row) {
+      case row {
+        sql.SaveCharacterPathMissionsRow(held: 0, ..) -> PathMissionsNotHeld
+        sql.SaveCharacterPathMissionsRow(held: _, stored: 0) ->
+          PathMissionsAlreadyStored
+        sql.SaveCharacterPathMissionsRow(held: _, stored: _) ->
+          PathMissionsSaved
+      }
+    },
+    refused: PathMissionsRefused,
   )
 }
 
@@ -4378,6 +4449,11 @@ fn load_character(
           sql.load_character_achievements(connection, character_id)
         }),
       )
+      use path_mission_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_path_missions(connection, character_id)
+        }),
+      )
       use title_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_titles(connection, character_id)
@@ -4431,6 +4507,7 @@ fn load_character(
             reward_tracks: reward_track_rows.rows,
             tradeskills: tradeskill_rows.rows,
             achievements: achievement_rows.rows,
+            path_missions: path_mission_rows.rows,
             titles: title_rows.rows,
             satchel: satchel_rows.rows,
             friendships: friendship_rows.rows,
@@ -4461,6 +4538,7 @@ fn load_character(
         reward_tracks: reward_track_rows,
         tradeskills: tradeskill_rows,
         achievements: achievement_rows,
+        path_missions: path_mission_rows,
         titles: title_rows,
         satchel: satchel_rows,
         friendships: friendship_rows,
@@ -4567,6 +4645,14 @@ fn load_character(
             completed_filetime: row.completed_filetime,
           )
         }),
+        path_missions: list.map(path_mission_rows, fn(row) {
+          store.HeldPathMission(
+            path_mission_id: row.path_mission_id,
+            completed: row.completed,
+            objective_word: row.objective_word,
+            state_word: row.state_word,
+          )
+        }),
         materials: list.map(satchel_rows, fn(row) {
           store.HeldMaterial(material_id: row.material_id, count: row.count)
         }),
@@ -4630,6 +4716,7 @@ type LoadRow {
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
+    path_missions: List(sql.LoadCharacterPathMissionsRow),
     titles: List(sql.LoadCharacterTitlesRow),
     satchel: List(sql.LoadCharacterSupplySatchelRow),
     friendships: List(sql.LoadCharacterFriendshipsRow),

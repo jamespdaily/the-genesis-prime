@@ -18,6 +18,7 @@ import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/tradeskill_schematic2
+import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{
@@ -560,6 +561,20 @@ pub fn unit_of(creature creature: Int) -> target_group.Unit {
     unit_race_id: id.UnitRaceId(0),
     set_id: 0,
   )
+}
+
+/// The checklists of the quests' objectives among `checklists`, each as its quest id, its
+/// objective id and itself.
+pub fn quest_checklists(
+  checklists checklists: List(checklist_index.Checklist),
+) -> List(#(Int, Int, checklist_index.Checklist)) {
+  list.filter_map(checklists, fn(checklist) {
+    case checklist.counter {
+      checklist_index.QuestCounter(quest_id:, objective_id:) ->
+        Ok(#(quest_id, objective_id, checklist))
+      checklist_index.PathMissionCounter(..) -> Error(Nil)
+    }
+  })
 }
 
 /// An accepted quest with every objective at progress 0.

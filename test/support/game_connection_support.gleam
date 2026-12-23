@@ -193,7 +193,7 @@ pub fn settings() -> game_connection.Settings {
     tutorial_chain: tutorial_support.none(),
     projector_landings: projector_support.landings(),
     reused_unit_objectives: set.new(),
-    loaded_spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    loaded_spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     bind_places: dict.new(),
     arrival_objectives: set.new(),
     held_objectives: set.new(),
@@ -872,13 +872,15 @@ pub fn joining_holding_account_totals(
     reputations:,
     friendships: [],
     account_currencies:,
+    residence: None,
     rest_experience: 0,
     seconds_away: 0,
   )
 }
 
 /// `joining_holding_currencies` for a character whose store holds these ignore and rival
-/// entries and this rested pool, and saved it this many seconds before the entry.
+/// entries, this residence (`None` for none) and this rested pool, and saved it this many
+/// seconds before the entry.
 pub fn joining_holding_rested(
   in_character_select in_character_select: game_connection.State,
   character character: store.Character,
@@ -891,6 +893,7 @@ pub fn joining_holding_rested(
   reputations reputations: List(store.HeldReputation),
   friendships friendships: List(store.HeldFriendship),
   account_currencies account_currencies: List(store.HeldAccountCurrency),
+  residence residence: Option(store.HeldResidence),
   rest_experience rest_experience: Int,
   seconds_away seconds_away: Int,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
@@ -917,13 +920,14 @@ pub fn joining_holding_rested(
           account_currencies:,
           tradeskills: [],
           achievements: [],
+          path_missions: [],
           titles: [],
           materials: [],
           daily_login: store.no_daily_login,
           taxi_nodes: [],
           generic_unlocks: [],
           friendships:,
-          residence: None,
+          residence:,
           rest_experience:,
           path_experience: character_support.no_path_experience,
           unlocked_paths: character_support.only_its_own_path(character:),
@@ -1176,6 +1180,7 @@ fn entered_after_the_load(
       reputations: [],
       friendships:,
       account_currencies: [],
+      residence: None,
       rest_experience:,
       seconds_away:,
     )
@@ -1208,6 +1213,33 @@ pub fn entered_with_quests(
   quests quests: List(store.QuestRow),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   entered_under(settings: settings(), character: world_character(), quests:)
+}
+
+/// The tests' connection in the world after the store gave `character` these quest rows and
+/// this residence and the map took it: the burst is written.
+pub fn entered_residing(
+  character character: store.Character,
+  quests quests: List(store.QuestRow),
+  residence residence: store.HeldResidence,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let #(state, taken) =
+    joining_holding_rested(
+      in_character_select: in_select(),
+      character:,
+      saved_health: None,
+      saved_experience: None,
+      quests:,
+      items: world_entry_support.novice_items(character:),
+      currencies: [],
+      action_sets: no_action_sets(),
+      reputations: [],
+      friendships: [],
+      account_currencies: [],
+      residence: Some(residence),
+      rest_experience: 0,
+      seconds_away: 0,
+    )
+  map_joined(state:, taken:)
 }
 
 /// The connection made with these settings after the store gave `character` these quest
@@ -1450,6 +1482,7 @@ pub fn entered_stocking_with_quests(
             account_currencies: [],
             tradeskills: [],
             achievements: [],
+            path_missions: [],
             titles: [],
             materials: [],
             daily_login: store.no_daily_login,
@@ -2853,6 +2886,7 @@ pub fn entered_with_dev_commands(
             account_currencies: [],
             tradeskills: [],
             achievements: [],
+            path_missions: [],
             titles: [],
             materials: [],
             daily_login: store.no_daily_login,
@@ -4134,10 +4168,9 @@ pub fn bag_index_of(
     loadout.of(tables:, class_id: ClassId(class_id), faction_id: 166)
     as "the tables hold the class's Novice set"
   let assert Ok(bag_index) =
-    list.index_map(
-      ability_book.bag(loadout: set, level:, house_item: False),
-      fn(base, index) { #(base, index) },
-    )
+    list.index_map(ability_book.bag(loadout: set, level:), fn(base, index) {
+      #(base, index)
+    })
     |> list.key_find(Spell4BaseId(ability))
     as "a player of the class at this level holds the ability"
   bag_index

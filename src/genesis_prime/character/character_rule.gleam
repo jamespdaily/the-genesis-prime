@@ -163,6 +163,7 @@ import genesis_prime/character/loot_take
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
+import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator_call
@@ -194,6 +195,7 @@ import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
+import genesis_prime/character/world_entry
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
@@ -220,6 +222,7 @@ import genesis_prime/data/message/generic_unlock_request.{
 import genesis_prime/data/message/group_character
 import genesis_prime/data/message/group_place
 import genesis_prime/data/message/group_stat
+import genesis_prime/data/message/housing_result.{HousingResult}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/quest_state
@@ -245,7 +248,7 @@ import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/random
-import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
   LogWarning,
@@ -330,6 +333,9 @@ pub type Rules {
     /// Where a recall lands a player, by BindPoint id: the place beside the Transmat Terminal
     /// of that bind point (genesis_prime/shared/creature/bind_creature `landings`).
     bind_places: Dict(Int, Place),
+    /// The path missions whose beacon a spawn of the load is
+    /// (genesis_prime/shared/player/path_target `beaconed`).
+    beaconed_missions: Set(Int),
     quests: QuestRules,
     /// The time, on the monotonic clock, by which the end in progress gives up its save
     /// (genesis_prime/connection/state `end_with`); none while no end is in progress. What an
@@ -653,10 +659,11 @@ fn taken(
         False -> dropped(state:, what: "a bind")
         True -> bind_taken(state:, rules:, bind_point_id:)
       }
-    character_message.Recall(from:, action:, health:, alive:, map:) ->
+    character_message.Recall(from:, action:, source:, health:, alive:, map:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a recall")
-        True -> recall_taken(state:, rules:, action:, health:, alive:, map:)
+        True ->
+          recall_taken(state:, rules:, action:, source:, health:, alive:, map:)
       }
     character_message.RapidTransport(
       from:,
@@ -998,6 +1005,7 @@ fn recall_taken(
   state state: State,
   rules rules: Rules,
   action action: RecallAction,
+  source source: character_message.RecallSource,
   health health: Int,
   alive alive: Bool,
   map map: MapId,
@@ -1042,7 +1050,13 @@ fn recall_taken(
       {
         False, _ -> refused("a house recall was refused: the player is dead")
         True, residence_map.Refused ->
-          refused("a house recall was refused: the player holds no residence")
+          case source {
+            character_message.Pressed ->
+              refused(
+                "a house recall was refused: the player holds no residence",
+              )
+            character_message.Hologram -> not_a_homeowner_told(state:)
+          }
         True, residence_map.Stays -> #(state, [
           Log(
             level: LogInfo,
@@ -1072,6 +1086,26 @@ fn recall_taken(
         <> " moved nobody: the client sends none",
       )
   }
+}
+
+/// The housing result that tells the player of a hologram use that it is no homeowner: 0x0536
+/// with result 5 (`HousingLib.HousingResult.no_home`, HousingResult_Neighbor_PlayerNotAHomeowner),
+/// whose empty name makes the client print "You are not a homeowner." The handler reads neither
+/// the realm nor the 64-bit id (`opcode.0x536`), so both are 0.
+fn not_a_homeowner_told(state state: State) -> #(State, List(Out)) {
+  let body =
+    bit_stream.must(
+      HousingResult(realm: 0, field_2: 0, name: "", result: 5),
+      housing_result.encode,
+    )
+  let #(state, written) =
+    writing(state:, frames: [
+      Frame(message_id: housing_result.message_id, body:),
+    ])
+  #(state, [
+    Log(level: LogInfo, text: "a hologram use told a player with no home"),
+    ..written
+  ])
 }
 
 /// The unit asked to move to `place` in another world: the character's chat groups are left
@@ -1347,6 +1381,19 @@ fn read_store(
       change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
       achievements_answered(state:, rules:, now:, changes:, answer:)
+    character_ask.ReadSavingPathMissions(
+      missions:,
+      path_experience:,
+      total:,
+      answer:,
+    ) ->
+      path_missions_answered(
+        state:,
+        missions:,
+        path_experience:,
+        total:,
+        answer:,
+      )
     character_ask.ReadBinding(bind_point_id:, answer:) ->
       bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
@@ -1399,7 +1446,10 @@ fn read_store(
       key_set_kind_saved(state:, kind:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
-    character_ask.ReadSettling(answer:) -> settle_answered(state:, answer:)
+    character_ask.ReadSettling(asker: character_ask.DevCommand, answer:) ->
+      settle_answered(state:, answer:)
+    character_ask.ReadSettling(asker: character_ask.HousingQuest, answer:) ->
+      home_answered(state:, answer:)
     character_ask.ReadSavingTitle(
       title_id:,
       received_unix_seconds:,
@@ -2178,6 +2228,7 @@ fn read_map(
     | character_ask.Crafting(..)
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
+    | character_ask.SavingPathMissions(..)
     | character_ask.SavingTitle(..)
     | character_ask.SavingTaxiNode(..)
     | character_ask.RevokingTitle(..)
@@ -2199,7 +2250,7 @@ fn read_map(
     | character_ask.SavingKeySet
     | character_ask.SavingKeySetKind(..)
     | character_ask.Accepting(..)
-    | character_ask.Settling
+    | character_ask.Settling(..)
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
   }
@@ -3226,12 +3277,7 @@ fn builder_player(
     level:,
     class_id: state.loaded.class_id,
     points_total: ability_points.total(tables:, level:),
-    book: ability_book.book(
-      tables:,
-      loadout: rules.loadout,
-      level:,
-      house_item: state.house_item,
-    ),
+    book: ability_book.book(tables:, loadout: rules.loadout, level:),
     gates: ability_book.gates(loadout: rules.loadout, level:),
     dead: facts.life.dead,
     in_combat: facts.life.in_combat,
@@ -3310,7 +3356,6 @@ fn gained(
             plans: spell_plan.plans_with_later(tables:),
             from_level:,
             to_level: progress.level,
-            house_item: state.house_item,
             held_amps: limited_action_set.held_amps(
               saved: state.action_sets,
               set: _,
@@ -3518,9 +3563,10 @@ fn event_taken(
       let assert Ok(row) =
         creature2.get(tables: rules.tables, id: credit.creature_id)
         as "the kill's creature row was read by the experience rule"
+      let slain = killed_unit(rules:, credit:, row:)
       let event =
         objective_event.Killed(
-          target: killed_unit(rules:, credit:, row:),
+          target: slain,
           checklist_index: killed_index(facts:, credit:),
           difficulty: creature2.creature2_difficulty_id(row),
           hostile: killed_hostile(state:, rules:, credit:),
@@ -3545,7 +3591,11 @@ fn event_taken(
       let state =
         achievements_owed_by(state:, rules:, subjects: [
           achievement_earn.Creature(credit.creature_id.value),
-          achievement_earn.KilledUnit(unit: killed_unit(rules:, credit:, row:)),
+          achievement_earn.KilledUnit(unit: slain),
+        ])
+      let state =
+        path_subjects_owed(state:, rules:, subjects: [
+          path_mission.Killed(unit: slain),
         ])
       // The kill counts for the challenge the player has started, whose frames go before the
       // experience's.
@@ -3559,7 +3609,7 @@ fn event_taken(
             book: state.challenges,
             owner: track_owner(state:),
             now_ms: now.monotonic_ms,
-            unit: killed_unit(rules:, credit:, row:),
+            unit: slain,
           ),
         )
       let #(state, outs) =
@@ -3599,6 +3649,8 @@ fn event_taken(
           rules:,
           subjects: used_creatures(event: counted),
         )
+      let state =
+        path_subjects_owed(state:, rules:, subjects: used_units(event: counted))
       event_outs(state:, told:)
     }
     character_message.Advanced(advances:, with:) -> {
@@ -3624,6 +3676,7 @@ fn event_taken(
         rules:,
         now:,
         world_zone_id:,
+        place: facts.place,
         chat_step: chat.world_zone_reported(
           chat: state.chat,
           world_zone_id:,
@@ -3653,6 +3706,7 @@ fn event_taken(
         rules:,
         now:,
         world_zone_id:,
+        place: facts.place,
         chat_step: chat.terrain_ready(
           chat: state.chat,
           world_zone_id:,
@@ -4293,7 +4347,16 @@ fn completing(
           )
       }
     }
-    [], None, None -> titles_reconciled(state:, rules:, now:, facts:)
+    [], None, None ->
+      case character.owes_home(state:) {
+        True ->
+          settle_asked(
+            state: State(..state, home_asked: True),
+            rules:,
+            asker: character_ask.HousingQuest,
+          )
+        False -> titles_reconciled(state:, rules:, now:, facts:)
+      }
     _, _, _ -> #(state, [])
   }
 }
@@ -4331,8 +4394,8 @@ fn titles_reconciled(
 
 /// The achievements the kills of the input ticked, taken after the quests and before the drops:
 /// one batch for every creature owed, asked of the store as one save, so the answer sends one
-/// 0x00AF. A batch that changes nothing goes on to the drops in the same step, and the owed
-/// creatures are dropped from the queue either way, since the next kill owes its own.
+/// 0x00AF. A batch that changes nothing goes on to the path missions in the same step, and the
+/// owed creatures are dropped from the queue either way, since the next kill owes its own.
 fn achievements_started(
   state state: State,
   rules rules: Rules,
@@ -4340,7 +4403,7 @@ fn achievements_started(
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   case state.achievements_owed {
-    [] -> loot_started(state:, rules:, now:, facts:)
+    [] -> path_missions_started(state:, rules:, now:, facts:)
     subjects -> {
       let earned =
         achievement_earn.earned_by(
@@ -4354,7 +4417,8 @@ fn achievements_started(
       let state = State(..state, achievements_owed: [], logged:)
       case earned.changes {
         [] -> {
-          let #(state, started) = loot_started(state:, rules:, now:, facts:)
+          let #(state, started) =
+            path_missions_started(state:, rules:, now:, facts:)
           #(state, list.append(logs, started))
         }
         changes -> {
@@ -4562,12 +4626,14 @@ fn achievements_owed_by(
 
 /// What a zone report (the 0x63a zone change or the 0xf2 terrain load) does after the chat has
 /// decided its part: the challenge entered, the zones owed, the chat's effects, then the
-/// communicator calls of the zone.
+/// communicator calls of the zone and the path episode of the zone, when the client does not
+/// hold it.
 fn zone_reported(
   state state: State,
   rules rules: Rules,
   now now: Now,
   world_zone_id world_zone_id: Int,
+  place place: start_place.Place,
   chat_step chat_step: #(chat.Chat, List(chat.Effect)),
 ) -> #(State, List(Out)) {
   let #(chat, effects) = chat_step
@@ -4581,7 +4647,67 @@ fn zone_reported(
     )
   let state = State(..state, reported_zone: world_zone_id)
   let #(state, rung) = writing(state:, frames: calls_due_in(state:, rules:))
-  #(state, list.flatten([challenged, outs, rung]))
+  let #(state, logged) =
+    path_episode_entered(state:, rules:, place:, world_zone_id:)
+  #(state, list.flatten([challenged, outs, rung, logged]))
+}
+
+/// The path episode of the zone the client reported, sent with its missions' stored progress
+/// when the client does not hold it, then named current (`path_log.zone_frames`).
+fn path_episode_entered(
+  state state: State,
+  rules rules: Rules,
+  place place: start_place.Place,
+  world_zone_id world_zone_id: Int,
+) -> #(State, List(Out)) {
+  let entered =
+    path_log.entry(
+      tables: rules.tables,
+      path: state.loaded.path,
+      world_id: start_place.world_id(place),
+      world_zone_id:,
+      faction: state.loaded.faction_id,
+      held: state.path_book.held,
+      stored: state.path_book.rows,
+    )
+  // The client is told which episode is current only when that changes. The entry's warnings
+  // are the ones its world entry has logged, so a zone report logs none.
+  let named = path_log.current_episode(paths: entered)
+  let told = case named == state.path_book.current {
+    True -> path_log.PathLog(..entered, current: None)
+    False -> entered
+  }
+  let book =
+    path_mission.Book(
+      ..state.path_book,
+      held: entered.held,
+      current: option.or(named, state.path_book.current),
+    )
+  writing(
+    state: State(..state, path_book: book),
+    frames: path_log.zone_frames(paths: told),
+  )
+}
+
+/// The kills and uses counted toward the path missions, their changed rows queued for the end
+/// of the input (`path_missions_started`). Kills and uses that move no mission queue nothing,
+/// so they fire no completion.
+fn path_subjects_owed(
+  state state: State,
+  rules rules: Rules,
+  subjects subjects: List(path_mission.Subject),
+) -> State {
+  use <- bool.guard(when: subjects == [], return: state)
+  let book =
+    path_mission.owing(
+      tables: rules.tables,
+      path: state.loaded.path,
+      faction: state.loaded.faction_id,
+      book: state.path_book,
+      beaconed: rules.beaconed_missions,
+      subjects:,
+    )
+  State(..state, path_book: book)
 }
 
 /// The communicator calls the server starts for a player in the zone the client last reported:
@@ -4713,14 +4839,141 @@ fn zones_owed_by(
 fn used_creatures(
   event event: objective_event.Event,
 ) -> List(achievement_earn.Subject) {
-  case event {
-    objective_event.Used(target:, by_item: False, ..) -> [
+  case own_use(event:) {
+    Ok(#(target, _)) -> [
       achievement_earn.UsedCreature(target.creature_id.value),
     ]
+    Error(Nil) -> []
+  }
+}
+
+/// The unit a use of the player's own counts for a path mission, as `used_creatures`.
+fn used_units(
+  event event: objective_event.Event,
+) -> List(path_mission.Subject) {
+  case own_use(event:) {
+    Ok(#(unit, checklist_index)) -> [
+      path_mission.Used(unit:, checklist_index:),
+    ]
+    Error(Nil) -> []
+  }
+}
+
+/// The unit and checklist index of a use of the player's own: none for a use by an item's
+/// spell.
+fn own_use(
+  event event: objective_event.Event,
+) -> Result(#(target_group.Unit, Int), Nil) {
+  case event {
+    objective_event.Used(target:, checklist_index:, by_item: False, ..) ->
+      Ok(#(target, checklist_index))
     objective_event.Used(by_item: True, ..)
     | objective_event.TalkedTo(..)
     | objective_event.Killed(..)
-    | objective_event.Cast(..) -> []
+    | objective_event.Cast(..) -> Error(Nil)
+  }
+}
+
+/// The path missions the kills and uses of the input move, taken after the achievements and
+/// before the drops: one save of their rows, with the path experience of those completed
+/// (`path_gain.add`). A batch that moves none goes on to the drops in the same step.
+fn path_missions_started(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let missions = state.path_book.owed
+  let state =
+    State(..state, path_book: path_mission.Book(..state.path_book, owed: []))
+  case missions {
+    [] -> loot_started(state:, rules:, now:, facts:)
+    _ -> {
+      let #(path_experience, total) = case
+        path_gain.add(
+          tables: rules.tables,
+          path: state.loaded.path,
+          held: state.path_experience,
+          amount: path_mission.completions(changes: missions)
+            * path_mission.experience(tables: rules.tables),
+        )
+      {
+        path_gain.Added(path_experience:, total:) -> #(
+          path_experience,
+          Some(total),
+        )
+        path_gain.AddedNothing(..) -> #(state.path_experience, None)
+      }
+      asks_store(
+        state:,
+        request: store.PathMissions(store.SavePathMissions(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          missions:,
+          path_experience:,
+        )),
+        kind: character_ask.SavingPathMissions(
+          missions:,
+          path_experience:,
+          total:,
+        ),
+      )
+    }
+  }
+}
+
+/// The store answered a save of path mission rows. A saved row, and one already stored (the
+/// client may not hold it), is held and told: a 0x6BB for each mission, by id, then the 0x1AA
+/// of the path's new total (their order is a marked guess). A save a later login holds the
+/// character against, and one the database refused, tell nothing and change nothing.
+fn path_missions_answered(
+  state state: State,
+  missions missions: List(store.HeldPathMission),
+  path_experience path_experience: store.PathExperience,
+  total total: Option(Int),
+  answer answer: store.PathMissionsAnswer,
+) -> #(State, List(Out)) {
+  let named = path_mission.save_named(missions:)
+  let told = fn(logs) {
+    let book = state.path_book
+    let #(state, written) =
+      writing(
+        state: State(
+          ..state,
+          path_book: path_mission.Book(
+            ..book,
+            rows: path_mission.applied(rows: book.rows, changes: missions),
+          ),
+          path_experience:,
+        ),
+        frames: list.append(
+          list.map(missions, fn(row) {
+            path_log.update_frame(progress: path_log.progress_of(row:))
+          }),
+          case total {
+            Some(total) -> [character_frame.path_experience_frame(total:)]
+            None -> []
+          },
+        ),
+      )
+    #(state, list.append(logs, written))
+  }
+  case answer {
+    store.PathMissionsSaved -> told([])
+    store.PathMissionsAlreadyStored ->
+      told([
+        already_stored_log(
+          named:,
+          earlier: "an earlier save whose answer was not seen wrote it",
+        ),
+      ])
+    store.PathMissionsNotHeld -> #(state, [
+      not_held_log(named:, holder: "a later login"),
+    ])
+    store.PathMissionsRefused(constraint:) -> #(state, [
+      refused_log(named:, constraint:, undone: "saved"),
+    ])
   }
 }
 
@@ -5855,7 +6108,6 @@ fn wearer_of(
     world_id: start_place.world_id(place),
     zone: start_place.world_zone_id(place),
     items: state.items,
-    house_item: state.house_item,
     tradeskills: state.tradeskills,
     achievements: state.achievements,
     loadout: rules.loadout,
@@ -7268,11 +7520,26 @@ fn change_answered(
 ) -> #(State, List(Out)) {
   let named = path_window.change_named(change:)
   let saved = fn(change: path_window.Change, account_currencies) {
+    let paths =
+      path_log.entry(
+        tables: rules.tables,
+        path: change.path_after,
+        world_id: start_place.world_id(place),
+        world_zone_id: start_place.world_zone_id(place),
+        faction: state.loaded.faction_id,
+        held: set.new(),
+        stored: state.path_book.rows,
+      )
     let #(copied, out, wait) =
       copy_sent(
         state: State(
           ..state,
           loaded: store.Character(..state.loaded, path: change.path_after),
+          path_book: path_mission.Book(
+            ..state.path_book,
+            held: paths.held,
+            current: path_log.current_episode(paths:),
+          ),
           path_changed_at: Some(change.changed_at_after),
           account_currencies:,
         ),
@@ -7286,14 +7553,7 @@ fn change_answered(
       frames: path_window.change_saved_frames(
         change:,
         experience: state.path_experience,
-        path_log: path_log.frames(paths: path_log.entry(
-          tables: rules.tables,
-          path: change.path_after,
-          world_id: start_place.world_id(place),
-          world_zone_id: start_place.world_zone_id(place),
-          faction: state.loaded.faction_id,
-          held: set.new(),
-        )),
+        path_log: path_log.frames(paths:),
       ),
       told: quiet,
       copied: [wait],
@@ -7472,25 +7732,65 @@ fn grant_asked(
   ])
 }
 
-/// A development command's `!settle`: the info line, then the store is asked to settle the
-/// character on the Skyplot property, with the epoch of its login as the fence. The residence is
-/// the character's only at the answer (`settle_answered`).
+/// The store is asked to settle the character on the Skyplot property, with the epoch of its
+/// login as the fence. The residence is the character's only at the answer.
+fn settle_asked(
+  state state: State,
+  rules rules: Rules,
+  asker asker: character_ask.SettleAsker,
+) -> #(State, List(Out)) {
+  asks_store(
+    state:,
+    request: store.Residence(store.SettleCharacter(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      housing_property_info_id: skyplot_property.skyplot(tables: rules.tables).property_id,
+    )),
+    kind: character_ask.Settling(asker:),
+  )
+}
+
+/// A development command's `!settle`: the info line, then the settle is asked
+/// (`settle_answered` reads its answer).
 fn settle_chosen(
   state state: State,
   rules rules: Rules,
 ) -> #(State, List(Out)) {
   let #(state, asked) =
-    asks_store(
-      state:,
-      request: store.Residence(store.SettleCharacter(
-        account_id: rules.account_id,
-        character_id: state.character_id,
-        session_epoch: state.saves.session_epoch,
-        housing_property_info_id: skyplot_property.skyplot(tables: rules.tables).property_id,
-      )),
-      kind: character_ask.Settling,
-    )
+    settle_asked(state:, rules:, asker: character_ask.DevCommand)
   #(state, [Log(level: LogInfo, text: "dev command !settle"), ..asked])
+}
+
+/// The store's answer to the settle a housing quest asked. The residence is the character's and
+/// the client is sent its housing basics (0x010E), which make it take the player as a
+/// homeowner. A character a later login holds, or a property the database refused, changes
+/// nothing: it is logged, and play goes on; the next login asks again.
+fn home_answered(
+  state state: State,
+  answer answer: store.ResidenceAnswer,
+) -> #(State, List(Out)) {
+  case answer {
+    store.ResidenceSettled(residence:)
+    | store.ResidenceAlreadySettled(residence:) ->
+      writing(state: State(..state, residence: Some(residence)), frames: [
+        world_entry.housing_basics_frame(residence),
+      ])
+    store.ResidenceNotHeld -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the home of a housing quest was not saved: a later login or a newer save holds the character",
+      ),
+    ])
+    store.ResidenceRefused(constraint:) -> #(state, [
+      Log(
+        level: LogError,
+        text: "the home of a housing quest was refused by the constraint "
+          <> constraint
+          <> "; nothing was saved",
+      ),
+    ])
+  }
 }
 
 /// A development command's `!title`: the grant of the CharacterTitle `title_id`
@@ -7922,12 +8222,10 @@ fn nothing_said(
 }
 
 /// The store's answer to a `!settle`. A residence the store made, or the one the character
-/// already held, is the character's now and told on one system line: no message carries the
-/// residence id (`HousingLib.IsResidenceOwner` reads a 64-bit id the client keeps, not 0), so the
-/// line is all the client is sent. The ability bag's House item comes with the next join, since
-/// each join sends the whole bag and `house_item` is the join's (`world_entry.joined`). A
-/// character a later login holds, or a property the database refused, changes nothing: it is
-/// logged and told on one system line, and play goes on.
+/// already held, is the character's now and told on one system line; the client is sent its
+/// housing basics at the next join (`world_entry`). A character a later login holds, or a
+/// property the database refused, changes nothing: it is logged and told on one system line,
+/// and play goes on.
 fn settle_answered(
   state state: State,
   answer answer: store.ResidenceAnswer,

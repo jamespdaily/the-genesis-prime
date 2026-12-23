@@ -1752,7 +1752,8 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
   let indexes = checklist_index.assign(tables:, candidates:)
   let targets =
     checklist_index.checklists(tables:, candidates:)
-    |> list.flat_map(fn(checklist) { checklist.targets })
+    |> quest_support.quest_checklists
+    |> list.flat_map(fn(found) { { found.2 }.targets })
     |> set.from_list
   let placed_targets =
     list.filter(placed_rows, fn(row: Row) { set.contains(targets, row.id) })
@@ -1808,29 +1809,29 @@ pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_t
   // A checklist objective counts one bit for each target spawn, so it reaches its count only
   // with that many targets. The type 10 rows whose data names no TargetGroup row have no
   // target at all and are the gap's other line.
-  let checklists = checklist_index.checklists(tables:, candidates:)
+  let checklists =
+    checklist_index.checklists(tables:, candidates:)
+    |> quest_support.quest_checklists
   let short =
     checklists
-    |> list.filter(fn(checklist) {
+    |> list.filter(fn(found) {
+      let #(_, objective_id, checklist) = found
       let assert Ok(row) =
-        quest_objective.get(
-          tables:,
-          id: QuestObjectiveId(checklist.objective_id),
-        )
+        quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
         as "a checklist names a QuestObjective row"
       row.type_ == 10
       && result.is_ok(target_group_row.get(tables:, id: TargetGroupId(row.data)))
       && list.length(checklist.targets) < checklist.count
     })
-    |> list.map(fn(checklist) { checklist.objective_id })
+    |> list.map(fn(found) { found.1 })
     |> list.unique
     |> list.sort(int.compare)
   assert short == list.sort(objective.short_group_objectives, int.compare)
     as "the type 10 objectives with a TargetGroup that holds fewer spawns (stored or placed) than the count are the ones the gap names"
   // The gap asks of 16438, which has one unit against a count of 3, whether a respawn of
   // that unit sets a second bit.
-  let assert Ok(lone) =
-    list.find(checklists, fn(checklist) { checklist.objective_id == 16_438 })
+  let assert Ok(#(_, _, lone)) =
+    list.find(checklists, fn(found) { found.1 == 16_438 })
     as "objective 16438 is a checklist"
   assert list.length(lone.targets) == 1 && lone.count == 3
     as "objective 16438 has one target spawn against a count of 3"

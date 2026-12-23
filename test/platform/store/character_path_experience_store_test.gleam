@@ -17,7 +17,8 @@
 ////   the four values with it, a save the fence refuses (an older login, or a save number not
 ////   above the stored one) writes none, a check that refuses a value is answered by its name
 ////   (`PlaceRefused`) and writes nothing of the save, and the turn-in's place save is the same
-////   statement. The load answers the four stored values and does not change them.
+////   statement. A save never lowers a stored total. The load answers the four stored values and
+////   does not change them.
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/platform/store/store.{
@@ -144,9 +145,10 @@ pub fn path_experience_is_saved_with_the_place_and_loaded_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, other) =
     account_store_support.two_characters(store:, class_id: 4)
+  // Each row is at least the one before it on every path: a place save never lowers a total.
   let rows = [
-    distinct,
     PathExperience(soldier: 0, settler: 0, scientist: 0, explorer: 0),
+    distinct,
     PathExperience(
       soldier: largest,
       settler: largest,

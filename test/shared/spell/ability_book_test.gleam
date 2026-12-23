@@ -20,8 +20,8 @@
 ////   gets it, and every character gets it (guess: the server's own choice).
 //// - GCBar entry 19 (`0x14077f8d0`): the recall bar's House button walks the bag the same way for
 ////   the first item of Spell4Base 22919 (GameFormula 778's Spell4 38408). The client holds no
-////   rule for who gets it either: the server's own choice (guess) is a residence owner, whose
-////   bag holds it right after the Recall Ability item, and a non-owner's bag does not.
+////   rule for who gets it either: every character gets it, right after the Recall Ability item
+////   (guess: the server's own choice, so a home settled in play moves no bag slot).
 
 import genesis_prime/data/table/class
 import genesis_prime/data/table/id.{type Spell4BaseId}
@@ -101,16 +101,16 @@ pub fn the_bag_at_a_level_is_the_bar_the_innate_then_the_rows_up_to_the_level_te
   let tables = fixture_tables.shared()
   list.each(cases(), fn(case_) {
     let set = support.loadout_of(tables:, class_id: case_.class_id)
-    let bag =
-      values(bases: ability_book.bag(
-        loadout: set,
-        level: case_.level,
-        house_item: False,
-      ))
+    let bag = values(bases: ability_book.bag(loadout: set, level: case_.level))
     assert list.drop(bag, 3)
-      == [innate_of(class_id: case_.class_id), 7575, ..case_.after_the_item]
+      == [
+        innate_of(class_id: case_.class_id),
+        7575,
+        22_919,
+        ..case_.after_the_item
+      ]
       as case_.why
-    assert list.length(bag) == 5 + list.length(case_.after_the_item)
+    assert list.length(bag) == 6 + list.length(case_.after_the_item)
       as case_.why
   })
 }
@@ -127,14 +127,10 @@ pub fn a_row_with_a_prerequisite_or_above_the_level_is_never_in_the_bag_test() -
     with: [#("prerequisiteId", Integer(3)), #("characterLevel", Integer(4))],
   )
   let set = support.loadout_of(tables:, class_id: 1)
-  assert values(bases: ability_book.bag(
-      loadout: set,
-      level: 50,
-      house_item: False,
-    ))
+  assert values(bases: ability_book.bag(loadout: set, level: 50))
     == [
-      18_309, 37_968, 38_017, 30_828, 7575, 18_359, 19_778, 37_245, 39_339,
-      18_578, 36_860, 23_169, 18_547, 35_146, 21_806, 18_572, 30_896,
+      18_309, 37_968, 38_017, 30_828, 7575, 22_919, 18_359, 19_778, 37_245,
+      39_339, 18_578, 36_860, 23_169, 18_547, 35_146, 21_806, 18_572, 30_896,
     ]
     as "the Warrior's bag at level 50 holds 37245 once, from SpellLevel 929, and nothing from the row whose prerequisite is no AMP condition; the fixture's SpellLevel 948 (level 9, Spell4 57248, base 36860, no prerequisite), 938 (level 10, Spell4 38787, base 23169, no prerequisite), 931 (level 14, Spell4 32320, base 18547, no prerequisite), 928, 932 and 937 (level 16, each gated by a type 227 AMP condition, Prerequisite 24580, 24539 and 24564) and 922 (level 24, Spell4 46935, base 30896, no prerequisite) are the last rows the Warrior's bag holds"
   assert values(bases: ability_book.granted(
@@ -144,12 +140,8 @@ pub fn a_row_with_a_prerequisite_or_above_the_level_is_never_in_the_bag_test() -
     ))
     == [18_359]
     as "the rise to level 4 grants 921 only: the planted row is at level 4 but has a prerequisite, and 934 is at level 5, above the level"
-  assert values(bases: ability_book.bag(
-      loadout: set,
-      level: 4,
-      house_item: False,
-    ))
-    == [18_309, 37_968, 38_017, 30_828, 7575, 18_359]
+  assert values(bases: ability_book.bag(loadout: set, level: 4))
+    == [18_309, 37_968, 38_017, 30_828, 7575, 22_919, 18_359]
     as "a Warrior at level 4 holds no ability of level 5 or above (0x1403bb040 gates a row by its characterLevel)"
 }
 
@@ -175,17 +167,9 @@ pub fn the_bag_at_a_higher_level_is_the_bag_at_a_lower_one_plus_what_the_rise_gr
             [level, ..all]
           }),
           fn(to_level) {
-            assert ability_book.bag(
-                loadout: set,
-                level: to_level,
-                house_item: False,
-              )
+            assert ability_book.bag(loadout: set, level: to_level)
               == list.append(
-                ability_book.bag(
-                  loadout: set,
-                  level: from_level,
-                  house_item: False,
-                ),
+                ability_book.bag(loadout: set, level: from_level),
                 ability_book.granted(loadout: set, from_level:, to_level:),
               )
               as {
@@ -210,19 +194,14 @@ pub fn a_character_of_any_class_at_level_50_holds_29_bag_entries_and_the_abiliti
   let tables = client_tables.shared()
   // SpellLevel.spell4Id.no_prerequisite: each class has 3 rows at level 1 and 24 above it,
   // none naming the class's innate base, and no two sharing a base; the bag adds the Recall
-  // Ability item (Spell4Base 7575, `0x1405c9900`).
+  // Ability item (Spell4Base 7575, `0x1405c9900`) and the House item (Spell4Base 22919).
   list.each([1, 2, 3, 4, 5, 7], fn(class_id) {
     let held = support.loadout_of(tables:, class_id:)
-    let bag =
-      values(bases: ability_book.bag(
-        loadout: held,
-        level: 50,
-        house_item: False,
-      ))
+    let bag = values(bases: ability_book.bag(loadout: held, level: 50))
     let gated = spell_tables.gated_rows_of(tables:, class_id:, level: 50)
-    assert list.length(bag) == 29 + gated
-      as "3 level-1 abilities, the innate, the Recall Ability item, 24 abilities above level 1 and the abilities a type 227 AMP condition gates"
-    assert list.length(list.unique(bag)) == 29 + gated
+    assert list.length(bag) == 30 + gated
+      as "3 level-1 abilities, the innate, the Recall Ability item, the House item, 24 abilities above level 1 and the abilities a type 227 AMP condition gates"
+    assert list.length(list.unique(bag)) == 30 + gated
       as "no two bag items share a base, which the client finds the spell by (0x14077dfa0)"
     assert option.map(held.innate, fn(innate) { innate.active_base.value })
       == option.from_result(list.first(list.drop(bag, 3)))
@@ -261,14 +240,8 @@ pub fn the_book_at_a_level_holds_the_bag_and_the_alternates_the_plans_add_test()
   // Spell4Base 52215`); the book lists it after the whole bag.
   let spellslinger = support.loadout_of(tables:, class_id: 7)
   list.each([1, 4, 10], fn(level) {
-    let bag = ability_book.bag(loadout: spellslinger, level:, house_item: False)
-    let book =
-      ability_book.book(
-        tables:,
-        loadout: spellslinger,
-        level:,
-        house_item: False,
-      )
+    let bag = ability_book.bag(loadout: spellslinger, level:)
+    let book = ability_book.book(tables:, loadout: spellslinger, level:)
     assert list.take(book, list.length(bag)) == bag
       as {
         "level "
@@ -292,9 +265,8 @@ pub fn the_book_at_a_level_holds_the_bag_and_the_alternates_the_plans_add_test()
       let assert Ok(held) =
         loadout.of(tables:, class_id: id.ClassId(class_id), faction_id:)
         as "every class has a loadout in both factions"
-      let bag = ability_book.bag(loadout: held, level: 50, house_item: False)
-      let book =
-        ability_book.book(tables:, loadout: held, level: 50, house_item: False)
+      let bag = ability_book.bag(loadout: held, level: 50)
+      let book = ability_book.book(tables:, loadout: held, level: 50)
       let extras = list.drop(book, list.length(bag))
       let named = named_alternates(tables:, bag:)
       let counts =
@@ -326,53 +298,35 @@ pub fn the_book_at_a_level_holds_the_bag_and_the_alternates_the_plans_add_test()
   })
 }
 
-pub fn an_owners_bag_holds_the_house_item_after_the_recall_item_and_a_non_owners_does_not_test() -> Nil {
+pub fn every_bag_holds_the_house_item_after_the_recall_item_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   list.each(cases(), fn(case_) {
     let set = support.loadout_of(tables:, class_id: case_.class_id)
-    let innate = innate_of(class_id: case_.class_id)
-    let owner =
-      values(bases: ability_book.bag(
-        loadout: set,
-        level: case_.level,
-        house_item: True,
-      ))
-    let non_owner =
-      values(bases: ability_book.bag(
-        loadout: set,
-        level: case_.level,
-        house_item: False,
-      ))
-    // The owner's bag is the non-owner's with Spell4Base 22919 right after 7575.
-    assert list.drop(owner, 3) == [innate, 7575, 22_919, ..case_.after_the_item]
+    let bag = values(bases: ability_book.bag(loadout: set, level: case_.level))
+    // Spell4Base 22919 right after 7575, whatever the character owns.
+    assert list.drop(bag, 3)
+      == [
+        innate_of(class_id: case_.class_id),
+        7575,
+        22_919,
+        ..case_.after_the_item
+      ]
       as case_.why
-    assert list.drop(non_owner, 3) == [innate, 7575, ..case_.after_the_item]
+    // The next free index counts the item, and the book lists the bag first.
+    assert ability_book.size(loadout: set, level: case_.level)
+      == list.length(bag)
       as case_.why
-    assert list.take(owner, 3) == list.take(non_owner, 3)
-      as "the three level-1 abilities keep their indexes"
-    // The next free index counts the item, and the book lists the owner's bag first.
-    assert ability_book.size(loadout: set, level: case_.level, house_item: True)
-      == list.length(non_owner) + 1
-      as "an owner's bag is one item longer"
-    assert ability_book.size(
-        loadout: set,
-        level: case_.level,
-        house_item: False,
-      )
-      == list.length(non_owner)
-      as "a non-owner's bag is unchanged"
     assert list.take(
         values(bases: ability_book.book(
           tables:,
           loadout: set,
           level: case_.level,
-          house_item: True,
         )),
-        list.length(owner),
+        list.length(bag),
       )
-      == owner
-      as "the book of an owner starts with the owner's bag"
+      == bag
+      as "the book starts with the bag"
   })
 }
 
@@ -406,11 +360,7 @@ pub fn the_ability_bag_holds_the_recall_item_test() -> Nil {
         fn(level) {
           let recall_items =
             list.filter(
-              values(bases: ability_book.bag(
-                loadout: held,
-                level:,
-                house_item: False,
-              )),
+              values(bases: ability_book.bag(loadout: held, level:)),
               fn(base) { base == 7575 },
             )
           assert recall_items == [7575]

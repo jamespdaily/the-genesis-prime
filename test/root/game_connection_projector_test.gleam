@@ -20,7 +20,6 @@
 
 import bots/game_client
 import genesis_prime/connection/connection as game_connection
-import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/client_control_echoed.{ClientControlEchoed}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
@@ -117,23 +116,7 @@ fn exile_before_the_combat_projector() -> game_connection.State {
 fn pressed(
   state state: game_connection.State,
 ) -> #(game_connection.State, ConnectionStep(Request), List(#(Int, TimerId))) {
-  let assert Ok(body) =
-    cast_activate.encode(CastActivate(
-      client_cast_id: departures_support.clients_cast_id,
-      target_unit_id: departures_support.terminal_unit,
-    ))
-    as "the message fits"
-  let #(state, started) =
-    connection_support.at(
-      state:,
-      ms: 0,
-      event: OwnEvent(
-        step.Read(connection_support.world_message(
-          message_id: cast_activate.message_id,
-          body:,
-        )),
-      ),
-    )
+  let #(state, started) = departures_support.press_at(state:, ms: 0)
   #(state, started, connection_support.cast_timers(steps: [started], ms: 0))
 }
 
