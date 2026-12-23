@@ -165,7 +165,8 @@ fn started(
               | step.ZoneChannel(..)
               | step.RealmChannel(..)
               | step.WhoIndex
-              | step.WhoTable -> reach.send(to, outgoing)
+              | step.WhoTable
+              | step.Groups -> reach.send(to, outgoing)
             }
           },
           start_unit: fn(outgoing) {
@@ -251,7 +252,8 @@ fn locate(
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
     | step.WhoIndex
-    | step.WhoTable -> Error(Nil)
+    | step.WhoTable
+    | step.Groups -> Error(Nil)
   }
 }
 

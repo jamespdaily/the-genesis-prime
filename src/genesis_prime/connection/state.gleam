@@ -238,6 +238,10 @@ pub type Session {
     /// connection's life, so a reply to an invite of an earlier play never meets a new invite
     /// (genesis_prime/character/friendship/friend_invite).
     invite_numbers: friend_invite.Numbers,
+    /// The number of the next watch of the connection's group features, which counts for the
+    /// connection's life, so a late reply to a tell of an earlier play never names a new one
+    /// (genesis_prime/character/group/group).
+    next_group_watch: Int,
     /// What the connection's life carries from one unit to the next: the counters the unit
     /// holds while it is in the world (`Carried`).
     carried: Carried,
@@ -366,6 +370,9 @@ pub const end_deadline_timer = TimerId(20)
 /// the world (genesis_prime/character/challenge/challenge `next_deadline`). Its number is the next
 /// free one after `end_deadline_timer`.
 pub const challenge_timer = TimerId(21)
+
+/// The timer a connection waits on before it watches the groups service again.
+pub const group_retry_timer = TimerId(22)
 
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
@@ -940,6 +947,7 @@ fn carried_save(
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.StartsDailyLoginTimer(..)
         | character_rule.Invited(..)
+        | character_rule.Grouped(..)
         | character_rule.MovesDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.Online(..)

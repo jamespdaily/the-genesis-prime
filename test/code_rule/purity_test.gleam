@@ -268,6 +268,7 @@ pub fn the_sessions_rule_and_the_contract_it_runs_under_hold_no_pid_monitor_or_s
   let files =
     pure_rules_the_check_covers(paths: [
       "src/genesis_prime/platform/account_session.gleam",
+      "src/genesis_prime/platform/groups/groups_rule.gleam",
       "src/genesis_prime/platform/step/step.gleam",
       "src/genesis_prime/platform/client_connection.gleam",
       "src/genesis_prime/unit/exchange.gleam",

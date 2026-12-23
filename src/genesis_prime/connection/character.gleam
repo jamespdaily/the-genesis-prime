@@ -40,6 +40,7 @@ import genesis_prime/character/character_rule.{
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/group/group
 import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/chat as connection_chat
@@ -49,6 +50,7 @@ import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/client_connection
+import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/socket/exchange.{AskGame, Continue, Done} as connection_exchange
 import genesis_prime/platform/step/step.{
@@ -57,8 +59,11 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/friendship/friend_tell
+import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/player/place_save
-import genesis_prime/unit/exchange.{type Handled, TellFriend}
+import genesis_prime/unit/exchange.{
+  type Handled, TellFriend, TellGroupPeer, TellGroups,
+}
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
@@ -131,11 +136,12 @@ pub fn whisper_watch_ended(
   session session: Session,
   now now: Now,
   watch watch: WatchId,
+  end end: step.EndKind,
 ) -> Result(Handled(Session), Nil) {
   case connection_state.character_of(session.status) {
     None -> Error(Nil)
     Some(character) ->
-      case character_rule.watch_ended(state: character, watch:) {
+      case character_rule.watch_ended(state: character, watch:, end:) {
         Error(Nil) -> Error(Nil)
         Ok(#(state, outs)) ->
           Ok(
@@ -184,6 +190,41 @@ pub fn friend_told(
     now:,
     message: character_message.FriendTold(tell:),
     without: character_rule.friend_without_player(tell:),
+  )
+}
+
+/// What another player's connection told this one about a group
+/// (genesis_prime/shared/group/group_tell): the character takes it with the player in the world;
+/// with none, the outs of `character_rule.group_without_player` are carried out (an invite or a
+/// join request is answered `NotDelivered`, a reply is dropped).
+pub fn group_told(
+  session session: Session,
+  now now: Now,
+  tell tell: group_tell.Tell,
+) -> Handled(Session) {
+  taken_or_without(
+    session:,
+    now:,
+    message: character_message.GroupTold(
+      tell:,
+      own_realm: session.settings.realm_id,
+    ),
+    without: character_rule.group_without_player(tell:),
+  )
+}
+
+/// What the groups service sent this connection: the character takes it with the player in the
+/// world, and with none it is dropped.
+pub fn group_delivered(
+  session session: Session,
+  now now: Now,
+  addressed addressed: groups_rule.Addressed,
+) -> Handled(Session) {
+  taken_or_without(
+    session:,
+    now:,
+    message: character_message.GroupDelivered(addressed:),
+    without: [],
   )
 }
 
@@ -458,6 +499,14 @@ fn carried_out(
         now:,
         outs: rest,
         written: list.append(written, [invite_effect(effect:)]),
+      )
+    [character_rule.Grouped(effect:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [group_effect(effect:)]),
       )
     [character_rule.RunCommand(command:), ..rest] ->
       case rest {
@@ -850,9 +899,28 @@ fn without_a_unit(
   }
 }
 
-/// The session with the chat's next whisper number and the friend invites' numbers, which count
-/// for the connection's life, copied from the character that leaves, so a reply to a whisper or
-/// an invite of this stay never meets a new one.
+/// A character the map refused to take back, which no rule steps: its group feature leaves
+/// here. The effects are the shell's, and the session keeps the next watch's number.
+pub fn groups_left(
+  session session: Session,
+  held held: group.State,
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  let connection = client_connection.connection(session.link)
+  let #(left, effects) = group.left(group: held, connection:)
+  let shell =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        group.Shell(effect:) -> Ok(group_effect(effect:))
+        // `left` only asks the shell.
+        group.Send(..) | group.Log(..) -> Error(Nil)
+      }
+    })
+  #(Session(..session, next_group_watch: left.next_watch), shell)
+}
+
+/// The session with the chat's next whisper number, the friend invites' numbers and the group's
+/// next watch number, which count for the connection's life, copied from the character that
+/// leaves, so a reply to a whisper, an invite or a tell of this stay never meets a new one.
 fn numbers_kept(session session: Session) -> Session {
   case connection_state.character_of(session.status) {
     Some(character) ->
@@ -860,6 +928,7 @@ fn numbers_kept(session session: Session) -> Session {
         ..session,
         next_whisper: chat.next_whisper(chat: character.chat),
         invite_numbers: friend_invite.numbers_of(invites: character.invites),
+        next_group_watch: character.group.next_watch,
       )
     None -> session
   }
@@ -952,6 +1021,29 @@ pub fn completing(
         connection_state.NoPlayer | connection_state.Paused(..) -> handled
       }
     connection_exchange.Asking(..) | Done(..) -> handled
+  }
+}
+
+/// The shell's effect for a watch, tell or retry timer of the group feature.
+fn group_effect(
+  effect effect: group.ShellEffect,
+) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
+  case effect {
+    group.Watch(watch:, target:) -> Watch(watch:, target:)
+    group.Unwatch(watch:) -> Unwatch(watch:)
+    group.TellGroups(watch:, message:) ->
+      OwnEffect(step.TellWatched(watch:, request: AskGame(TellGroups(message))))
+    group.TellPeer(watch:, tell:) ->
+      OwnEffect(step.TellWatched(watch:, request: AskGame(TellGroupPeer(tell))))
+    group.TellConnection(to:, tell:) ->
+      OwnEffect(step.Tell(
+        to: step.Connection(to),
+        request: AskGame(TellGroupPeer(tell)),
+      ))
+    group.StartsRetry(after_ms:) ->
+      OwnEffect(StartTimer(timer: connection_state.group_retry_timer, after_ms:))
+    group.CancelsRetry ->
+      OwnEffect(CancelTimer(timer: connection_state.group_retry_timer))
   }
 }
 
