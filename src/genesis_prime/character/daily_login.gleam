@@ -41,10 +41,6 @@ pub const key_status_disabled = 5
 /// The client's operation 16, RequestDailyLoginRewards.
 pub const operation_request_rewards = 16
 
-/// The reason the claim's items are shown for: Item.CodeEnumItemUpdateReason 10, Script. A marked
-/// guess; the client's list of reasons has none for a daily login.
-const item_reason = 10
-
 /// The client's result 0, Ok.
 pub const result_ok = 0
 
@@ -57,7 +53,7 @@ pub const result_already_claimed = 13
 /// Milliseconds in one UTC day.
 pub const ms_per_day = 86_400_000
 
-/// The AccountItem flag bit the client names multiRedeem.
+/// The AccountItem flag bit the client names multiRedeem (`AccountItem.flags.multiRedeem`).
 const multi_redeem_bit = 2
 
 /// One login day's reward the client counts: the day, the AccountItem row it names, that row's
@@ -126,6 +122,11 @@ pub fn counted(
   }
 }
 
+/// Whether an entry of the row stays in the account inventory after a take.
+pub fn is_multi_claim(row row: AccountItem) -> Bool {
+  int.bitwise_and(row.flags, multi_redeem_bit) != 0
+}
+
 /// The rewards the client counts, by login day: a row of type 0 whose AccountItem row `item_of`
 /// finds (`0x1403e0840` skips any other).
 pub fn classify(
@@ -143,7 +144,7 @@ pub fn classify(
       login_day: row.login_day,
       account_item_id: item.id,
       item2_id: item.item2_id,
-      held: int.bitwise_and(item.flags, multi_redeem_bit) != 0,
+      held: is_multi_claim(row: item),
     )
   })
   |> list.sort(fn(a, b) { int.compare(a.login_day, b.login_day) })
@@ -294,12 +295,14 @@ pub fn result_frame(operation operation: Int, result result: Int) -> Frame {
 }
 
 /// The frames a saved claim writes, in order: each stack made (0x111) and each stack that grew
-/// (0x17F), the update of the row after the claim, and the result Ok.
+/// (0x17F), `added` (the entries the account's inventory gained), the update of the row after
+/// the claim, and the result Ok.
 pub fn claimed_frames(
   tables tables: table_store.Tables,
   placed placed: List(store.Placed),
   made made: List(store.HeldItem),
   held held: store.HeldDailyLogin,
+  added added: List(Frame),
   unix_ms unix_ms: Int,
 ) -> List(Frame) {
   list.flatten([
@@ -308,8 +311,9 @@ pub fn claimed_frames(
       made:,
       grow: list.flat_map(placed, fn(one) { one.grow }),
       now_unix_ms: unix_ms,
-      reason: item_reason,
+      reason: item_frame.script,
     ),
+    added,
     [
       update_frame(update: update(held:, unix_ms:)),
       result_frame(operation: operation_request_rewards, result: result_ok),
@@ -321,10 +325,6 @@ pub fn claimed_frames(
 /// for the daily login window.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Daily login",
-      missing: "the account inventory: a milestone day (an AccountItem with the multiRedeem flag) is saved for the account when it is claimed, and the client's list of the account's items and its take (0x96D, 0x975) are not built, so the player cannot see or take what the account keeps",
-    ),
     gap.Entry(
       area: "Daily login",
       missing: "a plain day's item goes to the bags as one item, a marked guess: the client's code does not show where the claim's items go, and no count column is read; a claim that finds the bags full keeps the day in the account inventory",

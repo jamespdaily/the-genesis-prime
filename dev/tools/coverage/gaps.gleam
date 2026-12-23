@@ -23,6 +23,7 @@ import bots/tutorial_bot
 import bots/vendor_sweep
 import genesis_prime/character/ability/amp_reset
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/account_inventory
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/cinematic
@@ -157,6 +158,7 @@ pub fn registry() -> List(Entry) {
     item_price.gaps(),
     reward_property.gaps(),
     item_use.gaps(),
+    account_inventory.gaps(),
     class_attack.gaps(),
     random_stat.gaps(),
     satchel_move.gaps(),

@@ -71,25 +71,11 @@ fn row_of(
   list.first(returned.rows)
 }
 
-/// The days the account keeps in its inventory, in day order, read straight from the table.
-fn held_days_of(
-  store store: Store,
-  account account: AccountId,
-) -> List(store.HeldDailyDay) {
-  let AccountId(account_id) = account
-  let assert Ok(returned) =
-    pog.query(
-      "select login_day, account_item_id from account_daily_login_held where account_id = $1 order by 1",
-    )
-    |> pog.parameter(pog.int(account_id))
-    |> pog.returning({
-      use login_day <- decode.field(0, decode.int)
-      use account_item_id <- decode.field(1, decode.int)
-      decode.success(HeldDailyDay(login_day:, account_item_id:))
-    })
-    |> pog.execute(store.pool)
-    as "the held day rows were read"
-  returned.rows
+/// The AccountItem id of each entry of the account's inventory, in entry id order.
+fn kept_of(store store: Store, account account: AccountId) -> List(Int) {
+  list.map(account_store_support.account_items_of(store:, account:), fn(entry) {
+    entry.account_item_id
+  })
 }
 
 /// The Item2 of each stack of the test's day item 83615 the character holds, read straight from
@@ -214,7 +200,7 @@ pub fn claim_saves_through_day_and_items_in_one_transaction_test() -> Nil {
   assert row_of(store:, account:) == Ok(two_days)
     as "the account's row holds two days and none claimed"
   let after = HeldDailyLogin(..two_days, claimed_through: 2)
-  let assert DailyLoginClaimed(made: [made], daily_login:) =
+  let assert DailyLoginClaimed(made: [made], daily_login:, held_items:, ..) =
     claim(
       store:,
       account:,
@@ -230,9 +216,10 @@ pub fn claim_saves_through_day_and_items_in_one_transaction_test() -> Nil {
   assert daily_login == after as "the answer carries the row after the claim"
   assert row_of(store:, account:) == Ok(after)
     as "the row holds claimed_through 2"
-  assert held_days_of(store:, account:)
-    == [HeldDailyDay(login_day: 2, account_item_id: 187)]
-    as "the held day is kept for the account"
+  assert kept_of(store:, account:) == [187]
+    as "the held day is one entry of the account's inventory"
+  assert held_items == account_store_support.account_items_of(store:, account:)
+    as "the answer carries the entry with its id"
   assert stacks_of(store:, character_id: mine) == [83_615]
     as "the character holds the stack"
   // A claim whose stack cannot be raised (no such stack) changes nothing, neither the row nor
@@ -260,9 +247,7 @@ pub fn claim_saves_through_day_and_items_in_one_transaction_test() -> Nil {
     as "a stack that is not the character's refuses the whole claim"
   assert row_of(store:, account:) == Ok(after)
     as "the row is as the first claim left it"
-  assert held_days_of(store:, account:)
-    == [HeldDailyDay(login_day: 2, account_item_id: 187)]
-    as "no held day was added"
+  assert kept_of(store:, account:) == [187] as "no entry was added"
   assert stacks_of(store:, character_id: mine) == [83_615]
     as "no stack was made"
   account_store_support.stop(store)
@@ -304,7 +289,7 @@ pub fn two_characters_of_an_account_claim_once_test() -> Nil {
       expected: 0,
       daily_login: after,
       placed: [account_store_support.one_new_stack(item2: 83_615, bag_index: 0)],
-      held_days: [],
+      held_days: [HeldDailyDay(login_day: 2, account_item_id: 187)],
     )
   let second =
     claim(
@@ -315,9 +300,9 @@ pub fn two_characters_of_an_account_claim_once_test() -> Nil {
       expected: 0,
       daily_login: after,
       placed: [account_store_support.one_new_stack(item2: 83_615, bag_index: 0)],
-      held_days: [],
+      held_days: [HeldDailyDay(login_day: 2, account_item_id: 187)],
     )
-  let assert DailyLoginClaimed(made: [_], daily_login: _) = first
+  let assert DailyLoginClaimed(made: [_], daily_login: _, ..) = first
     as "the first claim wins"
   assert second == DailyLoginAlreadyClaimed(daily_login: after)
     as "the second claim finds claimed_through moved and answers the stored row"
@@ -325,6 +310,7 @@ pub fn two_characters_of_an_account_claim_once_test() -> Nil {
     as "the first character holds its stack"
   assert stacks_of(store:, character_id: theirs) == []
     as "the second character got nothing"
+  assert kept_of(store:, account:) == [187] as "the second claim adds no entry"
   account_store_support.stop(store)
 }
 
@@ -432,7 +418,7 @@ pub fn a_held_milestone_day_is_kept_for_the_account_test() -> Nil {
       character_id: store.character_id(mine),
     )
   let tenth = HeldDailyLogin(10, 10, 20_211, 10)
-  let assert DailyLoginClaimed(made: [], daily_login: _) =
+  let assert DailyLoginClaimed(made: [], daily_login: _, ..) =
     claim(
       store:,
       account:,
@@ -444,14 +430,11 @@ pub fn a_held_milestone_day_is_kept_for_the_account_test() -> Nil {
       held_days: [HeldDailyDay(login_day: 10, account_item_id: 187)],
     )
     as "a claim of a milestone day alone makes no stack"
-  assert held_days_of(store:, account:)
-    == [HeldDailyDay(login_day: 10, account_item_id: 187)]
+  assert kept_of(store:, account:) == [187]
     as "day 10 is kept as AccountItem 187 for the account"
   assert stacks_of(store:, character_id: mine) == []
     as "the character's bags hold nothing"
   assert stacks_of(store:, character_id: theirs) == []
     as "nor do the other character's"
-  // The account's inventory list and the take that moves a held day into the bags are a later
-  // step: no message the server sends lists the held days yet.
   account_store_support.stop(store)
 }

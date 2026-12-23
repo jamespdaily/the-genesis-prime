@@ -639,13 +639,20 @@ pub type Claim {
     expected_mask: Int,
     /// The track's row after the claim: the same points, the milestone's bit set.
     row: HeldRewardTrack,
-    /// The Item2 row of the chosen reward and how many of it.
-    item2_id: Int,
-    amount: Int,
+    /// What the chosen slot gives.
+    choice: Choice,
     /// The credits held after the reward's credits are added under the cap (the credits held
     /// when the reward pays none).
     credits_after: Int,
   )
+}
+
+/// What the chosen slot of a reward gives.
+pub type Choice {
+  /// An Item2 row and how many of it, for the bags.
+  ChosenItem(item2_id: Int, amount: Int)
+  /// An AccountItem row, for the account's inventory.
+  ChosenAccountItem(account_item_id: Int)
 }
 
 /// Why a claim is refused: nothing is sent and nothing is written.
@@ -710,7 +717,7 @@ pub fn claim(
   let cost = list.drop(costs, milestone) |> list.first |> result.unwrap(0)
   use <- bool.guard(points < cost, Error(CostNotReached(points:, cost:)))
   let slots = choice_slots(reward)
-  use #(kind, item2_id, amount) <- result.try(
+  use #(kind, id, amount) <- result.try(
     list.drop(slots, choice_index)
     |> list.first
     |> result.replace_error(NoSuchChoice(
@@ -718,7 +725,12 @@ pub fn claim(
       choices: list.length(slots),
     )),
   )
-  use <- bool.guard(kind != item2_kind, Error(ChoiceNotRead(kind:)))
+  use choice <- result.try(case kind, amount {
+    kind, amount if kind == item2_kind -> Ok(ChosenItem(item2_id: id, amount:))
+    kind, 1 if kind == account_item_kind ->
+      Ok(ChosenAccountItem(account_item_id: id))
+    _, _ -> Error(ChoiceNotRead(kind:))
+  })
   use credits_after <- result.map(credits_after(tables:, reward:, credits_held:))
   Claim(
     expected_mask: claimed_mask,
@@ -727,8 +739,7 @@ pub fn claim(
       points:,
       claimed_mask: int.bitwise_or(claimed_mask, bit),
     ),
-    item2_id:,
-    amount:,
+    choice:,
     credits_after:,
   )
 }
@@ -755,6 +766,10 @@ fn held_row(
 /// The slot kind of an Item2 choice: 0 is an Item2 row and 1 an AccountItem row. The client's
 /// tables do not name the kinds of `rewardTrackRewardTypeEnum`, so this reading is a guess.
 const item2_kind = 0
+
+/// The slot kind of an AccountItem choice. Every such slot of the contract tracks gives one, so
+/// a slot of more than one is not read.
+const account_item_kind = 1
 
 /// The choices of a reward in slot order, each its kind, id and count: a slot exists when its
 /// id is not 0 and its count is above 0, a guess, as the client's reader of the slots was not traced.
@@ -843,11 +858,13 @@ pub fn refusal_text(refusal refusal: Refusal) -> String {
 const item_reason = 39
 
 /// The frames of a claim the store saved, in order: each stack made (0x111) and each stack that
-/// grew (0x17F), the credits when the claim raised them, and the 0x07D5 of the track's row.
+/// grew (0x17F), `added` (the entries the account's inventory gained), the credits when the claim
+/// raised them, and the 0x07D5 of the track's row.
 pub fn claimed_frames(
   tables tables: table_store.Tables,
-  placed placed: store.Placed,
+  grow grow: List(store.StackGrowth),
   made made: List(store.HeldItem),
+  added added: List(Frame),
   credits_before credits_before: Int,
   credits_after credits_after: Int,
   row row: HeldRewardTrack,
@@ -857,10 +874,11 @@ pub fn claimed_frames(
     item_frame.placed_frames(
       tables:,
       made:,
-      grow: placed.grow,
+      grow:,
       now_unix_ms:,
       reason: item_reason,
     ),
+    added,
     case credits_after == credits_before {
       True -> []
       False ->
@@ -957,7 +975,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Contracts window",
-      missing: "a turned-in contract adds the points of its quality to its track, but a contract with no periodic group adds 0 points and a group of another type adds 0 points (both the server's guess, since the client's tables name no track for them); the choose message (0x7CF) is not read, a choice of an AccountItem is refused, a reward with no item choice is refused, and a claim of an item the bags have no room for is answered with the 0x106 code 27 as a guess, since the client's own check does not test the bags and holds no answer for it",
+      missing: "a turned-in contract adds the points of its quality to its track, but a contract with no periodic group adds 0 points and a group of another type adds 0 points (both the server's guess, since the client's tables name no track for them); the choose message (0x7CF) is not read, a reward with no item choice is refused, and a claim of an item the bags have no room for is answered with the 0x106 code 27 as a guess, since the client's own check does not test the bags and holds no answer for it",
     ),
     gap.Entry(
       area: "Contracts window",
