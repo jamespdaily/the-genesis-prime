@@ -82,6 +82,7 @@ fn caster_of(
         materials: [],
         generic_unlocks: None,
         amps: None,
+        entitlements: None,
       ),
     )
   #(caster, bag)

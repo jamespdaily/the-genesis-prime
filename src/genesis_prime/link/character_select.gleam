@@ -44,7 +44,6 @@
 //// - Costumes and item colour sets stay unsent in the list; `gaps` lists them.
 
 import genesis_prime/data/gap
-import genesis_prime/data/message/account_entitlements.{AccountEntitlements}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_list.{CharacterList}
 import genesis_prime/data/message/character_list_entry.{
@@ -57,7 +56,6 @@ import genesis_prime/data/message/delete_character.{type DeleteCharacter}
 import genesis_prime/data/message/delete_character_result.{DeleteCharacterResult}
 import genesis_prime/data/message/delete_result.{type DeleteResult}
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/held_entitlement.{HeldEntitlement}
 import genesis_prime/data/message/max_character_level.{MaxCharacterLevel}
 import genesis_prime/data/message/play_character_refused.{PlayCharacterRefused}
 import genesis_prime/data/message/play_refusal
@@ -67,7 +65,6 @@ import genesis_prime/data/message/rename_character_result.{RenameCharacterResult
 import genesis_prime/data/message/rename_result.{type RenameResult}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
-import genesis_prime/platform/game_settings
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/platform/store/store.{
@@ -75,10 +72,10 @@ import genesis_prime/platform/store/store.{
   NeedsRename,
 }
 import genesis_prime/shared/item/appearance
-import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/worn_visual
 import genesis_prime/shared/player/account_currency_frame
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/character_creation
 import gleam/int
 import gleam/list
@@ -89,11 +86,6 @@ import gleam/option.{type Option, None, Some}
 /// further back (lua.CharacterSelection.OnLoadFromCharacter.preselect,
 /// 0x1401e83a0: negative for a past time).
 const just_now_days = -0.000001
-
-/// The Entitlement row of BaseCharacterSlots, whose count character select
-/// adds to its slots (Entitlement.tbl row 12;
-/// lua.CharacterSelection.OnLoadFromCharacter).
-const base_character_slots_entitlement_id = 12
 
 /// What a character select asks or sends; the game connection's rule turns
 /// each into its own effect.
@@ -428,26 +420,13 @@ fn slot_effects(character_slots character_slots: Int) -> List(Effect) {
       PremiumTier(tier: reward_property.signature_tier),
       premium_tier.encode,
     )
-  let entitlements =
-    bit_stream.must(
-      AccountEntitlements(entitlements: [
-        HeldEntitlement(
-          entitlement_id: base_character_slots_entitlement_id,
-          count: character_slots - game_settings.client_base_character_slots,
-        ),
-        HeldEntitlement(
-          entitlement_id: bank_place.unlock_entitlement_id,
-          count: 1,
-        ),
-      ]),
-      account_entitlements.encode,
-    )
   [
     Send(frame: Frame(message_id: premium_tier.message_id, body: tier)),
-    Send(frame: Frame(
-      message_id: account_entitlements.message_id,
-      body: entitlements,
-    )),
+    Send(
+      frame: account_entitlement.list_frame(counts: account_entitlement.given(
+        character_slots:,
+      )),
+    ),
   ]
 }
 

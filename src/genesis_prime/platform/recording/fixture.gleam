@@ -62,6 +62,10 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Recorded sessions",
       missing: "a replay's starting rows hold no item of the account's realm bank (`realm_bank_item`), so the replay shows that bank empty and a move out of it is refused.",
     ),
+    gap.Entry(
+      area: "Recorded sessions",
+      missing: "a replay's starting rows hold no entry of the account's inventory (`account_item`) and no entitlement the account gained (`account_entitlement`), so the replay shows neither, a take is refused in it, and its realm bank has 20 slots.",
+    ),
   ]
 }
 

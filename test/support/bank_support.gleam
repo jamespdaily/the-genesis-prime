@@ -12,5 +12,6 @@ pub fn allowed(bag_slots bag_slots: Int) -> ItemAllowances {
     bank_bag_slots: 2,
     trading: True,
     material_trading: False,
+    realm_bank_slots: 20,
   )
 }

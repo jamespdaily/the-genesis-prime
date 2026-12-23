@@ -5171,6 +5171,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x0973
+name = "account_entitlement_changed"
+direction = "server_to_client"
+evidence = "opcode.0x973"
+summary = "one account entitlement changed: the client stores the count as sent in its account list"
+fields = [
+  { name = "entitlement_id", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x973" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x973" },
+]
+
+[[message]]
 id = 0x0839
 name = "account_item_take_request"
 direction = "client_to_server"

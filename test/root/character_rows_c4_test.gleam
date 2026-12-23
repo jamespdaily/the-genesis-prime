@@ -932,6 +932,7 @@ fn entering_with_the_chain(
       scripts: objective.no_rows(),
       held_objectives: set.new(),
       tables:,
+      given_entitlements: world_entry_support.given_entitlements(),
       origin: world_entry_support.origin(),
       now: world_entry_support.now(),
     )

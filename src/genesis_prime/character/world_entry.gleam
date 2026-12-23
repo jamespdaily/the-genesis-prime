@@ -244,6 +244,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/reward_property
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/character_address.{
   type CharacterAddress, CharacterAddress,
@@ -340,6 +341,8 @@ pub opaque type State {
     /// character keeps them and a play's 0x981 is built from them.
     generic_unlocks: List(Int),
     account_items: List(store.HeldAccountItem),
+    /// The account's stored entitlement counts, by Entitlement id.
+    account_entitlements: Dict(Int, Int),
     /// The TaxiNode ids the character has unlocked, as the store held them, in id order: the
     /// character keeps them and a play's 0x188 is built from them.
     taxi_nodes: List(Int),
@@ -425,6 +428,8 @@ pub opaque type State {
     /// character keeps them and a play's 0x981 is built from them.
     generic_unlocks: List(Int),
     account_items: List(store.HeldAccountItem),
+    /// The account's stored entitlement counts, by Entitlement id.
+    account_entitlements: Dict(Int, Int),
     /// The TaxiNode ids the character has unlocked, as the store held them, in id order: the
     /// character keeps them and a play's 0x188 is built from them.
     taxi_nodes: List(Int),
@@ -836,6 +841,7 @@ pub fn loaded(
         daily_login:,
         generic_unlocks:,
         account_items:,
+        account_entitlements:,
         taxi_nodes:,
         residence:,
         rest_experience: saved_rest_experience,
@@ -846,6 +852,8 @@ pub fn loaded(
         return_place:,
       )
     -> {
+      let account_entitlements =
+        account_entitlement.stored_counts(held: account_entitlements)
       // The time away is counted on the recorded clock the caller holds: a saved time after
       // it gives a negative number, which is under the grace and earns nothing.
       let rest_experience =
@@ -910,6 +918,7 @@ pub fn loaded(
                     daily_login:,
                     generic_unlocks:,
                     account_items:,
+                    account_entitlements:,
                     taxi_nodes:,
                     residence:,
                     bind_point_id:,
@@ -954,6 +963,7 @@ pub fn loaded(
                     daily_login:,
                     generic_unlocks:,
                     account_items:,
+                    account_entitlements:,
                     taxi_nodes:,
                     residence:,
                     bind_point_id:,
@@ -991,6 +1001,7 @@ pub fn loaded(
       daily_login:,
       generic_unlocks:,
       account_items:,
+      account_entitlements:,
       taxi_nodes:,
       residence:,
       bind_point_id:,
@@ -1030,6 +1041,7 @@ pub fn loaded(
             daily_login:,
             generic_unlocks:,
             account_items:,
+            account_entitlements:,
             taxi_nodes:,
             residence:,
             bind_point_id:,
@@ -1133,6 +1145,7 @@ fn charges_asked(
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
   account_items account_items: List(store.HeldAccountItem),
+  account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
@@ -1182,6 +1195,7 @@ fn charges_asked(
           daily_login:,
           generic_unlocks:,
           account_items:,
+          account_entitlements:,
           taxi_nodes:,
           residence:,
           bind_point_id:,
@@ -1271,6 +1285,7 @@ fn joining_a_play(
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
   account_items account_items: List(store.HeldAccountItem),
+  account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id stored_bind_point_id: Int,
@@ -1384,6 +1399,7 @@ fn joining_a_play(
               daily_login:,
               generic_unlocks:,
               account_items: held_account_items.kept,
+              account_entitlements:,
               taxi_nodes:,
               residence:,
               bind_point_id: bind_point.held,
@@ -1461,6 +1477,7 @@ pub fn joined(
   scripts scripts: objective.ScriptRows,
   held_objectives held_objectives: Set(Int),
   tables tables: table_store.Tables,
+  given_entitlements given_entitlements: Dict(Int, Int),
   origin origin: Origin,
   now now: Now,
 ) -> Result(Joined, Nil) {
@@ -1496,6 +1513,7 @@ pub fn joined(
       daily_login:,
       generic_unlocks:,
       account_items:,
+      account_entitlements:,
       taxi_nodes:,
       residence:,
       bind_point_id:,
@@ -1660,6 +1678,8 @@ pub fn joined(
                 tables:,
                 held: account_items,
                 account_currencies:,
+                given: given_entitlements,
+                stored: account_entitlements,
               ),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
@@ -1737,6 +1757,7 @@ pub fn joined(
               daily_login:,
               generic_unlocks:,
               account_items:,
+              account_entitlements:,
               taxi_nodes:,
               daily_login_told: False,
               residence:,
@@ -2303,9 +2324,17 @@ fn account_items_sent(
   tables tables: table_store.Tables,
   held held: List(store.HeldAccountItem),
   account_currencies account_currencies: AccountCurrencies,
+  given given: Dict(Int, Int),
+  stored stored: Dict(Int, Int),
 ) -> List(Effect) {
   use <- at_a_play(entry)
-  account_inventory.entry_frames(tables:, held:, account_currencies:)
+  account_inventory.entry_frames(
+    tables:,
+    held:,
+    account_currencies:,
+    given:,
+    stored:,
+  )
   |> list.map(Send)
 }
 
@@ -2413,6 +2442,7 @@ pub fn rejoining(
     daily_login: character.daily_login,
     generic_unlocks: character.generic_unlocks,
     account_items: character.account_items,
+    account_entitlements: character.account_entitlements,
     taxi_nodes: character.taxi_nodes,
     residence: character.residence,
     bind_point_id: character.bind_point_id,
@@ -2466,6 +2496,7 @@ fn joining(
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
   account_items account_items: List(store.HeldAccountItem),
+  account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
@@ -2528,6 +2559,7 @@ fn joining(
       daily_login:,
       generic_unlocks:,
       account_items:,
+      account_entitlements:,
       taxi_nodes:,
       residence:,
       bind_point_id:,

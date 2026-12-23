@@ -1382,7 +1382,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Bank window",
-      missing: "the purchase of a bank bag slot or of more realm bank slots: the server answers neither, so the realm bank keeps the 20 slots of its unlock",
+      missing: "the purchase of a bank bag slot or of more realm bank slots: the server answers neither, so neither is bought and the realm bank grows only by a SharedRealmBankSlots entitlement taken from the account inventory",
     ),
     gap.Entry(
       area: "Bank window",
