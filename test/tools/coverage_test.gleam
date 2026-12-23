@@ -68,6 +68,7 @@ import tools/coverage/measurement.{
   type Measurement, type TypeLine, Handled, HandledWithUnstatedGap, Measured,
   NotDecoded, TypeLine, Unmeasured,
 }
+import tools/coverage/type_count
 import tools/coverage_support
 import tools/owned_test
 import unitest
@@ -384,7 +385,7 @@ pub fn every_engine_of_the_clients_tables_gets_a_list_adding_up_to_its_non_zero_
   list.each(engine.all(), fn(declared) {
     let measured = coverage_support.measured(declared.name)
     case declared.source {
-      engine.TableColumns(table:, columns:, ..) -> {
+      engine.TableColumns(table:, columns:, zero: zero_means, ..) -> {
         let assert Measured(
           types:,
           rows:,
@@ -402,8 +403,13 @@ pub fn every_engine_of_the_clients_tables_gets_a_list_adding_up_to_its_non_zero_
           Some(found) -> int.sum(list.map(found.by_type, fn(entry) { entry.1 }))
           None -> 0
         }
-        let #(in_file, zero_in_file) =
+        let #(not_zero, zeros) =
           counted_by_the_file(file: table, schema: schema_of(table), columns:)
+        // Where 0 is a type (PublicEventObjective's type 0), no value is an empty slot.
+        let #(in_file, zero_in_file) = case zero_means {
+          type_count.ATypeLikeAnyOther -> #(not_zero + zeros, 0)
+          type_count.EmptySlot -> #(not_zero, zeros)
+        }
         // Spell4.innateCostEMMId0: three rows hold an id beside no cost (45155 and
         // 48782 with 4, 42075 with 7); the engine counts them as empty slots.
         let beside_no_cost = case table {
