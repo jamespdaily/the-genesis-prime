@@ -76,6 +76,11 @@ import genesis_prime/data/message/group_leave.{GroupLeave}
 import genesis_prime/data/message/group_promote.{GroupPromote}
 import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
+import genesis_prime/data/message/guild_operation.{Leave}
+import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_register.{GuildRegister}
+import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/input_key_set.{InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
@@ -253,6 +258,31 @@ fn rows() -> List(Row) {
       target_unit_id: 0,
       has_target: 0,
       silent: 0,
+    )
+  let part = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
+  let register =
+    GuildRegister(
+      unit_id: 40,
+      guild_type: 1,
+      name: "Moon",
+      master_rank_name: "Boss",
+      council_rank_name: "Mid",
+      member_rank_name: "Low",
+      standard: GuildStandard(
+        background_icon: part,
+        foreground_icon: part,
+        scan_lines: part,
+      ),
+      alternate_cost: 0,
+    )
+  let leave =
+    GuildOperationRequest(
+      realm_id: 1,
+      guild_id: 7,
+      rank: 0,
+      data: 0,
+      name: "Jo",
+      operation: Leave,
     )
   [
     Row(
@@ -894,6 +924,20 @@ fn rows() -> List(Row) {
       ),
       Refused,
       "the writer of opcode.0x453: a token, one bit, a name and one bit",
+    ),
+    Row(
+      0x0481,
+      bit_stream.must(register, guild_register.encode),
+      character.GuildRegister(register:),
+      Refused,
+      "0x0481, the founding of a guild at the registrar, unit 40",
+    ),
+    Row(
+      0x04B1,
+      bit_stream.must(leave, guild_operation_request.encode),
+      character.GuildOperation(request: leave),
+      Refused,
+      "0x04B1, the leaving of guild 7",
     ),
   ]
 }

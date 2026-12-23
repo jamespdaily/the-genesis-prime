@@ -51,6 +51,11 @@ pub fn character_id_number(id id: CharacterId) -> Int {
   number
 }
 
+/// A guild, keyed by the guild table's id.
+pub type GuildId {
+  GuildId(Int)
+}
+
 /// How many logins have taken a character: the character's `session_epoch`.
 /// Each login that loads the character raises it by one and is told the new
 /// value, and a save names the value its login was told, so a save made by an
@@ -661,6 +666,98 @@ pub type Request {
   Chat(request: ChatRequest)
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
+  Guilds(request: GuildsRequest)
+}
+
+/// What the guilds service and a founder's connection ask the store.
+pub type GuildsRequest {
+  /// Raises the guild writer's epoch, so that a write naming an older one changes nothing,
+  /// then reads each character's standing, in one transaction. Answered by `ForGuilds` with
+  /// `GuildsSettled`.
+  SettleGuilds(characters: List(CharacterId))
+  /// The members of the guild, in the order of their character ids. Answered by `ForGuilds`
+  /// with `GuildRosterRead`.
+  ReadGuildRoster(guild_id: GuildId)
+  /// How many members the guild has. Answered by `ForGuilds` with `GuildMembersCounted`.
+  CountGuildMembers(guild_id: GuildId)
+  /// Founds a guild with its ranks and its founder as the member of rank 0, and takes `cost` of
+  /// the currency from the founder, all or none, while the login is the character's current
+  /// one, the character holds `held` and is in no guild, and no guild has the name. Answered by
+  /// `ForGuilds` with `GuildFounded`, `FounderInGuild`, `GuildNameHeld`, `RankNamesAlike`,
+  /// `FounderNotHeld` or `GuildRefused`.
+  FoundGuild(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    name: String,
+    ranks: List(GuildRank),
+    currency_type_id: Int,
+    held: Int,
+    cost: Int,
+  )
+}
+
+/// One rank of a guild: its place (0 the leader's), its name and its permission bits.
+pub type GuildRank {
+  GuildRank(rank_index: Int, name: String, permissions: Int)
+}
+
+/// One member of a guild as the store holds it, with what its character's row says of it.
+pub type GuildMemberRow {
+  GuildMemberRow(
+    character_id: CharacterId,
+    rank_index: Int,
+    name: String,
+    gender: Int,
+    class_id: ClassId,
+    path: Int,
+    level: Int,
+    /// When the character was last saved, in Unix milliseconds.
+    last_saved_ms: Int,
+    note: String,
+  )
+}
+
+/// A character's guild as the store holds it: the guild, its ranks and the character's own
+/// member record.
+pub type GuildStanding {
+  GuildStanding(
+    guild_id: GuildId,
+    name: String,
+    message_of_the_day: String,
+    info_message: String,
+    /// When the guild was founded, in Unix milliseconds.
+    created_ms: Int,
+    ranks: List(GuildRank),
+    member_count: Int,
+    member: GuildMemberRow,
+  )
+}
+
+/// What a settle read of one character: its guild, or `None` for a character in none.
+pub type CharacterStanding {
+  CharacterStanding(character_id: CharacterId, standing: Option(GuildStanding))
+}
+
+/// What the store answers a `GuildsRequest`.
+pub type GuildsAnswer {
+  /// The writer's epoch is `epoch` now, and each character's standing as it was read after it.
+  GuildsSettled(epoch: Int, standings: List(CharacterStanding))
+  GuildRosterRead(members: List(GuildMemberRow))
+  GuildMembersCounted(member_count: Int)
+  GuildFounded(guild_id: GuildId)
+  /// The founder is in a guild already: nothing was changed.
+  FounderInGuild
+  /// Another guild has the name: nothing was changed.
+  GuildNameHeld
+  /// Two of the new guild's rank names are one name to the database: nothing was changed.
+  RankNamesAlike
+  /// The login is no longer the character's current one, or the character does not hold
+  /// `held`: nothing was changed.
+  FounderNotHeld
+  /// The database refused a row for the constraint of this name, which nothing the rule keeps
+  /// breaks: a bug of the server's, so nothing was changed.
+  GuildRefused(constraint: String)
 }
 
 /// What the player's bug reports and suggestions ask the store.
@@ -1822,6 +1919,7 @@ pub type Answer {
   ForChat(answer: ChatAnswer)
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
+  ForGuilds(answer: GuildsAnswer)
 }
 
 /// What the store answers a `SendMail`, a `ListDueMail`, a `MarkMailRead` and a `DeleteMail`.
@@ -2302,6 +2400,10 @@ pub type CreateAnswer {
 pub type DeleteAnswer {
   /// The character was deleted.
   CharacterDeleted
+  /// The character was deleted and with it its membership of `guild_id`.
+  CharacterDeletedFromGuild(guild_id: GuildId)
+  /// The character leads a guild, so nothing was deleted.
+  GuildLeaderRefused
   /// The account has no such character; nothing was deleted.
   NoSuchCharacter
 }

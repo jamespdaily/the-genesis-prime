@@ -49,6 +49,7 @@ import genesis_prime/data/table/faction2_relationship
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/generic_unlock_entry
 import genesis_prime/data/table/generic_unlock_set
+import genesis_prime/data/table/guild_standard_part
 import genesis_prime/data/table/housing_build
 import genesis_prime/data/table/housing_map_info
 import genesis_prime/data/table/housing_neighborhood_info
@@ -288,6 +289,7 @@ import genesis_prime/root/table_loader/requirement
 /// - WorldLocation2: the start places (genesis_prime/data/world/start_place).
 /// - InputAction: the actions a key set may bind (genesis_prime/character/keys/keys).
 /// - WorldZone: the top zone of each zone (genesis_prime/shared/player/top_zone).
+/// - GuildStandardPart: the parts a new guild's standard may name (genesis_prime/character/guild/founding).
 pub fn entries() -> List(store.Entry) {
   [
     account_currency_type.entry(),
@@ -333,6 +335,7 @@ pub fn entries() -> List(store.Entry) {
     game_formula.entry(),
     generic_unlock_entry.entry(),
     generic_unlock_set.entry(),
+    guild_standard_part.entry(),
     housing_build.entry(),
     housing_map_info.entry(),
     housing_neighborhood_info.entry(),

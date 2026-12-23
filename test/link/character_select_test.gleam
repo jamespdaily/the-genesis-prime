@@ -45,15 +45,15 @@ import genesis_prime/data/table/id.{
   CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
 }
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/link/character_select.{Ask, Send, Warn}
+import genesis_prime/link/character_select.{Ask, Send, TellGuilds, Warn}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/platform/store/store.{
   type Character, AccountId, Character, CharacterCreated, CharacterDeleted,
   CharacterRenamed, CreateCharacter as StoreCreate, CreateForNoSuchAccount,
-  DeleteCharacter as StoreDelete, ListCharacters, LookEntry, NameBreaksRule,
-  NameStands, NameTaken, NeedsRename, NewCharacter, NewNameBreaksRule,
-  NewNameTaken, NoFreeSlot, NoSuchCharacter, NotRenamable,
+  DeleteCharacter as StoreDelete, GuildLeaderRefused, ListCharacters, LookEntry,
+  NameBreaksRule, NameStands, NameTaken, NeedsRename, NewCharacter,
+  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchCharacter, NotRenamable,
   RenameCharacter as StoreRename,
 }
 import gleam/int
@@ -128,7 +128,7 @@ fn sent(effects: List(character_select.Effect)) -> List(Frame) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Send(frame:) -> Ok(frame)
-      Ask(..) | Warn(..) -> Error(Nil)
+      Ask(..) | Warn(..) | TellGuilds(..) -> Error(Nil)
     }
   })
 }
@@ -507,7 +507,7 @@ pub fn a_worn_item_the_tables_cannot_dress_is_warned_about_and_the_entry_is_stil
     list.filter(effects, fn(effect) {
       case effect {
         Warn(..) -> True
-        Ask(..) | Send(..) -> False
+        Ask(..) | Send(..) | TellGuilds(..) -> False
       }
     })
     as "one warning, for the one item the tables cannot dress"
@@ -626,7 +626,7 @@ pub fn a_name_that_breaks_rule_0_is_asked_of_the_store_whose_table_refuses_it_wi
   assert list.all(effects, fn(effect) {
     case effect {
       Send(..) -> True
-      Ask(..) | Warn(..) -> False
+      Ask(..) | Warn(..) | TellGuilds(..) -> False
     }
   })
     as "a name is a player's to mistype, so no warning, and nothing more is asked"
@@ -654,14 +654,14 @@ pub fn a_request_the_client_would_not_send_is_refused_with_a_warning_naming_the_
     list.filter(effects, fn(effect) {
       case effect {
         Warn(..) -> True
-        Ask(..) | Send(..) -> False
+        Ask(..) | Send(..) | TellGuilds(..) -> False
       }
     })
     as "the refusal is logged once"
   assert string.contains(text, "466") as "the warning names the creation row"
   assert list.all(effects, fn(effect) {
     case effect {
-      Ask(..) -> False
+      Ask(..) | TellGuilds(..) -> False
       Send(..) | Warn(..) -> True
     }
   })
@@ -676,7 +676,7 @@ fn warnings(effects: List(character_select.Effect)) -> List(String) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Warn(text:) -> Ok(text)
-      Ask(..) | Send(..) -> Error(Nil)
+      Ask(..) | Send(..) | TellGuilds(..) -> Error(Nil)
     }
   })
 }
@@ -720,6 +720,16 @@ pub fn a_character_the_account_does_not_have_is_0x00e6_result_1_with_a_warning_t
     as "the real client deletes only a listed character, so the request is logged once"
   assert string.contains(text, "5") as "the warning names the character's id"
   assert !character_select.waiting(state)
+}
+
+pub fn a_guild_leaders_delete_is_refused_as_the_guild_masters_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(asking, _) = delete(5)
+  let assert Ok(#(_, effects)) =
+    character_select.deleted(asking, GuildLeaderRefused)
+  assert character_support.delete_result_in(sent(effects))
+    == DeleteCharacterResult(result: delete_result.GuildMaster, data: 1)
+    as "the client is told it leads one guild"
 }
 
 pub fn a_delete_answer_with_no_delete_asked_is_none_character_select_takes_test() -> Nil {
