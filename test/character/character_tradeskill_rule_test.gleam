@@ -14,24 +14,26 @@
 //// - An unanswered write may or may not have committed, so the book and the client are not told:
 ////   the connection ends with reason 8 and the next login loads the rows the table holds; a
 ////   stopping server ends the wait with no frame.
-//// - The unit holds no copy of the book: the quest accept reads the tiers from the character's
-////   book (`asker_of`), so no answer asks the unit for a copy. It holds a copy of the recipe set
-////   (a recipe item is refused when the caster's set holds the recipe), so a learn that adds
-////   recipes to the set asks the unit for a new copy.
+//// - The unit holds a copy of the tradeskill tiers (a gathering node's gate is read where the
+////   press is judged, `tool_press`) and a copy of the recipe set (a recipe item is refused when
+////   the caster's set holds the recipe): a step that changes either asks the unit for a new
+////   copy. The quest accept reads the tiers from the character's book (`asker_of`).
 //// - A learn adds the recipes the client learns for itself at the tradeskill's tier to the set
 ////   (`0x1405e52f0`: a 0x0860 that sets an entry's tier learns every recipe of the tradeskill
 ////   with flags bit 0 and a tier at most the new one), and tells the client no 0x085F for them.
 ////   TradeskillSchematic2 row 374 is tradeskill 17 tier 1 with flags 1.
 
+import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{
   Answered, EndedBeforeAnswer, NoAnswerInTime, NotRunning, StoppedWaiting,
   Tradeskilling,
 }
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, Log, StopsWaiting, ToLink,
+  type Out, type Rules, Ask, Ends, Log, StopsWaiting, ToLink, ToUnit,
 }
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/world_entry
 import genesis_prime/data/message/schematic_learned.{SchematicLearned}
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/id.{Creature2Id}
@@ -45,6 +47,9 @@ import genesis_prime/platform/store/store.{
   TradeskillsSaved,
 }
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/unit/copy
+import genesis_prime/unit/message as unit_message
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -576,4 +581,87 @@ pub fn a_trainer_learn_of_a_tradeskill_adds_the_tier_1_auto_recipes_without_a_0x
     as "no frame is written beside the settled one"
   assert set.contains(after.schematics, 374)
     as "the set holds the tier 1 recipe the client learns itself"
+}
+
+/// The tiers the outs send the unit a new copy of.
+fn tiers_told(outs outs: List(Out)) -> List(Dict(Int, Int)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Copy(change: copy.TradeskillsChanged(tiers:), ..)) ->
+        Ok(tiers)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+type Held {
+  Held(
+    book: List(HeldTradeskill),
+    saved: HeldTradeskill,
+    told: List(Dict(Int, Int)),
+    why: String,
+  )
+}
+
+pub fn the_unit_learns_the_tradeskill_tiers_its_character_holds_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Mining is tradeskill 13; its TradeskillTier rows ask 0 experience for tier 1 and 1200 for
+  // tier 2.
+  let #(player, rules) = driver.a_medic_at(level: 3)
+  let character =
+    world_entry_support.character(class: 4, faction: 166, level: 3)
+  let #(_, loaded) =
+    world_entry_support.loaded_with_tradeskills(
+      tables: rules.tables,
+      character:,
+      unset: [],
+      tradeskills: [learning.held_active(13, 1200)],
+    )
+  let assert world_entry.Join(state: joining, ..) = loaded
+    as "the store holds the character and its tradeskill"
+  let assert Ok(start) =
+    world_entry.start_at_join(
+      state: joining,
+      tables: rules.tables,
+      origin: world_entry_support.origin(),
+    )
+  assert start.tradeskill_tiers == dict.from_list([#(13, 2)])
+    as "the unit starts with the tiers of the rows the store held"
+  list.each(
+    [
+      Held(
+        book: [],
+        saved: learning.held_active(13, 0),
+        told: [dict.from_list([#(13, 1)])],
+        why: "a learn is told",
+      ),
+      Held(
+        book: [learning.held_active(13, 0)],
+        saved: learning.held_active(13, 1200),
+        told: [dict.from_list([#(13, 2)])],
+        why: "a tier rise is told",
+      ),
+      Held(
+        book: [learning.held_active(13, 0)],
+        saved: learning.held_active(13, 1199),
+        told: [],
+        why: "experience within the tier changes nothing the unit reads",
+      ),
+    ],
+    fn(row) {
+      let asking =
+        State(
+          ..player.character,
+          tradeskills: row.book,
+          asking: Some(Tradeskilling(changes: [row.saved], seq:)),
+        )
+      let #(_, outs) =
+        learning.answered(
+          state: asking,
+          rules:,
+          outcome: Answered(ForTradeskills(TradeskillsSaved)),
+        )
+      assert tiers_told(outs:) == row.told as row.why
+    },
+  )
 }

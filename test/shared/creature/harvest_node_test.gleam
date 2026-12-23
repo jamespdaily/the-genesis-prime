@@ -20,6 +20,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/pair
 import gleam/result
 import gleam/set
 import shared/combat/rating_support
@@ -102,22 +103,26 @@ pub fn every_harvest_spawn_starts_or_is_left_out_with_its_reason_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.every_table()
   let looks = spawn.looks(tables:)
-  let nodes =
+  // A creature whose display group has no entry gets no row here: a row names its display, and
+  // there is none to name.
+  let shown =
     creature2.all(tables)
     |> list.filter(fn(row) {
       creature_unit_type.of_creation_type(row.creation_type_enum)
       == creature_unit_type.Harvest
     })
+    |> list.filter_map(fn(creature) {
+      spawn.first_display(looks:, group: creature.creature2_display_group_id)
+      |> result.map(fn(display) { #(creature, display) })
+    })
+  let nodes = list.map(shown, pair.first)
   let rows =
-    list.index_map(nodes, fn(creature, index) {
+    list.index_map(shown, fn(node, index) {
+      let #(creature, display) = node
       node_row(
         number: index + 1,
         creature_id: creature.id,
-        display: spawn.first_display(
-          looks:,
-          group: creature.creature2_display_group_id,
-        )
-          |> result.unwrap(0),
+        display:,
         faction: creature.faction_id,
         health: Some(100.0),
       )

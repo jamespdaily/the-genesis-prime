@@ -541,8 +541,14 @@ pub fn other_unit_types_stay_out_and_the_coverage_counts_static_objects_by_type_
     as "only the static types load as objects"
   let assert [world_22, world_3460] = selection.coverage
     as "two worlds, in world order"
-  assert world_3460.other_types == list.map(others, fn(type_) { #(type_, 1) })
+  assert world_3460.other_types == [#(2, 1), #(9, 1)]
     as "each other type counted, by type"
+  assert list.key_find(
+      world_3460.left_out,
+      spawn.UnservedNode(why: harvest_node.NoHarvestingInfo),
+    )
+    == Ok(1)
+    as "the type 5 row of a creature that is no node is left out with its reason"
   assert world_3460.objects_sent
     == list.zip(spawn.object_types, [0, 0, 2, 1, 0, 0, 0, 1, 1])
     as "world 3460's objects sent, by type"
