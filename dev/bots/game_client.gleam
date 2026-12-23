@@ -1057,7 +1057,8 @@ pub fn deaths_in(frames frames: List(Frame)) -> List(#(Int, Bool)) {
 
 /// Whether the unit is alive after the frames, given whether it was alive before: a 0x88c that
 /// marks it dead or alive sets it (opcode.0x88c), and a 0x262 that creates it as a creature
-/// makes it alive (the respawn, 0x1404586e0).
+/// makes it alive (the respawn, 0x1404586e0), or dead at a health of 0: the body a character
+/// that enters finds (opcode.0x262.creature).
 pub fn alive_after(
   alive alive: Bool,
   unit_id unit_id: Int,
@@ -1074,7 +1075,9 @@ pub fn alive_after(
         })
       0x0262 ->
         case created_unit(body: frame.body) {
-          Ok(CreatureCreated(unit:)) if unit.unit_id == unit_id -> True
+          Ok(CreatureCreated(unit:)) if unit.unit_id == unit_id ->
+            unit_fields.stat(tail: unit.tail, stat_id: unit_fields.health_stat)
+            != Ok(0)
           _ -> alive
         }
       _ -> alive

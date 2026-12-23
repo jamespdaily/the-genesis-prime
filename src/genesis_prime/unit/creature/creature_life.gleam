@@ -11,9 +11,9 @@
 ////                         the corpse timer starts (the kind's respawn time), the shield timer stops
 ////   Deflected:            unchanged, no news, the shield timer as it was
 //// Alive ── the shield timer ──▶ + a tick   news Shield(shield'); the next tick while below the maximum
-//// Alive ── a leash ──▶ full health and shield   news Shield(max) if it moved; the shield timer stops
+//// Alive ── a leash ──▶ full (or wounded) health, full shield   news Shield(max) if it moved; the shield timer stops
 //// Dead ──── Strike ──▶ Dead                          Answered(Refused(Dead)), no news
-//// Dead ──── the corpse timer ──▶ Alive(max health, max shield)   news Removed (0x355), then 0x262
+//// Dead ──── the corpse timer ──▶ Alive(health, max shield)   news Removed (0x355), then 0x262
 //// ```
 ////
 //// - **One strike at a time, in the order they arrive:** the second finds the first's health, or
@@ -73,6 +73,9 @@ pub fn offence_of_go(
 pub type Body {
   Body(
     max_health: Int,
+    /// The health a creature captured wounded stands at, below `max_health`; `None`
+    /// stands at full.
+    wounded_health: Option(Int),
     max_shield: Int,
     regeneration: Regeneration,
     combat: Combat,
@@ -130,9 +133,13 @@ pub type Moved {
   Moved(life: Life, news: List(News), shield_timer: List(ShieldTimer))
 }
 
-/// A creature standing at full health and full shield.
+/// A creature standing at full shield and at full health, or at its wounded health.
 pub fn new(body body: Body) -> Life {
-  Alive(health: body.max_health, shield: body.max_shield)
+  let health = case body.wounded_health {
+    Some(wounded) -> int.min(wounded, body.max_health)
+    None -> body.max_health
+  }
+  Alive(health:, shield: body.max_shield)
 }
 
 /// The creature's health: 0 when it lies dead.
@@ -209,8 +216,8 @@ fn refills(body body: Body) -> Bool {
   body.max_shield > 0 && body.regeneration.percent >. 0.0
 }
 
-/// A leash restores the creature: full health and shield (a server guess, as the health is
-/// restored), the shield told when it moved, the shield timer cancelled.
+/// A leash restores the creature to how it first stood: its health and full shield (a
+/// server guess), the shield told when it moved, the shield timer cancelled.
 pub fn restored(life life: Life, body body: Body) -> Moved {
   let has_shield = body.max_shield > 0
   Moved(
@@ -409,7 +416,7 @@ pub type AtCorpse {
 }
 
 /// The corpse timer fired: the creature expires, or ends when it was told to retire while
-/// dead (`death.creature_respawn`: the creature comes back full under its map's next life).
+/// dead (`death.creature_respawn`: the creature comes back as it first stood, under its map's next life).
 /// The timer is armed only at a kill and a despawn, so a creature that stands is a bug.
 pub fn corpse_timer_fired(
   life life: Life,

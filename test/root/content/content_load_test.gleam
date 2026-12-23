@@ -1459,8 +1459,8 @@ pub fn the_real_world_database_loaded_over_the_clients_whole_tables_gives_world_
   let content = world_content_support.world_content()
   let key = content.key
   let world = content_spawn.world(key:, world_id: 426)
-  assert dict.size(world.by_id) == 475
-    as "the creatures standing in World 426: 534 spawn rows of type 0 of the world database, of which the selection starts 464, the Xenobreeder of migration 0072, the 6 receivers placed at their circles, and the 4 stands of Creature2 11070, the use step of QuestObjective 4470, at the circles of the talk, use and choice steps"
+  assert dict.size(world.by_id) == 484
+    as "the creatures standing in World 426: 534 spawn rows of type 0 of the world database, of which the selection starts 473 (9 of them with a captured health of 0, which stand at full), the Xenobreeder of migration 0072, the 6 receivers placed at their circles, and the 4 stands of Creature2 11070, the use step of QuestObjective 4470, at the circles of the talk, use and choice steps"
   assert dict.size(world.objects) == 212
     as "the static objects standing in World 426: the 206 of the click objectives, the one creature of a collect objective placed there, the 2 receivers placed at their circles as static types, and the 3 talk, use and choice stands placed as static types"
   assert set.size(content_spawn.loaded_spawns(key:).ids) == 80_885
