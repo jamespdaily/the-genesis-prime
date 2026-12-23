@@ -17,7 +17,6 @@ import genesis_prime/data/message/who_request.{WhoRequest}
 import genesis_prime/data/message/who_response.{type WhoResponse}
 import genesis_prime/data/message/who_term.{type WhoTerm}
 import genesis_prime/data/message/who_term_level
-import genesis_prime/data/message/who_term_player
 import genesis_prime/data/message/who_term_word
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -291,10 +290,6 @@ fn level(lowest: Int, top: Int) -> WhoTerm {
   who_term.Level(who_term_level.WhoTermLevel(lowest:, top:))
 }
 
-fn player_named(text: String) -> WhoTerm {
-  who_term.Player(who_term_player.WhoTermPlayer(text:))
-}
-
 fn word(text: String, race_id race_id: Int) -> WhoTerm {
   who_term.Word(who_term_word.WhoTermWord(
     text:,
@@ -327,14 +322,18 @@ pub fn who_terms_give_the_matching_rows_test() -> Nil {
     == #(["Anna", "Bert"], 0)
   // The terms of a group must all match.
   assert listed_names(
-      terms: [player_named("r"), level(10, 20)],
+      terms: [who_support.player_named("r"), level(10, 20)],
       groups: [],
       players:,
     )
     == #(["Bert"], 0)
   // A player of any one group is listed: ("ann" and 10-19) or the word "cor".
   assert listed_names(
-      terms: [player_named("ann"), level(10, 20), word("cor", race_id: 0)],
+      terms: [
+        who_support.player_named("ann"),
+        level(10, 20),
+        word("cor", race_id: 0),
+      ],
       groups: [2],
       players:,
     )

@@ -1142,10 +1142,11 @@ fn open_watch(
 /// through the settings' `deliver`, which finds it in the registry; one that
 /// has ended drops it, as a send to a gone process is dropped, with no line
 /// since a player's viewers end all the time. The who list's index and table go
-/// through `deliver` too, with no watch: a tell that finds neither is dropped. A creature is told by its map alone: a rule
-/// that tells one has a bug, logged as an error, and nothing is sent. Any other process
-/// is told through the way the open watch on that address found, so a move costs no
-/// lookup, and a tell to an address no open watch found a process for is dropped with a
+/// through `deliver` too, with no watch: a tell that finds neither is dropped. A creature
+/// is told by its map alone: a rule that tells one has a bug, logged as an error, and
+/// nothing is sent. Any other process is told through the way the open watch on that
+/// address found, so a move costs no lookup, and a tell to an address no open watch found
+/// a process for is dropped with a
 /// warning: the watch was dropped, the process ended, or it was never running.
 fn tell(
   connection connection: Connection(settings, state, message, answer, request),

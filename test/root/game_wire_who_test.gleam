@@ -14,7 +14,6 @@ import genesis_prime/data/message/create_result
 import genesis_prime/data/message/who_request.{WhoRequest}
 import genesis_prime/data/message/who_response.{type WhoResponse}
 import genesis_prime/data/message/who_term.{type WhoTerm}
-import genesis_prime/data/message/who_term_player
 import genesis_prime/platform/who_table
 import gleam/erlang/process
 import gleam/list
@@ -58,10 +57,6 @@ fn who(
   )
 }
 
-fn player_named(text: String) -> WhoTerm {
-  who_term.Player(who_term_player.WhoTermPlayer(text:))
-}
-
 fn names(answer: WhoResponse) -> List(String) {
   list.map(answer.entries, fn(entry) { entry.name })
 }
@@ -100,7 +95,8 @@ pub fn a_player_finds_another_with_who_and_a_camp_removes_them_test() -> Nil {
   let found_have = plays(game: found, character_id: created.character_id)
   let #(asker, have) = player_in_world(started:, number: 2, name: "Ab Cd")
   rows_held(started:, count: 2)
-  let #(answer, have) = who(game: asker, have:, terms: [player_named("zed")])
+  let #(answer, have) =
+    who(game: asker, have:, terms: [who_support.player_named("zed")])
   assert names(answer) == ["Zed Qu"]
   assert answer.result == 0
 
@@ -112,7 +108,8 @@ pub fn a_player_finds_another_with_who_and_a_camp_removes_them_test() -> Nil {
   let #(_, _) =
     game_client.read_message(game: found, have: found_have, message_id: 0x0594)
   rows_held(started:, count: 1)
-  let #(answer, have) = who(game: asker, have:, terms: [player_named("zed")])
+  let #(answer, have) =
+    who(game: asker, have:, terms: [who_support.player_named("zed")])
   assert names(answer) == []
   assert answer.result == 0
 
@@ -121,7 +118,8 @@ pub fn a_player_finds_another_with_who_and_a_camp_removes_them_test() -> Nil {
   let again = in_select(started:, port:, account:)
   let _have = plays(game: again, character_id: created.character_id)
   rows_held(started:, count: 2)
-  let #(answer, _) = who(game: asker, have:, terms: [player_named("zed")])
+  let #(answer, _) =
+    who(game: asker, have:, terms: [who_support.player_named("zed")])
   assert names(answer) == ["Zed Qu"]
 }
 
