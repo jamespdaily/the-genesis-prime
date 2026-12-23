@@ -20,7 +20,9 @@ import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEvent, ServiceTimerFired, Started, TimerId, WatchId,
 }
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
-import genesis_prime/shared/public_event/news.{type News, ObjectiveChanged}
+import genesis_prime/shared/public_event/news.{
+  type News, Ended, ObjectiveChanged,
+}
 import gleam/int
 import gleam/list
 import map/map_support
@@ -226,11 +228,15 @@ fn bosses() -> List(Spawn) {
   })
 }
 
+/// The copy with its bosses, started and with nobody in it.
+fn bosses_copy() -> State {
+  let state = map_support.in_map(map: copy, spawns: bosses())
+  spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started)).0
+}
+
 /// The copy with its bosses, and player 1 inside since 6000 and ready.
 fn in_kel_voreth() -> State {
-  let state = map_support.in_map(map: copy, spawns: bosses())
-  let #(state, _) = spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started))
-  arrive(state:, at_ms: 6000, connection: 1).0
+  arrive(state: bosses_copy(), at_ms: 6000, connection: 1).0
 }
 
 /// The connection joins beside the spawns and its client is ready.
@@ -362,4 +368,47 @@ pub fn a_wipe_and_a_relog_keep_the_dungeon_events_progress_test() -> Nil {
   assert told_on_arrival(state:, at_ms: 9200, connection: 1) == kept(9200)
   // Its client goes, and a new connection brings it back.
   assert told_on_arrival(state:, at_ms: 60_000, connection: 2) == kept(60_000)
+}
+
+pub fn a_kill_made_before_the_first_player_is_ready_counts_when_it_is_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, _) =
+    spawns.join(state: bosses_copy(), at_ms: 6000, connection: 1, x: 95.0)
+  let #(state, _) = slay(state:, at_ms: 6500, spawn: 1)
+  let #(state, taken) = spawns.ready(state:, at_ms: 7000, connection: 1)
+  assert news_of.noticed_to(taken, state, 1)
+    == list.append(news_of.fresh_kel_voreth_join(0), [
+      ObjectiveChanged(news_of.kel_voreth_news(445, Active, 1, 0)),
+    ])
+}
+
+/// How many times the step tells the connection that the event ended.
+fn ends_told(
+  taken: QuietServiceStep(map_message.Outgoing),
+  state: State,
+  connection: Int,
+) -> Int {
+  list.count(news_of.noticed_to(taken, state, connection), fn(item) {
+    case item {
+      Ended(..) -> True
+      _ -> False
+    }
+  })
+}
+
+pub fn the_end_reaches_each_player_in_the_dungeon_once_dead_or_alive_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, _) = arrive(state: in_kel_voreth(), at_ms: 6100, connection: 2)
+  let #(state, _) =
+    spawns.life(state:, at_ms: 6200, connection: 2, alive: False)
+
+  // Trogun, Drokk and Grond, then a further kill.
+  list.fold([#(5, 0), #(4, 0), #(3, 1), #(1, 0)], state, fn(state, kill) {
+    let #(spawn, ends) = kill
+    let #(state, taken) = slay(state:, at_ms: 7000, spawn:)
+    assert ends_told(taken, state, 1) == ends as int.to_string(spawn)
+    assert ends_told(taken, state, 2) == ends as int.to_string(spawn)
+    state
+  })
+  Nil
 }
