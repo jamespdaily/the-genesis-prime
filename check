@@ -38,6 +38,13 @@
 #                         `scope: bots run, because ...` and exit 1 for every other case: a
 #                         file a bot may read, no changed file, a git command that failed). It
 #                         starts nothing, as `scope` does.
+#        ./check spawn-scope BASE
+#                         whether the files changed since the commit BASE leave the stored creatures as
+#                         they are, for CI's pull request run, which asks it, as it asks `scope`, to skip
+#                         the steps of the spawn-counts leg. The files are those ci_only_triggers gives
+#                         spawn-counts. Prints a `spawn-scope:` line and exits 0 when no changed file is
+#                         one of them, and 1 for every other case (one is, no changed file, a git command
+#                         that failed). It starts nothing, as `scope` does.
 #        ./check ci-only BASE
 #                         the CI-only checks (below) that the files changed since the commit
 #                         BASE select, run as the parts of a part run are: the watchdog, the whole
@@ -51,7 +58,8 @@
 #                         the workflow and the test runner); client-suite when the client's tables,
 #                         the message schema or the scripts of the client suite changed;
 #                         changed-tests, each changed test/**/*_test.gleam that exists, on the
-#                         built code. The one gap is the import closure of the bot test, which
+#                         built code; spawn-counts when a migration, the rules of which stored
+#                         creatures start or a test that counts them changed. The one gap is the import closure of the bot test, which
 #                         test_check_script reads through src, dev and test: a change there
 #                         selects nothing, and CI's tools job finds it. When no changed file
 #                         selects a check it prints a single `ci-only:` line, starts nothing and
@@ -247,6 +255,11 @@
 #                  part does; skipped where GENESIS_NO_CLIENT=1 (the tests need the
 #                  client's tables)
 #                                                       (after gleam-build)
+#   spawn-counts   not a part of the full check: the two tests that count the stored creatures the
+#                  load starts (spawn_count_tests), with the whole-data switch, as the nightly runs
+#                  them. A pull request's run and ./check ci-only run it for a change that can move
+#                  the counts (ci_only_triggers); it fails unless both passed, and is skipped where
+#                  the world-data part is                (after gleam-build)
 #   world-data     the tests tagged world_data, in a VM of its own beside gleam-test
 #                  (`./check part world-data K/N` runs those of shard K of N, by the
 #                  rule of the gleam-test shards; a shard whose report counts no passed
@@ -333,6 +346,7 @@
 #   quest-walk: 460 s, measured 453 s in run 51174049966, a bot walks every quest the client's tables let a player start on the fixture world (174 s of that run, and 105 s on a laptop), then five quests against spawned creatures (195 s of it, and 90 s on a laptop)
 #   real-tables: 150 s, measured 146 s in run 49950808631, the tests that read the client's whole tables, several minutes of test time
 #   squirrel: 100 s, measured 92 s in run 49950808631, the generated queries checked against a database the migrations made
+#   spawn-counts: 180 s, measured 103 s in run 51322055944, the two counts of the stored creatures, whole-data tests run only for a change that can move them (that run's times of the two tests and of the builds they wait for, in the nightly)
 #   client-suite: 340 s, measured 337 s in run 49950808631, the client scripts' tests and the client rows test, which reads the client's tables
 #
 # The database is on the Postgres named by PGHOST, PGPORT and PGUSER (defaults
@@ -368,7 +382,14 @@ started=$(date +%s)
 full_parts="format gleam-build glinter generated-tables gleam-test real-start bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep quest-walk real-tables world-data literal-area migrations squirrel client-suite fact-checker"
 
 # The parts that start the code gleam-build built (run_built), in the order the chain starts them.
-built_parts="glinter gap-tests code-rule-tests registry-tests changed-tests generated-tables squirrel real-start bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep quest-walk real-tables world-data gleam-test"
+built_parts="glinter gap-tests code-rule-tests registry-tests changed-tests generated-tables squirrel real-start bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep quest-walk real-tables world-data spawn-counts gleam-test"
+
+# The parts a pull request runs for the files it changes (ci_only_triggers) and the full check does
+# not: `./check part` takes their names as it takes a part of the full check's.
+selected_parts="spawn-counts"
+
+# The tests of the spawn-counts part, as unitest's --test names them.
+spawn_count_tests="data/table/world_data_counts_test.the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test root/creature_ground_path_real_test.the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_test"
 
 # in_list WORD LIST: succeeds when WORD is one of the words of LIST.
 in_list() {
@@ -396,15 +417,16 @@ usage() {
   echo "usage: ./check [fast]"
   echo "       ./check scope BASE         whether the files changed since BASE are all light: exit 0 for a light change, 1 for any other case"
   echo "       ./check bot-scope BASE     whether the files changed since BASE are all bot-free: exit 0 for a change no bot reads, 1 for any other case"
+  echo "       ./check spawn-scope BASE   whether the files changed since BASE leave the stored creatures as they are: exit 0 when they do, 1 for any other case"
   echo "       ./check ci-only BASE       runs the CI-only checks the files changed since BASE select (the header lists them), and nothing when none is selected"
-  echo "       ./check part NAME... [K/N] one or more of: ${full_parts/ literal-area/}; K/N only for gleam-test, which needs it, and world-data, which may have it, each with no other name"
+  echo "       ./check part NAME... [K/N] one or more of: ${full_parts/ literal-area/} $selected_parts; K/N only for gleam-test, which needs it, and world-data, which may have it, each with no other name"
   exit 2
 }
 
 mode=${1:-full}
 case "$mode" in
   full | fast) ;;
-  scope | bot-scope | ci-only)
+  scope | bot-scope | spawn-scope | ci-only)
     scope_base=${2:-}
     [ -n "$scope_base" ] && [ -z "${3:-}" ] || usage
     ;;
@@ -429,7 +451,7 @@ case "$mode" in
       # One or more parts, run together.
       shift
       for name in "$@"; do
-        in_list "$name" "$full_parts" && [ "$name" != literal-area ] && [ "$name" != gleam-test ] || usage
+        in_list "$name" "$full_parts $selected_parts" && [ "$name" != literal-area ] && [ "$name" != gleam-test ] || usage
       done
       part_name="$*"
     fi
@@ -775,6 +797,15 @@ ci_only_triggers=(
   ".claude/skills/decoding-the-client/scripts/**|client-suite"
   "src/genesis_prime/data/message/schema.toml|client-suite"
   ".claude/skills/playing-live/scripts/**|client-suite"
+  "priv/migrations/**|spawn-counts"
+  "src/genesis_prime/shared/creature/spawn.gleam|spawn-counts"
+  "src/genesis_prime/shared/creature/creature_unit_type.gleam|spawn-counts"
+  "src/genesis_prime/shared/creature/harvest_node.gleam|spawn-counts"
+  "src/genesis_prime/map/objective_spawn.gleam|spawn-counts"
+  "test/data/table/world_data_counts_test.gleam|spawn-counts"
+  "test/root/creature_ground_path_real_test.gleam|spawn-counts"
+  "check|spawn-counts"
+  ".github/workflows/check.yml|spawn-counts"
 )
 
 # The paths every module of quick_python_slow reads: the check script, and the scripts it tests.
@@ -832,6 +863,22 @@ ci_only_select() {
   fi
 }
 
+# ./check spawn-scope BASE: CI's pull request run asks whether the files it changes select the
+# spawn-counts part; the verdict is ci-only's own selection.
+if [ "$mode" = spawn-scope ]; then
+  if ! changed_files "$scope_base"; then
+    echo "spawn-scope: the counts run, because $changed_files_error, so the files the branch changes are not known"
+    exit 1
+  fi
+  ci_only_select
+  if [ -z "$changed_list" ] || in_list spawn-counts "$ci_only_parts"; then
+    echo "spawn-scope: the counts run"
+    exit 1
+  fi
+  echo "spawn-scope: no count can move, because no file changed since $scope_base selects spawn-counts"
+  exit 0
+fi
+
 if [ "$mode" = ci-only ]; then
   if ! changed_files "$scope_base"; then
     echo "ci-only: $changed_files_error, so the files the branch changes are not known: run ./check part for each CI-only part"
@@ -855,7 +902,7 @@ case "$mode" in
       needed="$needed $(prerequisites_of "$name")"
     done
     parts=""
-    for part in $full_parts; do
+    for part in $full_parts $selected_parts; do
       in_list "$part" "$needed" && parts="${parts:+$parts }$part"
     done
     scope_label=" (part $part_name${part_shard:+ $part_shard})"
@@ -866,7 +913,7 @@ case "$mode" in
       needed="$needed $(prerequisites_of "$name")"
     done
     parts=""
-    for part in $full_parts changed-tests $quick_python_slow; do
+    for part in $full_parts changed-tests $selected_parts $quick_python_slow; do
       in_list "$part" "$needed" && parts="${parts:+$parts }$part"
     done
     scope_label=" (ci-only)"
@@ -1235,7 +1282,7 @@ wait_for_status() {
 # the client's committed rows against the client's tables, is the client-suite part's
 # (GENESIS_TEST_SKIP_CLIENT_ROWS). The world-data part's whole-data sweeps (each reads a whole file of
 # the world database or the ground) also skip unless the whole-data switch (test/support/whole_data)
-# is set, which only the nightly workflow does.
+# is set, which the nightly workflow does, and the spawn-counts part for its two tests.
 #
 # Both runs end a test at 60 s (--timeout 60000) and write unitest's JSON report, which the
 # summary adds up per module (report_rows).
@@ -1617,6 +1664,14 @@ start_built_part() {
     glinter) ( step glinter glinter_part ) & ;;
     gap-tests | code-rule-tests | registry-tests | bot-measure-exile | bot-measure-dominion) ( step "$1" fast_tag_test_run "$1" ) & ;;
     changed-tests) ( step changed-tests changed_tests_run ) & ;;
+    spawn-counts)
+      # What the tests read is what the world-data part's read.
+      if ! tagged_part_wanted world-data; then
+        skip "$1" "the spawn count tests need $(tagged_part_needs world-data)"
+        return
+      fi
+      ( step spawn-counts spawn_counts_run ) &
+      ;;
     generated-tables)
       if [ "${GENESIS_NO_CLIENT:-}" = 1 ]; then
         skip generated-tables "the tables are compared with the client's tables (GENESIS_NO_CLIENT=1 here)"
@@ -1662,6 +1717,24 @@ built_chain() {
   [ "${#peak_pids[@]}" -eq 0 ] || wait "${peak_pids[@]}"
   [ -z "$literal_runs" ] || step literal-area literal_area_check
   [ "${#pids[@]}" -eq 0 ] || wait "${pids[@]}"
+}
+
+# spawn_counts_run: the spawn count tests (spawn_count_tests) alone, by name, with the whole-data switch
+# the ground count needs and the world-data part's limit, since the first to run loads the whole world.
+# It fails unless every one of them passed: a skipped test counted nothing.
+spawn_counts_run() {
+  local name chosen=() passed status=0
+  for name in $spawn_count_tests; do
+    chosen+=(--test "$name")
+  done
+  test_run spawn-counts GENESIS_WHOLE_DATA=1 -- "${chosen[@]}" $(part_limit_arguments world-data) --no-color | tee "$work/spawn-counts.run"
+  [ "${PIPESTATUS[0]}" = 0 ] || status=1
+  passed=$(sed -n 's/^\([0-9][0-9]*\) passed.*/\1/p' "$work/spawn-counts.run" | tail -1)
+  if [ "${passed:-0}" != "$((${#chosen[@]} / 2))" ]; then
+    echo "not every spawn count test ran and passed: ${passed:-0} of $((${#chosen[@]} / 2))"
+    status=1
+  fi
+  return $status
 }
 
 # changed_tests_run: each changed test file (ci_only_files) on the built code, one run each, because unitest
@@ -1808,7 +1881,7 @@ for part in $parts; do
     failed="$failed $part"
     if [ "$hung" = yes ] && [ -f "$work/$part.started" ]; then
       printf '  %-18s FAILED  hung: %s\n' "$part" "$(hung_reason)"
-      if [ "$part" = gleam-test ] || in_list "$part" "$fast_tag_parts" || in_list "$part" "$full_tag_parts" || [ "$part" = client-suite ] || [ "$part" = changed-tests ] || in_list "$part" "$tagged_parts"; then
+      if [ "$part" = gleam-test ] || in_list "$part" "$fast_tag_parts" || in_list "$part" "$full_tag_parts" || [ "$part" = client-suite ] || [ "$part" = changed-tests ] || [ "$part" = spawn-counts ] || in_list "$part" "$tagged_parts"; then
         running_tests "$part" | sed 's/^/                       still running: /'
       fi
       hung_names="${hung_names:+$hung_names, }$part"
@@ -1869,7 +1942,7 @@ if [ -f "$work/literal-area.log" ]; then
 fi
 # A test's warning follows the dots unitest printed on its line, so it is
 # cut out of the line rather than matched at its start.
-for part in gleam-test $fast_tag_parts $full_tag_parts $tagged_parts; do
+for part in gleam-test $fast_tag_parts $full_tag_parts $tagged_parts $selected_parts; do
   if [ -f "$work/$part.log" ]; then
     grep -ho 'check WARNING: test .*' "$work/$part.log"
   fi
