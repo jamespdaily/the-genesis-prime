@@ -29,22 +29,59 @@
 ////   with a count of 0, so the client's guild window does not wait; a later standing adds the
 ////   guild with 0x493.
 
+import genesis_prime/data/gap
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/guild_bank_state.{GuildBankState}
+import genesis_prime/data/message/guild_data.{type GuildData, GuildData}
+import genesis_prime/data/message/guild_joined.{GuildJoined}
+import genesis_prime/data/message/guild_list.{GuildList}
+import genesis_prime/data/message/guild_member.{type GuildMember, GuildMember}
+import genesis_prime/data/message/guild_member_change.{GuildMemberChange}
+import genesis_prime/data/message/guild_member_removed.{GuildMemberRemoved}
+import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
-import genesis_prime/platform/guilds/guilds_rule.{type Addressed}
-import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/data/message/guild_rank.{type GuildRank, GuildRank}
+import genesis_prime/data/message/guild_removed.{GuildRemoved}
+import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/data/message/guild_result_notice.{GuildResultNotice}
+import genesis_prime/data/message/guild_roster.{GuildRoster}
+import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
+import genesis_prime/platform/guilds/guilds_rule.{
+  type Addressed, type Command, type Member, Absent, Done, Enter, FromCharacter,
+  MemberChanged, MemberGone, Notice, Roster, RosterPart, Standing, Unsettled,
+}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
-  type ConnectionId, type EndKind, type LogLevel, type WatchId, WatchId,
+  type ConnectionId, type EndKind, type LogLevel, type WatchId, LogInfo, WatchId,
 }
 import genesis_prime/platform/store/store.{
-  type CharacterId, type GuildId, type GuildStanding,
+  type CharacterId, type GuildId, type GuildMemberRow, type GuildStanding,
+  GuildId,
 }
-import gleam/option.{type Option, None}
+import gleam/bool
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None, Some}
 
 /// The one watch a connection holds on the guilds service. A camp stops watching it, so the
 /// number is free again at the next entry.
 pub const service_watch = WatchId(60)
+
+/// How long after the service is lost the connection watches it again, a guess the server makes.
+const retry_ms = 5000
+
+/// The client's guild type of a guild (`GuildLib.GuildType_Guild`).
+pub const guild_type = 1
+
+/// The permission word of a rank slot no rank holds: bit 0, the rank is not valid
+/// (`permission.bits`).
+const no_rank = 1
+
+const ms_a_day = 86_400_000
 
 /// The watch on the service: none outside the world, open, or lost while the retry timer runs.
 /// `again` marks a watch opened after the service was lost that has delivered nothing.
@@ -111,13 +148,40 @@ pub fn new() -> State {
   )
 }
 
-/// The character entered the world: the service is watched and told.
+/// The character entered the world: the service is watched and told, unless it was told before.
 pub fn entered(
   state state: State,
   player player: Player,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  todo
+  case state.service {
+    Unwatched -> watching(state:, player:, again: False, now_ms:)
+    Up(..) | Down -> #(state, [])
+  }
+}
+
+/// The service is watched and told that the character is in the world.
+fn watching(
+  state state: State,
+  player player: Player,
+  again again: Bool,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  #(State(..state, service: Up(again:)), [
+    Shell(Watch(watch: service_watch, target: step.Guilds)),
+    tell(player, Enter(level: player.level, sent_ms: now_ms)),
+  ])
+}
+
+fn tell(player: Player, command: Command) -> Effect {
+  Shell(TellGuilds(
+    watch: service_watch,
+    message: FromCharacter(
+      connection: player.connection,
+      character: player.character_id,
+      command:,
+    ),
+  ))
 }
 
 /// The character gained a level: the service is told.
@@ -126,7 +190,12 @@ pub fn levelled(
   player player: Player,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  todo
+  case state.service {
+    Up(..) -> #(state, [
+      tell(player, Enter(level: player.level, sent_ms: now_ms)),
+    ])
+    Unwatched | Down -> #(state, [])
+  }
 }
 
 /// The character left the world for character select.
@@ -134,26 +203,281 @@ pub fn left(
   state state: State,
   player player: Player,
 ) -> #(State, List(Effect)) {
-  todo
+  let service = case state.service {
+    Up(..) -> [
+      tell(player, Absent),
+      Shell(Unwatch(watch: service_watch)),
+    ]
+    Down -> [Shell(CancelsRetry)]
+    Unwatched -> []
+  }
+  let channel = case state.guild {
+    Some(guild) -> [Shell(LeaveChannel(guild.guild_id))]
+    None -> []
+  }
+  #(new(), list.append(service, channel))
 }
 
-/// The client's 0x4B1.
+/// The client's 0x4B1. Only the roster is answered by the guild's service; every other
+/// operation is one the server has not built.
 pub fn operated(
   state state: State,
   player player: Player,
   request request: GuildOperationRequest,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  todo
+  let refused = fn(code) {
+    #(state, [
+      notice(
+        player,
+        guild_id: request.guild_id,
+        rank_index: 0,
+        name: "",
+        result: code,
+      ),
+    ])
+  }
+  case request.operation {
+    guild_operation.RequestRoster -> {
+      use <- bool.lazy_guard(
+        when: request.realm_id != player.realm_id,
+        return: fn() { refused(guild_result.NotInThatGuild) },
+      )
+      case state.service, state.settled {
+        Up(..), True ->
+          case state.roster_out {
+            True -> #(state, [
+              Log(LogInfo, "a roster request while one is out is dropped"),
+            ])
+            False -> #(State(..state, roster_out: True), [
+              tell(
+                player,
+                Roster(guild: GuildId(request.guild_id), sent_ms: now_ms),
+              ),
+            ])
+          }
+        _, _ -> refused(guild_result.UnableToProcess)
+      }
+    }
+    _ -> refused(guild_result.UnableToProcess)
+  }
 }
 
-/// The service told this connection something.
+/// The service told this connection something. One that comes while the watch is down, or for a
+/// character the connection does not play, is dropped. `now_unix_ms` is the wall clock, which
+/// the guild's age is counted by.
 pub fn delivered(
   state state: State,
   player player: Player,
   addressed addressed: Addressed,
+  now_unix_ms now_unix_ms: Int,
 ) -> #(State, List(Effect)) {
-  todo
+  case state.service {
+    Up(..) if addressed.to == player.character_id -> {
+      let state = State(..state, service: Up(again: False))
+      case addressed.delivery {
+        Standing(guild:, online_count:) ->
+          standing(state:, player:, guild:, online_count:, now_unix_ms:)
+        Unsettled -> empty_list(State(..state, settled: False))
+        MemberChanged(guild:, member:, member_count:, online_count:) ->
+          noticed(state, guild, [
+            sent(
+              guild_member_change.message_id,
+              GuildMemberChange(
+                realm_id: player.realm_id,
+                guild_id: number(guild),
+                member: record(player.realm_id, member),
+                member_count:,
+                online_count:,
+              ),
+              guild_member_change.encode,
+            ),
+          ])
+        MemberGone(guild:, member:, member_count:, online_count:) ->
+          noticed(state, guild, [
+            sent(
+              guild_member_removed.message_id,
+              GuildMemberRemoved(
+                realm_id: player.realm_id,
+                guild_id: number(guild),
+                removed_realm_id: player.realm_id,
+                removed_character_id: store.character_id_number(member),
+                member_count:,
+                online_count:,
+              ),
+              guild_member_removed.encode,
+            ),
+          ])
+        Notice(guild:, result:, name:, rank_index:) ->
+          noticed(state, guild, [
+            notice(player, guild_id: number(guild), rank_index:, name:, result:),
+          ])
+        RosterPart(guild:, members:, done:) ->
+          noticed(state, guild, [
+            sent(
+              guild_roster.message_id,
+              GuildRoster(
+                realm_id: player.realm_id,
+                guild_id: number(guild),
+                members: list.map(members, record(player.realm_id, _)),
+                done: case done {
+                  True -> 1
+                  False -> 0
+                },
+              ),
+              guild_roster.encode,
+            ),
+          ])
+        Done(result:) -> {
+          let shown = case result {
+            Some(code) -> [
+              notice(
+                player,
+                guild_id: case state.guild {
+                  Some(guild) -> number(guild.guild_id)
+                  None -> 0
+                },
+                rank_index: 0,
+                name: "",
+                result: code,
+              ),
+            ]
+            None -> []
+          }
+          #(State(..state, roster_out: False), shown)
+        }
+      }
+    }
+    Up(..) | Down | Unwatched -> #(state, [])
+  }
+}
+
+/// The frames of a notice about the guild `guild`, only while the client shows that guild and
+/// the view holds.
+fn noticed(
+  state: State,
+  guild: GuildId,
+  effects: List(Effect),
+) -> #(State, List(Effect)) {
+  case state.settled, state.guild {
+    True, Some(shown) if shown.guild_id == guild -> #(state, effects)
+    _, _ -> #(state, [])
+  }
+}
+
+/// 0x497 with no guild, if none went since the world entry, so that the client's guild window
+/// does not wait.
+fn empty_list(state: State) -> #(State, List(Effect)) {
+  case state.listed {
+    True -> #(state, [])
+    False -> #(State(..state, listed: True), [list_frame([])])
+  }
+}
+
+/// Takes a standing: the guild's channel, the view, the nameplate, then what the client is
+/// sent of it.
+fn standing(
+  state state: State,
+  player player: Player,
+  guild guild: Option(GuildStanding),
+  online_count online_count: Int,
+  now_unix_ms now_unix_ms: Int,
+) -> #(State, List(Effect)) {
+  let old = state.guild
+  let channel = case
+    option.map(old, fn(guild) { guild.guild_id }),
+    option.map(guild, fn(guild) { guild.guild_id })
+  {
+    one, other if one == other -> []
+    one, other ->
+      list.append(
+        one |> option.map(LeaveChannel) |> option_list,
+        other |> option.map(JoinChannel) |> option_list,
+      )
+      |> list.map(Shell)
+  }
+  let shows = case nameplate_of(old) == nameplate_of(guild) {
+    True -> []
+    False -> [Shows(guild: nameplate_of(guild))]
+  }
+  let frames = case state.listed, guild {
+    False, _ -> [
+      list_frame(case guild {
+        Some(guild) -> [
+          #(
+            data(guild, online_count, now_unix_ms),
+            own_record(player, guild.member),
+          ),
+        ]
+        None -> []
+      }),
+    ]
+    True, Some(guild) ->
+      case state.settled && shown_alike(old, guild) {
+        True -> []
+        False -> [
+          sent(
+            guild_joined.message_id,
+            GuildJoined(
+              guild: data(guild, online_count, now_unix_ms),
+              member: own_record(player, guild.member),
+              bank_state: bank_state(),
+              nameplate_flag: 1,
+            ),
+            guild_joined.encode,
+          ),
+        ]
+      }
+    True, None ->
+      case old {
+        Some(old) -> [
+          sent(
+            guild_removed.message_id,
+            GuildRemoved(
+              realm_id: player.realm_id,
+              guild_id: number(old.guild_id),
+            ),
+            guild_removed.encode,
+          ),
+        ]
+        None -> []
+      }
+  }
+  #(
+    State(..state, guild:, settled: True, listed: True),
+    list.flatten([channel, shows, frames]),
+  )
+}
+
+fn option_list(value: Option(a)) -> List(a) {
+  case value {
+    Some(value) -> [value]
+    None -> []
+  }
+}
+
+/// Whether the client shows `old` as it would show `guild`.
+fn shown_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
+  case old {
+    None -> False
+    Some(old) ->
+      old.guild_id == guild.guild_id
+      && old.name == guild.name
+      && old.message_of_the_day == guild.message_of_the_day
+      && old.info_message == guild.info_message
+      && old.ranks == guild.ranks
+      && old.member.rank_index == guild.member.rank_index
+  }
+}
+
+fn nameplate_of(guild: Option(GuildStanding)) -> Option(#(GuildId, String)) {
+  option.map(guild, fn(guild) { #(guild.guild_id, guild.name) })
+}
+
+/// The id and name of the guild the character's unit shows, for a unit made after the standing
+/// came.
+pub fn nameplate(state state: State) -> Option(#(GuildId, String)) {
+  nameplate_of(state.guild)
 }
 
 /// A watch ended; `Error(Nil)` when it is not the feature's.
@@ -164,7 +488,25 @@ pub fn watch_ended(
   end end: EndKind,
   now_ms now_ms: Int,
 ) -> Result(#(State, List(Effect)), Nil) {
-  todo
+  case state.service, watch == service_watch {
+    Up(again:), True ->
+      case end, again {
+        step.Stopped, _ -> Ok(#(state, []))
+        step.Crashed, False -> {
+          let state = State(..state, settled: False, roster_out: False)
+          Ok(watching(state:, player:, again: True, now_ms:))
+        }
+        step.Crashed, True -> {
+          let #(state, effects) =
+            empty_list(State(..state, service: Down, roster_out: False))
+          Ok(#(
+            state,
+            list.append(effects, [Shell(StartsRetry(after_ms: retry_ms))]),
+          ))
+        }
+      }
+    _, _ -> Error(Nil)
+  }
 }
 
 /// The retry timer fired.
@@ -173,5 +515,188 @@ pub fn retry_due(
   player player: Player,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  todo
+  case state.service {
+    Down -> watching(state:, player:, again: True, now_ms:)
+    Up(..) | Unwatched -> #(state, [])
+  }
+}
+
+/// The server's gaps in what a connection does about guilds, for the coverage measure.
+pub fn gaps() -> List(gap.Entry) {
+  list.map(
+    [
+      "A guild operation other than the roster (0x04B1) is answered UnableToProcess.",
+      "Guild perks and their purchase (0x04BD, 0x04B6, 0x04BA) are not built; a guild has none.",
+      "The guild bank (0x04A1), its tab names and money, and influence (0x048D) are not built.",
+      "A founder's holomark choice is checked and dropped; a guild's standard is sent as zero (0x0481, 0x04D0).",
+      "War parties, arena teams, circles and communities (guild types 2 to 7 of 0x0481) are not built.",
+      "A guild's tax flag, its recruitment listing and classification (0x048B, 0x0480, 0x049F) are not built.",
+      "PvP ratings and the queue of a guild (0x04C1, 0x04C3) are sent as zero.",
+      "A guild's name is not changed (0x04AF), and a member does not choose which guild's name is shown (0x04AC).",
+    ],
+    gap.Entry(area: "Guilds", missing: _),
+  )
+}
+
+fn number(guild: GuildId) -> Int {
+  let GuildId(number) = guild
+  number
+}
+
+/// The record of the character itself, which is in the world.
+fn own_record(player: Player, row: GuildMemberRow) -> GuildMember {
+  record(player.realm_id, guilds_rule.Member(row:, last_online_days: 0.0))
+}
+
+fn record(realm_id: Int, member: Member) -> GuildMember {
+  let row = member.row
+  GuildMember(
+    realm_id:,
+    character_id: store.character_id_number(row.character_id),
+    rank_index: row.rank_index,
+    name: row.name,
+    gender: row.gender,
+    class_id: row.class_id.value,
+    path: row.path,
+    level: row.level,
+    last_online_days: float32.to_bits(member.last_online_days),
+    pvp_wins: 0,
+    pvp_losses: 0,
+    pvp_draws: 0,
+    note: row.note,
+    field_14: 0,
+    plot_index: 0,
+  )
+}
+
+/// The guild as the client keeps it: its ten rank slots, its counts and texts and its age in
+/// days, below 0.0 for the past. What the server has not built is sent as zero and empty.
+fn data(
+  guild: GuildStanding,
+  online_count: Int,
+  now_unix_ms: Int,
+) -> GuildData {
+  let slot = fn(index) { rank_slot(guild, index) }
+  let age = int.max(now_unix_ms - guild.created_ms, 0)
+  GuildData(
+    guild_id: number(guild.guild_id),
+    name: guild.name,
+    flags: 0,
+    guild_type:,
+    rank_1: slot(0),
+    rank_2: slot(1),
+    rank_3: slot(2),
+    rank_4: slot(3),
+    rank_5: slot(4),
+    rank_6: slot(5),
+    rank_7: slot(6),
+    rank_8: slot(7),
+    rank_9: slot(8),
+    rank_10: slot(9),
+    standard: GuildStandard(
+      background_icon: no_part(),
+      foreground_icon: no_part(),
+      scan_lines: no_part(),
+    ),
+    member_count: guild.member_count,
+    online_count:,
+    influence: 0,
+    bonus_influence_remaining: 0,
+    money: 0,
+    war_coins: 0,
+    bank_tab_count: 0,
+    bank_tab_name_1: "",
+    bank_tab_name_2: "",
+    bank_tab_name_3: "",
+    bank_tab_name_4: "",
+    bank_tab_name_5: "",
+    bank_tab_name_6: "",
+    bank_tab_name_7: "",
+    bank_tab_name_8: "",
+    bank_tab_name_9: "",
+    bank_tab_name_10: "",
+    field_33: <<0:size(128)>>,
+    perks: [],
+    message_of_the_day: guild.message_of_the_day,
+    info_message: guild.info_message,
+    queue_state: 0,
+    pvp_wins: 0,
+    pvp_losses: 0,
+    pvp_draws: 0,
+    pvp_rating: 0,
+    field_42: <<0:size(64)>>,
+    creation_date_days: float32.to_bits(
+      0.0 -. int.to_float(age) /. int.to_float(ms_a_day),
+    ),
+  )
+}
+
+fn rank_slot(guild: GuildStanding, index: Int) -> GuildRank {
+  let #(name, permissions) = case
+    list.find(guild.ranks, fn(rank) { rank.rank_index == index })
+  {
+    Ok(rank) -> #(rank.name, rank.permissions)
+    Error(Nil) -> #("", no_rank)
+  }
+  GuildRank(
+    name:,
+    permissions:,
+    bank_tab_flags: 0,
+    bank_withdraw_limit: 0,
+    bank_repair_limit: 0,
+  )
+}
+
+fn no_part() {
+  GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
+}
+
+fn bank_state() {
+  GuildBankState(
+    money_withdrawn_today: 0,
+    items_withdrawn_today: <<0:size(320)>>,
+    money_repair_today: 0,
+  )
+}
+
+/// 0x497 with each guild of the character, the member's record of it and its bank state.
+fn list_frame(guilds: List(#(GuildData, GuildMember))) -> Effect {
+  sent(
+    guild_list.message_id,
+    GuildList(
+      nameplate_guild_index: 0,
+      guilds: list.map(guilds, fn(guild) { guild.0 }),
+      members: list.map(guilds, fn(guild) { guild.1 }),
+      bank_states: list.map(guilds, fn(_) { bank_state() }),
+    ),
+    guild_list.encode,
+  )
+}
+
+fn notice(
+  player: Player,
+  guild_id guild_id: Int,
+  rank_index rank_index: Int,
+  name name: String,
+  result result: GuildResult,
+) -> Effect {
+  sent(
+    guild_result_notice.message_id,
+    GuildResultNotice(
+      realm_id: player.realm_id,
+      guild_id:,
+      rank_index:,
+      name:,
+      result:,
+    ),
+    guild_result_notice.encode,
+  )
+}
+
+fn sent(
+  message_id: Int,
+  message: a,
+  encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
+) -> Effect {
+  Send(Frame(message_id:, body: bit_stream.must(message, encode)))
 }
