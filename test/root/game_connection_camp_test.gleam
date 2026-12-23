@@ -5,10 +5,13 @@
 import bots/game_client
 import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/guild/guild
 import genesis_prime/connection/state.{Settings} as connection_state
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/platform/game_settings.{GameSettings}
+import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/exchange.{AskStore, FromGame, FromStore} as _
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{
@@ -113,13 +116,20 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
       OwnEffect(CancelTimer(TimerId(17))),
       OwnEffect(CancelTimer(connection_state.challenge_timer)),
       OwnEffect(CancelTimer(TimerId(18))),
+      OwnEffect(CancelTimer(TimerId(23))),
+      game_connection_support.groups_told(
+        groups_rule.Absent(game_connection_support.groups_identity()),
+      ),
+      Unwatch(game_connection_support.groups_watch),
+      game_connection_support.guilds_told(guilds_rule.Absent),
+      Unwatch(guild.service_watch),
       OwnEffect(StartTimer(
         connection_state.report_deadline_timer(request: 1),
         game_connection_support.settings().ask_deadline_ms,
       )),
       OwnEffect(CancelTimer(connection_state.report_deadline_timer(request: 1))),
     ]
-    as "the player leaves its chat groups, and the 60 s save timer, the quest reset timer, the quest deadline timer, the item expiry timer, the loot holder timer and the challenge timer are cancelled before the save, so none fires while the player leaves; the pull of the unit's report starts its deadline, and the unit's report cancels it"
+    as "the player leaves its chat groups, and the 60 s save timer, the quest reset timer, the quest deadline timer, the item expiry timer, the loot holder timer, the challenge timer and the who list's resend timer are cancelled before the save, so none fires while the player leaves; the groups service and then the guilds service are told the character is gone and each watch is dropped; the pull of the unit's report starts its deadline, and the unit's report cancels it"
   assert game_connection_support.ask_request(taken)
     == game_connection_support.save_asked(
       1,
@@ -236,11 +246,14 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             account_currencies: [],
             tradeskills: [],
             achievements: [],
+            path_missions: [],
             titles: [],
             materials: [],
             daily_login: store.no_daily_login,
             taxi_nodes: [],
             generic_unlocks: [],
+            account_items: [],
+            account_entitlements: [],
             friendships: [],
             residence: None,
             rest_experience: 0,
@@ -250,6 +263,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             ),
             path_changed_at: None,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
+            return_place: None,
           )),
         ),
       ),
@@ -272,8 +286,10 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
   assert support.watches(taken)
     == [
       #(WatchId(2), step.Unit(game_connection_support.own_address_again())),
+      #(game_connection_support.groups_watch, step.Groups),
+      #(guild.service_watch, step.Guilds),
     ]
-    as "the new unit is watched, under the same watch id the leave dropped"
+    as "the new unit, the groups service and the guilds service are watched, each under the same watch id the leave dropped"
   assert list.contains(
     support.effects_of(taken),
     OwnEffect(StartTimer(TimerId(2), 60_000)),
@@ -351,6 +367,7 @@ pub fn a_camp_tells_the_creatures_the_ends_of_its_holdings_in_the_step_that_star
       handed_down: None,
       named_creature: None,
       fired: False,
+      placed: None,
     )
   let holding = fn(entered: unit_state.State) {
     unit_state.State(

@@ -1,0 +1,3 @@
+test/fixture/world_data_walker_fights/spawn.tsv holds the header and 1,442 rows of spawn.tsv of the wildstar-knowledge world-data (https://github.com/jamespdaily/wildstar-knowledge, path world-data/spawn.tsv, at 0a9b953f), copied as they are, in the file's order, under that repository's licence, the GNU Affero General Public License, version 3 (the same as this project's). They are every row of worlds 22, 51 and 1061 within 100 m across the ground of where the givers and target creatures of quests 3302, 5363, 7156, 8156 and 9162 stand.
+
+test/fixture/world_data_walker_fights/spawn_spline.tsv holds the header of spawn_spline.tsv of the same wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and its 114 rows that name one of those spawns, copied as they are.

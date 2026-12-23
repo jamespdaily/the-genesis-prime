@@ -29,7 +29,20 @@ import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/ability_book
+import gleam/dict.{type Dict}
 import gleam/option.{None, Some}
+
+/// `wearer` with the account's count of each entitlement, which type 273 reads. Only the
+/// character's process holds them.
+pub fn with_entitlements(
+  wearer wearer: Wearer,
+  counts counts: Dict(Int, Int),
+) -> Wearer {
+  Wearer(
+    ..wearer,
+    checker: prerequisite.Checker(..wearer.checker, entitlements: Some(counts)),
+  )
+}
 
 /// The wearer of a character with these facts at a world and zone: its faction and level, the
 /// facts the prerequisites read (race and class among them, and the world and the zone with its
@@ -47,10 +60,10 @@ pub fn of(
   zone zone: Int,
   items items: List(store.HeldItem),
   materials materials: List(store.HeldMaterial),
-  house_item house_item: Bool,
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   loadout loadout: Loadout,
+  open_sets open_sets: List(Int),
 ) -> Wearer {
   Wearer(
     faction_id:,
@@ -65,6 +78,7 @@ pub fn of(
       zone:,
       level:,
       true_level: level,
+      open_sets:,
     ),
     item_proficiencies: character_state.item_proficiencies(tables:, class_id:),
     checker: checker_of(
@@ -72,7 +86,6 @@ pub fn of(
       level:,
       items:,
       materials:,
-      house_item:,
       tradeskills:,
       achievements:,
       loadout:,
@@ -88,7 +101,6 @@ pub fn checker_of(
   level level: Int,
   items items: List(store.HeldItem),
   materials materials: List(store.HeldMaterial),
-  house_item house_item: Bool,
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   loadout loadout: Loadout,
@@ -96,7 +108,7 @@ pub fn checker_of(
   prerequisite.Checker(
     items:,
     materials:,
-    book: ability_book.bag(loadout:, level:, house_item:),
+    book: ability_book.bag(loadout:, level:),
     world_difficulty: prerequisite.world_difficulty,
     in_duel: prerequisite.in_duel,
     healthy_gaming_state: prerequisite.healthy_gaming_state,
@@ -104,5 +116,7 @@ pub fn checker_of(
     bar: None,
     achievements: Some(achievement_book.view(tables:, held: achievements)),
     generic_unlocks: None,
+    amps: None,
+    entitlements: None,
   )
 }

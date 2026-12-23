@@ -4,9 +4,11 @@
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character_state
 import genesis_prime/character/flight_purchase
+import genesis_prime/character/guild/founding
 import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/path_gain
+import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/quest_start_item
@@ -14,12 +16,15 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/start_place
 import genesis_prime/link/dropped
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/player/level
 import genesis_prime/shared/spell/crowd_control
@@ -60,6 +65,8 @@ import gleam/list
 /// - The AccountCurrencyType row of each RewardRotationEssence row, the currency a rotation
 ///   essence reward adds to (genesis_prime/character/quest/rotation_essence_reward).
 /// - The PathLevel row of each path's highest level (genesis_prime/character/path_gain).
+/// - GameFormula row 378, one completed path mission's experience
+///   (genesis_prime/character/path_mission).
 /// - GameFormula row 2365 and the AccountCurrencyType row of the Service Token, the cost and
 ///   the currency of a path unlock (genesis_prime/character/path_window).
 /// - The Creature2 row of each chest creature a LootPinataInfo row names
@@ -72,11 +79,19 @@ import gleam/list
 /// - The ChallengeTier row of each tier a Challenge row names, its TargetGroup row and its
 ///   RewardTrack row (genesis_prime/character/challenge/challenge).
 /// - GameFormula row 952, the factor of a flight's fare (genesis_prime/character/flight_purchase).
+/// - GameFormula rows 1044 and 764, the level and the cost of a guild
+///   (genesis_prime/character/guild/founding).
 /// - GameFormula rows 1307, 1310 and 1323, the transport spells, the fare's constants and the
 ///   nearest distance of a rapid transport (genesis_prime/shared/spell/rapid_transport).
+/// - GameFormula row 1024, the lowest power level with rune slots, and the ItemQuality row of
+///   each armor and weapon (genesis_prime/shared/item/sent_words).
+/// - The PublicEventObjective rows a dungeon's event record names, each a row of its event
+///   (genesis_prime/data/world/dungeon_event).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),
+    dungeon.requirements(),
+    dungeon_event.requirements(),
     crowd_control.requirements(),
     [start_place.requirement()],
     level.requirements(),
@@ -95,10 +110,13 @@ pub fn all() -> List(store.Requirement) {
     bind_creature.requirements(),
     rotation_essence_reward.requirements(),
     path_gain.requirements(),
+    path_mission.requirements(),
     path_window.requirements(),
     mail.requirements(),
     challenge.requirements(),
     flight_purchase.requirements(),
+    founding.requirements(),
     rapid_transport.requirements(),
+    sent_words.requirements(),
   ])
 }

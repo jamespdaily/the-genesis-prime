@@ -3,12 +3,14 @@
 ////
 //// Message 0x0481 (guild_register), client to server: the client asks to
 //// register a guild at a registrar: the unit id of the registrar (the client
-//// sends 0 unless the player's interaction is with a creature of kind 0x46),
-//// the guild type, the guild name and the master, council and member rank
-//// names in the order GuildLib.Create passes them, the standard (all parts 0
-//// from the Lua call) and one flag the Lua call passes as 0. Its fields are
-//// listed in `schema.toml` with the client's evidence, and the fact file's
-//// `opcode.0x481` names the message.
+//// sends 0 unless the player's interaction has the kind the guild type needs:
+//// 0x46 for type 1, 0x47 for type 3, 0x54 for type 7), the guild type, the
+//// guild name and the master, council and member rank names in the order
+//// GuildLib.Create passes them, the standard as the registration window chose
+//// it and one bit for the alternate cost in service tokens, which
+//// GuildLib.Create passes as 0. Its fields are listed in `schema.toml` with
+//// the client's evidence, and the fact file's `opcode.0x481` names the
+//// message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
@@ -29,9 +31,7 @@ pub type GuildRegister {
     council_rank_name: String,
     member_rank_name: String,
     standard: GuildStandard,
-    /// Open: What does the 1-bit flag mean? GuildLib.Create passes 0 and no use
-    /// was traced (opcode.0x481).
-    field_8: Int,
+    alternate_cost: Int,
   )
 }
 
@@ -46,7 +46,7 @@ pub fn encode(message: GuildRegister) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_wide_text("council_rank_name", message.council_rank_name)
   |> bit_stream.write_wide_text("member_rank_name", message.member_rank_name)
   |> guild_standard.write(message.standard)
-  |> bit_stream.write_unsigned("field_8", message.field_8, 1)
+  |> bit_stream.write_unsigned("alternate_cost", message.alternate_cost, 1)
   |> bit_stream.finish
 }
 
@@ -66,7 +66,10 @@ pub fn decode(body: BitArray) -> Result(GuildRegister, DecodeError) {
     reader,
   ))
   use #(standard, reader) <- result.try(guild_standard.read(reader))
-  use #(field_8, reader) <- result.try(bit_stream.read_unsigned(reader, 1))
+  use #(alternate_cost, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    1,
+  ))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(GuildRegister(
     unit_id:,
@@ -76,6 +79,6 @@ pub fn decode(body: BitArray) -> Result(GuildRegister, DecodeError) {
     council_rank_name:,
     member_rank_name:,
     standard:,
-    field_8:,
+    alternate_cost:,
   ))
 }

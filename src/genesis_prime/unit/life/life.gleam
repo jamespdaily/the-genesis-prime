@@ -59,6 +59,7 @@
 ////                              TellMap(True) ─▶ Tell(map, LifeChanged(P, True))
 ////   0x15a {P, 2, 0} (Holocrypt) ─▶ the coming back's frames and news, GoToHolocrypt: Leave, then
 ////                              the join with `alive` True; no LifeChanged
+////                              in a dungeon, the only choice; in a built one, to its start
 ////   an entry with saved health 0 ─▶ Join(.., alive: False) (`entry_health.saved_dead`); no tell
 ////   ```
 ////
@@ -72,6 +73,7 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/random
@@ -152,7 +154,7 @@ pub fn foe_taken(
 /// A creature's strike as the player's life takes it (genesis_prime/unit/life/player_life),
 /// carried out in order. The strike's states are taken by `proposed` before the life
 /// answers, land with `StatesLanded` (see `carried`) and are listed in the answer only while
-/// the player is alive after the blows.
+/// the player is alive after the blows with no Interrupt Armor to keep them off.
 fn struck(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -210,8 +212,18 @@ pub fn life_message(
   now now: Now,
   chosen chosen: ChooseResurrection,
 ) -> #(unit_state.State, List(Out)) {
+  let offered =
+    resurrection.offered(
+      tables: unit_settings.tables,
+      body: movement.place(entered.movement),
+    )
   case
-    resurrection.take(life: entered.life, chosen:, unit_id: entered.unit_id)
+    resurrection.take(
+      life: entered.life,
+      chosen:,
+      unit_id: entered.unit_id,
+      offered:,
+    )
   {
     Ok(#(life, effects)) ->
       life_carried(
@@ -513,11 +525,11 @@ fn blow_without_facts(
   ])
 }
 
-/// The Holocrypt's first step: the place is the start of the player's race and
-/// faction in its world (`start_place.holocrypt`), or, when its world holds none,
-/// the place the player entered this stay at (the server's choice,
-/// `death.server_choices`); after the outs `before`, the unit asks the character to move to
-/// it (`MapChange`), which leaves the unit's viewers, chat groups, casts and strikes and asks
+/// The Holocrypt's first step: the place is the dungeon's start in a built dungeon (a
+/// marked guess), else the start of the player's race and faction in its world
+/// (`start_place.holocrypt`), or, when its world holds none, the place the player
+/// entered this stay at (the server's choice, `death.server_choices`); after the outs
+/// `before`, the unit asks the character to move to it (`MapChange`), which leaves the unit's viewers, chat groups, casts and strikes and asks
 /// the map to take the player out, with the Holocrypt's join to follow in place of character
 /// select. The place is saved by the next stay's timer.
 fn leaving_for_the_holocrypt(
@@ -525,13 +537,18 @@ fn leaving_for_the_holocrypt(
   unit_settings unit_settings: UnitSettings,
   before before: List(Out),
 ) -> #(unit_state.State, List(Out)) {
+  let world_id = start_place.world_id(movement.place(entered.movement))
   let place =
-    start_place.holocrypt(
-      tables: unit_settings.tables,
-      faction_id: entered.identity.faction_id,
-      race_id: entered.identity.race_id,
-      world_id: start_place.world_id(movement.place(entered.movement)),
-    )
+    dungeon.by_world(world_id:)
+    |> result.try(dungeon.start(tables: unit_settings.tables, dungeon: _))
+    |> result.lazy_or(fn() {
+      start_place.holocrypt(
+        tables: unit_settings.tables,
+        faction_id: entered.identity.faction_id,
+        race_id: entered.identity.race_id,
+        world_id:,
+      )
+    })
     |> result.unwrap(entered.entered_at)
   #(
     entered,

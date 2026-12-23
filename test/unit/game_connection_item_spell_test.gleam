@@ -19,7 +19,7 @@
 
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/item_count_changed
-import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/message/spell_effect_result
@@ -59,10 +59,17 @@ const full = 736
 
 /// The client's 0x943 of the item at the place, naming the player's own unit.
 fn press(client_cast_id client_cast_id: Int) -> BitArray {
+  press_of(client_cast_id:, item: the_place)
+}
+
+fn press_of(
+  client_cast_id client_cast_id: Int,
+  item item: ItemPlace,
+) -> BitArray {
   let assert Ok(body) =
     item_use.encode(ItemUse(
       client_cast_id:,
-      item: the_place,
+      item:,
       target_unit_id: connection_support.own_unit_id,
       second_item: ItemPlace(location: 300, bag_index: 0xffffffff),
       position_x: 0,
@@ -78,23 +85,22 @@ fn a_strike() -> step.Event(
   step.ConnectionEvent(exchange.Message, exchange.Answer),
 ) {
   connection_support.foe(
-    strike_tell.Attacks(
-      tell: strike_tell.Strike(
-        key: strike_tell.Key(
-          cast_id: 2_147_500_000,
-          occasion: strike_tell.AtGo(phase: 0),
-          unit_id: connection_support.own_unit_id,
-        ),
-        from: connection_support.fighter(),
-        striker: spawn_support.beast_striker(),
-        offence: spawn_support.dealing(
-          offence: spawn_support.beast_attack().offence,
-          damage: 1000,
-        ),
-        controls: [],
-        gates: [],
+    strike_tell.Attacks(tell: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id: 2_147_500_000,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id: connection_support.own_unit_id,
       ),
-    ),
+      from: connection_support.fighter(),
+      striker: spawn_support.beast_striker(),
+      offence: spawn_support.dealing(
+        offence: spawn_support.beast_attack().offence,
+        damage: 1000,
+      ),
+      controls: [],
+      gates: [],
+      stack: None,
+    )),
   )
 }
 
@@ -174,6 +180,7 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
         )
       assert support_items.spend_asked(pressed)
         == SpendItem(
+          open_sets: [],
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: support_items.epoch(),
@@ -278,6 +285,51 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
             as "the end of the buff writes the property again, once"
         }
       }
+    },
+  )
+}
+
+pub fn using_an_item_in_a_bank_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  list.each(
+    [
+      #("the bank", ItemPlace(location: 2, bag_index: 0)),
+      #("the realm bank", ItemPlace(location: 10, bag_index: 0)),
+    ],
+    fn(banked) {
+      let #(why, place) = banked
+      let medishot =
+        support_items.held(
+          guid: 4_000_003,
+          item2: 14_838,
+          location: place.location,
+          bag_index: place.bag_index,
+          count: 3,
+          charges: 1,
+        )
+      let #(state, _) =
+        connection_support.entered_with_quests_and_items_on(
+          tables:,
+          quests: [],
+          items: [medishot],
+        )
+      let #(_, pressed) =
+        connection_support.at(
+          state:,
+          ms: 1000,
+          event: OwnEvent(step.Read(press_of(client_cast_id: 1, item: place))),
+        )
+      assert support.asked(pressed) == None
+        as { "the store spends nothing from " <> why }
+      let assert [refusal] =
+        connection_support.heard(pressed, connection_support.keyed())
+        as { "one frame answers a use from " <> why }
+      let assert Ok(refused) = spell_cast_refused.decode(refusal.body)
+        as "the answer is a 0x7fc"
+      assert refusal.message_id == 0x07FC
+        && refused.result == cast_result.ItemBad
+        as { "as a use of an empty place is answered, for " <> why }
     },
   )
 }

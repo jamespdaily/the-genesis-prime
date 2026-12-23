@@ -48,12 +48,13 @@ import genesis_prime/platform/seed.{type Seed}
 import genesis_prime/platform/socket/cipher
 import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/socket/script.{Script}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/server
 import genesis_prime/root/sitting
-import gleam/erlang/process
+import gleam/erlang/process.{type Pid, type Subject}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -61,6 +62,7 @@ import gleam/result
 import gleam/string
 import mug
 import pog
+import root/ask_support
 import simplifile
 import support/client_tables
 import support/database_support
@@ -68,6 +70,7 @@ import support/driven_time
 import support/event_wait
 import support/game_wire_support
 import support/login_support
+import support/mailbox_support
 import support/recording_support
 import support/world_content_support
 import tools/add_account
@@ -143,41 +146,9 @@ fn copy_of_the_session(
   folder <> "/" <> connection.name
 }
 
-fn changed(path: String, change: fn(List(Line)) -> List(Line)) -> Nil {
-  let assert Ok(text) = simplifile.read(path) as "the recording reads"
-  let assert Ok(Recording(header:, lines:, closing: Some(closing))) =
-    wire_recording.read(text)
-    as "the recording is whole"
-  let rewritten =
-    wire_recording.encode_header(header)
-    <> string.concat(list.map(change(lines), wire_recording.encode_line))
-    <> wire_recording.encode_closing(closing)
-  let assert Ok(Nil) = simplifile.write(path, rewritten)
-    as "the changed recording was written"
-  Nil
-}
-
-/// The recording at `path` with its header changed by `change`.
-fn with_header(
-  path: String,
-  change: fn(wire_recording.Header) -> wire_recording.Header,
-) -> Nil {
-  let assert Ok(text) = simplifile.read(path) as "the recording reads"
-  let assert Ok(Recording(header:, lines:, closing: Some(closing))) =
-    wire_recording.read(text)
-    as "the recording is whole"
-  let rewritten =
-    wire_recording.encode_header(change(header))
-    <> string.concat(list.map(lines, wire_recording.encode_line))
-    <> wire_recording.encode_closing(closing)
-  let assert Ok(Nil) = simplifile.write(path, rewritten)
-    as "the changed recording was written"
-  Nil
-}
-
 /// The recording at `path` with the seed of its header replaced by `seed`.
 fn reseeded(path: String, seed: Seed) -> Nil {
-  with_header(path, fn(header) { Header(..header, seed:) })
+  support.with_header(path, fn(header) { Header(..header, seed:) })
 }
 
 // Whole server: the committed session replays through the whole tree under two other game seeds, which shows whether a draw reached a field the client reads
@@ -297,7 +268,7 @@ fn replayed_with_the_last(
       rule: game_connection.rule_name,
     )
   let #(number, frame) = last_frame_of(kind)
-  changed(game, fn(lines) {
+  support.changed(game, fn(lines) {
     with_written_line(lines, number, frame, change(_, frame))
   })
   let #(result, _logged) = replay(copy)
@@ -311,7 +282,7 @@ pub fn the_committed_session_stays_green_when_a_recorded_frame_is_left_out_of_a_
   // The frame the recording lacks is one the server writes, and it decodes as a
   // server message: it is listed, not failed.
   assert replayed_with_the_last(
-      "server_tutorial",
+      "daily_login_update",
       fn(_line, _frame) { [] },
       fn(folder) { support.replay_tree(folder:) },
     )
@@ -330,7 +301,7 @@ pub fn the_committed_session_goes_red_when_a_copy_has_a_frame_the_server_does_no
   // wait on top of the replay), so no wait before the last comes near the bound.
   let result =
     replayed_with_the_last(
-      "server_tutorial",
+      "daily_login_update",
       fn(line, _frame) {
         case line {
           Wrote(sequence:, bytes:) -> [
@@ -345,7 +316,7 @@ pub fn the_committed_session_goes_red_when_a_copy_has_a_frame_the_server_does_no
   let assert Error(wire_replay.Silent(expected:, ..)) = result
     as "a recorded frame the server never writes is red"
   let assert wire_replay.Typed(kind:, ..) = expected
-  assert kind == "server_tutorial"
+  assert kind == "daily_login_update"
     as "it names the kind of the frame it waited for"
 }
 
@@ -455,7 +426,7 @@ pub fn another_time_for_the_answer_that_makes_the_character_list_changes_the_byt
       rule: game_connection.rule_name,
     )
   // Every answer of the game connection is taken 100 ns later than it was.
-  changed(game, fn(lines) {
+  support.changed(game, fn(lines) {
     list.map(lines, fn(line) {
       case line {
         Took(sequence:, at:, input: Answered(..) as input) ->
@@ -491,6 +462,61 @@ pub fn the_replay_logs_the_unhandled_messages_the_live_session_logged_and_nothin
       string.compare,
     )
     as "each world message the game rule took and did not handle, once, by its id; the movement messages of the player (0x0637, 0x063A, 0x00D5, 0x063B and 0x00F2, which the live client sent) are handled, so none is logged, and the client's 0x07EA is taken by the interaction rule, and its 0x07CC by the rotation rule, so neither is logged as unhandled; the order the live client sent them in differs from one session to the next, so only the set is checked"
+}
+
+/// The players of a replay, each shell of which tells `taking` its pid as it
+/// takes the end of a watch, and is held there, before it has its `Now`, until
+/// `client` monitors it: the replay client waiting for it to end.
+fn held_at_a_watch_end(
+  players: script.Players,
+  client client: Pid,
+  taking taking: Subject(Pid),
+) -> script.Players {
+  fn(ordinal) {
+    use player <- result.map(players(ordinal))
+    Script(..player, clock: fn(input) {
+      case input {
+        wire_recording.WatchEnded -> {
+          let shell = process.self()
+          process.send(taking, shell)
+          event_wait.until("the replay waits for the unit to end", fn() {
+            list.contains(mailbox_support.monitored_by(shell), client)
+          })
+        }
+        _ -> Nil
+      }
+      player.clock(input)
+    })
+  }
+}
+
+// Whole server: a player's unit is held as it takes the end of its connection, and the replay of the committed session has not ended before it has
+pub fn a_replay_ends_only_after_its_units_have_ended_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let client = process.self()
+  let taking = process.new_subject()
+  let #(result, _logged, running) =
+    support.replay_looking(
+      session: support.load(support.committed_session),
+      content: None,
+      wait_ms: ask_support.beyond_the_test_ms,
+      change: fn(replay) {
+        wire_replay.Replay(
+          ..replay,
+          players: held_at_a_watch_end(replay.players, client:, taking:),
+        )
+      },
+      look: fn() {
+        process.is_alive(open_wait.received(
+          from: taking,
+          what: "the unit taking the end of its connection",
+        ))
+      },
+    )
+  assert result == Ok(Nil)
+  assert !running
+    as "the replay ended while the player's unit was still running"
 }
 
 // Whole server: every message of a replayed session reaches the whole tree's rules and is handled or logged as unhandled by its id
@@ -535,7 +561,7 @@ pub fn a_client_message_nothing_handles_is_reported_by_its_id_test() -> Nil {
         folder: copy,
         rule: auth_connection.rule_name,
       )
-    changed(auth, fn(lines) {
+    support.changed(auth, fn(lines) {
       let assert Ok(last) = list.last(lines) as "the connection has lines"
       let assert Took(sequence:, at:, ..) = last
         as "the connection's last line is its close"
@@ -735,7 +761,7 @@ pub fn a_session_whose_game_header_holds_14_slots_is_replayed_with_14_slots_test
     )
     == servers
     as "a session recorded with the default slots replays with the server's own settings"
-  with_header(game, fn(header) { Header(..header, character_slots: 14) })
+  support.with_header(game, fn(header) { Header(..header, character_slots: 14) })
   assert support.recorded_game_settings(session: support.load(copy), servers:)
     == game_settings.GameSettings(..servers, character_slots: 14)
     as "the replay's game settings hold the 14 slots the game header records, and no other setting changes"
@@ -759,7 +785,7 @@ pub fn a_session_whose_game_header_holds_a_camp_countdown_and_dev_commands_is_re
     )
     == servers
     as "a session whose header holds neither replays with the server's own countdown and dev-commands setting"
-  with_header(game, fn(header) {
+  support.with_header(game, fn(header) {
     Header(..header, camp_countdown_ms: Some(20_000), dev_commands: Some(True))
   })
   assert support.recorded_game_settings(session: support.load(copy), servers:)
@@ -784,7 +810,7 @@ pub fn a_session_recorded_with_no_world_content_has_a_game_header_without_conten
       rule: game_connection.rule_name,
     )
   // What session.sh records over a database with no spawn and no import record of the spawn file.
-  with_header(game, fn(header) { Header(..header, content: None) })
+  support.with_header(game, fn(header) { Header(..header, content: None) })
   let session = support.load(copy)
   assert wire_replay.recorded_content(session) == None
     as "a game header without content is read as no manifest"

@@ -7,8 +7,10 @@
 ////   Creature2DisplayGroupEntry 27216, no stats), in world 3460, and, from migration
 ////   0072 (`priv/migrations/0072_coldburrow_xenobreeder.sql`), one Coldburrow Xenobreeder
 ////   (Creature2 36884, faction 463 = Creature2.factionId, display 24656 = the one entry of
-////   Creature2DisplayGroupEntry group 27243, no stats), in world 426. The query reads in
-////   world and id order, so world 426 comes before world 3460.
+////   Creature2DisplayGroupEntry group 27243, no stats), in world 426.
+//// - Migration 0102 (`priv/migrations/0102_kel_voreth_spawns.sql`): the 96 rows of
+////   the Ruins of Kel Voreth, world 1336, and migration 0107 its 11 doors. The query reads in world and id order, so
+////   world 426 comes before world 1336, and world 1336 before world 3460.
 //// - The design of the world spawns (its section 1):
 ////   a selection's spawns are put once, one term for each world, and read by the
 ////   world's id; a world with none has no term and no spawns.
@@ -40,12 +42,20 @@ fn rows_of_a_migrated_database() -> List(spawn.Row) {
 pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
-  assert list.length(rows) == 28
-    as "migration 0008 inserts the 27 Daguns and migration 0072 the Coldburrow Xenobreeder, and nothing else"
-  let #(xenobreeders, daguns) =
-    list.partition(rows, fn(row) { row.creature_id == 36_884 })
+  assert list.length(rows) == 136
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102 and 0107 the 96 rows and the 11 doors of the Ruins of Kel Voreth and migration 0103 the plot's exit pad, and nothing else"
+  let #(kel_voreth, others) =
+    list.partition(rows, fn(row) { row.world_id == 1336 })
+  assert list.length(kel_voreth) == 107 as "107 of them are in world 1336"
+  let #(xenobreeders, others) =
+    list.partition(others, fn(row) { row.creature_id == 36_884 })
+  let #(pads, daguns) =
+    list.partition(others, fn(row) { row.creature_id == 6153 })
+  assert list.map(pads, fn(row) { #(row.entity_type, row.world_id) })
+    == [#(10, 1229)]
+    as "the exit pad is one Simple of the plot's world 1229"
   assert list.length(xenobreeders) == 1 && list.length(daguns) == 27
-    as "one of them is a Coldburrow Xenobreeder and 27 are not"
+    as "one of them is a Coldburrow Xenobreeder, one the exit pad and 27 neither"
   assert list.all(xenobreeders, fn(row) {
     row.entity_type == 0
     && row.world_id == 426
@@ -69,17 +79,20 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
     && row.level == None
   })
     as "each of the others is a NonPlayer Virtual Defense Dagun of world 3460 with its client faction and display, and no stats"
+  let ids = fn(from, to) {
+    int.range(from:, to: to + 1, with: [], run: fn(ids, number) {
+      [SpawnId(number), ..ids]
+    })
+    |> list.reverse
+  }
   assert list.map(rows, fn(row) { row.id })
-    == [
-      SpawnId(28),
-      ..{
-        int.range(from: 1, to: 28, with: [], run: fn(ids, number) {
-          [SpawnId(number), ..ids]
-        })
-        |> list.reverse
-      }
-    ]
-    as "in world and id order: the Xenobreeder of world 426, which the identity column gave 28, then the Daguns of world 3460 from 1"
+    == list.flatten([
+      [SpawnId(28), SpawnId(125)],
+      ids(29, 124),
+      ids(126, 136),
+      ids(1, 27),
+    ])
+    as "in world and id order: the Xenobreeder of world 426, which the identity column gave 28, the exit pad of world 1229, given 125, the rows of world 1336 from 29 and its doors from 126, then the Daguns of world 3460 from 1"
 }
 
 pub fn each_world_is_put_before_the_next_is_judged_and_a_world_with_no_spawn_gets_its_empty_term_test() -> Nil {
@@ -160,6 +173,17 @@ pub fn the_live_spawn_rows_have_an_index_on_world_and_id_test() -> Nil {
     |> string.replace("$1::int", "21")
     |> string.replace("$2::int", "48")
     |> string.replace("$3::int", "5000")
+  // Postgres passes over an index that was built while another transaction was open, for as long
+  // as an older one runs anywhere on the server (`indcheckxmin`). The test databases are copies of
+  // one that was migrated beside other runs, so the copy builds the index again, with nobody else
+  // in it.
+  assert database_support.printed(
+      shared:,
+      database:,
+      query: "reindex index spawn_page",
+    )
+    == ""
+    as "the index was built again, which psql's quiet mode prints nothing for"
   let plan =
     database_support.printed(
       shared:,

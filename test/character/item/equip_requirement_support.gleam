@@ -15,6 +15,7 @@ pub fn engineer() -> Wearer {
     faction_id: 166,
     level: 1,
     player: Player(
+      open_sets: [],
       race_id: 1,
       class_id: 2,
       level: 1,
@@ -38,6 +39,8 @@ pub fn engineer() -> Wearer {
       achievements: option.None,
       materials: [],
       generic_unlocks: option.None,
+      amps: option.None,
+      entitlements: option.None,
     ),
   )
 }

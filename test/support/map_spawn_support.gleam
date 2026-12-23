@@ -23,6 +23,7 @@ import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/player/map_answer
+import genesis_prime/shared/public_event/news
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -440,9 +441,11 @@ pub fn released(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.Tells(
-        map_message.FromCharacter(map_message.Released(unit_id:)),
-      )),
+      Told(
+        message: map_message.Tells(
+          map_message.FromCharacter(map_message.Released(unit_id:)),
+        ),
+      ),
     ),
   )
 }
@@ -624,8 +627,12 @@ pub fn creatures_told(
       | step.CharacterNamed(..)
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
+      | step.GuildChannel(..)
       | step.WhoIndex
-      | step.WhoTable -> Error(Nil)
+      | step.WhoTable
+      | step.Groups
+      | step.Guilds
+      | step.Trades -> Error(Nil)
     }
   })
 }
@@ -716,12 +723,30 @@ pub fn said(message: map_message.Outgoing) -> String {
         map_answer.ChairRefused(chair_unit_id:) ->
           "Chair refused " <> int.to_string(chair_unit_id)
       }
+    map_message.Noticed(notice: map_message.DoorStands(unit_id:, stand:)) ->
+      "Door "
+      <> int.to_string(unit_id)
+      <> " "
+      <> int.to_string(static_object.stand_state(stand))
     map_message.Noticed(notice: map_message.ChairInUse(chair_unit_id:, in_use:)) ->
       "Chair "
       <> int.to_string(chair_unit_id)
       <> case in_use {
         True -> " in use"
         False -> " free"
+      }
+    map_message.Noticed(notice: map_message.PublicEvent(news:)) ->
+      case news {
+        news.Left(event_id:, ..) ->
+          "Event left " <> int.to_string(event_id.value)
+        news.Joined(snapshot:) ->
+          "Event joined " <> int.to_string(snapshot.event_id.value)
+        news.ObjectiveChanged(objective:) ->
+          "Event objective "
+          <> int.to_string(objective.id.value)
+          <> " count "
+          <> int.to_string(objective.count)
+        news.Ended(end:) -> "Event ended " <> int.to_string(end.event_id.value)
       }
     map_message.Seen(by:, ..) ->
       "Seen by " <> int.to_string(unit_address.rank(address: by))
@@ -1132,5 +1157,21 @@ pub fn with_a_spawn_in_each_state() -> SpawnStates {
     first_watch:,
     second_watch:,
     units: list.map([1, 2, 3, 4], fn(spawn) { creature_of(state:, spawn:) }),
+  )
+}
+
+/// A creature's tell that a player's blow killed it, at time `at_ms`.
+pub fn slain(
+  state state: State,
+  at_ms at_ms: Int,
+  unit_id unit_id: Int,
+  life life: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(
+      Told(message: map_message.Tells(map_message.Slain(unit_id:, life:))),
+    ),
   )
 }

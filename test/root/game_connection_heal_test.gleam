@@ -72,23 +72,22 @@ fn a_strike_of(
   damage damage: Int,
 ) -> step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer)) {
   connection_support.foe(
-    strike_tell.Attacks(
-      tell: strike_tell.Strike(
-        key: strike_tell.Key(
-          cast_id: 2_147_500_000,
-          occasion: strike_tell.AtGo(phase: 0),
-          unit_id: connection_support.own_unit_id,
-        ),
-        from: connection_support.fighter(),
-        striker: spawn_support.beast_striker(),
-        offence: spawn_support.dealing(
-          offence: spawn_support.beast_attack().offence,
-          damage:,
-        ),
-        controls: [],
-        gates: [],
+    strike_tell.Attacks(tell: strike_tell.Strike(
+      key: strike_tell.Key(
+        cast_id: 2_147_500_000,
+        occasion: strike_tell.AtGo(phase: 0),
+        unit_id: connection_support.own_unit_id,
       ),
-    ),
+      from: connection_support.fighter(),
+      striker: spawn_support.beast_striker(),
+      offence: spawn_support.dealing(
+        offence: spawn_support.beast_attack().offence,
+        damage:,
+      ),
+      controls: [],
+      gates: [],
+      stack: None,
+    )),
   )
 }
 

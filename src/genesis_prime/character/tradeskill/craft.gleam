@@ -22,8 +22,8 @@
 //// - **The output** is the row's outputCount of Item2 item2IdOutput, placed as a development
 ////   command's item is (`vendor_purchase.given`) over the items and the satchel the take left:
 ////   a material goes to the satchel first, the rest grows a stack or makes one. Bags with no
-////   room refuse the whole craft and nothing is taken (a marked guess). The answer carries one
-////   guid, so an output that needs more than one new stack is refused.
+////   room refuse the whole craft and nothing is taken (a marked guess). An output that needs
+////   more than one new stack is refused: this rule's own limit, as the store saves several.
 //// - **The experience** is the craftXp of the TradeskillTier row of the recipe's tradeskill and
 ////   tier (tier 0 takes tier 1), added to the book entry with its `active` unchanged and stopped
 ////   at the requiredXp of the tradeskill's top tier (bezgelor's cap, `experience_after`).
@@ -266,7 +266,7 @@ fn award_of(
 /// tier. The cap is bezgelor's (`tradeskills/rules.ex`, `max_xp` and `add_xp`: the client's
 /// progress bar stops at the top tier); what the client holds or shows above that is unread. An
 /// entry already above the cap keeps what it holds.
-fn experience_after(
+pub fn experience_after(
   tables tables: table_store.Tables,
   tradeskill_id tradeskill_id: Int,
   held held: Int,
@@ -508,7 +508,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crafting",
-      missing: "an output that needs more than one new stack, or that grows a stack its materials leave, which a craft refuses because the store's answer carries one new stack's guid",
+      missing: "an output that needs more than one new stack, or that grows a stack its materials leave, which a craft refuses",
     ),
     gap.Entry(
       area: "Crafting",

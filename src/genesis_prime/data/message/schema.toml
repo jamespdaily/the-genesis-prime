@@ -339,6 +339,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x00B6
+name = "bag_item_to_bank"
+direction = "client_to_server"
+evidence = "opcode.0xb6"
+summary = "the client's right-click on a held item while a bank or realm bank window is open: the item's guid and whether it goes into the open bank or comes back to the bag; the client runs no move check and sets no wait for it"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0xb6", named_by = "opcode.0xb6" },
+  { name = "into_bank", kind = "unsigned", bits = 1, evidence = "opcode.0xb6", named_by = "opcode.0xb6" },
+]
+
+[[message]]
 id = 0x00DC
 name = "create_character_result"
 direction = "server_to_client"
@@ -765,8 +776,8 @@ summary = "one mission of the 0x06B5 list, as the entry form of reader 0x14008d7
 fields = [
   { name = "path_mission_id", kind = "unsigned", bits = 15, evidence = "0x14008d770", named_by = "opcode.0x6b5" },
   { name = "completed", kind = "unsigned", bits = 1, evidence = "0x14008d770", named_by = "opcode.0x6b5" },
-  { name = "field_3", kind = "unsigned", bits = 32, evidence = "0x14008d770", open = "What does the first 32-bit progress value hold for each mission type? The client keeps both values in the mission object and reads them through two slots that are not read, and its count of a mission's completion may count the set bits of a value for types 5, 6 and 17 (opcode.0x6b5)." },
-  { name = "field_4", kind = "unsigned", bits = 32, evidence = "0x14008d770", open = "What does the second 32-bit progress value hold for each mission type? The client keeps both values in the mission object and reads them through two slots that are not read, and its count of a mission's completion may count the set bits of a value for types 5, 6 and 17 (opcode.0x6b5)." },
+  { name = "objective_word", kind = "unsigned", bits = 32, evidence = "0x14008d770", named_by = "0x14056d0d0" },
+  { name = "state_word", kind = "unsigned", bits = 32, evidence = "0x14008d770", named_by = "0x14056b410" },
 ]
 
 [[message]]
@@ -786,6 +797,16 @@ summary = "gives the client one path episode and the progress of its missions; t
 fields = [
   { name = "path_episode_id", kind = "unsigned", bits = 14, evidence = "0x14008d770", named_by = "opcode.0x6b5" },
   { name = "missions", kind = "array", count_bits = 16, element = "path_mission_progress", evidence = "opcode.0x6b5", named_by = "opcode.0x6b5" },
+]
+
+[[message]]
+id = 0x06BB
+name = "path_mission_update"
+direction = "server_to_client"
+evidence = "opcode.0x6bb"
+summary = "gives the client the new progress of one path mission it holds, in the form of one mission of message 0x06B5; the client ignores a mission it does not hold and a mission whose progress did not change (0x14056ded0)"
+fields = [
+  { name = "mission", kind = "record", record = "path_mission_progress", evidence = "opcode.0x6bb", named_by = "opcode.0x6bb" },
 ]
 
 [[message]]
@@ -1853,7 +1874,7 @@ summary = "the server's refusal or report on a line the client sent, on the line
 fields = [
   { name = "channel_type", kind = "unsigned", bits = 14, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
   { name = "channel_id", kind = "unsigned", bits = 64, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
-  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
+  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3", values_type = "ChatChannelResult", values = [ { value = 1, name = "doesnt_exist", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 3, name = "no_permissions", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 6, name = "throttled", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 8, name = "not_in_group", evidence = "lua.ChatSystemLib.ChatChannelResult" }, { value = 17, name = "invalid_message_text", evidence = "lua.ChatSystemLib.ChatChannelResult" } ] },
   { name = "chat_message_id", kind = "unsigned", bits = 16, evidence = "opcode.0x1d3", named_by = "opcode.0x1d3" },
 ]
 
@@ -2216,12 +2237,26 @@ id = 0x009A
 name = "cast_ability"
 direction = "client_to_server"
 evidence = "opcode.0x9a"
-summary = "the client casts the spell of an ability bag slot: its own id for the cast, the bag index the ability's item was added at (message 0x111 with location 4), the target unit id (0 for none) and a bit that is 1 for a press and 0 only under a console setting; a cast placed on the ground is message 0x9b, which the schema does not hold"
+summary = "the client casts the spell of an ability bag slot: its own id for the cast, the bag index the ability's item was added at (message 0x111 with location 4), the target unit id (0 for none) and a bit that is 1 for a press and 0 only under a console setting; a cast placed on the ground is message 0x9b"
 fields = [
   { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x9a", named_by = "opcode.0x9a" },
   { name = "bag_index", kind = "unsigned", bits = 16, evidence = "opcode.0x9a", named_by = "opcode.0x9a" },
   { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x9a", named_by = "opcode.0x9a" },
   { name = "press", kind = "unsigned", bits = 1, evidence = "opcode.0x9a", named_by = "opcode.0x9a" },
+]
+
+[[message]]
+id = 0x009B
+name = "cast_ability_at_point"
+direction = "client_to_server"
+evidence = "opcode.0x9b"
+summary = "the client casts the spell of an ability bag slot at a point the player placed on the ground, for a spell of targeting kind 4 alone: its own id for the cast (the counter of 0x9a), the bag index, then the point's position; it carries no target unit and no press bit"
+fields = [
+  { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "bag_index", kind = "unsigned", bits = 16, evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "x", kind = "float32", evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "y", kind = "float32", evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
+  { name = "z", kind = "float32", evidence = "opcode.0x9b", named_by = "opcode.0x9b" },
 ]
 
 [[message]]
@@ -2589,6 +2624,50 @@ fields = [
 ]
 
 [[message]]
+id = 0x0151
+name = "amp_reset_request"
+direction = "client_to_server"
+evidence = "opcode.0x151"
+summary = "the request to reset AMPs: the active action set, the reset type (0 Full, 1 Section, 2 Single) and the id (a category for a Section, an AMP for a Single), which the client sends only when the reset costs credits, and never in combat, with no player, during the Update Action Set cast, for a type above 2, or for a Section or Single with no row; no recording and no retail capture holds this message, so the layout is the writer's and is checked by round trip only"
+fields = [
+  { name = "action_set_index", kind = "unsigned", bits = 3, evidence = "opcode.0x151", named_by = "opcode.0x151" },
+  { name = "reset_type", kind = "unsigned", bits = 3, evidence = "opcode.0x151", named_by = "opcode.0x151" },
+  { name = "id", kind = "unsigned", bits = 32, evidence = "opcode.0x151", named_by = "opcode.0x151" },
+]
+
+[[message]]
+id = 0x0152
+name = "amp_reset_result"
+direction = "server_to_client"
+evidence = "opcode.0x152"
+summary = "the answer to an AMP reset: the action sets it names, each of which the client empties of its AMPs (a set above 3 is left alone), and one result for each, which the client reads as an action set result (1 is ok); the 0x01A3 of the AMPs that remain follows it; no recording and no retail capture holds this message, so the layout is the reader's and is checked by round trip only"
+fields = [
+  { name = "set_indices", kind = "array", count_bits = 7, element = "unsigned", element_bits = 8, evidence = "opcode.0x152", named_by = "opcode.0x152" },
+  { name = "results", kind = "array", counted_by = "set_indices", element = "unsigned", element_bits = 8, evidence = "opcode.0x152", named_by = "opcode.0x152" },
+]
+
+[[message]]
+id = 0x0174
+name = "action_set_switch_request"
+direction = "client_to_server"
+evidence = "opcode.0x174"
+summary = "the request to switch the active action set: the set asked for, 0 to 3, which the client sends only for a set that is open and not active, out of combat and outside a PvP-restricted place; it changes nothing until the 0x0175 answers; no recording and no retail capture holds this message, so the layout is the writer's and is checked by round trip only"
+fields = [
+  { name = "action_set_index", kind = "unsigned", bits = 3, evidence = "opcode.0x174", named_by = "opcode.0x174" },
+]
+
+[[message]]
+id = 0x0175
+name = "action_set_switch_result"
+direction = "server_to_client"
+evidence = "opcode.0x175"
+summary = "the answer to an action set switch: the set asked for and an AbilityBook.CodeEnumSpecError (0 Ok, 1 InvalidIndex, 2 NoChange, 3 InCombat, 4 InvalidPlayer, 5 IndexLocked, 6 PvPRestricted, 7 InVoid); with Ok the client makes that set the active one and rebuilds its bar from what it holds for that set, and with an error it keeps its set and shows the error's text; no recording and no retail capture holds this message, so the layout is the reader's and is checked by round trip only"
+fields = [
+  { name = "action_set_index", kind = "unsigned", bits = 3, evidence = "opcode.0x175", named_by = "opcode.0x175" },
+  { name = "error", kind = "unsigned", bits = 32, evidence = "opcode.0x175", named_by = "opcode.0x175" },
+]
+
+[[message]]
 id = 0x0169
 name = "ability_points"
 direction = "server_to_client"
@@ -2759,6 +2838,19 @@ fields = [
 
 [[message]]
 id = 0x0262
+name = "unit_create_harvest"
+direction = "server_to_client"
+evidence = "opcode.0x262.harvest"
+summary = "creates a unit of type 5, a harvest node: only the Creature2 id as type data, with no quest checklist index, then the values of a player's create as a creature's (stat 0 is its health, which the client creates the node dead without; the movement commands; both factions; the display info)"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "unit_type", kind = "constant", bits = 6, value = 5, evidence = "0x140096fa0", named_by = "opcode.0x262" },
+  { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140080d30", named_by = "0x140080d30" },
+  { name = "tail", kind = "record", record = "unit_create_tail", evidence = "0x140096fa0", named_by = "opcode.0x262" },
+]
+
+[[message]]
+id = 0x0262
 name = "unit_create_mailbox"
 direction = "server_to_client"
 evidence = "0x140080d30"
@@ -2830,7 +2922,7 @@ summary = "refuses the player's cast: the client's own id for the cast, the Spel
 fields = [
   { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x7fc", named_by = "opcode.0x7fc" },
   { name = "spell4_id", kind = "unsigned", bits = 18, evidence = "opcode.0x7fc", named_by = "opcode.0x7fc" },
-  { name = "result", kind = "unsigned", bits = 9, evidence = "opcode.0x7fc", named_by = "opcode.0x7fc", values_type = "CastResult", values = [ { value = 1, name = "unable_to_create_spell", evidence = "Spell.CodeEnumCastResult" }, { value = 4, name = "spell_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 5, name = "spell_bad", evidence = "Spell.CodeEnumCastResult" }, { value = 6, name = "spell_cancelled", evidence = "opcode.0x801" }, { value = 11, name = "spell_interrupted", evidence = "opcode.0x801" }, { value = 13, name = "spell_already_casting", evidence = "Spell.CodeEnumCastResult" }, { value = 14, name = "spell_global_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 15, name = "spell_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 16, name = "spell_group_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 17, name = "spell_pre_requisites", evidence = "Spell.CodeEnumCastResult" }, { value = 22, name = "item_bad", evidence = "0x1403998e0" }, { value = 25, name = "item_charges", evidence = "0x140398cc0" }, { value = 26, name = "item_too_high_level", evidence = "0x140398cc0" }, { value = 28, name = "item_quest_requirements_not_met", evidence = "0x140398cc0" }, { value = 29, name = "item_objective_complete", evidence = "0x140398cc0" }, { value = 30, name = "caster_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 31, name = "caster_must_have_target", evidence = "Spell.CodeEnumCastResult" }, { value = 32, name = "caster_cannot_be_primary_target", evidence = "Spell.CodeEnumCastResult" }, { value = 33, name = "caster_not_incontrol_of_self", evidence = "Spell.CodeEnumCastResult" }, { value = 34, name = "caster_movement", evidence = "Spell.CodeEnumCastResult" }, { value = 51, name = "caster_vital_cost_resource1", evidence = "Spell4CastResult.vital_cost" }, { value = 53, name = "caster_vital_cost_resource3", evidence = "Spell4CastResult.vital_cost" }, { value = 55, name = "caster_vital_cost_resource5", evidence = "Spell4CastResult.vital_cost" }, { value = 57, name = "caster_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 89, name = "target_group", evidence = "0x1403b44b0" }, { value = 90, name = "target_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 91, name = "no_target", evidence = "Spell.CodeEnumCastResult" }, { value = 99, name = "target_faction", evidence = "Spell.CodeEnumCastResult" }, { value = 100, name = "target_is_not_useable", evidence = "Spell.CodeEnumCastResult" }, { value = 101, name = "target_orientation", evidence = "Spell.CodeEnumCastResult" }, { value = 102, name = "target_cannot_be_player", evidence = "Spell.CodeEnumCastResult" }, { value = 104, name = "target_range_min", evidence = "Spell.CodeEnumCastResult" }, { value = 105, name = "target_range_max", evidence = "Spell.CodeEnumCastResult" }, { value = 106, name = "target_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 107, name = "target_must_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 108, name = "target_cannot_be_in_combat", evidence = "Spell.CodeEnumCastResult" }, { value = 109, name = "target_must_be_in_combat", evidence = "opcode.0x9d.target_checks" }, { value = 146, name = "client_side_interaction_fail", evidence = "Spell.CodeEnumCastResult.146" }, { value = 147, name = "stacking_refresh_existing_spell", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 148, name = "stacking_target_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 149, name = "stacking_caster_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 151, name = "prereq_caster_cast", evidence = "0x1405648a0" }, { value = 166, name = "caster_needs_los", evidence = "Spell.CodeEnumCastResult" }, { value = 169, name = "weapon_slot", evidence = "Spell.CodeEnumCastResult" }, { value = 180, name = "schematic_already_known", evidence = "Spell.CodeEnumCastResult" }, { value = 182, name = "spell_no_charges", evidence = "Spell.CodeEnumCastResult" }, { value = 183, name = "target_range_vertical", evidence = "Spell.CodeEnumCastResult" }, { value = 255, name = "target_must_be_casters_pet", evidence = "opcode.0x9d.target_checks" }, { value = 256, name = "target_must_be_casters_master", evidence = "opcode.0x9d.target_checks" }, { value = 281, name = "prereq_target_cast", evidence = "0x1405648a0" }, { value = 282, name = "prereq_caster_persistence", evidence = "0x1405648a0" }, { value = 283, name = "prereq_target_persistence", evidence = "0x1405648a0" }, { value = 285, name = "illegal_spell_cast", evidence = "Spell.CodeEnumCastResult" }, { value = 286, name = "target_not_in_same_group", evidence = "opcode.0x9d.target_checks" }, { value = 302, name = "caster_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 303, name = "target_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 306, name = "target_hostile_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 307, name = "target_invulnerable_to_other", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 308, name = "target_beneficial_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 317, name = "queued", evidence = "Spell.CodeEnumCastResult" }, { value = 322, name = "target_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 323, name = "caster_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 330, name = "rapid_transport_invalid", evidence = "Spell.CodeEnumCastResult.330" }, { value = 331, name = "service_tokens_insufficient_funds", evidence = "0x1403b1f40.rapid_transport" } ] },
+  { name = "result", kind = "unsigned", bits = 9, evidence = "opcode.0x7fc", named_by = "opcode.0x7fc", values_type = "CastResult", values = [ { value = 1, name = "unable_to_create_spell", evidence = "Spell.CodeEnumCastResult" }, { value = 4, name = "spell_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 5, name = "spell_bad", evidence = "Spell.CodeEnumCastResult" }, { value = 6, name = "spell_cancelled", evidence = "opcode.0x801" }, { value = 11, name = "spell_interrupted", evidence = "opcode.0x801" }, { value = 13, name = "spell_already_casting", evidence = "Spell.CodeEnumCastResult" }, { value = 14, name = "spell_global_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 15, name = "spell_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 16, name = "spell_group_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 17, name = "spell_pre_requisites", evidence = "Spell.CodeEnumCastResult" }, { value = 22, name = "item_bad", evidence = "0x1403998e0" }, { value = 25, name = "item_charges", evidence = "0x140398cc0" }, { value = 26, name = "item_too_high_level", evidence = "0x140398cc0" }, { value = 28, name = "item_quest_requirements_not_met", evidence = "0x140398cc0" }, { value = 29, name = "item_objective_complete", evidence = "0x140398cc0" }, { value = 30, name = "caster_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 31, name = "caster_must_have_target", evidence = "Spell.CodeEnumCastResult" }, { value = 32, name = "caster_cannot_be_primary_target", evidence = "Spell.CodeEnumCastResult" }, { value = 33, name = "caster_not_incontrol_of_self", evidence = "Spell.CodeEnumCastResult" }, { value = 34, name = "caster_movement", evidence = "Spell.CodeEnumCastResult" }, { value = 51, name = "caster_vital_cost_resource1", evidence = "Spell4CastResult.vital_cost" }, { value = 53, name = "caster_vital_cost_resource3", evidence = "Spell4CastResult.vital_cost" }, { value = 55, name = "caster_vital_cost_resource5", evidence = "Spell4CastResult.vital_cost" }, { value = 57, name = "caster_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 89, name = "target_group", evidence = "0x1403b44b0" }, { value = 90, name = "target_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 91, name = "no_target", evidence = "Spell.CodeEnumCastResult" }, { value = 99, name = "target_faction", evidence = "Spell.CodeEnumCastResult" }, { value = 100, name = "target_is_not_useable", evidence = "Spell.CodeEnumCastResult" }, { value = 101, name = "target_orientation", evidence = "Spell.CodeEnumCastResult" }, { value = 102, name = "target_cannot_be_player", evidence = "Spell.CodeEnumCastResult" }, { value = 104, name = "target_range_min", evidence = "Spell.CodeEnumCastResult" }, { value = 105, name = "target_range_max", evidence = "Spell.CodeEnumCastResult" }, { value = 106, name = "target_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 107, name = "target_must_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 108, name = "target_cannot_be_in_combat", evidence = "Spell.CodeEnumCastResult" }, { value = 109, name = "target_must_be_in_combat", evidence = "opcode.0x9d.target_checks" }, { value = 146, name = "client_side_interaction_fail", evidence = "Spell.CodeEnumCastResult.146" }, { value = 147, name = "stacking_refresh_existing_spell", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 148, name = "stacking_target_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 149, name = "stacking_caster_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 151, name = "prereq_caster_cast", evidence = "0x1405648a0" }, { value = 166, name = "caster_needs_los", evidence = "Spell.CodeEnumCastResult" }, { value = 169, name = "weapon_slot", evidence = "Spell.CodeEnumCastResult" }, { value = 180, name = "schematic_already_known", evidence = "Spell.CodeEnumCastResult" }, { value = 181, name = "tradeskill_tier", evidence = "0x140466b90" }, { value = 182, name = "spell_no_charges", evidence = "Spell.CodeEnumCastResult" }, { value = 183, name = "target_range_vertical", evidence = "Spell.CodeEnumCastResult" }, { value = 255, name = "target_must_be_casters_pet", evidence = "opcode.0x9d.target_checks" }, { value = 256, name = "target_must_be_casters_master", evidence = "opcode.0x9d.target_checks" }, { value = 281, name = "prereq_target_cast", evidence = "0x1405648a0" }, { value = 282, name = "prereq_caster_persistence", evidence = "0x1405648a0" }, { value = 283, name = "prereq_target_persistence", evidence = "0x1405648a0" }, { value = 285, name = "illegal_spell_cast", evidence = "Spell.CodeEnumCastResult" }, { value = 286, name = "target_not_in_same_group", evidence = "opcode.0x9d.target_checks" }, { value = 302, name = "caster_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 303, name = "target_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 306, name = "target_hostile_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 307, name = "target_invulnerable_to_other", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 308, name = "target_beneficial_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 317, name = "queued", evidence = "Spell.CodeEnumCastResult" }, { value = 322, name = "target_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 323, name = "caster_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 330, name = "rapid_transport_invalid", evidence = "Spell.CodeEnumCastResult.330" }, { value = 331, name = "service_tokens_insufficient_funds", evidence = "0x1403b1f40.rapid_transport" } ] },
 ]
 
 [[message]]
@@ -3084,7 +3176,7 @@ evidence = "opcode.0x7f9"
 summary = "a cast fails with a result: the client finds the cast (an unknown id is dropped) and ends it as a finish does, with that result, which destroys every target node the cast holds, so its effects and the buffs they make end, and leaves the cast filed; the server sends it with a persistence result (282, 283) when a lasting cast's condition stops holding, then the 0x7fe that takes the cast out of the client's table; the unit is the caster, since a RapidTap cast ended with a result other than 6 or 8 releases its threshold only when the unit is another (0x14053e1b0), and the server keeps the threshold it does not close itself"
 fields = [
   { name = "cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x7f9", named_by = "opcode.0x7f9" },
-  { name = "result", kind = "unsigned", bits = 9, evidence = "opcode.0x7f9", named_by = "opcode.0x7f9", values_type = "CastResult", values = [ { value = 1, name = "unable_to_create_spell", evidence = "Spell.CodeEnumCastResult" }, { value = 4, name = "spell_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 5, name = "spell_bad", evidence = "Spell.CodeEnumCastResult" }, { value = 6, name = "spell_cancelled", evidence = "opcode.0x801" }, { value = 11, name = "spell_interrupted", evidence = "opcode.0x801" }, { value = 13, name = "spell_already_casting", evidence = "Spell.CodeEnumCastResult" }, { value = 14, name = "spell_global_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 15, name = "spell_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 16, name = "spell_group_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 17, name = "spell_pre_requisites", evidence = "Spell.CodeEnumCastResult" }, { value = 22, name = "item_bad", evidence = "0x1403998e0" }, { value = 25, name = "item_charges", evidence = "0x140398cc0" }, { value = 26, name = "item_too_high_level", evidence = "0x140398cc0" }, { value = 28, name = "item_quest_requirements_not_met", evidence = "0x140398cc0" }, { value = 29, name = "item_objective_complete", evidence = "0x140398cc0" }, { value = 30, name = "caster_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 31, name = "caster_must_have_target", evidence = "Spell.CodeEnumCastResult" }, { value = 32, name = "caster_cannot_be_primary_target", evidence = "Spell.CodeEnumCastResult" }, { value = 33, name = "caster_not_incontrol_of_self", evidence = "Spell.CodeEnumCastResult" }, { value = 34, name = "caster_movement", evidence = "Spell.CodeEnumCastResult" }, { value = 51, name = "caster_vital_cost_resource1", evidence = "Spell4CastResult.vital_cost" }, { value = 53, name = "caster_vital_cost_resource3", evidence = "Spell4CastResult.vital_cost" }, { value = 55, name = "caster_vital_cost_resource5", evidence = "Spell4CastResult.vital_cost" }, { value = 57, name = "caster_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 89, name = "target_group", evidence = "0x1403b44b0" }, { value = 90, name = "target_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 91, name = "no_target", evidence = "Spell.CodeEnumCastResult" }, { value = 99, name = "target_faction", evidence = "Spell.CodeEnumCastResult" }, { value = 100, name = "target_is_not_useable", evidence = "Spell.CodeEnumCastResult" }, { value = 101, name = "target_orientation", evidence = "Spell.CodeEnumCastResult" }, { value = 102, name = "target_cannot_be_player", evidence = "Spell.CodeEnumCastResult" }, { value = 104, name = "target_range_min", evidence = "Spell.CodeEnumCastResult" }, { value = 105, name = "target_range_max", evidence = "Spell.CodeEnumCastResult" }, { value = 106, name = "target_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 107, name = "target_must_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 108, name = "target_cannot_be_in_combat", evidence = "Spell.CodeEnumCastResult" }, { value = 109, name = "target_must_be_in_combat", evidence = "opcode.0x9d.target_checks" }, { value = 146, name = "client_side_interaction_fail", evidence = "Spell.CodeEnumCastResult.146" }, { value = 147, name = "stacking_refresh_existing_spell", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 148, name = "stacking_target_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 149, name = "stacking_caster_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 151, name = "prereq_caster_cast", evidence = "0x1405648a0" }, { value = 166, name = "caster_needs_los", evidence = "Spell.CodeEnumCastResult" }, { value = 169, name = "weapon_slot", evidence = "Spell.CodeEnumCastResult" }, { value = 180, name = "schematic_already_known", evidence = "Spell.CodeEnumCastResult" }, { value = 182, name = "spell_no_charges", evidence = "Spell.CodeEnumCastResult" }, { value = 183, name = "target_range_vertical", evidence = "Spell.CodeEnumCastResult" }, { value = 255, name = "target_must_be_casters_pet", evidence = "opcode.0x9d.target_checks" }, { value = 256, name = "target_must_be_casters_master", evidence = "opcode.0x9d.target_checks" }, { value = 281, name = "prereq_target_cast", evidence = "0x1405648a0" }, { value = 282, name = "prereq_caster_persistence", evidence = "0x1405648a0" }, { value = 283, name = "prereq_target_persistence", evidence = "0x1405648a0" }, { value = 285, name = "illegal_spell_cast", evidence = "Spell.CodeEnumCastResult" }, { value = 286, name = "target_not_in_same_group", evidence = "opcode.0x9d.target_checks" }, { value = 302, name = "caster_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 303, name = "target_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 306, name = "target_hostile_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 307, name = "target_invulnerable_to_other", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 308, name = "target_beneficial_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 317, name = "queued", evidence = "Spell.CodeEnumCastResult" }, { value = 322, name = "target_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 323, name = "caster_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 330, name = "rapid_transport_invalid", evidence = "Spell.CodeEnumCastResult.330" }, { value = 331, name = "service_tokens_insufficient_funds", evidence = "0x1403b1f40.rapid_transport" } ] },
+  { name = "result", kind = "unsigned", bits = 9, evidence = "opcode.0x7f9", named_by = "opcode.0x7f9", values_type = "CastResult", values = [ { value = 1, name = "unable_to_create_spell", evidence = "Spell.CodeEnumCastResult" }, { value = 4, name = "spell_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 5, name = "spell_bad", evidence = "Spell.CodeEnumCastResult" }, { value = 6, name = "spell_cancelled", evidence = "opcode.0x801" }, { value = 11, name = "spell_interrupted", evidence = "opcode.0x801" }, { value = 13, name = "spell_already_casting", evidence = "Spell.CodeEnumCastResult" }, { value = 14, name = "spell_global_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 15, name = "spell_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 16, name = "spell_group_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 17, name = "spell_pre_requisites", evidence = "Spell.CodeEnumCastResult" }, { value = 22, name = "item_bad", evidence = "0x1403998e0" }, { value = 25, name = "item_charges", evidence = "0x140398cc0" }, { value = 26, name = "item_too_high_level", evidence = "0x140398cc0" }, { value = 28, name = "item_quest_requirements_not_met", evidence = "0x140398cc0" }, { value = 29, name = "item_objective_complete", evidence = "0x140398cc0" }, { value = 30, name = "caster_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 31, name = "caster_must_have_target", evidence = "Spell.CodeEnumCastResult" }, { value = 32, name = "caster_cannot_be_primary_target", evidence = "Spell.CodeEnumCastResult" }, { value = 33, name = "caster_not_incontrol_of_self", evidence = "Spell.CodeEnumCastResult" }, { value = 34, name = "caster_movement", evidence = "Spell.CodeEnumCastResult" }, { value = 51, name = "caster_vital_cost_resource1", evidence = "Spell4CastResult.vital_cost" }, { value = 53, name = "caster_vital_cost_resource3", evidence = "Spell4CastResult.vital_cost" }, { value = 55, name = "caster_vital_cost_resource5", evidence = "Spell4CastResult.vital_cost" }, { value = 57, name = "caster_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 89, name = "target_group", evidence = "0x1403b44b0" }, { value = 90, name = "target_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 91, name = "no_target", evidence = "Spell.CodeEnumCastResult" }, { value = 99, name = "target_faction", evidence = "Spell.CodeEnumCastResult" }, { value = 100, name = "target_is_not_useable", evidence = "Spell.CodeEnumCastResult" }, { value = 101, name = "target_orientation", evidence = "Spell.CodeEnumCastResult" }, { value = 102, name = "target_cannot_be_player", evidence = "Spell.CodeEnumCastResult" }, { value = 104, name = "target_range_min", evidence = "Spell.CodeEnumCastResult" }, { value = 105, name = "target_range_max", evidence = "Spell.CodeEnumCastResult" }, { value = 106, name = "target_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 107, name = "target_must_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 108, name = "target_cannot_be_in_combat", evidence = "Spell.CodeEnumCastResult" }, { value = 109, name = "target_must_be_in_combat", evidence = "opcode.0x9d.target_checks" }, { value = 146, name = "client_side_interaction_fail", evidence = "Spell.CodeEnumCastResult.146" }, { value = 147, name = "stacking_refresh_existing_spell", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 148, name = "stacking_target_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 149, name = "stacking_caster_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 151, name = "prereq_caster_cast", evidence = "0x1405648a0" }, { value = 166, name = "caster_needs_los", evidence = "Spell.CodeEnumCastResult" }, { value = 169, name = "weapon_slot", evidence = "Spell.CodeEnumCastResult" }, { value = 180, name = "schematic_already_known", evidence = "Spell.CodeEnumCastResult" }, { value = 181, name = "tradeskill_tier", evidence = "0x140466b90" }, { value = 182, name = "spell_no_charges", evidence = "Spell.CodeEnumCastResult" }, { value = 183, name = "target_range_vertical", evidence = "Spell.CodeEnumCastResult" }, { value = 255, name = "target_must_be_casters_pet", evidence = "opcode.0x9d.target_checks" }, { value = 256, name = "target_must_be_casters_master", evidence = "opcode.0x9d.target_checks" }, { value = 281, name = "prereq_target_cast", evidence = "0x1405648a0" }, { value = 282, name = "prereq_caster_persistence", evidence = "0x1405648a0" }, { value = 283, name = "prereq_target_persistence", evidence = "0x1405648a0" }, { value = 285, name = "illegal_spell_cast", evidence = "Spell.CodeEnumCastResult" }, { value = 286, name = "target_not_in_same_group", evidence = "opcode.0x9d.target_checks" }, { value = 302, name = "caster_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 303, name = "target_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 306, name = "target_hostile_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 307, name = "target_invulnerable_to_other", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 308, name = "target_beneficial_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 317, name = "queued", evidence = "Spell.CodeEnumCastResult" }, { value = 322, name = "target_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 323, name = "caster_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 330, name = "rapid_transport_invalid", evidence = "Spell.CodeEnumCastResult.330" }, { value = 331, name = "service_tokens_insufficient_funds", evidence = "0x1403b1f40.rapid_transport" } ] },
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x7f9", named_by = "opcode.0x7f9" },
   { name = "cut_visuals", kind = "unsigned", bits = 1, evidence = "opcode.0x7f9", named_by = "opcode.0x7f9.cut_visuals", safe_by = "opcode.0x7f9" },
 ]
@@ -3097,7 +3189,7 @@ evidence = "opcode.0x801"
 summary = "the client cancels one of its player's casts: the cast id, the reason (6 when the cast's target died) and one bit, 1 for a cancel with a reason and 0 for the end of a charge threshold at the player's death; whether the id is the server's or the client's is not read"
 fields = [
   { name = "cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x801", named_by = "opcode.0x801" },
-  { name = "reason", kind = "unsigned", bits = 9, evidence = "opcode.0x801", named_by = "opcode.0x801", values_type = "CastResult", values = [ { value = 1, name = "unable_to_create_spell", evidence = "Spell.CodeEnumCastResult" }, { value = 4, name = "spell_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 5, name = "spell_bad", evidence = "Spell.CodeEnumCastResult" }, { value = 6, name = "spell_cancelled", evidence = "opcode.0x801" }, { value = 11, name = "spell_interrupted", evidence = "opcode.0x801" }, { value = 13, name = "spell_already_casting", evidence = "Spell.CodeEnumCastResult" }, { value = 14, name = "spell_global_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 15, name = "spell_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 16, name = "spell_group_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 17, name = "spell_pre_requisites", evidence = "Spell.CodeEnumCastResult" }, { value = 22, name = "item_bad", evidence = "0x1403998e0" }, { value = 25, name = "item_charges", evidence = "0x140398cc0" }, { value = 26, name = "item_too_high_level", evidence = "0x140398cc0" }, { value = 28, name = "item_quest_requirements_not_met", evidence = "0x140398cc0" }, { value = 29, name = "item_objective_complete", evidence = "0x140398cc0" }, { value = 30, name = "caster_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 31, name = "caster_must_have_target", evidence = "Spell.CodeEnumCastResult" }, { value = 32, name = "caster_cannot_be_primary_target", evidence = "Spell.CodeEnumCastResult" }, { value = 33, name = "caster_not_incontrol_of_self", evidence = "Spell.CodeEnumCastResult" }, { value = 34, name = "caster_movement", evidence = "Spell.CodeEnumCastResult" }, { value = 51, name = "caster_vital_cost_resource1", evidence = "Spell4CastResult.vital_cost" }, { value = 53, name = "caster_vital_cost_resource3", evidence = "Spell4CastResult.vital_cost" }, { value = 55, name = "caster_vital_cost_resource5", evidence = "Spell4CastResult.vital_cost" }, { value = 57, name = "caster_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 89, name = "target_group", evidence = "0x1403b44b0" }, { value = 90, name = "target_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 91, name = "no_target", evidence = "Spell.CodeEnumCastResult" }, { value = 99, name = "target_faction", evidence = "Spell.CodeEnumCastResult" }, { value = 100, name = "target_is_not_useable", evidence = "Spell.CodeEnumCastResult" }, { value = 101, name = "target_orientation", evidence = "Spell.CodeEnumCastResult" }, { value = 102, name = "target_cannot_be_player", evidence = "Spell.CodeEnumCastResult" }, { value = 104, name = "target_range_min", evidence = "Spell.CodeEnumCastResult" }, { value = 105, name = "target_range_max", evidence = "Spell.CodeEnumCastResult" }, { value = 106, name = "target_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 107, name = "target_must_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 108, name = "target_cannot_be_in_combat", evidence = "Spell.CodeEnumCastResult" }, { value = 109, name = "target_must_be_in_combat", evidence = "opcode.0x9d.target_checks" }, { value = 146, name = "client_side_interaction_fail", evidence = "Spell.CodeEnumCastResult.146" }, { value = 147, name = "stacking_refresh_existing_spell", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 148, name = "stacking_target_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 149, name = "stacking_caster_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 151, name = "prereq_caster_cast", evidence = "0x1405648a0" }, { value = 166, name = "caster_needs_los", evidence = "Spell.CodeEnumCastResult" }, { value = 169, name = "weapon_slot", evidence = "Spell.CodeEnumCastResult" }, { value = 180, name = "schematic_already_known", evidence = "Spell.CodeEnumCastResult" }, { value = 182, name = "spell_no_charges", evidence = "Spell.CodeEnumCastResult" }, { value = 183, name = "target_range_vertical", evidence = "Spell.CodeEnumCastResult" }, { value = 255, name = "target_must_be_casters_pet", evidence = "opcode.0x9d.target_checks" }, { value = 256, name = "target_must_be_casters_master", evidence = "opcode.0x9d.target_checks" }, { value = 281, name = "prereq_target_cast", evidence = "0x1405648a0" }, { value = 282, name = "prereq_caster_persistence", evidence = "0x1405648a0" }, { value = 283, name = "prereq_target_persistence", evidence = "0x1405648a0" }, { value = 285, name = "illegal_spell_cast", evidence = "Spell.CodeEnumCastResult" }, { value = 286, name = "target_not_in_same_group", evidence = "opcode.0x9d.target_checks" }, { value = 302, name = "caster_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 303, name = "target_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 306, name = "target_hostile_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 307, name = "target_invulnerable_to_other", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 308, name = "target_beneficial_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 317, name = "queued", evidence = "Spell.CodeEnumCastResult" }, { value = 322, name = "target_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 323, name = "caster_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 330, name = "rapid_transport_invalid", evidence = "Spell.CodeEnumCastResult.330" }, { value = 331, name = "service_tokens_insufficient_funds", evidence = "0x1403b1f40.rapid_transport" } ] },
+  { name = "reason", kind = "unsigned", bits = 9, evidence = "opcode.0x801", named_by = "opcode.0x801", values_type = "CastResult", values = [ { value = 1, name = "unable_to_create_spell", evidence = "Spell.CodeEnumCastResult" }, { value = 4, name = "spell_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 5, name = "spell_bad", evidence = "Spell.CodeEnumCastResult" }, { value = 6, name = "spell_cancelled", evidence = "opcode.0x801" }, { value = 11, name = "spell_interrupted", evidence = "opcode.0x801" }, { value = 13, name = "spell_already_casting", evidence = "Spell.CodeEnumCastResult" }, { value = 14, name = "spell_global_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 15, name = "spell_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 16, name = "spell_group_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 17, name = "spell_pre_requisites", evidence = "Spell.CodeEnumCastResult" }, { value = 22, name = "item_bad", evidence = "0x1403998e0" }, { value = 25, name = "item_charges", evidence = "0x140398cc0" }, { value = 26, name = "item_too_high_level", evidence = "0x140398cc0" }, { value = 28, name = "item_quest_requirements_not_met", evidence = "0x140398cc0" }, { value = 29, name = "item_objective_complete", evidence = "0x140398cc0" }, { value = 30, name = "caster_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 31, name = "caster_must_have_target", evidence = "Spell.CodeEnumCastResult" }, { value = 32, name = "caster_cannot_be_primary_target", evidence = "Spell.CodeEnumCastResult" }, { value = 33, name = "caster_not_incontrol_of_self", evidence = "Spell.CodeEnumCastResult" }, { value = 34, name = "caster_movement", evidence = "Spell.CodeEnumCastResult" }, { value = 51, name = "caster_vital_cost_resource1", evidence = "Spell4CastResult.vital_cost" }, { value = 53, name = "caster_vital_cost_resource3", evidence = "Spell4CastResult.vital_cost" }, { value = 55, name = "caster_vital_cost_resource5", evidence = "Spell4CastResult.vital_cost" }, { value = 57, name = "caster_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 89, name = "target_group", evidence = "0x1403b44b0" }, { value = 90, name = "target_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 91, name = "no_target", evidence = "Spell.CodeEnumCastResult" }, { value = 99, name = "target_faction", evidence = "Spell.CodeEnumCastResult" }, { value = 100, name = "target_is_not_useable", evidence = "Spell.CodeEnumCastResult" }, { value = 101, name = "target_orientation", evidence = "Spell.CodeEnumCastResult" }, { value = 102, name = "target_cannot_be_player", evidence = "Spell.CodeEnumCastResult" }, { value = 104, name = "target_range_min", evidence = "Spell.CodeEnumCastResult" }, { value = 105, name = "target_range_max", evidence = "Spell.CodeEnumCastResult" }, { value = 106, name = "target_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 107, name = "target_must_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 108, name = "target_cannot_be_in_combat", evidence = "Spell.CodeEnumCastResult" }, { value = 109, name = "target_must_be_in_combat", evidence = "opcode.0x9d.target_checks" }, { value = 146, name = "client_side_interaction_fail", evidence = "Spell.CodeEnumCastResult.146" }, { value = 147, name = "stacking_refresh_existing_spell", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 148, name = "stacking_target_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 149, name = "stacking_caster_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 151, name = "prereq_caster_cast", evidence = "0x1405648a0" }, { value = 166, name = "caster_needs_los", evidence = "Spell.CodeEnumCastResult" }, { value = 169, name = "weapon_slot", evidence = "Spell.CodeEnumCastResult" }, { value = 180, name = "schematic_already_known", evidence = "Spell.CodeEnumCastResult" }, { value = 181, name = "tradeskill_tier", evidence = "0x140466b90" }, { value = 182, name = "spell_no_charges", evidence = "Spell.CodeEnumCastResult" }, { value = 183, name = "target_range_vertical", evidence = "Spell.CodeEnumCastResult" }, { value = 255, name = "target_must_be_casters_pet", evidence = "opcode.0x9d.target_checks" }, { value = 256, name = "target_must_be_casters_master", evidence = "opcode.0x9d.target_checks" }, { value = 281, name = "prereq_target_cast", evidence = "0x1405648a0" }, { value = 282, name = "prereq_caster_persistence", evidence = "0x1405648a0" }, { value = 283, name = "prereq_target_persistence", evidence = "0x1405648a0" }, { value = 285, name = "illegal_spell_cast", evidence = "Spell.CodeEnumCastResult" }, { value = 286, name = "target_not_in_same_group", evidence = "opcode.0x9d.target_checks" }, { value = 302, name = "caster_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 303, name = "target_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 306, name = "target_hostile_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 307, name = "target_invulnerable_to_other", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 308, name = "target_beneficial_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 317, name = "queued", evidence = "Spell.CodeEnumCastResult" }, { value = 322, name = "target_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 323, name = "caster_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 330, name = "rapid_transport_invalid", evidence = "Spell.CodeEnumCastResult.330" }, { value = 331, name = "service_tokens_insufficient_funds", evidence = "0x1403b1f40.rapid_transport" } ] },
   { name = "cancelled", kind = "unsigned", bits = 1, evidence = "opcode.0x801", named_by = "opcode.0x801.cancelled" },
 ]
 
@@ -3638,7 +3730,7 @@ summary = "a combat log entry of type 19: a spell of one unit interrupted a cast
 fields = [
   { name = "kind", kind = "constant", bits = 6, value = 19, evidence = "opcode.0x247.interrupted", named_by = "opcode.0x247.interrupted" },
   { name = "interrupting_spell4_id", kind = "unsigned", bits = 18, evidence = "opcode.0x247.interrupted", named_by = "opcode.0x247.interrupted" },
-  { name = "cast_result", kind = "unsigned", bits = 9, evidence = "opcode.0x247.interrupted", named_by = "opcode.0x247.interrupted", values_type = "CastResult", values = [ { value = 1, name = "unable_to_create_spell", evidence = "Spell.CodeEnumCastResult" }, { value = 4, name = "spell_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 5, name = "spell_bad", evidence = "Spell.CodeEnumCastResult" }, { value = 6, name = "spell_cancelled", evidence = "opcode.0x801" }, { value = 11, name = "spell_interrupted", evidence = "opcode.0x801" }, { value = 13, name = "spell_already_casting", evidence = "Spell.CodeEnumCastResult" }, { value = 14, name = "spell_global_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 15, name = "spell_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 16, name = "spell_group_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 17, name = "spell_pre_requisites", evidence = "Spell.CodeEnumCastResult" }, { value = 22, name = "item_bad", evidence = "0x1403998e0" }, { value = 25, name = "item_charges", evidence = "0x140398cc0" }, { value = 26, name = "item_too_high_level", evidence = "0x140398cc0" }, { value = 28, name = "item_quest_requirements_not_met", evidence = "0x140398cc0" }, { value = 29, name = "item_objective_complete", evidence = "0x140398cc0" }, { value = 30, name = "caster_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 31, name = "caster_must_have_target", evidence = "Spell.CodeEnumCastResult" }, { value = 32, name = "caster_cannot_be_primary_target", evidence = "Spell.CodeEnumCastResult" }, { value = 33, name = "caster_not_incontrol_of_self", evidence = "Spell.CodeEnumCastResult" }, { value = 34, name = "caster_movement", evidence = "Spell.CodeEnumCastResult" }, { value = 51, name = "caster_vital_cost_resource1", evidence = "Spell4CastResult.vital_cost" }, { value = 53, name = "caster_vital_cost_resource3", evidence = "Spell4CastResult.vital_cost" }, { value = 55, name = "caster_vital_cost_resource5", evidence = "Spell4CastResult.vital_cost" }, { value = 57, name = "caster_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 89, name = "target_group", evidence = "0x1403b44b0" }, { value = 90, name = "target_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 91, name = "no_target", evidence = "Spell.CodeEnumCastResult" }, { value = 99, name = "target_faction", evidence = "Spell.CodeEnumCastResult" }, { value = 100, name = "target_is_not_useable", evidence = "Spell.CodeEnumCastResult" }, { value = 101, name = "target_orientation", evidence = "Spell.CodeEnumCastResult" }, { value = 102, name = "target_cannot_be_player", evidence = "Spell.CodeEnumCastResult" }, { value = 104, name = "target_range_min", evidence = "Spell.CodeEnumCastResult" }, { value = 105, name = "target_range_max", evidence = "Spell.CodeEnumCastResult" }, { value = 106, name = "target_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 107, name = "target_must_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 108, name = "target_cannot_be_in_combat", evidence = "Spell.CodeEnumCastResult" }, { value = 109, name = "target_must_be_in_combat", evidence = "opcode.0x9d.target_checks" }, { value = 146, name = "client_side_interaction_fail", evidence = "Spell.CodeEnumCastResult.146" }, { value = 147, name = "stacking_refresh_existing_spell", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 148, name = "stacking_target_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 149, name = "stacking_caster_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 151, name = "prereq_caster_cast", evidence = "0x1405648a0" }, { value = 166, name = "caster_needs_los", evidence = "Spell.CodeEnumCastResult" }, { value = 169, name = "weapon_slot", evidence = "Spell.CodeEnumCastResult" }, { value = 180, name = "schematic_already_known", evidence = "Spell.CodeEnumCastResult" }, { value = 182, name = "spell_no_charges", evidence = "Spell.CodeEnumCastResult" }, { value = 183, name = "target_range_vertical", evidence = "Spell.CodeEnumCastResult" }, { value = 255, name = "target_must_be_casters_pet", evidence = "opcode.0x9d.target_checks" }, { value = 256, name = "target_must_be_casters_master", evidence = "opcode.0x9d.target_checks" }, { value = 281, name = "prereq_target_cast", evidence = "0x1405648a0" }, { value = 282, name = "prereq_caster_persistence", evidence = "0x1405648a0" }, { value = 283, name = "prereq_target_persistence", evidence = "0x1405648a0" }, { value = 285, name = "illegal_spell_cast", evidence = "Spell.CodeEnumCastResult" }, { value = 286, name = "target_not_in_same_group", evidence = "opcode.0x9d.target_checks" }, { value = 302, name = "caster_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 303, name = "target_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 306, name = "target_hostile_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 307, name = "target_invulnerable_to_other", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 308, name = "target_beneficial_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 317, name = "queued", evidence = "Spell.CodeEnumCastResult" }, { value = 322, name = "target_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 323, name = "caster_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 330, name = "rapid_transport_invalid", evidence = "Spell.CodeEnumCastResult.330" }, { value = 331, name = "service_tokens_insufficient_funds", evidence = "0x1403b1f40.rapid_transport" } ] },
+  { name = "cast_result", kind = "unsigned", bits = 9, evidence = "opcode.0x247.interrupted", named_by = "opcode.0x247.interrupted", values_type = "CastResult", values = [ { value = 1, name = "unable_to_create_spell", evidence = "Spell.CodeEnumCastResult" }, { value = 4, name = "spell_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 5, name = "spell_bad", evidence = "Spell.CodeEnumCastResult" }, { value = 6, name = "spell_cancelled", evidence = "opcode.0x801" }, { value = 11, name = "spell_interrupted", evidence = "opcode.0x801" }, { value = 13, name = "spell_already_casting", evidence = "Spell.CodeEnumCastResult" }, { value = 14, name = "spell_global_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 15, name = "spell_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 16, name = "spell_group_cooldown", evidence = "Spell.CodeEnumCastResult" }, { value = 17, name = "spell_pre_requisites", evidence = "Spell.CodeEnumCastResult" }, { value = 22, name = "item_bad", evidence = "0x1403998e0" }, { value = 25, name = "item_charges", evidence = "0x140398cc0" }, { value = 26, name = "item_too_high_level", evidence = "0x140398cc0" }, { value = 28, name = "item_quest_requirements_not_met", evidence = "0x140398cc0" }, { value = 29, name = "item_objective_complete", evidence = "0x140398cc0" }, { value = 30, name = "caster_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 31, name = "caster_must_have_target", evidence = "Spell.CodeEnumCastResult" }, { value = 32, name = "caster_cannot_be_primary_target", evidence = "Spell.CodeEnumCastResult" }, { value = 33, name = "caster_not_incontrol_of_self", evidence = "Spell.CodeEnumCastResult" }, { value = 34, name = "caster_movement", evidence = "Spell.CodeEnumCastResult" }, { value = 51, name = "caster_vital_cost_resource1", evidence = "Spell4CastResult.vital_cost" }, { value = 53, name = "caster_vital_cost_resource3", evidence = "Spell4CastResult.vital_cost" }, { value = 55, name = "caster_vital_cost_resource5", evidence = "Spell4CastResult.vital_cost" }, { value = 57, name = "caster_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 89, name = "target_group", evidence = "0x1403b44b0" }, { value = 90, name = "target_unknown", evidence = "Spell.CodeEnumCastResult" }, { value = 91, name = "no_target", evidence = "Spell.CodeEnumCastResult" }, { value = 99, name = "target_faction", evidence = "Spell.CodeEnumCastResult" }, { value = 100, name = "target_is_not_useable", evidence = "Spell.CodeEnumCastResult" }, { value = 101, name = "target_orientation", evidence = "Spell.CodeEnumCastResult" }, { value = 102, name = "target_cannot_be_player", evidence = "Spell.CodeEnumCastResult" }, { value = 104, name = "target_range_min", evidence = "Spell.CodeEnumCastResult" }, { value = 105, name = "target_range_max", evidence = "Spell.CodeEnumCastResult" }, { value = 106, name = "target_cannot_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 107, name = "target_must_be_dead", evidence = "Spell.CodeEnumCastResult" }, { value = 108, name = "target_cannot_be_in_combat", evidence = "Spell.CodeEnumCastResult" }, { value = 109, name = "target_must_be_in_combat", evidence = "opcode.0x9d.target_checks" }, { value = 146, name = "client_side_interaction_fail", evidence = "Spell.CodeEnumCastResult.146" }, { value = 147, name = "stacking_refresh_existing_spell", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 148, name = "stacking_target_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 149, name = "stacking_caster_has_more_powerful_spells", evidence = "Spell.CodeEnumCastResult.stacking" }, { value = 151, name = "prereq_caster_cast", evidence = "0x1405648a0" }, { value = 166, name = "caster_needs_los", evidence = "Spell.CodeEnumCastResult" }, { value = 169, name = "weapon_slot", evidence = "Spell.CodeEnumCastResult" }, { value = 180, name = "schematic_already_known", evidence = "Spell.CodeEnumCastResult" }, { value = 181, name = "tradeskill_tier", evidence = "0x140466b90" }, { value = 182, name = "spell_no_charges", evidence = "Spell.CodeEnumCastResult" }, { value = 183, name = "target_range_vertical", evidence = "Spell.CodeEnumCastResult" }, { value = 255, name = "target_must_be_casters_pet", evidence = "opcode.0x9d.target_checks" }, { value = 256, name = "target_must_be_casters_master", evidence = "opcode.0x9d.target_checks" }, { value = 281, name = "prereq_target_cast", evidence = "0x1405648a0" }, { value = 282, name = "prereq_caster_persistence", evidence = "0x1405648a0" }, { value = 283, name = "prereq_target_persistence", evidence = "0x1405648a0" }, { value = 285, name = "illegal_spell_cast", evidence = "Spell.CodeEnumCastResult" }, { value = 286, name = "target_not_in_same_group", evidence = "opcode.0x9d.target_checks" }, { value = 302, name = "caster_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 303, name = "target_cannot_be_ability_restriction", evidence = "0x1403b2c40" }, { value = 306, name = "target_hostile_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 307, name = "target_invulnerable_to_other", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 308, name = "target_beneficial_invulnerability", evidence = "Spell.CodeEnumCastResult.306_308" }, { value = 317, name = "queued", evidence = "Spell.CodeEnumCastResult" }, { value = 322, name = "target_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 323, name = "caster_must_be_pvp_flagged", evidence = "opcode.0x9d.target_checks" }, { value = 330, name = "rapid_transport_invalid", evidence = "Spell.CodeEnumCastResult.330" }, { value = 331, name = "service_tokens_insufficient_funds", evidence = "0x1403b1f40.rapid_transport" } ] },
   { name = "caster_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x247.interrupted", named_by = "opcode.0x247.interrupted" },
   { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x247.interrupted", named_by = "opcode.0x247.interrupted" },
   { name = "spell4_id", kind = "unsigned", bits = 18, evidence = "opcode.0x247.interrupted", named_by = "opcode.0x247.interrupted" },
@@ -3816,6 +3908,53 @@ summary = "the client cancels the trade it began, with an empty body"
 fields = []
 
 [[message]]
+id = 0x018C
+name = "trade_accept"
+direction = "client_to_server"
+evidence = "opcode.0x18c"
+summary = "the client accepts the trade invite it holds, with an empty body"
+fields = []
+
+[[message]]
+id = 0x0191
+name = "trade_decline"
+direction = "client_to_server"
+evidence = "opcode.0x191"
+summary = "the client declines the trade invite it holds, with an empty body"
+fields = []
+
+[[message]]
+id = 0x0192
+name = "trade_invite"
+direction = "client_to_server"
+evidence = "opcode.0x192"
+summary = "the client invites the player at a unit to trade, and holds its own trade record from then on"
+fields = [
+  { name = "partner_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x192", named_by = "opcode.0x192" },
+]
+
+[[message]]
+id = 0x0193
+name = "trade_invited"
+direction = "server_to_client"
+evidence = "opcode.0x193"
+summary = "a trade invite from the player at a unit; the client replaces any trade record it holds with this one, and refuses a unit id of 0"
+fields = [
+  { name = "inviter_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x193", named_by = "opcode.0x193" },
+]
+
+[[message]]
+id = 0x0196
+name = "trade_result"
+direction = "server_to_client"
+evidence = "opcode.0x196"
+summary = "a trade result: a P2PTradeResultCode, then the end flag, which is what makes the client free its trade record"
+fields = [
+  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x196", named_by = "P2PTrading.P2PTradeResultCode" },
+  { name = "ended", kind = "unsigned", bits = 1, evidence = "opcode.0x196", named_by = "0x1403a6fa0" },
+]
+
+[[message]]
 id = 0x0570
 name = "input_key_set_request"
 direction = "client_to_server"
@@ -3939,8 +4078,8 @@ fields = [
   { name = "amount", kind = "unsigned", bits = 32, evidence = "0x140097ae0", named_by = "0x140097ae0" },
   { name = "tab_id", kind = "unsigned", bits = 32, evidence = "0x140097ae0", named_by = "0x140097ae0" },
   { name = "flags", kind = "unsigned", bits = 32, evidence = "0x140097ae0", named_by = "0x140097ae0" },
-  { name = "field_10", kind = "unsigned", bits = 64, evidence = "0x140097ae0", open = "What does the client do with the 64-bit value after the flags, which it passes to the item data of a kind 0 item? Its meaning was not read (0x140097ae0).", safe_by = "0x140097ae0" },
-  { name = "field_11", kind = "unsigned", bits = 32, evidence = "0x140097ae0", open = "What does the client do with the 32-bit value after the 64-bit one, which it passes to the item data of a kind 0 item? Its meaning was not read (0x140097ae0).", safe_by = "0x140097ae0" },
+  { name = "field_10", kind = "unsigned", bits = 64, evidence = "0x140097ae0", open = "What 64-bit word does retail send for a vendor's armor or weapon? The client reads it as the item's random-stat word; the server sends 0, so the client builds the item from its id alone.", safe_by = "0x14065a560" },
+  { name = "field_11", kind = "unsigned", bits = 32, evidence = "0x140097ae0", open = "What 32-bit word does retail send for a vendor's armor or weapon? The client reads it as the item's rune slot word; the server sends 0, so the client builds the item from its id alone.", safe_by = "0x14065a560" },
   { name = "price_slot_1", kind = "record", record = "vendor_price_slot", evidence = "0x140097ae0", named_by = "0x140097ae0" },
   { name = "price_slot_2", kind = "record", record = "vendor_price_slot", evidence = "0x140097ae0", named_by = "0x140097ae0" },
 ]
@@ -4869,6 +5008,18 @@ fields = [
   { name = "plots", kind = "array", count_bits = 32, element = "housing_plot", evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
 ]
 
+[[message]]
+id = 0x016C
+name = "action_bar_shortcuts"
+direction = "server_to_client"
+evidence = "opcode.0x16c"
+summary = "put an ActionBarShortcutSet on an action bar: the client fills the bar's 12 slots from the set's row, and a set id of 0 empties them (opcode.0x16c)"
+fields = [
+  { name = "bar", kind = "unsigned", bits = 4, evidence = "opcode.0x16c", named_by = "opcode.0x16c" },
+  { name = "shortcut_set_id", kind = "unsigned", bits = 14, evidence = "opcode.0x16c", named_by = "opcode.0x16c" },
+  { name = "value", kind = "unsigned", bits = 32, evidence = "opcode.0x16c", named_by = "opcode.0x16c.value" },
+]
+
 [[record]]
 name = "housing_plot"
 evidence = "opcode.0x4e1"
@@ -5030,10 +5181,74 @@ id = 0x0970
 name = "account_operation_result"
 direction = "server_to_client"
 evidence = "opcode.0x970"
-summary = "the result of an account operation: the operation (16 is RequestDailyLoginRewards, 17 is RequestPremiumLockboxKey) then the result (0 Ok, 1 GenericFail, 13 AlreadyClaimed, 27 AlreadyClaimedMultiRedeem); the client raises AccountOperationResults with both"
+summary = "the result of an account operation: the operation (3 is TakeItem, 16 is RequestDailyLoginRewards, 17 is RequestPremiumLockboxKey) then the result (0 Ok, 1 GenericFail, 8 InvalidAccountItem, 13 AlreadyClaimed, 20 Prereq, 27 AlreadyClaimedMultiRedeem); the client raises AccountOperationResults with both"
 fields = [
   { name = "operation", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x970" },
   { name = "result", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x970" },
+]
+
+[[record]]
+name = "account_item_entry"
+evidence = "0x1400a9c20"
+summary = "one item of the account inventory: the id of the held entry, which the client's take names, and the AccountItem row it is, then four values the client reads and drops"
+fields = [
+  { name = "entry_id", kind = "unsigned", bits = 64, evidence = "0x1400a9c20", named_by = "0x140006d00" },
+  { name = "account_item_id", kind = "unsigned", bits = 32, evidence = "0x1400a9c20", named_by = "0x140006000" },
+  { name = "field_3", kind = "unsigned", bits = 5, evidence = "0x1400a9c20", open = "What does the 5-bit number of a held account item stand for? The client reads it and keeps nothing of it (0x140006000); the server sends 0.", safe_by = "0x140006000" },
+  { name = "field_4", kind = "unsigned", bits = 1, evidence = "0x1400a9c20", open = "What does the flag of a held account item stand for? The client reads it and keeps nothing of it (0x140006000); the server sends 0.", safe_by = "0x140006000" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400a9c20", open = "Which realm does a held account item name? The client reads it and keeps nothing of it (0x140006000); the server sends 0.", safe_by = "0x140006000" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x1400a9c20", open = "Which character does a held account item name? The client reads it and keeps nothing of it (0x140006000); the server sends 0.", safe_by = "0x140006000" },
+]
+
+[[message]]
+id = 0x096D
+name = "account_item_list"
+direction = "server_to_client"
+evidence = "opcode.0x96d"
+summary = "items the account inventory holds: the client adds each to its list, skipping an entry id it already holds, and clears nothing first; login accepted empties the list"
+fields = [
+  { name = "entries", kind = "array", count_bits = 32, element = "account_item_entry", evidence = "opcode.0x96d", named_by = "opcode.0x96d" },
+]
+
+[[message]]
+id = 0x0975
+name = "account_item_added"
+direction = "server_to_client"
+evidence = "opcode.0x975"
+summary = "one item the account inventory gained: the client adds it to its list and marks it new"
+fields = [
+  { name = "entry", kind = "record", record = "account_item_entry", evidence = "0x1400a9c20", named_by = "opcode.0x975" },
+]
+
+[[message]]
+id = 0x097C
+name = "account_item_removed"
+direction = "server_to_client"
+evidence = "opcode.0x97c"
+summary = "one item left the account inventory: the client drops the entry with this id and ignores an id it does not hold"
+fields = [
+  { name = "entry_id", kind = "unsigned", bits = 64, evidence = "0x1400806f0", named_by = "opcode.0x97c" },
+]
+
+[[message]]
+id = 0x0973
+name = "account_entitlement_changed"
+direction = "server_to_client"
+evidence = "opcode.0x973"
+summary = "one account entitlement changed: the client stores the count as sent in its account list"
+fields = [
+  { name = "entitlement_id", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x973" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "0x14007a040", named_by = "opcode.0x973" },
+]
+
+[[message]]
+id = 0x0839
+name = "account_item_take_request"
+direction = "client_to_server"
+evidence = "opcode.0x839"
+summary = "the client's take of one item from the account inventory, by the entry id the server gave it in 0x96D or 0x975"
+fields = [
+  { name = "entry_id", kind = "unsigned", bits = 64, evidence = "0x14007d840", named_by = "0x140006d00" },
 ]
 
 [[message]]
@@ -5587,7 +5802,7 @@ id = 0x0481
 name = "guild_register"
 direction = "client_to_server"
 evidence = "opcode.0x481"
-summary = "the client asks to register a guild at a registrar: the unit id of the registrar (the client sends 0 unless the player's interaction is with a creature of kind 0x46), the guild type, the guild name and the master, council and member rank names in the order GuildLib.Create passes them, the standard (all parts 0 from the Lua call) and one flag the Lua call passes as 0"
+summary = "the client asks to register a guild at a registrar: the unit id of the registrar (the client sends 0 unless the player's interaction has the kind the guild type needs: 0x46 for type 1, 0x47 for type 3, 0x54 for type 7), the guild type, the guild name and the master, council and member rank names in the order GuildLib.Create passes them, the standard as the registration window chose it and one bit for the alternate cost in service tokens, which GuildLib.Create passes as 0"
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140091630", named_by = "opcode.0x481" },
   { name = "guild_type", kind = "unsigned", bits = 4, evidence = "0x140091630", named_by = "opcode.0x481" },
@@ -5596,7 +5811,7 @@ fields = [
   { name = "council_rank_name", kind = "wide_text", evidence = "0x140091630", named_by = "opcode.0x481" },
   { name = "member_rank_name", kind = "wide_text", evidence = "0x140091630", named_by = "opcode.0x481" },
   { name = "standard", kind = "record", record = "guild_standard", evidence = "0x140091630", named_by = "opcode.0x481" },
-  { name = "field_8", kind = "unsigned", bits = 1, evidence = "0x140091630", open = "What does the 1-bit flag mean? GuildLib.Create passes 0 and no use was traced (opcode.0x481)." },
+  { name = "alternate_cost", kind = "unsigned", bits = 1, evidence = "0x140091630", named_by = "opcode.0x481" },
 ]
 
 [[message]]
@@ -5614,14 +5829,14 @@ id = 0x04B1
 name = "guild_operation_request"
 direction = "client_to_server"
 evidence = "opcode.0x4b1"
-summary = "the client asks for an operation on a guild: the guild's identity, two values the senders always set to 0, a name (read for kick and invite, empty otherwise) and the operation: 1 disband, 8 invite, 9 kick, 10 leave, 11 request the roster"
+summary = "the client asks for an operation on a guild: the guild's identity, a rank counted from 0, a data value, a text and the operation; a field an operation does not use is 0 or empty"
 fields = [
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400915f0", named_by = "opcode.0x4b1" },
   { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x1400915f0", named_by = "opcode.0x4b1" },
-  { name = "field_3", kind = "unsigned", bits = 32, evidence = "0x140090b40", open = "What does the 32-bit value mean? Every sender sets it to 0 (opcode.0x4b1)." },
-  { name = "field_4", kind = "unsigned", bits = 64, evidence = "0x140090b40", open = "What does the 64-bit value mean? Every sender sets it to 0 (opcode.0x4b1)." },
+  { name = "rank", kind = "unsigned", bits = 32, evidence = "0x140090b40", named_by = "opcode.0x4b1" },
+  { name = "data", kind = "unsigned", bits = 64, evidence = "0x140090b40", named_by = "opcode.0x4b1" },
   { name = "name", kind = "wide_text", evidence = "0x140090b40", named_by = "opcode.0x4b1" },
-  { name = "operation", kind = "unsigned", bits = 6, evidence = "0x140090b40", named_by = "opcode.0x4b1", values_type = "GuildOperation", values = [ { value = 1, name = "disband", evidence = "opcode.0x4b1" }, { value = 8, name = "invite", evidence = "opcode.0x4b1" }, { value = 9, name = "kick", evidence = "opcode.0x4b1" }, { value = 10, name = "leave", evidence = "opcode.0x4b1" }, { value = 11, name = "request_roster", evidence = "opcode.0x4b1" } ] },
+  { name = "operation", kind = "unsigned", bits = 6, evidence = "0x140090b40", named_by = "opcode.0x4b1", values_type = "GuildOperation", values = [ { value = 1, name = "disband", evidence = "opcode.0x4b1" }, { value = 2, name = "add_rank", evidence = "opcode.0x4b1" }, { value = 3, name = "remove_rank", evidence = "opcode.0x4b1" }, { value = 4, name = "modify_rank", evidence = "opcode.0x4b1" }, { value = 5, name = "nominate_or_vote", evidence = "opcode.0x4b1" }, { value = 6, name = "promote", evidence = "opcode.0x4b1" }, { value = 7, name = "demote", evidence = "opcode.0x4b1" }, { value = 8, name = "invite", evidence = "opcode.0x4b1" }, { value = 9, name = "kick", evidence = "opcode.0x4b1" }, { value = 10, name = "leave", evidence = "opcode.0x4b1" }, { value = 11, name = "request_roster", evidence = "opcode.0x4b1" }, { value = 15, name = "rename_rank", evidence = "opcode.0x4b1" }, { value = 16, name = "set_nameplate", evidence = "opcode.0x4b1" }, { value = 21, name = "make_leader", evidence = "opcode.0x4b1" }, { value = 27, name = "set_message_of_the_day", evidence = "opcode.0x4b1" }, { value = 28, name = "set_note", evidence = "opcode.0x4b1" }, { value = 29, name = "set_flags", evidence = "opcode.0x4b1" }, { value = 33, name = "set_info", evidence = "opcode.0x4b1" }, { value = 39, name = "set_recruitment", evidence = "opcode.0x4b1" } ] },
 ]
 
 [[message]]
@@ -5739,6 +5954,17 @@ fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140093050", named_by = "opcode.0x4ae" },
   { name = "guild_name", kind = "wide_text", evidence = "0x140093050", named_by = "opcode.0x4ae" },
   { name = "guild_type", kind = "unsigned", bits = 4, evidence = "0x140093050", named_by = "opcode.0x4ae" },
+]
+
+[[message]]
+id = 0x04D4
+name = "guild_unit_ids"
+direction = "server_to_client"
+evidence = "opcode.0x4d4"
+summary = "the guilds a unit in view belongs to: the unit id and the ids of its guilds, which replace the whole list the client keeps for the unit; an empty list clears it"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4d4", named_by = "opcode.0x4d4" },
+  { name = "guild_ids", kind = "array", count_bits = 8, element = "unsigned", element_bits = 64, evidence = "opcode.0x4d4", named_by = "opcode.0x4d4" },
 ]
 
 [[message]]
@@ -6024,6 +6250,18 @@ fields = [
 ]
 
 [[message]]
+id = 0x093C
+name = "unit_stand_state"
+direction = "server_to_client"
+evidence = "opcode.0x93c"
+summary = "a unit's stand state changes: the unit's id, the state, which the client refuses above 13, and the Emotes id it keeps beside the state, 0 for none; the client does nothing for an unknown unit or an unchanged pair, and a door's prop opens or closes by the state"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x93c", named_by = "opcode.0x93c" },
+  { name = "stand_state", kind = "unsigned", bits = 4, evidence = "opcode.0x93c", named_by = "opcode.0x93c" },
+  { name = "emote_id", kind = "unsigned", bits = 14, evidence = "opcode.0x93c", named_by = "opcode.0x93c" },
+]
+
+[[message]]
 id = 0x037E
 name = "emote_request"
 direction = "client_to_server"
@@ -6035,4 +6273,189 @@ fields = [
   { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "0x140087270", named_by = "opcode.0x37e" },
   { name = "has_target", kind = "unsigned", bits = 1, evidence = "0x140087270", named_by = "opcode.0x37e" },
   { name = "silent", kind = "unsigned", bits = 1, evidence = "0x140087270", named_by = "opcode.0x37e" },
+]
+
+[[message]]
+id = 0x0164
+name = "instance_settings_show"
+direction = "server_to_client"
+evidence = "opcode.0x164"
+summary = "shows the instance settings dialog for a portal, whatever the portal's type; only for a type 1 portal does the client also start interaction 0x24"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x164", named_by = "opcode.0x164" },
+  { name = "allowed_difficulties", kind = "unsigned", bits = 2, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "flags", kind = "unsigned", bits = 11, evidence = "opcode.0x164", open = "What did the nine flag bits the client does not read mean? Bit 0 lets the player choose level scaling and bit 9 says the instance has prime levels (opcode.0x164)." },
+  { name = "existing_difficulty", kind = "unsigned", bits = 2, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "max_prime_level_world", kind = "unsigned", bits = 8, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "max_prime_level_group", kind = "unsigned", bits = 8, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "scaling_level", kind = "unsigned", bits = 8, evidence = "opcode.0x164", open = "What did retail put in the scaling level? The stock dialog does not use it (opcode.0x164)." },
+  { name = "existing_scaling", kind = "unsigned", bits = 1, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "existing_prime_level", kind = "unsigned", bits = 8, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "is_raid", kind = "unsigned", bits = 1, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "prime_allowed", kind = "unsigned", bits = 1, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+]
+
+[[message]]
+id = 0x0163
+name = "instance_settings_chosen"
+direction = "client_to_server"
+evidence = "opcode.0x163"
+summary = "the player pressed Enter in the instance settings dialog; the client checks only that the difficulty is 0 or 1, and can send a unit id of 0"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x163", named_by = "0x140701650" },
+  { name = "difficulty", kind = "unsigned", bits = 2, evidence = "opcode.0x163", named_by = "0x140701650" },
+  { name = "prime_level", kind = "unsigned", bits = 8, evidence = "opcode.0x163", named_by = "0x140701650" },
+  { name = "flags", kind = "unsigned", bits = 11, evidence = "opcode.0x163", named_by = "opcode.0x163" },
+]
+
+[[message]]
+id = 0x00D2
+name = "instance_settings_closed"
+direction = "client_to_server"
+evidence = "opcode.0xd2"
+summary = "the instance settings dialog was closed; after an Enter the client sends it too, with a unit id of 0"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0xd2", named_by = "opcode.0xd2" },
+]
+
+[[message]]
+id = 0x00D3
+name = "instance_settings_hide"
+direction = "server_to_client"
+evidence = "opcode.0xd3"
+summary = "hides the instance settings dialog; the client closes it by itself only for a type 1 portal"
+fields = [
+  { name = "unread_1", kind = "unsigned", bits = 32, evidence = "opcode.0xd3", named_by = "opcode.0xd3" },
+]
+
+[[record]]
+name = "public_event_socket"
+evidence = "0x14007b490"
+summary = "one pair of an objective update: a WorldSocket id and the WorldLocation2 row it is shown at"
+fields = [
+  { name = "world_socket_id", kind = "unsigned", bits = 14, evidence = "0x14007b490", named_by = "opcode.0x132" },
+  { name = "world_location_id", kind = "unsigned", bits = 17, evidence = "0x14007b490", named_by = "opcode.0x132" },
+]
+
+[[record]]
+name = "public_event_objective_update"
+evidence = "0x14007b490"
+summary = "one objective of a public event as it stands: its state block, the time since it opened and where it is shown"
+fields = [
+  { name = "objective_id", kind = "unsigned", bits = 15, evidence = "0x14007b490", named_by = "opcode.0x132" },
+  { name = "status", kind = "unsigned", bits = 32, evidence = "0x14007b2d0", named_by = "0x14007b2d0", values_type = "PublicEventObjectiveStatus", values = [ { value = 0, name = "inactive", evidence = "0x14007b2d0" }, { value = 1, name = "active", evidence = "0x14007b2d0" }, { value = 2, name = "succeeded", evidence = "0x14007b2d0" }, { value = 3, name = "failed", evidence = "0x14007b2d0" } ] },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "0x14007b2d0", named_by = "0x14007b2d0" },
+  { name = "dynamic_required", kind = "unsigned", bits = 32, evidence = "0x14007b2d0", named_by = "0x14007b2d0" },
+  { name = "ratio", kind = "float32", evidence = "0x14007b2d0", named_by = "0x14007b2d0" },
+  { name = "resource_pool", kind = "unsigned", bits = 32, evidence = "0x14007b2d0", named_by = "0x1405f5670" },
+  { name = "value_kind", kind = "constant", bits = 3, value = 0, evidence = "0x14007b2d0", named_by = "0x14007b2d0" },
+  { name = "value", kind = "unsigned", bits = 8, evidence = "0x14007b2d0", named_by = "0x14007b2d0" },
+  { name = "busy", kind = "unsigned", bits = 1, evidence = "0x14007b490", named_by = "opcode.0x132" },
+  { name = "elapsed_ms", kind = "unsigned", bits = 32, evidence = "0x14007b490", named_by = "opcode.0x132" },
+  { name = "notification_mode", kind = "unsigned", bits = 32, evidence = "0x14007b490", named_by = "opcode.0x132" },
+  { name = "world_location_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x14007b490", named_by = "opcode.0x132" },
+  { name = "sockets", kind = "array", count_bits = 32, element = "public_event_socket", evidence = "0x14007b490", named_by = "opcode.0x132" },
+]
+
+[[record]]
+name = "public_event_stats"
+evidence = "0x14007b930"
+summary = "a stats block of a public event: the mask of the stats held and their values"
+fields = [
+  { name = "mask", kind = "unsigned", bits = 32, evidence = "0x14007b930", named_by = "0x14007b930" },
+  { name = "values", kind = "array", count_bits = 5, element = "unsigned", element_bits = 32, evidence = "0x14007b930", named_by = "0x14007b930" },
+]
+
+[[record]]
+name = "public_event_team_stats"
+evidence = "0x14007bb80"
+summary = "one team entry of a public event's end"
+fields = [
+  { name = "team_id", kind = "unsigned", bits = 14, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "stats", kind = "record", record = "public_event_stats", evidence = "0x14007b930", named_by = "opcode.0xd6" },
+]
+
+[[record]]
+name = "public_event_participant_stats"
+evidence = "0x14007bb80"
+summary = "one participant entry of a public event's end"
+fields = [
+  { name = "team_id", kind = "unsigned", bits = 14, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "class_id", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "path_id", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "stats", kind = "record", record = "public_event_stats", evidence = "0x14007b930", named_by = "opcode.0xd6" },
+]
+
+[[record]]
+name = "public_event_objective_outcome"
+evidence = "0x14007bb80"
+summary = "one objective of a public event's end with the status it ended with"
+fields = [
+  { name = "objective_id", kind = "unsigned", bits = 15, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "status", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6", values_type = "PublicEventObjectiveStatus", values = [ { value = 0, name = "inactive", evidence = "0x14007b2d0" }, { value = 1, name = "active", evidence = "0x14007b2d0" }, { value = 2, name = "succeeded", evidence = "0x14007b2d0" }, { value = 3, name = "failed", evidence = "0x14007b2d0" } ] },
+]
+
+[[message]]
+id = 0x0112
+name = "public_event_join"
+direction = "server_to_client"
+evidence = "opcode.0x112"
+summary = "the client takes part in a public event: the event as it stands, with each objective, the places it is shown at and the rewards on offer"
+fields = [
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "team_id", kind = "unsigned", bits = 14, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "elapsed_ms", kind = "unsigned", bits = 32, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "busy", kind = "unsigned", bits = 1, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "objectives", kind = "array", count_bits = 32, element = "public_event_objective_update", evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "world_location_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "reward_type", kind = "unsigned", bits = 32, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "bronze_threshold", kind = "unsigned", bits = 32, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "silver_threshold", kind = "unsigned", bits = 32, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "gold_threshold", kind = "unsigned", bits = 32, evidence = "0x14007b620", named_by = "opcode.0x112" },
+  { name = "world_socket_id", kind = "unsigned", bits = 14, evidence = "0x14007b620", named_by = "opcode.0x112" },
+]
+
+[[message]]
+id = 0x0113
+name = "public_event_leave"
+direction = "server_to_client"
+evidence = "opcode.0x113"
+summary = "the client leaves a public event; a client that does not take part in it does nothing"
+fields = [
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "0x14007a220", named_by = "opcode.0x113" },
+  { name = "reason", kind = "unsigned", bits = 32, evidence = "0x14007a220", named_by = "opcode.0x113", values_type = "PublicEventLeaveReason", values = [ { value = 0, name = "logout", evidence = "0x140687d40" }, { value = 1, name = "complete_success", evidence = "0x140687d40" }, { value = 2, name = "complete_failure", evidence = "0x140687d40" }, { value = 3, name = "left_area", evidence = "0x140687d40" } ] },
+]
+
+[[message]]
+id = 0x0132
+name = "public_event_objective"
+direction = "server_to_client"
+evidence = "opcode.0x132"
+summary = "one objective of a public event the client takes part in, as it now stands"
+fields = [
+  { name = "objective", kind = "record", record = "public_event_objective_update", evidence = "0x14007b490", named_by = "opcode.0x132" },
+]
+
+[[message]]
+id = 0x00D6
+name = "public_event_end"
+direction = "server_to_client"
+evidence = "opcode.0xd6"
+summary = "a public event the client takes part in ends: why, the stats, each objective's last status and the reward earned"
+fields = [
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "end_reason", kind = "unsigned", bits = 32, evidence = "0x14007bb80", open = "Which number does the client read as each way an event ends? The reason names are not proved; the leave reasons of 0x113 fit (opcode.0xd6)." },
+  { name = "elapsed_ms", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "own_stats", kind = "record", record = "public_event_stats", evidence = "0x14007b930", named_by = "opcode.0xd6" },
+  { name = "teams", kind = "array", count_bits = 32, element = "public_event_team_stats", evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "participants", kind = "array", count_bits = 32, element = "public_event_participant_stats", evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "objectives", kind = "array", count_bits = 32, element = "public_event_objective_outcome", evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "reward_tier", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "reward_type", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "bronze_threshold", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "silver_threshold", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
+  { name = "gold_threshold", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
 ]

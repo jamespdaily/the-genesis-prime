@@ -220,6 +220,16 @@ pub fn import_name(import_: glance.Import) -> Option(String) {
   }
 }
 
+/// The module a qualifier of a reference names in the file that holds `imports`: the one that
+/// `import_name` gives that qualifier. No import goes by it when the qualifier is a local name.
+pub fn module_imported_as(
+  imports imports: List(glance.Import),
+  qualifier qualifier: String,
+) -> Result(String, Nil) {
+  list.find(imports, fn(import_) { import_name(import_) == Some(qualifier) })
+  |> result.map(fn(import_) { import_.module })
+}
+
 /// The names the module's qualified references to the module `from` go by
 /// (`import_name` of each import of it).
 pub fn qualifiers_of(
@@ -553,10 +563,12 @@ fn newline_offsets(
 
 /// What a call names as its function: `f(...)` names a variable, `m.f(...)`
 /// names a function `f` of a variable `m` (an imported module, or a value with
-/// a field), and any other function expression is another.
+/// a field), `v.field.f(...)` names the function a field of a field of the
+/// variable `v` holds, and any other function expression is another.
 pub type Called {
   CalledByName(name: String)
   CalledThroughVariable(variable: String, label: String)
+  CalledThroughField(variable: String, field: String, label: String)
   CalledOtherwise
 }
 
@@ -577,7 +589,8 @@ pub fn is_step_effect(call call: Call, name name: String) -> Bool {
   case call.called {
     CalledByName(name: called) -> called == name
     CalledThroughVariable(variable: "step", label:) -> label == name
-    CalledThroughVariable(..) | CalledOtherwise -> False
+    CalledThroughVariable(..) | CalledThroughField(..) | CalledOtherwise ->
+      False
   }
 }
 
@@ -643,6 +656,15 @@ pub fn called(function: Expression) -> Called {
       label:,
       ..,
     ) -> CalledThroughVariable(variable:, label:)
+    glance.FieldAccess(
+      container: glance.FieldAccess(
+        container: glance.Variable(name: variable, ..),
+        label: field,
+        ..,
+      ),
+      label:,
+      ..,
+    ) -> CalledThroughField(variable:, field:, label:)
     glance.FieldAccess(..)
     | glance.Int(..)
     | glance.Float(..)

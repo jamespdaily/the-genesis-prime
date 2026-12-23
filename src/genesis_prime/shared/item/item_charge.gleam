@@ -35,6 +35,7 @@
 ////   its effects stand. A second press of the last charge before the answer is refused at
 ////   the press, because the unit's own items no longer hold it.
 
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type SessionEpoch, HeldItem,
@@ -82,8 +83,8 @@ pub fn spend(
 
 /// The store's request for the spend, fenced by the login's epoch and holding the item as
 /// it is: `SpendItem` for a lowered stack or charge count, `DeleteItem` for `Gone`, none
-/// for `NothingToSpend`. `learn` are the recipes and `unlock` the account's GenericUnlockEntry
-/// ids the same transaction stores when the spend is made.
+/// for `NothingToSpend`. `learn` are the recipes, `open_sets` the action sets and `unlock` the
+/// account's GenericUnlockEntry ids the same transaction stores when the spend is made.
 pub fn request(
   spend spend: Spend,
   item item: HeldItem,
@@ -91,6 +92,7 @@ pub fn request(
   character_id character_id: CharacterId,
   session_epoch session_epoch: SessionEpoch,
   learn learn: List(Int),
+  open_sets open_sets: List(Int),
   unlock unlock: List(Int),
 ) -> Option(store.Request) {
   let lowered = fn(stack_count, charges) {
@@ -103,6 +105,7 @@ pub fn request(
         stack_count:,
         charges:,
         learn:,
+        open_sets:,
         unlock:,
       )),
     )
@@ -119,6 +122,7 @@ pub fn request(
           session_epoch:,
           item:,
           learn:,
+          open_sets:,
           unlock:,
         )),
       )
@@ -174,6 +178,7 @@ pub fn spent(
 /// added item, as a split's (0 StackSplit, which raises no notice); the client reads
 /// a reason only for the notice it raises, so a guess among these does not change the item.
 pub fn trued(
+  tables tables: table_store.Tables,
   predicted predicted: Option(HeldItem),
   held held: Option(HeldItem),
   now_unix_ms now_unix_ms: Int,
@@ -197,7 +202,7 @@ pub fn trued(
       ),
     ]
     None, Some(item) -> [
-      item_frame.held_item_frame(item:, now_unix_ms:, reason: 0),
+      item_frame.held_item_frame(tables:, item:, now_unix_ms:, reason: 0),
     ]
     None, None -> []
   }

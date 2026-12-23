@@ -33,7 +33,7 @@ import genesis_prime/unit/spell/effect_row_read
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -96,8 +96,8 @@ fn effect_row_of(error: PlanError) -> Refusal {
       NamesNoRow("a Proxy at the allies of the area that fires at several gos")
     spell_plan.InnateFailed(..) -> NamesNoRow("an innate")
     spell_plan.EquipItemNotRead(..) -> NamesNoRow("a worn item")
-    spell_plan.AmpSpellNotRead(..) | spell_plan.AmpUnlocksClassAbility(..) ->
-      NamesNoRow("an AMP")
+    spell_plan.AmpSpellNotRead(..) -> NamesNoRow("an AMP")
+    spell_plan.GateNotRead(..) -> NamesNoRow("a gate")
     spell_plan.AreaNotBuilt(..) | spell_plan.AreaDataFault(..) ->
       NamesNoRow("an area")
     spell_plan.PrerequisiteCycle(..) ->
@@ -433,6 +433,7 @@ fn children_of(
           | effect_kind.ChargeChange
           | effect_kind.Teleport
           | effect_kind.RapidTransport
+          | effect_kind.UnlockActionBar
           | effect_kind.Unread(..) -> Error(Nil)
         }
       })
@@ -460,25 +461,33 @@ pub fn every_planned_spell_holds_exactly_the_rows_read_row_keeps_test() -> Nil {
   let place_of = effect_row_read.places(tables:, effects:)
   let sources = spell_plan.sources_of(tables:)
   let spell4_ids = list.map(spell4.all(tables), fn(row) { row.id })
+  let children = children_of(tables:, effects:)
+  let by_spell = list.group(effects, fn(effect) { effect.spell_id })
   let compared =
     compare(
       spell4_ids:,
       effects:,
-      children: children_of(tables:, effects:),
+      children:,
       plan: fn(spell4_id) {
         spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
       },
       read: fn(effect, planned) {
-        let place = place_of(effect.spell_id)
-        spell_plan.read_row(
-          tables:,
-          sources:,
-          place: case effect.spell_id == planned {
-            True -> spell_plan.RowPlace(..place, struck_by: None)
-            False -> place
-          },
-          effect:,
-        )
+        // A child is planned as the tree of the spell planned starts it, so its place is the
+        // strike of that tree's Proxy, not the first Proxy of the table (`places_in_tree`).
+        // The table's first Proxy that names Spell4 75843 is 72105's, which strikes the units
+        // of a spell that hits foes (196030); the Proxies of 72310 to 72313 (195992, 196034,
+        // 196035, 196036) name it from a spell that hits no foes and finds allies, so it starts
+        // on a player. Its row 198286, aimed at the primary target behind a type 15 target
+        // apply prerequisite (Spell4Effects.prerequisiteIdTargetApply), reaches no unit a strike
+        // names there, so the plan refuses it; read on the table's first Proxy it is Applied.
+        let place =
+          effect_row_read.places_in_tree(
+            tables:,
+            place_of:,
+            root: planned,
+            rows: tree_rows(root: planned, children:, by_spell:),
+          )(effect.spell_id)
+        spell_plan.read_row(tables:, sources:, place:, effect:)
       },
     )
   assert compared.disagreements == []

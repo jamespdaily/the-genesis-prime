@@ -102,7 +102,7 @@ fn stay_sent() -> List(Row) {
     Row(
       module: connection,
       type_name: "StaySent",
-      variants: ["SentByKill"],
+      variants: ["SentByKill", "SentByPushOff", "SentByGather", "SentByTrader"],
       cover: Independent(
         "the unit registry finds a process by the address alone and never reads the kind of send, so a send to an earlier address meets no unit whatever its kind (the lookup is checked in world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test)",
       ),
@@ -289,6 +289,7 @@ fn news_rows() -> List(Row) {
         "UnitStateEnded",
         "PropertiesChanged",
         "Stealth",
+        "GuildChanged",
       ],
       cover: Independent(unread_news),
     ),
@@ -340,7 +341,7 @@ fn notice_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Notice",
-      variants: ["ObjectsSeen", "ObjectsUnseen"],
+      variants: ["ObjectsSeen", "ObjectsUnseen", "DoorStands"],
       cover: Independent(only_the_map),
     ),
     Row(
@@ -357,6 +358,14 @@ fn notice_rows() -> List(Row) {
       variants: ["ChairInUse"],
       cover: Owner(
         "root/game_connection_viewers_test.chair_in_use_after_objects_seen_writes_0x755_after_0x262_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
+      variants: ["PublicEvent"],
+      cover: Owner(
+        "unit/sight/public_event_news_test.the_viewer_writes_public_event_news_to_its_own_connection_test",
       ),
     ),
   ]
@@ -407,6 +416,22 @@ fn payload_rows() -> List(Row) {
       variants: ["Struck", "KillCredit"],
       cover: Owner(
         "map/world_relay_test.the_caster_is_told_the_answer_the_credit_and_the_health_news_in_that_order_while_the_maps_sends_are_held_back_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Payload",
+      variants: ["Gathered"],
+      cover: Owner(
+        "character/character_gather_rule_test.a_gathered_node_asks_the_store_for_its_rolled_yield_and_experience_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Payload",
+      variants: ["PushedOff"],
+      cover: Owner(
+        "shared/spell/cast_modifier_test.a_push_off_that_comes_before_the_round_closes_never_makes_the_node_test",
       ),
     ),
     Row(
@@ -629,6 +654,14 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Told",
+      variants: ["Slain"],
+      cover: Order(
+        "map/map_dungeon_test.a_slain_of_an_old_life_or_in_a_shared_world_changes_nothing_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
       variants: ["PlayerBroadcast"],
       cover: Order(
         "shared/unit/map_player_relation_test.the_news_a_connection_sent_before_it_ended_is_relayed_before_its_removal_test",
@@ -786,6 +819,30 @@ pub fn family_rows() -> List(Row) {
       ),
     ),
     Row(
+      module: connection,
+      type_name: "Message",
+      variants: ["SentByGroups", "SentByGroupPeer", "SentByGuilds"],
+      cover: Independent(
+        "what the groups service, the guilds service or an inviter's connection sends, each from its one sender in the order sent and outside the map",
+      ),
+    ),
+    Row(
+      module: connection,
+      type_name: "Message",
+      variants: ["SentByTrades"],
+      cover: Independent(
+        "what the trades service sends, from that one sender in the order sent and outside the map",
+      ),
+    ),
+    Row(
+      module: connection,
+      type_name: "Message",
+      variants: ["SentByWho"],
+      cover: Independent(
+        "the connection reads the who table and sends itself what it read, so it has one sender, and it meets no relation fact",
+      ),
+    ),
+    Row(
       module: platform_connection,
       type_name: "Request",
       variants: ["AskStore", "AskHandOff", "AskSessions"],
@@ -881,10 +938,13 @@ pub fn family_rows() -> List(Row) {
       type_name: "timer_due",
       variants: [
         "save_timer",
-        "quest_reset_timer",
-        "daily_login_timer",
         "save_retry_timer",
         "end_deadline_timer",
+        "quest_reset_timer",
+        "daily_login_timer",
+        "group_retry_timer",
+        "guild_retry_timer",
+        "who_resend_timer",
         "connection_world.deadline_due",
       ],
       cover: Independent(not_a_relation_fact),

@@ -34,6 +34,7 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/target_group
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogDebug}
@@ -41,6 +42,8 @@ import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/player/departures
+import genesis_prime/shared/player/path_target
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/entry
@@ -52,6 +55,7 @@ import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/dash_step
 import genesis_prime/unit/movement/departures as connection_departures
 import genesis_prime/unit/movement/movement_step
+import genesis_prime/unit/movement/portal
 import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/camp
@@ -424,6 +428,23 @@ fn placed(
   #(unit, list.append(stop, moved))
 }
 
+/// Whether a use of a unit counts now: for an open objective of the quest log, or for a path
+/// mission of the character's path (`path_target.offers`).
+fn use_targets_of(
+  state state: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+) -> fn(target_group.Unit, Int, objective_event.SpawnedUnit) -> Bool {
+  let quests = unit_settings.use_targets(state.copies.quests.view)
+  fn(unit, index, spawned) {
+    quests(unit, index, spawned)
+    || path_target.offers(
+      tables: unit_settings.tables,
+      path: state.copies.path,
+      unit:,
+    )
+  }
+}
+
 /// What the unit does with a message of the client's it decides itself.
 fn intended(
   state state: unit_state.State,
@@ -513,7 +534,7 @@ fn intended(
         unit_settings:,
         now:,
         activation:,
-        use_targets: unit_settings.use_targets(state.copies.quests.view),
+        use_targets: use_targets_of(state:, unit_settings:),
       )
     intent_unit.TargetChosen(chosen:) ->
       case
@@ -572,6 +593,9 @@ fn intended(
         input: sprint_rule.KeyChanged(start: sprint.start == 1),
       )
     intent_unit.ToggledWeapons(toggle:) -> weapons.took(entered: state, toggle:)
+    intent_unit.PortalChosen(choice:) ->
+      portal.answered(entered: state, tables: unit_settings.tables, choice:)
+    intent_unit.PortalDialogClosed -> #(state, [])
   }
 }
 

@@ -9,9 +9,16 @@ import genesis_prime/character/character_rule.{
   type QuestRules, type Rules, QuestRules, Rules,
 }
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/group/group
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/world_entry
+import genesis_prime/data/message/account_currency_list
+import genesis_prime/data/message/account_entitlement_changed
+import genesis_prime/data/message/account_entitlements
+import genesis_prime/data/message/account_item_added
+import genesis_prime/data/message/account_item_list
+import genesis_prime/data/message/account_item_removed
 import genesis_prime/data/message/account_operation_result
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/achievement_update
@@ -31,6 +38,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/game_settings
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, ConnectionId, Now}
 import genesis_prime/platform/store/store.{
@@ -41,8 +49,10 @@ import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/item/loot_bag_content
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/sprint as sprint_rule
+import genesis_prime/shared/tradeskill/harvest_yield
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/movement/movement
@@ -89,11 +99,12 @@ pub const daily_login_at_entry =
 /// Spellslinger's SpellLevel 1012 (Spell4 34756, level 4) names 79171 of base 54909; its
 /// level-6 Runes of Protection (SpellLevel 1144, Spell4 39092, base 23441) names 39327 of base
 /// 23661 and its level-6 Vitality Burst (Spell4 39132, base 23479) names 39133 of base 23480
-/// (`table_rows -- Spell4 39092 39327 39132 39133`), in bag order; the Spellslinger's other
+/// (`table_rows -- Spell4 39092 39327 39132 39133`), and its level-6 Runic Healing (Spell4
+/// 38507, base 23012) names 52707 of base 34536, in bag order; the Spellslinger's other
 /// rows through level 6 name none that is planned.
 pub fn alternate_bases(class_id class_id: Int, level level: Int) -> List(Int) {
   case class_id, level >= 6, level >= 4 {
-    7, True, _ -> [52_215, 20_685, 54_909, 23_661, 23_480]
+    7, True, _ -> [52_215, 20_685, 54_909, 23_661, 23_480, 34_536]
     7, False, True -> [52_215, 20_685, 54_909]
     7, False, False -> [52_215, 20_685]
     _, _, _ -> []
@@ -112,14 +123,24 @@ pub fn character_rules(
     numbers: spawn_support.numbers,
     drops: creature_drop.none(),
     bag_contents: loot_bag_content.none(),
+    harvest: harvest_yield.none(),
     loadout: character.loadout,
     account_id: AccountId(7),
     quests: quest_rules(),
     realm_name: "Test Realm",
     connection: ConnectionId(1),
     dev_commands: False,
+    given_entitlements: given_entitlements(),
     bind_places: dict.new(),
+    beaconed_missions: set.new(),
     ending_by_ms: None,
+  )
+}
+
+/// The entitlement counts a server of the client's own 2 character slots gives every account.
+pub fn given_entitlements() -> dict.Dict(Int, Int) {
+  account_entitlement.given(
+    character_slots: game_settings.client_base_character_slots,
   )
 }
 
@@ -215,7 +236,7 @@ pub fn loaded_seeing(
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     schematics: [],
     visibility:,
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
@@ -248,7 +269,7 @@ pub fn loaded_unlocking(
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     schematics: [],
     visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
@@ -259,6 +280,8 @@ pub fn loaded_unlocking(
     friendships: [],
     taxi_nodes: [],
     generic_unlocks:,
+    account_items: [],
+    account_entitlements: [],
     residence: None,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -467,7 +490,7 @@ fn loaded_with_unset_schematics_and_tradeskills(
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     schematics:,
     visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
@@ -500,7 +523,7 @@ pub fn loaded_with_action_sets(
     action_sets:,
     schematics: [],
     visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
@@ -571,6 +594,8 @@ fn loaded_answer(
     friendships:,
     taxi_nodes: [],
     generic_unlocks: [],
+    account_items: [],
+    account_entitlements: [],
     residence: None,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -605,6 +630,8 @@ fn loaded_after_rest(
   friendships friendships: List(store.HeldFriendship),
   taxi_nodes taxi_nodes: List(Int),
   generic_unlocks generic_unlocks: List(Int),
+  account_items account_items: List(store.HeldAccountItem),
+  account_entitlements account_entitlements: List(store.HeldAccountEntitlement),
   residence residence: Option(store.HeldResidence),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
@@ -632,24 +659,29 @@ fn loaded_after_rest(
         account_currencies:,
         tradeskills:,
         achievements:,
+        path_missions: [],
         titles:,
         materials:,
         friendships:,
         daily_login: store.no_daily_login,
         taxi_nodes:,
         generic_unlocks:,
+        account_items:,
+        account_entitlements:,
         residence:,
         rest_experience:,
         path_experience:,
         unlocked_paths: character_support.only_its_own_path(character:),
         path_changed_at: None,
         saved_at_unix_ms:,
+        return_place: None,
       ),
       connection: ConnectionId(1),
       tables:,
       visibility:,
       spawns:,
       invite_numbers: friend_invite.first_numbers(),
+      next_group_watch: group.new().next_watch,
       origin: origin(),
       now:,
     )
@@ -684,8 +716,9 @@ pub fn answered(
     connection: ConnectionId(1),
     tables:,
     visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     invite_numbers: friend_invite.first_numbers(),
+    next_group_watch: group.new().next_watch,
     origin: origin(),
     now: now(),
   )
@@ -901,7 +934,7 @@ pub fn loaded_residing(
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     schematics: [],
     visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
     account_currencies: [],
@@ -912,6 +945,8 @@ pub fn loaded_residing(
     friendships: [],
     taxi_nodes: [],
     generic_unlocks: [],
+    account_items: [],
+    account_entitlements: [],
     residence:,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -1258,13 +1293,17 @@ pub fn entry_after_the_stored_load(
 }
 
 /// `loaded_after_rest` for a character with its novice items and nothing else stored, holding
-/// this rested pool and these path experiences.
+/// this rested pool, these path experiences and taxi nodes, and these inventory entries and
+/// currency totals of its account.
 fn loaded_after_pools(
   tables tables: table_store.Tables,
   character character: Character,
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   taxi_nodes taxi_nodes: List(Int),
+  account_items account_items: List(store.HeldAccountItem),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+  account_entitlements account_entitlements: List(store.HeldAccountEntitlement),
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
 ) -> #(world_entry.State, world_entry.Loaded) {
@@ -1281,10 +1320,10 @@ fn loaded_after_pools(
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     schematics: [],
     visibility: dict.new(),
-    spawns: spawn_id.LoadedSpawns(ids: set.new()),
+    spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     reward_tracks: [],
     bind_point_id: 0,
-    account_currencies: [],
+    account_currencies:,
     tradeskills: [],
     achievements: [],
     titles: [],
@@ -1292,6 +1331,8 @@ fn loaded_after_pools(
     friendships: [],
     taxi_nodes:,
     generic_unlocks: [],
+    account_items:,
+    account_entitlements:,
     residence: None,
     rest_experience:,
     path_experience:,
@@ -1314,6 +1355,9 @@ pub fn entry_with_path_experience(
       rest_experience: 0,
       path_experience:,
       taxi_nodes: [],
+      account_items: [],
+      account_currencies: [],
+      account_entitlements: [],
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1336,6 +1380,9 @@ pub fn entry_with_taxi_nodes(
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
       taxi_nodes:,
+      account_items: [],
+      account_currencies: [],
+      account_entitlements: [],
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1374,6 +1421,41 @@ pub fn entry_with_account_currencies(
       account_currencies:,
     )
   played
+}
+
+/// `entry_at` for a character whose account the store holds these inventory entries, account
+/// currency totals and stored entitlement counts for: the load's warnings and the entry's
+/// effects, in order, and the character the entry builds.
+pub fn entry_with_account_items(
+  tables tables: table_store.Tables,
+  character character: Character,
+  account_items account_items: List(store.HeldAccountItem),
+  account_currencies account_currencies: List(store.HeldAccountCurrency),
+  account_entitlements account_entitlements: List(store.HeldAccountEntitlement),
+) -> #(List(world_entry.Effect), character.State) {
+  let assert #(_, world_entry.Join(state:, effects: before_the_map)) =
+    loaded_after_pools(
+      tables:,
+      character:,
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+      taxi_nodes: [],
+      account_items:,
+      account_currencies:,
+      account_entitlements:,
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+    )
+    as "the store holds the character, its place and its level's row"
+  let Played(character: played, effects:, ..) =
+    played_in(joined_state(
+      state:,
+      tables:,
+      character:,
+      place: join_place(),
+      now: now(),
+    ))
+  #(list.append(before_the_map, effects), played)
 }
 
 fn entry_with_loaded_rows(
@@ -1523,7 +1605,7 @@ fn answered_holding_warned(
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       schematics: [],
       visibility: dict.new(),
-      spawns: spawn_id.LoadedSpawns(ids: set.new()),
+      spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
       reward_tracks:,
       bind_point_id:,
       account_currencies:,
@@ -1686,6 +1768,7 @@ pub fn joined_state_in_realm(
       scripts: objective.no_rows(),
       held_objectives: set.new(),
       tables:,
+      given_entitlements: given_entitlements(),
       origin: origin(),
       now:,
     )
@@ -1711,6 +1794,9 @@ pub fn pool_on_entry(
       rest_experience: saved_pool,
       path_experience: character_support.no_path_experience,
       taxi_nodes: [],
+      account_items: [],
+      account_currencies: [],
+      account_entitlements: [],
       saved_at_unix_ms:,
       now:,
     )
@@ -1796,13 +1882,6 @@ fn decoded_frames(
   })
 }
 
-/// The ids with the last of this id left out.
-pub fn without_the_last(ids ids: List(Int), of id: Int) -> List(Int) {
-  let #(after, before) =
-    list.reverse(ids) |> list.split_while(fn(held) { held != id })
-  list.reverse(list.append(after, list.drop(before, 1)))
-}
-
 /// The `item_added` (0x0111) messages among the frames, decoded, in order.
 pub fn items_added(frames frames: List(Frame)) -> List(item_added.ItemAdded) {
   decoded_frames(
@@ -1856,6 +1935,78 @@ pub fn account_operation_results(
     message_id: account_operation_result.message_id,
     decode: account_operation_result.decode,
     what: "account_operation_result",
+  )
+}
+
+/// The `account_item_list` (0x096D) messages among the frames, decoded, in order.
+pub fn account_item_lists(
+  frames frames: List(Frame),
+) -> List(account_item_list.AccountItemList) {
+  decoded_frames(
+    frames:,
+    message_id: account_item_list.message_id,
+    decode: account_item_list.decode,
+    what: "account_item_list",
+  )
+}
+
+/// The `account_item_added` (0x0975) messages among the frames, decoded, in order.
+pub fn account_item_additions(
+  frames frames: List(Frame),
+) -> List(account_item_added.AccountItemAdded) {
+  decoded_frames(
+    frames:,
+    message_id: account_item_added.message_id,
+    decode: account_item_added.decode,
+    what: "account_item_added",
+  )
+}
+
+/// The `account_item_removed` (0x097C) messages among the frames, decoded, in order.
+pub fn account_item_removals(
+  frames frames: List(Frame),
+) -> List(account_item_removed.AccountItemRemoved) {
+  decoded_frames(
+    frames:,
+    message_id: account_item_removed.message_id,
+    decode: account_item_removed.decode,
+    what: "account_item_removed",
+  )
+}
+
+/// The `account_entitlements` (0x0968) messages among the frames, decoded, in order.
+pub fn account_entitlement_lists(
+  frames frames: List(Frame),
+) -> List(account_entitlements.AccountEntitlements) {
+  decoded_frames(
+    frames:,
+    message_id: account_entitlements.message_id,
+    decode: account_entitlements.decode,
+    what: "account_entitlements",
+  )
+}
+
+/// The `account_entitlement_changed` (0x0973) messages among the frames, decoded, in order.
+pub fn account_entitlement_changes(
+  frames frames: List(Frame),
+) -> List(account_entitlement_changed.AccountEntitlementChanged) {
+  decoded_frames(
+    frames:,
+    message_id: account_entitlement_changed.message_id,
+    decode: account_entitlement_changed.decode,
+    what: "account_entitlement_changed",
+  )
+}
+
+/// The `account_currency_list` (0x0966) messages among the frames, decoded, in order.
+pub fn account_currency_lists(
+  frames frames: List(Frame),
+) -> List(account_currency_list.AccountCurrencyList) {
+  decoded_frames(
+    frames:,
+    message_id: account_currency_list.message_id,
+    decode: account_currency_list.decode,
+    what: "account_currency_list",
   )
 }
 
@@ -1972,6 +2123,7 @@ pub fn unit_settings() -> UnitSettings {
     tables: character_tables.shared(),
     zone_welcomes: zone_welcome_support.none(),
     projector_landings: projector_support.landings(),
+    plot_arrival: skyplot_place(),
     server_proxies: server_proxy_support.none(),
     visibility: dict.new(),
     ask_deadline_ms: 15_000,

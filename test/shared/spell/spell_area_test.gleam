@@ -33,6 +33,7 @@ import genesis_prime/shared/combat/area.{
 }
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area.{
   AimNotRead, FormulaNotRead, MultiplierNotFinite, Once, Periodic, PlacedApart,
@@ -59,6 +60,7 @@ import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/spell_tables
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -138,6 +140,55 @@ fn real_shapes(spell4_id spell4_id: Int) -> List(#(area.Shape, Float, Float)) {
   list.map(shapes_at_go_0(spell: found), fn(placement) {
     #(placement.shape, placement.ahead, placement.aside)
   })
+}
+
+/// The spells with a built area whose Spell4Base names an AoE TargetGroup
+/// (`targetGroupIdAoeGroup` not 0): False Retreat's Return 39252 and its tiers, all of
+/// Spell4Base 23592 and TargetGroup 4324, and the item spells that are played, whose areas
+/// the load builds too. Their area keeps only that group's units; a spell outside this list
+/// gaining a group would change who its area finds.
+pub fn the_planned_spells_that_name_an_aoe_group_are_the_returns_and_item_spells_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let named =
+    spell_area.areas(tables: client_tables.shared())
+    |> dict.to_list
+    |> list.filter_map(fn(entry) {
+      case { entry.1 }.aoe_group {
+        Some(group) -> Ok(#(entry.0, group))
+        None -> Error(Nil)
+      }
+    })
+    |> list.sort(by: fn(a, b) { int.compare(a.0, b.0) })
+  let returns =
+    list.map(
+      [39_252, 60_288, 60_289, 60_290, 60_291, 60_292, 60_293, 60_295, 60_296],
+      fn(spell4_id) { #(spell4_id, 4324) },
+    )
+  let item_spells = [
+    // One creature each (TargetGroup type 1).
+    #(1325, 137),
+    #(1765, 138),
+    #(5677, 689),
+    #(8143, 878),
+    #(8144, 879),
+    #(22_090, 984),
+    #(22_091, 984),
+    #(22_092, 984),
+    #(26_863, 1759),
+    #(30_518, 2508),
+    // Factions 166, 167 and 391 (type 3): see the "Player area target group" gap.
+    #(31_983, 1116),
+    #(31_986, 1116),
+    // UnitRace 306 (type 12).
+    #(82_378, 14_119),
+    #(83_903, 14_119),
+  ]
+  assert named
+    == list.append(returns, item_spells)
+    |> list.sort(by: fn(a, b) { int.compare(a.0, b.0) })
+    as "Spell4Base.targetGroupIdAoeGroup: the built areas that name one are the Return of False Retreat (39252) and its tiers, and 14 item spells"
 }
 
 pub fn gamma_rays_centre_spell_strikes_through_its_own_row_and_each_side_spell_through_its_own_test() -> Nil {
@@ -380,6 +431,7 @@ pub fn fissure_starts_its_child_and_each_go_of_the_child_strikes_the_beasts_its_
       unit_id:,
       at: area.Point(x:, z: -8.0),
       hit_radius: 3.0,
+      health: 0,
       missing_health: 0,
     )
   }
@@ -426,6 +478,7 @@ pub fn flash_bangs_child_starts_on_the_closest_of_three_beasts_and_strikes_the_b
       unit_id:,
       at: area.Point(x:, z:),
       hit_radius: 3.0,
+      health: 0,
       missing_health: 0,
     )
   }
@@ -893,8 +946,8 @@ pub fn a_hit_row_of_a_spell_started_on_a_struck_unit_is_built_only_when_its_cent
   // 0.0 (a Proxy on each struck unit or on each ally, a proc aimed at another unit), and a
   // press, a Proxy on the caster or a proc aimed at its holder on the caster
   // (`cast.proc_started`).
-  // `area.in_shape` reads a circle only through its origin, which an offset moves along
-  // the unit's yaw, so a circle with no offset is the same at any yaw and under any
+  // `area.in_shape` reads a circle and a full ring only through their origin, which an offset
+  // moves along the unit's yaw, so either with no offset is the same at any yaw and under any
   // `turn_degrees`; any other shape reads the yaw (`0x14054b1b0.follows_caster`).
   let placed = fn(shape, ahead, aside, turn_degrees) {
     Placement(shape:, ahead:, aside:, turn_degrees:)
@@ -908,6 +961,9 @@ pub fn a_hit_row_of_a_spell_started_on_a_struck_unit_is_built_only_when_its_cent
   let circle_negative_zero_aside = placed(Circle(radius: 4.0), 0.0, -0.0, 0.0)
   let box = placed(Box(width: 14.0, length: 14.0), 0.0, 0.0, 0.0)
   let cone = placed(Cone(inner: 1.0, outer: 7.0, degrees: 100.0), 0.0, 0.0, 0.0)
+  let ring_of = fn(degrees, ahead) {
+    placed(Cone(inner: 3.0, outer: 6.0, degrees:), ahead, 0.0, 0.0)
+  }
   let rectangle = placed(Rectangle(width: 2.0, length: 6.0), 0.0, 0.0, 0.0)
   let every_anchor = [
     area.FollowsCaster,
@@ -991,6 +1047,27 @@ pub fn a_hit_row_of_a_spell_started_on_a_struck_unit_is_built_only_when_its_cent
         [circle, turned_circle],
         True,
         "a circle turned about its own centre is the same circle",
+      ),
+      #(
+        on_another_unit,
+        on_the_target,
+        [ring_of(360.0, 0.0)],
+        True,
+        "a full ring with no offset is round on the unit's place",
+      ),
+      #(
+        on_another_unit,
+        on_the_target,
+        [ring_of(360.0, 2.0)],
+        False,
+        "a full ring's offset moves along the unit's yaw",
+      ),
+      #(
+        on_another_unit,
+        on_the_target,
+        [ring_of(359.0, 0.0)],
+        False,
+        "a ring under 360 degrees reads the yaw",
       ),
       #(
         on_another_unit,
@@ -1214,9 +1291,9 @@ pub fn a_pressed_spell_whose_hit_row_needs_a_target_or_a_spot_the_press_does_not
   use <- owned_test.run(60_000)
   // Kick's target mechanic row 6 changed (synthetic: no client ability changes verdict by this
   // rule). `target_mechanic.kind_of` names each `targetType` (`Spell4TargetMechanics.targetType`,
-  // `0x14055bdc0`); the press names the caster as the primary target (`cast` `press_of`) and
-  // the 0x9b ground cast is not routed, so a row placed on the cast's target of a spell that
-  // is not cast at the caster would strike around the caster.
+  // `0x14055bdc0`); the press names the caster as the primary target (`cast` `press_of`), a
+  // 0x9b ground cast's too, so a row placed on the cast's target of a spell that is not cast
+  // at the caster would strike around the caster.
   let built = fn(target_type, telegraph_target_type_flags) {
     area_tables.built(
       kick: area_tables.Kick(
@@ -1419,15 +1496,79 @@ pub fn the_anchor_of_a_planned_spell_is_read_from_its_hit_rows_on_the_clients_ro
     as "Spell4Effects 141450 and 175305 are no damage row and select no area, so the anchor Nullifier's row gives moves no strike"
 }
 
-pub fn a_shape_the_rule_does_not_build_fails_the_load_naming_it_test() -> Nil {
+// ---- a player's ring (shape 1) strikes, as a creature's does ----
+
+/// Whether go `go` of the spell's area takes a unit `distance` m from the centre, a unit
+/// with no body (hit radius 0) so that only the shapes' own geometry is read.
+fn takes_at(
+  spell spell: spell_area.SpellArea,
+  go go: Int,
+  distance distance: Float,
+) -> Bool {
+  let assert Some(row) = spell.row as "the spell has an area row"
+  let assert Some(inside) = spell_area.inside(spell:, phase: go)
+    as "the go has hit rows"
+  area.select_ordered(
+    candidates: [
+      area.Candidate(
+        unit_id: 1,
+        at: area.Point(x: 0.0, z: 0.0 -. distance),
+        hit_radius: 0.0,
+        health: 0,
+        missing_health: 0,
+      ),
+    ],
+    centre: area.Pose(at: area.Point(x: 0.0, z: 0.0), yaw: 0.0),
+    row:,
+    inside:,
+    seed: 0,
+  )
+  == [1]
+}
+
+pub fn mortar_strikes_its_circle_in_one_phase_and_its_ring_in_the_next_test() -> Nil {
   use <- owned_test.run(60_000)
-  // No level-1 tree spell has a hit row of shape 1, 3, 5 or 6.
-  list.each([1, 3, 5, 6], fn(shape) {
-    assert area_tables.built(
-        kick: area_tables.Kick(..area_tables.kick(), shape:),
-      )
+  // Spell4 41457, the child Mortar Strike (41543) starts: TelegraphDamage 2865 is a circle
+  // of radius 3 with phaseFlags 1, and 2867 a ring from 3 to 6 m with phaseFlags 2.
+  let mortar = fixture_area(spell4_id: 41_457)
+  assert spell_area.phase_count(spell: mortar) == 2
+    as "Spell4 41457 is Multiphase (castMethod 8) with two phases"
+  list.each(
+    [
+      #(2.0, True, False, "inside the circle and inside the ring's hole"),
+      #(3.0, True, True, "on the circle's edge and the ring's inner edge"),
+      #(4.5, False, True, "past the circle and in the ring"),
+      #(8.0, False, False, "past the ring"),
+    ],
+    fn(row) {
+      let #(distance, in_first, in_second, reason) = row
+      assert #(
+          takes_at(spell: mortar, go: 0, distance:),
+          takes_at(spell: mortar, go: 1, distance:),
+        )
+        == #(in_first, in_second)
+        as reason
+    },
+  )
+  // Each phase holds one damage row of Spell4 41457 (phaseFlags 1 aimed at the target and
+  // the area, 2 at the area), so a foe both shapes reach takes 2 hits, one of each.
+  let areas = spell_tables.fixture_areas()
+  assert list.map([0, 1], fn(phase) {
+      list.length(damage_ids_at(areas:, spell4_id: 41_457, phase:))
+    })
+    == [1, 1]
+    as "one damage row in each phase"
+}
+
+pub fn a_players_cross_pie_and_unhalved_box_stay_refused_by_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let with_shape = fn(shape) {
+    area_tables.built(kick: area_tables.Kick(..area_tables.kick(), shape:))
+  }
+  list.each([3, 5, 6], fn(shape) {
+    assert with_shape(shape)
       == Error(ShapeNotBuilt(spell4_id: 58_591, telegraph_id: 168, shape:))
-      as "TelegraphDamage.damageShapeEnum: 1 ring, 3, 5 pie and 6 are not built"
+      as "TelegraphDamage.damageShapeEnum: 3 cross, 5 pie and 6 unhalved box are not built"
   })
 }
 
@@ -2794,8 +2935,29 @@ pub fn a_modifier_only_spell_aimed_at_the_area_selects_the_areas_units_test() ->
     as "the three type 11 rows aimed at the area are the aura's property rows"
   assert phase.selects_area
     as "targetFlags 4 aims at the area, so the phase selects the area's units"
-  assert !phase.strikes_primary_target
+  assert list.map(
+      spell_plan.in_phase(
+        spell: aura.spell,
+        phase: 0,
+        spent: None,
+        as_kind: spell_plan.as_modifier,
+      ),
+      spell_plan.modifier_aim,
+    )
+    == [spell_plan.AimsAtArea, spell_plan.AimsAtArea, spell_plan.AimsAtArea]
     as "targetFlags 4 does not aim at the cast's target"
+  // The aura is of Spell4StackGroup 1523 and holds a Fluff row 175201 aimed at the cast's target
+  // (`table_rows -- Spell4Effects 175201`), a node a creature's ledger counts: that row alone
+  // makes the phase strike the primary target, and no modifier row does.
+  assert phase.strikes_primary_target
+    && list.filter_map(phase.nodes, fn(node) {
+      case spell_plan.reaches_primary_target(aim: node.aim) {
+        True -> Ok(node.effect_id)
+        False -> Error(Nil)
+      }
+    })
+    == [175_201]
+    as "the Fluff row 175201 is the one row that reaches the cast's target"
   // Where the area finds the caster's allies (the texts say "allies inside the field", 483333)
   // the same rows change the allies the area selects and strike no foe: the phase acts on
   // each unit of the area, selects it and does not count as striking it. In a foe's spell the
@@ -2951,6 +3113,7 @@ pub fn a_throw_only_spell_aimed_at_the_target_strikes_the_primary_target_test() 
       ticking: [],
       spell:,
       finds_allies: False,
+      aoe_group: None,
     )
   let assert Ok(phase) =
     spell_area.phase(spell: knockback, phase: 0, spent: None)
@@ -3067,9 +3230,12 @@ pub fn the_creature_reading_builds_shapes_1_3_5_and_6_from_the_clients_rows_test
     assert roar_shapes_with(edits:, reading: spell_area.CreatureReading)
       == Ok(wanted)
       as "the creature reading builds the shape the client draws for the row"
-    assert roar_shapes_with(edits:, reading: spell_area.PlayerReading)
-      == Error(ShapeNotBuilt(spell4_id: 55_317, telegraph_id: 7880, shape:))
-      as "a player's ability still refuses the shape (a level-1 tree holds none)"
+    let player = case shape {
+      1 -> Ok(wanted)
+      _ -> Error(ShapeNotBuilt(spell4_id: 55_317, telegraph_id: 7880, shape:))
+    }
+    assert roar_shapes_with(edits:, reading: spell_area.PlayerReading) == player
+      as "a player's ability builds the ring as a creature's does and refuses the others"
   })
 }
 
@@ -3301,7 +3467,7 @@ fn fixture_area_of(
 /// by missing health (targetSelection 5) and its phase selects from it, by an instant heal aimed
 /// at the area or by a Proxy with no tickTime aimed at the area (Nullifier's field 58868 with
 /// its Proxy 141450 made once: the shape of Sentinel 54395, whose child starts on each ally);
-/// order 4, lowest health, is no area. An area that finds no allies, and a Proxy with a
+/// order 4, lowest health, builds the same way. An area that finds no allies, and a Proxy with a
 /// tickTime, which ticks on the units in the area, stay refused by name.
 pub fn an_area_that_finds_allies_builds_the_order_by_health_for_a_phase_that_selects_through_a_proxy_and_a_foes_area_stays_refused_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -3310,8 +3476,9 @@ pub fn an_area_that_finds_allies_builds_the_order_by_health_for_a_phase_that_sel
   assert friendly_kick_ordered(selection: 5)
     == #(Some(Row(..kick_row, order: area.MissingMostHealth)), True)
     as "a friendly area at order 5 builds a row of MissingMostHealth and its phase selects from it"
-  assert friendly_kick_ordered(selection: 4) == #(None, False)
-    as "order 4 is no area, as before, and nothing selects from it"
+  assert friendly_kick_ordered(selection: 4)
+    == #(Some(Row(..kick_row, order: area.LowestHealth)), True)
+    as "a friendly area at order 4 builds a row of LowestHealth and its phase selects from it"
   assert friendly_kick_ordered(selection: 1) == #(Some(kick_row), True)
     as "the control: the same friendly area at order 1 builds Kick's row"
   // A phase whose only row is a property change of the units the area selects (Barrier's child
@@ -3454,13 +3621,23 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
     list.filter(beneficial_and_targeted, selects_at_any_go)
     |> list.map(fn(found) { found.spell4_id.value })
     |> list.sort(int.compare)
-  assert selecting == [36_660, 36_822, 41_369]
-    as "of the beneficial spells that name their target, only Warden's child, Pyrokinetic Flame's heal proxy 36822 (planned once its damage row 100978 had an end) and Barrier's select units from their area"
-  assert started_as(36_822)
-    == [spell_plan.Proxied(target: spell_plan.OnPrimaryTarget)]
-    as "Pyrokinetic Flame's heal proxy 36822 is started by a Proxy on the primary target (its torch), and by no press"
+  // Pyrokinetic Flame's heal proxy and Voidspring's two fields.
+  let on_primary_target = [36_822, 39_261, 39_265]
+  assert selecting == [36_660, 36_822, 39_261, 39_265, 41_369]
+    as "of the beneficial spells that name their target, only Warden's child, Pyrokinetic Flame's heal proxy 36822 (planned once its damage row 100978 had an end), Voidspring's field 39261 and its Surge alternate's 39265 (area row 653, the allies of the lowest health) and Barrier's select units from their area"
+  list.each(on_primary_target, fn(spell4_id) {
+    assert started_as(spell4_id)
+      == [spell_plan.Proxied(target: spell_plan.OnPrimaryTarget)]
+      as {
+        "Spell4 "
+        <> int.to_string(spell4_id)
+        <> " (the torch of Pyrokinetic Flame's heal proxy, the ground field of Voidspring) is started by a Proxy on the primary target, and by no press"
+      }
+  })
   list.each(
-    list.filter(selecting, fn(spell4_id) { spell4_id != 36_822 }),
+    list.filter(selecting, fn(spell4_id) {
+      !list.contains(on_primary_target, spell4_id)
+    }),
     fn(spell4_id) {
       assert started_as(spell4_id)
         == [spell_plan.Proxied(target: spell_plan.OnEachAlly)]
@@ -3495,7 +3672,7 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
     as "the spells a Proxy starts on each ally whose area, centred on that ally, selects units are the same two"
 }
 
-pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_ally_proxies_by_missing_health_select_and_no_other_spell_ordered_by_health_does_test() -> Nil {
+pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_ally_proxies_by_health_select_and_no_other_spell_ordered_by_health_does_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
@@ -3520,9 +3697,10 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
   assert selects_at_any_go(collapse)
     as "Collapse's go selects units from its area"
   // The spells whose area row orders by health (targetSelection 4 or 5, which the spell_area
-  // module documents), whichever spells the client's rows give.
+  // module documents), whichever spells the client's rows give, with the order each builds:
+  // 4 the lowest health and 5 the most health missing.
   let ordered_by_health =
-    list.filter(areas_of_tier_1_trees(tables:), fn(found) {
+    list.filter_map(areas_of_tier_1_trees(tables:), fn(found) {
       let assert Ok(row) = spell4.get(tables:, id: found.spell4_id)
         as "the spell of an area has its Spell4 row"
       case
@@ -3531,23 +3709,35 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
           id: Spell4AoeTargetConstraintsId(row.spell4_aoe_target_constraints_id),
         )
       {
-        Ok(constraints) -> list.contains([4, 5], constraints.target_selection)
-        Error(Nil) -> False
+        Ok(constraints) ->
+          case constraints.target_selection {
+            4 -> Ok(#(found, area.LowestHealth))
+            5 -> Ok(#(found, area.MissingMostHealth))
+            _ -> Error(Nil)
+          }
+        Error(Nil) -> Error(Nil)
       }
     })
   assert ordered_by_health != []
     as "the abilities the orders free include spells whose area row orders by health"
+  assert list.any(ordered_by_health, fn(one) { one.1 == area.LowestHealth })
+    as "and spells whose area row orders by the lowest health (Voidspring's 653)"
   // The instant heal rows of the abilities whose friendly area is ordered by missing
   // health (Crisis Wave 93037; Soothe 78168, 78280, 78282; Vitality Burst 85507, 85508, 85509,
   // 85526, 85527, 85529; Triage 141503; Dual Fire 84876 and its Surge alternate's 126516;
   // Regenerative Pulse's 204551 and 204560, behind a health percentage the caster's picture
   // holds, and its alternate's 204570; Warden's 76991, in its child 36660, centred on the ally
-  // the child is cast on): the spells that hold them build the order and select units from it.
+  // the child is cast on; the Spellslinger's Healing Torrent 85067, the gated ability 23463, and
+  // its Surge alternate's 85095, aimed at the caster and the area with 4 units chosen by missing
+  // health in 35 m, Spell4AoeTargetConstraints 739; Runic Healing 89598 and its Surge
+  // alternate's 124748, Spell4AoeTargetConstraints 735, planned since the alternate's gain of
+  // vital 9 is read): the spells that hold them build the order and select units from it.
   let healing_spells =
     list.map(
       [
         93_037, 78_168, 78_280, 78_282, 85_507, 85_508, 85_509, 85_526, 85_527,
         85_529, 141_503, 84_876, 126_516, 204_551, 204_560, 204_570, 76_991,
+        85_067, 85_095, 89_598, 124_748,
       ],
       fn(row_id) {
         let assert Ok(row) =
@@ -3559,9 +3749,13 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
     |> list.unique
   list.each(healing_spells, fn(spell4_id) {
     let found = area_of(spell4_id)
-    assert option.map(found.row, fn(row) { row.order })
-      == Some(area.MissingMostHealth)
-      as "a friendly area's heal spell builds the order by missing health"
+    let assert Ok(#(_, order)) =
+      list.find(ordered_by_health, fn(one) {
+        { one.0 }.spell4_id.value == spell4_id
+      })
+      as "a friendly area's heal spell orders by health"
+    assert option.map(found.row, fn(row) { row.order }) == Some(order)
+      as "a friendly area's heal spell builds the order its row names"
     assert found.finds_allies as "its area finds the caster's allies"
     assert selects_at_any_go(found)
       as "a go of it selects the allies from its area"
@@ -3605,7 +3799,8 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
       as "each Proxy row the texts name is among the table's Proxies with no tickTime at the area"
   })
   // Every other spell of the areas that orders by health selects nothing from it.
-  list.each(ordered_by_health, fn(found) {
+  list.each(ordered_by_health, fn(one) {
+    let #(found, order) = one
     case
       list.contains(healing_spells, found.spell4_id.value),
       list.contains(proxying_spells, found.spell4_id.value)
@@ -3617,16 +3812,15 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
           as "and no go of it selects units from the area"
       }
       True, _ | _, True -> {
-        assert option.map(found.row, fn(row) { row.order })
-          == Some(area.MissingMostHealth)
-          as "a friendly area's heal or Proxy spell builds the order by missing health"
+        assert option.map(found.row, fn(row) { row.order }) == Some(order)
+          as "a friendly area's heal or Proxy spell builds the order its row names"
         assert selects_at_any_go(found)
           as "and a go of it selects the allies from its area"
       }
     }
   })
-  assert list.any(ordered_by_health, fn(found) {
-    list.contains(proxying_spells, found.spell4_id.value)
+  assert list.any(ordered_by_health, fn(one) {
+    list.contains(proxying_spells, { one.0 }.spell4_id.value)
   })
     as "the Proxies of Sentinel and Mending Banner sit in areas ordered by health"
   let damage_child = area_of(39_379)
@@ -3888,4 +4082,231 @@ pub fn every_spell_a_tier_plan_starts_has_an_area_entry_test() -> Nil {
         }
     })
   })
+}
+
+/// A cast of a spell in no stack group is never counted by a creature, so `phase` gives it no
+/// node (`spell_area` `phase_of`) and nothing keeps a creature to one cast of it per caster.
+/// That costs nothing while no spell of the client's tables that is in no group (Spell4
+/// stack group 0) holds a row that would be a node in a group: a lasting row, a change of the
+/// struck units or a crowd-control state with a life, aimed past the caster. A change in the
+/// client's data that gives one such a row fails here. The spells that are in a group give
+/// nodes (the control that the rows are read at all).
+pub fn no_spell_in_no_stack_group_holds_a_row_that_would_be_a_stack_node_in_the_clients_tables_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let areas = dict.values(spell_area.areas(tables: client_tables.shared()))
+  let with_nodes = fn(found: spell_area.SpellArea) {
+    list.any(
+      spell_plan.go_numbers(go_count: spell_area.phase_count(spell: found)),
+      fn(phase) {
+        spell_area.stack_nodes(
+          spell: found,
+          phase:,
+          spent: None,
+          controls: spell_plan.controls_in_phase(
+            spell: found.spell,
+            phase:,
+            spent: None,
+          ),
+        )
+        != []
+      },
+    )
+  }
+  let #(grouped, ungrouped) =
+    list.partition(areas, fn(found) { found.spell.stack.group_id != 0 })
+  assert ungrouped != [] as "the client's tables hold spells in no stack group"
+  assert list.filter(ungrouped, with_nodes)
+    |> list.map(fn(found) { found.spell4_id.value })
+    == []
+    as "Spell4 stack group 0: no row of such a spell would be a node"
+  assert list.any(grouped, with_nodes)
+    as "the spells in a stack group do hold node rows, so the rows are read"
+}
+
+/// The stack nodes of a spell's phase as `stack_nodes` found them before it was given the
+/// phase's crowd-control rows: the lasting rows, then the changes of the struck units, then the
+/// crowd-control states it read itself.
+fn nodes_read_twice(
+  spell spell: spell_area.SpellArea,
+  phase phase: Int,
+) -> List(spell_area.StackNode) {
+  let controls =
+    spell_plan.controls_in_phase(spell: spell.spell, phase:, spent: None)
+  let node = fn(effect_id: Int, aim, row) {
+    case lasting.has_life(row:) && spell_plan.reaches_past_caster(aim:) {
+      True -> Ok(spell_area.StackNode(effect_id:, aim:, row:))
+      False -> Error(Nil)
+    }
+  }
+  list.flatten([
+    list.filter_map(
+      spell_plan.in_phase(
+        spell: spell.spell,
+        phase:,
+        spent: None,
+        as_kind: spell_plan.as_lasting,
+      ),
+      fn(row) { node(row.effect_id.value, row.aim, row.row) },
+    ),
+    list.filter_map(
+      spell_plan.in_phase(
+        spell: spell.spell,
+        phase:,
+        spent: None,
+        as_kind: spell_plan.as_modifier,
+      ),
+      fn(modifier) {
+        case modifier.change {
+          spell_plan.StruckChange(aim:, ..) ->
+            node(modifier.effect_id.value, aim, modifier.row)
+          spell_plan.PropertyChange(..)
+          | spell_plan.LookChange(..)
+          | spell_plan.AbsorbChange(..) -> Error(Nil)
+        }
+      },
+    ),
+    list.filter_map(controls, fn(control) {
+      node(
+        control.effect_id.value,
+        control.aim,
+        lasting.LastingRow(
+          delay_ms: control.row.delay_ms,
+          lasts: control.row.lasts,
+        ),
+      )
+    }),
+  ])
+}
+
+/// `stack_nodes` is given the phase's crowd-control rows (`controls_in_phase`) and reads them
+/// no more: given them it finds what it found when it read them itself, in every phase of
+/// every spell of the client's tables, and given none it finds the same nodes without the ones
+/// they make, whatever the spell holds.
+pub fn stack_nodes_reads_the_phase_rows_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let areas = dict.values(spell_area.areas(tables: client_tables.shared()))
+  let checked =
+    list.flat_map(areas, fn(found) {
+      list.map(
+        spell_plan.go_numbers(go_count: spell_area.phase_count(spell: found)),
+        fn(phase) {
+          let controls =
+            spell_plan.controls_in_phase(
+              spell: found.spell,
+              phase:,
+              spent: None,
+            )
+          let old = nodes_read_twice(spell: found, phase:)
+          let name = int.to_string(found.spell4_id.value)
+          assert spell_area.stack_nodes(
+              spell: found,
+              phase:,
+              spent: None,
+              controls:,
+            )
+            == old
+            as {
+              "Spell4 " <> name <> ": the nodes given the rows are the old ones"
+            }
+          assert spell_area.stack_nodes(
+              spell: found,
+              phase:,
+              spent: None,
+              controls: [],
+            )
+            == list.filter(old, fn(node) {
+              !list.any(controls, fn(control) {
+                control.effect_id.value == node.effect_id
+              })
+            })
+            as {
+              "Spell4 "
+              <> name
+              <> ": given no crowd-control rows it makes no node from them"
+            }
+          controls
+        },
+      )
+    })
+  assert list.any(checked, fn(controls) { controls != [] })
+    as "the client's tables hold a phase with crowd-control rows, so the rows given are used"
+}
+
+/// Spell4 39246 False Retreat has Spell4Telegraph rows 28357 and 30803, which name
+/// TelegraphDamage 10975 (targetTypeFlags 1, on the caster) and 9465 (targetTypeFlags 2, on the
+/// cast's target), alike in shape, flags and radius. Its target mechanic 18 is kind 7, cast at the
+/// caster, so a press names the caster as the primary target (`cast` `press_of`) and both rows are
+/// drawn on it (`0x140546e60.placement_branches`).
+pub fn a_row_on_the_caster_beside_one_on_the_target_is_one_centre_when_the_caster_is_the_primary_target_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let assert Ok(spell) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 39_246)
+    as "False Retreat plans as an ability"
+  let checked = spell_area.checker(tables:)
+  assert checked(spell, spell_plan.Pressed) == Ok(Nil)
+    as "a press at the caster names the caster, so rows on the caster and on the target are one place"
+  assert checked(spell, spell_plan.Proxied(target: spell_plan.OnCaster))
+    == Ok(Nil)
+    as "a Proxy on the caster has the caster as its primary target"
+  assert checked(spell, spell_plan.FromProc(aim: spell_plan.AtHolder))
+    == Ok(Nil)
+    as "a proc aimed at its holder casts at the holder"
+  let assert Error(spell_plan.AreaNotBuilt(spell4_id: 39_246, reason:)) =
+    checked(spell, spell_plan.Proxied(target: spell_plan.OnEachStruck))
+    as "started on each struck unit the rows are placed apart"
+  assert string.contains(
+    reason,
+    "has a telegraph 10975 and another, 9465, placed on another unit",
+  )
+    as "the refusal names the row on the caster and the row on the target"
+}
+
+pub fn a_row_on_the_caster_beside_one_on_the_target_of_a_spell_cast_at_a_unit_is_not_built_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Spell4TargetMechanics 18 (kind 7, cast at the caster) is changed to targetType 1,
+  // a target unit (`target_mechanic.kind_of`); no client ability pairs such rows with that kind.
+  use tables <- fixture_tables.changed(
+    table: "Spell4TargetMechanics",
+    id: 18,
+    with: [#("targetType", Integer(1))],
+  )
+  let assert Ok(spell) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 39_246)
+    as "the plan builds whatever the spell is cast at"
+  let assert Error(spell_plan.AreaNotBuilt(spell4_id: 39_246, reason:)) =
+    spell_area.checker(tables:)(spell, spell_plan.Pressed)
+    as "a press that may name another unit leaves the caster row and the target row apart"
+  assert string.contains(reason, "does not know whom the press names")
+    as "the refusal is TargetingNotBuilt, which says the build does not know whom the press names"
+}
+
+pub fn a_row_at_the_held_position_beside_one_on_the_target_is_placed_apart_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: TelegraphDamage 10975 (on the caster) is changed to targetTypeFlags 8, the
+  // position the cast holds (`0x14053a210.held_position`), and both rows to telegraphDamageFlags
+  // 0x1220, fixed where the cast began (`0x14054b1b0.fixed_placement`): the rows then give
+  // anchors that follow no unit and differ only in the unit they are fixed at.
+  use tables <- fixture_tables.changes(edits: [
+    #("TelegraphDamage", 10_975, [
+      #("targetTypeFlags", Integer(8)),
+      #("telegraphDamageFlags", Integer(0x1220)),
+    ]),
+    #("TelegraphDamage", 9465, [#("telegraphDamageFlags", Integer(0x1220))]),
+  ])
+  let assert Ok(spell) =
+    spell_tables.ability_planned_alone(tables:, spell4_id: 39_246)
+    as "the plan builds whatever the rows are placed on"
+  let assert Error(spell_plan.AreaNotBuilt(spell4_id: 39_246, reason:)) =
+    spell_area.checker(tables:)(spell, spell_plan.Pressed)
+    as "the held position and the target are two places, though the flags are alike"
+  assert string.contains(
+    reason,
+    "has a telegraph 10975 and another, 9465, placed on another unit",
+  )
+    as "the refusal names both rows"
 }

@@ -13,10 +13,18 @@
 //// - The creatures' aggro ring is the server's `aggro_range` of 10 metres.
 
 import bots/fight_plan.{Plan, Press}
+import bots/tutorial_bot
+import genesis_prime/data/table/creature2_difficulty
+import genesis_prime/data/table/id.{Creature2DifficultyId}
 import genesis_prime/shared/spell/recall_spells
+import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
+import support/client_tables
+import support/fixture_tables
 import support/spell_tables
 import tools/owned_test
+import unitest
 
 /// The server's `aggro_range`, in metres.
 const aggro_range_metres = 10.0
@@ -240,29 +248,36 @@ pub fn a_bag_frame_that_names_a_base_the_rows_do_not_hold_is_an_execution_failur
     as "a base with no plan is no ability of the script's limit: a stop would rest on no row"
 }
 
-/// The Recall Ability item (Spell4Base 7575, `recall_spells.recall_item_base`) sits in the
-/// ability bag after the innate since the Recall frame's button presses it; it is no combat
-/// ability, so the plan skips it and keeps the server's bag indices, which shift by one for
-/// the abilities after it.
+/// The Recall Ability item (Spell4Base 7575, `recall_spells.recall_item_base`), the House item
+/// (22919) and the Escape House item (25520) sit in the ability bag after the innate since buttons
+/// press them; none is a combat ability, so the plan skips all three and keeps the server's bag
+/// indices, which shift by three for the abilities after them.
 pub fn the_recall_item_in_the_bag_is_no_ability_the_plan_chooses_from_test() -> Nil {
   use <- owned_test.run(5000)
   let plain = planned(class: "Warrior", aggro: 10.0)
   let with_recall =
     list.index_map(
-      [recall_spells.recall_item_base, 18_309, 37_968, 38_017],
+      [
+        recall_spells.recall_item_base,
+        recall_spells.house_item_base,
+        recall_spells.escape_item_base,
+        18_309,
+        37_968,
+        38_017,
+      ],
       fn(base, index) { #(index, base) },
     )
   let assert Ok(shifted) =
     fight_plan.plan(bag: with_recall, rows: rows(aggro: 10.0))
-    as "a bag with the recall item at slot 0 has a plan"
+    as "a bag with the three button items first has a plan"
   assert shifted.killer.spell4_base_id == plain.killer.spell4_base_id
     as "the same killer"
-  assert shifted.killer.bag_index == plain.killer.bag_index + 1
-    as "the killer's slot is the server's, one further on"
+  assert shifted.killer.bag_index == plain.killer.bag_index + 3
+    as "the killer's slot is the server's, three further on"
   assert shifted.interrupter.spell4_base_id == plain.interrupter.spell4_base_id
     as "the same interrupter"
-  assert shifted.interrupter.bag_index == plain.interrupter.bag_index + 1
-    as "the interrupter's slot is the server's, one further on"
+  assert shifted.interrupter.bag_index == plain.interrupter.bag_index + 3
+    as "the interrupter's slot is the server's, three further on"
 }
 
 pub fn an_interrupter_whose_tree_holds_a_damage_effect_strikes_damage_with_its_stun_test() -> Nil {
@@ -296,5 +311,124 @@ pub fn an_interrupter_whose_tree_holds_a_damage_effect_strikes_damage_with_its_s
       planned(class:, aggro: 10.0)
     assert interrupter.strikes_damage == strikes_damage
       as { class <> ": " <> why }
+  })
+}
+
+pub fn a_walkers_plan_is_made_from_the_bags_bases_the_plans_hold_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rows = rows(aggro: 10.0)
+  let level_one = bag_of(class: "Warrior")
+  // Spell4Base 18359 is the Warrior's at level 4 (`SpellLevel`, class 1), which no plan holds.
+  let grown = [#(3, 18_359), ..level_one]
+  let assert Ok(expected) = fight_plan.plan(bag: level_one, rows:)
+    as "the level-1 bag makes a plan"
+  assert fight_plan.plan(bag: fight_plan.planned(bag: grown, rows:), rows:)
+    == Ok(expected)
+    as "the killer and the interrupter are the level-1 bag's, at its bag indexes"
+}
+
+pub fn a_hurt_bot_out_of_combat_rests_until_its_health_reads_full_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Each row: what it is, the health, the health read last while resting, whether the
+  // player is in a fight, and what the bot does. The maximum is 1000.
+  let cases = [
+    #("hurt and out of combat", 400, None, False, fight_plan.RestOn),
+    #("health rising", 700, Some(400), False, fight_plan.RestOn),
+    #("health full", 1000, Some(700), False, fight_plan.Rested),
+    #("full with no rest", 1000, None, False, fight_plan.Rested),
+    #("hurt in a fight", 400, None, True, fight_plan.FightingNow),
+    #(
+      "health no longer rising",
+      400,
+      Some(400),
+      False,
+      fight_plan.HealthStopped(health: 400, most: 1000),
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(name, health, before, in_combat, expected) = row
+    assert fight_plan.rest(health:, most: 1000, before:, in_combat:) == expected
+      as name
+  })
+}
+
+pub fn the_wanted_creature_with_the_fewest_hostile_neighbours_is_chosen_test() -> Nil {
+  use <- owned_test.run(5000)
+  let at = fn(x) { #(x, 0.0, 0.0) }
+  // The bot stands 5 metres along x from the unit it takes, and a hostile unit within 10
+  // metres of that stand joins the fight.
+  let chosen = fn(wanted, others) {
+    fight_plan.loneliest(
+      wanted:,
+      hostiles: list.append(wanted, others),
+      stand_metres: 5.0,
+      ring_metres: 10.0,
+      from: at(0.0),
+    )
+  }
+  let near = #(1, at(10.0))
+  let far = #(2, at(100.0))
+  assert chosen([near, far], [#(3, at(14.0)), #(4, at(18.0))]) == Ok(far)
+    as "a lone creature far away is chosen over a near one in a crowd"
+  let nearer = #(2, at(30.0))
+  let farther = #(1, at(60.0))
+  assert chosen([farther, nearer], []) == Ok(nearer)
+    as "of creatures with equal counts the nearest is chosen"
+  assert chosen([far], [#(3, at(105.0))]) == Ok(far)
+    as "the only creature is chosen, however crowded"
+  assert chosen([], [#(3, at(5.0))]) == Error(Nil) as "no creature, no choice"
+}
+
+/// The client's Creature2Difficulty rows: `group_value` is the players a row is made for,
+/// 0 for a creature of one player's strength.
+pub fn every_difficulty_row_reads_as_solo_or_its_group_size_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let rows = creature2_difficulty.all(client_tables.shared())
+  assert list.length(rows) == 24 as "the client's table holds 24 rows"
+  list.each(rows, fn(row) {
+    let expected = case row.id {
+      id if id <= 6 -> fight_plan.Solo
+      id if id <= 12 -> fight_plan.Group(players: 5)
+      id if id <= 18 -> fight_plan.Group(players: 20)
+      _ -> fight_plan.Group(players: 40)
+    }
+    assert fight_plan.strength_of(difficulty: row) == expected
+      as { "Creature2Difficulty " <> int.to_string(row.id) }
+  })
+}
+
+pub fn a_creature_for_a_group_sets_the_quest_aside_before_the_first_press_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Each row: the Creature2Difficulty id and the players it is made for; 6 is a Prime
+  // creature, made for one player.
+  let cases = [#(11, Some(5)), #(12, Some(5)), #(18, Some(20)), #(6, None)]
+  list.each(cases, fn(row) {
+    let #(id, players) = row
+    let assert Ok(difficulty) =
+      creature2_difficulty.get(
+        tables: fixture_tables.shared(),
+        id: Creature2DifficultyId(id),
+      )
+      as "the fixture holds the difficulty row"
+    let stop =
+      tutorial_bot.group_stop(
+        creature_id: 7,
+        strength: fight_plan.strength_of(difficulty:),
+      )
+    let name = "Creature2Difficulty " <> int.to_string(id)
+    case players {
+      Some(players) -> {
+        assert stop
+          == Some(tutorial_bot.GroupCreature(creature_id: 7, players:))
+          as name
+        let assert Some(stop) = stop
+        assert option.is_some(tutorial_bot.sets_quest_aside(stop:))
+          as { name <> " sets the quest aside and the run goes on" }
+      }
+      None -> {
+        assert stop == None as name
+      }
+    }
   })
 }

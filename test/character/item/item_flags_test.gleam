@@ -17,6 +17,7 @@ import genesis_prime/platform/store/store.{ItemMove, ItemPlace}
 import genesis_prime/shared/item/item_property
 import gleam/list
 import gleam/option.{None, Some}
+import support/character_tables
 import support/fixture_tables
 import tools/owned_test
 
@@ -180,6 +181,7 @@ pub fn equipping_a_refundable_stack_sets_bit_3_and_sends_0x567_test() -> Nil {
     as "the equip asks the store to set bit 3"
   let #(worn, effects) =
     inventory.answered(
+      tables: character_tables.shared(),
       items:,
       moving: equipped,
       answer: store.ItemsSaved,

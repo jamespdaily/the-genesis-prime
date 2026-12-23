@@ -164,6 +164,17 @@ pub fn send_by_name(
   pid
 }
 
+/// Sends the process a watch found the message, in the form a subject of `name` receives it.
+/// A process that has ended drops it, even when another holds the name by then.
+pub fn send_to_holder(
+  holder holder: Pid,
+  name name: Name(message),
+  message message: message,
+) -> Nil {
+  let _sent = send_to(holder, #(name, message))
+  Nil
+}
+
 /// A factory supervisor named `name` that starts a service with `start` for each
 /// argument it is asked with (`start_child`), each child temporary, a permanent
 /// child of the supervisor that holds it, and given `shutdown_ms` to stop. A

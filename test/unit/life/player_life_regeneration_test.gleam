@@ -60,6 +60,7 @@ fn blow(cast_id cast_id: Int, damage damage: Int) -> strike_tell.Tell {
     ),
     controls: [],
     gates: [],
+    stack: None,
   )
 }
 
@@ -231,6 +232,7 @@ pub fn the_dead_regenerate_neither_and_coming_back_arms_nothing_test() -> Nil {
         value: 0,
       )),
       unit_id: player_life_support.own_unit,
+      offered: player_life_support.open_world,
     )
   assert player_life.health(life: alive) == 736
     && player_life.shield(life: alive) == 450

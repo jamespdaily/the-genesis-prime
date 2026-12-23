@@ -17,8 +17,9 @@ import genesis_prime/unit/life/player_life.{
   type Effect, type Life, CancelTimer, Regeneration, StartTimer, ToClient,
   ToViewers,
 }
+import genesis_prime/unit/life/resurrection
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import shared/creature/spawn_support
 import support/character_tables
 import support/properties_support
@@ -78,6 +79,29 @@ pub fn struck(
   offence offence: Offence,
   cast_id cast_id: Int,
 ) -> #(Life, List(Effect)) {
+  struck_with(life:, defence:, offence:, states: [], cast_id:)
+}
+
+/// The Beast's strike of cast `cast_id` on the player's `life` that carries these `states`
+/// as the player's rule proposed them (genesis_prime/unit/life/player_control `proposed`)
+/// and strikes with `offence`.
+pub fn struck_carrying(
+  life life: Life,
+  offence offence: Offence,
+  states states: List(strike_tell.ControlLanded),
+  cast_id cast_id: Int,
+) -> #(Life, List(Effect)) {
+  struck_with(life:, defence: defence(), offence:, states:, cast_id:)
+}
+
+/// `struck_carrying` against a `defence` of the caller's.
+pub fn struck_with(
+  life life: Life,
+  defence defence: Defence,
+  offence offence: Offence,
+  states states: List(strike_tell.ControlLanded),
+  cast_id cast_id: Int,
+) -> #(Life, List(Effect)) {
   player_life.struck(
     life:,
     defence:,
@@ -92,36 +116,7 @@ pub fn struck(
       offence:,
       controls: [],
       gates: [],
-    ),
-    states: [],
-    rolls:,
-    place: place(),
-  )
-}
-
-/// The Beast's strike of cast `cast_id` on the player's `life` that carries these `states`
-/// as the player's rule proposed them (genesis_prime/unit/life/player_control `proposed`)
-/// and strikes with `offence`.
-pub fn struck_carrying(
-  life life: Life,
-  offence offence: Offence,
-  states states: List(strike_tell.ControlLanded),
-  cast_id cast_id: Int,
-) -> #(Life, List(Effect)) {
-  player_life.struck(
-    life:,
-    defence: defence(),
-    strike: strike_tell.Strike(
-      key: strike_tell.Key(
-        cast_id:,
-        occasion: strike_tell.AtGo(phase: 0),
-        unit_id: own_unit,
-      ),
-      from: beast(),
-      striker: spawn_support.beast_striker(),
-      offence:,
-      controls: [],
-      gates: [],
+      stack: None,
     ),
     states:,
     rolls:,
@@ -212,3 +207,6 @@ pub fn dead() -> Life {
   assert player_life.state(life:) == player_life.Dead
   life
 }
+
+/// The choices a dead player in an open world is offered: Wake Here and the Holocrypt.
+pub const open_world = [resurrection.WakeHere, resurrection.Holocrypt]

@@ -4,7 +4,7 @@
 //// ```
 //// from ──── chord ────▶ to          (two points: the client draws a straight line)
 ////   ╲  ╱╲   ╱╲  ╱
-////    ╲╱  ╲_╱  ╲╱                    (the ground under it, one lookup a unit along)
+////    ╲╱  ╲_╱  ╲╱                    (the ground under it, one lookup at each bend)
 //// from ─▶ via ─▶ via ─▶ to          (the ground's samples that a tolerance of 1 keeps)
 //// ```
 ////
@@ -14,13 +14,13 @@
 ////   a path through the air is drawn in the air. The server puts its via points on the ground.
 //// - **A creature whose ends are not on the ground keeps the straight path.** A start or an
 ////   end more than 2 off the ground, or with no ground under it, gives none: a flyer or a swimmer.
+//// - **The ground is read at every place it can bend, and nowhere else** besides the two ends. The
+////   ground is flat inside each of a cell's four triangles (`terrain.cell_width`), so along a
+////   chord it bends only where the chord crosses a side of a cell or one of its diagonals:
+////   with a read at each, no ridge or hollow is passed over, however narrow, and a read between
+////   two of them would be on the straight line they already give.
 //// - **The tolerance is 1 unit** [guess: the client names none; it keeps the path within 1 of
-////   the ground at the places the ground is read, under the 2 at which the client lifts]. The
-////   ground is read once a unit along the chord and, where two neighbours differ by more than
-////   the tolerance (and beside such a pair), at each side and diagonal of a cell the chord
-////   crosses, where the terrain bends: there the path is within the tolerance all along it.
-////   Between two other samples the ground is not read, and the path can be farther from it
-////   (`creature_fight.gaps()`).
+////   the ground, under the 2 at which the client lifts].
 //// - **A bridge or an object is not here.** The terrain alone is read
 ////   (genesis_prime/data/world/terrain): a spawn on a bridge or an object is put on the
 ////   ground below it, and `creature_fight.gaps()` states it.
@@ -59,42 +59,24 @@ type Sample {
 
 /// The via points of the path from `from` to `to` that follow the ground, in order; none
 /// for a straight path: an end that is not within 2 of the ground, a chord with no length, or
-/// more points than a kind 4 path holds. The ground is read once a unit of the chord's
-/// horizontal length (at least once), the places it has no ground at are left out, and the
-/// samples are simplified to the ones that keep the path within the tolerance.
+/// more points than a kind 4 path holds. The ground is read at its bends along the chord
+/// (`bends`), the places it has no ground at are left out, and the samples are simplified to
+/// the ones that keep the path within the tolerance.
 pub fn via(
   height height: Height,
   from from: Place,
   to to: Place,
 ) -> List(Place) {
-  let across = start_place.x(to) -. start_place.x(from)
-  let down = start_place.z(to) -. start_place.z(from)
-  let horizontal =
-    float.square_root(across *. across +. down *. down) |> result.unwrap(0.0)
-  use <- bool.guard(when: horizontal <=. 0.0, return: [])
+  use <- bool.guard(
+    when: start_place.x(to) == start_place.x(from)
+      && start_place.z(to) == start_place.z(from),
+    return: [],
+  )
   use <- bool.guard(when: !on_the_ground(height:, place: from), return: [])
   use <- bool.guard(when: !on_the_ground(height:, place: to), return: [])
-  let steps = float.truncate(float.ceiling(horizontal))
   let first = Sample(fraction: 0.0, y: start_place.y(from))
   let last = Sample(fraction: 1.0, y: start_place.y(to))
-  let units =
-    int.range(from: 1, to: steps, with: [], run: list.prepend)
-    |> list.reverse
-    |> list.filter_map(fn(step) {
-      sample_at(
-        height:,
-        from:,
-        to:,
-        fraction: int.to_float(step) /. int.to_float(steps),
-      )
-    })
-  let inside =
-    list.append(
-      units,
-      bends(height:, from:, to:, samples: [first, ..list.append(units, [last])]),
-    )
-    |> list.sort(fn(one, other) { float.compare(one.fraction, other.fraction) })
-  let kept = between(first:, inside:, last:)
+  let kept = between(first:, inside: bends(height:, from:, to:), last:)
   use <- bool.guard(
     when: 2 + list.length(kept) > creature_path.most_points,
     return: [],
@@ -123,20 +105,17 @@ fn sample_at(
   |> result.replace_error(Nil)
 }
 
-/// The samples at the ground's own bends and steps between each two neighbouring samples that
-/// are more than the tolerance apart in height. The ground is flat inside each triangle of a
-/// cell (`terrain.cell_width`), so along the chord it bends only where the chord crosses a
-/// side of a cell or one of its diagonals; with a sample at each, the ground between two
-/// samples is the straight line between them, and the simplified path keeps to the tolerance
-/// all along it. A side is read on both of its sides: a chunk's edge can step (a 3.4 drop at
-/// x 4640 of the Eastern ground), and the places a hole or a missing file leaves are left out.
-/// Where two neighbours are within the tolerance of each other the ground is not read between
-/// them.
+/// The samples at the ground's own bends and steps along the chord, in the order of the chord. The
+/// ground is flat inside each triangle of a cell (`terrain.cell_width`), so along the chord it
+/// bends only where the chord crosses a side of a cell or one of its diagonals; with a sample
+/// at each, the ground between two samples is the straight line between them, and the
+/// simplified path keeps to the tolerance all along it. A side is read on both of its sides: a
+/// chunk's edge can step (a 3.4 drop at x 4640 of the Eastern ground), and the places a hole
+/// or a missing file leaves are left out.
 fn bends(
   height height: Height,
   from from: Place,
   to to: Place,
-  samples samples: List(Sample),
 ) -> List(Sample) {
   let start_across = start_place.x(from)
   let start_down = start_place.z(from)
@@ -147,41 +126,20 @@ fn bends(
     #(start_across +. start_down, across +. down),
     #(start_across -. start_down, across -. down),
   ]
-  let pairs = list.window_by_2(samples)
-  let steep =
-    list.map(pairs, fn(pair) {
-      float.absolute_value({ pair.1 }.y -. { pair.0 }.y) >. tolerance
-    })
-  list.zip(pairs, list.window([False, ..list.append(steep, [False])], 3))
-  |> list.filter(fn(pair_and_around) { list.contains(pair_and_around.1, True) })
-  |> list.map(fn(pair_and_around) { pair_and_around.0 })
-  |> list.flat_map(fn(pair) {
-    let after = { pair.0 }.fraction
-    let before = { pair.1 }.fraction
-    list.append(
-      crossings(lines: sides, after:, before:)
-        |> list.flat_map(fn(fraction) {
-          [fraction -. beside, fraction +. beside]
-        }),
-      crossings(lines: diagonals, after:, before:),
-    )
-  })
+  crossings(lines: sides)
+  |> list.flat_map(fn(fraction) { [fraction -. beside, fraction +. beside] })
+  |> list.append(crossings(lines: diagonals))
   |> list.filter(fn(fraction) { fraction >. 0.0 && fraction <. 1.0 })
+  |> list.sort(float.compare)
   |> list.filter_map(fn(fraction) { sample_at(height:, from:, to:, fraction:) })
 }
 
-/// The fractions of the chord, between `after` and `before`, where it crosses one of the
-/// lines, each given as its value at the chord's start and its change along the chord: the
-/// lines are at a multiple of the cell's width. Two crossings that are the same point (at a
-/// cell's corner) are given once.
-fn crossings(
-  lines lines: List(#(Float, Float)),
-  after after: Float,
-  before before: Float,
-) -> List(Float) {
-  list.flat_map(lines, fn(line) {
-    multiples(start: line.0, slope: line.1, after:, before:)
-  })
+/// The fractions of the chord, between its ends, where it crosses one of the lines, each given
+/// as its value at the chord's start and its change along the chord: the lines are at a
+/// multiple of the cell's width. Two crossings that are the same point (at a cell's corner)
+/// are given once.
+fn crossings(lines lines: List(#(Float, Float))) -> List(Float) {
+  list.flat_map(lines, fn(line) { multiples(start: line.0, slope: line.1) })
   |> list.sort(float.compare)
   |> list.fold([], fn(found, fraction) {
     case found {
@@ -192,19 +150,13 @@ fn crossings(
   |> list.reverse
 }
 
-/// The fractions strictly between `after` and `before` at which `start + slope * fraction` is
-/// a multiple of the cell's width.
-fn multiples(
-  start start: Float,
-  slope slope: Float,
-  after after: Float,
-  before before: Float,
-) -> List(Float) {
+/// The fractions strictly between 0 and 1 at which `start + slope * fraction` is a multiple of
+/// the cell's width.
+fn multiples(start start: Float, slope slope: Float) -> List(Float) {
   use <- bool.guard(when: slope == 0.0, return: [])
-  let one = start +. slope *. after
-  let other = start +. slope *. before
-  let first = float.ceiling(float.min(one, other) /. terrain.cell_width)
-  let last = float.floor(float.max(one, other) /. terrain.cell_width)
+  let other = start +. slope
+  let first = float.ceiling(float.min(start, other) /. terrain.cell_width)
+  let last = float.floor(float.max(start, other) /. terrain.cell_width)
   int.range(
     from: float.truncate(first),
     to: float.truncate(last) + 1,
@@ -215,7 +167,7 @@ fn multiples(
     { int.to_float(multiple) *. terrain.cell_width -. start } /. slope
   })
   |> list.filter(fn(fraction) {
-    fraction >. after +. same_point && fraction <. before -. same_point
+    fraction >. same_point && fraction <. 1.0 -. same_point
   })
 }
 

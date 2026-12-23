@@ -159,6 +159,30 @@ pub fn two_modifiers_on_one_property_apply_in_the_order_they_started_test() -> N
   assert unit_properties.value(properties: both, property: move_speed) == 3.0
 }
 
+/// Spell4Effects 83071 (Unstoppable Force) sets the armor's maximum to x * 0 - 1, and
+/// 199194 (Barrier) adds 1. That an infinite maximum stays infinite under a later grant
+/// is the server's guess, which `gaps` states.
+pub fn an_infinite_interrupt_armor_maximum_stays_infinite_under_a_later_grant_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let armor = unit_properties.interrupt_armor_threshold
+  let infinite = modifier(property: armor, multiplier: 0.0, flat: -1.0)
+  let grant = fn(points) { unit_properties.interrupt_armor_modifier(points:) }
+  use #(name, started, expected) <- list.each([
+    #("infinite alone", [infinite], -1.0),
+    #("infinite, then 1 point", [infinite, grant(1)], -1.0),
+    #("infinite, then 2 points", [infinite, grant(2)], -1.0),
+    #("1 point, then infinite", [grant(1), infinite], -1.0),
+    #("1 point, then 2 points", [grant(1), grant(2)], 3.0),
+  ])
+  let held =
+    list.index_fold(started, fresh(), fn(properties, modifier, index) {
+      let source = cast_support.source_of(cast_id: index + 1, effect_id: index)
+      unit_properties.apply(properties:, source:, modifier:).0
+    })
+  assert unit_properties.value(properties: held, property: armor) == expected
+    as name
+}
+
 pub fn ending_a_modifier_works_the_value_out_again_from_the_base_test() -> Nil {
   use <- owned_test.run(5000)
   let double = modifier(property: move_speed, multiplier: 2.0, flat: 0.0)
@@ -403,7 +427,8 @@ pub fn a_table_missing_a_row_the_rules_read_fails_the_load_by_name_test() -> Nil
 // `Creature2Tier`, `UnitProperty2`).
 const beast_bases = [
   #(0, 10.466758728027344),
-  #(7, 52.6204948425293),
+  // The formula's 52.6204948425293 plus 14 x the Stamina below, one 32-bit float.
+  #(7, 66.62049865722656),
   #(26, 0.0),
   #(27, 0.0),
   #(28, 0.0),
@@ -455,7 +480,7 @@ pub fn creature_bases_match_virtual_battle_beast_test() -> Nil {
   })
   let properties = unit_properties.of_creature(bases:, level: 1)
   assert unit_properties.value(properties:, property: base_health)
-    == 52.6204948425293
+    == 66.62049865722656
     as "a creature's value starts at its base"
 }
 

@@ -80,7 +80,9 @@
 ////   the amount the sale paid, in the currency it paid, at whichever vendor is open. The
 ////   answer is the buy's, with
 ////   the reason 16 (Item.CodeEnumItemUpdateReason Buyback) and then a 0xBD naming the entry,
-////   which leaves the list; an answer that saved nothing leaves the list as it was.
+////   which leaves the list; an answer that saved nothing leaves the list as it was. An item
+////   that does not stack is made again under the id it was sold with, since what it is sent
+////   with comes from that id (genesis_prime/shared/item/sent_words).
 //// - **Given items** are a purchase of no cost in credits with no vendor: the checks of the
 ////   inventory (8 above), the roll and the placement are the buy's, the reason is 4 (Cheat),
 ////   which the client shows as a loot-channel notice (`opcode.0x111.reason_cheat`), and no
@@ -142,7 +144,7 @@ import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
 import gleam/bool
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 
@@ -153,12 +155,13 @@ pub const message_id = vendor_purchase_message.message_id
 pub const buy_back_message_id = vendor_buyback.message_id
 
 /// What a purchase is: an item of the open vendor's stock (0x00BE), an entry of the
-/// player's buyback list, by the id it was added with (0x00BB), or items a development
-/// command gives. The store is asked the same for all three; they differ in the price, the
-/// reason the client shows, the entry that leaves the list and the words of the reply.
+/// player's buyback list, by the id it was added with (0x00BB) and the id its sold stack
+/// had, or items a development command gives. The store is asked the same for all three;
+/// they differ in the price, the item id the made stack takes, the reason the client shows,
+/// the entry that leaves the list and the words of the reply.
 pub type Kind {
   Bought
-  BoughtBack(buyback_id: Int)
+  BoughtBack(buyback_id: Int, item_guid: Int)
   /// Items a development command gives: a purchase of no cost with no vendor, shown with
   /// the Cheat reason, whose answer writes no credit frame and ends in a system line.
   Given
@@ -187,6 +190,7 @@ pub type Purchase {
     grow: List(store.StackGrowth),
     make: List(store.NewStack),
     satchel: List(store.MaterialChange),
+    reuse_item_guid: Option(Int),
   )
 }
 
@@ -358,7 +362,10 @@ pub fn take_back(
         }
         Ok(entry) ->
           asked(
-            kind: BoughtBack(buyback_id: entry.buyback_id),
+            kind: BoughtBack(
+              buyback_id: entry.buyback_id,
+              item_guid: entry.item_guid,
+            ),
             unit_id: window.unit_id,
             item2_id: entry.item2_id,
             items_bought: entry.quantity,
@@ -645,6 +652,12 @@ fn asked(
           grow:,
           make:,
           satchel: routed.changes,
+          // An item that does not stack is sold whole, so its row is gone and its id is
+          // free; a sale from a stack may leave the id in use.
+          reuse_item_guid: case kind {
+            BoughtBack(item_guid:, ..) if limit == 1 -> Some(item_guid)
+            BoughtBack(..) | Bought | Given | Looted | Taking(..) -> None
+          },
         ),
         logged:,
       ))
@@ -801,6 +814,7 @@ pub fn request(
     make: purchase.make,
     satchel: purchase.satchel,
     item2_id: purchase.item2_id,
+    reuse_item_guid: purchase.reuse_item_guid,
   ))
 }
 
@@ -822,6 +836,7 @@ pub type Answered {
 /// no item, amount, entry or satchel count and takes no drop; a saved one applies the changes
 /// the purchase carried and, for a take, names the drop it took from the holder.
 pub fn answered(
+  tables tables: table_store.Tables,
   purchase purchase: Purchase,
   items items: List(HeldItem),
   currencies currencies: Currencies,
@@ -840,7 +855,7 @@ pub fn answered(
       }
       let #(buyback, removal) = case purchase.kind {
         Bought | Given | Looted | Taking(..) -> #(buyback, [])
-        BoughtBack(buyback_id:) -> #(
+        BoughtBack(buyback_id:, ..) -> #(
           Buyback(
             ..buyback,
             entries: list.filter(buyback.entries, fn(entry) {
@@ -888,7 +903,12 @@ pub fn answered(
             ))
           }),
           list.map(made, fn(item) {
-            Send(item_frame.held_item_frame(item:, now_unix_ms:, reason:))
+            Send(item_frame.held_item_frame(
+              tables:,
+              item:,
+              now_unix_ms:,
+              reason:,
+            ))
           }),
           removal,
           case purchase.kind {
@@ -935,6 +955,7 @@ pub fn answered(
       )
     store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Sold(..)
     | store.TurnedIn(..)
     | store.CurrencySet(..)
@@ -995,7 +1016,7 @@ pub fn not_bought(purchase purchase: Purchase) -> String {
     <> int.to_string({ purchase.item2_id }.value)
   case purchase.kind {
     Bought -> "the purchase of " <> what <> priced
-    BoughtBack(buyback_id:) ->
+    BoughtBack(buyback_id:, ..) ->
       "the buy back of entry "
       <> int.to_string(buyback_id)
       <> ", "

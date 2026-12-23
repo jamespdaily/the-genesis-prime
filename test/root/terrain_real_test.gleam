@@ -7,6 +7,7 @@ import data/world/terrain_support
 import envoy
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/residence/residence_map
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
@@ -32,6 +33,7 @@ import shared/creature/spawn_support
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/game_wire_support
 import support/whole_data
 import tools/import_world_data
 import tools/owned_test
@@ -338,7 +340,10 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       row.world_id == world_id && has_no_file(row)
     })
   }
-  // The stands of a world no stored spawn is in: 252 receiver stands and 618 talk, use and
+  // Two of the rows stand in the Ruins of Kel Voreth (World 1336), which holds stored spawns, so
+  // the markers there are served: the quest receiver 47082 and 59545, whom objective 18148 has
+  // killed.
+  // The stands of a world no stored spawn is in: 253 receiver stands and 618 talk, use and
   // choice stands stand outside World 3460; the ones in a world with no stored spawn read no
   // ground at all.
   let in_no_stored_world =
@@ -357,7 +362,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.length(in_no_stored_world),
       list.count(in_no_stored_world, has_no_read),
     ]
-    == [2965, 511, 870, 356, 29, 4, 27, 0, 323, 323]
+    == [2967, 511, 871, 356, 29, 4, 27, 0, 323, 323]
     as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, and those in a world no stored spawn is in, with no read among them"
 }
 
@@ -582,7 +587,9 @@ pub fn a_marker_and_creature_are_placed_once_for_each_unit_the_quest_needs_test(
 /// Virtual Defense Daguns of 0008_spawn.sql (Creature2 73465, World 3460), each at a retail
 /// beast's offset from marker 51739 applied to marker 52898. Migration 0060 sets each one's
 /// height to the ground read at its place, so each stands within 0.001 of the read (the three
-/// decimals it writes, and the float32 column). Any other such row stands within the 2 m the
+/// decimals it writes, and the float32 column). A row of World 1229, the Skyplot, stands on a
+/// plot's deck, a model the terrain does not hold (the ground there is 7.5 m under the plot), so
+/// its height is held to the plot's own entry. Any other such row stands within the 2 m the
 /// client lifts a unit by.
 pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -618,8 +625,14 @@ pub fn every_server_choice_spawn_row_stands_within_the_client_lift_of_the_ground
     })
   assert list.count(chosen, fn(row) { row.4 == 73_465 && row.0 == 3460 }) == 27
     as "the 27 Virtual Defense Daguns of World 3460 are server-choice rows"
+  let #(on_plots, on_ground) =
+    list.partition(chosen, fn(row) { row.0 == residence_map.skyplot_world_id })
+  assert list.all(on_plots, fn(row) {
+    float.absolute_value(row.2 -. game_wire_support.skyplot_entry.1) <=. 2.0
+  })
+    as "a server-choice row of the Skyplot stands within 2 m of the height a player arrives at"
   let off_the_ground =
-    list.filter_map(chosen, fn(row) {
+    list.filter_map(on_ground, fn(row) {
       let #(world_id, x, y, z, creature_id) = row
       let assert Ok(ground) = dict.get(grounds, world_id)
         as "a server-choice row is in a world with a ground"

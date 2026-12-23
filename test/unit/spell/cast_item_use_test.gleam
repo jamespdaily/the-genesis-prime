@@ -184,6 +184,7 @@ fn used_with(
     },
     activations: activate.activations(tables:),
     shortcuts: shortcut_spell.shortcuts(tables:),
+    tables:,
     item_cast_of: fn(item) {
       cast_state.Item(
         item_level: passed_in_value.level_of_item(tables:, item2_id: item),
@@ -1060,6 +1061,7 @@ pub fn an_item_use_spends_only_when_its_cast_starts_test() -> Nil {
     as "an accepted press starts a cast"
   assert press
     == cast_state.ItemPress(
+      open_sets: [],
       client_cast_id: clients_cast_id,
       spell4_id: 26_663,
       place: the_item_place,
@@ -2356,4 +2358,40 @@ pub fn a_known_recipe_item_with_its_quest_unmet_is_refused_28_before_180_test() 
     as "the client's quest check (28) comes before the server's own 180"
   assert pressed(throwing()) == [#(clients_cast_id, 36_956, 180)]
     as "with the quest held the server's 180 answers a recipe the player holds"
+}
+
+/// Item2 41263 casts Spell4 67740, whose caster prerequisite 36092 asks that set 1 is not open
+/// (`Item2.action_set_unlock`): with it open the press is answered 151 before anything is spent;
+/// with it not open the press carries the set to open.
+pub fn an_unlock_item_for_an_open_set_is_refused_before_the_spend_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let caster = questless()
+  let used = fn(open_sets) {
+    used_with(
+      tables: tables(),
+      state: cast_state.new(),
+      caster: cast_state.Caster(
+        ..caster,
+        player: prerequisite.Player(..caster.player, open_sets:),
+      ),
+      held: Some(41_263),
+      charges: 1,
+      body: the_body(
+        client_cast_id: clients_cast_id,
+        item: the_item_place,
+        target_unit_id: its_unit,
+      ),
+      target: activate.Unseen,
+      at: 1000,
+    )
+  }
+  let assert Ok(cast_state.Frames(cast: after, effects:)) = used([0, 1])
+    as "an item for an open set is answered, not started"
+  assert support.refused_with(effects:) == [#(clients_cast_id, 67_740, 151)]
+  assert after.press_watermark == None && support.started_timers(effects:) == []
+    as "it takes no press id and starts nothing, so no spend follows and the item is kept"
+  let assert Ok(cast_state.Started(press:, ..)) = used([0])
+    as "an item for a set not open starts its cast"
+  assert press.open_sets == [1] && press.teaches == []
+    as "and the press carries the set to open"
 }

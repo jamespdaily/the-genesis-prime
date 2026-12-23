@@ -288,6 +288,23 @@ pub fn the_ability_book_tiers_are_a_count_and_a_base_a_tier_and_a_set_each_test(
   )
 }
 
+pub fn the_tier_frame_for_a_gated_ability_encodes_to_the_clients_0x1a0_layout_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The Spellslinger's gated ability (Spell4Base 23274) at tier 0 while its AMP is not picked
+  // and at tier 1 once it is, both in set 0; the bytes were packed by the script that packed
+  // the vector above.
+  message_support.assert_codec(
+    name: "opcode.0x1a0: a count of 2 in 32 bits, then Spell4Base 23274 at tier 0 and at tier 1 of set 0, each a base in 18 bits, a tier in 4 and a set in 3",
+    body: message_support.hex("02 00 00 00 ea 5a 00 d4 b5 08 00"),
+    value: AbilityTiers(tiers: [
+      AbilityTier(spell4_base_id: 23_274, tier: 0, action_set_index: 0),
+      AbilityTier(spell4_base_id: 23_274, tier: 1, action_set_index: 0),
+    ]),
+    encode: ability_tiers.encode,
+    decode: ability_tiers.decode,
+  )
+}
+
 pub fn an_action_set_is_an_index_a_value_a_result_and_its_shortcuts_test() -> Nil {
   use <- owned_test.run(5000)
   message_support.assert_codec(

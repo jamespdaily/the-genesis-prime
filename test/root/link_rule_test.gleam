@@ -15,6 +15,8 @@ import genesis_prime/connection/intent
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/create_character
 import genesis_prime/data/message/delete_character.{DeleteCharacter}
+import genesis_prime/data/message/delete_character_result.{DeleteCharacterResult}
+import genesis_prime/data/message/delete_result
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, AccountDisconnected, LostUserServer,
 }
@@ -37,14 +39,15 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/account_session.{Claimed, TakenOver}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/client_connection
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{type Holder, Holder, Kept}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/client_refusal
 import genesis_prime/platform/socket/encrypted_frame.{GameWrapper}
 import genesis_prime/platform/socket/exchange.{
-  AskHandOff, AskSessions, AskStore, FromGame, FromHandOff, FromSessions,
-  FromStore,
+  AskGame, AskHandOff, AskSessions, AskStore, FromGame, FromHandOff,
+  FromSessions, FromStore,
 } as _
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
@@ -53,9 +56,9 @@ import genesis_prime/platform/step/step.{
   StoppedWaiting, TimerId, Watch, WatchId, Write,
 }
 import genesis_prime/platform/store/store.{
-  AccountId, Listed, Select, Unavailable,
+  AccountId, GuildId, Listed, Select, Unavailable,
 }
-import genesis_prime/unit/exchange.{FromMap}
+import genesis_prime/unit/exchange.{FromMap, TellGuilds}
 import genesis_prime/unit/message as unit_message
 import gleam/bit_array
 import gleam/int
@@ -678,7 +681,7 @@ pub fn the_select_answer_rows_test() -> Nil {
     case selected {
       Ok(#(select, effects)) -> #(
         in_select(select),
-        list.map(effects, select_out(_, stage)),
+        list.flat_map(effects, select_out(_, stage)),
       )
       Error(Nil) -> #(
         stage,
@@ -811,14 +814,69 @@ pub fn the_select_answer_rows_test() -> Nil {
   ])
 }
 
-/// What character select's effect is as the link's output: the writes under the link's
-/// cipher, a warning as a log line, the ask as the store's.
-fn select_out(effect: character_select.Effect, stage: Stage) -> Out {
+/// What character select's effect is as the link's outputs: the writes under the link's
+/// cipher, a warning as a log line, the ask as the store's, a tell of the guilds service
+/// between the opening and the closing of a watch on it.
+fn select_out(effect: character_select.Effect, stage: Stage) -> List(Out) {
   case effect {
-    character_select.Send(frame:) -> wrote(frame, cipher_of(stage))
-    character_select.Warn(text:) -> line(LogWarning, text)
-    character_select.Ask(request:) -> store_ask(request)
+    character_select.Send(frame:) -> [wrote(frame, cipher_of(stage))]
+    character_select.Warn(text:) -> [line(LogWarning, text)]
+    character_select.Ask(request:) -> [store_ask(request)]
+    character_select.TellGuilds(message:) -> [
+      Do(Watch(game_link.guilds_watch, step.Guilds)),
+      Do(
+        OwnEffect(step.Tell(
+          to: step.Guilds,
+          request: AskGame(TellGuilds(message:)),
+        )),
+      ),
+      Do(step.Unwatch(game_link.guilds_watch)),
+    ]
   }
+}
+
+/// The delete of a guild's member succeeds whether or not the service runs: the watch is
+/// opened only to carry the tell and closed in the same step, so no end of it comes back, and
+/// with no service the shell drops the tell with a log line.
+pub fn guild_delete_member_tells_the_service_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let deleting =
+    character_select.delete_requested(
+      account_id: AccountId(7),
+      request: DeleteCharacter(character_id: 5),
+    ).0
+  let stage = InCharacterSelect(holder: holder(), select: deleting)
+  let answer =
+    store.Deleted(answer: store.CharacterDeletedFromGuild(guild_id: GuildId(3)))
+  let #(_, outs) =
+    game_link.step(
+      at(stage),
+      now(),
+      AskAnswered(step.Answer(FromStore(store.ForSelect(answer)))),
+    )
+  let assert [watch, tell, unwatch, deleted] = outs
+  assert watch == Do(Watch(game_link.guilds_watch, step.Guilds))
+  assert tell
+    == Do(
+      OwnEffect(step.Tell(
+        to: step.Guilds,
+        request: AskGame(
+          TellGuilds(message: guilds_rule.CharacterGone(
+            guild: GuildId(3),
+            character: store.character_id(5),
+          )),
+        ),
+      )),
+    )
+  assert unwatch == Do(step.Unwatch(game_link.guilds_watch))
+  let assert Ok(body) =
+    delete_character_result.encode(DeleteCharacterResult(
+      result: delete_result.DeleteOk,
+      data: 0,
+    ))
+    as "0x00E6 encodes"
+  assert deleted
+    == wrote(Frame(delete_character_result.message_id, body), cipher_of(stage))
 }
 
 // ---- 5. an answer where no ask is out ----
@@ -1073,7 +1131,7 @@ pub fn the_frames_of_character_select_rows_test() -> Nil {
   ) {
     #(
       InCharacterSelect(holder: holder(), select: step.0),
-      list.map(step.1, select_out(_, selecting())),
+      list.flat_map(step.1, select_out(_, selecting())),
     )
   }
   run([
@@ -1209,7 +1267,7 @@ pub fn the_link_playing_rows_test() -> Nil {
           after_refusal,
           [
             line(LogWarning, "refused"),
-            ..list.map(refused.1, select_out(_, Playing(holder())))
+            ..list.flat_map(refused.1, select_out(_, Playing(holder())))
           ],
         ),
         Row(
@@ -2006,7 +2064,7 @@ pub fn the_character_messages_while_a_claim_or_an_end_is_pending_rows_test() -> 
           claim_with(claiming_playing(1), ResumeRefused(character_id: 42)),
           AskAnswered(step.Answer(FromSessions(Claimed))),
           InCharacterSelect(holder: holder(), select: refused.0),
-          list.map(refused.1, select_out(_, selecting())),
+          list.flat_map(refused.1, select_out(_, selecting())),
         ),
         Row(
           "ToSelect while the connection ends is dropped: Ended follows",

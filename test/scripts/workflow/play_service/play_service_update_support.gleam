@@ -214,19 +214,7 @@ pub fn prepare(
       script.1,
     )
   })
-  support.plant(scene:, key: support.info, answer: quiet)
-  support.plant(scene:, key: "network.exists", answer: quiet)
-  support.plant(scene:, key: support.ready, answer: quiet)
-  support.plant_status(
-    scene:,
-    name: support.database_container,
-    status: "running",
-  )
-  support.plant(
-    scene:,
-    key: "running." <> support.database_container,
-    answer: Answer(..quiet, output: "true\n"),
-  )
+  support.plant_database_up(scene)
   let #(status, log) = case server {
     ComesUp -> #("running 0 0", "genesis serves the STS login\n")
     DoesNotComeUp -> #("exited 1 0", "starting\n")
@@ -244,7 +232,16 @@ pub fn prepare(
     answer: Answer(..quiet, exits: [1, 0]),
   )
   list.each(
-    ["build", "scan", "migrate", "server", "images", "image.prune", "rmi"],
+    [
+      "build",
+      "scan",
+      "tag",
+      "migrate",
+      "server",
+      "images",
+      "image.prune",
+      "rmi",
+    ],
     fn(key) { support.plant(scene:, key:, answer: quiet) },
   )
   plant_checks(scene:, exit: 0, output: "completed:success\n")
@@ -262,6 +259,80 @@ pub fn plant_login(
     scene:,
     key: "token",
     answer: Answer(exits: [exit], output:, error: ""),
+  )
+}
+
+/// Plants the alerts' two settings in `env.sh`, and a fake `curl`
+/// that answers 200, so a posted alert is a call of the fakes and nothing leaves
+/// the machine.
+pub fn plant_alerts(scene: Scene) -> Nil {
+  support.plant_tool(scene:, name: "curl")
+  support.plant(
+    scene:,
+    key: "curl",
+    answer: Answer(exits: [0], output: "200", error: ""),
+  )
+  support.plant_home_file(
+    scene:,
+    name: "alert-token",
+    text: "DISCORD_BOT_TOKEN=planted\n",
+  )
+  let environment = scene.home <> "/env.sh"
+  support.plant_home_file(
+    scene:,
+    name: "env.sh",
+    text: read(environment)
+      <> "GENESIS_PLAY_ALERT_CHANNEL=1\nGENESIS_PLAY_ALERT_TOKEN_FILE="
+      <> scene.home
+      <> "/alert-token\n",
+  )
+}
+
+/// The alerts posted, in order: each `curl` call, which holds the message.
+pub fn alerts(scene: Scene) -> List(String) {
+  list.filter(support.calls(scene), string.starts_with(_, "curl "))
+}
+
+/// Makes every `podman build` fail, so no image of the commit ever exists.
+pub fn plant_failing_build(scene: Scene) -> Nil {
+  support.plant(
+    scene:,
+    key: "image.exists",
+    answer: Answer(..support.quiet, exits: [1]),
+  )
+  support.plant(
+    scene:,
+    key: "build",
+    answer: Answer(exits: [1], output: "", error: "no space\n"),
+  )
+}
+
+/// Makes the check of a built image fail, so the image must not be used.
+pub fn plant_refused_image(scene: Scene) -> Nil {
+  support.plant(
+    scene:,
+    key: "scan",
+    answer: Answer(..support.quiet, exits: [1]),
+  )
+}
+
+/// Makes a live session take the live lock while `podman build` runs.
+pub fn plant_live_lock_during_build(scene: Scene) -> Nil {
+  let assert Ok(Nil) =
+    simplifile.write(scene.fakes <> "/answers/build.livelock", "")
+  Nil
+}
+
+/// Plants the server container of `old_revision` as stopped: its labels say it
+/// does not run. A server started again afterwards answers as `prepare` planted.
+pub fn plant_stopped_server(scene: Scene) -> Nil {
+  support.plant(
+    scene:,
+    key: support.labels(support.server_container),
+    answer: Answer(
+      ..support.quiet,
+      output: old_revision <> " " <> address <> " false\n",
+    ),
   )
 }
 

@@ -70,9 +70,6 @@ import gleam/set.{type Set}
 ///   (genesis_prime/unit/spell/spell_surge).
 /// - The range of a vacuum, GameFormula 326's datafloat0, whose missing row fails the load
 ///   (genesis_prime/character/loot_take).
-/// - The spell areas: what each spell of those trees and of the tier plans strikes
-///   (genesis_prime/shared/spell/spell_area), built after the trees, which it reads from the built value: the list is in
-///   build order, and an edit rebuilds the derivations it is given in that order.
 /// - The activations: the spell each creature's right-click casts and the plans of those
 ///   spells, built after the ability trees' sources, whose missing GameFormula 414 row or
 ///   unreadable Prerequisite row fails the load (genesis_prime/shared/spell/activate).
@@ -101,6 +98,11 @@ import gleam/set.{type Set}
 ///   (genesis_prime/character/quest/tool_objective `candidate_spells`), and each spell an item
 ///   casts on its user, built after the ability trees' sources
 ///   (genesis_prime/unit/spell/shortcut_spell).
+/// - The spell areas: what each spell of the ability trees, the tier plans and the item spells
+///   that are played strikes (genesis_prime/shared/spell/spell_area), built after the trees,
+///   which it reads from the built value, and after the shortcut spells, which say which items
+///   are played: the list is in build order, and an edit rebuilds the derivations it is given
+///   in that order.
 /// - The dashes: the Spell4 of each of the four directions GameFormula 477 to 480 name and its
 ///   innate costs, whose missing rows fail the load (genesis_prime/unit/movement/dash).
 /// - The level-up fanfares: the plan of each tier of the Level Up spell, the cast a 0x07A5 is
@@ -195,7 +197,6 @@ pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
     spell_plan.amp_derivation(area_checked: spell_area.checker),
     spell_surge.derivation(),
     loot_take.derivation(),
-    spell_area.derivation(),
     activate.derivation(),
     objective_link.derivation(),
     objective_action.derivation(),
@@ -206,6 +207,7 @@ pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
     passed_in_value.derivation(),
     tool_link.derivation(),
     shortcut_spell.derivation(tool_spells: tool_objective.candidate_spells),
+    spell_area.derivation(item_spells: shortcut_spell.played_item_spells),
     level_up.derivation(),
     sprint_spell.derivation(),
     sprint_spell.combat_derivation(),

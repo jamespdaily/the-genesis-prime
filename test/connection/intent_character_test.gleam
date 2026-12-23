@@ -6,6 +6,9 @@
 ////   the client's readers, which `wire_client_message_test` reads against the
 ////   bytes the client sent in the recordings and `bit_stream_test` round-trips),
 ////   and the expected intent holds the record that was written.
+//// - The bodies of the seven group requests, the widths of the client's writers in order
+////   (`opcode.0x416`, `opcode.0x422`, `opcode.0x41a`, `opcode.0x42b`, `opcode.0x428`,
+////   `opcode.0x446`, `opcode.0x453`), as `game_connection_group_test` builds them.
 //// - The reader of the client stops with 0x80070026 when a body ends inside a
 ////   field (`character_message_vector_test`), so a body cut short is refused,
 ////   except where the body is empty (a row says so).
@@ -15,6 +18,7 @@
 import connection/intent_support
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/group
 import genesis_prime/character/intent/character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
@@ -23,10 +27,19 @@ import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
+import genesis_prime/character/trade/trade
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
+import genesis_prime/data/message/account_item_take_request.{
+  AccountItemTakeRequest,
+}
 import genesis_prime/data/message/action_set_save.{ActionSetSave}
+import genesis_prime/data/message/action_set_switch_request.{
+  ActionSetSwitchRequest,
+}
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
+import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
+import genesis_prime/data/message/bag_item_to_bank.{BagItemToBank}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/bug_report.{BugReport}
 import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
@@ -56,6 +69,18 @@ import genesis_prime/data/message/friendship_remove_by_name.{
 }
 import genesis_prime/data/message/friendship_set_note.{FriendshipSetNote}
 import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
+import genesis_prime/data/message/group_invite.{GroupInvite}
+import genesis_prime/data/message/group_invite_response.{GroupInviteResponse}
+import genesis_prime/data/message/group_kick.{GroupKick}
+import genesis_prime/data/message/group_leave.{GroupLeave}
+import genesis_prime/data/message/group_promote.{GroupPromote}
+import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
+import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
+import genesis_prime/data/message/guild_operation.{Leave}
+import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_register.{GuildRegister}
+import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/input_key_set.{InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
@@ -96,6 +121,9 @@ import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{VendorSale} as vendor_sale_message
 import genesis_prime/data/message/vendor_sell_junk.{VendorSellJunk}
+import genesis_prime/data/message/who_request.{WhoRequest}
+import genesis_prime/data/message/who_term.{Race}
+import genesis_prime/data/message/who_term_race.{WhoTermRace}
 import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/link/intent/reader
 import genesis_prime/link/routing.{AtWorld, InsideWorldMessage}
@@ -221,6 +249,8 @@ fn rows() -> List(Row) {
     RandomRollRequest(realm: 0, character_id: 0, min: 1, max: 100, result: 0)
   let flight = FlightPurchaseRequest(route_ids: [3, 4])
   let sit = ChairSitRequest(chair_unit_id: 7, always_zero: 0)
+  let reset = AmpResetRequest(action_set_index: 0, reset_type: 2, id: 220)
+  let switch = ActionSetSwitchRequest(action_set_index: 1)
   let stand =
     EmoteRequest(
       emote_id: 0,
@@ -228,6 +258,31 @@ fn rows() -> List(Row) {
       target_unit_id: 0,
       has_target: 0,
       silent: 0,
+    )
+  let part = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
+  let register =
+    GuildRegister(
+      unit_id: 40,
+      guild_type: 1,
+      name: "Moon",
+      master_rank_name: "Boss",
+      council_rank_name: "Mid",
+      member_rank_name: "Low",
+      standard: GuildStandard(
+        background_icon: part,
+        foreground_icon: part,
+        scan_lines: part,
+      ),
+      alternate_cost: 0,
+    )
+  let leave =
+    GuildOperationRequest(
+      realm_id: 1,
+      guild_id: 7,
+      rank: 0,
+      data: 0,
+      name: "Jo",
+      operation: Leave,
     )
   [
     Row(
@@ -375,6 +430,18 @@ fn rows() -> List(Row) {
       ),
       Refused,
       "0x0182, move an item",
+    ),
+    Row(
+      0x00B6,
+      bit_stream.must(
+        BagItemToBank(item_guid: 99, into_bank: 1),
+        bag_item_to_bank.encode,
+      ),
+      character.Inventory(
+        inventory.BankMoveRequested(BagItemToBank(item_guid: 99, into_bank: 1)),
+      ),
+      Refused,
+      "0x00B6, move a held item into the open bank",
     ),
     Row(
       0x017D,
@@ -691,6 +758,48 @@ fn rows() -> List(Row) {
       "0x014E, the request to sit in the chair of unit 7",
     ),
     Row(
+      0x0192,
+      <<7:32-little>>,
+      character.Trade(asked: trade.Invites(partner_unit_id: 7)),
+      Refused,
+      "0x0192, the invite of the player at unit 7",
+    ),
+    Row(
+      0x018C,
+      <<>>,
+      character.Trade(asked: trade.Accepts),
+      NothingToCut,
+      "0x018C, the accept of the invite",
+    ),
+    Row(
+      0x0191,
+      <<>>,
+      character.Trade(asked: trade.Declines),
+      NothingToCut,
+      "0x0191, the decline of the invite",
+    ),
+    Row(
+      0x018F,
+      <<>>,
+      character.Trade(asked: trade.Cancels),
+      NothingToCut,
+      "0x018F, the cancel of the trade",
+    ),
+    Row(
+      0x0151,
+      bit_stream.must(reset, amp_reset_request.encode),
+      character.AmpReset(request: reset),
+      Refused,
+      "0x0151, the Single reset of AMP 220 in set 0 as the client's writer packs it",
+    ),
+    Row(
+      0x0174,
+      bit_stream.must(switch, action_set_switch_request.encode),
+      character.ActionSetSwitched(request: switch),
+      Refused,
+      "0x0174, the switch to action set 1",
+    ),
+    Row(
       0x037E,
       bit_stream.must(stand, emote_request.encode),
       character.Emote(request: stand),
@@ -707,7 +816,138 @@ fn rows() -> List(Row) {
       Refused,
       "0x0400, the unlock request of the item at the first bag's fifth slot",
     ),
+    Row(
+      0x0839,
+      bit_stream.must(
+        AccountItemTakeRequest(entry_id: 41),
+        account_item_take_request.encode,
+      ),
+      character.AccountItemTake(request: AccountItemTakeRequest(entry_id: 41)),
+      Refused,
+      "0x0839, the take of the account inventory entry 41",
+    ),
+    Row(
+      0x0959,
+      bit_stream.must(
+        WhoRequest(terms: [Race(WhoTermRace(race_id: 1))], group_values: []),
+        who_request.encode,
+      ),
+      character.Who(
+        request: WhoRequest(
+          terms: [Race(WhoTermRace(race_id: 1))],
+          group_values: [],
+        ),
+      ),
+      Refused,
+      "0x0959, a who search for race 1",
+    ),
+    Row(
+      0x0416,
+      packed_text_pair("Zed Qu", "Aurin"),
+      character.Group(
+        group.Invites(GroupInvite(name: "Zed Qu", realm_name: "Aurin")),
+      ),
+      Refused,
+      "the writer of opcode.0x416: a name and a realm name",
+    ),
+    Row(
+      0x0422,
+      packed_text_pair("Zed Qu", "Aurin"),
+      character.Group(
+        group.AsksToJoin(GroupRequestJoin(name: "Zed Qu", realm_name: "Aurin")),
+      ),
+      Refused,
+      "the writer of opcode.0x422: a name and a realm name",
+    ),
+    Row(
+      0x041A,
+      message_support.packed([#(64, 0x1234), #(1, 1), #(32, 3)]),
+      character.Group(
+        group.AnswersInvite(GroupInviteResponse(
+          invite_id: 0x1234,
+          accepted: 1,
+          roles: 3,
+        )),
+      ),
+      Refused,
+      "the writer of opcode.0x41a: an invite id, one bit and a 32-bit roles word",
+    ),
+    Row(
+      0x042B,
+      message_support.packed([#(64, 0xABCDEF), #(1, 1)]),
+      character.Group(group.Leaves(GroupLeave(group_id: 0xABCDEF, disband: 1))),
+      Refused,
+      "the writer of opcode.0x42b: a group id and one bit",
+    ),
+    Row(
+      0x0428,
+      message_support.packed([#(64, 0xABCDEF), #(14, 7), #(64, 0x99)]),
+      character.Group(
+        group.Kicks(GroupKick(
+          group_id: 0xABCDEF,
+          realm_id: 7,
+          character_id: 0x99,
+        )),
+      ),
+      Refused,
+      "the writer of opcode.0x428: a group id, a realm id and a character id",
+    ),
+    Row(
+      0x0446,
+      message_support.packed([#(64, 0xABCDEF), #(14, 7), #(64, 0x99)]),
+      character.Group(
+        group.Promotes(GroupPromote(
+          group_id: 0xABCDEF,
+          realm_id: 7,
+          character_id: 0x99,
+        )),
+      ),
+      Refused,
+      "the writer of opcode.0x446: a group id, a realm id and a character id",
+    ),
+    Row(
+      0x0453,
+      message_support.packed(
+        list.flatten([
+          [#(64, 0x77), #(1, 1)],
+          text_bits("Bo"),
+          [#(1, 1)],
+        ]),
+      ),
+      character.Group(
+        group.AnswersRequest(GroupRequestAnswer(
+          request_token: 0x77,
+          accepted: 1,
+          requester_name: "Bo",
+          answers_request: 1,
+        )),
+      ),
+      Refused,
+      "the writer of opcode.0x453: a token, one bit, a name and one bit",
+    ),
+    Row(
+      0x0481,
+      bit_stream.must(register, guild_register.encode),
+      character.GuildRegister(register:),
+      Refused,
+      "0x0481, the founding of a guild at the registrar, unit 40",
+    ),
+    Row(
+      0x04B1,
+      bit_stream.must(leave, guild_operation_request.encode),
+      character.GuildOperation(request: leave),
+      Refused,
+      "0x04B1, the leaving of guild 7",
+    ),
   ]
+}
+
+fn text_bits(text text: String) -> List(#(Int, Int)) {
+  message_support.wide_text_bits(units: message_support.basic_units(text))
+}
+
+fn packed_text_pair(first: String, second: String) -> BitArray {
+  message_support.packed(list.flatten([text_bits(first), text_bits(second)]))
 }
 
 pub fn every_row_of_the_routing_table_the_character_owns_decodes_to_its_intent_or_is_refused_by_its_own_id_test() -> Nil {
@@ -932,6 +1172,37 @@ pub fn take_and_vacuum_routing_and_intent_rows_test() -> Nil {
     as "the message decodes"
   assert intent.owner_of(message: character_message) == reader.Character
     as "the take is the character's"
+}
+
+pub fn a_0x0151_reaches_the_character_as_a_reset_request_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The body the client's writer packs for a Single reset (type 2) of AMP 220 in set 0
+  // (`opcode.0x151`: set 3 bits, type 3 bits, id 32 bits; packed by hand, no recording holds it).
+  let body = message_support.hex("10 37 00 00 00")
+  assert routing.route(routing.AtWorld, routing.InsideWorldMessage, 0x0151)
+    == Ok(routing.AmpReset)
+    as "0x0151 is the AMP reset row in the world (opcode.0x151: sent through SendWorldMessage, so inside 0x038C)"
+  assert intent.for_character(message_id: 0x0151, body:)
+    == Ok(
+      character.AmpReset(request: AmpResetRequest(
+        action_set_index: 0,
+        reset_type: 2,
+        id: 220,
+      )),
+    )
+    as "the body decodes to the character's reset request"
+  assert intent_support.refused_as_undecoded(
+    outcome: intent.for_character(
+      message_id: 0x0151,
+      body: intent_support.cut_short(body),
+    ),
+    message_id: 0x0151,
+  )
+    as "0x0151 cut one byte short ends inside a field, so it is refused under its own id"
+  let assert Ok(message) = client_message.decode(message_id: 0x0151, body:)
+    as "the client message decodes"
+  assert intent.owner_of(message:) == reader.Character
+    as "the reset is the character's"
 }
 
 pub fn flight_purchase_malformed_request_ends_connection_test() -> Nil {

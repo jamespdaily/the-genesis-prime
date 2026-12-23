@@ -454,6 +454,8 @@ pub fn a_go_asked_carries_the_pose_its_cast_started_at_not_where_the_caster_stan
       rolls: [],
       heal_rolls: [],
       fired: False,
+      node_left_out: dict.new(),
+      stack_lodged: [],
     )
   let assert [child_asked] = support.goes_asked(effects: started)
     as "the parent's go starts the child, which asks for its own go"

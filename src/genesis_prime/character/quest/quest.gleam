@@ -94,6 +94,7 @@ import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/bool
 import gleam/dict
+import gleam/function
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -806,7 +807,7 @@ fn prerequisite_item(
 }
 
 /// The prerequisite an id names, loaded with the rows it nests.
-fn loaded_prerequisite(
+pub fn loaded_prerequisite(
   tables tables: table_store.Tables,
   prerequisite_id prerequisite_id: Int,
 ) -> Result(prerequisite.Prerequisite, prerequisite.LoadError) {
@@ -853,6 +854,17 @@ pub fn prerequisite_read(
   prerequisite_id prerequisite_id: Int,
   asker asker: Asker,
 ) -> Result(Nil, PrerequisiteFailure) {
+  prerequisite_told(tables:, prerequisite_id:, asker:, told: function.identity)
+}
+
+/// `prerequisite_read` for a caller that knows more of the player than the asker holds: `told`
+/// adds it to the subject before the check.
+pub fn prerequisite_told(
+  tables tables: table_store.Tables,
+  prerequisite_id prerequisite_id: Int,
+  asker asker: Asker,
+  told told: fn(prerequisite.Subject) -> prerequisite.Subject,
+) -> Result(Nil, PrerequisiteFailure) {
   use <- bool.guard(when: prerequisite_id == 0, return: Ok(Nil))
   case loaded_prerequisite(tables:, prerequisite_id:) {
     Error(error) ->
@@ -872,7 +884,7 @@ pub fn prerequisite_read(
           ),
           quests: Some(quests_of(asker:)),
         )
-      case prerequisite.check(prerequisite: loaded, subject:) {
+      case prerequisite.check(prerequisite: loaded, subject: told(subject)) {
         prerequisite.Passes -> Ok(Nil)
         prerequisite.Fails -> Error(PrerequisiteUnmet)
         prerequisite.NotRead(prerequisite_type:) ->
@@ -1569,7 +1581,7 @@ fn any_talkable(
     case fact {
       unit_facts.Creature(talkable:) | unit_facts.Object(talkable:) ->
         holds(talkable)
-      unit_facts.AnotherPlayer -> False
+      unit_facts.AnotherPlayer(..) -> False
     }
   })
 }

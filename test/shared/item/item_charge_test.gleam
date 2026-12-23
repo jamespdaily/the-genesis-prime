@@ -183,6 +183,7 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
     )
   let asked = fn(item: HeldItem, spend) {
     item_charge.request(
+      open_sets: [],
       spend:,
       item:,
       account_id: AccountId(7),
@@ -196,6 +197,7 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
     == Some(
       Items(
         SpendItem(
+          open_sets: [],
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: support.epoch(),
@@ -212,6 +214,7 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
     == Some(
       Items(
         SpendItem(
+          open_sets: [],
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: support.epoch(),
@@ -228,6 +231,7 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
     == Some(
       Items(
         DeleteItem(
+          open_sets: [],
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: support.epoch(),

@@ -8,6 +8,9 @@
 //// - The residence id is the map's instance (the issue's decision); the instance of a place
 ////   outside the Skyplot, or of a character with no residence, is 0 (a marked guess: the map
 ////   registry starts one map per `MapId`).
+//// - `World 1336`: the Ruins of Kel Voreth, type 11, a dungeon. A dungeon's instance is the
+////   character's id, so each character has its own copy (a marked guess: a player enters alone,
+////   the issue's decision).
 
 import character/world_entry_support as support
 import genesis_prime/character/residence/residence_map.{Leaves, Refused, Stays}
@@ -16,6 +19,8 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/store/store.{HeldResidence}
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import support/fixture_tables
+import support/place_support
 import tools/owned_test
 
 type Row {
@@ -76,15 +81,85 @@ pub fn a_go_outcome_refuses_the_skyplot_without_a_residence_and_stays_only_in_th
         outcome: Refused,
         why: "the Skyplot with no residence has no map to join: refused from another world",
       ),
+      Row(
+        current: MapId(world_id: 1336, instance: 7),
+        place: kel_voreth_place(),
+        holding: None,
+        outcome: Stays,
+        why: "a place in the character's own copy of the dungeon is in the map it is in",
+      ),
     ],
     fn(row) {
       assert residence_map.go_outcome(
+          tables: fixture_tables.shared(),
           current: row.current,
           place: row.place,
           residence: row.holding,
+          character_id: store.character_id(7),
         )
         == row.outcome
         as row.why
     },
   )
+}
+
+/// The dungeon's start, WorldLocation2 40297 to the metre.
+fn kel_voreth_place() -> Place {
+  place_support.at(
+    world_id: 1336,
+    world_zone_id: 1662,
+    x: 116.5,
+    y: -873.8,
+    z: 64.9,
+  )
+}
+
+/// A place in World 22, beside the dungeon's entrance.
+fn entrance_side_place() -> Place {
+  place_support.at(
+    world_id: 22,
+    world_zone_id: 1551,
+    x: -756.6,
+    y: -795.0,
+    z: -435.7,
+  )
+}
+
+pub fn a_dungeon_gives_each_character_its_own_copy_and_other_worlds_give_the_shared_map_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let tables = fixture_tables.shared()
+  let held = Some(HeldResidence(residence_id: 5, housing_property_info_id: 35))
+  let map = fn(place: Place, character_id: Int) {
+    residence_map.map_of(
+      tables:,
+      place:,
+      residence: held,
+      character_id: store.character_id(character_id),
+    )
+  }
+  assert map(kel_voreth_place(), 7) == MapId(world_id: 1336, instance: 7)
+    as "a stored place inside the dungeon is in the character's own copy"
+  assert map(kel_voreth_place(), 8) == MapId(world_id: 1336, instance: 8)
+    as "another character has another copy"
+  assert map(entrance_side_place(), 7) == MapId(world_id: 22, instance: 0)
+    as "an open world is the one shared map"
+  assert map(support.skyplot_place(), 7) == MapId(world_id: 1229, instance: 5)
+    as "the Skyplot is still the residence's map"
+  let go = fn(current: MapId, place: Place) {
+    residence_map.go_outcome(
+      tables:,
+      current:,
+      place:,
+      residence: None,
+      character_id: store.character_id(7),
+    )
+  }
+  assert go(MapId(world_id: 1336, instance: 7), kel_voreth_place()) == Stays
+    as "`!go` inside one's own copy stays in it"
+  assert go(MapId(world_id: 22, instance: 0), kel_voreth_place()) == Leaves
+    as "`!go` from outside leaves for one's own copy"
+  assert go(MapId(world_id: 1336, instance: 8), kel_voreth_place()) == Leaves
+    as "another character's copy is another map"
+  assert go(MapId(world_id: 1336, instance: 7), entrance_side_place()) == Leaves
+    as "a place outside the dungeon leaves it"
 }

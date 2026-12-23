@@ -38,7 +38,7 @@ import genesis_prime/shared/unit/unit_properties
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import qcheck
 import shared/creature/spawn_support
 import support/attacker_support
@@ -778,6 +778,7 @@ fn kind_table() -> List(#(Int, damage.ParameterKind, List(Question))) {
       IsReadOnCaster,
       IsFlat,
       IsTargetKind,
+      IsReadForACreature,
     ]),
     #(8, damage.Vital(unit: damage.TheCaster, vital: damage.MaximumHealth), [
       IsRead,
@@ -819,6 +820,7 @@ fn kind_table() -> List(#(Int, damage.ParameterKind, List(Question))) {
       IsReadOnCaster,
       IsFlat,
       IsTargetKind,
+      IsReadForACreature,
     ]),
     #(16, damage.Vital(unit: damage.TheCaster, vital: damage.MaximumShield), [
       IsRead,
@@ -1282,15 +1284,19 @@ pub fn finishing_on_the_caster_equals_the_casters_own_value_property_test() -> N
 
 pub fn a_creatures_formula_still_refuses_a_vital_kind_test() -> Nil {
   use <- owned_test.run(5000)
-  // A creature's formula reads the stats (1 to 5, 11), Assault and Support Power (12, 13)
-  // and the level (10); the vitals and the weapon kinds stay refused here. This is the
-  // server's gap, not the client's rule: the client's reader (0x140566ad0) reads vitals for
-  // any caster, and 5 retail specials (Spell4 60739, 42713, 39668, 53221, 56647) name a vital kind.
+  // A creature's formula reads the stats (1 to 5, 11), Assault and Support Power (12, 13),
+  // the level (10) and the struck unit's maximum health and shield (7, 15); the other vitals
+  // and the weapon kinds are refused. This is the server's gap, not the client's rule: the
+  // client's reader (0x140566ad0) reads every vital for any caster.
   assert damage.creature_unread(formula: one_parameter(kind: 7, factor: 0.5))
-    == Some(damage.Unread(parameter_kind: 7))
-    as "kind 7 is a vital kind and is not read for a creature caster"
+    == None
+    as "kind 7 is the struck unit's maximum health, which a creature's formula reads"
+  assert damage.creature_unread(formula: one_parameter(kind: 15, factor: 0.5))
+    == None
+    as "kind 15 is the struck unit's shield, which a creature's formula reads"
   assert damage.creature_unread(formula: one_parameter(kind: 23, factor: 0.5))
     == Some(damage.Unread(parameter_kind: 23))
+    as "kind 23 is a vital of the caster, which is refused"
 }
 
 /// The blows of the Crystal Guardian (Creature2 11925: difficulty 4, archetype 6, no attack

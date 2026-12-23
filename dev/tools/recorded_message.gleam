@@ -697,6 +697,7 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.SendChatLine(..)
     | client_message.SendWhisper(..)
     | client_message.CastAbility(..)
+    | client_message.CastAbilityAtPoint(..)
     | client_message.CastActivate(..)
     | client_message.CastObjectiveAbility(..)
     | client_message.ClientActivateUnit(..)
@@ -723,6 +724,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.RapidTransportRequest(..)
     | client_message.ActionSetSave(..)
     | client_message.ChooseResurrection(..)
+    | client_message.InstanceSettingsChosen(..)
+    | client_message.InstanceSettingsClosed(..)
     | client_message.WatchdogReport(..)
     | client_message.FrameTimeReport(..)
     | client_message.NetworkReport(..)
@@ -734,6 +737,9 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.OwnAuctionsRequest(..)
     | client_message.OwnCommodityOrdersRequest(..)
     | client_message.CreddExchangeRequest(..)
+    | client_message.TradeAccept(..)
+    | client_message.TradeDecline(..)
+    | client_message.TradeInvite(..)
     | client_message.TradeCancel(..)
     | client_message.GroupInvite(..)
     | client_message.GroupRequestJoin(..)
@@ -787,6 +793,8 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.RewardRotationRequest(..)
     | client_message.RewardTrackClaimRequest(..)
     | client_message.RandomRollRequest(..)
+    | client_message.AmpResetRequest(..)
+    | client_message.ActionSetSwitchRequest(..)
     | client_message.ChairSitRequest(..)
     | client_message.EmoteRequest(..)
     | client_message.FlightPurchaseRequest(..)
@@ -794,7 +802,9 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.GuildRegister(..)
     | client_message.GuildInviteResponse(..)
     | client_message.GuildOperationRequest(..)
-    | client_message.WhoRequest(..) -> Plain
+    | client_message.WhoRequest(..)
+    | client_message.AccountItemTakeRequest(..)
+    | client_message.BagItemToBank(..) -> Plain
   }
 }
 

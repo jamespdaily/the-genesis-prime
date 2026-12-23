@@ -508,11 +508,17 @@ pub fn gaps() -> List(gap.Entry) {
         <> int.to_string(agree.hidden_count(hidden: agree.NoEffectRows))
         <> " have no Spell4Effects row and "
         <> int.to_string(agree.hidden_count(hidden: agree.OtherEffects))
-        <> " other effects, which give nothing; whether retail sends a Proxy's child as a cast of its own, or folds it into the parent's go, is open until a retail capture of one shows it",
+        <> " other effects, which give no child cast and no recipe; whether retail sends a Proxy's child as a cast of its own, or folds it into the parent's go, is open until a retail capture of one shows it",
     ),
     gap.Entry(
       area: "Item sweep",
       missing: "an item the supply satchel takes (a crafting material, such as item 15634) is granted into the satchel and not a bag, so the bot has no item to use and lists it as not granted",
+    ),
+    gap.Entry(
+      area: "Item sweep",
+      missing: "a gathering tool's use from outside the tool slot is dropped and gets no answer: "
+        <> int.to_string(agree.gap_count(gap: agree.ToolOutOfSlot))
+        <> " item, 26828 (a test pickaxe with no equip slot), can only be used from a bag, and what retail answers there is not known",
     ),
     gap.Entry(
       area: "Item sweep",

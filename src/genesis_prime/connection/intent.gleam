@@ -16,6 +16,7 @@
 
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/group
 import genesis_prime/character/intent/character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/inventory
@@ -24,6 +25,7 @@ import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
+import genesis_prime/character/trade/trade
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/client_message.{type ClientMessage}
 import genesis_prime/data/message/create_character_carrier.{
@@ -156,26 +158,32 @@ fn taken(message message: ClientMessage) -> Taken {
       ByLink(link.Dropped(dropped.OwnCommodityOrders(request:)))
     client_message.CreddExchangeRequest(message: request) ->
       ByLink(link.Dropped(dropped.CreddExchange(request:)))
-    client_message.TradeCancel(message: cancel) ->
-      ByLink(link.Dropped(dropped.Trade(cancel:)))
+    client_message.TradeInvite(message: invite) ->
+      ByCharacter(
+        character.Trade(asked: trade.Invites(
+          partner_unit_id: invite.partner_unit_id,
+        )),
+      )
+    client_message.TradeAccept(message: _) ->
+      ByCharacter(character.Trade(asked: trade.Accepts))
+    client_message.TradeDecline(message: _) ->
+      ByCharacter(character.Trade(asked: trade.Declines))
+    client_message.TradeCancel(message: _) ->
+      ByCharacter(character.Trade(asked: trade.Cancels))
     client_message.GroupInvite(message: invite) ->
-      ByLink(link.Dropped(dropped.Group(request: dropped.Invites(invite:))))
+      ByCharacter(character.Group(asked: group.Invites(invite:)))
     client_message.GroupRequestJoin(message: request) ->
-      ByLink(link.Dropped(dropped.Group(request: dropped.AsksToJoin(request:))))
+      ByCharacter(character.Group(asked: group.AsksToJoin(request:)))
     client_message.GroupInviteResponse(message: response) ->
-      ByLink(
-        link.Dropped(dropped.Group(request: dropped.AnswersInvite(response:))),
-      )
+      ByCharacter(character.Group(asked: group.AnswersInvite(response:)))
     client_message.GroupLeave(message: leave) ->
-      ByLink(link.Dropped(dropped.Group(request: dropped.Leaves(leave:))))
+      ByCharacter(character.Group(asked: group.Leaves(leave:)))
     client_message.GroupKick(message: kick) ->
-      ByLink(link.Dropped(dropped.Group(request: dropped.Kicks(kick:))))
+      ByCharacter(character.Group(asked: group.Kicks(kick:)))
     client_message.GroupPromote(message: promote) ->
-      ByLink(link.Dropped(dropped.Group(request: dropped.Promotes(promote:))))
+      ByCharacter(character.Group(asked: group.Promotes(promote:)))
     client_message.GroupRequestAnswer(message: answer) ->
-      ByLink(
-        link.Dropped(dropped.Group(request: dropped.AnswersRequest(answer:))),
-      )
+      ByCharacter(character.Group(asked: group.AnswersRequest(answer:)))
     client_message.PlayerMovement(message: moves) ->
       ByUnit(unit.Moving(unit.PlayerMoved(moves:)))
     client_message.WorldZoneChanged(message: change) ->
@@ -202,6 +210,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.Camping(unit.CampOver(finished:)))
     client_message.CastAbility(message: press) ->
       ByUnit(unit.Casting(unit.Pressed(press:)))
+    client_message.CastAbilityAtPoint(message: press) ->
+      ByUnit(unit.Casting(unit.PressedAtPoint(press:)))
     client_message.AbilityHold(message: hold) ->
       ByUnit(unit.Casting(unit.KeyHeld(hold:)))
     client_message.CancelCast(message: cancel) ->
@@ -232,6 +242,9 @@ fn taken(message message: ClientMessage) -> Taken {
     client_message.Sprint(message: sprint) -> ByUnit(unit.Sprinting(sprint:))
     client_message.ToggleWeapons(message: toggle) ->
       ByUnit(unit.ToggledWeapons(toggle:))
+    client_message.InstanceSettingsChosen(message: choice) ->
+      ByUnit(unit.PortalChosen(choice:))
+    client_message.InstanceSettingsClosed(..) -> ByUnit(unit.PortalDialogClosed)
     client_message.CastBindPoint(message: press) -> ByUnit(unit.Binding(press:))
     client_message.StuckRecall(message: press) -> ByUnit(unit.Recalling(press:))
     client_message.RapidTransportRequest(message: press) ->
@@ -246,6 +259,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.LevelReplayed(asked:))
     client_message.ActionSetSave(message: save) ->
       ByCharacter(character.ActionSetSaved(save:))
+    client_message.ActionSetSwitchRequest(message: request) ->
+      ByCharacter(character.ActionSetSwitched(request:))
     client_message.InteractionRequest(message: request) ->
       ByCharacter(character.Interaction(interaction.RequestAsked(request:)))
     client_message.DialogResponsesShown(message: shown) ->
@@ -272,6 +287,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.Inventory(inventory.SplitRequested(request:)))
     client_message.ItemDelete(message: request) ->
       ByCharacter(character.Inventory(inventory.DeleteRequested(request:)))
+    client_message.BagItemToBank(message: request) ->
+      ByCharacter(character.Inventory(inventory.BankMoveRequested(request:)))
     client_message.SupplySatchelMoveIn(message: request) ->
       ByCharacter(character.SatchelMove(satchel_move.MoveInAsked(request:)))
     client_message.SupplySatchelMoveOut(message: request) ->
@@ -299,6 +316,8 @@ fn taken(message message: ClientMessage) -> Taken {
       )
     client_message.CharacterInfoRequest(message: asked) ->
       ByCharacter(character.Info(asked:))
+    client_message.WhoRequest(message: request) ->
+      ByCharacter(character.Who(request:))
     client_message.RewardRotationRequest(message: asked) ->
       ByCharacter(character.RewardRotationAsked(
         content_type: asked.content_type,
@@ -310,6 +329,10 @@ fn taken(message message: ClientMessage) -> Taken {
       ))
     client_message.RandomRollRequest(message: request) ->
       ByCharacter(character.Roll(request:))
+    client_message.AmpResetRequest(message: request) ->
+      ByCharacter(character.AmpReset(request:))
+    client_message.AccountItemTakeRequest(message: request) ->
+      ByCharacter(character.AccountItemTake(request:))
     client_message.ChairSitRequest(message: request) ->
       ByCharacter(character.ChairSit(request:))
     client_message.EmoteRequest(message: request) ->
@@ -383,9 +406,10 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_message.ChooseRealm(..)
     | client_message.PremiumLockboxKeyRequest(..)
     | client_message.TakeMeHomeRequest(..)
-    | client_message.GuildRegister(..)
-    | client_message.GuildInviteResponse(..)
-    | client_message.GuildOperationRequest(..)
-    | client_message.WhoRequest(..) -> Outside
+    | client_message.GuildInviteResponse(..) -> Outside
+    client_message.GuildRegister(message:) ->
+      ByCharacter(character.GuildRegister(register: message))
+    client_message.GuildOperationRequest(message:) ->
+      ByCharacter(character.GuildOperation(request: message))
   }
 }

@@ -5,9 +5,9 @@
 //// of an ability bag slot: its own id for the cast, the bag index the
 //// ability's item was added at (message 0x111 with location 4), the target
 //// unit id (0 for none) and a bit that is 1 for a press and 0 only under a
-//// console setting; a cast placed on the ground is message 0x9b, which the
-//// schema does not hold. Its fields are listed in `schema.toml` with the
-//// client's evidence, and the fact file's `opcode.0x9a` names the message.
+//// console setting; a cast placed on the ground is message 0x9b. Its fields
+//// are listed in `schema.toml` with the client's evidence, and the fact file's
+//// `opcode.0x9a` names the message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import gleam/result

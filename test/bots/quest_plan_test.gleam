@@ -52,8 +52,8 @@ import gleam/order
 import gleam/result
 import gleam/set
 import gleam/string
-import support/client_tables
 import shared/quest/prerequisite_support
+import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_plan_support
@@ -1207,6 +1207,36 @@ pub fn an_activation_cooldown_the_tables_do_not_give_is_an_error_and_never_a_wai
   )
 }
 
+pub fn a_press_waits_the_longest_time_that_an_earlier_press_of_its_spell_holds_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 73605's activate spell 34681 opens an interaction (castMethod 5) and Creature2
+  // 73463's, 85452, opens none (castMethod 0); each row sets the spell's own cooldown. The
+  // client opens no new interaction for 1000 ms after the last (`0x14039ce20`).
+  let rows = [
+    #(73_605, 34_681, 0, 0, 1000),
+    #(73_605, 34_681, 0, 1500, 1500),
+    #(73_605, 34_681, 5000, 1500, 5000),
+    #(73_463, 85_452, 0, 0, 0),
+    #(73_463, 85_452, 0, 1500, 1500),
+    #(73_463, 85_452, 5000, 1500, 5000),
+  ]
+  use #(creature, spell4_id, own_ms, cooldown_ms, wait_ms) <- list.each(rows)
+  use tables <- fixture_tables.changed(table: "Spell4", id: spell4_id, with: [
+    #("spellCoolDown", Integer(own_ms)),
+  ])
+  assert quest_plan.activation_wait_ms(tables:, creature:, cooldown_ms:)
+    == wait_ms
+    as {
+      "the wait of Creature2 "
+      <> int.to_string(creature)
+      <> " with its spell's own cooldown of "
+      <> int.to_string(own_ms)
+      <> " ms and a global one of "
+      <> int.to_string(cooldown_ms)
+      <> " ms"
+    }
+}
+
 pub fn the_departure_takes_the_terminal_of_the_bots_veteran_landing_test() -> Nil {
   // deadline: 5 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)
@@ -1812,7 +1842,7 @@ pub fn the_bots_asker_reads_the_checker_the_connections_does_test() -> Nil {
   assert asker.checker.achievements == Some(dict.new())
     as "the asker's checker holds a copy of the achievements, an empty one"
   assert asker.checker.book
-    == ability_book.bag(loadout: family.loadout, level: 5, house_item: False)
+    == ability_book.bag(loadout: family.loadout, level: 5)
     as "the asker's checker holds the class's ability bag at the log's level"
   assert asker.checker.book != [] as "the bag is not empty"
   assert asker.player == quest_plan.wearer_of(tables:, family:, log:).player
@@ -3356,16 +3386,17 @@ pub fn a_run_stopped_on_an_unreadable_check_has_no_refusals_and_keeps_its_stop_t
   // deadline: 10 s measured: an edited row over the fixture tables
   use <- owned_test.run(60_000)
   // A Prerequisite row that nests itself cannot be loaded (a row the tables lack fails the
-  // check with code 12 instead). 3480 is edited to name 4106, and 4106 to nest itself, so the
+  // check with code 12 instead). 2239 is a row no other fixture row names, since a creature's
+  // would fail the load itself. 3480 is edited to name it, and it to nest itself, so the
   // check of 3480 cannot be made: the plan stops with the check's words, and the account of the
   // log is that same stop, not a partial count (`ChecksUnreadable`).
   fixture_tables.changes(
     edits: [
-      #("Quest2", 3480, [#("prerequisiteId", Integer(4106))]),
-      #("Prerequisite", 4106, [
+      #("Quest2", 3480, [#("prerequisiteId", Integer(2239))]),
+      #("Prerequisite", 2239, [
         #("prerequisiteTypeId0", Integer(11)),
         #("prerequisiteComparisonId0", Integer(1)),
-        #("objectId0", Integer(4106)),
+        #("objectId0", Integer(2239)),
         #("prerequisiteTypeId1", Integer(0)),
       ]),
     ],
@@ -3379,7 +3410,7 @@ pub fn a_run_stopped_on_an_unreadable_check_has_no_refusals_and_keeps_its_stop_t
       let assert Stop(reason: quest_plan.UnreadableCheck(why:) as reason) =
         quest_plan.next(sources:, log:)
         as "the plan stops on the check that cannot be made"
-      assert string.contains(why, "4106")
+      assert string.contains(why, "2239")
         as {
           "the stop names the Prerequisite row that cannot be loaded: " <> why
         }

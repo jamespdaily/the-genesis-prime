@@ -26,10 +26,13 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/unit/life/player_life
 import gleam/int
 import gleam/list
+import gleam/option
 import gleam/order
 import shared/item/item_charge_support
+import support/bank_support
 import support/character_intent_support
 import support/character_support
+import support/character_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
 import tools/owned_test
@@ -233,7 +236,8 @@ pub fn a_migrated_stack_grows_and_splits_with_its_rows_charges_test() -> Nil {
       life: player_life.own(life: player_life_support.alive()),
       tables: tables,
       wearer: equip_requirement_support.engineer(),
-      bag_slots: 0,
+      allowed: bank_support.allowed(bag_slots: 0),
+      bank: option.None,
       now_unix_ms: 0,
       asked: character_intent_support.inventory(
         message_id: item_split.message_id,
@@ -243,6 +247,7 @@ pub fn a_migrated_stack_grows_and_splits_with_its_rows_charges_test() -> Nil {
     as "the split passes every check"
   let #(made, _) =
     inventory.answered(
+      tables: character_tables.shared(),
       items: entry.items,
       moving:,
       answer: ItemMade(item_guid: 77),

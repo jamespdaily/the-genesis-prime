@@ -1011,6 +1011,13 @@ pub fn long_tests() -> List(LongTest) {
       "the vendor gate on fresh databases, the part's whole job (run 49608692889)",
     ),
     LongTest(
+      "test/root/quest_walk_fights_test.gleam",
+      "the_walker_gets_past_the_creatures_that_stopped_it_test",
+      "quest-walk",
+      195_000,
+      "the walk of five quests against the server's creatures, their routes and the real ground, on a whole server: 195 s on CI (run 51174049966)",
+    ),
+    LongTest(
       "test/tools/fixture_tables_test.gleam",
       "the_committed_files_are_what_the_generator_makes_from_the_client_test",
       "client-suite",
@@ -1058,6 +1065,27 @@ pub fn long_tests() -> List(LongTest) {
       "world-data",
       88_000,
       "a whole-table sweep of every Creature2 row, not a measure: 88 s on CI in the real-tables part (run 49593137589), where the whole-table rule refuses a load, so it runs after whole_data.sweep in the nightly world-data run",
+    ),
+    LongTest(
+      "test/root/creature_ground_path_real_test.gleam",
+      "over_retail_non_routed_spawns_55_unit_chords_at_six_angles_stay_within_two_test",
+      "world-data",
+      70_200,
+      "walks six chords from every retail creature with no route over the real ground: 70.2 s on CI (run 51032599666)",
+    ),
+    LongTest(
+      "test/shared/creature/creature_attack_test.gleam",
+      "every_spell_whose_target_row_masks_no_state_passes_the_target_check_test",
+      "world-data",
+      73_900,
+      "a whole-table sweep of every spell: 73.9 s on CI (run 51032599666)",
+    ),
+    LongTest(
+      "test/shared/creature/creature_route_data_test.gleam",
+      "the_bound_contains_the_sampled_walk_test",
+      "world-data",
+      125_000,
+      "samples the walk of every stored route: 124.9 s on CI (run 51032599666)",
     ),
   ]
 }
@@ -1158,6 +1186,7 @@ fn deadline_breaches(
           }
         syntax.CalledByName(..)
         | syntax.CalledThroughVariable(..)
+        | syntax.CalledThroughField(..)
         | syntax.CalledOtherwise -> Error(Nil)
       }
     })
@@ -1241,7 +1270,7 @@ pub type Listed {
 pub const list_path = "test/code_rule/pong_barriers.txt"
 
 /// The most rows the list may hold: its length now.
-pub const most_rows = 6
+pub const most_rows = 5
 
 /// The module the settled read is tried in, whose pongs show what a pong read misses.
 const primitive_module = "root/game_wire_settled_test"
@@ -1275,34 +1304,30 @@ fn pong_breaches(
     |> list.filter(fn(read) {
       #(read.module, read.function) != primitive_function
     })
-  let unlisted =
-    list.filter(reads, fn(read) {
-      !list.any(listed, fn(row) {
+  let against_list =
+    list_file.against_found(
+      found: reads,
+      rows: listed,
+      matches: fn(row, read) {
         row.module == read.module && row.function == read.function
-      })
-    })
-    |> list.map(fn(read) {
-      Breach(
-        path: read.path,
-        line: read.line,
-        rule: "a pong read in a test: read with `game_wire_support.read_settled`, which waits for the processes that read the clock, or `await_settled` for a named frame",
-      )
-    })
-  let stale =
-    list.filter(listed, fn(row) {
-      !list.any(reads, fn(read) {
-        row.module == read.module && row.function == read.function
-      })
-    })
-    |> list.map(fn(row) {
-      list_file.breach(
-        path: list_path,
-        line: row.line,
-        name: row.module <> " " <> row.function,
-        what: "reads no pong: take its row off the list",
-      )
-    })
-  list.flatten([unlisted, stale, list_breaches(listed:, most_rows:)])
+      },
+      unlisted: fn(read) {
+        Breach(
+          path: read.path,
+          line: read.line,
+          rule: "a pong read in a test: read with `game_wire_support.read_settled`, which waits for the processes that read the clock, or `await_settled` for a named frame",
+        )
+      },
+      gone: fn(row) {
+        list_file.breach(
+          path: list_path,
+          line: row.line,
+          name: row.module <> " " <> row.function,
+          what: "reads no pong: take its row off the list",
+        )
+      },
+    )
+  list.append(against_list, list_breaches(listed:, most_rows:))
 }
 
 /// Every pong read of the file when it is a test module, in the order written.

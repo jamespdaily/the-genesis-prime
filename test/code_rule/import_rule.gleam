@@ -6,8 +6,9 @@
 //// (`MessageModule`), a `UnitRef`, a quest view built outside the log (`QuestViewBuilder`),
 //// a unit fact read that no routing row names (`UnitFacts`), a client message decoded in a
 //// rule module (`NoDecode`), a service that asks (`ServiceAskers`), a character id made
-//// outside its makers (`CharacterIdMakers`) and a message of the character with no sender
-//// (`SenderNamed`).
+//// outside its makers (`CharacterIdMakers`), a message of the character with no sender
+//// (`SenderNamed`) and a type of the message modules that copies another one for one
+//// (`Rewrap`).
 //// Each row's evidence is in its type's doc comment; `real_breaches` reads it over the tree.
 ////
 //// The levels rule: a module's level is its first folder under `genesis_prime/`, and a module of
@@ -65,9 +66,11 @@ import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
 import code_rule/syntax
 import genesis_prime/link/routing
 import glance
+import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{type Option, None, Some}
+import gleam/order
 import gleam/result
 import gleam/string
 
@@ -256,37 +259,25 @@ pub fn import_breaches(
   allowed allowed: List(Allowed),
 ) -> List(Breach) {
   let forbidden = forbidden_imports(files:, enforced:)
-  let unlisted =
-    list.filter_map(forbidden, fn(found) {
-      let #(importer, imported, breach) = found
-      case
-        list.any(allowed, fn(each) {
-          each.importer == importer && each.imported == imported
-        })
-      {
-        True -> Error(Nil)
-        False -> Ok(breach)
-      }
-    })
-  let gone =
-    list.filter_map(allowed, fn(each) {
-      case
-        list.any(forbidden, fn(found) {
-          found.0 == each.importer && found.1 == each.imported
-        })
-      {
-        True -> Error(Nil)
-        False ->
-          Ok(Breach(
-            path: allowed_path,
-            line: each.line,
-            rule: each.importer
-              <> " does not import "
-              <> each.imported
-              <> " against the matrix, so its row is gone from the list",
-          ))
-      }
-    })
+  let against_list =
+    list_file.against_found(
+      found: forbidden,
+      rows: allowed,
+      matches: fn(each, found) {
+        each.importer == found.0 && each.imported == found.1
+      },
+      unlisted: fn(found) { found.2 },
+      gone: fn(each) {
+        Breach(
+          path: allowed_path,
+          line: each.line,
+          rule: each.importer
+            <> " does not import "
+            <> each.imported
+            <> " against the matrix, so its row is gone from the list",
+        )
+      },
+    )
   let disordered =
     list_file.disordered(
       rows: allowed,
@@ -301,7 +292,7 @@ pub fn import_breaches(
       name: fn(each) { each.importer <> " " <> each.imported },
       what: "is out of order or repeated in the list of allowed imports",
     )
-  list.flatten([unlisted, gone, disordered])
+  list.append(against_list, disordered)
 }
 
 /// The shared per-file import scan: for each file that sits in a level folder, each import
@@ -450,6 +441,63 @@ pub type Rule {
   /// `field` of the type `field_type`: a message of the character names its sender, so the unit
   /// takes it only from the character it is attached to (the Design, 4.2a).
   SenderNamed(type_name: String, field: String, field_type: String)
+  /// No two types of the message modules (`scope`: the ten contract modules and the
+  /// connection's `tell_route`) have a variant each with the same labelled fields of the same
+  /// types, since a type that re-wraps another process's message type one for one is a copy
+  /// to carry instead. A variant with fewer than two fields and none of a non-primitive type is
+  /// skipped, a doc line `Not a re-wrap: <reason>` directly above a variant exempts it, and a
+  /// generated codec module is not read. `pairs` are the stated temporary exceptions: one row
+  /// for each pair of variants, so a new copy between two types that already have a row is a
+  /// breach too (a guess: the design listed one row for each pair of types). Each row is
+  /// removed by the step that cuts its relay (`rewrap_pairs_path` says when the list may
+  /// grow), and a row whose variants do not mirror is a breach, as is a row out of order or
+  /// repeated. Missing: a
+  /// variant that wraps another type's fields and adds fields of its own (an address, a stamp)
+  /// is a different shape, and a copy whose labels are renamed is another; this row reads
+  /// neither.
+  Rewrap(scope: List(String), pairs: List(Mirrored))
+}
+
+/// A pair of variants the list of mirrored variants names, `module.Type.Variant` each, the
+/// first sorting before the second, and the line of its row (from 1).
+pub type Mirrored {
+  Mirrored(first: String, second: String, line: Int)
+}
+
+/// The list of the pairs of message variants that mirror each other. It shrinks as relays are
+/// cut. It grows only by a new feature's tells on the existing ask (`unit/exchange.GameAsk`),
+/// request kind (`connection/tell_route.RequestKind`) and delivered message route, each with
+/// its reason in the change that raises `rewrap_pairs_length`; any other growth is refused.
+pub const rewrap_pairs_path = "test/code_rule/rewrap_pairs.txt"
+
+/// The length of the list of mirrored pairs: a step that cuts a relay lowers it with the row it
+/// removes, and a new feature's tells raise it.
+pub const rewrap_pairs_length = 66
+
+const tell_route_path = "src/genesis_prime/connection/tell_route.gleam"
+
+/// The rows of the list of mirrored pairs as its file writes them: `module.Type.Variant
+/// module.Type.Variant` on each line, the first sorting before the second. Any other row
+/// panics.
+pub fn parse_mirrored(text text: String) -> List(Mirrored) {
+  list_file.pairs(
+    text:,
+    what: "is not two variants, `module.Type.Variant module.Type.Variant`",
+  )
+  |> list.map(fn(entry) {
+    let #(first, second, line) = entry
+    assert string.compare(first, second) == order.Lt
+      as list_file.bad_row(line:, what: "names its types out of order or twice")
+    Mirrored(first:, second:, line:)
+  })
+}
+
+/// The row over the message modules and the list.
+pub fn rewrap_rule() -> Rule {
+  Rewrap(
+    scope: list.append(contract_paths(), [tell_route_path]),
+    pairs: parse_mirrored(text: source.read(rewrap_pairs_path)),
+  )
 }
 
 /// The name a row's breaches carry.
@@ -467,11 +515,14 @@ pub fn rule_name(rule rule: Rule) -> String {
     ServiceAskers -> "service askers"
     CharacterIdMakers -> "character id makers"
     SenderNamed(..) -> "sender named"
+    Rewrap(..) -> "rewrap"
   }
 }
 
-/// The modules, by path, whose service rule may ask. Empty: no service asks.
-const askers: List(String) = []
+/// The modules, by path, whose service rule may ask: the guilds service's asks the store.
+const askers: List(String) = [
+  "src/genesis_prime/platform/guilds/guilds_service.gleam",
+]
 
 /// The files that may make a character id, each with its reason.
 pub const character_id_makers = [
@@ -528,9 +579,11 @@ pub const unit_fact_features = [
     0x00FC,
     0x0635,
   ]),
+  #("unit/movement/portal", [0x0163, 0x00D2]),
   #("unit/player/camp", [0x00BF, 0x00C0]),
   #("unit/cast/cast", [
     0x009A,
+    0x009B,
     0x04DB,
     0x00E3,
     0x0801,
@@ -556,17 +609,22 @@ pub const unit_fact_features = [
   #("character/quest/quest", [0x035B, 0x0365, 0x035A, 0x0360, 0x0364, 0x035E]),
   #("character/quest/quest_turn_in", [0x035D]),
   #("character/interaction", [0x07EA, 0x0356]),
-  #("character/item/inventory", [0x0182, 0x017D, 0x0149]),
+  #("character/item/inventory", [0x0182, 0x017D, 0x0149, 0x00B6]),
   #("character/item/satchel_move", [0x012A, 0x0184]),
   #("character/vendor/vendor_purchase", [0x00BE, 0x00BB]),
   #("character/vendor/vendor_sale", [0x0166, 0x0167]),
   #("character/loot_take", [0x014F, 0x01AD]),
   #("character/tradeskill/tradeskill_trainer", [0x0857]),
-  #("character/ability/limited_action_set", [0x00B1]),
+  #("character/ability/limited_action_set", [0x00B1, 0x0174]),
+  #("character/ability/amp_reset", [0x0151]),
   #("character/info/info", [0x0597]),
   #("character/friendship/friendship", [
     0x03B3, 0x03B4, 0x03BC, 0x03BD, 0x03C1, 0x03C2, 0x03C7,
   ]),
+  #("character/group/group", [
+    0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446, 0x0453,
+  ]),
+  #("character/guild/guild", [0x0481, 0x04B1]),
   #("character/mail/mail", [0x0168, 0x0122, 0x011E]),
   #("character/support/report", [0x0830, 0x0833, 0x06C5]),
   #("character/keys/keys", [0x0570, 0x056F, 0x0571]),
@@ -581,6 +639,9 @@ pub const unit_fact_features = [
   #("character/generic_unlock", [0x0400]),
   #("character/loot_bag", [0x015E]),
   #("character/challenge/challenge", [0x00C5]),
+  #("character/account_inventory", [0x0839]),
+  #("character/who_list", [0x0959]),
+  #("character/trade/trade", [0x0192, 0x018C, 0x0191, 0x018F]),
 ]
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it
@@ -652,6 +713,7 @@ pub fn rules() -> List(Rule) {
         field_type: "CharacterAddress",
       ),
     ],
+    [rewrap_rule()],
     list.map(unit_fact_features, fn(feature) {
       UnitFacts(
         feature: feature.0,
@@ -677,6 +739,7 @@ pub fn real_files(rule rule: Rule) -> List(SourceFile) {
     QuestViewBuilder -> repository.sources(under: ["src", "dev", "test"])
     CharacterIdMakers -> repository.sources(under: ["src", "dev"])
     SenderNamed(..) -> [read_file(unit_message_path)]
+    Rewrap(scope:, ..) -> list.map(scope, read_file)
     UnitFacts(feature:, ..) -> [read_file(source_path <> feature <> ".gleam")]
     NoDecode(owner:, ..) -> list.map(no_decode_modules(owner:), read_file)
   }
@@ -699,8 +762,8 @@ pub fn real_breaches(rule rule: Rule) -> List(Breach) {
   })
 }
 
-/// Every place the files break the row: a row of the levels reads the files together,
-/// every other row reads each file alone.
+/// Every place the files break the row: the rows of the levels and of the mirrored types read
+/// the files together, every other row reads each file alone.
 pub fn breaches(
   rule rule: Rule,
   files files: List(SourceFile),
@@ -710,6 +773,7 @@ pub fn breaches(
     LevelImports(enforced:, allowed:) ->
       import_breaches(files:, enforced:, allowed:)
     RootImports -> root_breaches(files:)
+    Rewrap(scope:, pairs:) -> rewrap_breaches(files:, scope:, pairs:)
     MessageModule(..)
     | UnitRef
     | QuestLogImport(..)
@@ -726,7 +790,7 @@ pub fn breaches(
 /// Every place the file breaks a row of one file, in line order.
 fn file_breaches(rule rule: Rule, file file: SourceFile) -> List(Breach) {
   case rule {
-    LevelFolder | LevelImports(..) | RootImports ->
+    LevelFolder | LevelImports(..) | RootImports | Rewrap(..) ->
       breaches(rule:, files: [file])
     MessageModule(types:, ..) -> message_module_breaches(file:, types:)
     SenderNamed(type_name:, field:, field_type:) ->
@@ -887,13 +951,7 @@ fn sender_breaches(
 
 /// The line, counted from 1, that starts the constructor `name`, or 1.
 fn constructor_line(file file: SourceFile, name name: String) -> Int {
-  syntax.numbered_lines(file:)
-  |> list.find(fn(numbered) {
-    string.starts_with(string.trim_start(numbered.1), name <> "(")
-    || string.trim(numbered.1) == name
-  })
-  |> result.map(fn(numbered) { numbered.0 })
-  |> result.unwrap(1)
+  variant_line(lines: syntax.numbered_lines(file:), from: 1, name:)
 }
 
 // ── The quest view ──────────────────────────────────────────────────────────
@@ -1207,4 +1265,308 @@ fn asking_settings(file file: SourceFile) -> List(Int) {
       #(line + lines_in(text: call) - 1, found)
     })
   list.reverse(found)
+}
+
+// ── Types that re-wrap another type one for one ─────────────────────────────
+
+/// The types a variant's field may have and the variant still be a coincidence of one number.
+const primitive_types = ["Int", "String", "Bool", "Float", "BitArray", "Nil"]
+
+/// A generated codec module holds this text: its types are the codec's, not the server's.
+const generated_header = "Generated from `schema.toml`"
+
+/// The words a doc line starts with to state that a variant is no copy, and a reason follows.
+const no_rewrap_marker = "Not a re-wrap:"
+
+/// One variant of a type in the message modules, read for the row: the type as
+/// `module.Type`, the variant's line, and its fields as text with each type resolved to its
+/// module.
+type Shape {
+  Shape(
+    path: String,
+    type_name: String,
+    variant: String,
+    line: Int,
+    fields: String,
+  )
+}
+
+/// A breach, at the variant that sorts later, for each pair of variants of two types that
+/// `pairs` does not list, one at its row of the list for each listed pair that does not
+/// mirror, and one at each row that is out of order or repeated.
+fn rewrap_breaches(
+  files files: List(SourceFile),
+  scope scope: List(String),
+  pairs pairs: List(Mirrored),
+) -> List(Breach) {
+  let against_list =
+    list_file.against_found(
+      found: mirrors(files:, scope:),
+      rows: pairs,
+      matches: fn(each, mirror) {
+        each.first == variant_key(mirror.0)
+        && each.second == variant_key(mirror.1)
+      },
+      unlisted: fn(mirror) {
+        let #(earlier, later) = mirror
+        Breach(
+          path: later.path,
+          line: later.line,
+          rule: variant_key(later)
+            <> " copies "
+            <> variant_key(earlier)
+            <> " one for one (they hold the same fields): carry the one message type, state `/// "
+            <> no_rewrap_marker
+            <> " <reason>` above a variant, or list the pair in "
+            <> rewrap_pairs_path,
+        )
+      },
+      gone: fn(each) {
+        Breach(
+          path: rewrap_pairs_path,
+          line: each.line,
+          rule: each.first
+            <> " and "
+            <> each.second
+            <> " do not mirror each other, so their row is gone from the list",
+        )
+      },
+    )
+  let disordered =
+    list_file.disordered(
+      rows: pairs,
+      compare: fn(before, each) {
+        string.compare(
+          before.first <> " " <> before.second,
+          each.first <> " " <> each.second,
+        )
+      },
+      path: rewrap_pairs_path,
+      line: fn(each) { each.line },
+      name: fn(each) { each.first <> " " <> each.second },
+      what: "is out of order or repeated in the list of mirrored pairs",
+    )
+  list.append(against_list, disordered)
+}
+
+/// The variant as `module.Type.Variant`.
+fn variant_key(shape: Shape) -> String {
+  shape.type_name <> "." <> shape.variant
+}
+
+/// For each pair of variants of two different types of the files in scope that hold the same
+/// fields, the variant that sorts first and the one that sorts later, in the order of the later
+/// one's place.
+fn mirrors(
+  files files: List(SourceFile),
+  scope scope: List(String),
+) -> List(#(Shape, Shape)) {
+  files
+  |> list.filter(fn(file) {
+    list.contains(scope, file.path) && !generated(file)
+  })
+  |> list.flat_map(shapes_of)
+  |> list.group(fn(shape) { shape.fields })
+  |> dict.values
+  |> list.flat_map(fn(same) {
+    list.flat_map(same, fn(earlier) {
+      list.filter_map(same, fn(later) {
+        case
+          earlier.type_name != later.type_name
+          && string.compare(variant_key(earlier), variant_key(later))
+          == order.Lt
+        {
+          True -> Ok(#(earlier, later))
+          False -> Error(Nil)
+        }
+      })
+    })
+  })
+  |> list.sort(fn(first, second) {
+    string.compare(first.1.path, second.1.path)
+    |> order.lazy_break_tie(fn() { int.compare(first.1.line, second.1.line) })
+    |> order.lazy_break_tie(fn() { string.compare(first.0.path, second.0.path) })
+    |> order.lazy_break_tie(fn() { int.compare(first.0.line, second.0.line) })
+  })
+}
+
+/// Whether the file's header, the module doc lines that open it, holds the generated marker.
+fn generated(file: SourceFile) -> Bool {
+  string.split(file.text, "\n")
+  |> list.take_while(fn(line) { string.starts_with(line, "////") })
+  |> list.any(string.contains(_, generated_header))
+}
+
+/// What a file's types are resolved against: its own module name, its imports and the names
+/// of the types it defines.
+type Reading {
+  Reading(module: String, imports: List(glance.Import), local: List(String))
+}
+
+/// The variants of the file that the row reads: those with two fields or more, or a field of a
+/// type that is not a primitive, and no doc line that states a reason they are no copy.
+fn shapes_of(file: SourceFile) -> List(Shape) {
+  let module = syntax.parse(file)
+  let reading =
+    Reading(
+      module: syntax.module_name(file.path),
+      imports: list.map(module.imports, fn(each) { each.definition }),
+      local: list.map(module.custom_types, fn(each) { each.definition.name }),
+    )
+  let lines = syntax.numbered_lines(file:)
+  list.flat_map(module.custom_types, fn(definition) {
+    let custom = definition.definition
+    let from =
+      syntax.line_of(text: file.text, byte_offset: custom.location.start)
+    list.filter_map(custom.variants, fn(variant) {
+      let line = variant_line(lines:, from:, name: variant.name)
+      case
+        is_a_shape(variant.fields)
+        && !states_no_rewrap(lines:, variant_line: line)
+      {
+        False -> Error(Nil)
+        True ->
+          Ok(Shape(
+            path: file.path,
+            type_name: reading.module <> "." <> custom.name,
+            variant: variant.name,
+            line:,
+            fields: string.join(
+              list.map(variant.fields, field_text(_, reading:)),
+              ",",
+            ),
+          ))
+      }
+    })
+  })
+}
+
+/// The line, from 1, of the first line at or after `from` that starts the variant `name`; the
+/// line `from` when none does.
+fn variant_line(
+  lines lines: List(#(Int, String)),
+  from from: Int,
+  name name: String,
+) -> Int {
+  lines
+  |> list.drop(from - 1)
+  |> list.find(fn(numbered) {
+    string.starts_with(string.trim_start(numbered.1), name <> "(")
+    || string.trim(numbered.1) == name
+  })
+  |> result.map(fn(numbered) { numbered.0 })
+  |> result.unwrap(from)
+}
+
+/// Whether a doc line in the run of doc lines directly above the variant starts with the
+/// marker and gives a reason after it.
+fn states_no_rewrap(
+  lines lines: List(#(Int, String)),
+  variant_line variant_line: Int,
+) -> Bool {
+  lines
+  |> list.take(variant_line - 1)
+  |> list.reverse
+  |> list.take_while(fn(numbered) {
+    string.starts_with(string.trim_start(numbered.1), "///")
+  })
+  |> list.any(fn(numbered) {
+    let doc = string.trim(string.drop_start(string.trim_start(numbered.1), 3))
+    case string.starts_with(doc, no_rewrap_marker) {
+      True ->
+        string.trim(string.drop_start(doc, string.length(no_rewrap_marker)))
+        != ""
+      False -> False
+    }
+  })
+}
+
+fn is_a_shape(fields: List(glance.VariantField)) -> Bool {
+  list.length(fields) >= 2
+  || list.any(fields, fn(field) { !is_primitive(field_type(field)) })
+}
+
+fn field_type(field: glance.VariantField) -> glance.Type {
+  case field {
+    glance.LabelledVariantField(item:, ..)
+    | glance.UnlabelledVariantField(item:) -> item
+  }
+}
+
+fn is_primitive(type_: glance.Type) -> Bool {
+  case type_ {
+    glance.NamedType(name:, module: None, parameters: [], ..) ->
+      list.contains(primitive_types, name)
+    _ -> False
+  }
+}
+
+fn field_text(field: glance.VariantField, reading reading: Reading) -> String {
+  case field {
+    glance.LabelledVariantField(item:, label:) ->
+      label <> ":" <> type_text(item, reading:)
+    glance.UnlabelledVariantField(item:) -> type_text(item, reading:)
+  }
+}
+
+/// The type as text with each named type resolved to the module that defines it, so two
+/// types of one name in two modules read apart and one type read by an alias reads the same.
+fn type_text(type_: glance.Type, reading reading: Reading) -> String {
+  case type_ {
+    glance.NamedType(name:, module:, parameters:, ..) -> {
+      let #(from, name) = defined_in(name:, qualifier: module, reading:)
+      let arguments = case parameters {
+        [] -> ""
+        _ ->
+          "("
+          <> string.join(list.map(parameters, type_text(_, reading:)), ",")
+          <> ")"
+      }
+      from <> "." <> name <> arguments
+    }
+    glance.TupleType(elements:, ..) ->
+      "#("
+      <> string.join(list.map(elements, type_text(_, reading:)), ",")
+      <> ")"
+    glance.FunctionType(parameters:, return:, ..) ->
+      "fn("
+      <> string.join(list.map(parameters, type_text(_, reading:)), ",")
+      <> ")->"
+      <> type_text(return, reading:)
+    glance.VariableType(name:, ..) -> name
+    glance.HoleType(name:, ..) -> "_" <> name
+  }
+}
+
+/// The module that defines a named type and its name there: the import a qualifier names, the
+/// import that lists the type, the file's own module when it defines the type, or the
+/// prelude.
+fn defined_in(
+  name name: String,
+  qualifier qualifier: Option(String),
+  reading reading: Reading,
+) -> #(String, String) {
+  case qualifier {
+    Some(qualifier) ->
+      case syntax.module_imported_as(imports: reading.imports, qualifier:) {
+        Ok(module) -> #(module, name)
+        Error(Nil) -> #(qualifier, name)
+      }
+    None ->
+      case
+        list.find_map(reading.imports, fn(each) {
+          list.find(each.unqualified_types, fn(listed) {
+            option.unwrap(listed.alias, listed.name) == name
+          })
+          |> result.map(fn(listed) { #(each.module, listed.name) })
+        })
+      {
+        Ok(found) -> found
+        Error(Nil) ->
+          case list.contains(reading.local, name) {
+            True -> #(reading.module, name)
+            False -> #("gleam", name)
+          }
+      }
+  }
 }

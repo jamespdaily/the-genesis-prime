@@ -9,7 +9,9 @@ import bots/sitting_bot/cast_checks
 import bots/sitting_bot/effects
 import bots/spell_sweep/answer.{type Answer, type Timed, Timed}
 import bots/spell_sweep/expect.{type Expected}
+import bots/spell_sweep/flag.{type Flag}
 import bots/spell_sweep/gate
+import bots/spell_sweep/tier_pass
 import genesis_prime/data/gap
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
@@ -22,15 +24,30 @@ import gleam/string
 
 /// One ability's result: the answer to its first press, how long its cast took from start to
 /// finish when it started one, the answer to a second press made inside its cooldown, and for
-/// a Targeted ability the answer to a press with no target.
+/// a Targeted ability the answer to a press with no target. `tier` is 1 for the ability's own
+/// row and 2 to 9 for a tier row, whose `expected` is the tier's Spell4 row; `crash` holds the
+/// error-level log lines written from the press before to the end of its wait.
 pub type Row {
   Row(
     expected: Expected,
+    tier: Int,
+    crash: List(String),
     answer: Answer,
     cast_span_ms: Option(Int),
     second_press: Option(Answer),
     without_target: Option(Answer),
     scene: Option(PressScene),
+    placed: Option(Placed),
+  )
+}
+
+/// What a press placed on the ground sent and started: the point, where the character stood,
+/// and the position each cast start the press raised carried.
+pub type Placed {
+  Placed(
+    point: #(Float, Float, Float),
+    caster: #(Float, Float, Float),
+    starts: List(#(Float, Float, Float)),
   )
 }
 
@@ -54,22 +71,30 @@ pub const step_ms = 50
 pub const wait_margin_ms = 1000
 
 /// The player the sweep presses for: its connection, the frames of its entry, the unit id of
-/// the creature the Targeted abilities are pressed at, how it reads what the server wrote, and
-/// how it lets time pass.
+/// the creature the Targeted abilities are pressed at, the id of the character (to play it again), how it reads what the server wrote, and
+/// how it lets time pass and the error-level log lines written since it was last asked.
 pub type Seat {
   Seat(
     game: game_client.Game,
     entry: List(Frame),
     creature: Int,
+    character_id: Int,
     read: fn(BitArray) -> #(List(Frame), BitArray),
     advance: fn(Int) -> Nil,
+    crashes: fn() -> List(String),
   )
 }
 
-/// What a sweep did: a row for each ability, the Spell4 id of each press it sent in order, and
-/// the bytes read beyond the last frame.
+/// What a sweep did: a row for each ability, the Spell4 id of each press it sent in order, the
+/// bytes read beyond the last frame, and the error-level log lines written while the bot played
+/// the character again and saved the tiers of a pass, which belong to no ability's row.
 pub type Sweep {
-  Sweep(rows: List(Row), pressed: List(Int), have: BitArray)
+  Sweep(
+    rows: List(Row),
+    pressed: List(Int),
+    have: BitArray,
+    outside: List(String),
+  )
 }
 
 /// How many bag slots the seat's entry holds: the abilities and the innate.
@@ -103,30 +128,37 @@ type Bot {
     next_cast_id: Int,
     pressed: List(Int),
     wait_ms: Int,
+    crash: List(String),
   )
 }
 
-/// A press and what it gave: the answer, the frames it read, the bot's time when it was sent,
-/// its client cast id and the bot after it.
+/// A press and what it gave: the answer, the effects and the frames it read, the point a
+/// Ground ability was placed at, the bot's time when it was sent, its client cast id and the
+/// bot after it.
 type Pressed {
   Pressed(
     bot: Bot,
     answer: Answer,
     seen: List(Timed),
+    frames: List(Frame),
+    point: #(Float, Float, Float),
     sent_ms: Int,
     client_cast_id: Int,
   )
 }
 
 /// Presses each ability of the class once, and the second press of those that hold a cooldown.
-/// The Ground abilities are listed and not pressed. A Targeted ability is pressed last, at the
+/// A Ground ability is placed where the creature stands. A Targeted ability is pressed last, at the
 /// creature, after a press with no target; an ability that holds a cast open (a threshold) is
 /// pressed after all the others, so what it leaves open refuses no other; an ability that gives
-/// Spell Surge is pressed last of all, so no other press is swapped to its alternate.
+/// Spell Surge is pressed last of all, so no other press is swapped to its alternate. Then each
+/// pass of tier rows is bought through the ability builder's save (`bought`) and its rows are
+/// pressed the same way.
 pub fn sweep(
   seat seat: Seat,
   have have: BitArray,
   abilities abilities: List(Expected),
+  passes passes: List(List(#(tier_pass.Item, Expected))),
 ) -> Sweep {
   let bot =
     Bot(
@@ -143,16 +175,57 @@ pub fn sweep(
       next_cast_id: 1,
       pressed: [],
       wait_ms: wait_ms(abilities:),
+      crash: [],
     )
-  let bot = faced_the_creature(bot:)
-  let numbered = list.index_map(abilities, fn(row, index) { #(index, row) })
+  // Lines the node wrote before the first press belong to no row: the read that turns the
+  // bot to the creature takes them, and they are dropped.
+  let bot = Bot(..faced_the_creature(bot:), crash: [])
+  let #(bot, first) =
+    pressed_in_order(bot:, rows: list.map(abilities, fn(row) { #(row, 1) }))
+  let #(bot, tiers, _, outside) =
+    list.fold(passes, #(bot, [], [], []), fn(state, pass) {
+      let #(bot, done, previous, outside) = state
+      let items = list.map(pass, fn(entry) { entry.0 })
+      let set_up = bought(bot: relogged(bot:), previous:, items:)
+      // What the node logged while the bot played again and saved belongs to no ability: the
+      // lines are read by now, so none goes to the first press of the pass.
+      let bot =
+        Bot(
+          ..set_up,
+          crash: [],
+          wait_ms: wait_ms(abilities: list.map(pass, fn(entry) { entry.1 })),
+        )
+      // The creature walks home and every cooldown ends before the first press of the pass.
+      let bot = waited(bot:)
+      let #(bot, rows) =
+        pressed_in_order(
+          bot:,
+          rows: list.map(pass, fn(entry) { #(entry.1, { entry.0 }.tier) }),
+        )
+      #(bot, list.append(done, rows), items, list.append(outside, set_up.crash))
+    })
+  Sweep(
+    rows: list.append(first, tiers),
+    pressed: list.reverse(bot.pressed),
+    have: bot.have,
+    outside:,
+  )
+}
+
+/// The rows, each with its tier, pressed in the order the doc of `sweep` gives, and the rows in
+/// the order they were given.
+fn pressed_in_order(
+  bot bot: Bot,
+  rows rows: List(#(Expected, Int)),
+) -> #(Bot, List(Row)) {
+  let numbered = list.index_map(rows, fn(row, index) { #(index, row) })
   let #(surging, numbered) =
-    list.partition(numbered, fn(entry) { { entry.1 }.surges })
+    list.partition(numbered, fn(entry) { { entry.1.0 }.surges })
   let #(held, free) =
-    list.partition(numbered, fn(entry) { { entry.1 }.threshold_ms > 0 })
+    list.partition(numbered, fn(entry) { { entry.1.0 }.threshold_ms > 0 })
   let #(targeted, others) =
     list.partition(free, fn(entry) {
-      { entry.1 }.kind == target_mechanic.Targeted
+      { entry.1.0 }.kind == target_mechanic.Targeted
     })
   let #(bot, done) =
     list.fold(
@@ -160,32 +233,102 @@ pub fn sweep(
       #(bot, []),
       fn(state, entry) {
         let #(bot, done) = state
-        let #(bot, row) = row_of(bot: awaited_the_creature(bot:), row: entry.1)
-        #(bot, [#(entry.0, row), ..done])
+        let #(bot, row) =
+          row_of(
+            bot: awaited_the_creature(bot:),
+            row: entry.1.0,
+            tier: entry.1.1,
+          )
+        // A line written while the bot waits for the creature to return belongs to the row
+        // pressed next, which is this one: the wait comes just before its press.
+        #(Bot(..bot, crash: []), [
+          #(entry.0, Row(..row, crash: bot.crash)),
+          ..done
+        ])
       },
     )
-  Sweep(
-    rows: list.sort(done, by: fn(a, b) { int.compare(a.0, b.0) })
+  #(
+    bot,
+    list.sort(done, by: fn(a, b) { int.compare(a.0, b.0) })
       |> list.map(fn(entry) { entry.1 }),
-    pressed: list.reverse(bot.pressed),
-    have: bot.have,
   )
 }
 
-/// One ability pressed as its kind says, with the wait after it.
-fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
-  case row.kind {
-    target_mechanic.Ground -> #(
-      bot,
-      Row(
-        expected: row,
-        answer: answer.NotPressable,
-        cast_span_ms: None,
-        second_press: None,
-        without_target: None,
-        scene: None,
-      ),
+/// The bot after it camped and played the same character again (`game_client.camp_and_play`), as
+/// the client does: the server refuses the ability builder's save while the player is in combat,
+/// and the creature the earlier presses fought leaves the fight only when its target goes out of
+/// sight, as a camped player does. The entry's frames are the bot's new seat. The world entry
+/// ends before the map shows the creature, so the bot waits for it to be created (a creature the
+/// earlier presses killed is created when it returns), then turns to it again.
+fn relogged(bot bot: Bot) -> Bot {
+  let #(entry, have) =
+    game_client.camp_and_play(
+      game: bot.seat.game,
+      have: bot.have,
+      character_id: bot.seat.character_id,
     )
+  let bot =
+    Bot(
+      ..bot,
+      seat: Seat(..bot.seat, entry:),
+      have:,
+      player: game_client.unit_create_player_in(frames: entry).unit_id,
+      creature_alive: game_client.alive_after(
+        alive: False,
+        unit_id: bot.seat.creature,
+        frames: entry,
+      ),
+      creature_fighting: False,
+      others: list.fold(entry, dict.new(), fn(others, frame) {
+        game_client.observe(others:, frame:)
+      }),
+      book: effects.new_book(),
+    )
+  faced_the_creature(bot: awaited_the_creature(bot:))
+}
+
+/// The bot after the ability builder's save that holds the items' tiers, and no tier of the
+/// items of the pass before (`previous`) that this pass does not hold: the points are judged on
+/// the tiers a save leaves. The save is the bar the entry gave, unchanged. A save the server
+/// refuses stops the bot, naming the result.
+fn bought(
+  bot bot: Bot,
+  previous previous: List(tier_pass.Item),
+  items items: List(tier_pass.Item),
+) -> Bot {
+  let changes =
+    list.append(
+      list.map(items, fn(item) { #(item.base.value, item.tier) }),
+      list.filter_map(previous, fn(item) {
+        case list.any(items, fn(held) { held.base == item.base }) {
+          True -> Error(Nil)
+          False -> Ok(#(item.base.value, 1))
+        }
+      }),
+    )
+  assert list.length(changes) <= 31
+    as "a save carries at most 31 tier edits (5 bits)"
+  game_client.save_tiers(
+    game: bot.seat.game,
+    bar: game_client.bar_in(frames: bot.seat.entry),
+    changes:,
+  )
+  let #(bot, frames, _) = read_frames(bot: ticked(bot:, ms: step_ms))
+  case game_client.action_set_results_in(frames:) {
+    [1] -> bot
+    results ->
+      panic as {
+        "the server accepted the tier save of "
+        <> int.to_string(list.length(changes))
+        <> " edits, answered "
+        <> string.join(list.map(results, int.to_string), ",")
+      }
+  }
+}
+
+/// One ability pressed as its kind says, with the wait after it.
+fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
+  case row.kind {
     target_mechanic.Targeted -> {
       let bag_index = bag_index_of(bot:, row:)
       let Pressed(bot:, answer: bare, ..) =
@@ -202,6 +345,8 @@ fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
         bot,
         Row(
           expected: row,
+          tier:,
+          crash: [],
           answer: first,
           cast_span_ms: answer.span_ms(
             seen:,
@@ -211,10 +356,13 @@ fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
           second_press: None,
           without_target: Some(bare),
           scene: None,
+          placed: None,
         ),
       )
     }
-    target_mechanic.Caster | target_mechanic.Unread(..) -> {
+    target_mechanic.Caster
+    | target_mechanic.Ground
+    | target_mechanic.Unread(..) -> {
       let scene = scene_of(bot:)
       let bag_index = bag_index_of(bot:, row:)
       let target = picked(bot:, row:)
@@ -226,15 +374,20 @@ fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
         seen:,
         sent_ms:,
         client_cast_id: sent_cast_id,
+        ..,
       ) = first_press
       let #(bot, second) =
         second_press_of(bot:, row:, bag_index:, target:, first:, sent_ms:)
       let bot = released(bot:, after: first_press, row:, bag_index:, target:)
       let bot = waited(bot:)
+      let #(bot, placed) =
+        placed_of(bot:, row:, after: first_press, caster: scene.caster)
       #(
         bot,
         Row(
           expected: row,
+          tier:,
+          crash: [],
           answer: first,
           cast_span_ms: answer.span_ms(
             seen:,
@@ -244,6 +397,7 @@ fn row_of(bot bot: Bot, row row: Expected) -> #(Bot, Row) {
           second_press: second,
           without_target: None,
           scene: Some(scene),
+          placed:,
         ),
       )
     }
@@ -346,6 +500,33 @@ fn released(
   }
 }
 
+/// The point a Ground ability's press was placed at and where the casts it started stand,
+/// `None` for any other kind. It reads the server once more: a field the cast starts later
+/// than the answer is written by the end of the wait.
+fn placed_of(
+  bot bot: Bot,
+  row row: Expected,
+  after press: Pressed,
+  caster caster: #(Float, Float, Float),
+) -> #(Bot, Option(Placed)) {
+  case row.kind {
+    target_mechanic.Ground -> {
+      let #(bot, later, _) = read_frames(bot:)
+      let starts =
+        game_client.cast_starts_in(
+          frames: list.append(press.frames, later),
+          client_cast_id: press.client_cast_id,
+          spell4_id: row.spell4_id,
+          caster_unit_id: bot.player,
+        )
+      #(bot, Some(Placed(point: press.point, caster:, starts:)))
+    }
+    target_mechanic.Caster
+    | target_mechanic.Targeted
+    | target_mechanic.Unread(..) -> #(bot, None)
+  }
+}
+
 /// The scene at a press, from the frames the bot has read: the creature's life and fight and
 /// where the character and the creature stand.
 fn scene_of(bot bot: Bot) -> PressScene {
@@ -383,7 +564,11 @@ const creature_return_ms = 600_000
 /// The bot after the wait for the creature to stand alive again, when an earlier press killed
 /// it: the server brings it back after its respawn time, and a press made while it is dead
 /// finds no creature in the strike's reach for a reason that is not the ability's.
+///
+/// The server is read first: the wait between presses reads nothing, and a tick of an earlier
+/// ability can kill the creature inside it.
 fn awaited_the_creature(bot bot: Bot) -> Bot {
+  let #(bot, _) = read_now(bot:)
   await_creature(bot:, waited_ms: 0)
 }
 
@@ -409,12 +594,9 @@ fn faced_the_creature(bot bot: Bot) -> Bot {
     game_client.placed_at(game_client.unit_create_player_in(
       frames: bot.seat.entry,
     ))
-  let there = case
-    game_client.creatures_created_in(frames: bot.seat.entry)
-    |> list.find(fn(created) { created.unit_id == bot.seat.creature })
-  {
-    Ok(creature) -> game_client.placed_by_tail(tail: creature.tail)
-    Error(Nil) -> panic as "the entry creates the creature the sweep presses at"
+  let there = case dict.get(bot.others, bot.seat.creature) {
+    Ok(there) -> there
+    Error(Nil) -> panic as "the frames create the creature the sweep presses at"
   }
   let bot = ticked(bot:, ms: step_ms)
   game_client.face(
@@ -465,49 +647,74 @@ fn press(
   target target: Int,
 ) -> Pressed {
   let client_cast_id = bot.next_cast_id
-  game_client.press_ability(
-    game: bot.seat.game,
-    client_cast_id:,
-    bag_index:,
-    target:,
-  )
+  let point = case row.kind {
+    target_mechanic.Ground -> scene_of(bot:).creature
+    target_mechanic.Caster
+    | target_mechanic.Targeted
+    | target_mechanic.Unread(..) -> #(0.0, 0.0, 0.0)
+  }
+  let #(message_id, body) =
+    game_client.press_message(
+      kind: row.kind,
+      client_cast_id:,
+      bag_index:,
+      target:,
+      point:,
+    )
+  game_client.send_world(game: bot.seat.game, message_id:, body:)
   let sent_ms = bot.now_ms
   let bot =
     Bot(..bot, next_cast_id: client_cast_id + 1, pressed: [
       row.spell4_id,
       ..bot.pressed
     ])
-  watch(bot:, client_cast_id:, spell4_id: row.spell4_id, sent_ms:, seen: [])
+  watch(
+    Pressed(
+      bot:,
+      answer: answer.NoAnswer,
+      seen: [],
+      frames: [],
+      point:,
+      sent_ms:,
+      client_cast_id:,
+    ),
+    spell4_id: row.spell4_id,
+  )
 }
 
-fn watch(
-  bot bot: Bot,
-  client_cast_id client_cast_id: Int,
-  spell4_id spell4_id: Int,
-  sent_ms sent_ms: Int,
-  seen seen: List(Timed),
-) -> Pressed {
-  let #(bot, now) = read_now(bot:)
-  let seen = list.append(seen, now)
-  let heard = answer.classify(client_cast_id:, spell4_id:, sent_ms:, seen:)
+fn watch(pressed pressed: Pressed, spell4_id spell4_id: Int) -> Pressed {
+  let pressed = read_on(pressed:)
+  let heard =
+    answer.classify(
+      client_cast_id: pressed.client_cast_id,
+      spell4_id:,
+      sent_ms: pressed.sent_ms,
+      seen: pressed.seen,
+    )
+  let pressed = Pressed(..pressed, answer: heard)
   case
     answer.complete(answer: heard)
-    || bot.now_ms + step_ms >= cast_checks.window_ends_ms(sent_ms:)
+    || pressed.bot.now_ms + step_ms
+    >= cast_checks.window_ends_ms(sent_ms: pressed.sent_ms)
   {
-    True ->
-      settled(
-        Pressed(bot:, answer: heard, seen:, sent_ms:, client_cast_id:),
-        spell4_id:,
-      )
+    True -> settled(pressed, spell4_id:)
     False ->
       watch(
-        bot: ticked(bot:, ms: step_ms),
-        client_cast_id:,
+        Pressed(..pressed, bot: ticked(bot: pressed.bot, ms: step_ms)),
         spell4_id:,
-        sent_ms:,
-        seen:,
       )
   }
+}
+
+/// The press with what the server has written to the bot now added to what it read.
+fn read_on(pressed pressed: Pressed) -> Pressed {
+  let #(bot, frames, told) = read_frames(bot: pressed.bot)
+  Pressed(
+    ..pressed,
+    bot:,
+    seen: list.append(pressed.seen, told),
+    frames: list.append(pressed.frames, frames),
+  )
 }
 
 /// The press, read on after a first go until the cast's finish (0x7fe) is read or the reply
@@ -529,19 +736,29 @@ fn settled(pressed pressed: Pressed, spell4_id spell4_id: Int) -> Pressed {
     < cast_checks.window_ends_ms(sent_ms: pressed.sent_ms)
   {
     False -> pressed
-    True -> {
-      let #(bot, later) = read_now(bot: ticked(bot: pressed.bot, ms: step_ms))
+    True ->
       settled(
-        Pressed(..pressed, bot:, seen: list.append(pressed.seen, later)),
+        read_on(
+          pressed: Pressed(
+            ..pressed,
+            bot: ticked(bot: pressed.bot, ms: step_ms),
+          ),
+        ),
         spell4_id:,
       )
-    }
   }
 }
 
 /// What the server has written to the bot now, each message stamped with the bot's clock.
 fn read_now(bot bot: Bot) -> #(Bot, List(Timed)) {
+  let #(bot, _, told) = read_frames(bot:)
+  #(bot, told)
+}
+
+/// The frames the server has written to the bot now, and what the bot made of them.
+fn read_frames(bot bot: Bot) -> #(Bot, List(Frame), List(Timed)) {
   let #(frames, have) = bot.seat.read(bot.have)
+  let crash = list.append(bot.crash, bot.seat.crashes())
   let #(book, told) =
     list.fold(frames, #(bot.book, []), fn(state, frame) {
       let #(book, told) = effects.read(book: state.0, frame:)
@@ -557,6 +774,7 @@ fn read_now(bot bot: Bot) -> #(Bot, List(Timed)) {
     Bot(
       ..bot,
       have:,
+      crash:,
       book:,
       creature_alive: alive,
       creature_fighting: alive
@@ -576,20 +794,61 @@ fn read_now(bot bot: Bot) -> #(Bot, List(Timed)) {
         game_client.observe(others:, frame:)
       }),
     ),
+    frames,
     list.map(told, fn(effect) { Timed(at_ms: bot.now_ms, effect:) }),
   )
 }
 
 /// The rows as the gate reads them. The real client checks, in each class, the first ability
-/// that cast, the first with a cast time and the first the server refused.
-pub fn lines(rows rows: List(Row)) -> List(gate.Line) {
+/// that cast, the first with a cast time and the first the server refused. A row the plans leave
+/// out, answered as the plans say (flagged by no one: a refusal as an unknown spell, or at a tier
+/// above 1 no cast of its own spell), reads `gate.unplanned_word`, so the baseline holds the
+/// plans' choice and a row that becomes planned or unplanned is a change the gate names.
+pub fn lines(
+  rows rows: List(Row),
+  planned planned: fn(Row) -> Bool,
+) -> List(gate.Line) {
   list.map(rows, fn(row) {
     gate.Line(
       class_id: row.expected.class_id,
       spell4_id: row.expected.spell4_id,
-      result: answer.word(answer: row.answer),
+      result: case
+        !planned(row)
+        && flag.of_answer(
+          row: row.expected,
+          tier: row.tier,
+          planned: False,
+          answer: row.answer,
+        )
+        == None
+      {
+        True -> gate.unplanned_word
+        False -> answer.word(answer: row.answer)
+      },
       sample: is_sample(rows:, row:),
     )
+  })
+}
+
+/// The flags of the rows, each with its row: a crash in the press's window, a refusal of a
+/// planned ability that its raw rows do not explain, and an answer of an ability the plans leave
+/// out that is not the refusal as an unknown spell. `planned` says whether the plans hold the row.
+pub fn flags(
+  rows rows: List(Row),
+  planned planned: fn(Row) -> Bool,
+) -> List(#(Row, Flag)) {
+  list.flat_map(rows, fn(row) {
+    [
+      flag.of_crash(row.crash),
+      flag.of_answer(
+        row: row.expected,
+        tier: row.tier,
+        planned: planned(row),
+        answer: row.answer,
+      ),
+    ]
+    |> option.values
+    |> list.map(fn(found) { #(row, found) })
   })
 }
 

@@ -35,13 +35,18 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/ability_hold
+import genesis_prime/data/message/account_item_take_request
 import genesis_prime/data/message/action_set_save
+import genesis_prime/data/message/action_set_switch_request
+import genesis_prime/data/message/amp_reset_request
+import genesis_prime/data/message/bag_item_to_bank
 import genesis_prime/data/message/bug_report
 import genesis_prime/data/message/camp_finished
 import genesis_prime/data/message/camp_request
 import genesis_prime/data/message/cancel_buff
 import genesis_prime/data/message/cancel_cast
 import genesis_prime/data/message/cast_ability
+import genesis_prime/data/message/cast_ability_at_point
 import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
@@ -86,11 +91,15 @@ import genesis_prime/data/message/group_leave
 import genesis_prime/data/message/group_promote
 import genesis_prime/data/message/group_request_answer
 import genesis_prime/data/message/group_request_join
+import genesis_prime/data/message/guild_operation_request
+import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/impact_severity
 import genesis_prime/data/message/innate_index_chosen
 import genesis_prime/data/message/input_key_set
 import genesis_prime/data/message/input_key_set_request
 import genesis_prime/data/message/input_key_set_select
+import genesis_prime/data/message/instance_settings_chosen
+import genesis_prime/data/message/instance_settings_closed
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/item_delete
 import genesis_prime/data/message/item_move
@@ -137,7 +146,10 @@ import genesis_prime/data/message/take_loot
 import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/title_show_request
 import genesis_prime/data/message/toggle_weapons
+import genesis_prime/data/message/trade_accept
 import genesis_prime/data/message/trade_cancel
+import genesis_prime/data/message/trade_decline
+import genesis_prime/data/message/trade_invite
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/tradeskill_learn as tradeskill_learn_message
 import genesis_prime/data/message/vendor_buyback
@@ -145,6 +157,7 @@ import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/message/vendor_sale as vendor_sale_message
 import genesis_prime/data/message/vendor_sell_junk as vendor_sell_junk_message
 import genesis_prime/data/message/watchdog_report
+import genesis_prime/data/message/who_request
 import genesis_prime/data/message/world_entry_options
 import genesis_prime/data/message/world_message
 import genesis_prime/data/message/world_zone_changed
@@ -204,6 +217,9 @@ pub type Feature {
   Life
   /// The player's choice of an innate (genesis_prime/unit/player/innate_choice).
   Innate
+  /// The player's answer to the dialog a dungeon's entrance showed
+  /// (genesis_prime/unit/movement/portal).
+  Portal
   /// The client's request for the fanfare of a level, 0x07A5 (genesis_prime/unit/spell/level_up).
   LevelUp
   /// The player's dash out of a knockdown, 0x015C (genesis_prime/unit/movement/dash).
@@ -214,8 +230,12 @@ pub type Feature {
   Sprint
   /// The player's weapons toggle, 0x0177 (genesis_prime/unit/player/weapons).
   Weapons
-  /// The ability builder's Save, 0x00B1 (genesis_prime/character/ability/limited_action_set).
+  /// The ability builder's Save, 0x00B1, and its switch of the active set, 0x0174
+  /// (genesis_prime/character/ability/limited_action_set).
   LimitedActionSet
+  /// The client's request to reset the AMPs of an action set, 0x0151
+  /// (genesis_prime/character/ability/amp_reset).
+  AmpReset
   /// The player's request to talk to a unit, and the client's note that a dialog
   /// it opened has responses (genesis_prime/character/interaction).
   Interaction
@@ -277,6 +297,9 @@ pub type Feature {
   /// The client's request to change the active path in the path window, 0x06B2
   /// (genesis_prime/character/path_window).
   PathChange
+  /// The client's take of an entry of the account inventory, 0x0839
+  /// (genesis_prime/character/account_inventory).
+  AccountItemTake
   /// The client's request for the reward rotation of one content type, 0x07CC
   /// (genesis_prime/character/reward/reward_rotation).
   RewardRotation
@@ -294,6 +317,17 @@ pub type Feature {
   /// The client's flight purchase or shuttle request, 0x00FF
   /// (genesis_prime/character/flight_purchase).
   FlightPurchase
+  /// The client's seven group requests, 0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446 and
+  /// 0x0453 (genesis_prime/character/group/group).
+  Group
+  /// The founding of a guild at a registrar, 0x0481, and the guild operations, 0x04B1
+  /// (genesis_prime/character/guild/guild).
+  Guild
+  /// The /who search.
+  Who
+  /// The player trade's invite, accept, decline and cancel, 0x192, 0x18C, 0x191 and 0x18F
+  /// (genesis_prime/character/trade/trade).
+  Trade
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -522,6 +556,16 @@ const table = [
   ),
   Row(cast_ability.message_id, InsideWorldMessage, Cast, Unit, [], [AtWorld]),
   Row(
+    cast_ability_at_point.message_id,
+    InsideWorldMessage,
+    Cast,
+    Unit,
+    [],
+    [
+      AtWorld,
+    ],
+  ),
+  Row(
     cast_activate.message_id,
     InsideWorldMessage,
     Activation,
@@ -607,6 +651,22 @@ const table = [
     [AtWorld],
   ),
   Row(
+    instance_settings_chosen.message_id,
+    InsideWorldMessage,
+    Portal,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    instance_settings_closed.message_id,
+    InsideWorldMessage,
+    Portal,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
     innate_index_chosen.message_id,
     InsideWorldMessage,
     Innate,
@@ -635,6 +695,14 @@ const table = [
   ),
   Row(
     action_set_save.message_id,
+    InsideWorldMessage,
+    LimitedActionSet,
+    CharacterAfterUnit,
+    [LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    action_set_switch_request.message_id,
     InsideWorldMessage,
     LimitedActionSet,
     CharacterAfterUnit,
@@ -693,6 +761,14 @@ const table = [
     path_change_request.message_id,
     InsideWorldMessage,
     PathChange,
+    CharacterAfterUnit,
+    [LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    account_item_take_request.message_id,
+    InsideWorldMessage,
+    AccountItemTake,
     CharacterAfterUnit,
     [LifeFact, PlaceFact],
     [AtWorld],
@@ -766,7 +842,7 @@ const table = [
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,
-    [LifeFact],
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(
@@ -774,7 +850,7 @@ const table = [
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,
-    [LifeFact],
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(
@@ -782,7 +858,15 @@ const table = [
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,
-    [LifeFact],
+    [PictureFact, LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    bag_item_to_bank.message_id,
+    InsideWorldMessage,
+    Inventory,
+    CharacterAfterUnit,
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(
@@ -895,6 +979,14 @@ const table = [
     Roll,
     Character,
     [],
+    [AtWorld],
+  ),
+  Row(
+    amp_reset_request.message_id,
+    InsideWorldMessage,
+    AmpReset,
+    CharacterAfterUnit,
+    [LifeFact],
     [AtWorld],
   ),
   Row(
@@ -1093,7 +1185,38 @@ const table = [
     [],
     [AtWorld],
   ),
-  Row(trade_cancel.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(
+    trade_invite.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact, LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    trade_accept.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    trade_decline.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    trade_cancel.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
   Row(
     input_key_set_request.message_id,
     InsideWorldMessage,
@@ -1118,38 +1241,76 @@ const table = [
     [],
     [AtWorld],
   ),
-  Row(group_invite.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(who_request.message_id, InsideWorldMessage, Who, Character, [], [AtWorld]),
+  Row(
+    guild_register.message_id,
+    InsideWorldMessage,
+    Guild,
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    guild_operation_request.message_id,
+    InsideWorldMessage,
+    Guild,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    group_invite.message_id,
+    InsideWorldMessage,
+    Group,
+    Character,
+    [],
+    [AtWorld],
+  ),
   Row(
     group_request_join.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Group,
+    Character,
     [],
     [AtWorld],
   ),
   Row(
     group_invite_response.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Group,
+    Character,
     [],
     [AtWorld],
   ),
-  Row(group_leave.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
-  Row(group_kick.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(
+    group_leave.message_id,
+    InsideWorldMessage,
+    Group,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    group_kick.message_id,
+    InsideWorldMessage,
+    Group,
+    Character,
+    [],
+    [AtWorld],
+  ),
   Row(
     group_promote.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Group,
+    Character,
     [],
     [AtWorld],
   ),
   Row(
     group_request_answer.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Group,
+    Character,
     [],
     [AtWorld],
   ),

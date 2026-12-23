@@ -2391,6 +2391,7 @@ fn electrocute_frames(tables tables: table_store.Tables) -> List(Frame) {
       beast_spawn: creature_spawn.Spawn(
         ..spawn_support.beast_at(number: 1, place: beast_spawn_place()),
         health: 5000,
+        max_health: 5000,
       ),
     )
   let assert [pulse_blast, electrocute] = bag_indexes
@@ -2480,6 +2481,7 @@ fn discharge_frames(tables tables: table_store.Tables) -> List(Frame) {
           place: beast_spawn_place(),
         ),
         health: 5000,
+        max_health: 5000,
       ),
     )
   let assert [discharge] = bag_indexes as "one bag index for the base asked"

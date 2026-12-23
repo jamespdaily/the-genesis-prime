@@ -208,6 +208,9 @@ pub type News {
   /// player's connection sends it, for its own unit; a viewer that first sees the unit gets the
   /// title in its 0x262 instead (`opcode.0x262.player_fields`).
   TitleChanged(title_id: Int)
+  /// The guild the player's nameplate shows changed: the name and the ids, both empty for
+  /// none.
+  GuildChanged(guild_name: String, guild_type: Int, guild_ids: List(Int))
   /// The last source of the cast `cast_id` that the player holds from another player's
   /// cast has ended: the viewer that was listed the cast by this player's create and not
   /// told it by its caster writes a 0x811 naming the player (opcode.0x811), and any other

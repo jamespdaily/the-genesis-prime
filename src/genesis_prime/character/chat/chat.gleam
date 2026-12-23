@@ -10,6 +10,7 @@
 //// 0x1c3 (say/yell/emote) ─▶ 0x1c2; TellSay ─▶ map ─▶ 0x1c8 to each viewer
 //// 0x1c3 (zone, ZonePvP, Trade) ─▶ 0x1c2; Tell ZoneChannel(run, top) ─▶ 0x1c8 to each member in it
 //// 0x1c3 (Nexus) ─▶ 0x1c2; Tell RealmChannel(33) ─▶ 0x1c8 to each member
+//// 0x1c3 (party) ─▶ SaysToParty ─▶ the group feature ─▶ groups service ─▶ 0x1c2 or 0x1d3
 //// entry ─▶ 0x1da, 4 x 0x1bc, JoinGroup; 0xF2/0x63A ─▶ move or leave; camp ─▶ leave
 //// 0x1d4 ─▶ Watch + TellWatched on the folded name ─▶ 0x1c8, Heard ─▶ 0x1c2; else 0x1d9
 //// ```
@@ -33,7 +34,8 @@
 //// - A whisper's target is found by its folded name, the fold of the database's
 ////   unique index (migration 0005, `opcode.0x1d4`, genesis_prime/character/character_name).
 //// - An account whisper (bit 1) is answered 0x1d9 with bit 1 (`opcode.0x1d4`).
-//// - Every 0x1c3 and 0x1d4 gets one answer. A pending whisper is kept by the
+//// - Every 0x1c3 and 0x1d4 gets one answer; a party line's comes from the group feature,
+////   and one still waiting at a camp gets none. A pending whisper is kept by the
 ////   connection's own number and told through its own watch (`TellWatched`); an
 ////   empty whisper is answered only when its target is missing (`0x140405cb0`, `0x140405e00`).
 //// - A `!` line on Say is a development command when `dev_commands` is on
@@ -50,7 +52,6 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_joined.{ChatChannelJoined}
 import genesis_prime/data/message/chat_channel_result.{
   type ChatChannelResult, DoesntExist, InvalidMessageText, NoPermissions,
-  NotInGroup,
 }
 import genesis_prime/data/message/chat_format.{type ChatFormat}
 import genesis_prime/data/message/chat_format_item_guid
@@ -67,6 +68,7 @@ import genesis_prime/data/table/chat_channel.{type ChatChannel} as chat_channel_
 import genesis_prime/data/table/id.{ChatChannelId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/address/map_id.{type MapId}
+import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
   type Address, type ConnectionId, type WatchId,
@@ -77,6 +79,7 @@ import genesis_prime/shared/chat/chat_frame
 import genesis_prime/shared/chat/chat_tell.{
   type Line, type Said, type Speaker, type Tell, Line, Speaker,
 }
+import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/player/top_zone.{type TopZones}
 import genesis_prime/shared/text_rule
 import gleam/bool
@@ -131,6 +134,80 @@ pub type Effect {
   /// and writes its system line. The rule gives it last among the effects of a
   /// line, since a command can end the step with an ask.
   RunCommand(command: dev_command.Command)
+  /// A party line that passed the text checks, for the group feature to answer and send
+  /// (genesis_prime/character/group/group `says`). It is the only effect of its line.
+  SaysToParty(line: PartyLine)
+}
+
+/// A party line as the group feature holds it until it is answered: the client's slot, the
+/// item records the speaker's own 0x1c2 carries and what the groups service is told.
+pub type PartyLine {
+  PartyLine(
+    chat_message_id: Int,
+    items: List(ChatItemRecord),
+    spoken: groups_rule.Spoken,
+  )
+}
+
+/// What the group feature has for the client on party chat.
+pub type PartyNews {
+  /// The player's own line reached the group (0x1c2).
+  PartyAccepted(line: PartyLine)
+  /// The player's own line was not sent (0x1d3).
+  PartyRefused(line: PartyLine, result: ChatChannelResult)
+  /// Another member's line (0x1c8).
+  PartyHeard(from: groups_rule.Identity, spoken: groups_rule.Spoken)
+}
+
+/// The frame of a piece of party news, written for the player as it stands now.
+pub fn party_frame(chat chat: Chat, news news: PartyNews) -> Frame {
+  case news {
+    PartyAccepted(line:) ->
+      accepted_frame(
+        chat:,
+        chat_message_id: line.chat_message_id,
+        items: line.items,
+      )
+    PartyRefused(line:, result:) ->
+      chat_result_frame(
+        channel_type: chat_channel.id(chat_channel.Party),
+        channel_id: 0,
+        chat_message_id: line.chat_message_id,
+        result:,
+      )
+    PartyHeard(from:, spoken:) ->
+      chat_frame.line_frame(
+        own_faction_id: chat.speaker.faction_id,
+        speaker: as_seen(
+          chat:,
+          speaker: Speaker(
+            realm_id: from.realm_id,
+            character_id: from.character_id,
+            name: spoken.name,
+            faction_id: spoken.faction_id,
+            unit_id: spoken.unit_id,
+            map: spoken.map,
+            incarnation: spoken.incarnation,
+          ),
+        ),
+        line: Line(
+          channel_type: chat_channel.Party,
+          channel_id: 0,
+          text: spoken.text,
+          formats: spoken.formats,
+        ),
+      )
+  }
+}
+
+/// The speaker as a line that reaches across map runs shows it to this player.
+///
+/// The client shows the line's bubble over the unit of this id on a channel with flag 0x10, as
+/// Party has (`opcode.0x1c8`). The id names another unit, or none, in a reader's map outside the
+/// speaker's run, so the server sends 0 there.
+fn as_seen(chat chat: Chat, speaker speaker: Speaker) -> Speaker {
+  use <- bool.guard(when: is_in_my_run(chat:, speaker:), return: speaker)
+  Speaker(..speaker, unit_id: 0)
 }
 
 /// The id of the zone channel in every world and run: the client has no rule
@@ -189,6 +266,14 @@ pub fn new(speaker speaker: Speaker, next_whisper next_whisper: Int) -> Chat {
     next_whisper:,
     whispers: dict.new(),
   )
+}
+
+/// The WorldZone the player was last said to stand in, 0 for none.
+pub fn world_zone_id(chat chat: Chat) -> Int {
+  case chat.zone {
+    InZone(world_zone_id:, ..) -> world_zone_id
+    NoZone -> 0
+  }
 }
 
 /// The number of the connection's next whisper, which the connection keeps when
@@ -343,7 +428,14 @@ pub fn take(
     LineAsked(line:) ->
       line_sent(chat:, sent: line, tables:, dev_commands:, items:)
     WhisperAsked(whisper:) ->
-      whisper_sent(chat:, sent: whisper, realm_name:, connection:, items:)
+      whisper_sent(
+        chat:,
+        sent: whisper,
+        realm_name:,
+        connection:,
+        tables:,
+        items:,
+      )
   }
 }
 
@@ -362,6 +454,7 @@ fn whisper_sent(
   sent sent: SendWhisper,
   realm_name realm_name: String,
   connection connection: ConnectionId,
+  tables tables: table_store.Tables,
   items items: List(store.HeldItem),
 ) -> #(Chat, List(Effect)) {
   let channel_type = case sent.account {
@@ -393,7 +486,7 @@ fn whisper_sent(
   case target {
     Error(Nil) -> #(chat, [Send(whisper_failed_frame(sent:))])
     Ok(target_name) -> {
-      let #(formats, records) = linked(formats: sent.formats, items:)
+      let #(formats, records) = linked(formats: sent.formats, tables:, items:)
       let line =
         Line(
           channel_type: chat_channel.Whisper,
@@ -572,7 +665,7 @@ fn line_sent(
       ..command_line(text: sent.text, tables:)
     ])
     Ok(reach) -> {
-      let #(formats, records) = linked(formats: sent.formats, items:)
+      let #(formats, records) = linked(formats: sent.formats, tables:, items:)
       let line =
         Line(
           channel_type:,
@@ -580,42 +673,63 @@ fn line_sent(
           text: sent.text,
           formats:,
         )
-      #(chat, [
-        Send(accepted_frame(
-          chat:,
-          chat_message_id: sent.chat_message_id,
-          items: records,
-        )),
-        ..case reach {
-          Say -> [
+      let accepted = fn(tells) {
+        [
+          Send(accepted_frame(
+            chat:,
+            chat_message_id: sent.chat_message_id,
+            items: records,
+          )),
+          ..tells
+        ]
+      }
+      #(chat, case reach {
+        Say ->
+          accepted([
             TellSay(said: chat_tell.Said(speaker: chat.speaker, line:)),
-          ]
-          Realm -> [
+          ])
+        Realm ->
+          accepted([
             Tell(
               to: realm_group(),
               tell: chat_tell.RealmLine(speaker: chat.speaker, line:),
             ),
-          ]
-          Zone ->
-            case chat.zone {
-              NoZone -> []
-              InZone(top_zone_id:, ..) -> [
-                Tell(
-                  to: step.ZoneChannel(
-                    map: chat.speaker.map,
-                    incarnation: chat.speaker.incarnation,
-                    top_zone_id:,
-                  ),
-                  tell: chat_tell.ZoneLine(
-                    speaker: chat.speaker,
-                    top_zone_id:,
-                    line:,
-                  ),
+          ])
+        Zone ->
+          accepted(case chat.zone {
+            NoZone -> []
+            InZone(top_zone_id:, ..) -> [
+              Tell(
+                to: step.ZoneChannel(
+                  map: chat.speaker.map,
+                  incarnation: chat.speaker.incarnation,
+                  top_zone_id:,
                 ),
-              ]
-            }
-        }
-      ])
+                tell: chat_tell.ZoneLine(
+                  speaker: chat.speaker,
+                  top_zone_id:,
+                  line:,
+                ),
+              ),
+            ]
+          })
+        // Its 0x1c2 waits for the groups service (`party_frame`).
+        Party -> [
+          SaysToParty(line: PartyLine(
+            chat_message_id: sent.chat_message_id,
+            items: records,
+            spoken: groups_rule.Spoken(
+              name: chat.speaker.name,
+              faction_id: chat.speaker.faction_id,
+              unit_id: chat.speaker.unit_id,
+              map: chat.speaker.map,
+              incarnation: chat.speaker.incarnation,
+              text: sent.text,
+              formats:,
+            ),
+          )),
+        ]
+      })
     }
   }
 }
@@ -635,6 +749,7 @@ fn line_sent(
 /// type are as the speaker sent them.
 fn linked(
   formats formats: List(ChatFormat),
+  tables tables: table_store.Tables,
   items items: List(store.HeldItem),
 ) -> #(List(ChatFormat), List(ChatItemRecord)) {
   let #(told, records) =
@@ -648,7 +763,7 @@ fn linked(
         )) ->
           case list.find(items, fn(item) { item.item_guid == item_guid }) {
             Ok(item) -> {
-              let record = item_record(item)
+              let record = item_record(tables:, item:)
               let records = case
                 list.any(records, fn(held: ChatItemRecord) {
                   held.item_guid == item_guid
@@ -690,19 +805,29 @@ fn linked(
 }
 
 /// The record of a held item a link carries (`ReadChatItemRecord` 0x140085790): the guid, the
-/// Item2 id and the random-stat word as message 0x111 carries them
-/// (opcode.0x111.shared_item_random_stats), so the link shows the item as the speaker's bag does.
-/// The crafter's character id is 0, which `BuildChatItemLink` 0x1404112e0 reads as no name lookup. The
-/// rune slots, the 4 + 3x10-bit value, the level-scaling input, the category-143 id and both
+/// Item2 id, and the random-stat and rune slot words as message 0x111 carries them
+/// (`genesis_prime/shared/item/sent_words`), so the link shows the item as the speaker's bag
+/// does. The crafter's character id is 0, which `BuildChatItemLink` 0x1404112e0 reads as no name
+/// lookup. The 4 + 3x10-bit value, the level-scaling input, the category-143 id and both
 /// lists are what 0x111 sends for an item with none, and the client's code reads no use of
 /// fields 7 and 9 (chat_format_item_record.random_stats).
-fn item_record(item: store.HeldItem) -> ChatItemRecord {
+fn item_record(
+  tables tables: table_store.Tables,
+  item item: store.HeldItem,
+) -> ChatItemRecord {
+  let sent =
+    sent_words.of(
+      tables:,
+      item2_id: item.item2_id,
+      item_guid: item.item_guid,
+      random_stats: item.words.random_stats,
+    )
   chat_item_record.ChatItemRecord(
     item_guid: item.item_guid,
     item_id: item.item2_id.value,
     crafter_character_id: 0,
-    random_stats: item.words.random_stats,
-    rune_slots: 0,
+    random_stats: sent.random_stats,
+    rune_slots: sent.rune_slots,
     field_6: 0,
     field_7: 0,
     field_8: 0,
@@ -789,6 +914,8 @@ type Reach {
   Zone
   /// To every player of the realm.
   Realm
+  /// To the members of the speaker's group, which the groups service holds.
+  Party
 }
 
 /// Whether a line is one the client would send and the player may send on its
@@ -825,7 +952,7 @@ fn checked(
         chat_channel.Say | chat_channel.Yell | chat_channel.Emote -> Ok(Say)
         chat_channel.Whisper | chat_channel.AccountWhisper ->
           refused(NoPermissions)
-        chat_channel.Party -> refused(NotInGroup)
+        chat_channel.Party -> Ok(Party)
         chat_channel.Support | chat_channel.Instance ->
           Error(Refused(result: NoPermissions, unhandled: True))
         chat_channel.Zone
@@ -1076,14 +1203,8 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
         True -> #(chat, [
           Send(chat_frame.line_frame(
             own_faction_id: chat.speaker.faction_id,
-            // Open: the client's reader of 0x1c8's unit id is not traced. A reader outside the
-            // speaker's map run holds no unit of that id, so the server sends 0 there; the
-            // channels that reach across runs (Nexus, flags 0x8AC) lack 0x10, so no bubble
-            // reads the id.
-            speaker: case is_in_my_run(chat:, speaker:) {
-              True -> speaker
-              False -> Speaker(..speaker, unit_id: 0)
-            },
+            // Nexus (flags 0x8AC) lacks 0x10, so no bubble reads the unit id.
+            speaker: as_seen(chat:, speaker:),
             line:,
           )),
         ])

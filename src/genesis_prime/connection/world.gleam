@@ -88,6 +88,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/who_list
 import genesis_prime/character/world_entry
 import genesis_prime/connection/character as connection_character
 import genesis_prime/connection/chat as connection_chat
@@ -118,6 +119,7 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/item_expiry
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/after_save.{
   Camped, Leaving, Playing, Rejoining,
 }
@@ -130,6 +132,7 @@ import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/start as unit_start
 import gleam/list
 import gleam/option.{type Option}
+import gleam/result
 
 /// A save, quest reset or quest deadline timer fired while the player is not in the
 /// world. The three run only while the player is in the world, and the shell takes no timer
@@ -162,15 +165,21 @@ fn outside_the_world(
         | option.Some(character_ask.Unlocking(..))
         | option.Some(character_ask.ClaimingDailyLogin(..))
         | option.Some(character_ask.ClaimingRewardTrack(..))
+        | option.Some(character_ask.TakingAccountItem(..))
+        | option.Some(character_ask.GivingAccountItem)
         | option.Some(character_ask.UnlockingGeneric(..))
         | option.Some(character_ask.OpeningBag(..))
         | option.Some(character_ask.Crafting(..))
+        | option.Some(character_ask.Gathering(..))
         | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
+        | option.Some(character_ask.SavingPathMissions(..))
         | option.Some(character_ask.SavingTitle(..))
         | option.Some(character_ask.SavingTaxiNode(..))
         | option.Some(character_ask.RevokingTitle(..))
         | option.Some(character_ask.SavingShownTitle(..))
+        | option.Some(character_ask.FoundingGuild(..))
+        | option.Some(character_ask.ResettingAmps(..))
         | option.Some(character_ask.Binding(..))
         | option.Some(character_ask.Informing(..))
         | option.Some(character_ask.Finding(..))
@@ -187,7 +196,7 @@ fn outside_the_world(
         | option.Some(character_ask.SavingKeySet)
         | option.Some(character_ask.SavingKeySetKind(..))
         | option.Some(character_ask.Accepting(..))
-        | option.Some(character_ask.Settling)
+        | option.Some(character_ask.Settling(..))
         | option.Some(character_ask.Summoning(..))
         | option.Some(character_ask.Loading)
         | option.Some(character_ask.Joining)
@@ -947,6 +956,7 @@ pub fn entry_answered(
           visibility: session.settings.visibility,
           spawns: session.settings.loaded_spawns,
           invite_numbers: session.invite_numbers,
+          next_group_watch: session.next_group_watch,
           origin: origin_of(session:, now:),
           now:,
         )
@@ -988,6 +998,9 @@ pub fn entry_answered(
           scripts: session.settings.script_rows,
           held_objectives: session.settings.held_objectives,
           tables: session.settings.tables,
+          given_entitlements: account_entitlement.given(
+            character_slots: session.settings.game.character_slots,
+          ),
           origin: origin_of(session:, now:),
           now:,
         )
@@ -1024,10 +1037,36 @@ pub fn entry_answered(
         Ok(world_entry.NotInTheWorld(character_id:, warning:)) ->
           case from {
             FromCharacterSelect -> refused(session:, character_id:, warning:)
-            FromInWorld ->
+            FromInWorld -> {
+              let #(session, left) =
+                world_entry.group_held(entry:)
+                |> result.map(connection_character.groups_left(
+                  session:,
+                  held: _,
+                ))
+                |> result.unwrap(#(session, []))
+              let unguilded =
+                world_entry.guild_held(entry:)
+                |> result.map(fn(held) {
+                  connection_character.guild_left(
+                    session:,
+                    held: held.0,
+                    character_id: held.1,
+                  )
+                })
+                |> result.unwrap([])
+              // No map takes the player, so it is in the world no more.
+              let unlisted =
+                connection_character.who_effect(effect: who_list.exit(
+                  character_id:,
+                  connection: client_connection.connection(session.link),
+                ))
               in_character_select(session:, written: [
                 connection_state.log(session:, level: LogWarning, text: warning),
+                unlisted,
+                ..list.append(left, unguilded)
               ])
+            }
           }
         Error(Nil) -> entry_unasked(session, now)
       }
@@ -1037,9 +1076,11 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForMove(..)))
     | step.Answer(FromStore(store.ForItems(..)))
     | step.Answer(FromStore(store.ForSchematics(..)))
+    | step.Answer(FromStore(store.ForAccountItems(..)))
     | step.Answer(FromStore(store.ForTaxiNodes(..)))
     | step.Answer(FromStore(store.ForTradeskills(..)))
     | step.Answer(FromStore(store.ForAchievements(..)))
+    | step.Answer(FromStore(store.ForPathMissions(..)))
     | step.Answer(FromStore(store.ForTitles(..)))
     | step.Answer(FromStore(store.ForBind(..)))
     | step.Answer(FromStore(store.ForFriendships(..)))
@@ -1049,6 +1090,7 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..)))
+    | step.Answer(FromStore(store.ForGuilds(..)))
     | step.Answer(FromHandOff(..))
     | step.Answer(FromSessions(..))
     | step.Answer(FromGame(FromPresence(..)))
@@ -1232,6 +1274,8 @@ fn in_the_world(
       [_, ..] -> [character_rule.ToLink(link_message.Frames(frames:))]
     })
   ])
+  // Before any other step of the character, which would tell the row as a change.
+  |> decided_by_character(now:, message: character_message.WhoEntered)
   |> then_carried(
     now:,
     decided: list.flatten([
@@ -1243,6 +1287,18 @@ fn in_the_world(
   |> reset_decided(now:)
   |> daily_login_decided(now:)
   |> then_carried(now:, decided: stay_timers_started(character:, now:))
+  |> decided_by_character(
+    now:,
+    message: character_message.GroupEntered(
+      own_realm: session.settings.realm_id,
+    ),
+  )
+  |> decided_by_character(
+    now:,
+    message: character_message.GuildEntered(
+      own_realm: session.settings.realm_id,
+    ),
+  )
   |> mail_entered_decided(now:)
 }
 
@@ -1262,6 +1318,7 @@ fn chat_frames(burst: List(chat.Effect)) -> #(List(Frame), List(chat.Effect)) {
       | chat.JoinGroup(..)
       | chat.LeaveGroup(..)
       | chat.Unhandled(..)
+      | chat.SaysToParty(..)
       | chat.RunCommand(..) -> #(frames, [effect, ..others])
     }
   })

@@ -8,7 +8,7 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered, SavingAchievements}
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Breaks, Ends, Log, ToLink, ToUnit,
+  type Out, type Rules, Ask, AskMap, Breaks, Ends, Log, ToLink, ToUnit,
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
@@ -135,6 +135,7 @@ pub fn a_player_holding(
       quests:,
       spawns: spawn_id.LoadedSpawns(
         ids: set.from_list(list.map(spawns, spawn_id.SpawnId)),
+        beaconed: set.new(),
       ),
       unset: [],
     )
@@ -227,6 +228,16 @@ pub fn achievement_saves(outs outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {
     case out {
       Ask(kind: SavingAchievements(..), ..) -> True
+      _ -> False
+    }
+  })
+}
+
+/// The outs that ask the map to take the player out, or hand a move back to the unit.
+pub fn moves(outs outs: List(Out)) -> List(Out) {
+  list.filter(outs, fn(out) {
+    case out {
+      AskMap(..) | ToUnit(unit_message.DepartureHeld(..)) -> True
       _ -> False
     }
   })
@@ -456,6 +467,11 @@ pub fn settled_frames(outs outs: List(Out)) -> List(Frame) {
   })
 }
 
+/// Every frame the outs write to the link: those sent at once, then those that settle an intent.
+pub fn all_frames(outs outs: List(Out)) -> List(Frame) {
+  list.append(link_frames(outs:), settled_frames(outs:))
+}
+
 /// The ids of the frames the outs write to the link, in order.
 pub fn written_ids(outs outs: List(Out)) -> List(Int) {
   cast_support.ids(frames: link_frames(outs:))
@@ -536,6 +552,8 @@ pub fn a_chatter() -> #(State, Rules, copy.Revisions) {
       gear: 0,
       path: 0,
       title: 0,
+      guild: 0,
+      tradeskills: 0,
     ),
   )
 }
@@ -637,4 +655,19 @@ pub fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
     ),
     report: None,
   )
+}
+
+/// The settle a character asks of the store: its own account, character and login's epoch, on
+/// the property.
+pub fn settle_request(
+  rules rules: Rules,
+  state state: State,
+  property property: Int,
+) -> store.Request {
+  store.Residence(store.SettleCharacter(
+    account_id: rules.account_id,
+    character_id: state.character_id,
+    session_epoch: state.saves.session_epoch,
+    housing_property_info_id: property,
+  ))
 }

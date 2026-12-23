@@ -88,10 +88,10 @@ import genesis_prime/platform/step/step.{
   Write,
 }
 import genesis_prime/platform/store/store.{
-  type Account, AccountFound, FindAccount, ForAchievements, ForBind,
-  ForFriendships, ForInfo, ForItems, ForLogin, ForMove, ForResidence,
-  ForSchematics, ForSelect, ForTaxiNodes, ForTitles, ForTradeskills, ForWorld,
-  Login, NoSuchAccount, Unavailable,
+  type Account, AccountFound, FindAccount, ForAccountItems, ForAchievements,
+  ForBind, ForFriendships, ForInfo, ForItems, ForLogin, ForMove, ForPathMissions,
+  ForResidence, ForSchematics, ForSelect, ForTaxiNodes, ForTitles,
+  ForTradeskills, ForWorld, Login, NoSuchAccount, Unavailable,
 }
 import gleam/int
 import gleam/option.{type Option, None, Some}
@@ -692,6 +692,11 @@ fn found(
         session,
         "the store answered the ask for the account with an answer for the player's recipes",
       )
+    step.Answer(FromStore(ForAccountItems(..))) ->
+      end_for(
+        session,
+        "the store answered the ask for the account with an answer for the account's items",
+      )
     step.Answer(FromStore(ForTaxiNodes(..))) ->
       end_for(
         session,
@@ -706,6 +711,11 @@ fn found(
       end_for(
         session,
         "the store answered the ask for the account with an answer for the player's achievements",
+      )
+    step.Answer(FromStore(ForPathMissions(..))) ->
+      end_for(
+        session,
+        "the store answered the ask for the account with an answer for the player's path missions",
       )
     step.Answer(FromStore(ForTitles(..))) ->
       end_for(
@@ -742,6 +752,8 @@ fn found(
         session,
         "the store answered the ask for the account with an answer for a character info lookup",
       )
+    step.Answer(FromStore(store.ForGuilds(..))) ->
+      panic as "the STS login asks nothing of guilds"
     step.Answer(FromStore(ForResidence(..))) ->
       end_for(
         session,

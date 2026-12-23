@@ -70,6 +70,7 @@ import tools/coverage/engine.{
 import tools/coverage/level_one_gate
 import tools/coverage/measurement.{type Measurement, HandledWithGap, Measured}
 import tools/coverage/starting_ability.{MissingRow}
+import tools/coverage/type_count
 import tools/coverage_support
 import tools/owned_test
 import unitest
@@ -248,6 +249,30 @@ pub fn a_partial_type_no_rule_reads_is_a_conflict_and_an_unused_one_a_breach_tes
     as "2 is listed partial and no rule reads it: the measure fails"
   assert breaches == [99]
     as "no row uses 99, so listing it as partial is a declaration no data supports"
+}
+
+pub fn a_table_column_engine_that_counts_zero_reports_value_zero_as_a_type_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("coverage")
+  let declared = coverage_support.engine_named("Quest objectives")
+  let assert engine.TableColumns(..) as source = declared.source
+    as "the quest objectives' types are a table's column"
+  let counting =
+    EngineDeclaration(
+      ..declared,
+      source: engine.TableColumns(..source, zero: type_count.ATypeLikeAnyOther),
+      handled: Listed(ids: [0, 13]),
+      partial: [],
+      missing: [],
+    )
+  let assert Measured(types:, rows:, zero_values:, breaches:, ..) =
+    measurement.from_values(engine: counting, values: [0, 13, 0], starting: [])
+    as "the engine's source is a table"
+  assert list.map(types, fn(line) { #(line.type_number, line.rows) })
+    == [#(0, 2), #(13, 1)]
+  assert rows == 3
+  assert zero_values == 0
+  assert breaches == []
 }
 
 const lasting_gap =
@@ -2391,6 +2416,19 @@ pub fn the_despawn_type_is_counted_read_by_the_rows_the_plan_applies_test() -> N
   assert effect_row.unread_by_type(tables:, effects: proxy_children)
     == dict.new()
     as "a dropped row of a Proxy child is applied by the Proxy's route, so it is read"
+}
+
+pub fn the_despawn_coverage_pin_counts_the_activate_set_rows_as_read_and_the_rest_with_their_reasons_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let line = coverage_support.partial_line("Spell effects", type_number: 97)
+  assert line.rows == 855
+    as "table_rows -- Spell4Effects effectType=97: 855 rows"
+  let assert HandledWithGap(unread_rows:, ..) = line.status
+    as "type 97 is handled with a stated gap"
+  assert unread_rows == 376
+    as "Spell4Effects effectType=97 rows not read, of 855 rows in the table: 579 were not read when the activate cast dropped its despawn rows; 214 of them sit in a spell the activate cast names with no dataBits and no prerequisite, and 203 of those 214 are read as the used unit's removal, because their spell can be planned and a creature's use or an Activate row makes the cast a use; the other 11 (10 in a spell the plan refuses, 1 in an item spell with no Activate row) stay unread with their reason, so 579 - 203 = 376 remain, each left out with a reason by the plan or by the activate cast"
 }
 
 pub fn the_clients_752_unit_state_rows_count_with_a_stated_gap_test() -> Nil {

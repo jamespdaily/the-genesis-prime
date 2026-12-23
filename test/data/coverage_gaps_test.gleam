@@ -217,7 +217,7 @@ pub fn the_registry_holds_the_channel_pulse_and_the_unread_gain_column_gaps_test
         "castMethod 3",
         "CrowdControl",
       ],
-      "a channel without bit 1 fires a phaseFlags 1 row at every pulse, which leaves the masks, the tickTime rows, castMethod 3 and the unchecked crowd-control rows unread",
+      "a channel without bit 1 fires a phaseFlags 1 row at every pulse, which leaves the masks and the tickTime rows unread and the castMethod 3 and crowd-control rows unchecked",
     ),
     #(
       "Resource gains",
@@ -438,8 +438,8 @@ pub fn the_default_attack_gap_names_what_is_left_test() -> Nil {
     "Silence", "Subdue", "never changes",
   ])
     as "an entry says the unarmed attack while disarmed or subdued is not mirrored, and that Silence never changes the choice"
-  assert says(["tradeskill node", "UseItem", "0xE3"])
-    as "an entry says a tradeskill node target is not mirrored: the client uses the item and sends no 0xE3"
+  assert !says(["tradeskill node"])
+    as "no entry says a tradeskill node target is not mirrored: a gathering tool's use is served"
   assert !says(["the Warrior's and the Stalker's armed attacks"])
     as "no entry says the Warrior's and the Stalker's armed attacks are not built: they plan"
   assert !says(["type 221"])

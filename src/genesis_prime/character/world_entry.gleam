@@ -16,7 +16,7 @@
 //// Joined(unit record, loadout, run)
 ////                            ─▶ joined         ─▶ the block: 0x92C, 0x169, 0x25E (a play only), 0xAE (a play only), 0x3BE and 0x3A6 (a play only), 0x856 (a play only), 0x35F, 0x176, 0x111 x 10
 ////                                                 (x 11 with an innate), 0x1A0, 0x19D, 0x19F (with an innate), 0x6BC, 0x6B4, then 0x6B5 and 0x6BF (a zone with a path episode only),
-////                                                 then the housing messages of a character that holds a residence: 0x10E, and in the Skyplot 0x4DF and 0x4E1 (`housing_sent`);
+////                                                 then the housing messages of a character that holds a residence: 0x10E, and in the Skyplot 0x4DF and 0x4E1, then 0x16C for every character there (`housing_sent`);
 ////                                                 the unit's start (`UnitStart`) and the character it attaches to the unit
 ////                                                 the unit then writes 0xAD, 0x262, 0x19B, the block, 0x636, 0xF1, 0x61
 ////                                                 (genesis_prime/unit/entry `begin`; a player saved dead: the ghost's
@@ -97,7 +97,8 @@
 ////   location 4, bag index from 0: the abilities, then the innate's Spell4Base
 ////   at index 3; abilities are not saved, so their guid is `loadout.item_guid`,
 ////   `opcode.0x111.ability_guid`), then the tier 1 of each of them in action
-////   sets 0 to 3 (0x1A0) and action set 0 with the abilities in bar slots 0 to 2
+////   sets 0 to 3 (0x1A0) and each open action set with its bar, the class's abilities in
+////   slots 0 to 2 where none is saved
 ////   (0x19D; the innate is in no action set), then, with an innate, 0x19F {0}, which
 ////   points the innate button at slot 0 (`opcode.0x111.ability_bag`, `opcode.0x1a0`,
 ////   `opcode.0x19d`, `opcode.0x19f`, `lua.ActionBarFrame.ActionBarInnate`). Without
@@ -165,12 +166,14 @@
 ////   (genesis_prime/character/residence/residence_map).
 //// - **The housing messages** end the client's loading screen of the Skyplot: it waits until the
 ////   residence list is non-empty and every residence is ready (`housing.entry_order`), and
-////   0x010E gives the recall frame's House entry (`housing_sent`).
+////   0x010E gives the recall frame's House entry (`housing_sent`); a home a housing quest gives
+////   in play is sent the same message then (`character_rule`).
 
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/account_currency.{type AccountCurrencies}
+import genesis_prime/character/account_inventory
 import genesis_prime/character/achievement_earn
 import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/bind_point_held
@@ -185,8 +188,11 @@ import genesis_prime/character/experience
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
+import genesis_prime/character/group/group
+import genesis_prime/character/guild/guild
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Holder}
+import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -201,10 +207,13 @@ import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
+import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
+import genesis_prime/character/who_list
 import genesis_prime/data/gap
 import genesis_prime/data/message/achievement_list
+import genesis_prime/data/message/action_bar_shortcuts.{ActionBarShortcuts}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/friendship_presence
@@ -238,6 +247,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/reward_property
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/character_address.{
   type CharacterAddress, CharacterAddress,
@@ -291,6 +301,7 @@ pub opaque type State {
     account_id: AccountId,
     character: Character,
     place: Place,
+    return_place: Option(Place),
     session_epoch: store.SessionEpoch,
     saved_health: Option(Int),
     saved_experience: Option(Int),
@@ -299,6 +310,7 @@ pub opaque type State {
     rest_experience: Int,
     path_experience: store.PathExperience,
     unlocked_paths: Int,
+    path_missions: List(store.HeldPathMission),
     path_changed_at: Option(Int),
     items: List(store.HeldItem),
     currencies: Currencies,
@@ -331,6 +343,9 @@ pub opaque type State {
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
     /// character keeps them and a play's 0x981 is built from them.
     generic_unlocks: List(Int),
+    account_items: List(store.HeldAccountItem),
+    /// The account's stored entitlement counts, by Entitlement id.
+    account_entitlements: Dict(Int, Int),
     /// The TaxiNode ids the character has unlocked, as the store held them, in id order: the
     /// character keeps them and a play's 0x188 is built from them.
     taxi_nodes: List(Int),
@@ -375,6 +390,7 @@ pub opaque type State {
     rest_experience: Int,
     path_experience: store.PathExperience,
     unlocked_paths: Int,
+    path_missions: List(store.HeldPathMission),
     path_changed_at: Option(Int),
     items: List(store.HeldItem),
     currencies: Currencies,
@@ -402,6 +418,14 @@ pub opaque type State {
     /// The friend invites the character holds and has sent; a map change keeps them, a play
     /// starts with none.
     invites: Invites,
+    /// The group the client shows and the watch on the groups service; a map change keeps
+    /// them, a play starts with none.
+    group: group.State,
+    /// The guild the client shows and the watch on the guilds service, kept the same way.
+    guild: guild.State,
+    /// The count of /who requests and the row the who index was last told; a map change keeps
+    /// them, a play starts with none.
+    who: who_list.State,
     /// The reward track rows the character holds that the tables allow, as the store held them at
     /// login and as a claim saved them since (`contract_track.judged`): the claim judges against
     /// them.
@@ -411,6 +435,9 @@ pub opaque type State {
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
     /// character keeps them and a play's 0x981 is built from them.
     generic_unlocks: List(Int),
+    account_items: List(store.HeldAccountItem),
+    /// The account's stored entitlement counts, by Entitlement id.
+    account_entitlements: Dict(Int, Int),
     /// The TaxiNode ids the character has unlocked, as the store held them, in id order: the
     /// character keeps them and a play's 0x188 is built from them.
     taxi_nodes: List(Int),
@@ -441,6 +468,7 @@ type Entry {
   InWorldEntry(
     completing: List(Int),
     titles_owed: List(Int),
+    home_asked: Bool,
     told: Option(String),
   )
 }
@@ -520,14 +548,13 @@ fn start_or_fault(
       quests:,
       action_sets:,
       schematics:,
+      tradeskills:,
       generic_unlocks:,
-      residence:,
       bind_point_id:,
       entry:,
       hidden:,
       ..,
     ) -> {
-      let house_item = option.is_some(residence)
       use loadout <- result.try(
         loadout.of(
           tables:,
@@ -538,15 +565,15 @@ fn start_or_fault(
           NoNoviceSet(character_id: character_number(character)),
         ),
       )
-      let book =
-        ability_book.book(
-          tables:,
-          loadout:,
-          level: character.level,
-          house_item:,
-        )
+      let book = ability_book.book(tables:, loadout:, level: character.level)
       use judged <- result.try(
-        judged_bars(tables:, character:, book:, rows: action_sets)
+        judged_bars(
+          tables:,
+          character:,
+          book:,
+          gates: ability_book.gates(loadout:, level: character.level),
+          rows: action_sets,
+        )
         |> result.map_error(fn(error) {
           ActionRow(character_id: character_number(character), error:)
         }),
@@ -562,7 +589,6 @@ fn start_or_fault(
         moving:,
         hidden:,
         bind_point_id:,
-        house_item:,
         bars: limited_action_set.held_bars(
           saved: judged.saved,
           class_bar: loadout.abilities,
@@ -572,6 +598,7 @@ fn start_or_fault(
         schematics:,
         generic_unlocks: set.from_list(generic_unlocks),
         worn: gear.of_items(tables:, items:, level: character.level),
+        tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
         origin:,
       ))
     }
@@ -619,13 +646,13 @@ fn unit_start_of(
   moving moving: Bool,
   hidden hidden: Set(PrerequisiteId),
   bind_point_id bind_point_id: Int,
-  house_item house_item: Bool,
   bars bars: copy.Bars,
   quests quests: copy.Quests,
   items items: List(store.HeldItem),
   schematics schematics: Set(Int),
   generic_unlocks generic_unlocks: Set(Int),
   worn worn: gear.Gear,
+  tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
   origin origin: Origin,
 ) -> UnitStart {
   UnitStart(
@@ -642,7 +669,6 @@ fn unit_start_of(
     moving:,
     hidden:,
     bind_held: bind_point_id != 0,
-    house_item:,
     bars:,
     quests:,
     items:,
@@ -650,6 +676,7 @@ fn unit_start_of(
     generic_unlocks:,
     gear: worn,
     path: character.path,
+    tradeskill_tiers:,
     revisions:,
     move_seq: origin.move_seq,
     report_seq: origin.report_seq,
@@ -746,6 +773,25 @@ pub fn take(
   )
 }
 
+/// The group feature's state of the character the map is asked to take; `Error(Nil)` while
+/// the store is asked, when none is held yet.
+pub fn group_held(entry entry: State) -> Result(group.State, Nil) {
+  case entry {
+    Joining(group:, ..) -> Ok(group)
+    Loading(..) | Filling(..) -> Error(Nil)
+  }
+}
+
+/// As `group_held`, for the guild feature, with the character it is of.
+pub fn guild_held(
+  entry entry: State,
+) -> Result(#(guild.State, store.CharacterId), Nil) {
+  case entry {
+    Joining(guild:, character:, ..) -> Ok(#(guild, character.character_id))
+    Loading(..) | Filling(..) -> Error(Nil)
+  }
+}
+
 /// Whose answer is awaited.
 pub fn awaiting(state state: State) -> Awaiting {
   case state {
@@ -778,6 +824,7 @@ pub fn loaded(
   visibility visibility: Dict(Int, List(Prerequisite)),
   spawns spawns: LoadedSpawns,
   invite_numbers invite_numbers: friend_invite.Numbers,
+  next_group_watch next_group_watch: Int,
   origin origin: Origin,
   now now: Now,
 ) -> Result(Loaded, Nil) {
@@ -809,11 +856,14 @@ pub fn loaded(
         account_currencies: held_account_currencies,
         tradeskills:,
         achievements:,
+        path_missions:,
         titles:,
         materials:,
         friendships:,
         daily_login:,
         generic_unlocks:,
+        account_items:,
+        account_entitlements:,
         taxi_nodes:,
         residence:,
         rest_experience: saved_rest_experience,
@@ -821,8 +871,11 @@ pub fn loaded(
         unlocked_paths:,
         path_changed_at:,
         saved_at_unix_ms:,
+        return_place:,
       )
     -> {
+      let account_entitlements =
+        account_entitlement.stored_counts(held: account_entitlements)
       // The time away is counted on the recorded clock the caller holds: a saved time after
       // it gives a negative number, which is under the grace and earns nothing.
       let rest_experience =
@@ -859,12 +912,14 @@ pub fn loaded(
                   joining_a_play(
                     character:,
                     place:,
+                    return_place:,
                     session_epoch:,
                     saved_health:,
                     saved_experience:,
                     rest_experience:,
                     path_experience:,
                     unlocked_paths:,
+                    path_missions:,
                     path_changed_at:,
                     items:,
                     currencies: currency.from_held(held: currencies),
@@ -884,6 +939,8 @@ pub fn loaded(
                     friendships:,
                     daily_login:,
                     generic_unlocks:,
+                    account_items:,
+                    account_entitlements:,
                     taxi_nodes:,
                     residence:,
                     bind_point_id:,
@@ -891,6 +948,7 @@ pub fn loaded(
                     tables:,
                     visibility:,
                     invite_numbers:,
+                    next_group_watch:,
                     origin:,
                   )
                 _ ->
@@ -898,12 +956,14 @@ pub fn loaded(
                     account_id:,
                     character:,
                     place:,
+                    return_place:,
                     session_epoch:,
                     saved_health:,
                     saved_experience:,
                     rest_experience:,
                     path_experience:,
                     unlocked_paths:,
+                    path_missions:,
                     path_changed_at:,
                     items:,
                     unset:,
@@ -924,6 +984,8 @@ pub fn loaded(
                     friendships:,
                     daily_login:,
                     generic_unlocks:,
+                    account_items:,
+                    account_entitlements:,
                     taxi_nodes:,
                     residence:,
                     bind_point_id:,
@@ -936,12 +998,14 @@ pub fn loaded(
     Filling(
       character:,
       place:,
+      return_place:,
       session_epoch:,
       saved_health:,
       saved_experience:,
       rest_experience:,
       path_experience:,
       unlocked_paths:,
+      path_missions:,
       path_changed_at:,
       items:,
       currencies:,
@@ -958,6 +1022,8 @@ pub fn loaded(
       friendships:,
       daily_login:,
       generic_unlocks:,
+      account_items:,
+      account_entitlements:,
       taxi_nodes:,
       residence:,
       bind_point_id:,
@@ -971,12 +1037,14 @@ pub fn loaded(
           joining_a_play(
             character:,
             place:,
+            return_place:,
             session_epoch:,
             saved_health:,
             saved_experience:,
             rest_experience:,
             path_experience:,
             unlocked_paths:,
+            path_missions:,
             path_changed_at:,
             items:,
             currencies:,
@@ -994,6 +1062,8 @@ pub fn loaded(
             friendships:,
             daily_login:,
             generic_unlocks:,
+            account_items:,
+            account_entitlements:,
             taxi_nodes:,
             residence:,
             bind_point_id:,
@@ -1001,6 +1071,7 @@ pub fn loaded(
             tables:,
             visibility:,
             invite_numbers:,
+            next_group_watch:,
             origin:,
           )
         store.ItemsNotSaved ->
@@ -1018,6 +1089,7 @@ pub fn loaded(
             <> constraint,
           )
         store.ItemMade(..)
+        | store.StacksMade(..)
         | store.Bought(..)
         | store.Sold(..)
         | store.TurnedIn(..)
@@ -1068,12 +1140,14 @@ fn charges_asked(
   account_id account_id: AccountId,
   character character: Character,
   place place: Place,
+  return_place return_place: Option(Place),
   session_epoch session_epoch: store.SessionEpoch,
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
+  path_missions path_missions: List(store.HeldPathMission),
   path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   unset unset: List(store.UnsetItem),
@@ -1092,6 +1166,8 @@ fn charges_asked(
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  account_items account_items: List(store.HeldAccountItem),
+  account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
@@ -1116,12 +1192,14 @@ fn charges_asked(
           account_id:,
           character:,
           place:,
+          return_place:,
           session_epoch:,
           saved_health:,
           saved_experience:,
           rest_experience:,
           path_experience:,
           unlocked_paths:,
+          path_missions:,
           path_changed_at:,
           items: list.append(items, filled) |> in_sending_order,
           currencies:,
@@ -1138,6 +1216,8 @@ fn charges_asked(
           friendships:,
           daily_login:,
           generic_unlocks:,
+          account_items:,
+          account_entitlements:,
           taxi_nodes:,
           residence:,
           bind_point_id:,
@@ -1201,12 +1281,14 @@ fn lost_spawns_warned(
 fn joining_a_play(
   character character: Character,
   place saved_place: Place,
+  return_place return_place: Option(Place),
   session_epoch session_epoch: store.SessionEpoch,
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
+  path_missions path_missions: List(store.HeldPathMission),
   path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
@@ -1224,6 +1306,8 @@ fn joining_a_play(
   friendships friendships: List(store.HeldFriendship),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  account_items account_items: List(store.HeldAccountItem),
+  account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id stored_bind_point_id: Int,
@@ -1231,10 +1315,13 @@ fn joining_a_play(
   tables tables: table_store.Tables,
   visibility visibility: Dict(Int, List(Prerequisite)),
   invite_numbers invite_numbers: friend_invite.Numbers,
+  next_group_watch next_group_watch: Int,
   origin origin: Origin,
 ) -> Loaded {
   let schematics = schematic_book.judged(tables:, stored: stored_schematics)
   let reward_tracks = contract_track.judged(tables:, held: held_reward_tracks)
+  let held_account_items =
+    account_inventory.judged(tables:, held: account_items)
   let bind_point = bind_point_held.judged(tables:, stored: stored_bind_point_id)
   let place =
     departures.recovered(
@@ -1271,6 +1358,7 @@ fn joining_a_play(
           standings:,
           materials:,
           bind_point: bind_point.held,
+          active_action_set: action_sets.active,
         )
       case
         contract_track.entries(
@@ -1297,6 +1385,7 @@ fn joining_a_play(
               moving: False,
               saves: Saves(
                 session_epoch:,
+                return_place:,
                 save_sequence: 0,
                 asked: None,
                 acknowledged: None,
@@ -1307,6 +1396,7 @@ fn joining_a_play(
               rest_experience:,
               path_experience:,
               unlocked_paths:,
+              path_missions:,
               path_changed_at:,
               items:,
               currencies:,
@@ -1326,9 +1416,14 @@ fn joining_a_play(
               materials:,
               friendships:,
               invites: friend_invite.starting(numbers: invite_numbers),
+              group: group.starting(next_watch: next_group_watch),
+              guild: guild.new(),
+              who: who_list.new(),
               reward_tracks: reward_tracks.kept,
               daily_login:,
               generic_unlocks:,
+              account_items: held_account_items.kept,
+              account_entitlements:,
               taxi_nodes:,
               residence:,
               bind_point_id: bind_point.held,
@@ -1348,43 +1443,41 @@ fn joining_a_play(
             Ok(#(state, effects)) ->
               Join(
                 state:,
-                effects: list.append(
-                  list.append(
-                    lost_spawns_warned(
-                      character_id: character_number(character),
-                      lost:,
-                    ),
-                    list.append(
-                      dropped_rows_warned(
-                        character:,
-                        holds: "stored recipes",
-                        dropped: schematics.dropped,
-                        named: fn(dropped) {
-                          schematic_book.dropped_text(dropped:)
-                        },
-                      ),
-                      list.append(
-                        dropped_rows_warned(
-                          character:,
-                          holds: "stored reward tracks the tables do not allow, which it drops",
-                          dropped: reward_tracks.dropped,
-                          named: fn(dropped) {
-                            contract_track.dropped_text(dropped:)
-                          },
-                        ),
-                        dropped_rows_warned(
-                          character:,
-                          holds: "a stored bind point the tables do not allow, which it drops",
-                          dropped: bind_point.dropped,
-                          named: fn(dropped) {
-                            bind_point_held.dropped_text(dropped:)
-                          },
-                        ),
-                      ),
-                    ),
+                effects: list.flatten([
+                  lost_spawns_warned(
+                    character_id: character_number(character),
+                    lost:,
+                  ),
+                  dropped_rows_warned(
+                    character:,
+                    holds: "stored recipes",
+                    dropped: schematics.dropped,
+                    named: fn(dropped) { schematic_book.dropped_text(dropped:) },
+                  ),
+                  dropped_rows_warned(
+                    character:,
+                    holds: "stored reward tracks the tables do not allow, which it drops",
+                    dropped: reward_tracks.dropped,
+                    named: fn(dropped) { contract_track.dropped_text(dropped:) },
+                  ),
+                  dropped_rows_warned(
+                    character:,
+                    holds: "stored account items the tables do not allow, which it drops",
+                    dropped: held_account_items.dropped,
+                    named: fn(dropped) {
+                      account_inventory.dropped_text(dropped:)
+                    },
+                  ),
+                  dropped_rows_warned(
+                    character:,
+                    holds: "a stored bind point the tables do not allow, which it drops",
+                    dropped: bind_point.dropped,
+                    named: fn(dropped) {
+                      bind_point_held.dropped_text(dropped:)
+                    },
                   ),
                   effects,
-                ),
+                ]),
               )
           }
         }
@@ -1408,6 +1501,7 @@ pub fn joined(
   scripts scripts: objective.ScriptRows,
   held_objectives held_objectives: Set(Int),
   tables tables: table_store.Tables,
+  given_entitlements given_entitlements: Dict(Int, Int),
   origin origin: Origin,
   now now: Now,
 ) -> Result(Joined, Nil) {
@@ -1423,6 +1517,7 @@ pub fn joined(
       rest_experience:,
       path_experience:,
       unlocked_paths:,
+      path_missions:,
       path_changed_at:,
       items:,
       currencies:,
@@ -1437,9 +1532,14 @@ pub fn joined(
       materials:,
       friendships:,
       invites:,
+      group:,
+      guild:,
+      who:,
       reward_tracks:,
       daily_login:,
       generic_unlocks:,
+      account_items:,
+      account_entitlements:,
       taxi_nodes:,
       residence:,
       bind_point_id:,
@@ -1477,20 +1577,13 @@ pub fn joined(
             worn:,
             level: character.level,
           )
-          // An owner's bag holds the House item, at every join: a play or a move sends the whole
-          // bag, so a residence settled in play gives it at the next join (`gaps`).
-          let house_item = option.is_some(residence)
           let book =
-            ability_book.book(
-              tables:,
-              loadout:,
-              level: character.level,
-              house_item:,
-            )
+            ability_book.book(tables:, loadout:, level: character.level)
           use judged <- with_saved_bars(
             tables:,
             character:,
             book:,
+            gates: ability_book.gates(loadout:, level: character.level),
             rows: action_sets,
           )
           let action_sets = judged.saved
@@ -1538,13 +1631,16 @@ pub fn joined(
               moving:,
               hidden:,
               bind_point_id:,
-              house_item:,
               bars:,
               quests: loaded_quests,
               items:,
               schematics:,
               generic_unlocks: set.from_list(generic_unlocks),
               worn:,
+              tradeskill_tiers: tradeskill_book.tiers(
+                book: tradeskills,
+                tables:,
+              ),
               origin:,
             )
           // The path episode of the zone the character enters. The 0x6B4 before it empties the
@@ -1557,6 +1653,7 @@ pub fn joined(
               world_zone_id: start_place.world_zone_id(place),
               faction: character.faction_id,
               held: set.new(),
+              stored: path_missions,
             )
           // The Challenge log of the zone the character enters.
           let challenged =
@@ -1606,6 +1703,14 @@ pub fn joined(
                 now_unix_seconds: step.unix_seconds_of(now:),
               ),
               generic_unlocks_sent(entry:, entries: generic_unlocks),
+              account_items_sent(
+                entry:,
+                tables:,
+                held: account_items,
+                account_currencies:,
+                given: given_entitlements,
+                stored: account_entitlements,
+              ),
               login_lists_sent(entry:, friendships:, realm_id:),
               professions_sent(entry:, tradeskills:, schematics:, tables:),
               quest_effects,
@@ -1617,12 +1722,15 @@ pub fn joined(
                 numbers:,
                 now:,
               ),
-              items_sent(items:, now_unix_ms: step.unix_milliseconds(now:)),
+              items_sent(
+                tables:,
+                items:,
+                now_unix_ms: step.unix_milliseconds(now:),
+              ),
               loadout_sent(
                 character_number: character_id_number,
                 loadout:,
                 level: character.level,
-                house_item:,
                 action_sets:,
                 book:,
                 tiers: spell_tier.tiers(tables:),
@@ -1674,14 +1782,20 @@ pub fn joined(
               materials:,
               friendships:,
               invites:,
+              group:,
+              guild:,
+              trade: trade.new(),
+              who:,
               reward_tracks:,
               daily_login:,
               generic_unlocks:,
+              account_items:,
+              account_entitlements:,
               taxi_nodes:,
               daily_login_told: False,
               residence:,
+              home_asked: home_asked_at(entry:),
               bind_point_id:,
-              house_item:,
               buttons:,
               completing:,
               gear: worn,
@@ -1725,6 +1839,12 @@ pub fn joined(
               loot_owed: [],
               loot_holder:,
               achievements_owed: [],
+              path_book: path_mission.Book(
+                rows: path_missions,
+                held: paths.held,
+                current: path_log.current_episode(paths:),
+                owed: [],
+              ),
               titles_owed: titles_owed_at(
                 entry:,
                 tables:,
@@ -1894,6 +2014,7 @@ fn judged_bars(
   tables tables: table_store.Tables,
   character character: Character,
   book book: List(Spell4BaseId),
+  gates gates: List(ability_book.Gate),
   rows rows: store.ActionSets,
 ) -> Result(limited_action_set.Judged, limited_action_set.RowError) {
   limited_action_set.entering(
@@ -1904,6 +2025,7 @@ fn judged_bars(
     points_total: ability_points.total(tables:, level: character.level),
     level: character.level,
     book:,
+    gates:,
     rows:,
   )
 }
@@ -1915,10 +2037,11 @@ fn with_saved_bars(
   tables tables: table_store.Tables,
   character character: Character,
   book book: List(Spell4BaseId),
+  gates gates: List(ability_book.Gate),
   rows rows: store.ActionSets,
   next next: fn(limited_action_set.Judged) -> Result(Joined, Nil),
 ) -> Result(Joined, Nil) {
-  case judged_bars(tables:, character:, book:, rows:) {
+  case judged_bars(tables:, character:, book:, gates:, rows:) {
     Ok(judged) -> next(judged)
     Error(error) ->
       Ok(
@@ -2204,6 +2327,15 @@ fn titles_owed_at(
   }
 }
 
+/// Whether the stay has asked for the home a housing quest owes: not at a play, and at a join
+/// from inside the world what the stay it leaves had done.
+fn home_asked_at(entry entry: Entry) -> Bool {
+  case entry {
+    PlayEntry(..) -> False
+    InWorldEntry(home_asked:, ..) -> home_asked
+  }
+}
+
 /// 0x0981 for a play, the entries of the account's generic unlocks (`opcode.0x981`): the client
 /// marks each as held, and an empty list changes nothing, so an account with none is sent none. A
 /// join from inside the world sends none.
@@ -2216,6 +2348,27 @@ fn generic_unlocks_sent(
     [] -> []
     _ -> [Send(generic_unlock.list_frame(entries:))]
   }
+}
+
+/// The account's items for a play (`account_inventory.entry_frames`), and nothing for a join
+/// from inside the world.
+fn account_items_sent(
+  entry entry: Entry,
+  tables tables: table_store.Tables,
+  held held: List(store.HeldAccountItem),
+  account_currencies account_currencies: AccountCurrencies,
+  given given: Dict(Int, Int),
+  stored stored: Dict(Int, Int),
+) -> List(Effect) {
+  use <- at_a_play(entry)
+  account_inventory.entry_frames(
+    tables:,
+    held:,
+    account_currencies:,
+    given:,
+    stored:,
+  )
+  |> list.map(Send)
 }
 
 /// 0x0188 for a play, the whole set of flight path nodes the character has unlocked
@@ -2302,6 +2455,7 @@ pub fn rejoining(
     rest_experience: character.rest_experience,
     path_experience: character.path_experience,
     unlocked_paths: character.unlocked_paths,
+    path_missions: character.path_book.rows,
     path_changed_at: character.path_changed_at,
     items: character.items,
     currencies: character.currencies,
@@ -2316,9 +2470,14 @@ pub fn rejoining(
     materials: character.materials,
     friendships: character.friendships,
     invites: character.invites,
+    group: character.group,
+    guild: character.guild,
+    who: character.who,
     reward_tracks: character.reward_tracks,
     daily_login: character.daily_login,
     generic_unlocks: character.generic_unlocks,
+    account_items: character.account_items,
+    account_entitlements: character.account_entitlements,
     taxi_nodes: character.taxi_nodes,
     residence: character.residence,
     bind_point_id: character.bind_point_id,
@@ -2328,6 +2487,7 @@ pub fn rejoining(
     entry: InWorldEntry(
       completing: character.completing,
       titles_owed: character.titles_owed,
+      home_asked: character.home_asked,
       told:,
     ),
     tables:,
@@ -2351,6 +2511,7 @@ fn joining(
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
+  path_missions path_missions: List(store.HeldPathMission),
   path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
@@ -2365,9 +2526,14 @@ fn joining(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   invites invites: Invites,
+  group group: group.State,
+  guild guild: guild.State,
+  who who: who_list.State,
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
+  account_items account_items: List(store.HeldAccountItem),
+  account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
   bind_point_id bind_point_id: Int,
@@ -2379,7 +2545,13 @@ fn joining(
   visibility visibility: Dict(Int, List(Prerequisite)),
   origin origin: Origin,
 ) -> Result(#(State, List(Effect)), StartFault) {
-  let map = residence_map.map_of(place:, residence:)
+  let map =
+    residence_map.map_of(
+      tables:,
+      place:,
+      residence:,
+      character_id: character.character_id,
+    )
   let hidden =
     visibility.hidden_at_entry(
       prerequisites: result.unwrap(dict.get(visibility, map.world_id), []),
@@ -2388,6 +2560,9 @@ fn joining(
       place:,
       quests: quest_log.view(log: quests),
       health: entering_health(tables:, character:, items:, saved_health:),
+      open_sets: limited_action_set.open_sets_of(
+        opened: action_sets.opened_sets,
+      ),
     )
   let state =
     Joining(
@@ -2401,6 +2576,7 @@ fn joining(
       rest_experience:,
       path_experience:,
       unlocked_paths:,
+      path_missions:,
       path_changed_at:,
       items:,
       currencies:,
@@ -2415,9 +2591,14 @@ fn joining(
       materials:,
       friendships:,
       invites:,
+      group:,
+      guild:,
+      who:,
       reward_tracks:,
       daily_login:,
       generic_unlocks:,
+      account_items:,
+      account_entitlements:,
       taxi_nodes:,
       residence:,
       bind_point_id:,
@@ -2462,13 +2643,38 @@ fn reward_properties_sent(tables tables: table_store.Tables) -> Effect {
   Send(Frame(message_id: reward_properties.message_id, body:))
 }
 
-/// The housing messages the client's loading screen waits for, for a character that holds a
-/// residence, and none for one that holds none: 0x010E at every entry, and for an entry into
-/// the Skyplot the 0x04DF list with the residence and the 0x04E1 list of its plots, in that
-/// order, after the 0x00AD that wipes the client's residences (`housing.entry_order`).
-/// - 0x010E carries the residence id, 0 for the second id (the client stores it and reads it
-///   nowhere traced) and 0 for the privacy. It is sent at every entry, not at a play only,
-///   because `!settle` gives the residence after the play (`opcode.0x10e`).
+/// 0x010E for a character that holds the residence: the residence id, 0 for the second id (the
+/// client stores it and reads it nowhere traced) and 0 for the privacy (`opcode.0x10e`). A
+/// residence id that is not 0 makes the client take the player as a homeowner.
+pub fn housing_basics_frame(held: store.HeldResidence) -> Frame {
+  Frame(
+    message_id: housing_basics.message_id,
+    body: bit_stream.must(
+      HousingBasics(residence_id: held.residence_id, field_2: 0, privacy: 0),
+      housing_basics.encode,
+    ),
+  )
+}
+
+/// The bar the housing buttons are on: FloatingSpellBar, bar 7
+/// (`ActionSetLib.CodeEnumShortcutSet`, `opcode.0x16c`).
+const housing_bar = 7
+
+/// ActionBarShortcutSet 1553, the housing buttons, Escape among them
+/// (`ActionBarShortcutSet.1553`).
+const housing_shortcut_set = 1553
+
+/// The housing messages of an entry, after the 0x00AD: those the client's loading screen waits
+/// for, for a character that holds a residence, then the housing bar of an entry onto a plot.
+/// A holder is sent 0x010E at every entry, and for an entry into the Skyplot the 0x04DF list
+/// with the residence and the 0x04E1 list of its plots, in that order, after the 0x00AD that
+/// wipes the client's residences (`housing.entry_order`).
+/// - 0x016C puts the housing bar up at every entry into the Skyplot, for a visitor too: its
+///   Escape button puts a player back at the plot's arrival place, a visitor as an owner
+///   (`opcode.0x16c`, `ActionBarShortcutSet.1553.send`). The 0x00AD of the next world change
+///   empties the bar, so leaving sends nothing.
+/// - 0x010E (`housing_basics_frame`) is sent at every entry, not at a play only, because a
+///   residence can be settled after the play (`opcode.0x10e`).
 /// - The 0x04DF record names the player as the owner (the client's own residence is the one
 ///   whose owner id and realm are the player's, `0x1405b0f50`) of the held property, with the
 ///   realm the entry is configured with, remove flag 0 and the type `own_residence_type`. A
@@ -2486,22 +2692,16 @@ fn housing_sent(
   residence residence: Option(store.HeldResidence),
   tables tables: table_store.Tables,
 ) -> List(Effect) {
-  case residence {
+  let on_a_plot = start_place.world_id(place) == residence_map.skyplot_world_id
+  let bar = case on_a_plot {
+    True -> [Send(housing_bar_frame())]
+    False -> []
+  }
+  let messages = case residence {
     None -> []
     Some(held) -> {
-      let basics =
-        Send(Frame(
-          message_id: housing_basics.message_id,
-          body: bit_stream.must(
-            HousingBasics(
-              residence_id: held.residence_id,
-              field_2: 0,
-              privacy: 0,
-            ),
-            housing_basics.encode,
-          ),
-        ))
-      case start_place.world_id(place) == residence_map.skyplot_world_id {
+      let basics = Send(housing_basics_frame(held))
+      case on_a_plot {
         False -> [basics]
         True -> [
           basics,
@@ -2552,6 +2752,23 @@ fn housing_sent(
       }
     }
   }
+  list.append(messages, bar)
+}
+
+/// The 0x016C that puts the housing bar on bar 7 (`ActionBarShortcutSet.1553.send`). Every
+/// used slot of the set is a game command, so the client ignores the value.
+fn housing_bar_frame() -> Frame {
+  Frame(
+    message_id: action_bar_shortcuts.message_id,
+    body: bit_stream.must(
+      ActionBarShortcuts(
+        bar: housing_bar,
+        shortcut_set_id: housing_shortcut_set,
+        value: 0,
+      ),
+      action_bar_shortcuts.encode,
+    ),
+  )
 }
 
 /// A plot as the 0x04E1 record lists it: the tables' index, plug and build, and the guesses of 0
@@ -2580,6 +2797,7 @@ const first_innate_slot = 0
 /// The 0x111 of each saved item, in location then bag index order, each with the time it has
 /// left to run out (`item_expiry.time_left_ms`).
 fn items_sent(
+  tables tables: table_store.Tables,
   items items: List(store.HeldItem),
   now_unix_ms now_unix_ms: Int,
 ) -> List(Effect) {
@@ -2587,6 +2805,7 @@ fn items_sent(
   |> in_sending_order
   |> list.map(fn(item) {
     Send(item_frame.held_item_frame(
+      tables:,
       item:,
       now_unix_ms:,
       reason: ability_book_frame.held_from_the_start,
@@ -2608,33 +2827,32 @@ fn amp_lists_sent(
 
 /// The loadout's messages, in order: each ability and the innate, the tiers of the
 /// ability book (the bag and the alternates a surged press casts, `ability_book.book`, each
-/// alternate at the tier of the ability that names it, `limited_action_set.book_tier_of`),
-/// action set 0 with the bar the player has (the class's, or the one saved in the builder)
-/// and the innate's index.
+/// alternate at the tier of the ability that names it, `limited_action_set.shown_tier_of`, 0 for a gated ability whose AMP the set lacks),
+/// each open action set with the bar the player has in it (the class's, or the one saved in
+/// the builder) and the innate's index.
 fn loadout_sent(
   character_number character_number: Int,
   loadout loadout: Loadout,
   level level: Int,
-  house_item house_item: Bool,
   action_sets action_sets: limited_action_set.Saved,
   book book: List(Spell4BaseId),
   tiers tiers: spell_tier.SpellTiers,
 ) -> List(Effect) {
   let abilities =
-    list.index_map(
-      ability_book.bag(loadout:, level:, house_item:),
-      fn(base, bag_index) {
-        Send(ability_book_frame.held_ability(
-          character_number:,
-          bag_index:,
-          base:,
-        ))
-      },
-    )
+    list.index_map(ability_book.bag(loadout:, level:), fn(base, bag_index) {
+      Send(ability_book_frame.held_ability(character_number:, bag_index:, base:))
+    })
   let innate = case loadout.innate {
     Some(_) -> [innate_index_frame()]
     None -> []
   }
+  let locked =
+    ability_book_frame.locked_by_set(
+      gates: ability_book.gates(loadout:, level:),
+      held_amps: fn(set) {
+        limited_action_set.held_amps(saved: action_sets, set:)
+      },
+    )
   list.flatten([
     abilities,
     [
@@ -2643,27 +2861,26 @@ fn loadout_sent(
           abilities: book,
           sets: ability_book_frame.every_set(),
           tier_of: fn(set, base) {
-            limited_action_set.book_tier_of(
+            limited_action_set.shown_tier_of(
               tiers:,
               saved: action_sets,
               set:,
               book:,
+              locked:,
               base:,
             )
           },
         ),
       ),
-      Send(ability_book_frame.action_set(
-        set: limited_action_set.set_number(set: limited_action_set.first_set()),
-        result: ability_book_frame.action_set_ok,
-        slots: limited_action_set.slots(bar: limited_action_set.bar_of(
-          saved: action_sets,
-          set: limited_action_set.first_set(),
-          class_bar: loadout.abilities,
-        )),
-        shortcuts: ability_book_frame.FilledSlots,
-      )),
     ],
+    list.map(
+      limited_action_set.opened_frames(
+        saved: action_sets,
+        sets: limited_action_set.open_sets(saved: action_sets),
+        class_bar: loadout.abilities,
+      ),
+      Send,
+    ),
     innate,
   ])
 }
@@ -2735,15 +2952,19 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Housing entry",
-      missing: "the House item of a residence settled in play: the ability bag holds it from the next join, since the server sends the bag at each join and adds nothing to it in play, a marked guess; until then the recall bar's House button is not shown by the bag, and a press of it is refused as an unknown ability",
-    ),
-    gap.Entry(
-      area: "Housing entry",
       missing: "the cooldown group 169 that the recall bar's House press (Spell4 38408) shares with the Stuck window's House button (Spell4 49882): the server runs one cooldown for both, and how the client shows it on the bar's button is not read",
     ),
     gap.Entry(
       area: "Housing entry",
-      missing: "what the House recall does to a character that holds no residence: the server moves nobody and logs a warning, a marked guess, since the Stuck window offers the button to an owner only and the client's tables name no effect for a press without a residence",
+      missing: "what the House recall does to a character that holds no residence: the server moves nobody and logs a warning, and answers a use of the housing hologram (Creature2 26350) with the housing result 'not a homeowner', a marked guess, since every character's bag holds the House item and the client's tables name no effect without a residence",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "whether abandoning a housing quest (Quest2 9160 or 9159) takes the home it gave: the server keeps it, a marked guess, since no client row removes a residence",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "what a use of the housing hologram (Creature2 26350) by a dead player does: the server moves nobody, a marked guess",
     ),
   ]
 }
@@ -2767,6 +2988,8 @@ fn attachment(
         gear: 0,
         path: 0,
         title: 0,
+        guild: 0,
+        tradeskills: 0,
       )),
     )
   }

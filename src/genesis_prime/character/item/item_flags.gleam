@@ -34,7 +34,7 @@ const equipped_location = 0
 const confirming_locations = [0, 8, 9]
 
 /// Whether the byte holds the soulbound bit.
-fn is_soulbound(item_flags item_flags: Int) -> Bool {
+pub fn is_soulbound(item_flags item_flags: Int) -> Bool {
   int.bitwise_and(item_flags, soulbound) != 0
 }
 

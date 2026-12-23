@@ -14,11 +14,18 @@
 ////   again from that go.
 
 import connection/intent_support
+import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
+import genesis_prime/shared/combat/hit.{Description}
 import genesis_prime/shared/combat/player_change
+import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/lasting.{LastingRow}
 import genesis_prime/shared/spell/lasts
@@ -26,6 +33,7 @@ import genesis_prime/shared/spell/spell_plan.{type Plans, Always}
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/unit/unit_properties.{type Modifier, Change}
 import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/creature_view
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Effect} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
@@ -34,6 +42,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None}
+import gleam/pair
 import map/map_support
 import shared/quest/prerequisite_support
 import support/player_state_support
@@ -1036,27 +1045,79 @@ pub fn creature_leaving_sight_ends_its_modifier_test() -> Nil {
     as "and is not told again"
 }
 
+/// A spell of the stack group 143 (Fissure's, a type 0 group) with a cap of 1 whose go leaves
+/// the immediate slowing row `effect_id` on each creature it struck.
+fn fissure(
+  spell4_id spell4_id: Int,
+  base base: Int,
+  effect_id effect_id: Int,
+) -> spell_plan.Spell {
+  spell_plan.Spell(
+    ..support.spell_holding(spell4_id:, base:, modifiers: [
+      immediate_row(effect_id:),
+    ]),
+    stack: lasting.Stack(
+      group_id: 143,
+      cap: 1,
+      kind: lasting.SharedByCasters,
+      priority: 100,
+    ),
+  )
+}
+
+fn fissures() -> Plans {
+  support.plans_of([
+    fissure(spell4_id: 671, base: 3, effect_id: 7711),
+    fissure(spell4_id: 672, base: 2, effect_id: 7712),
+  ])
+}
+
+/// What the creature 21 took in a round: a blow of 14 Tech damage, effect 96125.
+fn blown_creature() -> List(cast_state.Struck) {
+  [
+    support.hit_with(
+      unit_id: creature,
+      unit: cast_state.HitCreature(life: 3),
+      descriptions: [
+        Description(
+          spell4_effects_id: 96_125,
+          delay_ms: 166,
+          damage: support.landed_damage(
+            amount: 14,
+            killed: 0,
+            combat_result: combat_result.Hit,
+            damage_type: damage_type.Tech,
+          ),
+        ),
+      ],
+      controls: [],
+      ticking: [],
+    ),
+  ]
+}
+
+/// The effect ids the 0x7f4 of the effects lists for each unit, by unit id.
+fn go_listing(effects effects: List(Effect)) -> List(#(Int, List(Int))) {
+  let assert [go] = support.frames_of(message_id: spell_go.message_id, effects:)
+  let assert Ok(decoded) = spell_go.decode(go.body)
+  list.map(decoded.targets, fn(info) {
+    #(
+      info.unit_id,
+      list.map(info.effects, fn(effect) { effect.spell4_effects_id }),
+    )
+  })
+}
+
+/// What the creatures are told of the state's casts: the compare's changes.
+fn views_told(state state: cast_state.State) -> List(creature_view.Change) {
+  creature_view.compared(cast: state, caster_unit_id: 7).1
+}
+
 pub fn pushed_off_node_ends_creature_modifier_test() -> Nil {
   use <- owned_test.run(5000)
-  // Two spells of the stack group 5 with a cap of 1: the second cast's node on the
-  // creature pushes the first cast's off (`lasting.pushed_off`, the server's choice).
-  let stacking =
-    lasting.Stack(group_id: 5, cap: 1, kind: lasting.PerCaster, priority: 100)
-  let plans =
-    support.plans_of([
-      spell_plan.Spell(
-        ..support.spell_holding(spell4_id: 671, base: 3, modifiers: [
-          immediate_row(effect_id: 7711),
-        ]),
-        stack: stacking,
-      ),
-      spell_plan.Spell(
-        ..support.spell_holding(spell4_id: 672, base: 2, modifiers: [
-          immediate_row(effect_id: 7712),
-        ]),
-        stack: stacking,
-      ),
-    ])
+  // The creature's ledger replaced the first cast of the group: its tell to the caster
+  // (`cast.pushed_off`) ends the cast's modifier on the creature, with the 0x811 for it.
+  let plans = fissures()
   let #(state, first) =
     pressed_striking(
       plans:,
@@ -1066,7 +1127,39 @@ pub fn pushed_off_node_ends_creature_modifier_test() -> Nil {
       at: 1000,
     )
   let first_id = support.pressed_id(effects: first)
-  let #(_, second) =
+  let #(_, pushed) =
+    cast.pushed_off(
+      cast: state,
+      now: support.at(ms: 2000),
+      pushed: strike_tell.Pushed(unit_id: creature, life: 3, cast_ids: [
+        first_id,
+      ]),
+    )
+  assert support.target_changes(effects: pushed)
+    == [
+      ended_on_creature(support.source_of(cast_id: first_id, effect_id: 7711)),
+    ]
+    as "the first cast's modifier ends when the creature tells its node was pushed off"
+  assert support.removed_targets(support.writes(effects: pushed))
+    == [#(first_id, [creature])]
+    as "with the 0x811 for the creature"
+}
+
+pub fn a_pushed_off_cast_ends_its_modifier_node_and_nothing_else_of_the_caster_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Two casts on the creature: the tell names the first, so the second keeps its node and its
+  // modifier.
+  let plans = fissures()
+  let #(state, first) =
+    pressed_striking(
+      plans:,
+      state: cast_state.new(),
+      bag: bag_of_base_3,
+      struck: creature_struck(),
+      at: 1000,
+    )
+  let first_id = support.pressed_id(effects: first)
+  let #(state, second) =
     pressed_striking(
       plans:,
       state:,
@@ -1075,17 +1168,439 @@ pub fn pushed_off_node_ends_creature_modifier_test() -> Nil {
       at: 2000,
     )
   let second_id = support.pressed_id(effects: second)
+  let #(state, pushed) =
+    cast.pushed_off(
+      cast: state,
+      now: support.at(ms: 3000),
+      pushed: strike_tell.Pushed(unit_id: creature, life: 3, cast_ids: [
+        first_id,
+      ]),
+    )
+  assert support.removed_targets(support.writes(effects: pushed))
+    == [#(first_id, [creature])]
+    as "only the named cast's node goes"
+  assert list.map(views_told(state:), fn(change) {
+      case change {
+        creature_view.ViewSet(view:, ..) -> view.cast_id
+        creature_view.ViewEnds(cast_id:, ..) -> cast_id
+      }
+    })
+    |> list.contains(second_id)
+    as "the second cast's view stands"
+}
+
+pub fn a_casters_second_cast_on_a_creature_is_pushed_off_by_the_creatures_verdict_not_its_own_list_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Two casts of one group at a cap of 1 on a creature: the caster's rule no longer takes
+  // the first off the creature itself; the creature's ledger tells it (`cast.pushed_off`).
+  let plans = fissures()
+  let #(state, first) =
+    pressed_striking(
+      plans:,
+      state: cast_state.new(),
+      bag: bag_of_base_3,
+      struck: creature_struck(),
+      at: 1000,
+    )
+  let first_id = support.pressed_id(effects: first)
+  let #(state, second) =
+    pressed_striking(
+      plans:,
+      state:,
+      bag: bag_of_base_2,
+      struck: creature_struck(),
+      at: 2000,
+    )
+  let second_id = support.pressed_id(effects: second)
+  assert support.removed_targets(support.writes(effects: second)) == []
+    as "no 0x811 for the first cast at the second's go"
   assert support.target_changes(effects: second)
     == [
-      ended_on_creature(support.source_of(cast_id: first_id, effect_id: 7711)),
       started_on_creature(support.source_of(cast_id: second_id, effect_id: 7712)),
     ]
-    as "the first cast's modifier ends when its node is pushed off, before the second starts"
-  assert list.contains(
-    support.removed_targets(support.writes(effects: second)),
-    #(first_id, [creature]),
+    as "the first cast's modifier is not ended by the caster, the second starts"
+  assert list.length(
+      list.filter(views_told(state:), fn(change) {
+        case change {
+          creature_view.ViewSet(view:, ..) -> view.cast_id == first_id
+          _ -> False
+        }
+      }),
+    )
+    == 1
+    as "and the first cast's node on the creature stands"
+}
+
+pub fn a_declined_creature_keeps_its_blows_in_the_go_without_its_node_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `opcode.0x7f4.instance_count`: the go lists a unit it struck with the effects it had; a
+  // unit whose ledger declined the cast has no node, so no view and no modifier (the row
+  // 7711 is its node's); a unit with no effect info left is not in the go (a node with none
+  // still makes a buff, `opcode.0x7f4.first_start`).
+  let plans = striking_plans(immediate_row(effect_id: 7711))
+  let declined =
+    dict.from_list([
+      #(
+        creature,
+        strike_tell.StackRefused(
+          cast_result.StackingTargetHasMorePowerfulSpells,
+        ),
+      ),
+    ])
+  list.each(
+    [
+      #(
+        "a node made: the contrast",
+        blown_creature(),
+        dict.new(),
+        [
+          #(creature, [96_125, 7711]),
+        ],
+        True,
+      ),
+      #(
+        "blows and a declined cast: listed with its blows, no node",
+        blown_creature(),
+        declined,
+        [
+          #(creature, [96_125]),
+        ],
+        False,
+      ),
+      #(
+        "no blow and a declined cast: left out of the go whole",
+        creature_struck(),
+        declined,
+        [],
+        False,
+      ),
+    ],
+    fn(row) {
+      let #(why, struck, node_left_out, listed, node) = row
+      let #(state, _, _, went) =
+        support.pressed_stacked_in(
+          plans:,
+          state: cast_state.new(),
+          bag_index: bag_of_base_3,
+          struck:,
+          node_left_out:,
+          stack_lodged: [],
+          at: 1000,
+        )
+      assert go_listing(effects: went) == listed as why
+      assert list.length(views_told(state:))
+        == case node {
+          True -> 1
+          False -> 0
+        }
+        as { why <> ": the creature's view" }
+      assert list.length(support.target_changes(effects: went))
+        == case node {
+          True -> 1
+          False -> 0
+        }
+        as { why <> ": the modifier" }
+    },
   )
-    as "with the 0x811 for the creature"
+}
+
+/// How many ids come before the first `id`.
+fn position(of id: Int, in ids: List(Int)) -> Int {
+  list.length(list.take_while(ids, fn(other) { other != id }))
+}
+
+pub fn a_refusal_is_written_as_0x7fc_after_the_0x7fd_and_the_creature_has_no_node_effect_in_the_0x7f4_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `opcode.0x7fc.timing`: a 0x7fc after the go's 0x7fd shows the text and leaves the cast
+  // alone; 148 is the target's, 149 the caster's own more powerful spells
+  // (`Spell.CodeEnumCastResult.stacking.shown`).
+  let plans = striking_plans(immediate_row(effect_id: 7711))
+  list.each(
+    [
+      cast_result.StackingTargetHasMorePowerfulSpells,
+      cast_result.StackingCasterHasMorePowerfulSpells,
+    ],
+    fn(result) {
+      let #(_, _, pressed, went) =
+        support.pressed_stacked_in(
+          plans:,
+          state: cast_state.new(),
+          bag_index: bag_of_base_3,
+          struck: blown_creature(),
+          node_left_out: dict.from_list([
+            #(creature, strike_tell.StackRefused(result)),
+          ]),
+          stack_lodged: [],
+          at: 1000,
+        )
+      let why = "result " <> int.to_string(cast_result.to_value(result))
+      assert support.refused_with(effects: went)
+        |> list.map(fn(refused) { #(refused.1, refused.2) })
+        == [#(671, cast_result.to_value(result))]
+        as { why <> ": one 0x7fc with the spell's Spell4 id and the result" }
+      // The 0x7fd is the press's: the go refuses the stack after it.
+      let ids = support.written_ids(effects: list.append(pressed, went))
+      assert list.contains(ids, spell_cast_confirmed.message_id)
+        as { why <> ": the press confirmed the cast" }
+      assert position(of: spell_cast_refused.message_id, in: ids)
+        > position(of: spell_cast_confirmed.message_id, in: ids)
+        as { why <> ": the 0x7fc follows the 0x7fd" }
+      assert go_listing(effects: went) == [#(creature, [96_125])]
+        as { why <> ": the 0x7f4 lists the blows and no node effect" }
+    },
+  )
+  let #(_, _, _, left_out) =
+    support.pressed_stacked_in(
+      plans:,
+      state: cast_state.new(),
+      bag_index: bag_of_base_3,
+      struck: creature_struck(),
+      node_left_out: dict.from_list([
+        #(
+          creature,
+          strike_tell.StackRefused(
+            cast_result.StackingTargetHasMorePowerfulSpells,
+          ),
+        ),
+      ]),
+      stack_lodged: [],
+      at: 1000,
+    )
+  assert go_listing(effects: left_out) == []
+    as "with no effect info left the creature is not in the 0x7f4"
+  assert list.length(support.refused_with(effects: left_out)) == 1
+    as "and the refusal is still shown"
+}
+
+pub fn a_push_off_that_comes_before_the_round_closes_never_makes_the_node_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The creature replaced the cast while the round was open: the strike rule filed the push
+  // (`PushedBeforeClose`), the go lists the creature with its blows and makes no node, shows no
+  // refusal and tells no view end. The push the cast rule gets finds no node and changes nothing.
+  let plans = striking_plans(immediate_row(effect_id: 7711))
+  let #(pressed, pressed_effects) =
+    support.pressed_raw_in(
+      plans:,
+      state: cast_state.new(),
+      caster: support.caster(),
+      bag_index: bag_of_base_3,
+      target: 0,
+      at: 1000,
+    )
+  let id = support.pressed_id(effects: pressed_effects)
+  let push = strike_tell.Pushed(unit_id: creature, life: 3, cast_ids: [id])
+  assert cast.pushed_off(cast: pressed, now: support.at(ms: 1100), pushed: push)
+    == #(pressed, [])
+    as "a push before the go finds no node of the cast"
+  let #(state, _, _, went) =
+    support.pressed_stacked_in(
+      plans:,
+      state: cast_state.new(),
+      bag_index: bag_of_base_3,
+      struck: blown_creature(),
+      node_left_out: dict.from_list([
+        #(creature, strike_tell.PushedBeforeClose),
+      ]),
+      stack_lodged: [],
+      at: 1000,
+    )
+  assert go_listing(effects: went) == [#(creature, [96_125])]
+    as "the go lists the creature with its blows only"
+  assert support.refused_with(effects: went) == []
+    as "nothing is shown to the caster"
+  assert support.target_changes(effects: went) == [] as "no modifier starts"
+  assert views_told(state:) == [] as "no view is told, and no view end"
+  assert cast.pushed_off(cast: state, now: support.at(ms: 1200), pushed: push)
+    |> pair.second
+    == []
+    as "a second push of the cast finds no node and changes nothing"
+}
+
+/// What the creatures are told after each of the states in turn, the told map carried from
+/// one to the next as the connection's state carries it, the first starting from the told map
+/// its own state holds (a go records there the creatures whose ledger may hold its cast).
+fn views_in_turn(
+  states states: List(cast_state.State),
+) -> List(List(creature_view.Change)) {
+  let first = case states {
+    [state, ..] -> state.creature_told
+    [] -> dict.new()
+  }
+  let #(_, changes) =
+    list.fold(states, #(first, []), fn(so_far, state) {
+      let #(told, changes) = so_far
+      let #(compared, now) =
+        creature_view.compared(
+          cast: cast_state.State(..state, creature_told: told),
+          caster_unit_id: 7,
+        )
+      #(compared.creature_told, list.append(changes, [now]))
+    })
+  changes
+}
+
+pub fn a_go_with_a_lodged_creature_and_no_node_tells_a_view_end_and_one_with_an_earlier_node_tells_nothing_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `cast.went` lists the creatures whose ledger may hold the cast (`stack_lodged`): the cast
+  // tells `CastViewEnds` for each on which it holds no node of the cast and life after the go.
+  let lodged = [#(creature, 3)]
+  let plans = striking_plans(immediate_row(effect_id: 7711))
+  let gated =
+    spell_plan.PropertyModifier(
+      ..immediate_row(effect_id: 7711),
+      condition: spell_plan.GatedOnTarget(
+        prerequisite: prerequisite_support.single(id: 5, condition: #(
+          38,
+          1,
+          0,
+          5,
+        )),
+      ),
+    )
+  let went = fn(plans, struck) {
+    let #(state, id, _, _) =
+      support.pressed_stacked_in(
+        plans:,
+        state: cast_state.new(),
+        bag_index: bag_of_base_3,
+        struck:,
+        node_left_out: dict.new(),
+        stack_lodged: lodged,
+        at: 1000,
+      )
+    #(state, id)
+  }
+  let #(timed_out, timed_out_id) = went(plans, [])
+  let #(made, _) = went(plans, creature_struck())
+  let #(gate_failed, gate_failed_id) =
+    went(striking_plans(gated), creature_struck())
+  let two_phases =
+    support.plans_of([
+      spell_plan.Spell(
+        ..support.spell_holding(spell4_id: 671, base: 3, modifiers: [
+          immediate_row(effect_id: 7711),
+        ]),
+        phase_delays_ms: [0, 1000],
+      ),
+    ])
+  let #(first_go, two_phase_id) = went(two_phases, creature_struck())
+  let #(second_go, _) =
+    support.went_stacked(
+      cast: first_go,
+      cast_id: two_phase_id,
+      phase: 1,
+      fired: False,
+      spell: Error(Nil),
+      struck: [],
+      node_left_out: dict.new(),
+      stack_lodged: lodged,
+      at: 2000,
+    )
+  let #(gone, _) =
+    support.went_stacked(
+      cast: cast_state.new(),
+      cast_id: 55,
+      phase: 0,
+      fired: False,
+      spell: Ok(
+        support.spell_holding(spell4_id: 671, base: 3, modifiers: [
+          immediate_row(effect_id: 7711),
+        ]),
+      ),
+      struck: creature_struck(),
+      node_left_out: dict.new(),
+      stack_lodged: lodged,
+      at: 1000,
+    )
+  let ends = fn(cast_id) {
+    creature_view.ViewEnds(unit_id: creature, life: 3, cast_id:)
+  }
+  let sets = fn(changes: List(creature_view.Change)) {
+    list.count(changes, fn(change) {
+      case change {
+        creature_view.ViewSet(..) -> True
+        creature_view.ViewEnds(..) -> False
+      }
+    })
+  }
+  assert views_in_turn(states: [timed_out]) == [[ends(timed_out_id)]]
+    as "a creature that timed out and holds no node of the cast: its view ends"
+  assert views_in_turn(states: [gate_failed]) == [[ends(gate_failed_id)]]
+    as "a condition the caster checks at the go fails for the node row: its view ends"
+  assert views_in_turn(states: [gone]) == [[ends(55)]]
+    as "a cast no longer live at the go holds no node: its view ends"
+  assert list.map(views_in_turn(states: [made]), sets) == [1]
+    as "a node made at this go: a set and no end"
+  let in_turn = views_in_turn(states: [first_go, second_go])
+  assert list.map(in_turn, sets) == [1, 0]
+    as "go 2 of a cast whose go 1 made the node: nothing is told, the node's view stands"
+  assert list.flatten(in_turn)
+    |> list.all(fn(change) {
+      case change {
+        creature_view.ViewSet(..) -> True
+        creature_view.ViewEnds(..) -> False
+      }
+    })
+    as "and no view end"
+}
+
+pub fn a_push_off_of_a_cast_the_caster_no_longer_holds_changes_nothing_test() -> Nil {
+  use <- owned_test.run(5000)
+  let plans = striking_plans(immediate_row(effect_id: 7711))
+  let #(state, effects) =
+    pressed_striking(
+      plans:,
+      state: cast_state.new(),
+      bag: bag_of_base_3,
+      struck: creature_struck(),
+      at: 1000,
+    )
+  let id = support.pressed_id(effects:)
+  let #(pushed_once, _) =
+    cast.pushed_off(
+      cast: state,
+      now: support.at(ms: 2000),
+      pushed: strike_tell.Pushed(unit_id: creature, life: 3, cast_ids: [id]),
+    )
+  list.each(
+    [
+      #(
+        "a cast the caster never held",
+        state,
+        strike_tell.Pushed(unit_id: creature, life: 3, cast_ids: [9999]),
+      ),
+      #(
+        "a node of another life of the creature",
+        state,
+        strike_tell.Pushed(unit_id: creature, life: 4, cast_ids: [id]),
+      ),
+      #(
+        "a node on another unit",
+        state,
+        strike_tell.Pushed(unit_id: 99, life: 3, cast_ids: [id]),
+      ),
+      #(
+        "the same cast told twice",
+        pushed_once,
+        strike_tell.Pushed(unit_id: creature, life: 3, cast_ids: [id]),
+      ),
+      #(
+        "a caster that holds no cast",
+        cast_state.new(),
+        strike_tell.Pushed(unit_id: creature, life: 3, cast_ids: [id]),
+      ),
+    ],
+    fn(row) {
+      let #(why, held, push) = row
+      assert cast.pushed_off(
+          cast: held,
+          now: support.at(ms: 3000),
+          pushed: push,
+        )
+        == #(held, [])
+        as why
+    },
+  )
 }
 
 pub fn modifier_on_another_player_is_left_out_test() -> Nil {

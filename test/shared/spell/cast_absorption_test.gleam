@@ -269,6 +269,7 @@ pub fn an_absorb_ends_at_once_when_its_node_is_taken_off_or_its_persistence_fail
       cast: lingering,
       caster: cast_state.Caster(..support.novice_caster(), in_combat: False),
       now: support.at(ms: 2000),
+      place_of: fn(_) { Error(Nil) },
     )
   assert support.caster_change_ends(effects: ended)
     == [support.source_of(cast_id: held_id, effect_id: 178_144)]

@@ -56,6 +56,7 @@ import genesis_prime/data/table/target_group as target_group_row
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index.{type Candidate}
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn.{type Placed}
@@ -1223,6 +1224,8 @@ pub fn placement_ids_are_at_or_above_the_first_placed_id_whatever_the_stored_ids
 /// When the fixture took the Creature2 rows of the flight path creatures, one more kill rank came
 /// before the ranks below, and every rank moved up by 1 (615 to 616, 656 to 657); those numbers are
 /// the server's output for that fixture.
+/// Marker 9200 (the anchor of PublicEvent 154) lets objective 4535 place Creature2 12526, a kill rank
+/// before the ranks below; those numbers are the server's output for the fixture.
 fn ranked(ranks ranks: List(Int)) -> List(Int) {
   list.map(ranks, fn(rank) { first_placed_id + rank })
 }
@@ -1237,26 +1240,26 @@ pub fn a_placed_id_is_the_first_placed_id_plus_the_rank_of_its_kind_marker_creat
       factions: creature_faction.none(),
     )
   // Objective 21286 counts 5 of Creature2 73464 at marker 51739: the triple (kill, 51739,
-  // 73464) starts at rank 616 and holds five.
+  // 73464) starts at rank 617 and holds five.
   assert numbers_of(of_creatures(placed:, creatures: [73_464]))
-    == ranked(ranks: [616, 617, 618, 619, 620])
+    == ranked(ranks: [617, 618, 619, 620, 621])
     as "the five rows of the boss take the five ranks of its triple, nth 0 to 4"
   // Objective 21290 counts 3 of TargetGroup 14356 (73492, 73567) at marker 51740: the two
-  // triples hold three each, from 621 and 624, and the cycle stands 73492, 73567, 73492.
+  // triples hold three each, from 622 and 625, and the cycle stands 73492, 73567, 73492.
   assert numbers_of(of_creatures(placed:, creatures: [73_492, 73_567]))
-    == ranked(ranks: [621, 624, 622])
+    == ranked(ranks: [622, 625, 623])
     as "a creature of the group stood twice takes nth 0 and 1 of its own triple"
   assert numbers_of(of_creatures(placed:, creatures: [boss]))
-    == ranked(ranks: [627])
+    == ranked(ranks: [628])
     as "objectives 21296 and 21310 name the boss at marker 51744 and place it once"
   assert numbers_of(of_creatures(placed:, creatures: [turret]))
-    == ranked(ranks: [634, 635])
+    == ranked(ranks: [635, 636])
     as "one turret at each of markers 52902 and 52903, a triple of their own each"
   let mines = click_of(placed:, creatures: [mine, mine_medium, mine_hard])
   assert list.map(mines, fn(row: Row) { row.creature_id })
     == [mine, mine_medium, mine_hard, mine, mine_medium, mine_hard]
     as "the click rows are the mines at the Exile markers 51662 to 51664, then the Dominion markers 52899 to 52901"
-  assert numbers_of(mines) == ranked(ranks: [657, 658, 659, 660, 661, 662])
+  assert numbers_of(mines) == ranked(ranks: [658, 659, 660, 661, 662, 663])
     as "the click triples come after every kill triple"
 }
 
@@ -1283,14 +1286,14 @@ pub fn adding_or_deleting_stored_rows_leaves_each_surviving_placed_id_unchanged_
   // the boss 73464 (objective 21286) and of the group 14356's 73492 and 73567 (objective 21290),
   // the ranks of `a_placed_id_is_the_first_placed_id_plus_the_rank_...`.
   let whole = [
-    #(73_464, 616),
     #(73_464, 617),
     #(73_464, 618),
     #(73_464, 619),
     #(73_464, 620),
-    #(73_492, 621),
+    #(73_464, 621),
     #(73_492, 622),
-    #(73_567, 624),
+    #(73_492, 623),
+    #(73_567, 625),
   ]
   let one_row = #(1, filler, world)
   let cases = [
@@ -1312,20 +1315,20 @@ pub fn adding_or_deleting_stored_rows_leaves_each_surviving_placed_id_unchanged_
     Kept(
       why: "a stored row of the boss: its five placed rows go, the group's stay",
       stored: [one_row, #(5, 73_464, world)],
-      placed: [#(73_492, 621), #(73_492, 622), #(73_567, 624)],
+      placed: [#(73_492, 622), #(73_492, 623), #(73_567, 625)],
     ),
     Kept(
       why: "a stored row of 73567: the group stands 73492 three times, its first two ids unchanged and the third the next of its triple, and 73567's id goes",
       stored: [one_row, #(5, 73_567, world)],
       placed: [
-        #(73_464, 616),
         #(73_464, 617),
         #(73_464, 618),
         #(73_464, 619),
         #(73_464, 620),
-        #(73_492, 621),
+        #(73_464, 621),
         #(73_492, 622),
         #(73_492, 623),
+        #(73_492, 624),
       ],
     ),
   ]
@@ -1421,7 +1424,7 @@ pub fn two_objectives_of_one_quest_that_name_one_creature_at_one_marker_stand_it
   // Quest 6591 holds objective 16170 (type 5, a click) and 10256 (type 2, a kill of
   // Creature2 51440), both on marker 40836 in World 22 (`table_rows -- QuestObjective
   // 10256 16170`), count 1 each; the Jabbithole page of quest 6591 lists one NPC, Pyrius
-  // Octavian. The kill row keeps the rank 575 of the kill triple (kill, 40836, 51440) and the
+  // Octavian. The kill row keeps the rank 576 of the kill triple (kill, 40836, 51440) and the
   // click triple's block stays unused.
   let tables = character_tables.content_tables()
   let placed =
@@ -1433,7 +1436,7 @@ pub fn two_objectives_of_one_quest_that_name_one_creature_at_one_marker_stand_it
       clicks: set.from_list([16_170]),
     )
   assert numbers_of(of_creatures(placed:, creatures: [51_440]))
-    == ranked(ranks: [575])
+    == ranked(ranks: [576])
     as "the kill row takes the rank of the kill triple"
   assert click_of(placed:, creatures: [51_440]) == []
     as "the click objective of the same quest is served by the kill row, so no click row stands"
@@ -1752,7 +1755,8 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
   let indexes = checklist_index.assign(tables:, candidates:)
   let targets =
     checklist_index.checklists(tables:, candidates:)
-    |> list.flat_map(fn(checklist) { checklist.targets })
+    |> quest_support.quest_checklists
+    |> list.flat_map(fn(found) { { found.2 }.targets })
     |> set.from_list
   let placed_targets =
     list.filter(placed_rows, fn(row: Row) { set.contains(targets, row.id) })
@@ -1808,29 +1812,29 @@ pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_t
   // A checklist objective counts one bit for each target spawn, so it reaches its count only
   // with that many targets. The type 10 rows whose data names no TargetGroup row have no
   // target at all and are the gap's other line.
-  let checklists = checklist_index.checklists(tables:, candidates:)
+  let checklists =
+    checklist_index.checklists(tables:, candidates:)
+    |> quest_support.quest_checklists
   let short =
     checklists
-    |> list.filter(fn(checklist) {
+    |> list.filter(fn(found) {
+      let #(_, objective_id, checklist) = found
       let assert Ok(row) =
-        quest_objective.get(
-          tables:,
-          id: QuestObjectiveId(checklist.objective_id),
-        )
+        quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
         as "a checklist names a QuestObjective row"
       row.type_ == 10
       && result.is_ok(target_group_row.get(tables:, id: TargetGroupId(row.data)))
       && list.length(checklist.targets) < checklist.count
     })
-    |> list.map(fn(checklist) { checklist.objective_id })
+    |> list.map(fn(found) { found.1 })
     |> list.unique
     |> list.sort(int.compare)
   assert short == list.sort(objective.short_group_objectives, int.compare)
     as "the type 10 objectives with a TargetGroup that holds fewer spawns (stored or placed) than the count are the ones the gap names"
   // The gap asks of 16438, which has one unit against a count of 3, whether a respawn of
   // that unit sets a second bit.
-  let assert Ok(lone) =
-    list.find(checklists, fn(checklist) { checklist.objective_id == 16_438 })
+  let assert Ok(#(_, _, lone)) =
+    list.find(checklists, fn(found) { found.1 == 16_438 })
     as "objective 16438 is a checklist"
   assert list.length(lone.targets) == 1 && lone.count == 3
     as "objective 16438 has one target spawn against a count of 3"
@@ -1841,11 +1845,11 @@ pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_t
 /// marker. The expected totals are counts over the same tables and rows made
 /// apart from the server's code, by a scratch Python script that reads the
 /// QuestObjective, TargetGroup, WorldLocation2 and Creature2 rows
-/// (`table_rows` dumps) and `spawn.tsv`:
-/// - 555 distinct jobs (a creature list and a marker list that objectives share)
-///   and 614 pairs of a kill objective and a stored world one of its markers is
-///   in, for an objective with a creature that has a Creature2 row;
-/// - 342 of those pairs have a stored spawn of every creature of the objective in
+/// (`table_rows` dumps) and `spawn.tsv`, plus the pair migration 0102's rows
+/// add (objective 18148, Creature2 59545, in World 1336):
+/// - 615 pairs of a kill objective and a stored world one of its markers is in,
+///   for an objective with a creature that has a Creature2 row;
+/// - 343 of those pairs have a stored spawn of every creature of the objective in
 ///   the world, so nothing is placed for them, and the rest are placed the
 ///   objective's count at its markers there;
 /// - each pair not stored has the objective's count of its own creatures standing
@@ -1874,7 +1878,10 @@ pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
   let tables = client_tables.with_content_tables()
   let factions = spawn_support.the_boss_is_given_233(tables:)
   let placed = placed_by_the_load(tables:, stored:, factions:)
-  let worlds = set.from_list(list.map(stored, fn(row: Row) { row.world_id }))
+  // The world of the plots holds the plot's exit pad and no objective's creature.
+  let worlds =
+    set.from_list(list.map(stored, fn(row: Row) { row.world_id }))
+    |> set.delete(start_place.skyplot_world)
   let held =
     objective_spawn.held_by(stored:, kinds: spawn_support.turret_kinds())
   let kill_objectives =
@@ -1890,7 +1897,7 @@ pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
     list.flat_map(kill_objectives, fn(objective) {
       one_objective(tables:, placed:, worlds:, held:, objective:)
     })
-  assert list.length(pairs) == 614
+  assert list.length(pairs) == 615
     as "the pairs of a kill objective and a stored world its markers are in"
   assert list.count(pairs, fn(pair) { pair.1 }) == 343
     as "the pairs whose creatures are all stored there"
@@ -3728,6 +3735,73 @@ pub fn a_receiver_whose_circle_world_holds_no_stored_spawn_is_reported_not_place
     as "and it stands"
 }
 
+/// The plot's exit pad is a stored row of the Skyplot's world, and every plot is a map of that
+/// world. The client's markers there belong to housing quests and to the buildings of a plot
+/// (WorldLocation2 26746 is QuestObjective 13100's, ten Creature2 34356, "Housing - Algoroc"), so
+/// a placement by them would stand the same creatures on every player's plot.
+pub fn no_objectives_creature_stands_on_a_plot_though_the_exit_pad_is_stored_there_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The kill marker 51744 of World 3460, the receiver circle 13029 of World 51 and the use circle
+  // 12155 of World 426 (QuestObjective 4470, Creature2 11070), moved.
+  let placed_beside_a_row_of = fn(world_id) {
+    let to = [#("worldId", Integer(world_id))]
+    use changed <- fixture_tables.changes(edits: [
+      #("WorldLocation2", 51_744, to),
+      #("WorldLocation2", 13_029, to),
+      #("WorldLocation2", 12_155, to),
+    ])
+    collect.placed_in(
+      tables: character_tables.content_over(tables: changed),
+      worlds: [world, world_id],
+    )
+  }
+  let in_world = fn(placed, world_id) {
+    list.filter(objective_spawn.rows_of(placed), fn(row: Row) {
+      row.world_id == world_id
+    })
+    |> list.map(fn(row) { row.creature_id })
+  }
+  let off_plots = placed_beside_a_row_of(51)
+  let elsewhere = in_world(off_plots, 51)
+  assert list.all([boss, 17_946, 11_070], list.contains(elsewhere, _))
+    as "in another world with a stored row the target, the receiver and the used creature stand"
+  let plot_world = start_place.skyplot_world
+  let plot = placed_beside_a_row_of(plot_world)
+  assert in_world(plot, plot_world) == [] as "on a plot none of them stands"
+  // A saved quest names the objects it has counted by these ids.
+  let ids_in_the_training_world = fn(placed) {
+    list.filter(objective_spawn.rows_of(placed), fn(row: Row) {
+      row.world_id == world
+    })
+    |> list.map(fn(row) { #(number_of(row), row.creature_id) })
+  }
+  let ids = ids_in_the_training_world(plot)
+  assert ids != [] && ids == ids_in_the_training_world(off_plots)
+    as "the markers on a plot keep their ranks, so the creatures of another world keep their ids"
+  assert list.contains(
+    plot.skipped,
+    objective_spawn.Skipped(
+      objective_id: 21_296,
+      why: objective_spawn.NoSpawnsInWorld(
+        marker_id: 51_744,
+        world_id: plot_world,
+      ),
+    ),
+  )
+    as "the target is reported as not placed"
+  assert list.contains(
+    plot.stand_skipped,
+    objective_spawn.Skipped(
+      objective_id: 4961,
+      why: objective_spawn.NoSpawnsInWorld(
+        marker_id: 13_029,
+        world_id: plot_world,
+      ),
+    ),
+  )
+    as "and so is the receiver"
+}
+
 pub fn a_receiver_with_a_stored_row_of_any_type_in_the_circles_world_stands_none_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
@@ -4166,7 +4240,7 @@ pub fn the_receiver_block_follows_the_collects_and_no_placed_id_moves_test() -> 
     as "and moves no other receiver's id"
 }
 
-pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> Nil {
+pub fn every_quest_of_the_receiver_scope_has_a_stand_or_a_named_skip_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.tag("real_tables")
@@ -4219,14 +4293,16 @@ pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> N
         False -> Error(Nil)
       }
     })
-  assert list.length(scope) == 416
-    as "416 quests have a receiver circle in a world with stored spawns and no stored receiver"
+  // Quest2 9446 (circle 45073, Creature2 47082) is in World 1336, whose spawns migration 0102
+  // stores.
+  assert list.length(scope) == 417
+    as "the quests with a receiver circle in a world with stored spawns and no stored receiver"
   assert list.count(scope, fn(entry) {
       let #(_, circle, _) = entry
       circle.world_id != world
     })
-    == 414
-    as "414 of them are beyond the training world"
+    == 415
+    as "those of them beyond the training world"
   list.each(scope, fn(entry) {
     let #(quest, circle, candidates) = entry
     let assert Ok(chosen) =
@@ -4277,10 +4353,10 @@ pub fn the_416_quests_of_the_scope_each_have_a_stand_or_a_named_skip_test() -> N
   })
   let computed =
     list.filter(placed.stand_rows, fn(row: Row) { row.world_id != world })
-  // 252 of them are the receivers' stands and 618 the talk, use and choice stands, each count
-  // measured from the real tables.
-  assert list.length(computed) == 252 + 618
-    as "252 receiver stands and 618 talk, use and choice stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
+  // 253 of them are the receivers' stands (one of them Creature2 47082 in World 1336) and 618
+  // the talk, use and choice stands, each count measured from the real tables.
+  assert list.length(computed) == 253 + 618
+    as "253 receiver stands and 618 talk, use and choice stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
 }
 
 pub fn no_computed_stand_duplicates_a_creature_a_stored_row_serves_in_its_world_test() -> Nil {

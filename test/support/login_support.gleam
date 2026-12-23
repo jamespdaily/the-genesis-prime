@@ -11,7 +11,9 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/platform/client_connection.{type Bucket}
+import genesis_prime/platform/game_settings
 import genesis_prime/platform/group_registry
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/login/sts_connection
@@ -160,6 +162,13 @@ pub fn settings_over(
       writer_answer_ms: 600_000,
       sessions: process.new_name("sessions"),
       sessions_shutdown_ms: 1500,
+      groups: process.new_name("groups"),
+      guilds: process.new_name("guilds"),
+      groups_shutdown_ms: 1500,
+      guilds_shutdown_ms: 1500,
+      guilds_limits: guilds_rule.rule().settings,
+      trades: process.new_name("trades"),
+      trades_shutdown_ms: 1500,
       registry: registry.new(),
       service_time:,
       who: server.Who(
@@ -321,6 +330,23 @@ pub fn start_recording_auth(
       ),
     )
   })
+}
+
+/// The server's settings with the development commands on, which the play container sets.
+pub fn with_dev_commands(settings: server.Settings) -> server.Settings {
+  server.Settings(
+    ..settings,
+    game: server.Served(
+      ..settings.game,
+      settings: connection_state.Settings(
+        ..settings.game.settings,
+        game: game_settings.GameSettings(
+          ..settings.game.settings.game,
+          dev_commands: True,
+        ),
+      ),
+    ),
+  )
 }
 
 /// Starts the server's tree on the driven clock `time`, on a database of its

@@ -34,7 +34,7 @@
 ////   those in its range (`Spell4AoeTargetConstraints.targetCount`).
 //// - A spell of a stack group of a cap of 1 or more is held at most that many times
 ////   (`Spell4StackGroup.stackCap`); the client reads a stack group only at load and in
-////   tooltips, so which hold the rule takes off at the cap (the oldest, `lasting.pushed_off`)
+////   tooltips, so which hold the rule takes off at the cap (the oldest, `lasting.stack_verdict`)
 ////   is the server's rule, which the test reports and takes for no client fact.
 //// - A cost of a type 5 to 11 is paid from the resource slot that type less 5, and any other
 ////   type from a slot of the player class that names that vital (`0x1403b3320`,
@@ -1058,6 +1058,7 @@ fn caster_of_the_go(unit_id unit_id: Int) -> strike.Attacker {
     vitals: attacker_support.novice_vitals(),
     properties: properties_support.fresh(level: 1),
     players_in_sight: dict.new(),
+    in_group: fn(_, _) { False },
   )
 }
 
@@ -1242,7 +1243,7 @@ fn stack_outcomes(rows rows: Rows) -> List(Outcome) {
 }
 
 /// The `sc` tokens of the spells whose oldest hold before the last press the caster still has
-/// after it: the rule takes the oldest off (the server's rule, `lasting.pushed_off`).
+/// after it: the rule takes the oldest off (the server's rule, `lasting.stack_verdict`).
 fn stacks_that_kept_the_oldest(rows rows: Rows) -> List(Asked) {
   list.filter_map(stack_kept(rows:), fn(entry) {
     case entry.2 {

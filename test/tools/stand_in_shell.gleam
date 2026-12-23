@@ -11,19 +11,26 @@
 //// a timer's firing ────────────────────Fired(Elapsed)──▶   └─ fired(Elapsed, state)
 //// ```
 ////
+//// As a unit does, the stand-in ends when the link does, which the replay waits
+//// for at the closing line: it monitors the link's shell from the link's first
+//// input.
+////
 //// The stand-in's process owns its mailbox, so a step that must wait for the
 //// test (to hold work in flight at a chosen place) waits for `release` through
 //// `Work.wait`.
 
+import genesis_prime/platform/recording/wire_recording
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/script.{
-  type Elapsed, type Players, type Script,
+  type Elapsed, type Players, type Script, Script,
 }
 import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/step/step.{type Now}
+import gleam/bool
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import support/already_there
 import tools/open_wait
 
@@ -48,12 +55,14 @@ pub type Work {
 type Message {
   AttachPlayers(Players)
   AttachLink(Script)
+  LinkRuns(shell: Pid)
   Asked(reply: fn(Nil) -> Nil)
 }
 
 type Heard {
   Told(Message)
   Fired(Elapsed)
+  LinkEnded
 }
 
 /// A running stand-in: where it is told, how the test releases it, and its
@@ -118,8 +127,15 @@ fn loop(
     process.new_selector()
     |> process.select_map(inbox, Told)
     |> process.select_map(elapsed, Fired)
+    |> process.select_monitors(fn(_down) { LinkEnded })
     |> process.selector_receive_forever
+  use <- bool.guard(when: heard == LinkEnded, return: Nil)
   let host = case heard {
+    LinkEnded -> host
+    Told(LinkRuns(shell:)) -> {
+      let _monitor = process.monitor(shell)
+      host
+    }
     Told(AttachPlayers(players)) -> Host(..host, players: Some(players))
     Told(AttachLink(link)) -> Host(..host, link: Some(link))
     Told(Asked(reply:)) -> {
@@ -201,19 +217,26 @@ pub fn attach(stand_in stand_in: StandIn, players players: Players) -> Nil {
 }
 
 /// A `scripts` of the replay whose connection's script is also given to the
-/// stand-in, as the link's.
+/// stand-in, as the link's, and whose shell the stand-in ends with.
 pub fn link_script(
   stand_in stand_in: StandIn,
   scripts scripts: script.Scripts,
 ) -> script.Scripts {
   fn() {
-    let issued = scripts()
-    case issued {
-      Ok(script.Issued(script: link, ..)) ->
-        process.send(stand_in.inbox, AttachLink(link))
-      Error(Nil) -> Nil
-    }
-    issued
+    use issued <- result.map(scripts())
+    let link = issued.script
+    process.send(stand_in.inbox, AttachLink(link))
+    script.Issued(
+      ..issued,
+      script: Script(..link, clock: fn(input) {
+        case input {
+          wire_recording.Accepted ->
+            process.send(stand_in.inbox, LinkRuns(shell: process.self()))
+          _ -> Nil
+        }
+        link.clock(input)
+      }),
+    )
   }
 }
 

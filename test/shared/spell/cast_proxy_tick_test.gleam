@@ -21,7 +21,6 @@
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/spell_finished
 import genesis_prime/data/message/spell_go
-import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/data/table/loader/store
@@ -342,6 +341,7 @@ pub fn a_persistence_end_stops_a_periodic_proxys_ticks_test() -> Nil {
       cast: state,
       caster: support.caster_in_combat(in_combat: False),
       now: support.at(ms: 3100),
+      place_of: fn(_) { Error(Nil) },
     )
   assert support.tick_timers(state:) == 0
     as "text 311216: the cast ends when the persistence fails, and its tick timer is cancelled, so no child follows"
@@ -384,6 +384,7 @@ pub fn a_persistence_end_stops_a_periodic_proxys_ticks_test() -> Nil {
       cast: open_state,
       caster: support.caster_in_combat(in_combat: False),
       now: support.at(ms: 3100),
+      place_of: fn(_) { Error(Nil) },
     )
   assert support.tick_timers(state: open_state) == 0
     && dict.size(open_state.lingering) + dict.size(open_state.casts) == 0
@@ -451,6 +452,7 @@ pub fn a_periodic_proxy_persistence_on_a_state_is_decided_from_the_casters_state
         cast: state,
         caster: in_combat(),
         now: support.at(ms: 3100),
+        place_of: fn(_) { Error(Nil) },
       )
     assert support.tick_timers(state:) == 1
       && support.cancelled_timers(effects: kept) == []
@@ -460,6 +462,7 @@ pub fn a_periodic_proxy_persistence_on_a_state_is_decided_from_the_casters_state
         cast: cast_state.State(..state, restrictions: dict.new()),
         caster: in_combat(),
         now: support.at(ms: 3200),
+        place_of: fn(_) { Error(Nil) },
       )
     assert support.tick_timers(state:) == 0
       && list.length(support.cancelled_timers(effects: ended)) >= 1
@@ -2096,11 +2099,8 @@ pub fn restrictors_field_over_the_clients_rows_asks_eight_times_and_each_child_c
     list.flat_map(steps, fn(step) {
       support.removed_targets(support.writes(effects: step.1))
     })
-  let cast_and_unit = fn(child: #(Int, spell_started.SpellStarted)) {
-    #({ child.1 }.cast_id, [{ child.1 }.primary_target_unit_id])
-  }
-  assert removed == list.map(list.take(children, 14), cast_and_unit)
-    as "stack group 1771 holds one snare of a caster on a unit: each child takes the snare the same caster's last child gave that unit off it (0x811), so the units found twice in a row lose the oldest each tick and the last tick's children keep theirs"
+  assert removed == []
+    as "stack group 1771's one snare of a caster on a creature is held by the creature's ledger, which tells the caster a push-off (`cast.pushed_off`): no creature answers in this run, so the caster takes no snare off by itself"
   Nil
 }
 
@@ -2127,7 +2127,12 @@ pub fn augmented_blade_on_stacks_every_second_after_a_second_and_off_starts_the_
     ])
   let caster = support.caster()
   let checked = fn(state, caster, at) {
-    cast.persisted(cast: state, caster:, now: support.at(ms: at))
+    cast.persisted(
+      cast: state,
+      caster:,
+      now: support.at(ms: at),
+      place_of: fn(_) { Error(Nil) },
+    )
   }
   let #(on_state, on_effects) =
     support.press_as(

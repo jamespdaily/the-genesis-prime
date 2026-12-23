@@ -139,10 +139,6 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Default attack",
-      missing: "a press at a tradeskill node: the client casts the tool's UseItem and sends no 0xE3, so the server has no node case",
-    ),
-    gap.Entry(
-      area: "Default attack",
       missing: "a class attack strikes no creature the player holds: the Areas table has a row only for a spell of a level-1 ability tree, a class attack such as Spell4 26434 is in none, so the strike of its cast at a creature finds no area and hits no one",
     ),
     gap.Entry(

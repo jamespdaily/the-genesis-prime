@@ -98,7 +98,8 @@
 ////                            EndCasts: each own cast ─▶ 0x7fe                     0x7fe (those told its start)
 ////                                                    ─▶ 0x247 type 22 P           0x247 type 22 P
 ////                                                    ─▶ 0x262 ghost (type 23)
-////                                                    ─▶ 0x1b3 {ghost, 0, 0, 1, 3, 0, 0, 0}
+////                                                    ─▶ 0x1b3 {ghost, 0, 0, 1, 3, 0, 0, 0}, the 3 the
+////                                                       choices: 2 in a dungeon
 ////                                                    ─▶ 0x636 ghost
 //// 0x637 while dead      ─▶  decoded and dropped (genesis_prime/connection/connection): the body, the map,
 ////                            viewers and fighters untouched
@@ -126,18 +127,30 @@
 ////   `player.level1_gear_properties`); its shield takes up to ShieldMitigationMax of each blow
 ////   (genesis_prime/shared/combat/hit). These are the player's properties
 ////   (genesis_prime/shared/unit/unit_properties).
-//// - **Interrupt Armor** is the maximum, property 44, unless worn below it: a raised
-////   maximum is a raised armor, as the Soldier's Clear the Lines (Spell4 36861, row 78035:
-////   a type 11 row of +2 on property 44, no type 52 row) says in its tooltip, text 298981,
-////   "Interrupt Armor rises by 2", and as a creature's armor is (`creature_control`: none
-////   worn is the maximum). Stat 21 follows the maximum up and down (`armor_followed`),
+//// - **Interrupt Armor** is this rule's, up to the maximum, property 44: a raised maximum
+////   adds the difference, as the Soldier's Clear the Lines (Spell4 36861, row 78035: a
+////   type 11 row of +2 on property 44, no type 52 row) says in its tooltip, text 298981,
+////   "Interrupt Armor rises by 2", and a lowered one cuts the armor to it. Worn armor
+////   comes back only with such a raise (a guess: no timer), and dataBits01 of a type 52
+////   row (whether its end takes its points back) is read into the plan and not used here.
+////   A maximum that becomes infinite (-1), or stops being so, sets the armor to it, and
+////   an infinite one shows 0 (guesses). Stat 21 follows each change (`armor_followed`),
 ////   clamped by the client to 0 and the maximum when a 0x938 arrives
-////   (`opcode.0x938.interrupt_armor`). A strike's state wears no player's armor down: it lands
-////   on a player whatever its armor (the client reads no Interrupt Armor in any
-////   crowd-control handler), and the rows' armor taken from a player is not decided, so the
-////   armor worn is none, and whether a type 52 row's end takes its points back
-////   (dataBits01) or keeps them matters only once armor is worn. An infinite maximum (-1)
-////   shows 0.
+////   (`opcode.0x938.interrupt_armor`).
+////   A strike's states meet the armor by the rule a creature's side uses
+////   (genesis_prime/shared/combat/interrupt_armor), once for the whole strike, on a player
+////   left alive by its blows:
+////
+////   ```
+////   struck(states) ─▶ no armor left: StatesLanded, the answer lists the states
+////                  ─▶ armor left, or infinite: none lands and the answer lists none;
+////                     0x247 type 1 for each state to P, then 0x938(P, 21, armor) to P and
+////                     to its viewers when a point was taken
+////   ```
+////
+////   Not handled: other players get no line or floater for a blocked state, a state that
+////   lands on a player writes no 0x247 line, a forced move is not stopped by armor (its
+////   rows are not carried to players), and a state does not interrupt a player's cast.
 //// - **A strike's states** are `struck`'s `states`, listed with the answer: they land only
 ////   while the player is alive after the blows, so a refusal for a dead player and a killing
 ////   blow answer with none. A deflect answers with none too: a guess (no retail record or
@@ -197,7 +210,8 @@
 //// - **The window's values** are the server's choices (`death.server_choices`):
 ////   no cost, penalty, cooldown or forced release, since any cost disables Wake
 ////   Here with no currency sent (`death.window`); the choices Wake Here and
-////   Holocrypt, flags 1 and 2 (`lua.GameLib.RezType`).
+////   Holocrypt, flags 1 and 2 (`lua.GameLib.RezType`), and in a dungeon the
+////   Holocrypt alone (genesis_prime/unit/life/resurrection `offered`).
 //// - **0x15a** names P's own unit, a choice offered and 0 (`opcode.0x15a`); any
 ////   other, or one while alive, is refused with no change. P comes back at full
 ////   health and full shield (the server's choice, `death.server_choices`) where
@@ -249,17 +263,20 @@
 //// | a heal another player told reaches P during an ask (a save, a purchase, a turn-in) | waits in the connection's mailbox and is applied after the ask's answer, in arrival order, possibly after the caster's round closed | `a_heal_another_player_told_during_a_buy_is_applied_after_the_answer_to_the_life_the_strike_left_test` (the rule's side), `messages_and_timers_arriving_during_an_ask_are_taken_after_its_answer_in_arrival_order_test` (the shell's order) |
 //// | a heal another player told is waiting in the mailbox when P's connection ends | never taken: the process ends with the rest of its mailbox, no row is applied and no answer is told | `a_stop_during_an_ask_ends_the_wait_at_once_and_stopping_counts_from_the_stops_arrival_test` |
 
-import genesis_prime/data/table/id.{UnitProperty2Id}
+import genesis_prime/data/message/crowd_control_result.{type CrowdControlResult}
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
+import genesis_prime/data/table/id.{type Spell4Id, UnitProperty2Id}
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/heal_parts
 import genesis_prime/shared/combat/hit.{type Defence, type Rolls}
+import genesis_prime/shared/combat/interrupt_armor
 import genesis_prime/shared/combat/rating.{type Formulas}
 import genesis_prime/shared/combat/shield as shared_shield
 import genesis_prime/shared/combat/strike_tell.{type Tell, Answered}
-import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/creature/creature_combat.{type InterruptArmor}
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/player/entry_health
 import genesis_prime/shared/spell/effect_kind
@@ -289,10 +306,10 @@ pub opaque type Life {
     regeneration: Regeneration,
     health_clock: Clock,
     shield_clock: Clock,
-    /// The Interrupt Armor worn below its maximum; none is the maximum.
-    armor_worn: Option(Int),
-    /// The armor the player's client was last told (stat 21).
-    armor_shown: Int,
+    /// The Interrupt Armor the player has, which its client was last told (stat 21).
+    armor: Int,
+    /// The Interrupt Armor maximum, property 44, the armor last followed.
+    armor_maximum: InterruptArmor,
     /// The absorb pools the player holds, in start order: the order they soak in
     /// (genesis_prime/shared/combat/hit `soak`). The player's client and viewers are told their
     /// sum (stat 22).
@@ -422,6 +439,15 @@ pub type Written {
   OwnDeathState(dead: Bool)
   /// 0x247 type 22 of the player (`opcode.0x247.death`).
   OwnDeathLogged
+  /// 0x247 type 1 of the player: a creature's state its Interrupt Armor kept off, with the
+  /// points it took and the result (`opcode.0x247.cc_state`).
+  OwnStateBlocked(
+    caster_unit_id: Int,
+    spell4_id: Spell4Id,
+    state: CrowdControlState,
+    points: Int,
+    result: CrowdControlResult,
+  )
   /// 0x247 type 23 of the player (`opcode.0x247.death`).
   OwnCameBackLogged
   /// 0x262 of type 23: the player's ghost, at `place` (`0x140096970`).
@@ -460,6 +486,7 @@ pub fn life_events(effects effects: List(Effect)) -> List(LifeEvent) {
           | OwnAbsorption(..)
           | OwnHealth(..)
           | OwnDeathLogged
+          | OwnStateBlocked(..)
           | OwnCameBackLogged
           | GhostCreated(..)
           | OwnResurrectionWindow(..)
@@ -486,10 +513,6 @@ pub type Controlled {
   ControlBody
   ControlGhost
 }
-
-/// The choices 0x1b3 offers: Wake Here (1) and Holocrypt (2), the two built
-/// (`lua.GameLib.RezType`; the server's choice).
-pub const offered_choices = 3
 
 /// The Wake Here cost in credits, the death penalty, the Wake Here cooldown and
 /// the forced-release countdown 0x1b3 carries: 0 each. The server's choice
@@ -650,8 +673,8 @@ pub fn new(
     regeneration:,
     health_clock: Idle,
     shield_clock: Idle,
-    armor_worn: None,
-    armor_shown: 0,
+    armor: 0,
+    armor_maximum: creature_combat.NoArmor,
     absorbs: [],
   )
 }
@@ -732,11 +755,12 @@ pub fn defence(
 ///
 /// `states` are the strike's states as the player would take them
 /// (genesis_prime/unit/life/player_control `proposed`). They land, and the answer lists them,
-/// only when the player is alive after the blows: `StatesLanded` comes after the blows'
-/// news and before the answer. A refusal and a killing blow carry none, and a deflect carries
-/// none by a guess that matches the creature side (`creature` `controls_after`). A strike
-/// with `states` and no blows runs no hit rule: no rolls are used, and nothing but
-/// `StatesLanded` and the answer comes out.
+/// only when the player is alive after the blows and no Interrupt Armor is left to keep
+/// them off (`states_met`): `StatesLanded` comes after the blows' news and before the
+/// answer. A refusal and a killing blow carry none and take no armor, and so does a
+/// deflect, by a guess that matches the creature side (`creature` `controls_after`). A
+/// strike with `states` and no blows runs no hit rule: no rolls are used, and nothing but
+/// the armor's news or `StatesLanded`, and the answer, comes out.
 pub fn struck(
   life life: Life,
   defence defence: Defence,
@@ -759,22 +783,28 @@ pub fn struck(
         ),
       ),
     ])
-    Alive if strike.offence.blows == [] && states != [] -> #(life, [
-      StatesLanded(cast_id: strike.key.cast_id, states:),
-      Answer(
-        unit_id: creature_unit_id,
-        life: creature_life,
-        answered: Answered(
-          key: strike.key,
-          outcome: strike_tell.Landed(
-            descriptions: [],
-            controls: states,
-            armor_removed: 0,
-            gates_passed: [],
+    Alive if strike.offence.blows == [] && states != [] -> {
+      let #(life, states, state_news) = states_met(life:, strike:, states:)
+      #(
+        life,
+        list.append(state_news, [
+          Answer(
+            unit_id: creature_unit_id,
+            life: creature_life,
+            answered: Answered(
+              key: strike.key,
+              outcome: strike_tell.Landed(
+                descriptions: [],
+                controls: states,
+                armor_removed: 0,
+                gates_passed: [],
+                stack: None,
+              ),
+            ),
           ),
-        ),
-      ),
-    ])
+        ]),
+      )
+    }
     Alive ->
       case
         hit.apply(
@@ -809,6 +839,7 @@ pub fn struck(
             _ ->
               blow_landed(life: Life(..life, health: left, shield:), lowered:)
           }
+          let #(life, states, state_news) = states_met(life:, strike:, states:)
           #(
             life,
             list.flatten([
@@ -825,10 +856,7 @@ pub fn struck(
                   ),
                 ),
               ],
-              case left, states {
-                0, _ | _, [] -> []
-                _, _ -> [StatesLanded(cast_id: strike.key.cast_id, states:)]
-              },
+              state_news,
               [
                 Answer(
                   unit_id: creature_unit_id,
@@ -837,12 +865,10 @@ pub fn struck(
                     key: strike.key,
                     outcome: strike_tell.Landed(
                       descriptions:,
-                      controls: case left {
-                        0 -> []
-                        _ -> states
-                      },
+                      controls: states,
                       armor_removed: 0,
                       gates_passed: [],
+                      stack: None,
                     ),
                   ),
                 ),
@@ -852,6 +878,51 @@ pub fn struck(
           )
         }
       }
+  }
+}
+
+/// What a strike's `states` come to on the player's Interrupt Armor after its blows: the
+/// states that land, and the effects in order, `StatesLanded` of those, or a log line for
+/// each state the armor kept off and then the armor left when a point was taken. A dead
+/// player takes none and its armor is left alone.
+fn states_met(
+  life life: Life,
+  strike strike: Tell,
+  states states: List(strike_tell.ControlLanded),
+) -> #(Life, List(strike_tell.ControlLanded), List(Effect)) {
+  use <- bool.guard(
+    when: states == [] || life.state == Dead,
+    return: #(life, [], []),
+  )
+  let points = list.map(states, fn(told) { told.tell.row.armor_removed })
+  case
+    interrupt_armor.met(
+      maximum: life.armor_maximum,
+      current: life.armor,
+      points:,
+    )
+  {
+    interrupt_armor.Lands -> #(life, states, [
+      StatesLanded(cast_id: strike.key.cast_id, states:),
+    ])
+    interrupt_armor.Blocks(left:, lines:) -> {
+      // Only a creature strikes a player (`struck`), so only its states have a line.
+      let logged = case strike.striker {
+        strike_tell.CreatureStriker(unit_id:, spell4_id:) ->
+          list.map2(states, lines, fn(told, line) {
+            ToClient(OwnStateBlocked(
+              caster_unit_id: unit_id,
+              spell4_id:,
+              state: told.tell.row.state,
+              points: line.points,
+              result: line.result,
+            ))
+          })
+        strike_tell.PlayerStriker(..) -> []
+      }
+      let #(life, armor_news) = armor_moved(life:, armor: left)
+      #(life, [], list.append(logged, armor_news))
+    }
   }
 }
 
@@ -1360,7 +1431,7 @@ fn health_raised(life life: Life, amount amount: Int) -> #(Life, List(Effect)) {
 
 /// The player's Interrupt Armor as its client was last told it: stat 21.
 pub fn interrupt_armor(life life: Life) -> Int {
-  life.armor_shown
+  life.armor
 }
 
 /// The player's armor written to its own client (0x938 of stat 21) and told to its
@@ -1372,40 +1443,38 @@ fn armor_told(armor armor: Int) -> List(Effect) {
   ]
 }
 
-/// The armor the maximum `properties` hold gives the player: the maximum, or what is worn
-/// of it when that is less. A maximum of 0 is none and an infinite one (-1) shows 0.
-fn armor_of(life life: Life, properties properties: Properties) -> Int {
-  let maximum =
-    unit_properties.value(
-      properties:,
-      property: unit_properties.interrupt_armor_threshold,
-    )
-  case creature_combat.interrupt_armor_of(maximum:) {
-    creature_combat.NoArmor | creature_combat.InfiniteArmor -> 0
-    creature_combat.Armor(points:) ->
-      case life.armor_worn {
-        None -> points
-        Some(worn) -> int.min(worn, points)
-      }
-  }
+/// Sets the player's armor to `armor`, and tells it when that moves it.
+fn armor_moved(life life: Life, armor armor: Int) -> #(Life, List(Effect)) {
+  use <- bool.guard(when: armor == life.armor, return: #(life, []))
+  #(Life(..life, armor:), armor_told(armor:))
 }
 
-/// The armor follows the maximum, property 44, in `properties`: a raised maximum is a
-/// raised armor, a lowered one lowers it, and the player's client and its viewers are
-/// told the new armor when it moved, once (0x938 of stat 21). The client clamps the armor
-/// it is sent to the maximum it holds and keeps an armor above a lowered maximum until
-/// the next 0x938 (`opcode.0x938.interrupt_armor`), so the connection tells the armor
-/// before the maximum falls, with the properties the end leaves, and after the maximum
-/// has risen, with `properties_changed`, which follows too.
+/// The armor follows the maximum, property 44, in `properties`: a raised maximum adds the
+/// difference to it, a lowered one cuts it to the maximum, and one that becomes infinite or
+/// stops being so sets it anew. The player's client and its viewers are told the new armor
+/// when it moved, once (0x938 of stat 21). The client clamps the armor it is sent to the
+/// maximum it holds and keeps an armor above a lowered maximum until the next 0x938
+/// (`opcode.0x938.interrupt_armor`), so the connection tells the armor before the maximum
+/// falls, with the properties the end leaves, and after the maximum has risen, with
+/// `properties_changed`, which follows too.
 pub fn armor_followed(
   life life: Life,
   properties properties: Properties,
 ) -> #(Life, List(Effect)) {
-  let armor = armor_of(life:, properties:)
-  case armor == life.armor_shown {
-    True -> #(life, [])
-    False -> #(Life(..life, armor_shown: armor), armor_told(armor:))
+  let maximum =
+    creature_combat.interrupt_armor_of(maximum: unit_properties.value(
+      properties:,
+      property: unit_properties.interrupt_armor_threshold,
+    ))
+  let armor = case life.armor_maximum, maximum {
+    _, creature_combat.NoArmor | _, creature_combat.InfiniteArmor -> 0
+    creature_combat.Armor(points: before), creature_combat.Armor(points:) ->
+      int.min(life.armor + int.max(0, points - before), points)
+    creature_combat.NoArmor, creature_combat.Armor(points:)
+    | creature_combat.InfiniteArmor, creature_combat.Armor(points:)
+    -> points
   }
+  armor_moved(life: Life(..life, armor_maximum: maximum), armor:)
 }
 
 /// Both clocks stopped, each running one cancelled.

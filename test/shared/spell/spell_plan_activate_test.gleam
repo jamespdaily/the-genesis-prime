@@ -90,13 +90,13 @@ pub fn every_activate_spell_has_a_plan_or_a_reason_test() -> Nil {
     })
   assert list.all(reasons, fn(reason) { string.starts_with(reason.1, "the ") })
     as "each spell the plan cannot build holds the plan's own reason in words: the Spell4 row and the effect it does not read, or the table row it lacks"
-  assert list.length(reasons) == 217
-    as "217 of the activate spells cannot be planned: 42 hold an effect the plan does not read (1 an effect behind an apply prerequisite of a type the server does not decode: Spell4 58836 (effect 141445, type 149); a gate of type 117 is decided, no public event being active, so Spell4 47811 (effect 112402, caster apply 20380) and 56564 (effect 134965, caster apply 14401) are planned; a gate of type 12 is decided, so Spell4 32593 (effect 61526, target apply 22) is planned and Spell4 81708 is refused for its effect 214860, aimed at the target or an area, instead, the table's rows read with `table_rows -- Spell4Effects` and `-- Prerequisite`; a gate of type 44 over creature and faction groups is decided since #1802, so Spell4 72622 (effect 187557, target apply 31022) is planned, Spell4 35706 (effect 72383 of Spell4 35705, target apply 10088) and Spell4 33213 (effect 195954 of Spell4 33240, target apply 35197) are refused for a row that aims at the target or an area instead, and Spell4 50156 (effect 146924 of Spell4 60727, target apply 20183) for the DisguiseOutfit row 146936 of Spell4 41048; a lasting row behind a caster apply of an undecoded type is refused because no go can check it; a gate of type 76 is decided since #1802, so Spell4 48619 (effect 114668, target apply 20647) is planned and Spell4 82228 (its effect 216305 behind target apply 38432) is refused for its Fluff row instead; 4 an effect aimed past the caster behind a target apply prerequisite of type 15, which reads what the casts held on the unit it strikes hold (#569): Spell4 72314, 72315, 72316 and 72317, each through Spell4 75843's effect 198286; a gate of type 12 is read on a press target too, so Spell4 25911 (effect 42095, targetFlags 3, target apply 681) is planned; 2 a row that keeps a state on the area's units, aimed by flags 5 or 7 in a spell that hits no foes (#834): Spell4 31307 (effect 135752) and 51321 (effect 120818); then a DisguiseOutfit, a SpellForceRemove, a VitalModifier of a vital the plan does not read (Spell4 59770, 59771 and 59772, the Clarity Elixirs' ticking Focus gains, are planned since Focus is read), a Stealth or a Proxy row, a missing Spell4Base row, or a Proc row the caster holds beside a summon effect (type 98), which the server does not build: Spell4 73275 through its Proxy 193699 to Spell4 73125, whose Proc 189684 sits beside the Q9396 Probebot's summon 189689 of Creature2 63677) and 173 more hold an effect other than Activate aimed at the target or an area of a type some rule reads for that aim (a Proxy, Damage, Fluff, a ForcedMove aimed by flags 2, 4 or 6 and so on), which an activate cast, striking no one, would lose: the press is refused as not built, with the reason logged once; a row of a type no rule reads is dropped by every cast and refuses nothing, and so are a RavelSignal aimed at the target alone, behind no gate the server cannot read, and a Heal aimed at the target (the six spells that hold one are planned, see an_activate_spell_whose_target_row_is_a_heal_is_planned_test)"
+  assert list.length(reasons) == 114
+    as "114 of the activate spells cannot be planned: 38 hold an effect the plan does not read (1 an effect behind an apply prerequisite of a type the server does not decode: Spell4 58836 (effect 141445, type 149); a gate of type 117 is decided, no public event being active, so Spell4 47811 (effect 112402, caster apply 20380) and 56564 (effect 134965, caster apply 14401) are planned; a gate of type 12 is decided, so Spell4 32593 (effect 61526, target apply 22) is planned and Spell4 81708 is refused for its effect 214863, aimed at the target or an area, instead, the table's rows read with `table_rows -- Spell4Effects` and `-- Prerequisite`; a gate of type 44 over creature and faction groups is decided since #1802, so Spell4 72622 (effect 187557, target apply 31022) is planned, Spell4 35706 (effect 72383 of Spell4 35705, target apply 10088) and Spell4 33213 (effect 195954 of Spell4 33240, target apply 35197) are refused for a row that aims at the target or an area instead, and Spell4 50156 (effect 146924 of Spell4 60727, target apply 20183) for the DisguiseOutfit row 146936 of Spell4 41048; a lasting row behind a caster apply of an undecoded type is refused because no go can check it; a gate of type 76 is decided since #1802, so Spell4 48619 (effect 114668, target apply 20647) is planned and Spell4 82228 (its effect 216305 behind target apply 38432) is planned; a gate of type 15 on a row aimed at a unit a strike names is the creature's to check from its ledger, so Spell4 72314, 72315, 72316 and 72317, each through Spell4 75843's effect 198286, are planned; a gate of type 12 is read on a press target too, so Spell4 25911 (effect 42095, targetFlags 3, target apply 681) is planned; 2 a row that keeps a state on the area's units, aimed by flags 5 or 7 in a spell that hits no foes (#834): Spell4 31307 (effect 135752) and 51321 (effect 120818); then a DisguiseOutfit, a SpellForceRemove, a VitalModifier of a vital the plan does not read (Spell4 59770, 59771 and 59772, the Clarity Elixirs' ticking Focus gains, are planned since Focus is read), a Stealth or a Proxy row, a missing Spell4Base row, or a Proc row the caster holds beside a summon effect (type 98), which the server does not build: Spell4 73275 through its Proxy 193699 to Spell4 73125, whose Proc 189684 sits beside the Q9396 Probebot's summon 189689 of Creature2 63677) and 76 more hold an effect other than Activate aimed at the target or an area of a type some rule reads for that aim (a Proxy, Damage, a ForcedMove aimed by flags 2, 4 or 6 and so on; a Fluff or Scale row on the used unit alone is kept and refuses nothing), which an activate cast, striking no one, would lose: the press is refused as not built, with the reason logged once; a row of a type no rule reads is dropped by every cast and refuses nothing, and so are a RavelSignal aimed at the target alone, behind no gate the server cannot read, and a Heal aimed at the target (the six spells that hold one are planned, see an_activate_spell_whose_target_row_is_a_heal_is_planned_test)"
   assert list.count(reasons, fn(reason) {
       string.contains(reason.1, "aims at the target or an area")
     })
-    == 175
-    as "175 of the 217 are refused for an effect aimed at the target or an area, Spell4 81708 (effect 214860) among them since its type 12 gate is decided, seven of them for a row aimed by flags 3, which the plan read as an unread aim before #794 (Spell4 29659, 34728, 40529, 44980, 47304, 64848 and 75778): Spell4 24240, 47193, 72381 and 76226, whose ForcedMove rows (targetFlags 2) the activate cast would lose, Spell4 82228, whose Fluff row 216478 (targetFlags 2) the activate cast would lose now that its RavelSignal row 216305 behind type 76 no longer refuses it, and Spell4 38392, whose ForcedMove 58586 of Spell4 31489 is planned since the plan reads a target apply prerequisite; Spell4 35706 and 33213 are among them since #1802 decides their type 44 gates: their effects 72384 and 64332, aimed at the primary target (targetFlags 2), are the reason"
+    == 76
+    as "76 of the 114 are refused for an effect aimed at the target or an area, Spell4 81708 (effect 214863) among them since its type 12 gate is decided, two of them for a row aimed by flags 3, which the plan read as an unread aim before #794 (Spell4 34728 and 40529; 29659, 44980, 47304, 64848 and 75778 held only a look there and are planned): Spell4 24240, 47193, 72381 and 76226, whose ForcedMove rows (targetFlags 2) the activate cast would lose, and Spell4 38392, whose ForcedMove 58586 of Spell4 31489 is planned since the plan reads a target apply prerequisite; Spell4 35706 and 33213 are among them since #1802 decides their type 44 gates: their effects 72384 and 64332, aimed at the primary target (targetFlags 2), are the reason"
   let assert Ok(friendly) = list.key_find(reasons, 71_989)
     as "Spell4 71989 cannot be planned"
   assert string.contains(friendly, "184889")
@@ -159,13 +159,13 @@ pub fn an_activate_spell_with_a_despawn_row_still_plans_and_drops_the_row_test()
   // ("Instant Activate + Despawn"); the fixture's one row in an activate spell, 163634 of
   // Spell4 29217, sits beside a CCStateSet row that refuses the spell for another reason,
   // so the row is added as a copy.
-  // The activate cast strikes no unit, so a plan that read the row would refuse the spell
-  // (result 285) and stop the activation that works today.
+  // The row carries dataBits00 247248, as Spell4Effects 97774 does, which no code of the
+  // client reads, so the activate cast leaves the row out and the spell still plans.
   fixture_tables.added(
     table: "Spell4Effects",
     copy_of: 2821,
     id: 99_097,
-    with: [#("effectType", Integer(97))],
+    with: [#("effectType", Integer(97)), #("dataBits00", Integer(247_248))],
     body: fn(tables) {
       let activations = activate.activations(tables:)
       let assert Ok(Planned(effects:, dropped:, ..)) =
@@ -173,7 +173,7 @@ pub fn an_activate_spell_with_a_despawn_row_still_plans_and_drops_the_row_test()
         as "Spell4 1817 is still planned"
       assert list.map(effects, fn(effect) { effect.effect_id.value }) == [2821]
         as "its Activate row stays, so it still activates"
-      assert list.map(dropped.despawns, fn(effect_id) { effect_id.value })
+      assert list.map(dropped.despawns, fn(row) { row.effect_id.value })
         == [99_097]
         as "the despawn row is the one the activate cast drops"
       assert dropped.signals == []
@@ -192,19 +192,20 @@ pub fn a_despawn_row_in_a_spell_a_creature_names_with_no_activate_row_is_dropped
   // column names. Its type becomes DespawnUnit (97, aimed at the target by targetFlags 2),
   // so the spell holds a despawn row and no Activate row, the shape of the spells a
   // creature's activate column names with no Activate row of their own.
-  // The activate cast still plans the spell and drops the row, so the measure must not
-  // count it read.
+  // The row carries dataBits00 247248, which no code of the client reads, so the activate
+  // cast still plans the spell and leaves the row out, and the measure must not count it
+  // read.
   fixture_tables.changed(
     table: "Spell4Effects",
     id: 2821,
-    with: [#("effectType", Integer(97))],
+    with: [#("effectType", Integer(97)), #("dataBits00", Integer(247_248))],
     body: fn(tables) {
       let activations = activate.activations(tables:)
       let assert Ok(Planned(effects:, dropped:, ..)) =
         activate.planned_of(activations:, spell4_id: 1817)
         as "Spell4 1817 is still planned"
       assert effects == [] as "the spell holds no Activate row"
-      assert list.map(dropped.despawns, fn(effect_id) { effect_id.value })
+      assert list.map(dropped.despawns, fn(row) { row.effect_id.value })
         == [2821]
         as "the despawn row is the one the activate cast drops"
       let assert Ok(row) =
@@ -271,6 +272,7 @@ fn activated(
           held: [],
           unit_states: [],
           withheld: option.None,
+          barred: False,
         )
       },
       caster_radius: 0.5,
@@ -612,6 +614,7 @@ fn pressed_with(
           held: [],
           unit_states: [],
           withheld: option.None,
+          barred: False,
         )
       },
       caster_radius: 0.5,

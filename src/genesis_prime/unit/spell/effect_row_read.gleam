@@ -79,6 +79,31 @@ pub fn places(
   }
 }
 
+/// `place_of` for the spells of one tree planned as `root`: the spell planned is struck by no
+/// Proxy, and each spell below it is struck by the Proxy among the tree's `rows` that starts it
+/// on each struck unit (`struck_unit_children`), not by one of another tree. The place a spell
+/// has in `places` is the first Proxy of the whole table, so a spell that one tree starts on
+/// the caster or on the allies of its area and another starts on struck units has the second
+/// tree's strike in every tree (59631 is struck by 57412's Proxy and started on the caster by
+/// 57410's).
+pub fn places_in_tree(
+  tables tables: store.Tables,
+  place_of place_of: fn(Int) -> spell_plan.RowPlace,
+  root root: Int,
+  rows rows: List(Spell4Effects),
+) -> fn(Int) -> spell_plan.RowPlace {
+  let struck = spell_plan.struck_unit_children(tables:, effects: rows)
+  fn(spell4_id) {
+    spell_plan.RowPlace(
+      ..place_of(spell4_id),
+      struck_by: case spell4_id == root {
+        True -> None
+        False -> option.from_result(dict.get(struck, spell4_id))
+      },
+    )
+  }
+}
+
 /// Whether the plan reads this row in this place: its list holds it and a go applies it,
 /// or the area load builds it.
 pub fn is_read(
@@ -106,7 +131,7 @@ pub fn is_read(
 
 /// The reason an item's cast of `spell` does not play the first row of its tree that it
 /// cannot, naming the row and its type, or `None` when it plays every row of it. `place_of`
-/// is `places` of every row of the tables.
+/// is `places` of every row of the tables, read in the tree of `spell` (`places_in_tree`).
 pub fn first_unplayed(
   tables tables: store.Tables,
   sources sources: spell_plan.Sources,
@@ -118,24 +143,29 @@ pub fn first_unplayed(
     sources:,
     place_of:,
     spell:,
-    taught: set.new(),
+    pressed: set.new(),
   )
 }
 
-/// `first_unplayed` that leaves out the rows whose ids are `taught`: the type 38 rows of an item's
-/// own spell, whose recipes the item's press teaches (`shortcut_spell`), not a go.
+/// `first_unplayed` that leaves out the rows whose ids are `pressed`: the rows of an item's own
+/// spell that the item's press carries out (`shortcut_spell`: the recipes it teaches and the
+/// action sets it opens), not a go.
 pub fn first_unplayed_leaving_out(
   tables tables: store.Tables,
   sources sources: spell_plan.Sources,
   place_of place_of: fn(Int) -> spell_plan.RowPlace,
   spell spell: spell_plan.Spell,
-  taught taught: Set(Int),
+  pressed pressed: Set(Int),
 ) -> Option(String) {
-  spell_plan.tree(spell:, started: fn(_) { True })
-  |> list.flat_map(fn(below) {
-    spell_plan.effects_of(sources:, spell4_id: below.spell4_id.value)
-  })
-  |> list.filter(fn(effect) { !set.contains(taught, effect.id) })
+  let rows =
+    spell_plan.tree(spell:, started: fn(_) { True })
+    |> list.flat_map(fn(below) {
+      spell_plan.effects_of(sources:, spell4_id: below.spell4_id.value)
+    })
+  let place_of =
+    places_in_tree(tables:, place_of:, root: spell.spell4_id.value, rows:)
+  rows
+  |> list.filter(fn(effect) { !set.contains(pressed, effect.id) })
   |> list.find_map(fn(effect) {
     case unplayed_why(tables:, sources:, place_of:, effect:) {
       Some(why) -> Ok(why)
@@ -167,9 +197,10 @@ fn unplayed_why(
     _, True -> Some("a Teleport")
     _, _ -> None
   }
-  case kind == effect_kind.GiveSchematic {
-    True -> Some(row <> " " <> recipe_why(tables:, effect:))
-    False ->
+  case kind == effect_kind.GiveSchematic, kind == effect_kind.UnlockActionBar {
+    True, _ -> Some(row <> " " <> recipe_why(tables:, effect:))
+    _, True -> Some(row <> " " <> unlock_why(effect:))
+    False, False ->
       unplayed_row(
         tables:,
         sources:,
@@ -204,6 +235,20 @@ fn recipe_why(
       "teaches the TradeskillSchematic2 recipe "
       <> schematic
       <> ", which only the press of an item that casts its spell teaches"
+  }
+}
+
+/// Why an UnlockActionBar row is not played where it is met: it names no action set, or the
+/// spell is not an item's own and nothing but the item's press opens one.
+fn unlock_why(effect effect: Spell4Effects) -> String {
+  let named = int.to_string(effect.data_bits00)
+  case effect_kind.names_action_set(data_bits00: effect.data_bits00) {
+    False ->
+      "names the action set " <> named <> ", which is not one of the four"
+    True ->
+      "opens the action set "
+      <> named
+      <> ", which only the press of an item that casts its spell opens"
   }
 }
 

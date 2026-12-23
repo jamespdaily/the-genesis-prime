@@ -225,7 +225,8 @@ fn persisted(
   caster caster: Caster,
   now now: Now,
 ) -> #(State, List(Effect)) {
-  cast.persisted(cast:, caster:, now:) |> then_procs(caster:, now:)
+  cast.persisted(cast:, caster:, now:, place_of: fn(_) { Error(Nil) })
+  |> then_procs(caster:, now:)
 }
 
 // ---- reading what a step did ----
@@ -2542,6 +2543,7 @@ pub fn a_casts_role_decides_whether_its_go_raises_a_landing_test() -> Nil {
           alive_at_press: True,
           by_item: False,
           effects: [],
+          despawns: [],
           bind_point_id: None,
         ),
         interaction: cast_state.NoInteraction,
@@ -5002,6 +5004,7 @@ fn item_cast_holding_a_proc_on_an_ally() -> #(State, Caster) {
             handed_down: Some(cast_state.Item(item_level: 5, passed_in: 6.5)),
             named_creature: None,
             fired: False,
+            placed: None,
           ),
         ),
       ]),

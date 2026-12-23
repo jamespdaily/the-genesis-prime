@@ -1876,6 +1876,11 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
       ),
       #("gate_part_runs_on_fresh_databases_test", "vendor-sweep", True),
       #(
+        "the_walker_gets_past_the_creatures_that_stopped_it_test",
+        "quest-walk",
+        True,
+      ),
+      #(
         "the_committed_files_are_what_the_generator_makes_from_the_client_test",
         "client-suite",
         True,
@@ -1902,8 +1907,19 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
         "world-data",
         True,
       ),
+      #(
+        "over_retail_non_routed_spawns_55_unit_chords_at_six_angles_stay_within_two_test",
+        "world-data",
+        True,
+      ),
+      #(
+        "every_spell_whose_target_row_masks_no_state_passes_the_target_check_test",
+        "world-data",
+        True,
+      ),
+      #("the_bound_contains_the_sampled_walk_test", "world-data", True),
     ]
-    as "the ten tests over the runner's limit are listed, each in its part, with a CI time over it"
+    as "the fourteen tests over the runner's limit are listed, each in its part, with a CI time over it"
   assert list.all(real, fn(row) { row.reason != "" })
     as "each listed test states its reason"
   let limits = real_time_rule.part_limits(check_text: source.read("check"))
@@ -1912,6 +1928,7 @@ pub fn a_test_over_the_limit_is_named_with_its_part_its_ci_time_and_its_reason_t
       "bot-measure-exile",
       "bot-measure-dominion",
       "vendor-sweep",
+      "quest-walk",
       "client-suite",
       "world-data",
     ]

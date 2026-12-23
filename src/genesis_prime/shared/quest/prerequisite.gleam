@@ -55,9 +55,9 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/generic_unlock_entry
 import genesis_prime/data/table/id.{
-  type ClassId, type PrerequisiteId, type RaceId, type Spell4BaseId,
-  type Spell4Id, Creature2Id, Faction2Id, PrerequisiteId, Spell4BaseId, Spell4Id,
-  UnitRaceId, WorldZoneId,
+  type ClassId, type EldanAugmentationId, type PrerequisiteId, type RaceId,
+  type Spell4BaseId, type Spell4Id, Creature2Id, EldanAugmentationId, Faction2Id,
+  PrerequisiteId, Spell4BaseId, Spell4Id, UnitRaceId, WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
@@ -71,6 +71,7 @@ import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
 import genesis_prime/shared/column_reading.{type ColumnVerdict}
 import genesis_prime/shared/combat/area.{type Pose}
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row.{type Quest, type QuestRowError}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -294,10 +295,13 @@ type Condition {
     value: Int,
     quest: Option(Quest),
   )
-  /// Types 125, 69 and 74: a flag of the player's challenge record (in cooldown,
-  /// active, unlocked: a guess for 74); the server holds no challenge record, so every flag is clear
-  /// (`Prerequisite.prerequisiteTypeId.125`, `.69`, `.74`).
-  ChallengeFlag(comparison: Comparison)
+  /// What the server holds nothing of, so that comparison 1 fails, 2 passes and any other fails,
+  /// for every objectId. Types 125, 69 and 74: a flag of the player's challenge record (in
+  /// cooldown, active, unlocked: a guess for 74); the server holds no challenge record
+  /// (`Prerequisite.prerequisiteTypeId.125`, `.69`, `.74`). Types 190 and 275: a pet flair or a
+  /// costume item the account unlocked; the server stores no unlock of either
+  /// (`Prerequisite.prerequisiteTypeId.190`, `.275.account_items`).
+  NeverHeld(comparison: Comparison)
   /// Type 295: the first unit's presence. With a first unit, comparison 2 passes and any other
   /// fails; the value and the objectId are not read (`Prerequisite.prerequisiteTypeId.295`,
   /// `0x1404a2100` case 295). It is the client's own rule and not the challenge record's: a
@@ -336,11 +340,25 @@ type Condition {
   /// Spell4Base (`Prerequisite.prerequisiteTypeId.221`, `0x1404a2100` case 0xdd). The
   /// class attacks' Proxy rows are gated by it.
   BarHolds(comparison: Comparison, spell4_base_id: Int)
+  /// Type 227: whether the AMP of the EldanAugmentation row is in the active action set's AMP
+  /// list (`Prerequisite.prerequisiteTypeId.227`, `0x1404a2100` case 0xe3). The first unit must
+  /// be the player; the value is not read. A class ability's SpellLevel row is gated by it.
+  AmpHeld(comparison: Comparison, eldan_augmentation_id: EldanAugmentationId)
+  /// Type 273: the player's count of the Entitlement the objectId names against the value, by
+  /// the six comparisons (`Prerequisite.prerequisiteTypeId.273`, `0x1404a1670`,
+  /// `0x1404a2090`). The count is the checker's; a unit that is not the player fails, and a
+  /// check with no copy of the counts does not read it.
+  EntitlementCount(relation: Relation, entitlement_id: Int, value: Int)
+  /// Type 239: whether the player's action set the value names is open
+  /// (`Prerequisite.prerequisiteTypeId.239`, `0x14049ca10`). The objectId is not read, and a
+  /// value of 4 or more names no set, so it counts as not open. Comparison 1 passes when the
+  /// set is open, 2 when it is not, any other fails; a unit that is not the player fails.
+  ActionSetOpen(comparison: Comparison, action_set: Int)
   /// Types 13, 14 and 246: whether the checker holds the Item2 in the inventory locations
   /// of the mask, bit n for the client's location n (`Prerequisite.prerequisiteTypeId.13`,
   /// `.14`, `.246`, `0x1403ac590`, `0x1403faa60`). The store saves items only in
-  /// locations 0, 1 and 2, so the other bits read as holding nothing; the supply satchel the
-  /// client also reads for bits 1 and 2 is not read here.
+  /// locations 0, 1, 2 and 10, so the other bits read as holding nothing; the supply satchel
+  /// the client also reads for bits 1 and 2 is not read here.
   ItemHeld(
     prerequisite_type: Int,
     comparison: Comparison,
@@ -361,17 +379,16 @@ type Condition {
   /// player character or a ghost (`Prerequisite.prerequisiteTypeId.269`, `0x14049cb30`).
   HealthyGamingState(relation: Relation, object_id: Int)
   /// Type 118: the status of a public event objective against the value
-  /// (`Prerequisite.prerequisiteTypeId.118`, `0x1404a0590`). The objective is kept for
-  /// the day the server holds public events.
+  /// (`Prerequisite.prerequisiteTypeId.118`, `0x1404a0590`). The checks do not read the
+  /// map's public events, so every objective has status 0.
   ObjectiveStatus(comparison: Comparison, objective: Int, value: Int)
   /// Type 123: how many of the public event objective are counted, against the value, by the
   /// six comparisons (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
-  /// The server holds no public event, so every objective counts 0; the objective is kept
-  /// for the day it does.
+  /// The checks do not read the map's public events, so every objective counts 0.
   ObjectiveCount(relation: Relation, objective: Int, value: Int)
   /// Type 117: whether the public event in the objectId is active
-  /// (`Prerequisite.prerequisiteTypeId.117`, `0x1404a0540`). The server holds no public
-  /// event, so none is active; the objectId and the value are not read.
+  /// (`Prerequisite.prerequisiteTypeId.117`, `0x1404a0540`). The checks do not read the
+  /// map's public events, so none is active; the objectId and the value are not read.
   PublicEventActive(comparison: Comparison)
   /// Type 232: whether the planes the player is in share a bit with the value, which is the
   /// mask (`Prerequisite.prerequisiteTypeId.232`, `0x14049e610`). The objectId is not read and
@@ -510,6 +527,8 @@ pub type Player {
     /// The `flags` of each WorldZone row in `zones`, in the same order; a zone with
     /// no row holds 0.
     zone_flags: List(Int),
+    /// The action sets the player has open, which a type 239 condition reads.
+    open_sets: List(Int),
   )
 }
 
@@ -528,6 +547,7 @@ pub fn player_of(
   zone zone: Int,
   level level: Int,
   true_level true_level: Int,
+  open_sets open_sets: List(Int),
 ) -> Player {
   let zones = top_zone.chain_or_zone(tables:, world_zone_id: zone)
   Player(
@@ -548,6 +568,7 @@ pub fn player_of(
         Error(Nil) -> 0
       }
     }),
+    open_sets:,
   )
 }
 
@@ -577,9 +598,8 @@ pub const in_duel = False
 /// server sends none, so the state is 0.
 pub const healthy_gaming_state = 0
 
-/// The tier a check holds in each tradeskill (type 19) when it has no tradeskill book to read:
-/// none, so every tradeskill measures 0. The character's quest checks read the tiers of its book
-/// (`tradeskill_book.tiers`); the unit's checks, which hold no copy of the book, use this.
+/// The tier a check holds in each tradeskill (type 19) for a player with no tradeskill book:
+/// none, so every tradeskill measures 0.
 pub fn no_tradeskill_tiers() -> Dict(Int, Int) {
   dict.new()
 }
@@ -613,6 +633,14 @@ pub type Checker {
     /// The GenericUnlockEntry ids the account holds: what type 245 reads (`0x1404a1790`). `None`
     /// is a check with no copy of them, whose conditions of type 245 are not read.
     generic_unlocks: Option(Set(Int)),
+    /// The EldanAugmentation ids of the active action set's AMPs: what type 227 reads
+    /// (`Prerequisite.prerequisiteTypeId.227`). `None` is a check with no copy of them, whose
+    /// conditions of type 227 are not read.
+    amps: Option(List(EldanAugmentationId)),
+    /// The account's count of each Entitlement id, given plus stored: what type 273 reads
+    /// (`Prerequisite.prerequisiteTypeId.273`). `None` is a check with no copy of them, whose
+    /// conditions of type 273 are not read.
+    entitlements: Option(Dict(Int, Int)),
   )
 }
 
@@ -682,7 +710,10 @@ pub type Subject {
     positions: Positions,
     /// The subject's factions, which only a player's cast rule holds: `None` for a
     /// creature's side, so types 4 and 250 are not read for it
-    /// (`Prerequisite.prerequisiteTypeId.4`, `.250`).
+    /// (`Prerequisite.prerequisiteTypeId.4`, `.250`). A player's cast at a creature holds
+    /// none either, so there a TargetCast by faction (those types, or a type 44 TargetGroup
+    /// by faction) is not read and refuses the cast; only a gathering tool's press sets the
+    /// creature's (genesis_prime/unit/cast/tool_press).
     factions: Option(Factions),
     /// The player the check runs for, which only a player's side holds: `None` for
     /// a creature's side, so the types on the player (1, 2, 3, 10, 26, 39, 52 and
@@ -895,7 +926,8 @@ pub type CreatureFacts {
     difficulty: Int,
     /// Its Creature2 row, type 38.
     creature_id: Int,
-    /// What the strike's caster's casts hold on it.
+    /// What the casts of every caster hold on it: the entries of its ledger of casts
+    /// (`stack_ledger.held`).
     under: List(lasting.Held),
     /// The strike's caster, the check's second unit.
     caster_unit: Int,
@@ -953,7 +985,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
       #(15, Vital(current: 0.0, maximum: 0.0)),
       #(20, facts.armor),
     ]),
-    difficulty: Some(facts.difficulty),
+    difficulty: Some(compared_difficulty(difficulty: facts.difficulty)),
     stealthed: None,
     dead: Some(facts.dead),
     cc_states: Some(facts.cc_states),
@@ -1007,11 +1039,23 @@ pub fn bare_subject() -> Subject {
   )
 }
 
+/// The difficulty the client compares for a creature of Creature2Difficulty id
+/// `difficulty`: 25 for 0, which no row has (`0x14045ba40`). Row lookups take the id as
+/// it is.
+pub fn compared_difficulty(difficulty difficulty: Int) -> Int {
+  case difficulty {
+    0 -> no_difficulty_compares_as
+    id -> id
+  }
+}
+
+const no_difficulty_compares_as = 25
+
 /// A subject that holds only this difficulty: under no cast, out of combat, with
 /// no vital and no roll. A creature's side checks the prerequisites of its
 /// attack's effects against it (genesis_prime/shared/creature/creature_attack).
 pub fn of_difficulty(difficulty difficulty: Int) -> Subject {
-  Subject(..bare_subject(), difficulty: Some(difficulty))
+  Subject(..bare_subject(), difficulty: Some(compared_difficulty(difficulty:)))
 }
 
 /// A subject that is a player about to wear an item: its factions and the player's
@@ -1412,7 +1456,7 @@ pub fn live_cast_of(
     | ObjectiveOpen(..)
     | TargetCounted(..)
     | ObjectiveProgress(..)
-    | ChallengeFlag(..)
+    | NeverHeld(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
     | AmpUnlocked(..)
@@ -1422,6 +1466,9 @@ pub fn live_cast_of(
     | InTargetGroup(..)
     | SpellKnown(..)
     | BarHolds(..)
+    | AmpHeld(..)
+    | EntitlementCount(..)
+    | ActionSetOpen(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
     | WorldPrimeLevel(..)
@@ -1444,18 +1491,16 @@ pub fn live_cast_of(
   }
 }
 
-/// The EldanAugmentation ids the row's kept conditions of type 227 name: type 227 asks whether
-/// the player holds the AMP in the active set (`Prerequisite.prerequisiteTypeId.227`). The
-/// server does not evaluate the condition (`is_read` is false for it); this only reads which
-/// AMPs the rows ask for.
-pub fn amps_asked_for(row row: prerequisite_table.Prerequisite) -> List(Int) {
-  list.filter_map(kept_conditions(row:), fn(condition) {
-    let #(type_id, _comparison, object_id, _value) = condition
-    case type_id {
-      227 -> Ok(object_id)
-      _ -> Error(Nil)
-    }
-  })
+/// The AMP a row gates on, when its one kept condition is type 227 with comparison 1: the row is
+/// met exactly while the player holds the AMP (`Prerequisite.prerequisiteTypeId.227`). A row
+/// with another condition, or more than one, names no such AMP.
+pub fn gating_amp(
+  row row: prerequisite_table.Prerequisite,
+) -> Option(EldanAugmentationId) {
+  case kept_conditions(row:) {
+    [#(227, 1, object_id, _)] -> Some(EldanAugmentationId(object_id))
+    _ -> None
+  }
 }
 
 /// The conditions the client keeps, each as (type, comparison, objectId, value).
@@ -1763,10 +1808,17 @@ fn condition_of(
     52 -> PlayerPath(comparison: comparison_of(comparison), value:)
     10 -> Gender(comparison: comparison_of(comparison), value:)
     109 -> InWorld(comparison: comparison_of(comparison), world_id: object_id)
-    125 | 69 | 74 -> ChallengeFlag(comparison: comparison_of(comparison))
+    125 | 69 | 74 | 190 | 275 ->
+      NeverHeld(comparison: comparison_of(comparison))
     295 -> FirstUnitPresent(comparison: comparison_of(comparison))
     288 -> TitleOwned(comparison: comparison_of(comparison))
     231 -> AmpUnlocked(comparison: comparison_of(comparison))
+    273 ->
+      EntitlementCount(
+        relation: relation_of(code: comparison),
+        entitlement_id: object_id,
+        value:,
+      )
     243 -> NeverMet
     47 | 27 | 30 | 76 | 142 | 167 | 193 | 203 ->
       ServerGated(prerequisite_type: type_id)
@@ -1778,6 +1830,11 @@ fn condition_of(
       )
     221 ->
       BarHolds(comparison: comparison_of(comparison), spell4_base_id: object_id)
+    227 ->
+      AmpHeld(
+        comparison: comparison_of(comparison),
+        eldan_augmentation_id: EldanAugmentationId(object_id),
+      )
     13 -> item_held(type_id:, comparison:, value:, locations: 0x1)
     14 -> item_held(type_id:, comparison:, value:, locations: 0x303)
     246 -> item_held(type_id:, comparison:, value:, locations: 0x707)
@@ -1806,6 +1863,8 @@ fn condition_of(
         value:,
       )
     232 -> PlaneShared(comparison: comparison_of(comparison), value:)
+    239 ->
+      ActionSetOpen(comparison: comparison_of(comparison), action_set: value)
     194 | 195 ->
       MountAllowedHere(
         comparison: comparison_of(comparison),
@@ -1891,7 +1950,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | ObjectiveOpen(..)
     | TargetCounted(..)
     | ObjectiveProgress(..)
-    | ChallengeFlag(..)
+    | NeverHeld(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
     | AmpUnlocked(..)
@@ -1901,6 +1960,9 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | InTargetGroup(..)
     | SpellKnown(..)
     | BarHolds(..)
+    | AmpHeld(..)
+    | EntitlementCount(..)
+    | ActionSetOpen(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
     | WorldPrimeLevel(..)
@@ -1927,6 +1989,92 @@ pub fn is_read(type_id type_id: Int) -> Bool {
 /// 19 (its TradeskillTier row), 44 (its TargetGroup row), 16 (its WorldLocation2 row) and 245
 /// (its DyeColorRamp row and the unlock entry of the ramp).
 pub const row_named_types = [108, 19, 44, 16, 245]
+
+/// The casts that bound this prerequisite: each spell it passes only while the caster
+/// holds fewer than a number of casts of (type 60, Less), with the number. None when any
+/// one of several conditions passes it, so no one of them bounds it.
+pub fn casts_held_below(
+  prerequisite prerequisite: Prerequisite,
+) -> List(#(Spell4Id, Int)) {
+  case prerequisite.any, prerequisite.conditions {
+    True, [_, _, ..] -> []
+    _, conditions ->
+      list.filter_map(conditions, fn(condition) {
+        case condition {
+          StackCountByCaster(relation: Less, spell4_id:, value:) ->
+            Ok(#(spell4_id, value))
+          StackCountByCaster(..)
+          | TargetOfLiveCast(..)
+          | UnderCastBy(..)
+          | StackCount(..)
+          | InCombat(..)
+          | Roll(..)
+          | HealthPercent(..)
+          | VitalPercent(..)
+          | VitalCurrent(..)
+          | Nested(..)
+          | ResourceSlot(..)
+          | UnderGroup(..)
+          | Stealthed(..)
+          | Difficulty(..)
+          | CurrentFaction(..)
+          | BaseFaction(..)
+          | UnitLevel(..)
+          | TrueLevel(..)
+          | DeathState(..)
+          | CcStateSet(..)
+          | AnyCcState(..)
+          | JumpFlag(..)
+          | MovingFlag(..)
+          | EffectHeld(..)
+          | PlayerRace(..)
+          | UnitClass(..)
+          | InZone(..)
+          | IsPlayer(..)
+          | PlayerPath(..)
+          | Gender(..)
+          | InWorld(..)
+          | QuestState(..)
+          | ObjectiveDone(..)
+          | ObjectiveOpen(..)
+          | TargetCounted(..)
+          | ObjectiveProgress(..)
+          | NeverHeld(..)
+          | FirstUnitPresent(..)
+          | TitleOwned(..)
+          | AmpUnlocked(..)
+          | NeverMet(..)
+          | ServerGated(..)
+          | IsCreature(..)
+          | InTargetGroup(..)
+          | SpellKnown(..)
+          | BarHolds(..)
+          | AmpHeld(..)
+          | EntitlementCount(..)
+          | ItemHeld(..)
+          | WorldDifficulty(..)
+          | WorldPrimeLevel(..)
+          | InDuel(..)
+          | HealthyGamingState(..)
+          | ObjectiveStatus(..)
+          | ObjectiveCount(..)
+          | PublicEventActive(..)
+          | PlaneShared(..)
+          | MountAllowedHere(..)
+          | CarriesCasterGroup(..)
+          | InArc(..)
+          | HeldTradeskillTier(..)
+          | DyeUnlocked(..)
+          | WorldDistance(..)
+          | AchievementCompleted(..)
+          | AchievementBitSet(..)
+          | NoCase(..)
+          | ActionSetOpen(..)
+          | Unread(..) -> Error(Nil)
+        }
+      })
+  }
+}
 
 /// The prerequisite's Prerequisite id.
 pub fn id(prerequisite prerequisite: Prerequisite) -> PrerequisiteId {
@@ -1977,7 +2125,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | ObjectiveOpen(..)
       | TargetCounted(..)
       | ObjectiveProgress(..)
-      | ChallengeFlag(..)
+      | NeverHeld(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
       | AmpUnlocked(..)
@@ -1987,6 +2135,9 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | InTargetGroup(..)
       | SpellKnown(..)
       | BarHolds(..)
+      | AmpHeld(..)
+      | EntitlementCount(..)
+      | ActionSetOpen(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
       | WorldPrimeLevel(..)
@@ -2067,6 +2218,9 @@ pub fn objective_links(
       | InTargetGroup(..)
       | SpellKnown(..)
       | BarHolds(..)
+      | AmpHeld(..)
+      | EntitlementCount(..)
+      | ActionSetOpen(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
       | WorldPrimeLevel(..)
@@ -2084,7 +2238,7 @@ pub fn objective_links(
       | DyeUnlocked(..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
-      | ChallengeFlag(..)
+      | NeverHeld(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
       | AmpUnlocked(..)
@@ -2108,6 +2262,7 @@ pub fn press_unread_types(
       Unread(prerequisite_type:) -> [prerequisite_type]
       AchievementCompleted(..) -> [7]
       AchievementBitSet(..) -> [201]
+      EntitlementCount(..) -> [273]
       Roll(..) -> [37]
       UnderCastBy(..) -> [50]
       StackCountByCaster(..) -> [60]
@@ -2148,7 +2303,7 @@ pub fn press_unread_types(
       | ObjectiveOpen(..)
       | TargetCounted(..)
       | ObjectiveProgress(..)
-      | ChallengeFlag(..)
+      | NeverHeld(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
       | AmpUnlocked(..)
@@ -2158,6 +2313,8 @@ pub fn press_unread_types(
       | InTargetGroup(..)
       | SpellKnown(..)
       | BarHolds(..)
+      | AmpHeld(..)
+      | ActionSetOpen(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
       | WorldPrimeLevel(..)
@@ -2180,8 +2337,10 @@ pub fn press_unread_types(
 /// The PrerequisiteTypes, in the prerequisite and the rows it nests, that a unit the
 /// caster struck cannot be checked against, each once: 15, 59 and 129, which read every
 /// caster's casts on the unit, and 102, which reads the effects listed on it, so only the
-/// unit's owner can hold them (the creature holds none, since the casts are not moved into it). Every other type is one of the
-/// creature's own facts (`of_creature`) or the caster's, and is read.
+/// unit's owner can hold them. A creature the strike names holds the casts of 15, 59 and 129 in
+/// its ledger and checks a gate of them with its own state (`checked_by_creature`); the caster
+/// reads none of them of a unit it struck. Every other type is one of the creature's own facts
+/// (`of_creature`) or the caster's, and is read.
 pub fn struck_unread_types(
   prerequisite prerequisite: Prerequisite,
 ) -> List(Int) {
@@ -2198,16 +2357,17 @@ pub const casts_held_types = [15, 59, 102, 129]
 /// The PrerequisiteTypes of the conditions the client decides and the server does
 /// not decode, in the prerequisite and the rows it nests, each once.
 pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
-  unread_by(prerequisite:, reading_achievements: True, reading_height: True)
+  unread_by(prerequisite:, on_the_character: True, reading_height: True)
 }
 
 /// The PrerequisiteTypes a check on the unit side cannot decide, each once: those of
-/// `unread_types` and the achievement types 7 and 201, which only a checker holding the
-/// client's entries reads (`Checker.achievements`) and the unit's holds none
-/// (`prerequisite_player.checker_of`). A gate on the unit side that names one answers
-/// `NotRead`, so the spell plan treats it as one the server has not decoded.
+/// `unread_types`, the achievement types 7 and 201 and the entitlement type 273, which only a
+/// checker holding the client's entries and the account's counts reads (`Checker.achievements`,
+/// `Checker.entitlements`) and the unit's holds neither (`prerequisite_player.checker_of`). A
+/// gate on the unit side that names one answers `NotRead`, so the spell plan treats it as one
+/// the server has not decoded.
 pub fn unit_unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
-  unread_by(prerequisite:, reading_achievements: False, reading_height: True)
+  unread_by(prerequisite:, on_the_character: False, reading_height: True)
 }
 
 /// The PrerequisiteTypes a target apply gate holds that the cast rule cannot decide, each once:
@@ -2216,24 +2376,25 @@ pub fn unit_unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
 pub fn target_unread_types(
   prerequisite prerequisite: Prerequisite,
 ) -> List(Int) {
-  unread_by(prerequisite:, reading_achievements: False, reading_height: False)
+  unread_by(prerequisite:, on_the_character: False, reading_height: False)
 }
 
 fn unread_by(
   prerequisite prerequisite: Prerequisite,
-  reading_achievements reading_achievements: Bool,
+  on_the_character on_the_character: Bool,
   reading_height reading_height: Bool,
 ) -> List(Int) {
   list.flat_map(prerequisite.conditions, fn(condition) {
     case condition {
       Unread(prerequisite_type:) -> [prerequisite_type]
       Nested(row: Some(nested), ..) ->
-        unread_by(prerequisite: nested, reading_achievements:, reading_height:)
-      AchievementCompleted(..) if !reading_achievements -> [7]
-      AchievementBitSet(..) if !reading_achievements -> [201]
+        unread_by(prerequisite: nested, on_the_character:, reading_height:)
+      AchievementCompleted(..) if !on_the_character -> [7]
+      AchievementBitSet(..) if !on_the_character -> [201]
+      EntitlementCount(..) if !on_the_character -> [273]
       WorldDistance(..) if !reading_height -> [16]
       DyeUnlocked(ramp_prerequisite: Some(ramp), ..) ->
-        unread_by(prerequisite: ramp, reading_achievements:, reading_height:)
+        unread_by(prerequisite: ramp, on_the_character:, reading_height:)
       Nested(row: None, ..)
       | TargetOfLiveCast(..)
       | UnderCastBy(..)
@@ -2276,6 +2437,9 @@ fn unread_by(
       | InTargetGroup(..)
       | SpellKnown(..)
       | BarHolds(..)
+      | AmpHeld(..)
+      | EntitlementCount(..)
+      | ActionSetOpen(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
       | WorldPrimeLevel(..)
@@ -2293,7 +2457,7 @@ fn unread_by(
       | DyeUnlocked(ramp_prerequisite: None, ..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
-      | ChallengeFlag(..)
+      | NeverHeld(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
       | AmpUnlocked(..)
@@ -2333,7 +2497,13 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    61 | 67 | 103 -> column_reading.Reads
+    61 | 67 | 103 | 289 | 293 -> column_reading.Reads
+    5 ->
+      open(
+        "Whether the player's current faction object can differ from the base one",
+      )
+    20 ->
+      open("Which server message sets the group object and its member count")
     24 -> open("What the bit set holds")
     31 ->
       open(
@@ -2367,9 +2537,7 @@ pub fn prerequisite_type_reading(
         "That slots 0x70 and 0x78 return the shield and its largest value in each unit class",
       )
     216 -> open("That slot 0x70 returns the shield in each unit class")
-    227 -> open("What the player sees of such an AMP's own spell4IdAugment")
     235 -> open("which message stores 0x6de4 alone")
-    239 -> open("What used 28560 to 28564, 36727 and 36728 in retail")
     237 -> open("the level term of 0x1403cdbf0's total is not read")
     268 -> open("What the setting is and what sets it")
     270 -> open("The message that sets the loyalty value")
@@ -2387,9 +2555,7 @@ pub fn unread_on_a_struck_unit(
 ) -> List(Int) {
   list.flat_map(prerequisite.conditions, fn(condition) {
     case reading_of(condition:) {
-      OwnState(prerequisite_type:)
-      | PlayerHealth(prerequisite_type:)
-      | CastsHeld(prerequisite_type:) -> [
+      OwnState(prerequisite_type:) | CastsHeld(prerequisite_type:) -> [
         prerequisite_type,
       ]
       NestedRow(row:) -> unread_on_a_struck_unit(prerequisite: row)
@@ -2414,8 +2580,8 @@ pub fn unread_on_a_player(
 /// What a condition reads of the unit a gate is tested on: the state the unit holds itself,
 /// the casts held on it, who it is, a row it nests, or something else.
 type Reading {
-  /// The unit's level (1), class (3), factions (4 and 250), fight state (28), vitals (71 and
-  /// 73) or difficulty (179).
+  /// The unit's level (1 and 177), class (3), factions (4 and 250), fight state (28), health
+  /// percentage (40), target group over a faction (44), vitals (71 and 73) or difficulty (179).
   OwnState(prerequisite_type: Int)
   /// Whether the unit is dead (12): the caster's picture of a player or a creature holds the
   /// flag, and a creature holds its own.
@@ -2424,9 +2590,6 @@ type Reading {
   /// (types 86 and 87): a creature holds both for itself, and the caster's picture of a player
   /// holds the first.
   UnitHeldState
-  /// The health of a player the caster's picture holds (40): a creature holds none of its own
-  /// to check against.
-  PlayerHealth(prerequisite_type: Int)
   /// The casts held on the unit (15, 59 and 129) and the effects listed on it (102).
   CastsHeld(prerequisite_type: Int)
   /// Whether the unit is a player (39) or which Creature2 row it is (38): known from its place
@@ -2446,7 +2609,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     CurrentFaction(..) -> OwnState(prerequisite_type: 4)
     BaseFaction(..) -> OwnState(prerequisite_type: 250)
     InCombat(..) -> OwnState(prerequisite_type: 28)
-    HealthPercent(..) -> PlayerHealth(prerequisite_type: 40)
+    HealthPercent(..) -> OwnState(prerequisite_type: 40)
     VitalPercent(..) -> OwnState(prerequisite_type: 71)
     VitalCurrent(..) -> OwnState(prerequisite_type: 73)
     UnitLevel(..) -> OwnState(prerequisite_type: 1)
@@ -2485,6 +2648,9 @@ fn reading_of(condition condition: Condition) -> Reading {
     | ServerGated(..)
     | SpellKnown(..)
     | BarHolds(..)
+    | AmpHeld(..)
+    | EntitlementCount(..)
+    | ActionSetOpen(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
     | WorldPrimeLevel(..)
@@ -2502,7 +2668,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | DyeUnlocked(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
-    | ChallengeFlag(..)
+    | NeverHeld(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
     | AmpUnlocked(..)
@@ -2511,12 +2677,12 @@ fn reading_of(condition condition: Condition) -> Reading {
   }
 }
 
-/// Whether the creature a gate is tested on can check all of it from the state it holds
-/// itself: every condition, and every condition of a row it nests, reads only that state or
-/// who the creature is (38 and 39), and at least one reads the state; a gate of who the unit
-/// is alone stays with the caster, which knows that from its place. A condition that reads the
-/// casts held on the unit (15, 59, 129), draws a roll (37) or reads anything else is left to
-/// the caster's check.
+/// Whether the creature a gate is tested on can check all of it from what it holds itself:
+/// every condition, and every condition of a row it nests, reads only that state, the casts its
+/// ledger holds (15, 59 and 129, `stack_ledger.held`) or who the creature is (38 and 39), and at
+/// least one reads the state; a gate of who the unit is alone stays with the caster, which knows
+/// that from its place. A condition that reads the effects listed on the unit (102), draws a
+/// roll (37) or reads anything else is left to the caster's check, and with it the whole gate.
 pub fn checked_by_creature(prerequisite prerequisite: Prerequisite) -> Bool {
   let readings =
     list.map(prerequisite.conditions, fn(condition) { reading_of(condition:) })
@@ -2528,9 +2694,15 @@ fn held_by_the_unit(reading reading: Reading) -> Bool {
   case reading {
     OwnState(..) | UnitDeath | UnitHeldState | WhoItIs -> True
     NestedRow(row:) -> checked_by_creature(prerequisite: row)
-    PlayerHealth(..) | CastsHeld(..) | ReadElsewhere -> False
+    CastsHeld(prerequisite_type:) ->
+      list.contains(ledger_types, prerequisite_type)
+    ReadElsewhere -> False
   }
 }
+
+/// The types of the casts held on a unit that a creature answers from its ledger: the effects
+/// listed on it (102) are not in the ledger.
+const ledger_types = [15, 59, 129]
 
 /// The bytes of one roll: 4, a draw r of a multiple of 2^-32 in [0, 1).
 pub const roll_bytes = 4
@@ -2670,7 +2842,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | ObjectiveOpen(..)
     | TargetCounted(..)
     | ObjectiveProgress(..)
-    | ChallengeFlag(..)
+    | NeverHeld(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
     | AmpUnlocked(..)
@@ -2680,6 +2852,9 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | InTargetGroup(..)
     | SpellKnown(..)
     | BarHolds(..)
+    | AmpHeld(..)
+    | EntitlementCount(..)
+    | ActionSetOpen(..)
     | ItemHeld(..)
     | WorldDifficulty(..)
     | WorldPrimeLevel(..)
@@ -3039,8 +3214,8 @@ fn condition_decided(
     )
     // No 0xc7 is ever sent, so the client's challenge list is empty and no challenge
     // flag is set: not in cooldown, not active, not unlocked (`opcode.0xc7`,
-    // `0x140c65948`).
-    ChallengeFlag(comparison:) -> #(rolls, asked(comparison:, holds: False))
+    // `0x140c65948`). No pet flair or costume unlock is stored or sent.
+    NeverHeld(comparison:) -> #(rolls, asked(comparison:, holds: False))
     // Type 295 reads only that the first unit exists: comparison 2 passes, any other fails
     // (`0x1404a2100` case 295). Each subject here has a first unit, so no other answer exists;
     // a subject with none would have to fail, and this case then needs an arm for it.
@@ -3109,6 +3284,47 @@ fn condition_decided(
         TheChecker, _ -> NotRead(prerequisite_type: 221)
       },
     )
+    AmpHeld(comparison:, eldan_augmentation_id:) -> #(
+      rolls,
+      case subject.first_unit, subject.checker {
+        // The client returns 0 (the condition fails) for a missing first unit; the server reads
+        // it as not read, as for type 221, which is its own choice.
+        UnknownUnit, _ -> NotRead(prerequisite_type: 227)
+        OtherPlayer, _ | NonPlayer(..), _ -> Fails
+        TheChecker, Some(Checker(amps: Some(amps), ..)) ->
+          equality_verdict(
+            comparison:,
+            equal: list.contains(amps, eldan_augmentation_id),
+          )
+        TheChecker, _ -> NotRead(prerequisite_type: 227)
+      },
+    )
+    EntitlementCount(relation:, entitlement_id:, value:) -> #(
+      rolls,
+      case subject.first_unit, subject.checker {
+        TheChecker, Some(Checker(entitlements: Some(counts), ..)) ->
+          verdict_of(compare(
+            relation:,
+            measured: account_entitlement.count(counts:, id: entitlement_id),
+            value:,
+          ))
+        NonPlayer(..), Some(Checker(entitlements: Some(_), ..)) -> Fails
+        TheChecker, _ | NonPlayer(..), _ | OtherPlayer, _ | UnknownUnit, _ ->
+          NotRead(prerequisite_type: 273)
+      },
+    )
+    // Another player's sets are not held here: the client's check is of the unit's own
+    // record, and no cast asks it of another player.
+    ActionSetOpen(comparison:, action_set:) -> #(
+      rolls,
+      case subject.first_unit, subject.player {
+        UnknownUnit, _ -> NotRead(prerequisite_type: 239)
+        OtherPlayer, _ | NonPlayer(..), _ -> Fails
+        TheChecker, None -> NotRead(prerequisite_type: 239)
+        TheChecker, Some(player) ->
+          asked(comparison:, holds: list.contains(player.open_sets, action_set))
+      },
+    )
     ItemHeld(prerequisite_type:, comparison:, item2_id:, locations:) -> #(
       rolls,
       case subject.checker {
@@ -3162,15 +3378,15 @@ fn condition_decided(
           ))
       },
     )
-    // The server holds no public event, so every objective has status 0
+    // The checks do not read the map's public events, so every objective has status 0
     // (`Prerequisite.prerequisiteTypeId.118`).
     ObjectiveStatus(comparison:, value:, ..) -> #(
       rolls,
       equality_verdict(comparison:, equal: value == 0),
     )
-    // The server holds no public event, so every objective counts 0, whoever the unit is; the
-    // value is compared as an unsigned 32-bit number by the six comparisons, any other code
-    // being false (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
+    // The checks do not read the map's public events, so every objective counts 0, whoever
+    // the unit is; the value is compared as an unsigned 32-bit number by the six comparisons,
+    // any other code being false (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
     // A marked guess: the public event manager exists in every session. The client's record
     // says the check fails when the manager is absent; if it is absent in some sessions, the
     // conditions that pass here fail there.
@@ -3178,7 +3394,7 @@ fn condition_decided(
       rolls,
       verdict_of(compare(relation:, measured: 0, value:)),
     )
-    // The server holds no public event, so none is active: comparison 1 fails and
+    // The checks do not read the map's public events, so none is active: comparison 1 fails and
     // comparison 2 passes, whoever the unit is (`Prerequisite.prerequisiteTypeId.117`).
     PublicEventActive(comparison:) -> #(
       rolls,
@@ -3815,15 +4031,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Prerequisites",
-      missing: "the tier a unit holds in each tradeskill (type 19) for a check the unit makes: the unit holds no copy of the character's tradeskill book, so every tradeskill measures tier 0 there; the quest accept reads the tiers from the character's book",
-    ),
-    gap.Entry(
-      area: "Prerequisites",
       missing: "the achievement entries a unit holds (types 7 and 201) for a check the unit makes: the unit holds no copy of the character's entries, so these types read as not read there, which leaves the visibility of a creature (128 Creature2 rows reach one), a creature's activate, animation state and animation priority gates (118 Creature2 rows), and a cast's and an effect's gates undecided, and the spell plan refuses an effect row behind one; the checks of the character itself read the entries it was sent",
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a public event (types 117, 118 and 123): the server holds no public event, so none is ever active (type 117: comparison 1 fails, comparison 2 passes), every objective reads inactive (type 118) and counts 0 (type 123), and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
+      missing: "a public event (types 117, 118 and 123): the checks do not read the map's public events, so to them none is ever active (type 117: comparison 1 fails, comparison 2 passes), every objective reads inactive (type 118) and counts 0 (type 123), and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
     ),
     gap.Entry(
       area: "Prerequisites",
@@ -3843,6 +4055,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
+      missing: "a creature's factions (types 4 and 250, and a type 44 TargetGroup by faction) in a player's cast at it: only a gathering tool's press holds them, so any other such cast is refused; of the class ability and item spells that is one, Spell4 26688, an item's",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
       missing: "a player's unlocked AMPs (type 231): the server grants no AMP and sends an empty list, so every AMP reads locked; whether a subclass overrides slot 0x1a0 of the prerequisite class is not read",
     ),
     gap.Entry(
@@ -3851,7 +4067,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "an item in the item locations 5, 8, 9 and 10 (types 13, 14 and 246): the server saves items only in locations 0, 1 and 2, so an item there reads as not held",
+      missing: "an item in the item locations 5, 8 and 9 (types 13, 14 and 246): the server saves items only in locations 0, 1, 2 and 10, so an item there reads as not held",
     ),
     gap.Entry(
       area: "Prerequisites",
@@ -3879,7 +4095,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "the casts of every other caster on a creature or on a player a bag press named (types 15, 59 and 129): the check of a creature a player struck, and of the player a press named, leaves them unread",
+      missing: "the casts held on a unit by a ledger that does not hold them (types 15, 59 and 129): a creature a strike names answers these from its ledger of the casts of players, but a row aimed at the primary target of a press, or at a player a heal reaches, has no ledger to read, so the gate is refused; the ledger lists no cast of a creature caster, of a spell with no stack-bearing lasting row, or of an instant or no-life node, which the client keeps for a time not read; it lists one node of count 1 for each cast, where the client sums the instance counts of the go's nodes; and the gate runs before the strike's own cast is lodged, so the cast's own node does not count at its own gate, where the client's order is not read",
     ),
     gap.Entry(
       area: "Prerequisites",
@@ -3920,10 +4136,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Prerequisites",
       missing: "the dye a spell's Learn Dye effect (type 110) names: a gate of type 245 passes for a dye the account has not unlocked and the cast goes through, but the cast unlocks no dye, so the gate passes again until the account gains the entry another way",
-    ),
-    gap.Entry(
-      area: "Prerequisites",
-      missing: "the prerequisiteId of AccountItem rows (28 reward items name a row with a type 245 condition): no code reads the column, so those items are kept with no check, and none is refused for a dye the account holds",
     ),
     gap.Entry(
       area: "Prerequisites",

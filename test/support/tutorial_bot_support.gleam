@@ -14,11 +14,17 @@ import bots/tutorial_bot
 import genesis_prime/character/chat/chat
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/half_float
+import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
+import genesis_prime/data/message/movement_path.{MovementPath}
+import genesis_prime/data/message/movement_time.{MovementTime}
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/unit_create_creature.{
   type UnitCreateCreature, UnitCreateCreature,
 }
 import genesis_prime/data/message/unit_create_pinata.{UnitCreatePinata}
+import genesis_prime/data/message/unit_create_static.{UnitCreateStatic}
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
@@ -28,6 +34,7 @@ import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/unit/unit_fields
 import gleam/dict
 import gleam/erlang/process.{type Subject}
 import gleam/list
@@ -141,6 +148,7 @@ pub fn env_with(
 ) -> tutorial_bot.Env {
   tutorial_bot.Env(
     advance:,
+    now: fn() { 0 },
     rows: fight_rows(),
     settled: fn(_) { Nil },
     reading:,
@@ -201,6 +209,73 @@ pub fn created_creature_tagged(
   })
 }
 
+/// The 0x262 that creates a unit of the creature as `created_creature` does, made at the map's
+/// time `map_time`, as the server stamps a creature's.
+pub fn created_creature_at_time(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  map_time map_time: Int,
+) -> Frame {
+  created_changing(fn(beast) {
+    UnitCreateCreature(
+      ..beast,
+      unit_id:,
+      creature_id:,
+      tail: UnitCreateTail(..beast.tail, server_time_estimate_start: map_time),
+    )
+  })
+}
+
+/// The 0x262 that creates a unit of the creature as `created_creature` does, but lying dead:
+/// health 0, as the server creates a corpse for a viewer that comes after the death.
+pub fn created_corpse(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+) -> Frame {
+  created_changing(fn(beast) {
+    UnitCreateCreature(
+      ..beast,
+      unit_id:,
+      creature_id:,
+      tail: unit_fields.with_stat(
+        tail: beast.tail,
+        stat: unit_fields.integer_stat(
+          stat_id: unit_fields.health_stat,
+          value: 0,
+        ),
+      ),
+    )
+  })
+}
+
+/// The 0x262 that creates a static object of the type, at the beast's place, with the health.
+pub fn created_object(
+  unit_id unit_id: Int,
+  unit_type unit_type: static_unit_type.StaticUnitType,
+  creature_id creature_id: Int,
+  health health: Int,
+) -> Frame {
+  let assert Ok(beast) =
+    unit_create_creature.decode(message_support.hex(beast_vector))
+    as "the vector is a creature's creation"
+  let assert Ok(body) =
+    unit_create_static.encode(UnitCreateStatic(
+      unit_id:,
+      unit_type:,
+      creature_id:,
+      checklist_index: beast.checklist_index,
+      tail: unit_fields.with_stat(
+        tail: beast.tail,
+        stat: unit_fields.integer_stat(
+          stat_id: unit_fields.health_stat,
+          value: health,
+        ),
+      ),
+    ))
+    as "the creation encodes"
+  Frame(message_id: 0x0262, body:)
+}
+
 /// The 0x262 of the beast's vector as `change` makes it.
 fn created_changing(
   change change: fn(UnitCreateCreature) -> UnitCreateCreature,
@@ -222,28 +297,77 @@ pub fn created_beast(unit_id unit_id: Int) -> Frame {
 /// 494.996), well inside the player's sight.
 const beside_x = 4600.65
 
+/// The 0x0638 that gives the unit `unit_id` the commands.
+pub fn moving(
+  unit_id unit_id: Int,
+  commands commands: List(relayed_movement.RelayedMovement),
+) -> Frame {
+  moving_at(unit_id:, server_time: 0, commands:)
+}
+
+/// The same 0x0638 sent at the map's time `server_time`.
+pub fn moving_at(
+  unit_id unit_id: Int,
+  server_time server_time: Int,
+  commands commands: List(relayed_movement.RelayedMovement),
+) -> Frame {
+  let assert Ok(body) =
+    unit_movement.encode(UnitMovement(
+      unit_id:,
+      server_time:,
+      reset_movement: 0,
+      kept: 0,
+      commands:,
+    ))
+    as "a 0x0638 encodes"
+  Frame(message_id: 0x0638, body:)
+}
+
+/// The y and z of the line the player's vector stands on.
+pub const line_y = -7.571
+
+pub const line_z = 494.996
+
 /// The 0x0638 that puts the unit `unit_id` at `x` on the line of the player's vector, which
 /// puts it `4605.65 - x` metres from the player.
 pub fn moved_to(unit_id unit_id: Int, x x: Float) -> Frame {
-  let assert Ok(body) =
-    unit_movement.encode(
-      UnitMovement(
-        unit_id:,
-        server_time: 0,
-        reset_movement: 0,
-        kept: 0,
-        commands: [
-          relayed_movement.Position(UnitPositionCommand(
-            x: float32.to_bits(x),
-            y: float32.to_bits(-7.571),
-            z: float32.to_bits(494.996),
-            blends: 0,
-          )),
-        ],
-      ),
+  moving(unit_id:, commands: [
+    relayed_movement.Position(UnitPositionCommand(
+      x: float32.to_bits(x),
+      y: float32.to_bits(line_y),
+      z: float32.to_bits(line_z),
+      blends: 0,
+    )),
+  ])
+}
+
+/// The 0x0638 that runs the unit `unit_id` along that line from `from` to `to`, begun at the
+/// map time `time`, at `speed` metres a second: a kind 0 and a kind 4, as the server sends a
+/// creature's run.
+pub fn ran(
+  unit_id unit_id: Int,
+  time time: Int,
+  from from: Float,
+  to to: Float,
+  speed speed: Float,
+) -> Frame {
+  let assert Ok(speed) = half_float.to_bits(speed) as "the speed is a half"
+  let point = fn(x) {
+    MovementFloatVector(
+      x: float32.to_bits(x),
+      y: float32.to_bits(line_y),
+      z: float32.to_bits(line_z),
     )
-    as "a 0x0638 encodes"
-  Frame(message_id: 0x0638, body:)
+  }
+  moving_at(unit_id:, server_time: time, commands: [
+    relayed_movement.Time(MovementTime(time:)),
+    relayed_movement.Path(MovementPath(
+      points: [point(from), point(to)],
+      speed:,
+      path_type: 0,
+      mode: 0,
+    )),
+  ])
 }
 
 /// The 0x0638 that puts the unit `unit_id` 5 metres from where the player's vector stands.

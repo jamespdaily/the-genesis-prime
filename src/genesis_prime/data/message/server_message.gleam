@@ -17,15 +17,26 @@ import genesis_prime/data/message/account_currency_list.{
   type AccountCurrencyList,
 }
 import genesis_prime/data/message/account_currency_set.{type AccountCurrencySet}
+import genesis_prime/data/message/account_entitlement_changed.{
+  type AccountEntitlementChanged,
+}
 import genesis_prime/data/message/account_entitlements.{type AccountEntitlements}
+import genesis_prime/data/message/account_item_added.{type AccountItemAdded}
+import genesis_prime/data/message/account_item_list.{type AccountItemList}
+import genesis_prime/data/message/account_item_removed.{type AccountItemRemoved}
 import genesis_prime/data/message/account_operation_result.{
   type AccountOperationResult,
 }
 import genesis_prime/data/message/achievement_list.{type AchievementList}
 import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
+import genesis_prime/data/message/action_bar_shortcuts.{type ActionBarShortcuts}
 import genesis_prime/data/message/action_set.{type ActionSet}
 import genesis_prime/data/message/action_set_amps.{type ActionSetAmps}
 import genesis_prime/data/message/action_set_saved.{type ActionSetSaved}
+import genesis_prime/data/message/action_set_switch_result.{
+  type ActionSetSwitchResult,
+}
+import genesis_prime/data/message/amp_reset_result.{type AmpResetResult}
 import genesis_prime/data/message/bind_point.{type BindPoint}
 import genesis_prime/data/message/bit_stream.{type DecodeError}
 import genesis_prime/data/message/buyback_added.{type BuybackAdded}
@@ -127,6 +138,7 @@ import genesis_prime/data/message/guild_result_notice_second.{
   type GuildResultNoticeSecond,
 }
 import genesis_prime/data/message/guild_roster.{type GuildRoster}
+import genesis_prime/data/message/guild_unit_ids.{type GuildUnitIds}
 import genesis_prime/data/message/guild_unit_name.{type GuildUnitName}
 import genesis_prime/data/message/housing_basics.{type HousingBasics}
 import genesis_prime/data/message/housing_plots.{type HousingPlots}
@@ -134,6 +146,12 @@ import genesis_prime/data/message/housing_residences.{type HousingResidences}
 import genesis_prime/data/message/housing_result.{type HousingResult}
 import genesis_prime/data/message/innate_index_set.{type InnateIndexSet}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
+import genesis_prime/data/message/instance_settings_hide.{
+  type InstanceSettingsHide,
+}
+import genesis_prime/data/message/instance_settings_show.{
+  type InstanceSettingsShow,
+}
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
 import genesis_prime/data/message/item_charges_changed.{type ItemChargesChanged}
@@ -164,6 +182,7 @@ import genesis_prime/data/message/path_episode_progress.{
   type PathEpisodeProgress,
 }
 import genesis_prime/data/message/path_experience.{type PathExperience}
+import genesis_prime/data/message/path_mission_update.{type PathMissionUpdate}
 import genesis_prime/data/message/path_unlock_result.{type PathUnlockResult}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
@@ -177,6 +196,12 @@ import genesis_prime/data/message/player_path.{type PlayerPath}
 import genesis_prime/data/message/pong.{type Pong}
 import genesis_prime/data/message/premium_tier.{type PremiumTier}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
+import genesis_prime/data/message/public_event_end.{type PublicEventEnd}
+import genesis_prime/data/message/public_event_join.{type PublicEventJoin}
+import genesis_prime/data/message/public_event_leave.{type PublicEventLeave}
+import genesis_prime/data/message/public_event_objective.{
+  type PublicEventObjective,
+}
 import genesis_prime/data/message/quest_log.{type QuestLog}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
@@ -232,6 +257,8 @@ import genesis_prime/data/message/supply_satchel_update.{
 }
 import genesis_prime/data/message/taxi_node_unlocked.{type TaxiNodeUnlocked}
 import genesis_prime/data/message/taxi_nodes_unlocked.{type TaxiNodesUnlocked}
+import genesis_prime/data/message/trade_invited.{type TradeInvited}
+import genesis_prime/data/message/trade_result.{type TradeResult}
 import genesis_prime/data/message/tradeskill_craft_result.{
   type TradeskillCraftResult,
 }
@@ -245,6 +272,7 @@ import genesis_prime/data/message/unit_create_bind_point.{
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_door.{type UnitCreateDoor}
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
+import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
 import genesis_prime/data/message/unit_create_mailbox.{type UnitCreateMailbox}
 import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
@@ -267,6 +295,7 @@ import genesis_prime/data/message/unit_properties_changed.{
   type UnitPropertiesChanged,
 }
 import genesis_prime/data/message/unit_seat_set.{type UnitSeatSet}
+import genesis_prime/data/message/unit_stand_state.{type UnitStandState}
 import genesis_prime/data/message/unit_stat_changed.{type UnitStatChanged}
 import genesis_prime/data/message/unit_stealth.{type UnitStealth}
 import genesis_prime/data/message/unit_tag.{type UnitTag}
@@ -315,6 +344,7 @@ pub type ServerMessage {
   PlayerPath(message: PlayerPath)
   PathClear(message: PathClear)
   PathEpisodeProgress(message: PathEpisodeProgress)
+  PathMissionUpdate(message: PathMissionUpdate)
   PathCurrentEpisode(message: PathCurrentEpisode)
   PathChangeResult(message: PathChangeResult)
   PathUnlockResult(message: PathUnlockResult)
@@ -345,6 +375,8 @@ pub type ServerMessage {
   AbilityTiers(message: AbilityTiers)
   SpellUpdate(message: SpellUpdate)
   ActionSetAmps(message: ActionSetAmps)
+  AmpResetResult(message: AmpResetResult)
+  ActionSetSwitchResult(message: ActionSetSwitchResult)
   AbilityPoints(message: AbilityPoints)
   AbilityCharges(message: AbilityCharges)
   ActionSet(message: ActionSet)
@@ -353,6 +385,7 @@ pub type ServerMessage {
   UnitCreateCreature(message: UnitCreateCreature)
   UnitCreateStatic(message: UnitCreateStatic)
   UnitCreateDoor(message: UnitCreateDoor)
+  UnitCreateHarvest(message: UnitCreateHarvest)
   UnitCreateMailbox(message: UnitCreateMailbox)
   UnitCreateBindPoint(message: UnitCreateBindPoint)
   UnitCreatePortal(message: UnitCreatePortal)
@@ -390,6 +423,8 @@ pub type ServerMessage {
   UnitItemVisualsChanged(message: UnitItemVisualsChanged)
   ResurrectionWindow(message: ResurrectionWindow)
   CombatLog(message: CombatLog)
+  TradeInvited(message: TradeInvited)
+  TradeResult(message: TradeResult)
   InputKeySet(message: InputKeySet)
   UnitDialogOpen(message: UnitDialogOpen)
   VendorItems(message: VendorItems)
@@ -435,6 +470,7 @@ pub type ServerMessage {
   HousingBasics(message: HousingBasics)
   HousingResidences(message: HousingResidences)
   HousingPlots(message: HousingPlots)
+  ActionBarShortcuts(message: ActionBarShortcuts)
   HousingResult(message: HousingResult)
   LootNotify(message: LootNotify)
   LootRemove(message: LootRemove)
@@ -442,6 +478,10 @@ pub type ServerMessage {
   UnitCreatePinata(message: UnitCreatePinata)
   DailyLoginUpdate(message: DailyLoginUpdate)
   AccountOperationResult(message: AccountOperationResult)
+  AccountItemList(message: AccountItemList)
+  AccountItemAdded(message: AccountItemAdded)
+  AccountItemRemoved(message: AccountItemRemoved)
+  AccountEntitlementChanged(message: AccountEntitlementChanged)
   GenericUnlockList(message: GenericUnlockList)
   GenericUnlockAdded(message: GenericUnlockAdded)
   GenericUnlockResult(message: GenericUnlockResult)
@@ -468,6 +508,7 @@ pub type ServerMessage {
   GuildRemoved(message: GuildRemoved)
   GuildNameplateChange(message: GuildNameplateChange)
   GuildUnitName(message: GuildUnitName)
+  GuildUnitIds(message: GuildUnitIds)
   GuildResultNotice(message: GuildResultNotice)
   GuildResultNoticeSecond(message: GuildResultNoticeSecond)
   GuildRanks(message: GuildRanks)
@@ -477,6 +518,13 @@ pub type ServerMessage {
   RandomRollResult(message: RandomRollResult)
   UnitSeatSet(message: UnitSeatSet)
   UnitInUseSet(message: UnitInUseSet)
+  UnitStandState(message: UnitStandState)
+  InstanceSettingsShow(message: InstanceSettingsShow)
+  InstanceSettingsHide(message: InstanceSettingsHide)
+  PublicEventJoin(message: PublicEventJoin)
+  PublicEventLeave(message: PublicEventLeave)
+  PublicEventObjective(message: PublicEventObjective)
+  PublicEventEnd(message: PublicEventEnd)
 }
 
 /// Why a body is not a message the server sends.
@@ -575,6 +623,9 @@ pub fn decode(
         decoded(body, message_id, unit_create_door.decode, UnitCreateDoor)
       })
       |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_harvest.decode, UnitCreateHarvest)
+      })
+      |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_mailbox.decode, UnitCreateMailbox)
       })
       |> result.lazy_or(fn() {
@@ -625,6 +676,8 @@ pub fn decode(
         path_episode_progress.decode,
         PathEpisodeProgress,
       )
+    0x06BB ->
+      decoded(body, message_id, path_mission_update.decode, PathMissionUpdate)
     0x06BF ->
       decoded(body, message_id, path_current_episode.decode, PathCurrentEpisode)
     0x06B3 ->
@@ -684,6 +737,14 @@ pub fn decode(
     0x01A0 -> decoded(body, message_id, ability_tiers.decode, AbilityTiers)
     0x017B -> decoded(body, message_id, spell_update.decode, SpellUpdate)
     0x01A3 -> decoded(body, message_id, action_set_amps.decode, ActionSetAmps)
+    0x0152 -> decoded(body, message_id, amp_reset_result.decode, AmpResetResult)
+    0x0175 ->
+      decoded(
+        body,
+        message_id,
+        action_set_switch_result.decode,
+        ActionSetSwitchResult,
+      )
     0x0169 -> decoded(body, message_id, ability_points.decode, AbilityPoints)
     0x0914 -> decoded(body, message_id, ability_charges.decode, AbilityCharges)
     0x019D -> decoded(body, message_id, action_set.decode, ActionSet)
@@ -786,6 +847,8 @@ pub fn decode(
     0x01B3 ->
       decoded(body, message_id, resurrection_window.decode, ResurrectionWindow)
     0x0247 -> decoded(body, message_id, combat_log.decode, CombatLog)
+    0x0193 -> decoded(body, message_id, trade_invited.decode, TradeInvited)
+    0x0196 -> decoded(body, message_id, trade_result.decode, TradeResult)
     0x056F -> decoded(body, message_id, input_key_set.decode, InputKeySet)
     0x0357 -> decoded(body, message_id, unit_dialog_open.decode, UnitDialogOpen)
     0x090B -> decoded(body, message_id, vendor_items.decode, VendorItems)
@@ -909,6 +972,8 @@ pub fn decode(
     0x04DF ->
       decoded(body, message_id, housing_residences.decode, HousingResidences)
     0x04E1 -> decoded(body, message_id, housing_plots.decode, HousingPlots)
+    0x016C ->
+      decoded(body, message_id, action_bar_shortcuts.decode, ActionBarShortcuts)
     0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
     0x07F2 -> decoded(body, message_id, loot_notify.decode, LootNotify)
     0x08A1 -> decoded(body, message_id, loot_remove.decode, LootRemove)
@@ -921,6 +986,19 @@ pub fn decode(
         message_id,
         account_operation_result.decode,
         AccountOperationResult,
+      )
+    0x096D ->
+      decoded(body, message_id, account_item_list.decode, AccountItemList)
+    0x0975 ->
+      decoded(body, message_id, account_item_added.decode, AccountItemAdded)
+    0x097C ->
+      decoded(body, message_id, account_item_removed.decode, AccountItemRemoved)
+    0x0973 ->
+      decoded(
+        body,
+        message_id,
+        account_entitlement_changed.decode,
+        AccountEntitlementChanged,
       )
     0x0981 ->
       decoded(body, message_id, generic_unlock_list.decode, GenericUnlockList)
@@ -993,6 +1071,7 @@ pub fn decode(
         GuildNameplateChange,
       )
     0x04AE -> decoded(body, message_id, guild_unit_name.decode, GuildUnitName)
+    0x04D4 -> decoded(body, message_id, guild_unit_ids.decode, GuildUnitIds)
     0x04C9 ->
       decoded(body, message_id, guild_result_notice.decode, GuildResultNotice)
     0x04CA ->
@@ -1010,6 +1089,33 @@ pub fn decode(
       decoded(body, message_id, random_roll_result.decode, RandomRollResult)
     0x08CF -> decoded(body, message_id, unit_seat_set.decode, UnitSeatSet)
     0x0755 -> decoded(body, message_id, unit_in_use_set.decode, UnitInUseSet)
+    0x093C -> decoded(body, message_id, unit_stand_state.decode, UnitStandState)
+    0x0164 ->
+      decoded(
+        body,
+        message_id,
+        instance_settings_show.decode,
+        InstanceSettingsShow,
+      )
+    0x00D3 ->
+      decoded(
+        body,
+        message_id,
+        instance_settings_hide.decode,
+        InstanceSettingsHide,
+      )
+    0x0112 ->
+      decoded(body, message_id, public_event_join.decode, PublicEventJoin)
+    0x0113 ->
+      decoded(body, message_id, public_event_leave.decode, PublicEventLeave)
+    0x0132 ->
+      decoded(
+        body,
+        message_id,
+        public_event_objective.decode,
+        PublicEventObjective,
+      )
+    0x00D6 -> decoded(body, message_id, public_event_end.decode, PublicEventEnd)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1048,6 +1154,7 @@ pub fn name(message: ServerMessage) -> String {
     PlayerPath(..) -> "player_path"
     PathClear(..) -> "path_clear"
     PathEpisodeProgress(..) -> "path_episode_progress"
+    PathMissionUpdate(..) -> "path_mission_update"
     PathCurrentEpisode(..) -> "path_current_episode"
     PathChangeResult(..) -> "path_change_result"
     PathUnlockResult(..) -> "path_unlock_result"
@@ -1078,6 +1185,8 @@ pub fn name(message: ServerMessage) -> String {
     AbilityTiers(..) -> "ability_tiers"
     SpellUpdate(..) -> "spell_update"
     ActionSetAmps(..) -> "action_set_amps"
+    AmpResetResult(..) -> "amp_reset_result"
+    ActionSetSwitchResult(..) -> "action_set_switch_result"
     AbilityPoints(..) -> "ability_points"
     AbilityCharges(..) -> "ability_charges"
     ActionSet(..) -> "action_set"
@@ -1086,6 +1195,7 @@ pub fn name(message: ServerMessage) -> String {
     UnitCreateCreature(..) -> "unit_create_creature"
     UnitCreateStatic(..) -> "unit_create_static"
     UnitCreateDoor(..) -> "unit_create_door"
+    UnitCreateHarvest(..) -> "unit_create_harvest"
     UnitCreateMailbox(..) -> "unit_create_mailbox"
     UnitCreateBindPoint(..) -> "unit_create_bind_point"
     UnitCreatePortal(..) -> "unit_create_portal"
@@ -1123,6 +1233,8 @@ pub fn name(message: ServerMessage) -> String {
     UnitItemVisualsChanged(..) -> "unit_item_visuals_changed"
     ResurrectionWindow(..) -> "resurrection_window"
     CombatLog(..) -> "combat_log"
+    TradeInvited(..) -> "trade_invited"
+    TradeResult(..) -> "trade_result"
     InputKeySet(..) -> "input_key_set"
     UnitDialogOpen(..) -> "unit_dialog_open"
     VendorItems(..) -> "vendor_items"
@@ -1168,6 +1280,7 @@ pub fn name(message: ServerMessage) -> String {
     HousingBasics(..) -> "housing_basics"
     HousingResidences(..) -> "housing_residences"
     HousingPlots(..) -> "housing_plots"
+    ActionBarShortcuts(..) -> "action_bar_shortcuts"
     HousingResult(..) -> "housing_result"
     LootNotify(..) -> "loot_notify"
     LootRemove(..) -> "loot_remove"
@@ -1175,6 +1288,10 @@ pub fn name(message: ServerMessage) -> String {
     UnitCreatePinata(..) -> "unit_create_pinata"
     DailyLoginUpdate(..) -> "daily_login_update"
     AccountOperationResult(..) -> "account_operation_result"
+    AccountItemList(..) -> "account_item_list"
+    AccountItemAdded(..) -> "account_item_added"
+    AccountItemRemoved(..) -> "account_item_removed"
+    AccountEntitlementChanged(..) -> "account_entitlement_changed"
     GenericUnlockList(..) -> "generic_unlock_list"
     GenericUnlockAdded(..) -> "generic_unlock_added"
     GenericUnlockResult(..) -> "generic_unlock_result"
@@ -1201,6 +1318,7 @@ pub fn name(message: ServerMessage) -> String {
     GuildRemoved(..) -> "guild_removed"
     GuildNameplateChange(..) -> "guild_nameplate_change"
     GuildUnitName(..) -> "guild_unit_name"
+    GuildUnitIds(..) -> "guild_unit_ids"
     GuildResultNotice(..) -> "guild_result_notice"
     GuildResultNoticeSecond(..) -> "guild_result_notice_second"
     GuildRanks(..) -> "guild_ranks"
@@ -1210,6 +1328,13 @@ pub fn name(message: ServerMessage) -> String {
     RandomRollResult(..) -> "random_roll_result"
     UnitSeatSet(..) -> "unit_seat_set"
     UnitInUseSet(..) -> "unit_in_use_set"
+    UnitStandState(..) -> "unit_stand_state"
+    InstanceSettingsShow(..) -> "instance_settings_show"
+    InstanceSettingsHide(..) -> "instance_settings_hide"
+    PublicEventJoin(..) -> "public_event_join"
+    PublicEventLeave(..) -> "public_event_leave"
+    PublicEventObjective(..) -> "public_event_objective"
+    PublicEventEnd(..) -> "public_event_end"
   }
 }
 

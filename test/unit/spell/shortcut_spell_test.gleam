@@ -13,8 +13,10 @@
 ////   which the plan reads); 5733 -> 5640 (a Ground kind); 6017 -> 7103 (which a quest
 ////   objective also names).
 
-import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/id.{Item2Id, PrerequisiteId, Spell4Id}
+import genesis_prime/data/table/item2
 import genesis_prime/data/table/item_special
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/combat/player_change
@@ -324,7 +326,8 @@ pub fn an_item_spell_teaches_the_type_38_recipes_in_order_test() -> Nil {
     {
       shortcut_spell.PlayedOnUser(teaches:, ..) -> Ok(teaches)
       shortcut_spell.NotBuilt(why:) -> Error(why)
-      shortcut_spell.OnAUnit -> Error("cast at a unit")
+      shortcut_spell.OnAUnit | shortcut_spell.PlayedAtAUnit(..) ->
+        Error("cast at a unit")
     }
   }
   let shared = fixture_tables.shared()
@@ -395,8 +398,11 @@ pub fn the_same_spell_teaches_by_item_and_stays_unread_elsewhere_test() -> Nil {
     with: [#("data", Integer(36_956))],
     body: fn(tables) {
       let shortcuts = shortcut_spell.shortcuts(tables:)
-      let assert shortcut_spell.PlayedOnUser(spell: through_the_item, teaches:) =
-        shortcut_spell.item_spell_of(shortcuts:, spell4_id: 36_956)
+      let assert shortcut_spell.PlayedOnUser(
+        open_sets: [],
+        spell: through_the_item,
+        teaches:,
+      ) = shortcut_spell.item_spell_of(shortcuts:, spell4_id: 36_956)
         as "the item entry plays Spell4 36956"
       assert teaches == [982] as "and teaches the recipe its type 38 row names"
       let assert Ok(Planned(spell: through_the_objective)) =
@@ -419,6 +425,79 @@ pub fn the_same_spell_teaches_by_item_and_stays_unread_elsewhere_test() -> Nil {
         as "the row stays unread in the plan"
       assert string.contains(why, "78310") && string.contains(why, "type 38")
         as "with the row and its type named"
+    },
+  )
+}
+
+/// Item2 41263 casts Spell4 67740, whose one type 20 row, Spell4Effects 170048, names set 1
+/// (`Spell4Effects.effectType.20`): the press carries the set and no go applies the row. A set the
+/// client has no place for (4 and above) leaves the item refused with the row named.
+pub fn an_unlock_item_press_opens_the_set_its_row_names_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let played = fn(tables) {
+    shortcut_spell.item_spell_of(
+      shortcuts: shortcut_spell.shortcuts(tables:),
+      spell4_id: 67_740,
+    )
+  }
+  let assert shortcut_spell.PlayedOnUser(spell:, teaches:, open_sets:) =
+    played(fixture_tables.shared())
+    as "the item entry plays Spell4 67740"
+  assert open_sets == [1] as "it opens the set its row names"
+  assert teaches == [] && spell.effects == []
+    as "it teaches nothing and a go applies nothing: the set goes to the character by the press"
+  fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 170_048,
+    with: [#("dataBits00", Integer(4))],
+    body: fn(tables) {
+      let assert shortcut_spell.NotBuilt(why:) = played(tables)
+        as "a row naming a fifth set leaves the item refused"
+      assert string.contains(why, "170048") as "with the row named"
+    },
+  )
+}
+
+/// Each unlock item, by Item2 -> ItemSpecial.spell4IdOnActivate, its spell's caster prerequisite
+/// (one condition: type 239, comparison 2, "this set is not open") and its one type 20 row, all on
+/// the same set.
+pub fn every_unlock_item_opens_one_set_by_one_effect_type_20_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let sources = spell_plan.sources_of(tables:)
+  let shortcuts = shortcut_spell.shortcuts(tables:)
+  list.each(
+    [
+      #(41_266, 67_532, 36_091, 0),
+      #(41_263, 67_740, 36_092, 1),
+      #(41_264, 67_741, 36_093, 2),
+      #(41_265, 67_742, 36_094, 3),
+    ],
+    fn(row) {
+      let #(item2_id, spell4_id, prerequisite_id, action_set) = row
+      let assert Ok(item) = item2.get(tables:, id: Item2Id(item2_id))
+      let assert Ok(special) =
+        item_special.get(tables:, id: item2.item_special_id00(item))
+      assert item_special.spell4_id_on_activate(special) == Spell4Id(spell4_id)
+      let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(spell4_id))
+      assert spell4.prerequisite_id_caster_cast(spell)
+        == PrerequisiteId(prerequisite_id)
+      let assert Ok(asked) =
+        prerequisite_table.get(tables:, id: PrerequisiteId(prerequisite_id))
+      assert #(
+          asked.prerequisite_type_id0,
+          asked.prerequisite_comparison_id0,
+          asked.value0,
+          asked.prerequisite_type_id1,
+        )
+        == #(239, 2, action_set, 0)
+      assert spell_plan.effects_of(sources:, spell4_id:)
+        |> list.map(fn(effect) { #(effect.effect_type, effect.data_bits00) })
+        == [#(20, action_set)]
+      let assert shortcut_spell.PlayedOnUser(open_sets:, ..) =
+        shortcut_spell.item_spell_of(shortcuts:, spell4_id:)
+        as "the item's use plays its spell"
+      assert open_sets == [action_set]
     },
   )
 }

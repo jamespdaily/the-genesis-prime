@@ -36,10 +36,12 @@ import genesis_prime/unit/sight/player_address.{
 }
 import genesis_prime/unit/sight/player_state
 import genesis_prime/unit/sight/shown
+import genesis_prime/unit/spell/shortcut_spell
 import genesis_prime/unit/spell/strike.{
   type Attacker, type Effect, type Selection, Selection,
 }
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import map/map_support
@@ -52,6 +54,7 @@ import support/planted_table
 import support/player_state_support
 import support/properties_support
 import support/spell_tables
+import support/whole_data
 import tools/owned_test
 import unit/cast/cast_support
 import unit/spell/strike_support
@@ -362,7 +365,15 @@ fn emission_areas(
   order order: area.Order,
   count count: Int,
 ) -> spell_area.Areas {
-  let areas = spell_tables.fixture_areas()
+  emission_ordered(areas: spell_tables.fixture_areas(), order:, count:)
+}
+
+/// `areas` with Emission's area row taking `count` units in `order`.
+fn emission_ordered(
+  areas areas: spell_area.Areas,
+  order order: area.Order,
+  count count: Int,
+) -> spell_area.Areas {
   let assert Ok(emission) = dict.get(areas, 58_841)
     as "Emission is in the fixture's areas"
   let assert Some(row) = emission.row as "Emission has an area row"
@@ -949,6 +960,28 @@ pub fn a_heal_row_aimed_at_the_area_alone_takes_the_caster_as_a_candidate_by_its
         [7],
       ),
       CasterRow(
+        "ordered by lowest health, count 1: the caster, who holds the least, is selected",
+        emission_ordered(
+          areas: emission_by_health_at_the_area_alone(count: 1),
+          order: area.LowestHealth,
+          count: 1,
+        ),
+        4000,
+        [#(32, hurt_at(x: 0.0, z: -4.0, missing: 800))],
+        [7],
+      ),
+      CasterRow(
+        "ordered by lowest health, count 1: the ally holds less than the caster and is selected",
+        emission_ordered(
+          areas: emission_by_health_at_the_area_alone(count: 1),
+          order: area.LowestHealth,
+          count: 1,
+        ),
+        200,
+        [#(32, hurt_at(x: 0.0, z: -4.0, missing: 900))],
+        [32],
+      ),
+      CasterRow(
         "a row that names the caster (Emission's heal row, targetFlags 5), the caster missing the most, count 2: the two allies missing the most, never the caster",
         emission_areas(order: area.MissingMostHealth, count: 2),
         4000,
@@ -1265,7 +1298,9 @@ fn selection_of(
     gates: [],
     players: [ally(unit_id: 9)],
     acts_on_each_unit: False,
+    leaves_out_primary: False,
     heals:,
+    stacks: [],
   )
 }
 
@@ -1455,6 +1490,7 @@ pub fn a_go_at_a_player_tells_its_connection_each_row_once_with_the_casters_outg
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
       ),
       now: at(ms: 1050),
@@ -1501,6 +1537,7 @@ pub fn a_go_at_a_player_tells_its_connection_each_row_once_with_the_casters_outg
           controls: [],
           armor_removed: 0,
           gates_passed: [],
+          stack: None,
         ),
       ),
       now: at(ms: 1050),
@@ -2119,6 +2156,8 @@ fn closed_with(struck struck: List(cast_state.Struck)) -> List(Effect) {
       asked: go(primary_target: 9, spell4_id: mind_over_body),
       struck:,
       gates_passed: dict.new(),
+      node_left_out: dict.new(),
+      stack_lodged: [],
     ),
   ]
 }
@@ -2178,6 +2217,7 @@ fn run(row row: AnswerRow) -> List(List(Effect)) {
                 controls: [],
                 armor_removed: 0,
                 gates_passed: [],
+                stack: None,
               ),
             ),
             now: at(ms: at_ms),
@@ -2278,6 +2318,8 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
               asked: go(primary_target: 9, spell4_id: mind_over_body),
               struck: [creature_hit()],
               gates_passed: dict.new(),
+              node_left_out: dict.new(),
+              stack_lodged: [],
             ),
           ],
         ],
@@ -2296,6 +2338,8 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
               asked: go(primary_target: 9, spell4_id: mind_over_body),
               struck: [],
               gates_passed: dict.new(),
+              node_left_out: dict.new(),
+              stack_lodged: [],
             ),
           ],
         ],
@@ -2319,6 +2363,8 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
               asked: go(primary_target: 9, spell4_id: mind_over_body),
               struck: [],
               gates_passed: dict.new(),
+              node_left_out: dict.new(),
+              stack_lodged: [],
             ),
           ],
           [],
@@ -2684,6 +2730,8 @@ pub fn a_late_answer_to_a_critical_heal_is_dropped_test() -> Nil {
         asked: go(primary_target: 9, spell4_id: mind_over_body),
         struck: [],
         gates_passed: dict.new(),
+        node_left_out: dict.new(),
+        stack_lodged: [],
       ),
     ]
     as "the 1000 ms deadline closes the round with the player left out"
@@ -2826,4 +2874,231 @@ pub fn a_players_answer_to_a_heal_tick_closes_the_tick_round_and_a_player_gone_d
     })
     == [step.LogDebug]
     as "with one debug line"
+}
+
+/// Spell4 39252, the Return of False Retreat, finds the caster's allies in 100 m (Spell4AoeTargetConstraints
+/// 269: 360 degrees, 25 targets, nearest), and its Spell4Base 23592 names TargetGroup 4324, which
+/// holds Creature2 35444, the hologram that 39246's SummonPet row 85571 would create. A Friendly player
+/// in sight is no member, so the area finds nobody and Proxy row 85598 (targetFlags 4) starts
+/// 39254 on no unit. The hologram is not built (SummonPet is left out), which is the gap.
+pub fn the_return_of_false_retreat_finds_no_friendly_player_for_its_area_names_the_decoy_group_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let return = 39_252
+  let areas = spell_area.areas(tables: client_tables.shared())
+  let assert Ok(area) = spell_area.of_spell(areas:, spell4_id: Spell4Id(return))
+    as "the Return is in the areas"
+  assert area.finds_allies
+    as "the Return finds allies, as a beneficial spell with no foe row"
+  assert area.aoe_group == Some(4324)
+    as "Spell4Base 23592 names TargetGroup 4324 in targetGroupIdAoeGroup, so the area keeps only its units"
+  let selection =
+    strike.select(
+      asked: go(primary_target: 7, spell4_id: return),
+      attacker: healer(sight: [ally(unit_id: 9)]),
+      picture: dict.from_list([#(9, player_at(x: 0.0, z: -20.0))]),
+      areas:,
+      now_ms: 1000,
+    )
+  assert selection.players == []
+    as "the player 9 is Friendly, in sight and 20 m away, inside the 100 m area, but in no TargetGroup 4324"
+  assert selection.area == [] as "and the area holds no unit"
+}
+
+// ---- Voidspring: a field whose heal orders its allies by lowest health ----
+
+/// Voidspring's field (Spell4 39261, area row 653: targetSelection 4, 10 targets, 0 to 10 m,
+/// 360 degrees) as the client's tables build it, struck at its go on the caster (unit 7,
+/// where a Proxy of primary target puts the field when no unit is named) with the units
+/// `units` in the picture and `sight` in the caster's sight.
+fn voidspring_selected(
+  units units: List(#(Int, shown.Shown)),
+  sight sight: List(Int),
+) -> Selection {
+  strike.select(
+    asked: go(primary_target: 7, spell4_id: voidspring_field),
+    attacker: healer(sight: list.map(sight, fn(unit_id) { ally(unit_id:) })),
+    picture: dict.from_list(units),
+    areas: spell_area.areas(tables: client_tables.shared()),
+    now_ms: 1000,
+  )
+}
+
+const voidspring_field = 39_261
+
+/// Twelve allies 1 m to 12 m ahead of the caster, the one `n` m ahead holding `n x 100`
+/// health less than `full_health`, except the one 11 m ahead, who holds the least (100) and
+/// stands outside the 10 m. Each ally's maximum health is its health plus `(13 - n) x 100`,
+/// so the nearest misses the most: an order by health missing is the reverse of the order by
+/// health held.
+fn twelve_allies() -> List(#(Int, shown.Shown)) {
+  list.map(
+    int.range(from: 1, to: 13, with: [], run: fn(all, n) { [n, ..all] })
+      |> list.reverse,
+    fn(n) {
+      let missing = case n {
+        11 -> 4900
+        _ -> n * 100
+      }
+      let assert shown.ShownPlayer(state:) =
+        hurt_at(x: 0.0, z: int.to_float(-n), missing:)
+        as "`hurt_at` is a shown player"
+      #(
+        30 + n,
+        shown.ShownPlayer(
+          state: player_state.PlayerState(
+            ..state,
+            maximum_health: state.health + { 13 - n } * 100,
+          ),
+        ),
+      )
+    },
+  )
+}
+
+fn unit_ids_of(selection selection: Selection) -> List(Int) {
+  list.map(selection.players, fn(address) { address.unit_id })
+}
+
+/// A go of Voidspring's field selects the 10 allies holding the least health inside the
+/// 10 m, the one holding the least first: of the 12 allies of `twelve_allies`, the ally 40
+/// (10 m, 4000 health) is first and the ally 31 (1 m, 4900 health, and the most missing) is
+/// tenth, and the allies 41 and 42 are outside the range. The area row 653 holds targetCount 10 and targetSelection 4,
+/// LowestAbsoluteHealth; Voidspring's text 317805 says "most injured allies"; the client
+/// applies no order, so reading the lowest health held is a guess marked in `area`.
+pub fn voidspring_pulse_heals_the_most_injured_allies_in_range_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let allies = twelve_allies()
+  let sight = list.map(allies, fn(entry) { entry.0 })
+  let selection = voidspring_selected(units: allies, sight:)
+  assert unit_ids_of(selection:) == [40, 39, 38, 37, 36, 35, 34, 33, 32, 31]
+    as "the 10 allies inside 10 m, the one holding the least first, not the one missing the most, and none 11 m or 12 m away"
+  assert selection.units == [] as "no creature is struck by a heal field"
+}
+
+/// A foe creature 3 m from the caster, inside the field's 10 m, is not selected: the field
+/// heals allies and strikes no foe.
+pub fn voidspring_field_heals_no_foe_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let ally = #(31, hurt_at(x: 0.0, z: -2.0, missing: 800))
+  let foe =
+    strike_support.creature_at(
+      x: 0.0,
+      z: -3.0,
+      alive: True,
+      attackable: Attackable(exile: True, dominion: True),
+    )
+  let selection = voidspring_selected(units: [ally, #(20, foe)], sight: [31])
+  assert unit_ids_of(selection:) == [31] as "the ally is selected"
+  assert selection.units == []
+    as "the foe creature 20, 3 m away, is not selected"
+  assert selection.area == [31]
+    as "the field's area holds the ally alone, not the foe 20"
+}
+
+/// With no ally in range the field selects no one, and the rule answers an empty selection.
+pub fn voidspring_with_no_ally_in_range_heals_no_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let near = [#(31, hurt_at(x: 0.0, z: -5.0, missing: 900))]
+  assert unit_ids_of(selection: voidspring_selected(units: near, sight: [31]))
+    == [31]
+    as "the control: an ally 5 m away is selected, so the empty answers below are the range's"
+  let far = [#(31, hurt_at(x: 0.0, z: -14.0, missing: 900))]
+  let selection = voidspring_selected(units: far, sight: [31])
+  assert selection.players == []
+    as "an ally 14 m away is outside the 10 m, so no ally is selected"
+  assert selection.units == [] as "and no unit is struck"
+  let alone = voidspring_selected(units: [], sight: [])
+  assert alone.players == [] as "with nobody in the picture it selects no one"
+}
+
+/// An ally the caster has not in its sight is skipped, whatever its health: the sight holds
+/// the players the caster can see, and a heal is told only to a player of it. The ally 31
+/// (2 m, missing 900) is not in the sight and the ally 32 (4 m, missing 100) is.
+pub fn voidspring_pulse_of_a_remote_ally_the_caster_cannot_see_is_skipped_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let allies = [
+    #(31, hurt_at(x: 0.0, z: -2.0, missing: 900)),
+    #(32, hurt_at(x: 0.0, z: -4.0, missing: 100)),
+  ]
+  let selection = voidspring_selected(units: allies, sight: [32])
+  assert unit_ids_of(selection:) == [32]
+    as "only the ally in the caster's sight is selected"
+}
+
+// ---- an item's spell whose child has an area ----
+
+/// Item2 74102 casts Spell4 79973 on its user, whose Proxy starts the child 79974 on the user:
+/// the child's heal row 211195 aims at the area alone (targetFlags 4), and its area row 509
+/// takes up to 5 allies within 20 m by lowest health. A user missing 1000 health and an ally
+/// 4 m away missing 900 are each healed, the ally by a tell and the user in the go: the areas the load builds hold the children of
+/// the item spells that are played, as they hold those of the abilities.
+pub fn an_items_child_with_an_area_heals_its_hurt_user_and_a_hurt_ally_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let assert shortcut_spell.PlayedOnUser(..) =
+    shortcut_spell.item_spell_of(
+      shortcuts: shortcut_spell.shortcuts(tables:),
+      spell4_id: 79_973,
+    )
+    as "item 74102's use is played"
+  let user = healer(sight: [ally(unit_id: 31)])
+  let selection =
+    strike.select(
+      asked: go(primary_target: 7, spell4_id: 79_974),
+      attacker: strike.Attacker(
+        ..user,
+        vitals: damage.Vitals(
+          health: player_state_support.full_health - 1000,
+          max_health: player_state_support.full_health,
+          shield: 0,
+          max_shield: 0,
+        ),
+      ),
+      picture: dict.from_list([#(31, hurt_at(x: 0.0, z: -4.0, missing: 900))]),
+      areas: spell_area.areas(tables:),
+      now_ms: 1000,
+    )
+  assert unit_ids_of(selection:) == [7, 31]
+    as "the user, who holds the least health, and the ally are selected"
+  let #(state, effects) = begun(state: strike.new(), selection:)
+  let assert [ToldPlayer(address:, strike: sent), Started(..)] = told(effects:)
+    as "one player is told a strike, and the round waits for its answer"
+  assert address == ally(unit_id: 31) as "the ally is told"
+  assert list.any(sent.heals, fn(heal) {
+    heal.vital == effect_kind.Health && heal.amount > 0
+  })
+    as "the ally is told a heal of health"
+  let #(_, closing) =
+    strike.player_answered(
+      strike: state,
+      answer: PlayerAnswered(
+        key: sent.key,
+        outcome: HealsLanded([first_heal()]),
+      ),
+      now: at(ms: 1100),
+    )
+  let assert Ok(struck) =
+    list.find_map(closing, fn(effect) {
+      case effect {
+        strike.Went(struck:, ..) -> Ok(struck)
+        _ -> Error(Nil)
+      }
+    })
+    as "the ally's answer closes the go"
+  assert list.filter_map(struck, fn(entry) {
+      case entry {
+        cast_state.Hit(unit_id:, unit: cast_state.HitCaster(heals:), ..) ->
+          Ok(#(unit_id, heals))
+        _ -> Error(Nil)
+      }
+    })
+    == [#(7, [Spell4EffectsId(211_195)])]
+    as "the go lists the user as hit by the heal row 211195, which its own cast applies"
 }

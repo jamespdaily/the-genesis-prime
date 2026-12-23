@@ -117,12 +117,14 @@ import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
   type SessionEpoch, ItemsNotSaved, SaveRefused, Sold,
 }
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/buyback.{
   type Buyback, type BuybackEntry, Buyback, BuybackEntry,
 }
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
+import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
 import gleam/bit_array
@@ -254,9 +256,8 @@ const worn_location = 0
 /// The usable slots of the inventory are in this location (`inventory`).
 const inventory_location = 1
 
-/// The bank's locations (`0x1403d6a10`: 2 and 3 are refused with 23).
-const bank_location = 2
-
+/// The bank's second location (`0x1403d6a10`: the bank and this one, 2 and 3, are refused
+/// with 23). A stack in the realm bank is refused as they are.
 const bank_vault_location = 3
 
 /// Item2Category Junk (`lua.Item.CodeEnumItem2Category`).
@@ -525,7 +526,9 @@ fn checked(
     Ok(stopped(code: stack_size, logged:)),
   )
   use <- bool.guard(
-    item.location == bank_location || item.location == bank_vault_location,
+    item.location == bank_place.bank_location
+      || item.location == bank_vault_location
+      || item.location == bank_place.realm_bank_location,
     Ok(stopped(code: wont_buy, logged:)),
   )
   use bag <- result.try(
@@ -739,7 +742,10 @@ pub fn buyback_cap() -> Int {
   let listing = fn(count) {
     bit_array.byte_size(bit_stream.must(
       BuybackList(entries: list.repeat(
-        buyback_entry_message(entry: sample_entry()),
+        entry_message(
+          entry: sample_entry(),
+          sent: sent_words.SentWords(random_stats: 0, rune_slots: 0),
+        ),
         count,
       )),
       buyback_list.encode,
@@ -755,6 +761,7 @@ fn sample_entry() -> BuybackEntry {
   BuybackEntry(
     buyback_id: 0,
     item2_id: Item2Id(0),
+    item_guid: 0,
     quantity: 0,
     words: store.plain_words,
     currency_type_id: 0,
@@ -765,6 +772,7 @@ fn sample_entry() -> BuybackEntry {
 /// What the store's answer leaves: the items, the amounts held, the buyback list and the
 /// effects, in order.
 pub fn answered(
+  tables tables: table_store.Tables,
   sale sale: Sale,
   items items: List(HeldItem),
   currencies currencies: Currencies,
@@ -772,6 +780,7 @@ pub fn answered(
   answer answer: ItemsAnswer,
 ) -> #(List(HeldItem), Currencies, Buyback, List(Effect)) {
   answered_within(
+    tables:,
     cap: buyback_cap(),
     sale:,
     items:,
@@ -787,6 +796,7 @@ pub fn answered(
 /// other frames, and no 0xBA for a stack of the sale that is itself dropped. An id is never
 /// given twice.
 pub fn answered_within(
+  tables tables: table_store.Tables,
   cap cap: Int,
   sale sale: Sale,
   items items: List(HeldItem),
@@ -805,6 +815,7 @@ pub fn answered_within(
           BuybackEntry(
             buyback_id: buyback.next_id + position,
             item2_id: stack.item2_id,
+            item_guid: stack.item_guid,
             quantity: stack.sold_count,
             words: word.words,
             currency_type_id: sale.currency_type_id,
@@ -844,7 +855,10 @@ pub fn answered_within(
             fn(heard) {
               let #(stack, entry, listed) = heard
               case listed {
-                True -> [Send(stack_frame(stack:)), Send(buyback_frame(entry:))]
+                True -> [
+                  Send(stack_frame(stack:)),
+                  Send(buyback_frame(tables:, entry:)),
+                ]
                 False -> [Send(stack_frame(stack:))]
               }
             },
@@ -866,6 +880,7 @@ pub fn answered_within(
     )
     store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.TurnedIn(..)
     | store.CurrencySet(..)
@@ -884,10 +899,13 @@ fn stack_frame(stack stack: SoldItem) -> Frame {
 }
 
 /// The 0xBA that adds the entry to the client's Buyback list (`opcode.0xba.price`).
-fn buyback_frame(entry entry: BuybackEntry) -> Frame {
+fn buyback_frame(
+  tables tables: table_store.Tables,
+  entry entry: BuybackEntry,
+) -> Frame {
   let body =
     bit_stream.must(
-      buyback_added.BuybackAdded(entry: buyback_entry_message(entry:)),
+      buyback_added.BuybackAdded(entry: buyback_entry_message(tables:, entry:)),
       buyback_added.encode,
     )
   frame.Frame(message_id: buyback_added.message_id, body:)
@@ -909,7 +927,24 @@ pub fn removed_frame(buyback_id buyback_id: Int) -> Frame {
 /// them so, `opcode.0xba.price`), and every other field the client's code gives no use is 0
 /// (`opcode.0xba.price`).
 pub fn buyback_entry_message(
+  tables tables: table_store.Tables,
   entry entry: BuybackEntry,
+) -> buyback_entry.BuybackEntry {
+  entry_message(
+    entry:,
+    sent: sent_words.of(
+      tables:,
+      item2_id: entry.item2_id,
+      item_guid: entry.item_guid,
+      random_stats: entry.words.random_stats,
+    ),
+  )
+}
+
+/// `buyback_entry_message` with the two item words `sent`.
+fn entry_message(
+  entry entry: BuybackEntry,
+  sent sent: sent_words.SentWords,
 ) -> buyback_entry.BuybackEntry {
   let Item2Id(item_id) = entry.item2_id
   // 1.0 leaves a fixed-budget stat as it is: the client multiplies each such stat point by
@@ -919,8 +954,8 @@ pub fn buyback_entry_message(
     buyback_id: entry.buyback_id,
     item_id:,
     quantity: entry.quantity,
-    random_stats: entry.words.random_stats,
-    rune_slots: 0,
+    random_stats: sent.random_stats,
+    rune_slots: sent.rune_slots,
     field_6: 0,
     field_7: 0,
     budget_item_id: 0,

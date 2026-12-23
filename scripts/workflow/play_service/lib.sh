@@ -15,7 +15,7 @@
 # GENESIS_PLAY_PGPASSWORD (the play Postgres's password, which install.sh makes). Three more
 # are optional: GENESIS_RECORD_ACCOUNTS (the extra accounts a sitting saves besides the play
 # account, passed to the server container only when env.sh sets it),
-# GENESIS_PLAY_ALERT_CHANNEL (the Discord channel a failed deploy is posted
+# GENESIS_PLAY_ALERT_CHANNEL (the Discord channel a failed deploy or build is posted
 # to) and GENESIS_PLAY_ALERT_TOKEN_FILE (the file holding the bot's DISCORD_BOT_TOKEN=
 # line, the Discord plugin's; the token itself is never in env.sh).
 # provides:

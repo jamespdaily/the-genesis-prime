@@ -112,7 +112,9 @@ import support/fixture_tables
 import support/game_connection_support
 import support/place_support
 import support/planted_table
+import support/player_state_support
 import support/quest_support
+import support/shown_creature_support
 import support/unit_support
 import support/vendor_support
 import support/worn_item_support
@@ -491,6 +493,7 @@ pub fn departures_rows_1_test() -> Nil {
       scripts: objective.no_rows(),
       held_objectives: set.new(),
       tables:,
+      given_entitlements: world_entry_support.given_entitlements(),
       origin: world_entry_support.origin(),
       now: world_entry_support.now(),
     )
@@ -1759,6 +1762,7 @@ pub fn objective_rows_4_test() -> Nil {
           kind: vendor_purchase.Bought,
           unit_id: 7,
           item2_id: Item2Id(14_838),
+          reuse_item_guid: None,
           items_bought: 1,
           cost: 33,
           currency_type_id: 1,
@@ -1851,6 +1855,7 @@ fn moved_to_x(
         from:,
         facts: shown.facts(
           picture: dict.new(),
+          addresses: dict.new(),
           life: player_life_support.alive(),
           control: facts_support.free(),
           place: place_support.at(
@@ -2013,6 +2018,7 @@ pub fn objective_rows_6_test() -> Nil {
       scripts: objective.no_rows(),
       held_objectives: set.new(),
       tables:,
+      given_entitlements: world_entry_support.given_entitlements(),
       origin: world_entry_support.origin(),
       now: world_entry_support.now(),
     )
@@ -2507,5 +2513,80 @@ pub fn objective_rows_1_test() -> Nil {
   list.each(rows, fn(row) {
     let #(name, events, expected) = row
     assert used(events) == expected as name
+  })
+}
+
+/// What the unit tells the map of the removal of unit 40 at the go of its activation, when the
+/// player's picture holds `picture`.
+fn told_of_the_used_units_removal(
+  picture picture: shown.Picture,
+) -> List(unit_out.Out) {
+  let entered = unit_state.State(..unit_take_support.entered(), shown: picture)
+  let #(_, outs) =
+    casting.cast_effects(
+      entered:,
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      effects: [
+        cast_state.UsedUnitDespawns(
+          unit_id: 40,
+          went_at_ms: 1500,
+          delay_ms: 900,
+        ),
+      ],
+    )
+  let removal =
+    unit_tell.creature(
+      entered:,
+      unit_id: 40,
+      life: 4,
+      payload: map_message.Despawn(delay_ms: 900, went_at_ms: 1500),
+    )
+  list.filter(outs, fn(out) { out == removal })
+}
+
+/// The removal a go tells for the unit it used reaches only a live creature the player's
+/// picture holds: a creature that died or left the picture since the press is told nothing,
+/// and the unit's tell carries the creature's life, delay and the go's time.
+pub fn an_activation_of_a_unit_that_left_the_picture_or_died_at_the_press_tells_no_despawn_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let alive = dict.from_list([#(40, the_survivor(alive: True))])
+  let died = shown.with_alive(picture: alive, unit_id: 40, alive: False)
+  let rows = [
+    #(
+      "a creature the picture shows alive is told to despawn once",
+      told_of_the_used_units_removal(picture: alive),
+      1,
+    ),
+    #(
+      "a creature that died since the press is told nothing",
+      told_of_the_used_units_removal(picture: died),
+      0,
+    ),
+    #(
+      "a creature that left the picture is told nothing",
+      told_of_the_used_units_removal(picture: dict.new()),
+      0,
+    ),
+    #(
+      "a static object is told nothing, since the map holds no pending state for it",
+      told_of_the_used_units_removal(
+        picture: dict.from_list([#(40, shown_creature_support.an_object())]),
+      ),
+      0,
+    ),
+    #(
+      "another player is told nothing",
+      told_of_the_used_units_removal(
+        picture: dict.from_list([
+          #(40, shown.ShownPlayer(state: player_state_support.a_player())),
+        ]),
+      ),
+      0,
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, told, expected) = row
+    assert list.length(told) == expected as name
   })
 }

@@ -1008,13 +1008,14 @@ type AmpRefused {
   )
 }
 
-/// The House item of an owner's bag (Spell4Base 22919, the recall bar's House button) is no
-/// class ability, as the Recall Ability item (7575) is none: the client's own check
-/// (0x1404aacb0) refuses it in slots 0 to 7 (`recall_spells.house_item_base`). Marked guess:
-/// the check's refusal of 22919 is read from its type, as 7575's is, and no capture shows it.
-/// The item is put in the book by hand, so that the slot rule and not its absence from the
-/// book is what refuses it.
-pub fn the_house_item_is_refused_in_the_action_set_slots_like_the_recall_item_test() -> Nil {
+/// The House item of every character's bag (Spell4Base 22919, the recall bar's House button) and
+/// the Escape House item (25520, the housing bar's Escape button, `0x14077faa0`) are no class
+/// abilities, as the Recall Ability item (7575) is none: the client's own check
+/// (0x1404aacb0) refuses them in slots 0 to 7 (`recall_spells.item_bases`). Marked guess:
+/// the check's refusal of 22919 and 25520 is read from their type, as 7575's is, and no capture
+/// shows it. The items are put in the book by hand, so that the slot rule and not their absence
+/// from the book is what refuses them.
+pub fn the_house_and_escape_items_are_refused_in_the_action_set_slots_like_the_recall_item_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let level = 10
@@ -1027,6 +1028,7 @@ pub fn the_house_item_is_refused_in_the_action_set_slots_like_the_recall_item_te
   let owner =
     Player(..support.player(tables:, level:), book: [
       Spell4BaseId(recall_spells.house_item_base),
+      Spell4BaseId(recall_spells.escape_item_base),
       ..support.player(tables:, level:).book
     ])
   let save = fn(ids) {
@@ -1047,6 +1049,7 @@ pub fn the_house_item_is_refused_in_the_action_set_slots_like_the_recall_item_te
     [
       #(recall_spells.house_item_base, "the House item"),
       #(recall_spells.recall_item_base, "the Recall Ability item"),
+      #(recall_spells.escape_item_base, "the Escape House item"),
     ],
     fn(item) {
       let #(base, name) = item
@@ -1071,32 +1074,35 @@ pub fn the_house_item_is_refused_in_the_action_set_slots_like_the_recall_item_te
   let #(_, effects) = save(support.ids_a)
   assert support.the_action_set(frames: support.frames_of(effects:)).result
     == ability_book_frame.action_set_ok
-    as "the sitting's own bar is accepted by an owner whose book holds the House item"
+    as "the sitting's own bar is accepted by an owner whose book holds the three items"
+}
+
+/// The twelve shortcuts of a 0x019D for these ids, slot 0 first: type 4 at location 4 names an
+/// ability, type 0 empties its slot (`opcode.0x19d`).
+fn shortcuts(ids: List(Int)) -> List(action_shortcut.ActionShortcut) {
+  list.index_map(ids, fn(id, slot) {
+    case id {
+      0 ->
+        ActionShortcut(
+          shortcut_type: 0,
+          location: 0,
+          bag_index: slot,
+          object_id: 0,
+        )
+      id ->
+        ActionShortcut(
+          shortcut_type: 4,
+          location: 4,
+          bag_index: slot,
+          object_id: id,
+        )
+    }
+  })
 }
 
 pub fn the_answer_is_the_set_then_0xb2_and_a_refusal_carries_the_result_and_the_held_set_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let shortcuts = fn(ids: List(Int)) {
-    list.index_map(ids, fn(id, slot) {
-      case id {
-        0 ->
-          ActionShortcut(
-            shortcut_type: 0,
-            location: 0,
-            bag_index: slot,
-            object_id: 0,
-          )
-        id ->
-          ActionShortcut(
-            shortcut_type: 4,
-            location: 4,
-            bag_index: slot,
-            object_id: id,
-          )
-      }
-    })
-  }
   // Accepted from no set at level 10 with Quick Draw to tier 2: the set 0, unlocked, result 1,
   // the twelve shortcuts, then the book's tiers, the points, and bit 1.
   let #(_, accepted) =
@@ -1177,7 +1183,10 @@ pub fn the_answer_is_the_set_then_0xb2_and_a_refusal_carries_the_result_and_the_
           points_total: 16,
           level: 25,
           book: book_25,
+          gates: [],
           rows: store.ActionSets(
+            active: 0,
+            opened_sets: [],
             slots: [],
             tiers: list.map(stored, fn(held) {
               store.AbilityTierRow(
@@ -1297,14 +1306,16 @@ pub fn amp_ids_in_a_save_are_judged_with_the_bar_and_the_tiers_as_one_answer_tes
     as "nothing is dropped, so nothing is logged"
 }
 
-/// The book without the Recall Ability item, which the client lists in the book but neither
-/// puts on the bar (its Spell4Base 7575 is Spell4SpellTypes 4, not 5) nor lets a player tier:
-/// the client sends a tier change only for an ability whose edited tier differs from the
-/// book's (opcode.0xb1), and 7575 has no tier above 1, so a stock client never names it.
-fn without_the_recall_item(
-  book book: List(Spell4BaseId),
-) -> List(Spell4BaseId) {
-  list.filter(book, fn(base) { base.value != recall_spells.recall_item_base })
+/// The book without its three bag items that are no class ability, the Recall Ability item
+/// (7575), the House item (22919) and the Escape House item (25520). The client lists them in
+/// the book but neither puts 7575 on the bar (its Spell4Base is Spell4SpellTypes 4, not 5) nor
+/// lets a player tier it: the client sends a tier change only for an ability whose edited tier
+/// differs from the book's (opcode.0xb1), and 7575 has no tier above 1, so a stock client never
+/// names it. That the same holds for the other two is a marked guess from their type.
+fn without_the_bag_items(book book: List(Spell4BaseId)) -> List(Spell4BaseId) {
+  list.filter(book, fn(base) {
+    !list.contains(recall_spells.item_bases, base.value)
+  })
 }
 
 /// The points a level gives: 1 a level from level 10 (`XpPerLevel.abilityPointsPerLevel`).
@@ -1353,8 +1364,7 @@ pub fn any_accepted_tier_save_keeps_the_points_spent_within_the_levels_total_and
     )
   qcheck.given(qcheck.tuple2(qcheck.bounded_int(10, 50), saves), fn(drawn) {
     let #(level, saves) = drawn
-    let book =
-      without_the_recall_item(book: support.player(tables:, level:).book)
+    let book = without_the_bag_items(book: support.player(tables:, level:).book)
     let book_size = list.length(book)
     list.fold(saves, limited_action_set.none(), fn(saved, changes) {
       let named =
@@ -1413,11 +1423,18 @@ pub fn any_accepted_tier_save_keeps_the_points_spent_within_the_levels_total_and
         == expected_points
         as "an accepted save answers with the points left and the points the level gives (0x0169), a refused one with none"
       // A save that brings every ability back to tier 1 is a fall, which is always allowed. The
-      // alternates are left out: the builder never offers one, so a change of one is refused.
-      let alternates =
-        list.filter_map(book, fn(base) {
-          spell_tier.alternate_of(tiers: spell_tier.tiers(tables:), base:)
-        })
+      // alternates are left out: the builder never offers one, so a change of one is refused;
+      // so are the abilities an AMP gates, which the save's empty AMP list leaves locked.
+      let not_offered =
+        list.append(
+          list.filter_map(book, fn(base) {
+            spell_tier.alternate_of(tiers: spell_tier.tiers(tables:), base:)
+          }),
+          ability_book.locked(
+            gates: support.player(tables:, level:).gates,
+            amps: [],
+          ),
+        )
       let #(fallen, fell) =
         support.taken(
           saved: after,
@@ -1426,7 +1443,7 @@ pub fn any_accepted_tier_save_keeps_the_points_spent_within_the_levels_total_and
             ids: support.class_bar,
             set: 0,
             tier_changes: list.filter_map(book, fn(base) {
-              case list.contains(alternates, base) {
+              case list.contains(not_offered, base) {
                 True -> Error(Nil)
                 False -> Ok(#(base.value, 1))
               }
@@ -1519,12 +1536,8 @@ pub fn every_classs_entry_bar_fits_the_slots_open_at_level_1_and_is_accepted_at_
           level:,
           class_id: ClassId(class_id),
           points_total: ability_points.total(tables:, level:),
-          book: ability_book.book(
-            tables:,
-            loadout: held,
-            level:,
-            house_item: False,
-          ),
+          book: ability_book.book(tables:, loadout: held, level:),
+          gates: ability_book.gates(loadout: held, level:),
           dead: False,
           in_combat: False,
         )
@@ -1567,11 +1580,10 @@ pub fn every_ability_the_book_offers_the_bar_is_a_class_ability_of_its_own_class
   list.each(novice_loadouts(tables:), fn(found) {
     let #(class_id, faction_id, held) = found
     let book =
-      without_the_recall_item(book: ability_book.book(
+      without_the_bag_items(book: ability_book.book(
         tables:,
         loadout: held,
         level: 50,
-        house_item: False,
       ))
     let innate = case held.innate {
       Some(innate) -> [innate.active_base]
@@ -1629,11 +1641,10 @@ pub fn every_ability_the_book_offers_has_tier_data_for_every_class_and_faction_a
   list.each(novice_loadouts(tables:), fn(found) {
     let #(class_id, faction_id, held) = found
     let book =
-      without_the_recall_item(book: ability_book.book(
+      without_the_bag_items(book: ability_book.book(
         tables:,
         loadout: held,
         level: 50,
-        house_item: False,
       ))
     // An alternate shows the tier of the ability that names it, so no book may hold two
     // abilities that name one alternate: the client keeps one book entry for it. Five
@@ -1683,6 +1694,7 @@ pub fn entering_keeps_a_saved_ability_the_player_still_holds_and_drops_one_the_p
       book: level_4.book,
       tiers: spell_tier.tiers(tables:),
       points_total: 0,
+      gates: [],
       rows: support.with_rows(slots: rows, tiers: [], amps: []),
     )
   }
@@ -1834,6 +1846,7 @@ pub fn entering_keeps_a_saved_ability_the_player_still_holds_and_drops_one_the_p
           book: level_4.book,
           tiers: spell_tier.tiers(tables:),
           points_total: 0,
+          gates: [],
           rows: support.with_rows(
             slots: [],
             tiers: [],
@@ -2304,6 +2317,7 @@ pub fn entering_keeps_a_saved_tier_the_player_still_holds_and_drops_one_the_book
         points_total: case_.points,
         level: case_.level,
         book:,
+        gates: [],
         rows: support.with_rows(slots: [], tiers: case_.saved, amps: []),
       )
     let held = case got {
@@ -2325,6 +2339,7 @@ pub fn entering_keeps_a_saved_tier_the_player_still_holds_and_drops_one_the_book
       points_total: 41,
       level: 50,
       book:,
+      gates: [],
       rows: support.with_rows(slots: [], tiers: [#(4, quick_draw, 2)], amps: []),
     )
     as "a tier row of set 4 ends the entry"
@@ -2703,7 +2718,14 @@ pub fn saved_sets_round_trip_through_their_rows_test() -> Nil {
           }),
           list.map(tiered, Spell4BaseId),
         )
-      let held = store.ActionSets(slots: rows, tiers: tier_rows, amps: amp_rows)
+      let held =
+        store.ActionSets(
+          active: 0,
+          opened_sets: [1, 3],
+          slots: rows,
+          tiers: tier_rows,
+          amps: amp_rows,
+        )
       let assert Ok(limited_action_set.Judged(saved:, ..)) =
         limited_action_set.entering(
           unlocks:,
@@ -2713,6 +2735,7 @@ pub fn saved_sets_round_trip_through_their_rows_test() -> Nil {
           book:,
           tiers: spell_tier.tiers(tables:),
           points_total:,
+          gates: [],
           rows: held,
         )
         as "rows the table's checks hold are read"
@@ -2727,9 +2750,251 @@ pub fn saved_sets_round_trip_through_their_rows_test() -> Nil {
           points_total:,
           level:,
           book:,
+          gates: [],
           rows: limited_action_set.rows(saved:),
         )
       assert again == saved as "the rows of the sets read back as the same sets"
     },
   )
+}
+
+/// Spellslinger's Spell4Base 23274 (level 16), which AMP 196 unlocks: an AMP the class reaches
+/// by the chain 178, 182, 183, 184, 185, 196.
+const gated_ability = 23_274
+
+const gating_chain = [178, 182, 183, 184, 185, 196]
+
+/// A reset that removes the AMP that gates an ability locks it again, with the frames of a save:
+/// 0x019D for the bar (`opcode.0x19d`), 0x01A0 at tier 0 (`opcode.0x1a0`, and
+/// `Prerequisite.prerequisiteTypeId.227` for the gate) and 0x0169 for the points.
+pub fn a_reset_locks_only_the_abilities_whose_gating_amp_it_removes_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = fixture_tables.shared()
+  let player =
+    support.player_of(tables:, class_id: support.spellslinger, level: 50)
+  let class_bar =
+    support.class_abilities_of(tables:, class_id: support.spellslinger)
+  let own = support.own_bar(class_id: support.spellslinger)
+  let gated_bar =
+    list.index_map(own, fn(id, slot) {
+      case slot {
+        3 -> gated_ability
+        _ -> id
+      }
+    })
+  let raised = 27_638
+  // Ascending, the order the entry holds them in.
+  let amps = list.append(gating_chain, [220])
+  // Sets 0 and 1 alike: the ability raised to tier 5, the one tier row it holds (Spell4 49054),
+  // another to tier 2, the AMPs.
+  let entered = fn(bar) {
+    support.judged_with_rows(
+      tables:,
+      class_id: support.spellslinger,
+      level: 50,
+      rows: support.with_rows(
+        slots: list.append(
+          support.rows_of(set: 0, ids: bar),
+          support.rows_of(set: 1, ids: gated_bar),
+        ),
+        tiers: [
+          #(0, gated_ability, 5),
+          #(0, raised, 2),
+          #(1, gated_ability, 5),
+          #(1, raised, 2),
+        ],
+        amps: list.flat_map([0, 1], fn(set) {
+          list.map(amps, fn(id) { #(set, id) })
+        }),
+      ),
+    ).saved
+  }
+  let reset = fn(saved, remaining) {
+    limited_action_set.reset(
+      tiers: spell_tier.tiers(tables:),
+      player:,
+      saved:,
+      class_bar:,
+      remaining: list.map(remaining, EldanAugmentationId),
+    )
+  }
+  let tiers_held = fn(saved, set) {
+    limited_action_set.held_tiers(saved:, set:)
+    |> list.map(fn(held) { #({ held.0 }.value, held.1) })
+  }
+  let set_1 = fn(saved) {
+    let rows = limited_action_set.rows(saved:)
+    #(
+      list.filter(rows.slots, fn(row) { row.action_set == 1 }),
+      list.filter(rows.tiers, fn(row) { row.action_set == 1 }),
+      list.filter(rows.amps, fn(row) { row.action_set == 1 }),
+    )
+  }
+  [
+    #("a Full reset", gated_bar, []),
+    #("the ability not on the bar", own, []),
+    #("a partial reset that keeps another AMP", gated_bar, [220]),
+  ]
+  |> list.each(fn(row) {
+    let #(name, bar, remaining) = row
+    let before = entered(bar)
+    assert support.held_ids(tables:, saved: before) == bar
+      && support.held_amp_ids(before, 0) == amps
+      && list.key_find(tiers_held(before, 0), gated_ability) == Ok(5)
+      as { name <> ": the entry keeps the rows" }
+    let #(after, frames) = reset(before, remaining)
+    let emptied =
+      list.map(bar, fn(id) {
+        case id == gated_ability {
+          True -> 0
+          False -> id
+        }
+      })
+    assert support.held_ids(tables:, saved: after) == emptied
+      as { name <> ": the locked ability's slot is empty" }
+    assert tiers_held(after, 0) == [#(raised, 2)]
+      as { name <> ": its raised tier is dropped and the other kept" }
+    assert support.held_amp_ids(after, 0) == remaining
+      as { name <> ": set 0 holds what remains" }
+    assert list.map(frames, fn(frame) { frame.message_id })
+      == [0x019D, 0x01A0, 0x0169]
+      as { name <> ": the bar, the tiers and the points" }
+    let sent = support.the_action_set(frames:)
+    assert sent.action_set_index == 0
+      && sent.result == 1
+      && sent.shortcuts == shortcuts(emptied)
+      as { name <> ": 0x019D holds the bar without it" }
+    let shown = ability_book_support.tiers_in(frames:)
+    let tier_sent = fn(base) {
+      list.find(shown, fn(entry) { entry.spell4_base_id == base })
+      |> result.map(fn(entry) { entry.tier })
+    }
+    assert tier_sent(gated_ability) == Ok(0) && tier_sent(raised) == Ok(2)
+      as { name <> ": 0x01A0 shows the locked ability at tier 0" }
+    assert ability_points_support.points_in(frames:) == [#(40, 41)]
+      as { name <> ": only the other ability's 1 point stays spent" }
+    assert set_1(after) == set_1(before) as { name <> ": set 1 is untouched" }
+  })
+  // AMP 220 gates no ability.
+  let before = entered(gated_bar)
+  let #(after, frames) = reset(before, gating_chain)
+  assert frames == [] as "no ability is locked, so none of the three frames"
+  assert support.held_amp_ids(after, 0) == gating_chain
+    && limited_action_set.rows(saved: after).slots
+    == limited_action_set.rows(saved: before).slots
+    && limited_action_set.rows(saved: after).tiers
+    == limited_action_set.rows(saved: before).tiers
+    && set_1(after) == set_1(before)
+    as "only set 0's AMP list changes"
+}
+
+// ---- the switch of the active set, 0x0174 ----
+
+/// The saved sets of a character who opened set 1 and saved nothing.
+fn opened_one() -> limited_action_set.Saved {
+  let #(saved, _) =
+    limited_action_set.with_opened(saved: limited_action_set.none(), sets: [1])
+  saved
+}
+
+pub fn each_switch_refusal_answers_its_spec_error_and_changes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let saved = opened_one()
+  let alive = support.player(tables: fixture_tables.shared(), level: 50)
+  let dead = Player(..alive, dead: True)
+  let fighting = Player(..alive, in_combat: True)
+  let both = Player(..alive, dead: True, in_combat: True)
+  list.each(
+    [
+      // The set asked, the player, the error, and what the row shows.
+      #(4, alive, 1, "4 is above the four sets"),
+      #(7, alive, 1, "7 is above the four sets"),
+      #(0, alive, 2, "set 0 is the one played"),
+      #(1, dead, 4, "a dead player"),
+      #(1, fighting, 3, "a player in combat"),
+      #(2, alive, 5, "set 2 is not open"),
+      #(4, both, 1, "the index is judged before the player's state"),
+      #(0, both, 2, "the set played is judged before death"),
+      #(1, both, 4, "death is judged before combat"),
+      #(2, fighting, 3, "combat is judged before the lock"),
+      #(2, dead, 4, "death is judged before the lock"),
+    ],
+    fn(row) {
+      let #(index, player, error, shows) = row
+      let #(after, effects) = support.switched(saved:, player:, index:)
+      assert after == saved as shows
+      let frames = support.frames_of(effects:)
+      assert support.switch_answers(frames) == [#(index, error)] as shows
+      assert list.length(frames) == 1 as shows
+      let assert [#(LogWarning, _)] = support.logs_of(effects:) as shows
+    },
+  )
+}
+
+pub fn an_ok_switch_sends_0x175_then_the_new_sets_bar_tiers_points_and_amps_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let set_1 = [20_684, 27_638, 20_325, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  let rows =
+    store.ActionSets(
+      ..support.with_rows(
+        slots: support.rows_of(set: 1, ids: set_1),
+        tiers: [#(0, 27_638, 4), #(1, 20_684, 2)],
+        amps: [#(0, 204), #(1, 220)],
+      ),
+      opened_sets: [1],
+    )
+  let before =
+    support.judged_with_rows(
+      tables:,
+      class_id: support.spellslinger,
+      level: 50,
+      rows:,
+    ).saved
+  let player = support.player(tables:, level: 50)
+  let #(after, effects) = support.switched(saved: before, player:, index: 1)
+  let frames = support.frames_of(effects:)
+  assert cast_support.ids(frames:) == [0x0175, 0x019D, 0x01A0, 0x0169, 0x01A3]
+  assert support.logs_of(effects:) == []
+  assert support.switch_answers(frames) == [#(1, 0)]
+  let bar = support.the_action_set(frames:)
+  assert bar.action_set_index == 1 && bar.result == 1
+  assert bar.shortcuts == shortcuts(set_1)
+    as "every slot is written, so none of set 0's stays"
+  let shown = ability_book_support.tiers_in(frames:)
+  assert list.all(shown, fn(tier) { tier.action_set_index == 1 })
+  assert list.contains(shown, ability_tier.AbilityTier(20_684, 2, 1))
+  assert list.contains(shown, ability_tier.AbilityTier(27_638, 1, 1))
+    as "set 0 holds it at tier 4, set 1 at tier 1"
+  let total = player.points_total
+  assert ability_points_support.points_in(frames:) == [#(total - 1, total)]
+    as "set 1's one tier above 1 costs 1 point"
+  assert support.amp_lists_in(frames:) == [#(1, [220])]
+  assert limited_action_set.rows(saved: after).active == 1
+}
+
+pub fn a_save_for_the_active_set_after_a_switch_is_judged_by_that_set_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let player = support.player(tables: fixture_tables.shared(), level: 4)
+  let #(switched, _) = support.switched(saved: opened_one(), player:, index: 1)
+  let #(saved, effects) =
+    support.taken(
+      saved: switched,
+      level: 4,
+      body: support.body(ids: support.ids_a, set: 1),
+    )
+  assert support.the_action_set(frames: support.frames_of(effects:)).result == 1
+    as "set 1 is the active set: its save is taken"
+  assert limited_action_set.rows(saved:).slots
+    == support.rows_of(set: 1, ids: support.ids_a)
+  let #(after, effects) =
+    support.taken(
+      saved:,
+      level: 4,
+      body: support.body(ids: support.ids_b, set: 0),
+    )
+  let answer = support.the_action_set(frames: support.frames_of(effects:))
+  assert answer.result == 40 && answer.action_set_index == 1
+    as "set 0 is no longer the active set"
+  assert after == saved
 }

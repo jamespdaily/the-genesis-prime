@@ -489,8 +489,10 @@ pub fn said(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
     case sent.1 {
       creature.Broadcast(news: PeerNews(news:, ..), ..) ->
         Ok(creature_news_support.name_of(news))
-      creature.Relay(..) | creature.Snapshot(..) | creature.Expired(..) ->
-        Error(Nil)
+      creature.Relay(..)
+      | creature.Snapshot(..)
+      | creature.Expired(..)
+      | creature.Slain(..) -> Error(Nil)
     }
   })
 }
@@ -527,36 +529,35 @@ pub fn strike(
   damage damage: Int,
   controls controls: List(strike_tell.ControlTell),
 ) -> creature.Message {
-  creature.Strike(
-    tell: Strike(
-      key: Key(cast_id: 1, occasion: strike_tell.AtGo(phase: 0), unit_id: 7),
-      from: step.Unit(map_support.address(number: 1)),
-      striker: PlayerStriker(
-        unit_id: 10,
-        place: map_spawn_support.at(from_x),
-        seq: 1,
-        hit_radius: place_support.player_hit_radius,
-        dead: False,
-        rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
-      ),
-      offence: Offence(
-        blows: [
-          Blow(
-            spell4_effects_id: 1,
-            damage_type: 3,
-            damage: Worked(damage),
-            delay_ms: 0,
-            threat_multiplier: 1.0,
-          ),
-        ],
-        crit_chance: 0.0,
-        crit_severity: 1.5,
-        strikethrough: 0.0,
-      ),
-      controls:,
-      gates: [],
+  creature.Strike(tell: Strike(
+    key: Key(cast_id: 1, occasion: strike_tell.AtGo(phase: 0), unit_id: 7),
+    from: step.Unit(map_support.address(number: 1)),
+    striker: PlayerStriker(
+      unit_id: 10,
+      place: map_spawn_support.at(from_x),
+      seq: 1,
+      hit_radius: place_support.player_hit_radius,
+      dead: False,
+      rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
     ),
-  )
+    offence: Offence(
+      blows: [
+        Blow(
+          spell4_effects_id: 1,
+          damage_type: 3,
+          damage: Worked(damage),
+          delay_ms: 0,
+          threat_multiplier: 1.0,
+        ),
+      ],
+      crit_chance: 0.0,
+      crit_severity: 1.5,
+      strikethrough: 0.0,
+    ),
+    controls:,
+    gates: [],
+    stack: None,
+  ))
 }
 
 /// A knockback of 10 units, 375 ms in flight, away from x = `from_x`.

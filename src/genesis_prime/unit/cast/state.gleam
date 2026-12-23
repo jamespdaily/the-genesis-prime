@@ -87,6 +87,9 @@ pub type Caster {
     /// alternate each bag ability names (`spell_plan.book`). A swap under Spell Surge needs
     /// the alternate's base in it (`GetAbilityBookSpell`, `0x1403bad30`).
     book: List(Spell4BaseId),
+    /// The bag abilities an AMP gates whose AMP the active set does not hold
+    /// (`ability_book.locked`): a press of one is refused as an unknown spell.
+    locked: List(Spell4BaseId),
     /// Spell Surge's spell, GameFormula 913's dataint0 (`spell_surge.spell`): a node of it on
     /// the player's unit is the surge (`IsSpellSurgeActive`, `0x1405e7d10`).
     surge_spell: Spell4Id,
@@ -317,6 +320,11 @@ pub type Effect {
   /// leaving or dying changes nothing. A creature of another life drops it, and so does one
   /// that lies dead or is already gone.
   CreatureDespawns(unit_id: Int, life: Int, went_at_ms: Int, delay_ms: Int)
+  /// The DespawnUnit row of an activate spell removes the unit the cast used, `delay_ms` after
+  /// `went_at_ms`, the monotonic time of the cast's last go. The connection tells the creature
+  /// through its map when its picture shows the unit a living creature, since the activate
+  /// cast strikes no unit that names its life.
+  UsedUnitDespawns(unit_id: Int, went_at_ms: Int, delay_ms: Int)
   /// The UnitStateSet rows of the caster's spell hold their states on the creature `unit_id`
   /// whose life the go struck, each from `went_at_ms`, the monotonic time of the go, plus its
   /// delay for its duration (`HitCreature`). `rows` are the go's rows for
@@ -544,7 +552,7 @@ pub type OnCreature {
 /// or property modifier on another player. A change on a player keeps the address the go
 /// told it by, which its end is told by whether or not the caster still sees the player,
 /// and the spell, stack and time of the go, which a later cast of the same stack that finds
-/// no node of this one to push off ends it by (`lasting.stack_pushed_off`).
+/// no node of this one to push off ends it by (`lasting.own_pushed_off`).
 pub type OnUnit {
   HeldOnCreature(creature: OnCreature)
   HeldOnPlayer(
@@ -662,6 +670,7 @@ pub type Due {
     counted_with: AdvanceWith,
     from: Option(PressedFrom),
     fired: Bool,
+    placed: Option(Place),
   )
   /// The earliest node of the lingering cast `cast_id` ends: its units' 0x811, or
   /// the finish when no node is left.
@@ -927,6 +936,9 @@ pub type Resolution {
     stage: Option(Int),
     proxied: Bool,
     primary_target: PressTarget,
+    /// The point a 0x9b placed, judged and placed where the caster stands when the press
+    /// is taken: at once, or at its release. None for every other press.
+    point: Option(PlacedPoint),
     logs: List(Effect),
   )
 }
@@ -934,8 +946,8 @@ pub type Resolution {
 /// The primary target of the cast a bag press starts, as its spell's targeting kind
 /// judged the unit the press named (genesis_prime/unit/cast/press `at_a_unit`): the
 /// caster, another player in the caster's sight (`Caster.players_in_sight`), or a creature
-/// the picture shows. A cast on the ground or of a kind the server does not read is on the
-/// caster.
+/// the picture shows. A cast placed on the ground (0x9b) is on the caster, a guess of this
+/// project: the message names no unit.
 pub type PressTarget {
   OnCaster
   OnPlayer(unit_id: Int)
@@ -945,10 +957,21 @@ pub type PressTarget {
   OnNamedCreature(unit_id: Int, seen: CreatureSeen)
 }
 
+/// The point a 0x9b press placed on the ground, as the client sent it.
+pub type PlacedPoint {
+  PlacedPoint(x: Float, y: Float, z: Float)
+}
+
 /// What the caster's picture showed of a creature when a press named it: whether it lives,
 /// the crowd-control states it held and where it stood.
 pub type CreatureSeen {
-  CreatureSeen(alive: Bool, held: List(CrowdControlState), body: activate.Body)
+  CreatureSeen(
+    alive: Bool,
+    held: List(CrowdControlState),
+    body: activate.Body,
+    /// A harvest node the caster may not gather.
+    barred: Bool,
+  )
 }
 
 /// Why a press is refused before it starts a cast: the unit it names, or the spell.
@@ -1030,6 +1053,10 @@ pub type PressedFrom {
   /// point (`RecallBind`): its last go raises `Completed` with the action, and the cast counts
   /// no objective.
   Recall(action: RecallAction)
+  /// A press of the Escape House button, which presses the Escape House item's bag slot
+  /// (`0x14077faa0`): its last go raises `Completed`, which places the player at its plot's
+  /// arrival place, and the cast counts no objective.
+  Escape
   /// A press of Craft at a station (`opcode.0x852`): its last go raises `Completed` with the
   /// station, the recipe and the count, and the cast counts no objective. A cast that ends
   /// before its last go tells the client the result 0x853 with pass 0.
@@ -1052,6 +1079,7 @@ pub fn passed_in_of(live live: Live) -> Option(Float) {
     Some(Item(passed_in:, ..)) -> Some(passed_in)
     Some(QuestButton)
     | Some(Recall(..))
+    | Some(Escape)
     | Some(Craft(..))
     | Some(RapidTransport(..))
     | None -> None
@@ -1070,12 +1098,13 @@ pub fn named_unit(
 
 /// What a child of this cast takes from what pressed it: an item's use, so the child's
 /// heals read the item's value too; never a quest button, whose objective only the cast
-/// itself counts, nor a recall, which holds no value for a child to read.
+/// itself counts, nor a recall or an escape, which holds no value for a child to read.
 pub fn handed_down(live live: Live) -> Option(PressedFrom) {
   case live.pressed {
     Some(Item(..) as from) -> Some(from)
     Some(QuestButton)
     | Some(Recall(..))
+    | Some(Escape)
     | Some(Craft(..))
     | Some(RapidTransport(..))
     | None -> None
@@ -1101,6 +1130,8 @@ pub type Activating {
     by_item: Bool,
     /// The spell's Activate rows, which the go lists on the unit.
     effects: List(activate.ActivateEffect),
+    /// The spell's DespawnUnit rows that remove the unit, which the last go tells.
+    despawns: List(activate.UsedUnitDespawn),
     /// The BindPoint id the cast's last go binds the player at: the bind cast of a Transmat
     /// Terminal (`cast.bind`) names its own, any other activate cast none.
     bind_point_id: Option(Int),
@@ -1149,9 +1180,14 @@ pub type Live {
     /// creature. None unless a Targeted press named a creature the picture shows, and for a
     /// child started on the caster, on a player or on a struck unit.
     named_creature: Option(Int),
-    /// The caster's pose when the cast started, which its 0x7fd or 0x7ff carries and the
-    /// client stores once (`0x14053a210.held_position`).
+    /// The caster's pose when the cast started, or its placed point with the caster's yaw,
+    /// which its 0x7fd or 0x7ff carries and the client stores once
+    /// (`0x14053a210.held_position`).
     started_at: area.Pose,
+    /// Where a cast placed on the ground is: the placed point, with the caster's world and
+    /// yaw as they were when it started. A child of its Proxy takes it; a proc's cast does
+    /// not. None for a cast that starts where its caster stands.
+    placed: Option(Place),
     /// How many of its gos have been sent.
     gone: Int,
     /// How many of its gos have been asked: the pulse a channel's cost is paid at is
@@ -1225,6 +1261,8 @@ pub type Lingering {
     named_creature: Option(Int),
     /// Whether the cast belongs to a proc's result, as on its `Live` cast.
     fired: Bool,
+    /// Where the cast was placed, as on its `Live` cast.
+    placed: Option(Place),
   )
 }
 
@@ -1314,6 +1352,7 @@ pub type ItemPress {
     spell4_id: Int,
     place: ItemPlace,
     teaches: List(Int),
+    open_sets: List(Int),
   )
 }
 
@@ -1617,7 +1656,8 @@ pub type UsedUnit {
     /// A static object has no death and is alive.
     alive: Bool,
     /// Whether the server offers the unit's use now: an open objective counts it and its
-    /// bit is clear (`objective.use_targets`). The client sends 0xb3 only for a unit whose
+    /// bit is clear (`objective.use_targets`), or a path mission of the character's path
+    /// offers it (`path_target.offers`). The client sends 0xb3 only for a unit whose
     /// interaction it offers.
     offered: Bool,
   )
@@ -1750,6 +1790,8 @@ pub type Holder {
     /// Whether the cast belongs to a proc's result (`Live.fired`), which its children and
     /// the events of its ticks follow.
     fired: Bool,
+    /// Where the cast was placed (`Live.placed`), which the children of its ticks take.
+    placed: Option(Place),
   )
 }
 
@@ -1785,6 +1827,7 @@ pub fn holder_of(
         handed_down: handed_down(live:),
         named_creature: live.named_creature,
         fired: live.fired,
+        placed: live.placed,
       ))
     Error(Nil), Ok(lingering) ->
       Ok(Holder(
@@ -1798,6 +1841,7 @@ pub fn holder_of(
         handed_down: lingering.handed_down,
         named_creature: lingering.named_creature,
         fired: lingering.fired,
+        placed: lingering.placed,
       ))
     Error(Nil), Error(Nil) -> Error(Nil)
   }
@@ -2173,6 +2217,7 @@ pub fn without_cancels(
       | TargetChangeStarts(..)
       | ForcedMoveStarts(..)
       | CreatureDespawns(..)
+      | UsedUnitDespawns(..)
       | CreatureHoldsUnitStates(..)
       | TargetChangeEnds(..)
       | CreatureControlsEnd(..)

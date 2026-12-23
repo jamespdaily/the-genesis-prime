@@ -1,20 +1,48 @@
 #!/bin/sh
-# Runs the named test files, each once, with the project's environment loaded:
+# Runs the tests of the named files in one start of the test runner, with the project's environment loaded:
 #
 #   scripts/workflow/run_tests test/a_test.gleam test/b_test.gleam
 #
-# unitest takes one positional file filter, so each file is one `gleam test -- FILE` run, in the order
-# named, and a file named twice runs once. A run's start-up is 16 to 19 s whatever it runs, so name
-# only the files you touched. The status is 0 when every run passed and 1 when any failed; a run that
-# fails does not stop the ones after it.
+# unitest takes one positional file but any number of `--test MODULE.TEST`, so the script names every public
+# `..._test` function of the files, each file once. A run by name also leaves the full run's warm-up out
+# (test/genesis_prime_test.gleam): one start for each file, with the warm-up in each, made 60 files take 25
+# minutes, 6 of them tests. The status is the runner's: 0 when every test passed. It is 2, and nothing runs, when
+# no file is named or a named file has no test. The run waits for its turn in the machine's test queue
+# (scripts/workflow/test_place.py); status 75 says there was no room and nothing ran. `gleam test` exits 0 when
+# the VM it started dies (four runs that ran out of literal memory looked green), so a run also fails when
+# unitest has not written its report, which it does as a run ends.
 set -eu
 [ "$#" -gt 0 ] || { echo "usage: scripts/workflow/run_tests <test/file_test.gleam>..." >&2; exit 2; }
 here=$(dirname "$0")
-status=0
+# Read before the wait, so a wrong name is refused at once, and again after it, since a file may change meanwhile.
 done_files=" "
+chosen=""
 for file in "$@"; do
   case "$done_files" in *" $file "*) continue ;; esac
   done_files="$done_files$file "
-  "$here/with_env" gleam test -- "$file" || status=1
+  module=${file#test/}
+  names=""
+  if [ "$module" != "$file" ] && [ -f "$file" ]; then
+    names=$(sed -n 's/^pub fn \([a-z0-9_]*_test\)(.*/\1/p' "$file")
+  fi
+  [ -n "$names" ] || { echo "run_tests: $file is no file under test/ with a test in it; NOTHING WAS RUN" >&2; exit 2; }
+  for name in $names; do
+    chosen="$chosen --test ${module%.gleam}.$name"
+  done
 done
+if [ -z "${GENESIS_TEST_PLACE_HELD:-}" ]; then
+  export GENESIS_TEST_PLACE_HELD=1
+  exec python3.13 -I "$here/test_place.py" "$0" "$@"
+fi
+reports=$(mktemp -d "${TMPDIR:-/tmp}/genesis-run-tests.XXXXXX")
+trap 'rm -rf "$reports"' EXIT
+trap 'exit 143' HUP INT TERM
+status=0
+# Module paths and function names hold no space and no pattern, so the words split where they should.
+# shellcheck disable=SC2086
+"$here/with_env" gleam test -- $chosen --json-report "$reports/run.json" || status=$?
+if [ "$status" -eq 0 ] && [ ! -f "$reports/run.json" ]; then
+  echo "run_tests: the test VM died before the run ended, so the tests DID NOT PASS; its last lines say why" >&2
+  status=1
+fi
 exit "$status"

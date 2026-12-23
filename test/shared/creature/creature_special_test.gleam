@@ -22,24 +22,30 @@ import genesis_prime/data/content/refusal.{Refusal, RowId}
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/id.{Spell4CCConditionsId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_cc_conditions
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/shared/combat/area
+import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_special.{type Row, Ref, Row}
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/unit/unit_properties
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
@@ -224,11 +230,147 @@ pub fn an_auto_attack_listed_as_a_special_is_refused_for_its_missing_area_row_te
   // Spell4 33251, `[AUTO-ATTACK]` Yeti Auto-Attack #1: no cast prerequisite, innate cost or
   // target condition, its damage rows 184751 and 184829 (type 8, phaseFlags -1, no tickTime)
   // carry only the difficulty prerequisites, the plan reads one go at 0 that they name, and
-  // spell4AoeTargetConstraintsId is 0 (`table_rows -- Spell4`, `-- Spell4Effects spellId=33251`):
-  // the area rule is the first it breaks.
-  assert rule_of(row: special(spell4_id: 33_251))
-    == "the special Spell4 33251 of Creature2 12212 is refused: Spell4 33251 has no area row (spell4AoeTargetConstraintsId 0), so its telegraph selects nobody"
-    as "a cast time of 0 is no reason to refuse; the missing area is"
+  // spell4AoeTargetConstraintsId is 0 (`table_rows -- Spell4`, `-- Spell4Effects spellId=33251`).
+  // Both rows are aimed at the cast's own target (targetFlags 2) and the targeting kind is 1,
+  // so it loads as a cast at its target (test 8's table), a cast time of 0 being no reason to
+  // refuse it; the area rule it broke is the one that no longer applies.
+  assert refused_over(
+      tables: fixture_tables.shared(),
+      creature_id: 12_212,
+      spell4_ids: [33_251],
+    )
+    == []
+    as "a cast time of 0 with no area row, aimed at its target alone, loads"
+  // Synthetic: the same spell whose Spell4Base 19252 names the Spell4TargetMechanics row 1
+  // (targetType 0, the caster) is cast at no target, so no unit is the one it strikes and the
+  // missing area is the rule it breaks, by name.
+  let by_name =
+    refused_when(spell4_id: 33_251, table: "Spell4Base", id: 19_252, cells: [
+      #("spell4TargetMechanicId", Integer(1)),
+    ])
+  assert by_name
+    == "the special Spell4 33251 of Creature2 12212 is refused: Spell4 33251 has no area row (spell4AoeTargetConstraintsId 0), so its telegraph selects nobody, and it is not aimed at its cast's own target alone: its Spell4TargetMechanics targetType is 0, not 1 (the cast at its target)"
+    as "a spell of kind 0 with no area row is still refused by name"
+}
+
+/// The cast of the one special of Rootbrute Grimspore (Creature2 12212) with the Spell4, as the
+/// fixture's rows load it into a spawn.
+fn cast_of_special(spell4_id spell4_id: Int) -> creature_combat.Cast {
+  let assert [loaded] =
+    spawn_support.special_creature(number: 1, creature_id: 12_212, spell4_id:).combat.specials
+    as "the kind lists the one special and the spawn carries it"
+  loaded.attack.cast
+}
+
+pub fn a_special_with_no_area_row_aimed_only_at_the_casts_target_loads_as_an_aimed_cast_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each spell has spell4AoeTargetConstraintsId 0 and every row but its delay rows at
+  // targetFlags 2, and its Spell4Base names the Spell4TargetMechanics row 3 (targetType 1, the
+  // cast at its target); the client never reads targetFlags, so the aim is a marked guess
+  // (`table_rows -- Spell4Effects spellId=N`, `-- Spell4Base`, `-- Spell4TargetMechanics`).
+  list.each(
+    [
+      #(
+        57_627,
+        1000,
+        "Stemdragon Stun: damage 137743 and Stun 138106, range 25",
+      ),
+      #(57_057, 2250, "Snoglug Drag: damage, forced move and state rows"),
+      #(
+        79_582,
+        0,
+        "Gribbon Auto-Attack: damage 209642 and state 209644, a cast time of 0",
+      ),
+    ],
+    fn(row) {
+      let #(spell4_id, cast_ms, what) = row
+      assert refused_over(
+          tables: fixture_tables.shared(),
+          creature_id: 12_212,
+          spell4_ids: [spell4_id],
+        )
+        == []
+        as {
+          "Spell4 " <> int.to_string(spell4_id) <> " (" <> what <> ") loads"
+        }
+      let assert creature_combat.TargetAlone(cast_ms: loaded_cast_ms, ..) =
+        cast_of_special(spell4_id:)
+        as {
+          "Spell4 "
+          <> int.to_string(spell4_id)
+          <> " loads as a cast at its target"
+        }
+      assert loaded_cast_ms == cast_ms as "the cast time is the spell's own"
+    },
+  )
+  // Refused by name: the first row or kind the aim breaks. Spell 57627's rows are changed one
+  // at a time (the damage row 137743), then its Spell4Base 37194 names
+  // other Spell4TargetMechanics rows (id 1: type 0, id 6: type 2, id 17: type 6, id 18: type 7).
+  list.each(
+    [
+      #(
+        137_743,
+        4,
+        "a damage row aimed at foes around the caster (targetFlags 4)",
+      ),
+      #(137_743, 6, "a damage row aimed at both of them (targetFlags 6)"),
+      #(
+        137_743,
+        1,
+        "a damage row aimed at the caster alone (targetFlags 1 beside the state row's 2)",
+      ),
+    ],
+    fn(row) {
+      let #(effect_id, flags, what) = row
+      let rule =
+        refused_when(
+          spell4_id: 57_627,
+          table: "Spell4Effects",
+          id: effect_id,
+          cells: [
+            #("targetFlags", Integer(flags)),
+          ],
+        )
+      assert string.contains(
+          rule,
+          "Spell4 57627 has no area row (spell4AoeTargetConstraintsId 0)",
+        )
+        && string.contains(
+          rule,
+          "Spell4Effects "
+            <> int.to_string(effect_id)
+            <> " has targetFlags "
+            <> int.to_string(flags)
+            <> ", not 2",
+        )
+        as { what <> " is refused naming the row: " <> rule }
+    },
+  )
+  list.each([#(1, 0), #(6, 2), #(17, 6), #(18, 7)], fn(mechanic) {
+    let #(mechanic_id, target_type) = mechanic
+    let rule =
+      refused_when(spell4_id: 57_627, table: "Spell4Base", id: 37_194, cells: [
+        #("spell4TargetMechanicId", Integer(mechanic_id)),
+      ])
+    assert string.contains(
+      rule,
+      "its Spell4TargetMechanics targetType is "
+        <> int.to_string(target_type)
+        <> ", not 1",
+    )
+      as {
+        "a cast of targeting kind "
+        <> int.to_string(target_type)
+        <> " is refused naming the kind: "
+        <> rule
+      }
+  })
+  // Spell 42588 (Malgrave Small Dust Storm): every row at targetFlags 2 and kind 1 like the
+  // rest, but Spell4Telegraph 6458 draws one telegraph for it, which the load does not place.
+  let rule = rule_of(row: special(spell4_id: 42_588))
+  assert string.contains(rule, "Spell4 42588 has no area row")
+    && string.contains(rule, "Spell4Telegraph 6458")
+    as { "spell 42588 is refused naming its telegraph: " <> rule }
 }
 
 pub fn a_channel_the_creatures_round_cannot_carry_is_refused_by_name_test() -> Nil {
@@ -316,6 +458,55 @@ pub fn a_cast_with_two_damage_gos_loads_and_holds_after_its_last_go_test() -> Ni
     as "the damage row strikes at gos 1 and 2, and the creature holds 500 ms after go 3"
 }
 
+/// The blows of the one special of Rootbrute Grimspore (Creature2 12212) with the Spell4, as the
+/// load builds it and `values_of` works them out.
+fn blows_of_special(spell4_id spell4_id: Int) -> List(hit.Blow) {
+  let spawn =
+    spawn_support.special_creature(number: 1, creature_id: 12_212, spell4_id:)
+  let assert [special] =
+    spawn.values_of(
+      spawn:,
+      properties: unit_properties.of_creature(
+        bases: spawn.bases,
+        level: spawn.level,
+      ),
+    ).combat.specials
+    as "the kind lists the one special and the spawn carries it"
+  special.attack.offence.blows
+}
+
+pub fn a_special_reading_a_target_vital_loads_and_its_blow_waits_for_the_struck_unit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 41004: damage row 91684 (damage type 3, type 7 x 0.4: the target's maximum health) and a
+  // state row 138608 (`table_rows -- Spell4Effects spellId=41004`). The kind load takes it, and its
+  // blow holds the amount the struck unit's vitals complete (`hit.ByTarget`), not a whole number.
+  // Spell4 55632 (Claw Slam) has no parameter of the target's, so its blow is worked at load.
+  assert refused_over(
+      tables: fixture_tables.shared(),
+      creature_id: 12_212,
+      spell4_ids: [41_004],
+    )
+    == []
+    as "the kind load takes Spell4 41004, whose damage row reads the target's maximum health"
+  assert list.map(blows_of_special(spell4_id: 41_004), fn(blow) {
+      #(blow.spell4_effects_id, blow.damage_type, is_by_target(blow.damage))
+    })
+    == [#(91_684, 3, True)]
+    as "the blow of row 91684 waits for the struck unit's vitals"
+  assert list.map(blows_of_special(spell4_id: 55_632), fn(blow) {
+      #(blow.spell4_effects_id, is_by_target(blow.damage))
+    })
+    == [#(132_749, False)]
+    as "a row with no target vital keeps the amount worked at load"
+}
+
+fn is_by_target(amount amount: hit.Amount) -> Bool {
+  case amount {
+    hit.ByTarget(..) -> True
+    hit.Worked(..) -> False
+  }
+}
+
 pub fn a_cast_that_strikes_before_its_last_go_loads_test() -> Nil {
   use <- owned_test.run(60_000)
   // Claw Slam 55632: Spell4Effects 132749 (damage, phaseFlags 1) names go 0 of two; the delay
@@ -359,6 +550,24 @@ pub fn a_special_none_of_whose_strike_gos_has_a_hit_row_drawn_is_refused_by_name
   // 5529`): the cast strikes nobody, whatever creature casts it.
   let rule = rule_of(row: special(spell4_id: 47_746))
   assert string.contains(rule, "47746")
+    && string.contains(rule, "strikes nobody")
+    as "the refusal names the spell and says no strike go can strike"
+}
+
+pub fn a_special_whose_only_shaped_go_moves_the_creature_strikes_nobody_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Synthetic: Spell4 35556's damage rows name gos 2, 3 and 4 and its move row 71867 names go 1
+  // (`table_rows -- Spell4Effects spellId=35556`). Its three hit rows drawn at go 1 alone leave no
+  // damage a shape, and a go that only moves the creature strikes nobody.
+  let rule = {
+    use tables <- fixture_tables.changes(
+      edits: list.map([624, 625, 626], fn(id) {
+        #("TelegraphDamage", id, [#("phaseFlags", Integer(2))])
+      }),
+    )
+    rule_on(tables:, row: special(spell4_id: 35_556))
+  }
+  assert string.contains(rule, "35556")
     && string.contains(rule, "strikes nobody")
     as "the refusal names the spell and says no strike go can strike"
 }
@@ -474,6 +683,28 @@ pub fn a_target_conditions_row_that_masks_no_state_loads_the_special_test() -> N
     as "the load refuses nothing of the special"
 }
 
+/// The no-area refusal is a rule of its own (`creature_attack`'s sentence): a cast with no area
+/// row that is not aimed at its own target alone stays refused, and the other refusals of the
+/// area row are unchanged by the lift.
+pub fn a_refused_area_row_special_other_than_the_no_area_case_stays_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 55317 (Earthen Roar): damage row 131967 is targetFlags 4, so with no area row the
+  // refusal names that row (Spell4Effects 131967, targetFlags 4).
+  let no_area_with_row =
+    roar_refused_when(table: "Spell4", id: 55_317, cells: [
+      #("spell4AoeTargetConstraintsId", Integer(0)),
+    ])
+  assert string.contains(
+      no_area_with_row,
+      "has no area row (spell4AoeTargetConstraintsId 0)",
+    )
+    && string.contains(
+      no_area_with_row,
+      "Spell4Effects 131967 has targetFlags 4, not 2",
+    )
+    as "a roar with no area row stays refused, naming the row that aims at foes around the caster"
+}
+
 pub fn the_refusals_each_name_what_the_changed_row_of_earthen_roar_breaks_test() -> Nil {
   use <- owned_test.run(60_000)
   // Synthetic: each change is one cell of a real row of Spell4 55317 (Spell4Effects 131967
@@ -500,6 +731,15 @@ pub fn the_refusals_each_name_what_the_changed_row_of_earthen_roar_breaks_test()
     "no area row",
   )
     as "a cast with no area selects nobody"
+  // Row a_refused_area_row_special_other_than_the_no_area_case_stays_refused_test: a roar whose
+  // area row is kept still names its own area refusal, not the no-area sentence.
+  assert !string.contains(
+    roar_refused_when(table: "Spell4", id: 55_317, cells: [
+      #("spell4CCConditionsIdTarget", Integer(99)),
+    ]),
+    "has no area row",
+  )
+    as "a refusal other than the no-area case does not say the area row is missing"
   assert string.contains(
     roar_refused_when(table: "Spell4Effects", id: 131_967, cells: [
       #("phaseFlags", Integer(0)),
@@ -542,7 +782,7 @@ pub fn a_special_reading_technology_magic_or_stamina_is_taken_at_the_special_loa
   // Synthetic: Earthen Roar's damage row 131967 reads Strength (1) and Assault Power (12).
   // `0x140566d40` sums parameter x stat for the types 2 (Dexterity), 3 (Technology), 4 (Magic),
   // 5 (Wisdom) and 11 (Stamina) too, for a creature as for a player, so the special is
-  // taken with its first parameter moved to each; type 7, the target's maximum health, is a
+  // taken with its first parameter moved to each; type 8, the caster's maximum health, is a
   // vital the creature's formula does not read, and the load refuses it with the row.
   list.each([2, 3, 4, 5, 11], fn(kind) {
     use tables <- fixture_tables.changed(
@@ -569,18 +809,18 @@ pub fn a_special_reading_technology_magic_or_stamina_is_taken_at_the_special_loa
   })
   let rule =
     roar_refused_when(table: "Spell4Effects", id: 131_967, cells: [
-      #("parameterType00", Integer(7)),
+      #("parameterType00", Integer(8)),
     ])
   assert string.contains(rule, "131967")
-    && string.contains(rule, "parameter type 7")
-    as "a vital kind is refused with its row and the parameter"
+    && string.contains(rule, "parameter type 8")
+    as "a vital kind of the caster is refused with its row and the parameter"
 }
 
 pub fn the_kinds_taken_keep_the_specials_the_load_takes_beside_a_refusal_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = [
     special(spell4_id: 55_317),
-    Row(..special(spell4_id: 33_251), creature_id: 13_118),
+    Row(..special(spell4_id: 42_588), creature_id: 13_118),
   ]
   let assert Ok(kinds) =
     creature_kind.taken(
@@ -603,7 +843,7 @@ pub fn every_refused_special_is_collected_test() -> Nil {
   let refusals =
     refused(rows: [
       Row(..special(spell4_id: 55_317), creature_id: 0),
-      Row(..special(spell4_id: 33_251), creature_id: 13_118),
+      Row(..special(spell4_id: 42_588), creature_id: 13_118),
       Row(..special(spell4_id: 5650), creature_id: 13_549),
     ])
   assert list.map(refusals, fn(refusal) { refusal.row })
@@ -929,22 +1169,21 @@ pub fn the_multi_hit_lift_loads_the_named_specials_and_leaves_the_rest_refused_b
     as "22 of the 63 strike at one go"
   assert list.length(list.filter(strike_counts, fn(count) { count > 1 })) == 41
     as "41 strike at two to eight"
-  let assert [delay_row, crowd_control] =
-    refused_on_the_clients_tables(creature_id: 12_212, spell4_ids: [
-      34_054,
-      54_675,
-    ])
-    as "34054 and 54675 are refused"
+  let assert [delay_row] =
+    refused_on_the_clients_tables(creature_id: 12_212, spell4_ids: [34_054])
+    as "34054 is refused"
   assert string.contains(delay_row, "34054")
     && string.contains(
       delay_row,
       "the creature's hold follows the cast's last go",
     )
     as "34054's delay row names a go before the last"
-  assert string.contains(crowd_control, "54675")
-    && string.contains(crowd_control, "has no area row")
-    && !string.contains(crowd_control, "last go")
-    as "54675's crowd-control row (1,500 ms, carried onto the player) is taken, so the load refuses it for its missing telegraph area, not for its gos"
+  // 54675 has a crowd-control row (1,500 ms, carried onto the player) and no area row, every row
+  // at targetFlags 2 and its targeting kind 1, so it loads as a cast at its target and is no
+  // longer refused for its missing area.
+  assert refused_on_the_clients_tables(creature_id: 12_212, spell4_ids: [54_675])
+    == []
+    as "54675 loads as a cast at its own target"
 }
 
 pub fn the_cast_time_0_lift_loads_the_named_specials_on_the_real_tables_test() -> Nil {
@@ -1255,9 +1494,6 @@ pub fn a_state_or_move_row_the_load_does_not_read_is_refused_naming_it_test() ->
     #(30_693, 0, 56_250, creature_attack.StateWithoutDuration),
     // state 20 (Tether): no client rule is read for it.
     #(38_250, 0, 81_780, creature_attack.StateNotRead(20)),
-    // Burrowing Ambush's type 3 row aimed at the caster (targetFlags 1): the creature moves
-    // itself, which a strike does not carry.
-    #(55_861, 1, 133_874, creature_attack.MoveAimedAtCaster),
   ]
   list.each(table, fn(decision) {
     let #(spell4_id, go, row_id, why) = decision
@@ -1369,9 +1605,147 @@ fn plain_specials(tables tables: table_store.Tables) -> List(Int) {
   |> list.sort(int.compare)
 }
 
-/// The listed name keeps the issue's count of the retail-listed ones; this test reads the whole class
-/// from the client's rows, which holds every spell of that shape, the retail-listed ones among them.
-pub fn the_316_plain_specials_load_or_are_refused_for_a_named_reason_test() -> Nil {
+/// Whether the row holds the cause `why` names, read from the row's own columns and the plan's
+/// aims (`Spell4Effects.effectType.4`, `Spell4Effects.targetFlags`): the aim a targetFlags does
+/// not read, an aim at the caster (a state: aimed at a unit the strike does not name; a move:
+/// the creature moves itself, so the move is refused only beside others, targetFlags above 1),
+/// a row that holds no move, a move measured from the caster (dataBits05 bit 1) with a
+/// distance, a second move of the creature itself in its go, flag 2 of the effect's `flags` on
+/// a state, a prerequisite in one of the five columns, a delay, a duration of 0 on a state, or
+/// a state the rules do not read.
+fn holds_the_cause(
+  effect effect: spell4_effects.Spell4Effects,
+  why why: creature_attack.StateRefusal,
+) -> Bool {
+  let is_move = effect.effect_type == 3
+  let reaches_caster =
+    result.map(spell_plan.aim_of(target_flags: effect.target_flags), fn(aim) {
+      spell_plan.reaches_caster(aim:)
+    })
+  case why {
+    creature_attack.StateAimNotRead(target_flags:) ->
+      target_flags == effect.target_flags && result.is_error(reaches_caster)
+    creature_attack.StateAimedElsewhere ->
+      !is_move && reaches_caster == Ok(True)
+    creature_attack.MoveAimedAtCasterAndOthers ->
+      is_move && reaches_caster == Ok(True) && effect.target_flags != 1
+    creature_attack.MoveRowNotRead(error:) ->
+      is_move && forced_move.of_row(row: effect) == Error(error)
+    creature_attack.MoveReferredToCaster ->
+      is_move
+      && effect.target_flags == 1
+      && spell_effect.has_flag(flags: effect.data_bits05, bit: 1)
+    creature_attack.SecondMoveInGo(go:) ->
+      is_move
+      && effect.target_flags == 1
+      && spell_effect.names_phase(phase_flags: effect.phase_flags, phase: go)
+    creature_attack.StateUntilRemoved ->
+      !is_move && spell_effect.has_flag(flags: effect.flags, bit: 2)
+    creature_attack.StateBehindPrerequisite(prerequisite_id:) ->
+      prerequisite_id != 0
+      && list.contains(
+        [
+          effect.prerequisite_id_caster_apply,
+          effect.prerequisite_id_target_apply,
+          effect.prerequisite_id_caster_persistence,
+          effect.prerequisite_id_target_persistence,
+          effect.prerequisite_id_target_suspend,
+        ],
+        prerequisite_id,
+      )
+    creature_attack.StateDelayed(delay_ms:) ->
+      delay_ms > 0 && delay_ms == effect.delay_time
+    creature_attack.StateWithoutDuration ->
+      !is_move && effect.duration_time == 0
+    creature_attack.StateNotRead(state:) ->
+      !is_move
+      && state == effect.data_bits00
+      && { state < 0 || state > 27 || state == 19 || state == 20 }
+  }
+}
+
+/// The cause a state refusal cites, as the name of its rule.
+fn cause_name(why: creature_attack.StateRefusal) -> String {
+  case why {
+    creature_attack.StateAimNotRead(..) -> "StateAimNotRead"
+    creature_attack.StateAimedElsewhere -> "StateAimedElsewhere"
+    creature_attack.MoveAimedAtCasterAndOthers -> "MoveAimedAtCasterAndOthers"
+    creature_attack.MoveRowNotRead(..) -> "MoveRowNotRead"
+    creature_attack.MoveReferredToCaster -> "MoveReferredToCaster"
+    creature_attack.SecondMoveInGo(..) -> "SecondMoveInGo"
+    creature_attack.StateUntilRemoved -> "StateUntilRemoved"
+    creature_attack.StateBehindPrerequisite(..) -> "StateBehindPrerequisite"
+    creature_attack.StateDelayed(..) -> "StateDelayed"
+    creature_attack.StateWithoutDuration -> "StateWithoutDuration"
+    creature_attack.StateNotRead(..) -> "StateNotRead"
+  }
+}
+
+/// How many specials of the plain class these tables refuse for a state or move row, and the
+/// refusals whose row does not hold the cause the rule names: each as the spell, the row and the
+/// cause.
+fn state_refusals_without_their_cause(
+  tables tables: table_store.Tables,
+) -> #(Int, List(String)) {
+  let sources = spell_plan.sources_of(tables:)
+  let refused =
+    list.filter_map(plain_specials(tables:), fn(spell4_id) {
+      case creature_attack.special_checked(tables:, sources:, spell4_id:) {
+        Error(creature_attack.StateRowRefused(spell4_effects_id:, why:)) ->
+          Ok(#(spell4_id, spell4_effects_id, why))
+        Ok(Nil) | Error(_) -> Error(Nil)
+      }
+    })
+  #(
+    list.length(refused),
+    list.filter_map(refused, fn(found) {
+      let #(spell4_id, spell4_effects_id, why) = found
+      let rows =
+        spell_plan.effects_of(sources:, spell4_id:)
+        |> list.filter(fn(effect) { effect.id == spell4_effects_id })
+      case rows {
+        [effect] ->
+          case holds_the_cause(effect:, why:) {
+            True -> Error(Nil)
+            False ->
+              Ok(
+                "Spell4 "
+                <> int.to_string(spell4_id)
+                <> " row "
+                <> int.to_string(spell4_effects_id)
+                <> " is refused as "
+                <> cause_name(why)
+                <> " and holds no such cause",
+              )
+          }
+        _ ->
+          Ok(
+            "Spell4 "
+            <> int.to_string(spell4_id)
+            <> " has no one row "
+            <> int.to_string(spell4_effects_id),
+          )
+      }
+    }),
+  )
+}
+
+pub fn a_state_row_is_refused_only_when_it_holds_the_cited_cause_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let #(refused, uncaused) =
+    state_refusals_without_their_cause(
+      tables: client_tables.with_content_tables(),
+    )
+  assert refused > 0
+    as "the load refuses some of the plain class for a state row"
+  assert uncaused == [] as "every refusal's cause is held by the row it names"
+}
+
+/// The test reads the whole class from the client's rows, which holds every spell of that shape,
+/// the retail-listed ones among them; the count of those that open is the coverage run's.
+pub fn every_special_of_the_plain_class_loads_or_is_refused_naming_its_row_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
@@ -1389,6 +1763,20 @@ pub fn the_316_plain_specials_load_or_are_refused_for_a_named_reason_test() -> N
       )
     })
   assert outcomes != [] as "the client's tables hold spells of the plain class"
+  // A blow that reads the target's maximum health (type 7) or its shield (type 15) waits for the
+  // struck unit, so no special is refused for reading one of them.
+  list.each(outcomes, fn(outcome) {
+    let #(spell4_id, refusal) = outcome
+    let rule = result.unwrap(refusal, or: "")
+    assert !string.contains(rule, "reads parameter type 7,")
+      && !string.contains(rule, "reads parameter type 15,")
+      as {
+        "Spell4 "
+        <> int.to_string(spell4_id)
+        <> " is refused for a target vital: "
+        <> rule
+      }
+  })
   list.each(outcomes, fn(outcome) {
     let #(spell4_id, refusal) = outcome
     let state_rows =
@@ -1454,8 +1842,313 @@ pub fn the_316_plain_specials_load_or_are_refused_for_a_named_reason_test() -> N
       }
     }
   })
+  // The no-area rule: a spell with no area row (spell4AoeTargetConstraintsId 0) is refused for it
+  // exactly when it is not aimed at its cast's own target alone, and the sentence then names the
+  // row, the kind or the telegraph that says so; one that is aimed so is never refused for its
+  // missing area row, but for a telegraph it draws.
+  let no_area =
+    list.filter(outcomes, fn(outcome) {
+      spell_area.area_of_spell(tables:, spell4_id: Spell4Id(outcome.0))
+      == Ok(option.None)
+    })
+  let refused_for_no_area =
+    list.filter_map(no_area, fn(outcome) {
+      case outcome.1 {
+        Ok(rule) ->
+          case string.contains(rule, "has no area row") {
+            True -> Ok(#(outcome.0, rule))
+            False -> Error(Nil)
+          }
+        Error(Nil) -> Error(Nil)
+      }
+    })
+  // The class of the client's tables that is aimed at its target alone as the rows read: the
+  // targeting kind is 1 and every damage, state and move row has targetFlags 2 (the marked
+  // guess), counted from the rows with no use of the rule.
+  let aimed =
+    list.filter(no_area, fn(outcome) {
+      let kind_is_1 =
+        case spell4.get(tables:, id: Spell4Id(outcome.0)) {
+          Ok(row) ->
+            target_mechanic.rows_of_base(
+              tables:,
+              base_id: spell4.spell4_base_id_base_spell(row),
+            )
+          Error(Nil) -> panic as "the plain class holds spells with a row"
+        }
+        |> result.map(fn(rows) { { rows.1 }.target_type == 1 })
+      kind_is_1 == Ok(True)
+      && list.all(
+        spell_plan.effects_of(sources:, spell4_id: outcome.0),
+        fn(effect) { effect.effect_type == 35 || effect.target_flags == 2 },
+      )
+    })
+  assert list.length(no_area) == 1962
+    as "the plain class of the client's tables holds 1,962 spells with no area row"
+  assert list.length(aimed) == 1857
+    as "1,857 of them are of targeting kind 1 with every row at targetFlags 2"
+  assert list.length(refused_for_no_area) == 61
+    as "61 of the 1,962 are refused for their missing area row"
+  let refused_ids = list.map(refused_for_no_area, fn(refused) { refused.0 })
+  assert list.filter(aimed, fn(outcome) {
+      list.contains(refused_ids, outcome.0)
+    })
+    |> list.map(fn(outcome) { outcome.0 })
+    == [42_588, 45_263, 81_581, 88_384]
+    as "of the aimed ones the four that draw a telegraph are refused for it, and the rest are not refused for the missing area row"
+  list.each(refused_for_no_area, fn(refused) {
+    let #(spell4_id, rule) = refused
+    assert list.any(
+      [
+        ", not 2",
+        "targetType is",
+        "its Spell4Base or Spell4TargetMechanics row is missing",
+        "Spell4Telegraph",
+      ],
+      string.contains(rule, _),
+    )
+      as {
+        "the no-area refusal of Spell4 "
+        <> int.to_string(spell4_id)
+        <> " names the row, the kind or the telegraph that is not aimed: "
+        <> rule
+      }
+  })
+  // Rows whose targetFlags is not 2 alone stay refused, each naming its flag: 4 and 6 aim at
+  // foes around, and 1 beside 2 aims at the caster too.
+  list.each(
+    [
+      #(37_273, "has targetFlags 4, not 2"),
+      #(48_160, "has targetFlags 4, not 2"),
+      #(55_542, "has targetFlags 4, not 2"),
+      #(63_436, "has targetFlags 4, not 2"),
+      #(6225, "has targetFlags 1, not 2"),
+      #(77_083, "has targetFlags 1, not 2"),
+    ],
+    fn(case_) {
+      assert list.any(refused_for_no_area, fn(refused) {
+        refused.0 == case_.0 && string.contains(refused.1, case_.1)
+      })
+        as {
+          "Spell4 "
+          <> int.to_string(case_.0)
+          <> " is refused for its missing area row: "
+          <> case_.1
+        }
+    },
+  )
+  assert list.any(refused_for_no_area, fn(refused) {
+    refused.0 == 42_588 && string.contains(refused.1, "Spell4Telegraph 6458")
+  })
+    as "Spell4 42588 is refused for its missing area row, naming its telegraph"
   assert list.any(outcomes, fn(outcome) { result.is_error(outcome.1) })
     as "the load takes some of the plain class"
   assert list.any(outcomes, fn(outcome) { result.is_ok(outcome.1) })
     as "the load refuses some of the plain class"
+}
+
+pub fn a_creature_field_special_is_cast_as_before_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A guess: how a creature casts a ChanneledField is not settled, so its plan has no
+  // channel and the refusal of a field of cast time 0 stands.
+  let rule = rule_of(row: special(spell4_id: 47_977))
+  assert string.contains(rule, "47977")
+    && string.contains(rule, "ChanneledField")
+    as "Forge Lava, a field of cast time 0, is refused by name"
+  // Spell4 47518 is a field of cast time 200 ms whose channel is 0/20000/250.
+  let tables = fixture_tables.shared()
+  let assert Ok(spell) =
+    creature_attack.creature_spell(
+      tables:,
+      sources: spell_plan.sources_of(tables:),
+      spell4_id: 47_518,
+    )
+    as "47518 is planned for a creature"
+  assert spell_plan.go_times_ms(spell:) == [200] as "one go, at the cast time"
+  let assert Ok(_) =
+    creature_kind.select(
+      no_strike: set.new(),
+      rows: [default_row],
+      special_rows: [special(spell4_id: 47_518)],
+      auto_attack_rows: [],
+      tables:,
+    )
+    as "47518 loads as a special"
+  Nil
+}
+
+pub fn a_special_with_a_caster_only_move_row_loads_the_move_on_the_go_its_phase_flags_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 35556, a charge of six gos (its SpellPhase rows). Its row 71867 is type 3 with
+  // targetFlags 1 (the caster alone) and phaseFlags 2 (go 1): kind 3 (toward the unit), 13.0 m,
+  // 1800 ms, no gravity, no flags (`table_rows -- Spell4Effects spellId=35556`).
+  let assert creature_combat.Charged(gos:, ..) =
+    cast_of_special(spell4_id: 35_556)
+    as "Spell4 35556 has an area row, so it loads as a charge"
+  let leap =
+    forced_move.Move(
+      way: forced_move.Toward,
+      mover: forced_move.Flight,
+      min_distance: 13.0,
+      max_distance: 13.0,
+      flight_ms: 1800,
+      gravity: 0.0,
+      flags: 0,
+      height: 0.0,
+    )
+  assert list.map(gos, fn(go) { go.move })
+    == [None, Some(leap), None, None, None, None]
+    as "go 1 moves the creature, no other go does"
+}
+
+pub fn a_go_named_only_by_a_move_row_is_a_go_of_the_cast_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 44189, no area row, three gos: row 101895 (type 3, targetFlags 1, phaseFlags -65535:
+  // go 0; kind 9, to the unit, 0.0 m from it, 200 ms) is all that names go 0; the damage row
+  // 101650 and the state row 101898 name go 1 (`table_rows -- Spell4Effects spellId=44189`).
+  let assert creature_combat.TargetAlone(gos:, ..) =
+    cast_of_special(spell4_id: 44_189)
+    as "Spell4 44189 has no area row, so it loads as an aimed cast"
+  let pounce =
+    forced_move.Move(
+      way: forced_move.ToUnit,
+      mover: forced_move.Flight,
+      min_distance: 0.0,
+      max_distance: 0.0,
+      flight_ms: 200,
+      gravity: 0.0,
+      flags: 0,
+      height: 0.0,
+    )
+  assert list.map(gos, fn(go) { #(go.move, option.is_some(go.strike)) })
+    == [#(Some(pounce), False), #(None, True), #(None, False)]
+    as "go 0 moves and strikes nobody, go 1 strikes"
+}
+
+pub fn a_move_row_does_not_stop_an_aimed_cast_loading_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 41906, no area row: the damage row 94422 is aimed at the cast's target
+  // (targetFlags 2) and the move row 94423 at the caster alone (targetFlags 1; kind 8, to the
+  // unit at once; every go) (`table_rows -- Spell4Effects spellId=41906`). A cast with no area
+  // row loads only when what strikes is aimed at its target, and the move strikes nobody.
+  let assert creature_combat.TargetAlone(gos:, ..) =
+    cast_of_special(spell4_id: 41_906)
+    as "Spell4 41906 has no area row, so it loads as an aimed cast"
+  let step =
+    forced_move.Move(
+      way: forced_move.ToUnit,
+      mover: forced_move.AtOnce,
+      min_distance: 0.0,
+      max_distance: 0.0,
+      flight_ms: 0,
+      gravity: 0.0,
+      flags: 0,
+      height: 0.0,
+    )
+  assert list.map(gos, fn(go) { #(go.move, option.is_some(go.strike)) })
+    == [#(Some(step), True)]
+    as "the one go strikes the target and moves the creature"
+}
+
+pub fn a_move_row_the_load_does_not_carry_is_refused_naming_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each row is a move of the creature itself (type 3) the load refuses. 69355's row 173758 is
+  // retail's: delayTime 400. No listed spell holds the others, so a row of Spell4 35556 (71867)
+  // or 42052 (130954, moved to go 1, which 130950 names already) is changed. Flag 1 of
+  // dataBits05 measures the move from the caster, so its direction would be dataBits07's: it
+  // is refused above 0.001 m (981668463 as the row holds it), and 981668464 is the next
+  // distance up.
+  let table = [
+    #(69_355, 173_758, [], creature_attack.StateDelayed(400)),
+    #(
+      35_556,
+      71_867,
+      [#("prerequisiteIdTargetApply", Integer(19))],
+      creature_attack.StateBehindPrerequisite(19),
+    ),
+    #(
+      35_556,
+      71_867,
+      [#("targetFlags", Integer(3))],
+      creature_attack.MoveAimedAtCasterAndOthers,
+    ),
+    #(
+      35_556,
+      71_867,
+      [#("targetFlags", Integer(5))],
+      creature_attack.MoveAimedAtCasterAndOthers,
+    ),
+    #(
+      35_556,
+      71_867,
+      [#("targetFlags", Integer(7))],
+      creature_attack.MoveAimedAtCasterAndOthers,
+    ),
+    #(
+      42_052,
+      130_954,
+      [#("phaseFlags", Integer(2))],
+      creature_attack.SecondMoveInGo(1),
+    ),
+    #(
+      35_556,
+      71_867,
+      [#("dataBits05", Integer(1))],
+      creature_attack.MoveReferredToCaster,
+    ),
+    #(
+      35_556,
+      71_867,
+      from_caster(981_668_464),
+      creature_attack.MoveReferredToCaster,
+    ),
+  ]
+  // At 0.001 m the same row loads, and its go (phaseFlags 2) moves nothing.
+  use still <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 71_867,
+    with: from_caster(981_668_463),
+  )
+  let still = character_tables.content_over(still)
+  assert creature_attack.special_checked(
+      tables: still,
+      sources: spell_plan.sources_of(tables: still),
+      spell4_id: 35_556,
+    )
+    == Ok(Nil)
+    as "a move from the caster of 0.001 m loads"
+  assert creature_attack.move_named(tables: still, spell4_id: 35_556, go: 1)
+    == Ok(None)
+    as "and moves nothing"
+  list.each(table, fn(decision) {
+    let #(spell4_id, row_id, cells, why) = decision
+    use tables <- fixture_tables.changed(
+      table: "Spell4Effects",
+      id: row_id,
+      with: cells,
+    )
+    let tables = character_tables.content_over(tables)
+    assert creature_attack.special_checked(
+        tables:,
+        sources: spell_plan.sources_of(tables:),
+        spell4_id:,
+      )
+      == Error(creature_attack.StateRowRefused(spell4_effects_id: row_id, why:))
+      as {
+        "Spell4 "
+        <> int.to_string(spell4_id)
+        <> " is refused naming its row "
+        <> int.to_string(row_id)
+      }
+  })
+}
+
+/// The cells of a move measured from the caster whose least and most distance are `distance`,
+/// the bits of a 32-bit float.
+fn from_caster(distance distance: Int) -> List(#(String, planted_table.Cell)) {
+  [
+    #("dataBits01", Integer(distance)),
+    #("dataBits02", Integer(distance)),
+    #("dataBits05", Integer(1)),
+  ]
 }

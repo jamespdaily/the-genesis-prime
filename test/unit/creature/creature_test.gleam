@@ -21,6 +21,7 @@
 ////   server's reading (`genesis_prime/shared/spell/unit_state`); the rest of the rule is the doc
 ////   comment of `creature.UnitStates`.
 
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/unit_create_cast.{
@@ -48,15 +49,18 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/combat/strike_tell.{
-  Answered, Key, Landed, Refused, Strike,
+  type StackTell, Answered, Declined, Key, Landed, Lodged, Pushed, Refused,
+  StackTell, Strike,
 }
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind.{Kind}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/creature_unit
+import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts.{
-  type CastView, CastView, EndsAt, HeldEffect, ViewTarget,
+  type CastView, CastView, EndsAt, HeldEffect, UntilRemoved, ViewTarget,
 }
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news.{
@@ -74,7 +78,7 @@ import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
@@ -89,6 +93,7 @@ import support/inbound_support
 import support/map_spawn_support
 import support/place_support
 import support/route_walk_support as route_support
+import support/spell_tables
 import support/world_watch_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -335,8 +340,10 @@ pub fn a_creature_names_a_viewer_by_its_address_and_an_unseen_of_an_earlier_addr
   assert list.filter_map(creature_news_support.to_the_map(snapshot), fn(sent) {
       case sent {
         creature.Snapshot(by:, generation:, ..) -> Ok(#(by, generation))
-        creature.Broadcast(..) | creature.Relay(..) | creature.Expired(..) ->
-          Error(Nil)
+        creature.Broadcast(..)
+        | creature.Relay(..)
+        | creature.Expired(..)
+        | creature.Slain(..) -> Error(Nil)
       }
     })
     == [#(later, generation.after(generation: generation.first()))]
@@ -462,8 +469,10 @@ fn snapshots(
     case sent {
       creature.Snapshot(by:, generation:, burst:, ..) ->
         Ok(#(unit_address.rank(address: by), generation, burst))
-      creature.Broadcast(..) | creature.Relay(..) | creature.Expired(..) ->
-        Error(Nil)
+      creature.Broadcast(..)
+      | creature.Relay(..)
+      | creature.Expired(..)
+      | creature.Slain(..) -> Error(Nil)
     }
   })
 }
@@ -480,42 +489,41 @@ fn typed_strike(
   damage_type damage_type: Int,
   cast_id cast_id: Int,
 ) -> creature.Message {
-  creature.Strike(
-    tell: Strike(
-      key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: 7),
-      from: step.Unit(map_support.address(number: 2)),
-      offence: Offence(
-        blows: [
-          Blow(
-            spell4_effects_id: 1,
-            damage_type:,
-            damage: Worked(damage),
-            delay_ms: 0,
-            threat_multiplier: 1.0,
-          ),
-        ],
-        crit_chance: 0.0,
-        crit_severity: 1.5,
-        strikethrough: 0.0,
-      ),
-      striker: strike_tell.PlayerStriker(
-        unit_id: 1,
-        place: place_support.at(
-          world_id: 3460,
-          world_zone_id: 5967,
-          x: 0.0,
-          y: 0.0,
-          z: 0.0,
+  creature.Strike(tell: Strike(
+    key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: 7),
+    from: step.Unit(map_support.address(number: 2)),
+    offence: Offence(
+      blows: [
+        Blow(
+          spell4_effects_id: 1,
+          damage_type:,
+          damage: Worked(damage),
+          delay_ms: 0,
+          threat_multiplier: 1.0,
         ),
-        seq: 1,
-        hit_radius: place_support.player_hit_radius,
-        dead: False,
-        rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
-      ),
-      controls: [],
-      gates: [],
+      ],
+      crit_chance: 0.0,
+      crit_severity: 1.5,
+      strikethrough: 0.0,
     ),
-  )
+    striker: strike_tell.PlayerStriker(
+      unit_id: 1,
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 5967,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+      seq: 1,
+      hit_radius: place_support.player_hit_radius,
+      dead: False,
+      rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+    ),
+    controls: [],
+    gates: [],
+    stack: None,
+  ))
 }
 
 /// The creature started for the viewers 2 and 5, standing.
@@ -548,9 +556,14 @@ fn kinds_of(sent: List(#(Int, creature.Outgoing))) -> List(String) {
         "creation to " <> int.to_string(one.0)
       creature.Relay(payload: map_message.KillCredit(..), ..) ->
         "credit to " <> int.to_string(one.0)
+      creature.Relay(payload: map_message.PushedOff(..), ..) ->
+        "push off to " <> int.to_string(one.0)
+      creature.Relay(payload: map_message.Gathered(..), ..) ->
+        "gathered to " <> int.to_string(one.0)
       creature.Broadcast(..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Expired(..)
+      | creature.Slain(..)
       | creature.Snapshot(..) -> "other"
     }
   })
@@ -576,8 +589,11 @@ pub fn a_creature_answers_the_caster_before_it_tells_any_viewer_its_health_and_d
     ]
     as "the answer goes first, one sender in one order: the caster's connection knows the strike before it is told the health it left, so it can hold the news for the go (genesis_prime/unit/spell/strike); the killer's credit follows its answer"
   assert creature_news_support.said_to_the_map(raw)
-    == ["answer to 2", "credit to 2", "0x937(0) to all", "0x88c to all"]
-    as "to the map, in one step so in one stream: the answer and the credit to the caster, then the health and the death once for every viewer"
+    == [
+      "slain 7 of life 3", "answer to 2", "credit to 2", "0x937(0) to all",
+      "0x88c to all",
+    ]
+    as "to the map, in one step so in one stream: the kill, then the answer and the credit to the caster, then the health and the death once for every viewer"
   assert support.effects_of(taken)
     |> list.any(fn(effect) {
       effect
@@ -594,9 +610,12 @@ fn credits(
     case one.1 {
       creature.Relay(payload: map_message.KillCredit(..), ..) -> True
       creature.Relay(payload: map_message.Struck(..), ..)
+      | creature.Relay(payload: map_message.PushedOff(..), ..)
+      | creature.Relay(payload: map_message.Gathered(..), ..)
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Snapshot(..)
       | creature.Expired(..)
+      | creature.Slain(..)
       | creature.Broadcast(..) -> False
     }
   })
@@ -966,7 +985,8 @@ fn recorded_beast() -> Spawn {
   Spawn(
     ..spawn_support.battle_beast(number: 1, x: 0.0),
     health: 442,
-    health_source: unit_fields.Recorded,
+    max_health: 442,
+    health_source: creature_spawn.Recorded,
   )
 }
 
@@ -1246,8 +1266,9 @@ pub fn late_viewer_sees_current_value_test() -> Nil {
   let assert [#(8, PeerNews(news: CreatureAppeared(unit:, ..), ..))] =
     sent(taken)
     as "one 0x262, to the viewer that arrived"
-  assert unit.tail.properties == [speed_up()]
-    as "its property list carries the current value of the property a modifier changes"
+  assert unit.tail.properties
+    == [changed(property: 7, base: 52.0, value: 52.0), speed_up()]
+    as "its property list carries its maximum health and the current value of the property a modifier changes"
 }
 
 pub fn end_for_unknown_source_changes_nothing_test() -> Nil {
@@ -1613,8 +1634,8 @@ pub fn dead_creature_holds_modifiers_until_end_test() -> Nil {
 
 pub fn base_health_modifier_clamps_health_test() -> Nil {
   use <- owned_test.run(5000)
-  // Base Health halved: 52.6204948425293 x 0.5 = 26.31024742126465, a maximum of
-  // 26 after truncation, so the creature at 52 is at 26.
+  // Base Health, which the creature holds as its maximum 52.0, halved: 26.0, so the
+  // creature at 52 is at 26.
   let halving =
     Change(
       property: UnitProperty2Id(7),
@@ -1624,8 +1645,7 @@ pub fn base_health_modifier_clamps_health_test() -> Nil {
       per_level: 0.0,
     )
   let source = cast_support.source_of(cast_id: 1, effect_id: 1924)
-  let half =
-    changed(property: 7, base: 52.6204948425293, value: 26.31024742126465)
+  let half = changed(property: 7, base: 52.0, value: 26.0)
   let #(state, started) =
     told(
       state: watched_by_two(),
@@ -1659,11 +1679,7 @@ pub fn base_health_modifier_clamps_health_test() -> Nil {
         PeerNews(
           unit_id: 7,
           news: PropertiesChanged([
-            changed(
-              property: 7,
-              base: 52.6204948425293,
-              value: 52.6204948425293,
-            ),
+            changed(property: 7, base: 52.0, value: 52.0),
           ]),
         ),
       ),
@@ -1672,11 +1688,7 @@ pub fn base_health_modifier_clamps_health_test() -> Nil {
         PeerNews(
           unit_id: 7,
           news: PropertiesChanged([
-            changed(
-              property: 7,
-              base: 52.6204948425293,
-              value: 52.6204948425293,
-            ),
+            changed(property: 7, base: 52.0, value: 52.0),
           ]),
         ),
       ),
@@ -1719,8 +1731,11 @@ pub fn interrupt_armor_modifier_changes_maximum_test() -> Nil {
         creature.Relay(payload: map_message.Struck(..), ..)
         | creature.Relay(payload: map_message.Fight(..), ..)
         | creature.Relay(payload: map_message.KillCredit(..), ..)
+        | creature.Relay(payload: map_message.PushedOff(..), ..)
+        | creature.Relay(payload: map_message.Gathered(..), ..)
         | creature.Snapshot(..)
         | creature.Expired(..)
+        | creature.Slain(..)
         | creature.Broadcast(..) -> []
       }
     })
@@ -1920,6 +1935,7 @@ fn flown_to(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       creature.Broadcast(..)
       | creature.Relay(..)
       | creature.Expired(..)
+      | creature.Slain(..)
       | creature.Snapshot(..) -> Error(Nil)
     }
   })
@@ -2089,21 +2105,90 @@ fn gated(
 fn answer_of(
   taken: QuietServiceStep(creature.Outgoing),
 ) -> strike_tell.Outcome {
+  answer_to(taken, rank: 2)
+}
+
+/// The answer the step sends the caster whose unit address has this number.
+fn answer_to(
+  taken: QuietServiceStep(creature.Outgoing),
+  rank rank: Int,
+) -> strike_tell.Outcome {
   let answers =
     list.filter_map(support.sends(taken), fn(one) {
       case one {
         #(
-          2,
+          number,
           creature.Relay(
             payload: map_message.Struck(answered: Answered(outcome:, ..)),
             ..,
           ),
-        ) -> Ok(outcome)
+        )
+          if number == rank
+        -> Ok(outcome)
         _ -> Error(Nil)
       }
     })
   let assert [outcome] = answers as "the strike is answered once, to its caster"
   outcome
+}
+
+/// A strike of Assassinate's two damage rows, dealing 5 for Spell4Effects 107760 and 3 for
+/// 107762: the amounts are the test's own, so the health left names the row that landed.
+fn assassinate_strike(cast_id cast_id: Int) -> creature.Message {
+  let assert creature.Strike(tell:) = strike_of(damage: 0, cast_id:)
+  let blows =
+    list.map([#(107_760, 5), #(107_762, 3)], fn(row) {
+      Blow(
+        spell4_effects_id: row.0,
+        damage_type: 3,
+        damage: Worked(row.1),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      )
+    })
+  creature.Strike(
+    tell: Strike(..tell, offence: Offence(..tell.offence, blows:)),
+  )
+}
+
+/// Assassinate's damage spell (Spell4 39325, `table_rows -- Spell4Effects 107760 107762`): two
+/// damage rows past the caster, 107760 behind Prerequisite 13985 (health at most 30 percent) and
+/// 107762 behind 13986 (above 30 percent). The plan gives the struck creature both gates. The
+/// Beast has 52 health.
+pub fn assassinate_deals_its_low_health_damage_only_below_the_line_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let spell = spell_tables.client_spell(spell4_id: 39_325)
+  let gates =
+    list.map(spell.struck_gates, fn(one) {
+      strike_tell.Gate(
+        effect_id: one.effect_id.value,
+        prerequisite: one.prerequisite,
+      )
+    })
+  list.each(
+    [
+      #(42, [107_760], 5, "at 10 of 52 health the row for at most 30 lands"),
+      #(10, [107_762], 39, "at 42 of 52 health the row for above 30 lands"),
+    ],
+    fn(row) {
+      let #(first_damage, landed, left, reason) = row
+      let #(wounded, _) =
+        told(
+          state: watched_by_two(),
+          at_ms: 6000,
+          message: strike_of(damage: first_damage, cast_id: 1),
+        )
+      let #(_, taken) =
+        told(
+          state: wounded,
+          at_ms: 6500,
+          message: gated(strike: assassinate_strike(cast_id: 2), gates:),
+        )
+      assert passed(answer_of(taken)) == landed as reason
+      assert list.map(health_news(taken), fn(news) { news.1 }) == [left, left]
+        as reason
+    },
+  )
 }
 
 /// The effect ids a landed, immune or deflected answer names as passed.
@@ -2133,6 +2218,7 @@ pub fn strike_row_failing_its_gate_lands_nothing_test() -> Nil {
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     )
     as "the blow of the failed row is dealt nothing and no gate passed"
   assert list.all(health_news(taken), fn(news) { news.1 == 52 })
@@ -2172,7 +2258,13 @@ pub fn strike_row_passing_its_gate_lands_as_before_test() -> Nil {
   let assert Landed(descriptions:, ..) = answer_of(ungated)
   assert list.length(descriptions) == 1 as "the strike has one blow"
   assert answer_of(taken)
-    == Landed(descriptions:, controls: [], armor_removed: 0, gates_passed: [1])
+    == Landed(
+      descriptions:,
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [1],
+      stack: None,
+    )
     as "level 1 is the Beast's: the gate passes and the blow lands as without it"
   assert health_news(taken) == health_news(ungated)
     as "the health news is the ungated strike's"
@@ -2348,6 +2440,7 @@ pub fn strike_with_every_gate_failed_does_not_pull_the_creature_test() -> Nil {
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     )
     as "the creature is at home, so the one gated row fails and the answer lands nothing"
   assert health_news(first) == []
@@ -2432,6 +2525,7 @@ pub fn gate_of_a_type_the_creature_does_not_read_passes_nothing_test() -> Nil {
       controls: [],
       armor_removed: 0,
       gates_passed: [],
+      stack: None,
     )
     as "the row of an unread gate lands nothing"
 }
@@ -2759,6 +2853,7 @@ fn released_unit_7(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       creature.Relay(..)
       | creature.Snapshot(..)
       | creature.Expired(..)
+      | creature.Slain(..)
       | creature.Broadcast(..) -> Error(Nil)
     }
   })
@@ -2893,34 +2988,59 @@ pub fn a_throw_and_a_modifier_at_a_despawned_creature_are_dropped_test() -> Nil 
 
 pub fn a_viewer_arriving_while_despawned_is_sent_nothing_test() -> Nil {
   use <- owned_test.run(5000)
-  let #(state, taken) =
-    told(
-      state: despawned_by_two(),
-      at_ms: 7000,
-      message: creature_news_support.seen(by: ConnectionId(9)),
-    )
-  assert support.effects_of(taken) == []
-    as "opcode.0x355: the unit is gone to the client, and no 0x262 shows a creature that is not there"
-  assert set.contains(creature.viewers(state), map_support.address(number: 9))
-    as "the viewer is recorded"
+  list.each(
+    [#("despawned", despawned_by_two()), #("a broken node", broken_by_two())],
+    fn(row) {
+      let #(state, taken) =
+        told(
+          state: row.1,
+          at_ms: 7000,
+          message: creature_news_support.seen(by: ConnectionId(9)),
+        )
+      assert support.effects_of(taken) == []
+        as "opcode.0x355: the unit is gone to the client, and no 0x262 shows a creature that is not there"
+      assert set.contains(
+        creature.viewers(state),
+        map_support.address(number: 9),
+      )
+        as { row.0 <> ": the viewer is recorded" }
+    },
+  )
 }
 
 pub fn a_viewer_that_arrived_while_despawned_is_sent_nothing_at_the_expiry_test() -> Nil {
   use <- owned_test.run(5000)
-  let #(state, _) =
-    told(
-      state: despawned_by_two(),
-      at_ms: 7000,
-      message: creature_news_support.seen(by: ConnectionId(9)),
+  list.each([despawned_by_two(), broken_by_two()], fn(gone) {
+    let #(state, _) =
+      told(
+        state: gone,
+        at_ms: 7000,
+        message: creature_news_support.seen(by: ConnectionId(9)),
+      )
+    let #(_, taken) =
+      feed_raw(
+        state:,
+        at_ms: 66_000,
+        event: OwnEvent(step.ServiceTimerFired(corpse_timer)),
+      )
+    assert effects_named(taken) == ["expired 7 of life 3", "stop"]
+      as "death.creature_respawn: the creature sends no 0x355 (it went at the despawn) and no 0x262; its map starts the next life for the players who see the spawn then, the late viewer included"
+  })
+}
+
+/// The Beast as a harvest node, broken at 6000 with the viewers 2 and 5.
+fn broken_by_two() -> State {
+  let beast = spawn_support.battle_beast(number: 1, x: 0.0)
+  let #(standing, _) =
+    feed(
+      state: creature_at(
+        spawn: Spawn(..beast, unit_type: creature_unit_type.Harvest),
+        viewers: [ConnectionId(2), ConnectionId(5)],
+      ),
+      at_ms: 5000,
+      event: OwnEvent(Started),
     )
-  let #(_, taken) =
-    feed_raw(
-      state:,
-      at_ms: 66_000,
-      event: OwnEvent(step.ServiceTimerFired(corpse_timer)),
-    )
-  assert effects_named(taken) == ["expired 7 of life 3", "stop"]
-    as "death.creature_respawn: the creature sends no 0x355 (it went at the despawn) and no 0x262; its map starts the next life for the players who see the spawn then, the late viewer included"
+  told(state: standing, at_ms: 6000, message: strike_of(damage: 60, cast_id: 1)).0
 }
 
 pub fn a_despawned_creature_waits_the_kinds_respawn_time_test() -> Nil {
@@ -3104,7 +3224,12 @@ pub fn a_strike_with_blows_at_an_invulnerable_creature_is_answered_immune_test()
       ]),
     )
   assert answer_of(taken)
-    == strike_tell.Immune(controls: [], armor_removed: 0, gates_passed: [1])
+    == strike_tell.Immune(
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [1],
+      stack: None,
+    )
     as "the blow is answered immune, naming the gate that passed"
   assert health_news(taken) == [] as "no health is lost and no 0x937 is sent"
   let #(_, killing) =
@@ -3114,7 +3239,12 @@ pub fn a_strike_with_blows_at_an_invulnerable_creature_is_answered_immune_test()
       message: strike_of(damage: 60, cast_id: 2),
     )
   assert answer_of(killing)
-    == strike_tell.Immune(controls: [], armor_removed: 0, gates_passed: [])
+    == strike_tell.Immune(
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [],
+      stack: None,
+    )
     as "damage past the creature's health takes nothing too"
   let kinds = kinds_of(outgoing(killing))
   assert !list.contains(kinds, "credit to 2")
@@ -3132,7 +3262,12 @@ pub fn a_strike_with_only_states_at_an_invulnerable_creature_lands_none_test() -
       message: stunning_strike_without_blows(cast_id: 1),
     )
   assert answer_of(taken)
-    == strike_tell.Immune(controls: [], armor_removed: 0, gates_passed: [])
+    == strike_tell.Immune(
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [],
+      stack: None,
+    )
     as "the state is not taken"
   assert states_applied_to(taken) == [] as "no 0x87f is sent"
   assert armor_left(taken) == [] as "no armor is worn, so no 0x938"
@@ -3307,7 +3442,12 @@ pub fn a_guarded_creature_with_a_held_state_answers_one_immune_test() -> Nil {
     as "the guard alone takes the blow as immune and lets the state land"
   let #(_, both) = with_stun(holding_state_6(state: guarded))
   assert answer_of(both)
-    == strike_tell.Immune(controls: [], armor_removed: 0, gates_passed: [])
+    == strike_tell.Immune(
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [],
+      stack: None,
+    )
     as "with the state held the creature answers one immune and the state does not land"
 }
 
@@ -4352,4 +4492,955 @@ pub fn a_deflected_or_refused_strike_and_a_first_strike_that_kills_tag_nobody_te
     assert { tags_sent(taken) != [] } == { expected != 0 }
       as { name <> ": 0x93e is sent only for a tag" }
   })
+}
+
+// ---- the creature's stack ledger ----
+//
+// Expected values come from `lasting.stack_verdict` (a type 0 group with a cap counts the casts of
+// every caster, an equal priority replaces: a marked guess), Spell4CastResult 148 and 149
+// (`Spell.CodeEnumCastResult.stacking.shown`), and the module doc of
+// `genesis_prime/unit/creature/creature` and `genesis_prime/shared/unit/stack_ledger` for the order
+// of the answer, the states and the push-off. The ledger is not readable from outside, so each test
+// reads what it holds by a probe: a cast of a third caster into a group of one, which replaces, and
+// so names, every cast still held; its priority is above any cast a test holds, since a
+// stronger held cast would refuse the probe instead.
+
+/// The second caster's unit.
+fn second_caster() -> UnitAddress {
+  map_support.address(number: 10)
+}
+
+/// The third caster's unit.
+fn third_caster() -> UnitAddress {
+  map_support.address(number: 11)
+}
+
+/// Group 143 (Fissure), counted across casters, at this cap and priority.
+fn fissure(cap cap: Int, priority priority: Int) -> lasting.Stack {
+  lasting.Stack(group_id: 143, cap:, kind: lasting.SharedByCasters, priority:)
+}
+
+/// The node of the cast `cast_id` in this stack, from Stagger's Stun row 83 827, running from
+/// 6000 to 26 000 on the creature's clock.
+fn node(cast_id cast_id: Int, stack stack: lasting.Stack) -> StackTell {
+  StackTell(
+    cast: lasting.StackedCast(
+      cast_id:,
+      spell4_id: Spell4Id(41_886),
+      stack:,
+      started_ms: 6000,
+    ),
+    outlives_caster: False,
+    ends: EndsAt(ms: 26_000),
+    effect_id: 83_827,
+    groups: [],
+  )
+}
+
+/// This strike told by the unit `from`, carrying the stack.
+fn carrying(
+  strike strike: creature.Message,
+  from from: UnitAddress,
+  stack stack: StackTell,
+) -> creature.Message {
+  let assert creature.Strike(tell:) = strike
+  creature.Strike(
+    tell: Strike(..tell, from: step.Unit(from), stack: Some(stack)),
+  )
+}
+
+/// A strike of the unit `from` that carries the stack and nothing else.
+fn stack_only(
+  from from: UnitAddress,
+  stack stack: StackTell,
+) -> creature.Message {
+  let assert creature.Strike(tell:) =
+    strike_of(damage: 1, cast_id: stack.cast.cast_id)
+  carrying(
+    strike: creature.Strike(
+      tell: Strike(..tell, offence: Offence(..tell.offence, blows: [])),
+    ),
+    from:,
+    stack:,
+  )
+}
+
+/// The same strike with a deflect roll the Beast's deflect chance (0.016) is above.
+fn deflecting(strike strike: creature.Message) -> creature.Message {
+  let assert creature.Strike(tell:) = strike
+  let assert strike_tell.PlayerStriker(..) as striker = tell.striker
+  creature.Strike(
+    tell: Strike(
+      ..tell,
+      striker: strike_tell.PlayerStriker(
+        ..striker,
+        rolls: Rolls(crit: 0.5, deflect: 0.01, glance: 0.5),
+      ),
+    ),
+  )
+}
+
+/// The end of the cast's view and entry that the caster `by` tells at 7000, whether or not it
+/// ever told a view.
+fn view_end_of(by by: UnitAddress, cast_id cast_id: Int) -> At {
+  told_at(7000, creature.CastViewEnds(by:, cast_id:))
+}
+
+fn told_at(at_ms at_ms: Int, message message: creature.Message) -> At {
+  #(at_ms, OwnEvent(Told(message)))
+}
+
+/// The ledger's answer in the answer to the caster with this number.
+fn stack_answer(
+  taken: QuietServiceStep(creature.Outgoing),
+  rank rank: Int,
+) -> option.Option(strike_tell.StackAnswer) {
+  case answer_to(taken, rank:) {
+    Landed(stack:, ..) | strike_tell.Immune(stack:, ..) -> stack
+    strike_tell.Deflected(..) | Refused(..) -> None
+  }
+}
+
+/// The push-offs the step tells, each with the number of the caster it goes to.
+fn pushes(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(#(Int, strike_tell.Pushed)) {
+  list.filter_map(support.sends(taken), fn(one) {
+    case one {
+      #(number, creature.Relay(payload: map_message.PushedOff(pushed:), ..)) ->
+        Ok(#(number, pushed))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The casts a creature holds, as the probe reads them: the cast ids by the number of their
+/// caster, the oldest caster first.
+fn held_in(state state: State) -> List(#(Int, List(Int))) {
+  let #(_, taken) =
+    told(
+      state:,
+      at_ms: 9000,
+      message: stack_only(
+        from: third_caster(),
+        stack: node(cast_id: 99, stack: fissure(cap: 1, priority: 10_000)),
+      ),
+    )
+  list.map(pushes(taken), fn(push) { #(push.0, { push.1 }.cast_ids) })
+}
+
+/// The casts the Beast holds after these inputs.
+fn held_after(inputs inputs: List(At)) -> List(#(Int, List(Int))) {
+  held_in(state: after(inputs:).0)
+}
+
+pub fn a_creature_answers_a_second_casters_full_group_with_a_refresh_and_tells_the_first_caster_test() -> Nil {
+  use <- owned_test.run(5000)
+  let group = fissure(cap: 1, priority: 100)
+  let #(held, first) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: stack_only(
+        from: caster(),
+        stack: node(cast_id: 10, stack: group),
+      ),
+    )
+  assert stack_answer(first, rank: 9) == Some(Lodged)
+    as "the first cast of an empty group lodges"
+  assert pushes(first) == [] as "and pushes nothing"
+  let #(held, second) =
+    told(
+      state: held,
+      at_ms: 6100,
+      message: stack_only(
+        from: second_caster(),
+        stack: node(cast_id: 20, stack: group),
+      ),
+    )
+  assert stack_answer(second, rank: 10) == Some(Lodged)
+    as "a second caster's cast into the full group lodges"
+  assert pushes(second) == [#(9, Pushed(unit_id: 7, life: 3, cast_ids: [10]))]
+    as "the first caster is told its cast was pushed off"
+  assert kinds_of(support.sends(second)) == ["answer to 10", "push off to 9"]
+    as "the answer goes first, the push-off after it"
+  let #(_, own) =
+    told(
+      state: held,
+      at_ms: 6200,
+      message: stack_only(
+        from: second_caster(),
+        stack: node(cast_id: 21, stack: group),
+      ),
+    )
+  assert pushes(own) == [#(10, Pushed(unit_id: 7, life: 3, cast_ids: [20]))]
+    as "a caster's own earlier cast is pushed off as another's is, and told"
+}
+
+pub fn a_creature_refuses_a_weaker_cast_and_holds_the_first_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(held, _) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: stack_only(
+        from: caster(),
+        stack: node(cast_id: 10, stack: fissure(cap: 1, priority: 200)),
+      ),
+    )
+  let #(held, other) =
+    told(
+      state: held,
+      at_ms: 6100,
+      message: carrying(
+        strike: strike_of(damage: 1, cast_id: 20),
+        from: second_caster(),
+        stack: node(cast_id: 20, stack: fissure(cap: 1, priority: 100)),
+      ),
+    )
+  assert stack_answer(other, rank: 10)
+    == Some(Declined(cast_result.StackingTargetHasMorePowerfulSpells))
+    as "result 148: another caster's cast of higher priority is held"
+  assert pushes(other) == [] as "a refusal pushes nobody off"
+  assert health_news(other) != []
+    as "the refused cast's blows still land (a guess of this server)"
+  let #(held, own) =
+    told(
+      state: held,
+      at_ms: 6200,
+      message: stack_only(
+        from: caster(),
+        stack: node(cast_id: 30, stack: fissure(cap: 1, priority: 100)),
+      ),
+    )
+  assert stack_answer(own, rank: 9)
+    == Some(Declined(cast_result.StackingCasterHasMorePowerfulSpells))
+    as "result 149: the caster's own cast of higher priority is held"
+  assert held_in(state: held) == [#(9, [10])]
+    as "the first cast was held through both refusals: a probe finds it alone"
+}
+
+pub fn a_creature_lodges_nothing_for_a_dead_despawned_or_deflected_strike_test() -> Nil {
+  use <- owned_test.run(5000)
+  let group = fissure(cap: 1, priority: 100)
+  let #(deflected, answer) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: deflecting(strike: carrying(
+        strike: strike_of(damage: 10, cast_id: 10),
+        from: caster(),
+        stack: node(cast_id: 10, stack: group),
+      )),
+    )
+  assert answer_to(answer, rank: 9) == strike_tell.Deflected(gates_passed: [])
+    as "the strike is deflected whole"
+  assert held_in(state: deflected) == []
+    as "a deflected strike lodged nothing: the probe pushes nobody off"
+  let #(lodged, _) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: stack_only(
+        from: caster(),
+        stack: node(cast_id: 10, stack: group),
+      ),
+    )
+  assert held_in(state: lodged) == [#(9, [10])]
+    as "the contrast: on a live creature the same stack-only strike lodges, and the probe finds it"
+  let #(dead, _) =
+    told(state: lodged, at_ms: 6100, message: strike_of(damage: 60, cast_id: 1))
+  let #(_, refused) =
+    told(
+      state: dead,
+      at_ms: 6200,
+      message: stack_only(
+        from: second_caster(),
+        stack: node(cast_id: 20, stack: group),
+      ),
+    )
+  assert answer_to(refused, rank: 10) == Refused(strike_tell.Dead)
+    as "a dead creature refuses a strike that carries only a stack"
+  assert pushes(refused) == []
+    as "and lodges nothing, so it pushes off the cast it holds from before"
+  let #(despawned, _) =
+    told(
+      state: lodged,
+      at_ms: 6100,
+      message: despawn_at(delay_ms: 0, went_at_ms: 6100),
+    )
+  let #(_, gone) =
+    told(
+      state: despawned,
+      at_ms: 6200,
+      message: stack_only(
+        from: second_caster(),
+        stack: node(cast_id: 20, stack: group),
+      ),
+    )
+  assert answer_to(gone, rank: 10) == Refused(strike_tell.Despawned)
+    as "a despawned creature refuses it"
+  assert pushes(gone) == [] as "and lodges nothing"
+}
+
+pub fn a_gone_caster_drops_its_ledger_entries_except_one_that_outlives_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Group 143 at a cap of 4 holds the four casts; the probe replaces all that are held.
+  let group = fissure(cap: 4, priority: 100)
+  let ordinary = node(cast_id: 1, stack: group)
+  let outliving =
+    StackTell(
+      ..node(cast_id: 2, stack: group),
+      outlives_caster: True,
+      ends: EndsAt(ms: 30_000),
+    )
+  let until_removed =
+    StackTell(
+      ..node(cast_id: 3, stack: group),
+      outlives_caster: True,
+      ends: UntilRemoved,
+    )
+  let lodgings = [
+    told_at(6000, stack_only(from: caster(), stack: ordinary)),
+    told_at(6100, stack_only(from: caster(), stack: outliving)),
+    told_at(6200, stack_only(from: caster(), stack: until_removed)),
+    told_at(
+      6300,
+      stack_only(from: second_caster(), stack: node(cast_id: 4, stack: group)),
+    ),
+  ]
+  assert held_after(inputs: lodgings) == [#(9, [1, 2, 3]), #(10, [4])]
+    as "before anyone leaves, the probe finds the four casts"
+  assert held_after(
+      inputs: list.append(lodgings, [
+        told_at(7000, creature.CasterGone(by: caster())),
+      ]),
+    )
+    == [#(9, [2]), #(10, [4])]
+    as "the first caster's leave drops its ordinary cast and its cast that lasts until removed and keeps the one that outlives it and has an end time, and the other caster's"
+  assert held_after(
+      inputs: list.append(lodgings, [
+        told_at(7000, creature.CasterGone(by: second_caster())),
+      ]),
+    )
+    == [#(9, [1, 2, 3])]
+    as "the second caster's leave drops its cast and none of the first caster's"
+  assert held_after(
+      inputs: list.append(lodgings, [
+        told_at(7000, creature.CasterGone(by: map_support.address(number: 77))),
+      ]),
+    )
+    == [#(9, [1, 2, 3]), #(10, [4])]
+    as "the leave of a caster that holds nothing changes nothing"
+}
+
+pub fn a_cast_view_end_drops_the_ledger_entry_with_or_without_a_view_test() -> Nil {
+  use <- owned_test.run(5000)
+  let cast_id = view_a().cast_id
+  let lodged =
+    told_at(
+      6000,
+      stack_only(
+        from: caster(),
+        stack: node(cast_id:, stack: fissure(cap: 1, priority: 100)),
+      ),
+    )
+  assert held_after(inputs: [
+      lodged,
+      view_set(by: 9, view: view_a(), at_ms: 6500),
+    ])
+    == [#(9, [cast_id])]
+    as "an entry with a view, no end told: held"
+  assert held_after(inputs: [
+      lodged,
+      view_set(by: 9, view: view_a(), at_ms: 6500),
+      view_ends(by: 9, view: view_a(), at_ms: 7000),
+    ])
+    == []
+    as "the end of the cast's view drops the entry"
+  assert held_after(inputs: [lodged, view_end_of(by: caster(), cast_id:)]) == []
+    as "a lodged cast that made no node has no view: the end still drops the entry"
+  assert held_after(inputs: [lodged, view_end_of(by: second_caster(), cast_id:)])
+    == [#(9, [cast_id])]
+    as "another caster's end of that cast id changes nothing"
+  assert held_after(inputs: [
+      lodged,
+      view_end_of(by: caster(), cast_id: cast_id + 1),
+    ])
+    == [#(9, [cast_id])]
+    as "an end of a cast the creature holds nothing of changes nothing"
+}
+
+pub fn a_creature_answers_in_arrival_order_when_two_casters_go_together_test() -> Nil {
+  use <- owned_test.run(5000)
+  let weak = fn(from) {
+    stack_only(
+      from:,
+      stack: node(
+        cast_id: 10 + unit_address.rank(address: from),
+        stack: fissure(cap: 1, priority: 100),
+      ),
+    )
+  }
+  let strong =
+    stack_only(
+      from: second_caster(),
+      stack: node(cast_id: 20, stack: fissure(cap: 1, priority: 200)),
+    )
+  let #(held, first) =
+    told(state: watched_by_two(), at_ms: 6000, message: weak(caster()))
+  let #(_, second) = told(state: held, at_ms: 6000, message: strong)
+  assert stack_answer(first, rank: 9) == Some(Lodged)
+    as "the strike that arrives first is answered first"
+  assert stack_answer(second, rank: 10) == Some(Lodged)
+    as "the stronger cast that arrives second replaces it"
+  assert pushes(second) == [#(9, Pushed(unit_id: 7, life: 3, cast_ids: [19]))]
+  let #(held, first) =
+    told(state: watched_by_two(), at_ms: 6000, message: strong)
+  let #(_, second) = told(state: held, at_ms: 6000, message: weak(caster()))
+  assert stack_answer(first, rank: 10) == Some(Lodged)
+    as "in the other order the stronger cast is first"
+  assert stack_answer(second, rank: 9)
+    == Some(Declined(cast_result.StackingTargetHasMorePowerfulSpells))
+    as "and the weaker, arriving second, is refused: the verdicts follow the arrival order"
+}
+
+pub fn a_stack_only_strike_is_only_lodged_and_rolls_no_deflect_feeds_no_fight_and_sends_no_health_news_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(_, taken) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: deflecting(strike: stack_only(
+        from: map_support.address(number: 2),
+        stack: node(cast_id: 10, stack: fissure(cap: 1, priority: 100)),
+      )),
+    )
+  assert answer_of(taken)
+    == Landed(
+      descriptions: [],
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [],
+      stack: Some(Lodged),
+    )
+    as "Landed with no description and the verdict, though the deflect roll would deflect a strike with blows"
+  assert sent(taken) == []
+    as "no health, shield or combat news: the creature is not struck at and the fight takes no input"
+  assert timers_started(taken) == [] as "no attack timer starts"
+  assert kinds_of(support.sends(taken)) == ["answer to 2"]
+    as "the caster's answer is the only thing sent"
+}
+
+pub fn a_declined_strike_applies_no_states_and_answers_no_controls_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state_timers = fn(taken) {
+    list.filter(timers_started(taken), fn(started) {
+      result.is_ok(creature.control_of(timer: started.0))
+    })
+  }
+  let stunning = fn(priority) {
+    carrying(
+      strike: stunning_strike(cast_id: 20),
+      from: second_caster(),
+      stack: node(cast_id: 20, stack: fissure(cap: 1, priority:)),
+    )
+  }
+  let #(_, free) =
+    told(state: watched_by_two(), at_ms: 6000, message: stunning(100))
+  let assert Landed(controls: stunned, stack: free_stack, ..) =
+    answer_to(free, rank: 10)
+  assert free_stack == Some(Lodged)
+  assert list.length(stunned) == 1 && state_timers(free) != []
+    as "with the group free, the stun lands and holds a timer"
+  let #(held, _) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: stack_only(
+        from: caster(),
+        stack: node(cast_id: 10, stack: fissure(cap: 1, priority: 200)),
+      ),
+    )
+  let #(_, declined) = told(state: held, at_ms: 6100, message: stunning(100))
+  let assert Landed(descriptions:, controls:, armor_removed:, stack:, ..) =
+    answer_to(declined, rank: 10)
+  assert stack
+    == Some(Declined(cast_result.StackingTargetHasMorePowerfulSpells))
+  assert list.length(descriptions) == 1 as "the blow still lands"
+  assert controls == [] as "the answer carries no state"
+  assert armor_removed == 0
+    as "and no armor is taken by the state that did not land"
+  assert state_timers(declined) == [] as "no state is held, so no timer starts"
+}
+
+pub fn a_creature_whose_node_row_gate_fails_lodges_nothing_and_answers_no_stack_test() -> Nil {
+  use <- owned_test.run(5000)
+  let group = fissure(cap: 1, priority: 100)
+  let strike = fn(condition) {
+    gated(
+      strike: carrying(
+        strike: stunning_strike(cast_id: 20),
+        from: second_caster(),
+        stack: node(cast_id: 20, stack: group),
+      ),
+      gates: [gate(effect_id: 83_827, condition:)],
+    )
+  }
+  // The Beast is level 1: a level of 2 fails and a level of 1 passes.
+  let #(failed, failing) =
+    told(state: watched_by_two(), at_ms: 6000, message: strike(#(1, 1, 0, 2)))
+  let assert Landed(controls:, gates_passed:, stack:, ..) =
+    answer_to(failing, rank: 10)
+  assert stack == None as "the node row's gate failed: no stack answer"
+  assert controls == [] && gates_passed == []
+    as "and its state is dropped with its row"
+  assert held_in(state: failed) == []
+    as "nothing was lodged: the probe pushes nobody off"
+  let #(passed_state, passing) =
+    told(state: watched_by_two(), at_ms: 6000, message: strike(#(1, 1, 0, 1)))
+  assert stack_answer(passing, rank: 10) == Some(Lodged)
+    as "a gate that passes lodges"
+  assert held_in(state: passed_state) == [#(10, [20])]
+  let #(ungated_state, ungated) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: carrying(
+        strike: stunning_strike(cast_id: 20),
+        from: second_caster(),
+        stack: node(cast_id: 20, stack: group),
+      ),
+    )
+  assert stack_answer(ungated, rank: 10) == Some(Lodged)
+    as "a node row with no gate lodges"
+  assert held_in(state: ungated_state) == [#(10, [20])]
+}
+
+pub fn a_replaced_cast_has_its_states_ended_by_the_creature_whether_or_not_the_caster_made_the_node_test() -> Nil {
+  use <- owned_test.run(5000)
+  let group = fissure(cap: 1, priority: 100)
+  // The first caster's cast 10 lands a Stun (instance 28 673) with a timer; its cast 11 holds a
+  // Snare until removed and has no stack; a third caster's cast 12 holds a Snare of its own.
+  let #(held, stunned) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: carrying(
+        strike: stunning_strike(cast_id: 10),
+        from: caster(),
+        stack: node(cast_id: 10, stack: group),
+      ),
+    )
+  let stun_timers =
+    list.filter(timers_started(stunned), fn(started) {
+      result.is_ok(creature.control_of(timer: started.0))
+    })
+  assert list.length(stun_timers) == 1
+    as "the stun holds a state with a timer (the first caster has not told a node)"
+  let #(held, _) =
+    told(
+      state: held,
+      at_ms: 6050,
+      message: snaring_strike_from_the_caster(cast_id: 11),
+    )
+  let #(held, _) =
+    told(
+      state: held,
+      at_ms: 6075,
+      message: creature.Strike(
+        tell: Strike(
+          ..{
+            let assert creature.Strike(tell:) =
+              snaring_strike_from_the_caster(cast_id: 12)
+            tell
+          },
+          from: step.Unit(third_caster()),
+        ),
+      ),
+    )
+  let #(held, replacing) =
+    told(
+      state: held,
+      at_ms: 6100,
+      message: stack_only(
+        from: second_caster(),
+        stack: node(cast_id: 20, stack: group),
+      ),
+    )
+  assert stack_answer(replacing, rank: 10) == Some(Lodged)
+  assert ended_states(replacing) == [2, 5]
+    as "the replaced cast's Stun ends with its 0x880 for each viewer, and the Snares of another cast and another caster stand"
+  assert list.all(stun_timers, fn(started) {
+    list.contains(timers_cancelled(replacing), started.0)
+  })
+    as "the Stun's timer is cancelled"
+  assert pushes(replacing)
+    == [#(9, Pushed(unit_id: 7, life: 3, cast_ids: [10]))]
+    as "the caster is told after"
+  let #(_, late) =
+    told(
+      state: held,
+      at_ms: 6200,
+      message: creature.ControlsEnd(by: caster(), cast_id: 10),
+    )
+  assert ended_states(late) == [] && timers_cancelled(late) == []
+    as "the caster's own ControlsEnd of that cast then finds nothing"
+}
+
+// ---- the creature's gates that read its ledger ----
+//
+// Expected values come from the client's prerequisite types 15 (`0x1404a4ec0`: comparison 1 passes
+// under a live cast of the spell the value names, 2 under none), 59 (`0x1404a4f60`: the sum of the
+// instance counts of the spell's casts, the go's count 1 each) and 129 (`0x140561d80`: a cast of a
+// spell in the group the objectId names); each reads the casts of every caster. The ledger holds
+// the casts of players only, and a strike's gate is read before its own node is lodged: both are
+// gaps stated on `prerequisite.gaps()`, and the order is a marked guess of this server.
+
+/// The gate of the blow's row 1 on the casts of Fissure (Spell4 41886), as (type, comparison,
+/// objectId, value): type 15 names the spell in its value, type 59 and 129 in their objectId.
+fn fissure_type_15(comparison comparison: Int) -> #(Int, Int, Int, Int) {
+  #(15, comparison, 0, 41_886)
+}
+
+/// The Fissure node of the cast `cast_id`, whose spell is in the spell group 313, in a group
+/// of its own with room for ten casts, so no cast pushes another off.
+fn grouped_node(cast_id cast_id: Int) -> StackTell {
+  StackTell(
+    ..node(
+      cast_id:,
+      stack: lasting.Stack(
+        group_id: 143,
+        cap: 10,
+        kind: lasting.SharedByCasters,
+        priority: 100,
+      ),
+    ),
+    groups: [313],
+  )
+}
+
+/// A strike of the connection 2 whose blow of row 1 is gated by this condition.
+fn probe_of(
+  cast_id cast_id: Int,
+  condition condition: #(Int, Int, Int, Int),
+) -> creature.Message {
+  gated(strike: strike_of(damage: 10, cast_id:), gates: [
+    gate(effect_id: 1, condition:),
+  ])
+}
+
+/// The answer to a probe of the Beast in this state, and whether its blow landed.
+fn probed(
+  state state: State,
+  at_ms at_ms: Int,
+  condition condition: #(Int, Int, Int, Int),
+) -> #(List(Int), Bool) {
+  let #(_, taken) =
+    told(state:, at_ms:, message: probe_of(cast_id: 50, condition:))
+  let outcome = answer_of(taken)
+  let landed = case outcome {
+    Landed(descriptions:, ..) -> descriptions != []
+    _ -> False
+  }
+  #(passed(outcome), landed)
+}
+
+/// The Beast after the player of connection 9 cast Fissure on it at 6000.
+fn under_a_players_fissure() -> State {
+  told(
+    state: watched_by_two(),
+    at_ms: 6000,
+    message: stack_only(from: caster(), stack: grouped_node(cast_id: 10)),
+  ).0
+}
+
+pub fn a_creature_the_strike_hit_after_a_players_cast_of_the_spell_passes_its_type_15_gate_test() -> Nil {
+  use <- owned_test.run(5000)
+  let held = under_a_players_fissure()
+  assert probed(
+      state: held,
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 1),
+    )
+    == #([1], True)
+    as "the creature is under the player's cast: the gate passes and its blow is dealt"
+  assert probed(
+      state: held,
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 2),
+    )
+    == #([], False)
+    as "the gate that wants no cast fails"
+  assert probed(
+      state: watched_by_two(),
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 1),
+    )
+    == #([], False)
+    as "the contrast: a creature no cast was told to fails the same gate"
+  assert probed(state: held, at_ms: 6100, condition: #(59, 1, 41_886, 1))
+    == #([1], True)
+    as "type 59 sums the one node, count 1"
+  assert probed(state: held, at_ms: 6100, condition: #(129, 1, 313, 0))
+    == #([1], True)
+    as "type 129 finds the cast's spell in its group 313"
+  assert probed(state: held, at_ms: 6100, condition: #(129, 1, 314, 0))
+    == #([], False)
+    as "and finds none in a group the spell is not in"
+}
+
+pub fn a_creature_under_no_cast_fails_a_type_15_equal_gate_and_the_row_is_not_applied_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(_, taken) =
+    told(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: probe_of(cast_id: 1, condition: fissure_type_15(comparison: 1)),
+    )
+  assert answer_of(taken)
+    == Landed(
+      descriptions: [],
+      controls: [],
+      armor_removed: 0,
+      gates_passed: [],
+      stack: None,
+    )
+    as "the row's blow is dealt nothing and no gate passed"
+  assert list.all(health_news(taken), fn(news) { news.1 == 52 })
+    as "the Beast keeps its 52 health"
+  let #(_, with_cast) =
+    told(
+      state: under_a_players_fissure(),
+      at_ms: 6100,
+      message: probe_of(cast_id: 2, condition: fissure_type_15(comparison: 1)),
+    )
+  assert passed(answer_of(with_cast)) == [1]
+    as "the contrast: under a player's cast the same row passes and is applied"
+  assert list.any(health_news(with_cast), fn(news) { news.1 < 52 })
+    as "so its blow is dealt"
+}
+
+pub fn a_creature_under_one_cast_passes_the_not_equal_gate_once_and_the_second_cast_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The shape of a debuff row that applies only while the target is not under the spell's own
+  // cast: the row's gate is type 15, comparison 2, and its node is the row's own.
+  let casting = fn(cast_id) {
+    carrying(
+      strike: probe_of(cast_id:, condition: fissure_type_15(comparison: 2)),
+      from: caster(),
+      stack: StackTell(..grouped_node(cast_id:), effect_id: 1),
+    )
+  }
+  let #(held, first) =
+    told(state: watched_by_two(), at_ms: 6000, message: casting(10))
+  assert passed(answer_to(first, rank: 9)) == [1]
+    as "no cast is held: the not-equal gate passes"
+  assert stack_answer(first, rank: 9) == Some(Lodged)
+    as "and the row's node lodges"
+  let #(held, second) = told(state: held, at_ms: 6100, message: casting(20))
+  assert passed(answer_to(second, rank: 9)) == []
+    as "the creature is now under the first cast: the same gate fails"
+  assert stack_answer(second, rank: 9) == None
+    as "so the second cast's node is not lodged"
+  assert held_in(state: held) == [#(9, [10])]
+    as "the ledger holds the first cast alone"
+}
+
+pub fn a_creature_cast_by_a_creature_is_not_in_the_ledger_and_reads_as_under_no_cast_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The ledger lodges the casts of players only (`strike_tell.player_sender`).
+  let a_creatures = fn(cast_id) {
+    let assert creature.Strike(tell:) =
+      stack_only(from: second_caster(), stack: grouped_node(cast_id:))
+    creature.Strike(
+      tell: Strike(
+        ..tell,
+        striker: strike_tell.CreatureStriker(
+          unit_id: 20,
+          spell4_id: Spell4Id(41_886),
+        ),
+      ),
+    )
+  }
+  let #(by_creature, _) =
+    told(state: watched_by_two(), at_ms: 6000, message: a_creatures(10))
+  assert probed(
+      state: by_creature,
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 1),
+    )
+    == #([], False)
+    as "a creature's cast is not held: the gate that wants a cast fails (a gap of this server)"
+  assert probed(
+      state: by_creature,
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 2),
+    )
+    == #([1], True)
+    as "and the gate that wants none passes"
+  assert probed(
+      state: under_a_players_fissure(),
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 1),
+    )
+    == #([1], True)
+    as "the contrast: a player's cast of the same node is held"
+}
+
+pub fn the_gate_is_checked_before_the_casts_own_node_is_lodged_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A marked guess of this server: the client's order of the node and the gate is not read, and
+  // the creature reads its gates before the hit rule and the lodging.
+  let casting = fn(cast_id, at_ms, held) {
+    told(
+      state: held,
+      at_ms:,
+      message: carrying(
+        strike: probe_of(cast_id:, condition: fissure_type_15(comparison: 1)),
+        from: caster(),
+        stack: grouped_node(cast_id:),
+      ),
+    )
+  }
+  let #(held, first) = casting(10, 6000, watched_by_two())
+  assert passed(answer_to(first, rank: 9)) == []
+    as "the cast's own node is not held at its own gate: the gate that wants a cast fails"
+  assert stack_answer(first, rank: 9) == Some(Lodged)
+    as "the node lodges after the gate was read"
+  let #(_, again) = casting(10, 6100, held)
+  assert passed(answer_to(again, rank: 9)) == [1]
+    as "an earlier go of the same cast is held by the next one's gate"
+}
+
+pub fn a_respawned_creature_reads_an_empty_ledger_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A respawn is a new process with an empty ledger (the doc of `State`): the next life is
+  // started from nothing, whatever the killed one held.
+  let #(killed, _) =
+    told(
+      state: under_a_players_fissure(),
+      at_ms: 6100,
+      message: strike_of(damage: 60, cast_id: 3),
+    )
+  assert probed(
+      state: under_a_players_fissure(),
+      at_ms: 6100,
+      condition: fissure_type_15(comparison: 1),
+    )
+    == #([1], True)
+    as "the life that held the cast reads it"
+  let #(next_life, _) =
+    feed(
+      state: creature_for(viewers: [ConnectionId(2), ConnectionId(5)]),
+      at_ms: 66_000,
+      event: OwnEvent(Started),
+    )
+  assert probed(
+      state: next_life,
+      at_ms: 66_100,
+      condition: fissure_type_15(comparison: 1),
+    )
+    == #([], False)
+    as "the next life holds no cast"
+  assert probed(
+      state: next_life,
+      at_ms: 66_100,
+      condition: fissure_type_15(comparison: 2),
+    )
+    == #([1], True)
+    as "and passes the gate that wants none"
+  let #(_, corpse) =
+    told(
+      state: killed,
+      at_ms: 6200,
+      message: probe_of(cast_id: 51, condition: fissure_type_15(comparison: 1)),
+    )
+  assert answer_of(corpse) == Refused(strike_tell.Dead)
+    as "the killed life refuses a strike and reads no gate"
+}
+
+pub fn a_dead_creature_keeps_its_ledger_for_the_gate_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A death keeps the ledger (the doc of `State`). A corpse refuses every strike before its gates
+  // are read, so what the ledger holds shows in the strike that kills: its gate reads the cast
+  // held from before, and the blow that passes it kills.
+  let killing = fn(state, condition) {
+    told(
+      state:,
+      at_ms: 6100,
+      message: gated(strike: strike_of(damage: 60, cast_id: 3), gates: [
+        gate(effect_id: 1, condition:),
+      ]),
+    )
+  }
+  let #(dead, killed) =
+    killing(under_a_players_fissure(), fissure_type_15(comparison: 1))
+  assert passed(answer_of(killed)) == [1]
+    as "the killing strike's gate reads the cast held"
+  assert list.any(health_news(killed), fn(news) { news.1 == 0 })
+    as "its blow passed the gate and kills the Beast"
+  let #(_, after) =
+    told(
+      state: dead,
+      at_ms: 6200,
+      message: probe_of(cast_id: 4, condition: fissure_type_15(comparison: 1)),
+    )
+  assert answer_of(after) == Refused(strike_tell.Dead)
+    as "the corpse refuses the next strike and reads no gate"
+  let #(_, survived) = killing(watched_by_two(), fissure_type_15(comparison: 1))
+  assert passed(answer_of(survived)) == []
+    as "the contrast: with no cast held the gate fails"
+  assert list.all(health_news(survived), fn(news) { news.1 == 52 })
+    as "and the same blow is not dealt: the Beast lives"
+}
+
+/// The kills the step tells the map, by unit and life.
+fn slain(taken: QuietServiceStep(creature.Outgoing)) -> List(#(Int, Int)) {
+  list.filter_map(creature_news_support.to_the_map(taken), fn(sent) {
+    case sent {
+      creature.Slain(unit_id:, life:) -> Ok(#(unit_id, life))
+      creature.Snapshot(..)
+      | creature.Broadcast(..)
+      | creature.Relay(..)
+      | creature.Expired(..) -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_killed_creature_tells_its_map_once_and_a_despawned_one_does_not_test() -> Nil {
+  use <- owned_test.run(5000)
+  // No viewer: the map is told all the same.
+  let #(standing, _) =
+    feed(state: creature(), at_ms: 5000, event: OwnEvent(Started))
+  let strike = fn(state, at_ms, damage, cast_id) {
+    feed_raw(
+      state:,
+      at_ms:,
+      event: OwnEvent(Told(strike_of(damage:, cast_id:))),
+    )
+  }
+  let #(_, taken) = strike(standing, 5500, 10, 1)
+  assert slain(taken) == [] as "a blow that leaves it standing kills nothing"
+  let #(killed, taken) = strike(standing, 6000, 60, 2)
+  assert slain(taken) == [#(7, 3)] as "its unit and life, once"
+  let assert [creature.Slain(..), ..] = creature_news_support.to_the_map(taken)
+    as "before anything else the kill sends"
+  let #(_, taken) = strike(killed, 6100, 60, 3)
+  assert slain(taken) == [] as "a strike on the corpse"
+  let #(_, taken) =
+    feed_raw(
+      state: killed,
+      at_ms: 66_000,
+      event: OwnEvent(step.ServiceTimerFired(timer: corpse_timer)),
+    )
+  assert slain(taken) == [] as "nor when the corpse goes"
+
+  let #(_, taken) =
+    feed_raw(
+      state: standing,
+      at_ms: 6000,
+      event: OwnEvent(Told(despawn_at(delay_ms: 0, went_at_ms: 6000))),
+    )
+  assert slain(taken) == [] as "a despawn is no kill"
 }

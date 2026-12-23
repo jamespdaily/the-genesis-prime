@@ -690,8 +690,15 @@ pub fn request_name(request request: exchange.Request) -> String {
     connection_exchange.AskGame(exchange.TellMap(told:)) -> told_name(told:)
     connection_exchange.AskGame(exchange.TellMove(..)) -> "TellMove"
     connection_exchange.AskGame(exchange.TellChat(..)) -> "TellChat"
+    connection_exchange.AskGame(exchange.TellTrades(..)) -> "TellTrades"
+    connection_exchange.AskGame(exchange.TellTrader(..)) -> "TellTrader"
+    connection_exchange.AskGame(exchange.TellWhoIndex(..)) -> "TellWhoIndex"
+    connection_exchange.AskGame(exchange.ReadWho(..)) -> "ReadWho"
     connection_exchange.AskGame(exchange.TellFriend(..)) -> "TellFriend"
     connection_exchange.AskGame(exchange.TellUnit(..)) -> "TellUnit"
+    connection_exchange.AskGame(exchange.TellGroups(..)) -> "TellGroups"
+    connection_exchange.AskGame(exchange.TellGuilds(..)) -> "TellGuilds"
+    connection_exchange.AskGame(exchange.TellGroupPeer(..)) -> "TellGroupPeer"
     connection_exchange.AskStore(..)
     | connection_exchange.AskHandOff(..)
     | connection_exchange.AskSessions(..)
@@ -726,7 +733,8 @@ fn told_name(told told: map_message.Told) -> String {
     map_message.Snapshot(..)
     | map_message.Broadcast(..)
     | map_message.Relay(..)
-    | map_message.Expired(..) -> "TellMap"
+    | map_message.Expired(..)
+    | map_message.Slain(..) -> "TellMap"
   }
 }
 
@@ -1014,10 +1022,12 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Select(..)
     | store.World(..)
     | store.Items(..)
+    | store.AccountItems(..)
     | store.Schematics(..)
     | store.TaxiNodes(..)
     | store.Tradeskills(..)
     | store.Achievements(..)
+    | store.PathMissions(..)
     | store.Titles(..)
     | store.Bind(..)
     | store.Friendships(..)
@@ -1026,7 +1036,8 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Chat(..)
     | store.KeySets(..)
     | store.Residence(..)
-    | store.Info(..) ->
+    | store.Info(..)
+    | store.Guilds(..) ->
       panic as "the scene answers the store's save of a camp and no other ask"
   }
 }

@@ -72,7 +72,7 @@ pub fn parts_of_moved_print_under_moved_and_not_in_the_total_test() -> Nil {
     load_work.timed(counted: [
       Counted(function: "moved", arity: 5, calls: 100, us: 900),
       Counted(function: "pair_decided", arity: 4, calls: 19_900, us: 500),
-      Counted(function: "ready", arity: 3, calls: 10, us: 50),
+      Counted(function: "ready", arity: 4, calls: 10, us: 50),
     ])
   let moved = timed_of(timed:, kind: "Moved")
   assert moved.calls == 100 as "Moved's calls are its own handler's"
@@ -226,9 +226,9 @@ fn message_variants() -> List(String) {
 pub fn every_message_the_rule_handles_has_a_row_test() -> Nil {
   use <- owned_test.run(10_000)
   let variants = message_variants()
-  assert list.length(variants) == 21
+  assert list.length(variants) == 22
     as {
-      "the Message, Told and CharacterTold types have 21 variants but Tells and FromCharacter, found "
+      "the Message, Told and CharacterTold types have 22 variants but Tells and FromCharacter, found "
       <> string.join(variants, " ")
     }
   assert list.contains(variants_of(type_name: "Message"), "Tells")

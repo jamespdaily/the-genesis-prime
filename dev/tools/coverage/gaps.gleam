@@ -14,19 +14,24 @@
 ////   the entries' order within an area.
 
 import bots/item_sweep
+import bots/quest_walk
 import bots/sitting_bot
 import bots/sitting_bot/creature_book
 import bots/sitting_bot/seat_rule
 import bots/spell_sweep
 import bots/tutorial_bot
 import bots/vendor_sweep
+import genesis_prime/character/ability/amp_reset
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/character/account_inventory
 import genesis_prime/character/challenge/challenge
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/cinematic
 import genesis_prime/character/daily_login
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/group
+import genesis_prime/character/guild/guild
 import genesis_prime/character/info/info as character_info
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
@@ -46,12 +51,14 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/virtual_pane
+import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/seat
 import genesis_prime/character/support/report
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
+import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/item_price
@@ -72,12 +79,15 @@ import genesis_prime/data/message/spell_missed
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/vendor_items
 import genesis_prime/data/world/combatant
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/target_group
 import genesis_prime/link/character_select
 import genesis_prime/link/dropped
 import genesis_prime/link/hello_reply
 import genesis_prime/link/routing
+import genesis_prime/map/dungeon_copy
 import genesis_prime/map/objective_spawn
+import genesis_prime/map/public_event
 import genesis_prime/platform/health/look as look_record
 import genesis_prime/platform/health/looker
 import genesis_prime/platform/recording/fixture as wire_recording_fixture
@@ -128,6 +138,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/weapons
 import genesis_prime/unit/process as unit_process
 import genesis_prime/unit/sight/held_target
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/item_use
 import genesis_prime/unit/spell/strike
@@ -154,6 +165,7 @@ pub fn registry() -> List(Entry) {
     item_price.gaps(),
     reward_property.gaps(),
     item_use.gaps(),
+    account_inventory.gaps(),
     class_attack.gaps(),
     random_stat.gaps(),
     satchel_move.gaps(),
@@ -167,6 +179,8 @@ pub fn registry() -> List(Entry) {
     who.gaps(),
     character_info.gaps(),
     friendship.gaps(),
+    group.gaps(),
+    guild.gaps(),
     mail.gaps(),
     report.gaps(),
     keys.gaps(),
@@ -175,12 +189,15 @@ pub fn registry() -> List(Entry) {
     dropped.gaps(),
     vendor_sale.gaps(),
     world_entry.gaps(),
+    plot_exit.gaps(),
+    casting.gaps(),
     daily_login.gaps(),
     contract_track.gaps(),
     challenge.gaps(),
     schematic_book.gaps(),
     tradeskill_book.gaps(),
     craft.gaps(),
+    gather.gaps(),
     achievement_book.gaps(),
     title_grant.gaps(),
     path_log.gaps(),
@@ -233,6 +250,7 @@ pub fn registry() -> List(Entry) {
     cast_press.gaps(),
     activate.gaps(),
     limited_action_set.gaps(),
+    amp_reset.gaps(),
     cast.gaps(),
     cast_control.gaps(),
     cast_cost.gaps(),
@@ -241,6 +259,9 @@ pub fn registry() -> List(Entry) {
     cast_proc.gaps(),
     heal_split.gaps(),
     objective_spawn.gaps(),
+    public_event.gaps(),
+    dungeon_copy.gaps(),
+    dungeon_event.gaps(),
     wire_recording_fixture.gaps(),
     look_record.gaps(),
     looker.gaps(),
@@ -254,6 +275,7 @@ pub fn registry() -> List(Entry) {
     spell_sweep.gaps(),
     vendor_sweep.gaps(),
     item_sweep.gaps(),
+    quest_walk.gaps(),
     cinematic.gaps(),
   ])
 }

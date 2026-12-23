@@ -273,6 +273,7 @@ pub fn buyback_listing(
         buyback.BuybackEntry(
           buyback_id:,
           item2_id: id.Item2Id(14_838),
+          item_guid: buyback_id,
           quantity: 1,
           words: store.plain_words,
           currency_type_id: 1,

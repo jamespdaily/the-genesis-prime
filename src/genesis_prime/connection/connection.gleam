@@ -43,6 +43,7 @@
 
 import genesis_prime/character/character_ask
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/character as connection_character
@@ -78,7 +79,8 @@ import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentByFriend, SentBySessions, SentToCharacter, SentToLink,
+  SentByFriend, SentByGroupPeer, SentByGroups, SentByGuilds, SentBySessions,
+  SentByTrades, SentByWho, SentToCharacter, SentToLink,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -164,6 +166,7 @@ pub fn step(
               unknown_zones_logged: set.new(),
               next_whisper: 1,
               invite_numbers: friend_invite.first_numbers(),
+              next_group_watch: group.new().next_watch,
               carried: unit_carried.Carried(
                 move_seq: 0,
                 report_seq: 0,
@@ -222,8 +225,47 @@ fn connected(
         handled: connection_character.friend_told(session:, now:, tell:),
         now:,
       )
-    WatchEnded(watch:, ..) ->
-      settled(handled: watch_ended(session:, now:, watch:), now:)
+    OwnEvent(Woken(message: SentByGroups(addressed:))) ->
+      settled(
+        handled: connection_character.group_delivered(
+          session:,
+          now:,
+          addressed:,
+        ),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByGuilds(addressed:))) ->
+      settled(
+        handled: connection_character.guild_delivered(
+          session:,
+          now:,
+          addressed:,
+        ),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByWho(asker:, request:, found:))) ->
+      settled(
+        handled: connection_character.who_found(
+          session:,
+          now:,
+          asker:,
+          request:,
+          found:,
+        ),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByTrades(delivery:))) ->
+      settled(
+        handled: connection_character.trade_delivered(session:, now:, delivery:),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByGroupPeer(tell:))) ->
+      settled(
+        handled: connection_character.group_told(session:, now:, tell:),
+        now:,
+      )
+    WatchEnded(watch:, end:) ->
+      settled(handled: watch_ended(session:, now:, watch:, end:), now:)
     OwnEvent(TimerFired(timer:)) ->
       settled(handled: timer_fired(session:, now:, timer:), now:)
     OwnEvent(step.PeerClosed)
@@ -659,7 +701,9 @@ fn character_intent(
   case intent {
     intent_character.Chat(asked:) ->
       connection_dev_command.chat_message(session:, now:, asked:)
-    intent_character.ActionSetSaved(..) ->
+    intent_character.ActionSetSaved(..)
+    | intent_character.ActionSetSwitched(..)
+    | intent_character.AmpReset(..) ->
       connection_link_host.taken(
         session:,
         now:,
@@ -670,7 +714,10 @@ fn character_intent(
     | intent_character.QuestTurnedIn(..)
     | intent_character.PathUnlock(..)
     | intent_character.PathChange(..)
-    | intent_character.ChairSit(..) ->
+    | intent_character.AccountItemTake(..)
+    | intent_character.ChairSit(..)
+    | intent_character.GuildRegister(..)
+    | intent_character.Trade(..) ->
       connection_link_host.taken(
         session:,
         now:,
@@ -697,6 +744,12 @@ fn character_intent(
           asked:,
           own_realm: session.settings.realm_id,
         ),
+      )
+    intent_character.Who(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.WhoAsked(request:),
       )
     intent_character.DailyLogin ->
       connection_character.taken(
@@ -760,6 +813,24 @@ fn character_intent(
         session:,
         now:,
         message: character_message.RollRequested(
+          request:,
+          own_realm: session.settings.realm_id,
+        ),
+      )
+    intent_character.Group(asked:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.GroupAsked(
+          asked:,
+          own_realm: session.settings.realm_id,
+        ),
+      )
+    intent_character.GuildOperation(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.GuildAsked(
           request:,
           own_realm: session.settings.realm_id,
         ),
@@ -959,6 +1030,24 @@ fn timer_due(
       connection_world.quest_reset_due(session:, now:)
     _ if timer == connection_state.daily_login_timer ->
       connection_world.daily_login_due(session:, now:)
+    _ if timer == connection_state.group_retry_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.GroupRetryTimer),
+      )
+    _ if timer == connection_state.guild_retry_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.GuildRetryTimer),
+      )
+    _ if timer == connection_state.who_resend_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.WhoResendTimer),
+      )
     _ ->
       case connection_state.deadline_of(timer:) {
         Ok(deadline) -> connection_world.deadline_due(session:, now:, deadline:)
@@ -1018,13 +1107,16 @@ fn watch_ended(
   session session: Session,
   now now: Now,
   watch watch: WatchId,
+  end end: step.EndKind,
 ) -> exchange.Handled(Session) {
   case
     game_link.playing(session.linking) && watch != game_link.sessions_watch,
     session.status
   {
     True, InWorld(..) ->
-      case connection_character.whisper_watch_ended(session:, now:, watch:) {
+      case
+        connection_character.character_watch_ended(session:, now:, watch:, end:)
+      {
         Ok(handled) -> handled
         Error(Nil) -> connection_world.unit_watch_ended(session:, now:, watch:)
       }

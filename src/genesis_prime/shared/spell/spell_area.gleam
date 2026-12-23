@@ -5,7 +5,8 @@
 //// (genesis_prime/unit/spell/strike) reads it and decides nothing from the tables itself.
 ////
 //// ```
-//// plans (genesis_prime/shared/spell/spell_plan) ─▶ every Spell4 of every tree
+//// plans (genesis_prime/shared/spell/spell_plan) and the item spells that are played
+////   (genesis_prime/unit/spell/shortcut_spell) ─▶ every Spell4 of every tree
 ////   Spell4 ─▶ spell4AoeTargetConstraintsId ─▶ Spell4AoeTargetConstraints (the area row)
 ////        Spell4Base ─▶ spell4ValidTargetsId ─▶ Spell4ValidTargets
 ////   Spell4Telegraph rows of the spell ─▶ TelegraphDamage ─▶ the hit shapes
@@ -26,13 +27,17 @@
 //// - A periodic Proxy aimed at the area (`Spell4Effects.effectType.26.periodic`, texts 574032
 ////   and 306769) ticks on the units inside at each tick (`PhaseStrike.ticks_on_area`).
 //// - An area row's targetSelection (Spell4AoeTargetConstraints): 1 Closest, 2 Furthest,
-////   3 Random (`area.select_ordered`); 4 and 5 order by a unit's health and are built only
-////   for an ally-finding area's instant heals, else refused (`SelectionNeedsHealth`).
+////   3 Random (`area.select_ordered`); 4 (lowest absolute health) and 5 (most health missing)
+////   order by a unit's health and are built only for an ally-finding area whose phases select
+////   by its instant heals or by a Proxy with no tickTime, else refused (`SelectionNeedsHealth`).
 //// - Valid-target bits 8, 32 and 64 are refused (`ValidTargetsNotBuilt`)
 ////   (Spell4ValidTargets.targetBitmask, `FillSpellAoeConstraints` 0x1405698c0).
 //// - One anchor for the spell (`anchor_of`): the caster (`targetTypeFlags` 1), the cast's
 ////   target (0 or 2, `0x140546e60.placement_branches`) or the held position (8,
-////   `0x14053a210.held_position`); rows placed apart are refused (`PlacedApart`).
+////   `0x14053a210.held_position`); rows placed apart are refused (`PlacedApart`). A row on the
+////   caster beside one on the cast's target, placed alike, is one centre only when the caster is
+////   the cast's primary target (`caster_and_target_started`); started on another unit, it is
+////   refused (`PlacedApart`).
 //// - The primary target follows from how the spell is started (`spell_plan.Start`).
 //// - A creature's go strikes with the hit rows the client is drawing at the go's time
 ////   (`hit_shapes_by_go`, genesis_prime/shared/spell/telegraph_window).
@@ -54,11 +59,12 @@ import genesis_prime/data/table/telegraph_damage
 import genesis_prime/shared/combat/area.{
   type Anchor, type Inside, type Placement, type Row, Box, Circle, Cone,
   FixedAtCaster, FixedAtTarget, FollowsCaster, FollowsTarget, Furthest,
-  InsideRow, InsideShapes, MissingMostHealth, Nearest, Placement, Random,
-  Rectangle, Row,
+  InsideRow, InsideShapes, LowestHealth, MissingMostHealth, Nearest, Placement,
+  Random, Rectangle, Row,
 }
 import genesis_prime/shared/combat/damage.{type Formula}
 import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Aim, type Spell, type Start}
 import genesis_prime/shared/spell/spend
@@ -77,9 +83,10 @@ import gleam/result
 /// Whose area a spell's rows are read for: the shapes each can take differ, since a player's
 /// abilities (the level-1 trees) hold only the shapes `PlayerReading` builds.
 pub type Reading {
-  /// A player's ability: the circle, box, cone and rectangle shapes.
+  /// A player's ability: the circle, ring, box, cone and rectangle shapes, and a long cone
+  /// with no box.
   PlayerReading
-  /// A creature's special: also the ring, cross, pie and unhalved-box shapes
+  /// A creature's special: also the cross, pie and unhalved-box shapes
   /// (`0x14054d170.shapes_1_3_5_6`).
   CreatureReading
 }
@@ -154,7 +161,8 @@ pub type PhaseStrike {
     /// Whether a damage effect, a crowd-control state or a property change of struck units
     /// aims at the area, and the area does not find the caster's allies: what strikes the units
     /// it selects, which an area ordered by health cannot serve. A property change of the
-    /// allies an area finds is no strike, so it is not counted.
+    /// allies an area finds is no strike, so it is not counted, and a node row of an area that
+    /// finds them is not either.
     strikes_area: Bool,
     /// Whether the phase acts on each unit the area selects though no row names a foe: a Proxy
     /// with no tickTime aimed at the area starts a child on each (`OnEachStruck`, `OnEachAlly`),
@@ -174,7 +182,23 @@ pub type PhaseStrike {
     /// Whether the phase arms a periodic Proxy aimed at the area, which finds the units
     /// inside the area at each of its ticks and strikes nobody at the go.
     ticks_on_area: Bool,
+    /// Whether the area search leaves the cast's primary target out: the phase holds a
+    /// Proxy of a pair that bounces between two spells (`spell_plan.OnEachOtherStruck`),
+    /// so the area picks the next foe.
+    leaves_out_primary: Bool,
+    /// The rows of the phase that give a unit past the caster a node, for a spell in a stack
+    /// group: a lasting row or a crowd-control state with a life. A phase with one selects
+    /// the units its aim names, whatever else it strikes, so a buff with no blow still
+    /// reaches the creature's ledger.
+    nodes: List(StackNode),
   )
+}
+
+/// A row (a lasting effect, a change of the struck units or a crowd-control state) that gives the units
+/// it reaches a node, which a stack group counts: its Spell4Effects id, its aim and the columns
+/// that give it a life.
+pub type StackNode {
+  StackNode(effect_id: Int, aim: Aim, row: lasting.LastingRow)
 }
 
 /// A spell's area: its row, the hit shapes of its telegraphs and the effects its
@@ -206,6 +230,15 @@ pub type SpellArea {
     /// Whether the area finds the caster's allies rather than foes
     /// (`spell_plan.spell_finds_allies`).
     finds_allies: Bool,
+    /// The TargetGroup the area keeps its units in: the spell's Spell4Base
+    /// `targetGroupIdAoeGroup` when it is not 0. The client copies the column into the area
+    /// record (`0x1405698c0`) and shows it to its scripts as `idTarget` (`0x1405ecf20`); no
+    /// client code that applies it to the units found was read, so keeping only the group's
+    /// units is the column's name read at its word: a guess. The Return of False Retreat
+    /// (Spell4 39252) names TargetGroup 4324, which holds only Creature2 35444, the decoy that
+    /// 39246's SummonPet makes; the server does not build it, so that area finds nobody. A
+    /// creature's spell (`area_of_spell`) does not read the column.
+    aoe_group: Option(Int),
   )
 }
 
@@ -220,9 +253,9 @@ pub type AreaError {
   /// An area row selects in no order the client names (`targetSelection` 0, None, or above 5).
   SelectionNotBuilt(spell4_id: Int, target_selection: Int)
   /// An area row selects units by a unit's health (`targetSelection` 4, LowestAbsoluteHealth,
-  /// or 5, MissingMostHealth) in a case the server does not build: a creature's row, a
-  /// player's order 4, and a player's order 5 whose phase selects units from the area other
-  /// than by an instant heal that reaches the caster's allies (`SpellArea.finds_allies`).
+  /// or 5, MissingMostHealth) in a case the server does not build: a creature's row, and a
+  /// player's row whose phase selects units from the area other than by an instant heal or a
+  /// Proxy with no tickTime that reaches the caster's allies (`SpellArea.finds_allies`).
   SelectionNeedsHealth(spell4_id: Int, target_selection: Int)
   /// A spell's valid targets hold a bit of the area record the strike does not read: the area
   /// may strike the dead (8), picks a creature cluster only (32) or units in combat only (64).
@@ -345,6 +378,8 @@ pub fn describe(error error: AreaError) -> String {
           "on the player the press named"
         spell_plan.Proxied(target: spell_plan.OnEachStruck) ->
           "on each struck unit"
+        spell_plan.Proxied(target: spell_plan.OnEachOtherStruck) ->
+          "on each struck unit but the primary target"
         spell_plan.Proxied(target: spell_plan.OnEachAlly) ->
           "on each ally the area selects"
         spell_plan.FromProc(aim: spell_plan.AtHolder) ->
@@ -352,7 +387,7 @@ pub fn describe(error error: AreaError) -> String {
         spell_plan.FromProc(aim: spell_plan.AtOtherUnit) ->
           "by a proc aimed at another unit"
       }
-      <> ", on a unit whose facing the strike does not know, and the row's shape is not a circle at that unit's place"
+      <> ", on a unit whose facing the strike does not know, and the row's shape is not round at that unit's place"
     TelegraphOnStruckUnits(spell4_id:, telegraph_id:, target_type_flags:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
@@ -429,8 +464,8 @@ pub fn describe(error error: AreaError) -> String {
 }
 
 /// Every spell of every ability tree the plans hold, by Spell4 id, as the load keeps them: the
-/// level-1 abilities' and the later abilities' trees, the equip spells', and each tier's of
-/// those (`spell_plan.tier_plans`).
+/// level-1 abilities' and the later abilities' trees, the equip spells', each tier's of
+/// those (`spell_plan.tier_plans`), and the trees of the item spells the derivation is given.
 pub type Areas =
   Dict(Int, SpellArea)
 
@@ -438,26 +473,41 @@ const areas_key: table_store.DerivedKey(Areas) =
   table_store.DerivedKey("SpellAreas")
 
 /// The areas as a value the tables' load builds once, under the tables' key
-/// (genesis_prime/data/table/loader/store `derived`), after the ability trees: a
-/// missing row or an area the rule does not build fails the load, and a periodic damage
-/// row is left out of its spell's area.
-pub fn derivation() -> table_store.Derivation {
+/// (genesis_prime/data/table/loader/store `derived`), after the ability trees and whatever
+/// `item_spells` reads: a missing row or an area the rule does not build fails the load, and
+/// a periodic damage row is left out of its spell's area. `item_spells` gives the plans of
+/// the item spells that are played (genesis_prime/unit/spell/shortcut_spell), which this
+/// module does not know.
+pub fn derivation(
+  item_spells item_spells: fn(table_store.Tables) -> List(Spell),
+) -> table_store.Derivation {
   table_store.derivation(key: areas_key, build: fn(tables) {
-    build(tables:) |> result.map_error(fn(error) { describe(error:) })
+    build_with(tables:, spells: item_spells(tables))
+    |> result.map_error(fn(error) { describe(error:) })
   })
 }
 
-/// Builds every spell's area from the loaded tables, or why one cannot be built;
-/// the derivation's body, and the function a test of a refused row runs on planted
-/// tables. The ability trees, their tiers and the AMP spells must already be derived
-/// (genesis_prime/shared/spell/spell_plan `plans`, `tier_plans` and `amp_plans`).
+/// Builds the area of every spell of the ability trees from the loaded tables, or why one
+/// cannot be built: what the load builds less the item spells, and the function a test of a
+/// refused row runs on planted tables. The ability trees, their tiers and the AMP spells
+/// must already be derived (genesis_prime/shared/spell/spell_plan `plans`, `tier_plans` and
+/// `amp_plans`).
 pub fn build(tables tables: table_store.Tables) -> Result(Areas, AreaError) {
+  build_with(tables:, spells: [])
+}
+
+/// `build` with the trees of `spells` too.
+fn build_with(
+  tables tables: table_store.Tables,
+  spells spells: List(Spell),
+) -> Result(Areas, AreaError) {
   let started =
     list.append(
-      list.append(
+      list.flatten([
         dict.values(spell_plan.plans_with_later(tables:)),
         dict.values(spell_plan.standing_plans(tables:)),
-      )
+        spells,
+      ])
         |> list.flat_map(spells_of_tree),
       list.append(
         // A tier's alternate is planned inside the tier, not among the plans of its own.
@@ -476,7 +526,7 @@ pub fn build(tables tables: table_store.Tables) -> Result(Areas, AreaError) {
       Ok(area) -> Ok(area)
       Error(Nil) -> area_of(tables:, effects:, links:, spell:)
     })
-    use Nil <- result.map(start_checked(area:, start:))
+    use Nil <- result.map(start_checked(tables:, links:, area:, start:))
     dict.insert(areas, id, area)
   })
 }
@@ -492,7 +542,7 @@ pub fn checker(tables tables: table_store.Tables) -> spell_plan.Checker {
     let id = spell.spell4_id.value
     area_of(tables:, effects:, links:, spell:)
     |> result.try(fn(area) {
-      start_checked(area:, start:) |> result.replace(area)
+      start_checked(tables:, links:, area:, start:) |> result.replace(area)
     })
     |> result.try(fn(_) {
       case until_removed_damage_row_of(tables:, effects:, id:) {
@@ -543,12 +593,69 @@ fn spells_of_tree(spell: Spell) -> List(#(Spell, Start)) {
   spell_plan.tree_started(spell:, started: fn(_) { True })
 }
 
-/// Whether a spell with an area row, started as `start`, strikes where its hit is drawn
-/// (`start_placed`) and, pressed, is cast at what its hit row is placed on (`targeting_given`).
-fn start_checked(
+/// The first hit row on the caster and the first on the cast's target of a player's spell
+/// that has both, `None` for any other.
+fn caster_and_target_rows(
+  tables tables: table_store.Tables,
+  links links: Dict(Int, List(spell4_telegraph.Spell4Telegraph)),
+  id id: Int,
+) -> Option(#(Int, Int)) {
+  let rows = hit_rows_of(tables:, links:, id:)
+  let on = fn(wanted) {
+    list.find(rows, fn(row) {
+      role_of(target_type_flags: row.target_type_flags, reading: PlayerReading)
+      == Ok(wanted)
+    })
+  }
+  case on(OnTheCaster), on(OnTheTarget) {
+    Ok(on_caster), Ok(on_target) -> Some(#(on_caster.id, on_target.id))
+    _, _ -> None
+  }
+}
+
+/// Whether a spell whose hit rows are on both the caster and the cast's target is started
+/// with the caster as its primary target, where the two are one place: a press of a spell that
+/// is cast at the caster (`target_mechanic.takes_caster`), a Proxy on the caster, or a proc
+/// aimed at its holder. Started on another unit, the rows are placed apart and no one centre
+/// serves them (`PlacedApart`); a press of a spell that can name another unit is not settled
+/// (`TargetingNotBuilt`). A spell with rows on one of them only is not read here.
+fn caster_and_target_started(
+  tables tables: table_store.Tables,
+  links links: Dict(Int, List(spell4_telegraph.Spell4Telegraph)),
   area area: SpellArea,
   start start: Start,
 ) -> Result(Nil, AreaError) {
+  case caster_and_target_rows(tables:, links:, id: area.spell4_id.value) {
+    None -> Ok(Nil)
+    Some(#(on_caster, on_target)) ->
+      case start {
+        spell_plan.Pressed -> press_at_the_caster(area:)
+        spell_plan.Proxied(target: spell_plan.OnCaster)
+        | spell_plan.FromProc(aim: spell_plan.AtHolder) -> Ok(Nil)
+        spell_plan.Proxied(..) | spell_plan.FromProc(..) ->
+          Error(PlacedApart(
+            spell4_id: area.spell4_id.value,
+            telegraph_id: on_caster,
+            other_telegraph_id: on_target,
+          ))
+      }
+  }
+}
+
+/// Whether a spell with an area row, started as `start`, strikes where its hit is drawn
+/// (`start_placed`) and, pressed, is cast at what its hit row is placed on (`targeting_given`).
+fn start_checked(
+  tables tables: table_store.Tables,
+  links links: Dict(Int, List(spell4_telegraph.Spell4Telegraph)),
+  area area: SpellArea,
+  start start: Start,
+) -> Result(Nil, AreaError) {
+  use Nil <- result.try(caster_and_target_started(
+    tables:,
+    links:,
+    area:,
+    start:,
+  ))
   case area.row {
     None -> Ok(Nil)
     Some(row) ->
@@ -584,11 +691,11 @@ fn start_checked(
 /// too. A spell started on a struck unit, on an ally or by a proc aimed at another unit has
 /// another unit as its primary target, whose place the strike knows and whose yaw it does not
 /// (`shown.strike_centre_of`: yaw 0.0): a row on the caster is centred on the caster, and a row
-/// on the target only when every hit shape is a circle with no offset, which reads no yaw
-/// (`area.in_shape`; a turned circle is the same circle), and, for a go that draws no hit
-/// shape and so selects by the area row alone (`selected_by_row`), only when the row is all
-/// round (360 degrees), since a narrower row reads the facing. Any other shape of a row on the
-/// target is turned or moved by the unit's facing on the client (`0x14054b1b0.follows_caster`).
+/// on the target only when every hit shape reads no facing (`area.reads_no_facing`: a circle
+/// or a full ring, with no offset), and, for a go that draws no hit shape and so selects by the
+/// area row alone (`selected_by_row`), only when the row is all round (`area.is_all_round`),
+/// since a narrower row reads the facing. Any other shape of a row on the target is turned or
+/// moved by the unit's facing on the client (`0x14054b1b0.follows_caster`).
 pub fn start_placed(
   anchor anchor: Anchor,
   start start: Start,
@@ -601,33 +708,19 @@ pub fn start_placed(
     | spell_plan.Proxied(target: spell_plan.OnPrimaryTarget)
     | spell_plan.FromProc(aim: spell_plan.AtHolder) -> True
     spell_plan.Proxied(target: spell_plan.OnEachStruck)
+    | spell_plan.Proxied(target: spell_plan.OnEachOtherStruck)
     | spell_plan.Proxied(target: spell_plan.OnEachAlly)
     | spell_plan.FromProc(aim: spell_plan.AtOtherUnit) ->
       case anchor {
         FollowsCaster | FixedAtCaster -> True
         FollowsTarget | FixedAtTarget ->
-          list.all(shapes, is_plain_circle)
+          list.all(shapes, area.reads_no_facing)
           && case selected_by_row {
-            Some(row) -> row.degrees >=. 360.0
+            Some(row) -> area.is_all_round(degrees: row.degrees)
             None -> True
           }
       }
   }
-}
-
-/// Whether the placement is a circle on its unit's own place. An offset of -0.0 moves nothing,
-/// which the pattern `0.0` does not match.
-fn is_plain_circle(placement placement: Placement) -> Bool {
-  case placement {
-    Placement(shape: Circle(..), ahead:, aside:, ..) ->
-      is_zero(ahead) && is_zero(aside)
-    Placement(..) -> False
-  }
-}
-
-/// Whether the number is 0.0 or -0.0, which are equal as numbers but not as Erlang terms.
-fn is_zero(number: Float) -> Bool {
-  number >=. 0.0 && number <=. 0.0
 }
 
 /// The refusal of a pressed spell whose hit row is placed on the cast's target but whose target
@@ -641,18 +734,20 @@ fn targeting_given(
   start start: Start,
 ) -> Result(Nil, AreaError) {
   case start, placed_on_the_target(area:) {
-    spell_plan.Pressed, True -> {
-      let kind = area.spell.targeting.kind
-      case target_mechanic.takes_caster(kind) {
-        True -> Ok(Nil)
-        False ->
-          Error(TargetingNotBuilt(spell4_id: area.spell4_id.value, kind:))
-      }
-    }
+    spell_plan.Pressed, True -> press_at_the_caster(area:)
     spell_plan.Pressed, False
     | spell_plan.Proxied(..), _
     | spell_plan.FromProc(..), _
     -> Ok(Nil)
+  }
+}
+
+/// Whether a press of the spell names the caster: only a spell cast at the caster does.
+fn press_at_the_caster(area area: SpellArea) -> Result(Nil, AreaError) {
+  let kind = area.spell.targeting.kind
+  case target_mechanic.takes_caster(kind) {
+    True -> Ok(Nil)
+    False -> Error(TargetingNotBuilt(spell4_id: area.spell4_id.value, kind:))
   }
 }
 
@@ -714,7 +809,7 @@ fn area_of(
   })
   let area_row = case read {
     Some(Ordered(row:)) -> Some(row)
-    Some(ByMissingHealth(..)) | Some(ByHealth(..)) | None -> None
+    Some(ByHealth(..)) | None -> None
   }
   use placed <- result.try(placed_rows(
     id:,
@@ -748,26 +843,24 @@ fn area_of(
         row:,
         effects: result.unwrap(dict.get(effects, id), []),
       ),
+      aoe_group: case spell4_base.target_group_id_aoe_group(base).value {
+        0 -> None
+        group -> Some(group)
+      },
     )
   // A phase that selects units at some n, every effect chosen being the widest, or ticks on
   // the units of the area, must have an area row, and one that selects units in an order the
-  // server builds. An order by missing health is built only for a friendly area whose phases
-  // select units by its instant heals alone.
+  // server builds. An order by health is built only for a friendly area whose phases select
+  // units by nothing but its instant heals and the Proxies that start a child on each ally.
   let selects = phases_select(area:)
   case read, selects {
     None, True -> Error(NoAreaRow(spell4_id: id))
-    Some(ByHealth(target_selection:)), True ->
-      Error(SelectionNeedsHealth(spell4_id: id, target_selection:))
-    Some(ByMissingHealth(row:)), True ->
+    Some(ByHealth(row:, target_selection:)), True ->
       case phases_select_beyond_allies(area:) {
-        True -> Error(SelectionNeedsHealth(spell4_id: id, target_selection: 5))
+        True -> Error(SelectionNeedsHealth(spell4_id: id, target_selection:))
         False -> Ok(SpellArea(..area, row: Some(row)))
       }
-    None, False
-    | Some(Ordered(..)), _
-    | Some(ByMissingHealth(..)), False
-    | Some(ByHealth(..)), False
-    -> Ok(area)
+    None, False | Some(Ordered(..)), _ | Some(ByHealth(..)), False -> Ok(area)
   }
 }
 
@@ -779,7 +872,7 @@ fn phases_select(area area: SpellArea) -> Bool {
 }
 
 /// Whether some phase selects units from the area by anything the caster's picture cannot
-/// order by missing health: a row that strikes the area, a periodic Proxy that ticks on the
+/// order by health: a row that strikes the area, a periodic Proxy that ticks on the
 /// units in it, or, where the area finds no allies, a Proxy that starts a child on each unit.
 /// An instant heal aimed at the area, and a Proxy that starts a child on each ally, select the
 /// allies the picture holds a health for.
@@ -857,11 +950,10 @@ pub fn strikes_creatures(valid_targets valid_targets: Int) -> Bool {
 type OrderRead {
   /// An order `area.select_ordered` takes of every area: Closest, Furthest or Random.
   Ordered(row: Row)
-  /// MissingMostHealth (5), which `area.select_ordered` takes only of the allies a friendly
-  /// area finds, the units that hold a health.
-  ByMissingHealth(row: Row)
-  /// LowestAbsoluteHealth (4), which no strike chooses by: the row's selection number.
-  ByHealth(target_selection: Int)
+  /// LowestHealth (4) or MissingMostHealth (5), which `area.select_ordered` takes only of the
+  /// allies a friendly area finds, the units that hold a health: the row and its selection
+  /// number.
+  ByHealth(row: Row, target_selection: Int)
 }
 
 /// The spell's area row as its order reads: `None` for a spell with no area row, or the refusal
@@ -897,8 +989,11 @@ fn area_row_of(
         1 -> Ok(Some(Ordered(row: row_of(Nearest))))
         2 -> Ok(Some(Ordered(row: row_of(Furthest))))
         3 -> Ok(Some(Ordered(row: row_of(Random))))
-        4 -> Ok(Some(ByHealth(target_selection: constraints.target_selection)))
-        5 -> Ok(Some(ByMissingHealth(row: row_of(MissingMostHealth))))
+        4 -> Ok(Some(ByHealth(row: row_of(LowestHealth), target_selection: 4)))
+        5 ->
+          Ok(
+            Some(ByHealth(row: row_of(MissingMostHealth), target_selection: 5)),
+          )
         selection ->
           Error(SelectionNotBuilt(spell4_id: id, target_selection: selection))
       }
@@ -1123,7 +1218,17 @@ fn anchor_of(
           #(row, found)
         }),
       )
-      case list.find(others, fn(other) { other.1 != anchor }) {
+      case
+        list.find(others, fn(other) {
+          !same_centre(
+            reading:,
+            first:,
+            anchor:,
+            other: other.0,
+            found: other.1,
+          )
+        })
+      {
         Ok(#(other, _)) ->
           Error(PlacedApart(
             spell4_id: id,
@@ -1136,11 +1241,45 @@ fn anchor_of(
   }
 }
 
+/// Whether a row's anchor centres the hit where the spell's anchor does. A player's row on the
+/// caster and one on the cast's target that are placed alike centre alike, since
+/// `caster_and_target_started` demands the caster as the cast's primary target. That the other
+/// bits of `telegraphDamageFlags` change no centre is a guess, so only two rows of equal flags
+/// share a centre; rows with other flags are given none.
+fn same_centre(
+  reading reading: Reading,
+  first first: telegraph_damage.TelegraphDamage,
+  anchor anchor: Anchor,
+  other other: telegraph_damage.TelegraphDamage,
+  found found: Anchor,
+) -> Bool {
+  anchor == found
+  || {
+    reading == PlayerReading
+    && first.telegraph_damage_flags == other.telegraph_damage_flags
+    && on_the_caster_and_the_target(first:, other:)
+  }
+}
+
+/// Whether one of two player hit rows is on the caster and the other on the cast's target.
+fn on_the_caster_and_the_target(
+  first first: telegraph_damage.TelegraphDamage,
+  other other: telegraph_damage.TelegraphDamage,
+) -> Bool {
+  let role = fn(row: telegraph_damage.TelegraphDamage) {
+    role_of(target_type_flags: row.target_type_flags, reading: PlayerReading)
+  }
+  case role(first), role(other) {
+    Ok(OnTheCaster), Ok(OnTheTarget) | Ok(OnTheTarget), Ok(OnTheCaster) -> True
+    _, _ -> False
+  }
+}
+
 /// The placements of a hit row: its shape from the client's drawing (`0x14054d170`, case
-/// by case), each on the row's offset and turn. A player's reading builds the circle (0), box
-/// (2), cone (4), rectangle (7) and a long cone (8) with no box; a creature's also the ring
-/// (1), the cross (3, two boxes), the pie (5) and the unhalved box (6). A shape 8 with a box
-/// is refused for both: its box's geometry is not read.
+/// by case), each on the row's offset and turn. A player's reading builds the circle (0), ring
+/// (1), box (2), cone (4), rectangle (7) and a long cone (8) with no box; a creature's also the
+/// cross (3, two boxes), the pie (5) and the unhalved box (6). A shape 8 with a box is refused
+/// for both: its box's geometry is not read.
 fn placements_of(
   id id: Int,
   row row: telegraph_damage.TelegraphDamage,
@@ -1168,6 +1307,7 @@ fn placements_of(
   case row.damage_shape_enum, reading {
     0, PlayerReading | 0, CreatureReading ->
       Ok([placed(Circle(radius: row.param00), turn)])
+    1, PlayerReading | 1, CreatureReading -> Ok([placed(cone(360.0), turn)])
     2, PlayerReading | 2, CreatureReading ->
       Ok([placed(Box(width: row.param00, length: row.param02), turn)])
     4, PlayerReading | 4, CreatureReading ->
@@ -1179,7 +1319,6 @@ fn placements_of(
         True -> Ok([placed(cone(row.param02), turn)])
         False -> not_built
       }
-    1, CreatureReading -> Ok([placed(cone(360.0), turn)])
     3, CreatureReading ->
       Ok([
         placed(Box(width: row.param00, length: row.param02), turn),
@@ -1374,6 +1513,88 @@ pub fn damage_row_of(
   }
 }
 
+/// The rows of the spell's phase that give a unit past the caster a node, whatever the
+/// spell's stack group: a lasting row, a change of the struck units or a crowd-control state
+/// with a life, aimed past the caster. `controls` are the phase's crowd-control rows
+/// (`spell_plan.controls_in_phase`), which the caller has read already.
+pub fn stack_nodes(
+  spell spell: SpellArea,
+  phase phase: Int,
+  spent spent: Option(Int),
+  controls controls: List(spell_plan.CrowdControl),
+) -> List(StackNode) {
+  list.flatten([
+    list.filter_map(
+      spell_plan.in_phase(
+        spell: spell.spell,
+        phase:,
+        spent:,
+        as_kind: spell_plan.as_lasting,
+      ),
+      fn(row) {
+        case
+          lasting.has_life(row: row.row)
+          && spell_plan.reaches_past_caster(aim: row.aim)
+        {
+          True ->
+            Ok(StackNode(
+              effect_id: row.effect_id.value,
+              aim: row.aim,
+              row: row.row,
+            ))
+          False -> Error(Nil)
+        }
+      },
+    ),
+    list.filter_map(
+      spell_plan.in_phase(
+        spell: spell.spell,
+        phase:,
+        spent:,
+        as_kind: spell_plan.as_modifier,
+      ),
+      fn(modifier) {
+        // Only a change of the units the strike hit (`StruckChange`) names creatures; an
+        // absorb, a look or a change of the caster's own properties is read by the cast.
+        case modifier.change {
+          spell_plan.StruckChange(aim:, ..) ->
+            case
+              lasting.has_life(row: modifier.row)
+              && spell_plan.reaches_past_caster(aim:)
+            {
+              True ->
+                Ok(StackNode(
+                  effect_id: modifier.effect_id.value,
+                  aim:,
+                  row: modifier.row,
+                ))
+              False -> Error(Nil)
+            }
+          spell_plan.PropertyChange(..)
+          | spell_plan.LookChange(..)
+          | spell_plan.AbsorbChange(..) -> Error(Nil)
+        }
+      },
+    ),
+    list.filter_map(controls, fn(control) {
+      let row =
+        lasting.LastingRow(
+          delay_ms: control.row.delay_ms,
+          lasts: control.row.lasts,
+        )
+      case lasting.has_life(row:) {
+        True ->
+          Ok(StackNode(
+            effect_id: control.effect_id.value,
+            aim: control.aim,
+            row:,
+          ))
+        False -> Error(Nil)
+      }
+    }),
+  ])
+}
+
 /// What the spell's phase strikes with the effects a cast that spent `spent` points
 /// chooses (genesis_prime/shared/spell/spend `applies`); the flags are worked out from the
 /// effects, crowd-control states, property changes, throws, despawns and unit states of
@@ -1464,9 +1685,15 @@ fn phase_of(
       spell: spell.spell,
       phase:,
       spent:,
-      as_kind: spell_plan.as_proxy,
+      as_kind: spell_plan.as_aimed_proxy,
     )
-  let strikes_without_changes = fn(reaches: fn(Aim) -> Bool) {
+  // A cast of a spell in no stack group is never counted by a creature, so its rows are no
+  // stack node (`stack_nodes` finds none of them in the client's tables).
+  let nodes = case spell.spell.stack.group_id {
+    0 -> []
+    _ -> stack_nodes(spell:, phase:, spent:, controls:)
+  }
+  let strikes_without_changes_or_nodes = fn(reaches: fn(Aim) -> Bool) {
     list.any(firing, fn(effect) { reaches(effect.aim) })
     || list.any(gates, fn(gate) { reaches(gate.aim) })
     || list.any(throws, reaches)
@@ -1476,7 +1703,9 @@ fn phase_of(
     || list.any(controls, fn(control) { reaches(control.aim) })
   }
   let strikes = fn(reaches: fn(Aim) -> Bool) {
-    strikes_without_changes(reaches) || list.any(changes, reaches)
+    strikes_without_changes_or_nodes(reaches)
+    || list.any(nodes, fn(node) { reaches(node.aim) })
+    || list.any(changes, reaches)
   }
   let changes_allies =
     spell.finds_allies
@@ -1530,12 +1759,15 @@ fn phase_of(
       spell.finds_allies
       && list.any(heals, fn(heal) { spell_plan.reaches_area(aim: heal.aim) })
     },
-    strikes_area: strikes_without_changes(fn(aim) {
+    strikes_area: strikes_without_changes_or_nodes(fn(aim) {
       spell_plan.reaches_area(aim:)
     })
       || {
       !spell.finds_allies
-      && list.any(changes, fn(aim) { spell_plan.reaches_area(aim:) })
+      && {
+        list.any(changes, fn(aim) { spell_plan.reaches_area(aim:) })
+        || list.any(nodes, fn(node) { spell_plan.reaches_area(aim: node.aim) })
+      }
     },
     acts_on_each_unit: starts_children || changes_allies,
     strikes_primary_target: strikes(fn(aim) {
@@ -1544,13 +1776,19 @@ fn phase_of(
     ticks_on_area: list.any(proxies, fn(proxy) {
       starts_on_each_unit(proxy:) && option.is_some(proxy.period)
     }),
+    leaves_out_primary: list.any(proxies, fn(proxy) {
+      proxy.target == spell_plan.OnEachOtherStruck
+    }),
+    nodes:,
   )
 }
 
 /// Whether a Proxy starts its child on the units of the area, each struck unit or each ally.
-fn starts_on_each_unit(proxy proxy: spell_plan.Proxy) -> Bool {
+fn starts_on_each_unit(proxy proxy: spell_plan.ProxyOf(child)) -> Bool {
   case proxy.target {
-    spell_plan.OnEachStruck | spell_plan.OnEachAlly -> True
+    spell_plan.OnEachStruck
+    | spell_plan.OnEachOtherStruck
+    | spell_plan.OnEachAlly -> True
     spell_plan.OnCaster | spell_plan.OnPrimaryTarget -> False
   }
 }
@@ -1620,10 +1858,8 @@ pub fn area_of_spell(
   use read <- result.try(area_row_of(tables:, id:, row:))
   case read {
     None -> Ok(None)
-    Some(ByHealth(target_selection:)) ->
+    Some(ByHealth(target_selection:, ..)) ->
       Error(SelectionNeedsHealth(spell4_id: id, target_selection:))
-    Some(ByMissingHealth(..)) ->
-      Error(SelectionNeedsHealth(spell4_id: id, target_selection: 5))
     Some(Ordered(row: area_row)) -> {
       let links = telegraph_links_by_spell(tables:)
       use shapes <- result.try(hit_shapes_of(
@@ -1759,7 +1995,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Proc spells with a hit row on the target",
-      missing: "a hit row on the target of a spell a proc casts at another unit (ProcAim AtOtherUnit) is built only as a circle with no offset, since the strike does not know that unit's yaw, and the load does not tell whether the event has another unit, which the spell is then cast at the holder for; a spell aimed at its holder is built as a press's is",
+      missing: "a hit row on the target of a spell a proc casts at another unit (ProcAim AtOtherUnit) is built only as a circle or a full ring with no offset, since the strike does not know that unit's yaw, and the load does not tell whether the event has another unit, which the spell is then cast at the holder for; a spell aimed at its holder is built as a press's is",
     ),
     gap.Entry(
       area: "Periodic area Proxies",
@@ -1791,7 +2027,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Player area orders",
-      missing: "a player's area ordered by lowest health (Spell4AoeTargetConstraints targetSelection 4, which no planned ability names) is read as no area and refused for a phase that selects units from it; an area ordered by missing health (targetSelection 5) is built only for a friendly area (`SpellArea.finds_allies`) whose phases select units by its instant heals or by a Proxy with no tickTime that starts a child on each ally (Sentinel 54395, Mending Banner 33345, Mental Boon 33257 and Astral Infusion 35870; Warden 33392 and Barrier 78081 start a child whose hit row, a circle, is on the ally); Mental Boon says \"hurt allies\" (text 245408) and the order keeps an ally at full health a candidate after every hurt one, so a cast with fewer hurt allies than its count starts a child on unhurt ones too, a guess; an area that only a Proxy at the area uses never takes the caster as a candidate, since a Proxy names no caster of its own and no table field tells Affinity's \"yourself and an ally\" (text 316675) from Mending Banner's \"most injured ally\" (text 246918), a guess; the missing health is the maximum less the health as the caster's client was told of each ally, an amount and not a fraction, with ties to the nearer unit then the lower unit id and an ally at full health a candidate after every hurt one, all guesses, the client naming order 5 and ordering nothing; an area that finds the caster's allies (an instant heal aimed at it) selects the other Friendly players the caster has in sight, and the caster too as a candidate when a heal row of the phase is aimed at the area alone and none names the caster (Triage, Dual Fire and Regenerative Pulse, \"yourself or an ally\", text 195454; at distance 0 with no shape test when the area is centred on the caster, and from where it stands, by the area's own shape, when the area is centred on an ally a child cast was started on; the client names no order, so the caster's rank among units missing as much health, and first when every unit is at full health, is a guess), never the caster for a phase with a row that names it, which heals it by its flag, and an area whose valid targets hold bit 16 (the caster's party only) finds nobody, since every player has the group id 0; Furthest measures from the area's centre, Random orders by a mix of the cast id and the unit id (and, at a tick of a periodic Proxy, of the tick) and every go of a cast ranks alike, all guesses, the client naming the orders and ordering nothing",
+      missing: "an area ordered by lowest health (Spell4AoeTargetConstraints targetSelection 4, Voidspring's row 653: the 10 allies holding the least health, the amount held and not the amount missing, as the text of Spell4 27181 reads \"lowest absolute health\", a guess, the client naming order 4 and ordering nothing; the texts of three order 4 areas read \"most injured allies\" (317805 and 468923, Voidspring; 681699, item 74102), as order 5 texts do (245146 and 315701), which points to the amount missing, so if the guess is wrong an unhurt ally with a small health pool is taken before a badly hurt one with a large pool, which matters most for the 2 targets of row 604) or by missing health (targetSelection 5) is built only for a friendly area (`SpellArea.finds_allies`) whose phases select units by its instant heals or by a Proxy with no tickTime that starts a child on each ally (Sentinel 54395, Mending Banner 33345, Mental Boon 33257 and Astral Infusion 35870; Warden 33392 and Barrier 78081 start a child whose hit row, a circle, is on the ally); Mental Boon says \"hurt allies\" (text 245408) and the order keeps an ally at full health a candidate after every hurt one, so a cast with fewer hurt allies than its count starts a child on unhurt ones too, a guess; an area that only a Proxy at the area uses never takes the caster as a candidate, since a Proxy names no caster of its own and no table field tells Affinity's \"yourself and an ally\" (text 316675) from Mending Banner's \"most injured ally\" (text 246918), a guess; the missing health is the maximum less the health as the caster's client was told of each ally, an amount and not a fraction, with ties to the nearer unit then the lower unit id and an ally at full health a candidate after every hurt one, all guesses, the client naming order 5 and ordering nothing; an area that finds the caster's allies (an instant heal aimed at it) selects the other Friendly players the caster has in sight, and the caster too as a candidate when a heal row of the phase is aimed at the area alone and none names the caster (Triage, Dual Fire and Regenerative Pulse, \"yourself or an ally\", text 195454; at distance 0 with no shape test when the area is centred on the caster, and from where it stands, by the area's own shape, when the area is centred on an ally a child cast was started on; the client names no order, so the caster's rank among units missing as much health, and first when every unit is at full health, is a guess), never the caster for a phase with a row that names it, which heals it by its flag, and an area whose valid targets hold bit 16 (the caster's party only) finds nobody, since every player has the group id 0; Furthest measures from the area's centre, Random orders by a mix of the cast id and the unit id (and, at a tick of a periodic Proxy, of the tick) and every go of a cast ranks alike, all guesses, the client naming the orders and ordering nothing",
     ),
     gap.Entry(
       area: "Player area around another player",
@@ -1804,6 +2040,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Spell valid targets",
       missing: "a spell with an area row whose valid targets (Spell4ValidTargets targetBitmask) hold bit 8 (strike the dead), 32 (a creature cluster only) or 64 (units in combat only) is refused with its ability, since a strike picks the alive and the server holds no creature cluster; bit 128, which the client copies and no code reads, is read as clear, a guess; an area whose valid targets hold bit 4 (players only) or 16 (party members only) selects no creature, so a row aimed at that area alone lands on nobody, since the units a strike chooses from are creatures; an area whose valid targets hold bit 16 finds no ally either, since no player has a group (Defense Grid's 54475, Volatile Injection's 41756, Emergency Reserves' 32358 and Empowering Probes' 41533 are read and reach nobody); bit 256 (not a pet) excludes no unit, since the server stands no unit as a pet",
+    ),
+    gap.Entry(
+      area: "Player area target group",
+      missing: "a player's area keeps only the units in the TargetGroup its Spell4Base names in targetGroupIdAoeGroup (1730 of the 45046 Spell4Base rows name one, 23 spells with a built area do: the Return of False Retreat 39252 and its tiers 60288 to 60293, 60295 and 60296, all of Spell4Base 23592 and TargetGroup 4324, and 14 item spells that are played, 1325, 1765, 5677, 8143, 8144, 22090 to 22092, 26863, 30518, 31983, 31986, 82378 and 83903, whose groups name a creature, UnitRace 306 or factions 166, 167 and 391); the client copies the column and shows it to its scripts as idTarget and no code that applies it to the units found was read, so keeping only the group's units is a guess; the server holds a player, the caster included, in no group, so a faction group keeps no player: the crafted area heals 31983 and 31986 (TargetGroup 1116) would heal no one, and no Item2 row carries their ItemSpecial rows 4741 and 4742; TargetGroup 4324 holds only Creature2 35444, the decoy that 39246's SummonPet row 85571 makes, and SummonPet is not built, so the Return's area finds nobody and starts Proxy row 85598's child on nobody until the decoy is built; a creature's spell (`area_of_spell`) does not read the column",
     ),
     gap.Entry(
       area: "Creature area orders and shapes",

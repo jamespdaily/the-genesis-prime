@@ -353,6 +353,7 @@ pub fn save_at_a_spot(
     quests: [],
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     daily_login: store.no_daily_login,
+    return_place: None,
   ))
 }
 
@@ -405,6 +406,7 @@ pub fn turn_in_request(
       ),
       Facing(yaw: 0.0, pitch: 0.0, roll: 0.0),
     ),
+    return_place: None,
     health: None,
     experience: 300,
     rest_experience: 0,
@@ -574,6 +576,16 @@ pub fn own_request(
       store.OpenBag(..request, account_id:, character_id:, session_epoch:)
     store.CraftItem(..) ->
       store.CraftItem(..request, account_id:, character_id:, session_epoch:)
+    store.ResetAmps(place_save:, ..) ->
+      store.ResetAmps(
+        ..request,
+        place_save: store.SavePlace(
+          ..place_save,
+          account_id:,
+          character_id:,
+          session_epoch:,
+        ),
+      )
   }
 }
 
@@ -1041,5 +1053,26 @@ pub fn stack_counts_of(
     })
     |> pog.execute(store.pool)
     as "the item rows were read"
+  returned.rows
+}
+
+/// The entries of the account's inventory, in entry id order, read straight from the table.
+pub fn account_items_of(
+  store store: Store,
+  account account: AccountId,
+) -> List(store.HeldAccountItem) {
+  let AccountId(account_id) = account
+  let assert Ok(returned) =
+    pog.query(
+      "select account_item_row_id, account_item_id from account_item where account_id = $1 order by 1",
+    )
+    |> pog.parameter(pog.int(account_id))
+    |> pog.returning({
+      use entry_id <- decode.field(0, decode.int)
+      use account_item_id <- decode.field(1, decode.int)
+      decode.success(store.HeldAccountItem(entry_id:, account_item_id:))
+    })
+    |> pog.execute(store.pool)
+    as "the account item rows were read"
   returned.rows
 }

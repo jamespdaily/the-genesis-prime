@@ -9,7 +9,9 @@ import character/quest/tutorial_support
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/manifest
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{type UnitProperty2Id, Creature2Id, Spell4Id}
+import genesis_prime/data/table/id.{
+  type Creature2Id, type UnitProperty2Id, Creature2Id, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers, GameNumbers}
 import genesis_prime/data/world/spawn_id.{type SpawnId, LoadedSpawns, SpawnId}
@@ -21,6 +23,7 @@ import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
@@ -52,7 +55,7 @@ import genesis_prime/shared/creature/static_object.{
 }
 import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/spell/telegraph_entries
-import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/tradeskill/harvest_yield
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -111,7 +114,8 @@ pub fn battle_beast(number number: Int, x x: Float) -> Spawn {
     ),
     level: 1,
     health: 52,
-    health_source: unit_fields.ClientDefault,
+    max_health: 52,
+    health_source: creature_spawn.ClientDefault,
     faction_id: 1441,
     base_faction_id: 1441,
     display_info_id: 26_565,
@@ -184,7 +188,8 @@ pub fn megatech_battlebot() -> Spawn {
     ..loaded(creature_id: 24_099, level: 3),
     id: SpawnId(1),
     health: 357,
-    health_source: unit_fields.Recorded,
+    max_health: 357,
+    health_source: creature_spawn.Recorded,
   )
 }
 
@@ -287,6 +292,21 @@ pub fn holoring(number number: Int, place place: Place) -> StaticObject {
   )
 }
 
+/// The door numbered `number`: a type 4 static object of Creature2 `creature_id`, claiming
+/// the world's prop `number`, standing at `place`.
+pub fn door(
+  number number: Int,
+  creature_id creature_id: Int,
+  place place: Place,
+) -> StaticObject {
+  StaticObject(
+    ..holoring(number:, place:),
+    unit_type: static_object.Door,
+    creature_id: Creature2Id(creature_id),
+    world_object_id: number,
+  )
+}
+
 /// The object as the map tells a player who sees it (`ObjectsSeen`): its spawn's id and
 /// its 0x262 under the unit id `unit_id`, stamped with the time 0.
 pub fn seen(
@@ -295,7 +315,12 @@ pub fn seen(
 ) -> #(SpawnId, static_object.Created) {
   #(
     object.id,
-    static_object.create(object:, unit_id:, server_time_estimate_start: 0),
+    static_object.create(
+      object:,
+      unit_id:,
+      stand: option.None,
+      server_time_estimate_start: 0,
+    ),
   )
 }
 
@@ -386,6 +411,55 @@ pub fn summon_checks() -> spawn.SummonChecks {
     kinds: kinds(),
     factions: creature_faction.none(),
     vendor_creatures: set.new(),
+  )
+}
+
+/// The selection of these spawn rows over the client's committed rows, with the
+/// test's formulas and kinds, these vendors' creatures, no chosen faction and no kill
+/// objective.
+pub fn selected_from_client(
+  rows rows: List(Row),
+  vendor_creatures vendor_creatures: set.Set(Creature2Id),
+) -> spawn.Selection {
+  spawn.select(
+    kills: set.new(),
+    rows:,
+    tables: character_tables.content_tables(),
+    formulas: rating_support.formulas(),
+    kinds: kinds(),
+    vendor_creatures:,
+    factions: creature_faction.none(),
+  )
+}
+
+/// The static objects of the selection, in id order.
+pub fn objects_in(selection: spawn.Selection) -> List(StaticObject) {
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.values(world.objects) })
+  |> list.sort(fn(first, second) {
+    let SpawnId(first) = first.id
+    let SpawnId(second) = second.id
+    int.compare(first, second)
+  })
+}
+
+/// A spawn row of the client's Creature2 `creature_id` with its `display` at
+/// `level`, holding the captured stat 0 `captured` when there is one. It stands
+/// with the Beast's faction, so it is attackable and starts whatever the
+/// creature's own faction is.
+pub fn health_row(
+  number number: Int,
+  creature_id creature_id: Int,
+  display display: Int,
+  level level: Int,
+  captured captured: option.Option(Float),
+) -> Row {
+  Row(
+    ..beast_row(number:),
+    creature_id:,
+    display_info_id: display,
+    level: option.Some(int.to_float(level)),
+    health: captured,
   )
 }
 
@@ -1029,6 +1103,7 @@ fn put_worlds(
         list.map(spawns, fn(spawn) { spawn.id }),
         list.map(objects, fn(object) { object.id }),
       )),
+      beaconed: set.new(),
     ),
   )
   content_class_resource.put(key:, classes: class_resource_support.classes())
@@ -1043,6 +1118,7 @@ fn put_worlds(
   content_creature_drop.put(key:, lists: creature_drop.none())
   content_loot_bag_content.put(key:, contents: loot_bag_content.none())
   content_creature_set.put(key:, sets: creature_set.none())
+  content_harvest.put(key:, harvest: harvest_yield.none())
   content_creature_kind.put(
     key:,
     kinds: Kinds(..kinds(), default: Kind(..kinds().default, respawn_ms:)),
@@ -1151,7 +1227,11 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
         ),
         aims_at_target: False,
         gos: [
-          creature_combat.Go(at_ms: 2500, strike: option.None),
+          creature_combat.Go(
+            at_ms: 2500,
+            strike: option.None,
+            move: option.None,
+          ),
           creature_combat.Go(
             at_ms: 3000,
             strike: option.Some(
@@ -1161,6 +1241,7 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
                 states: [],
               ),
             ),
+            move: option.None,
           ),
         ],
         hold_ms:,
@@ -1242,7 +1323,11 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
         ),
         aims_at_target: False,
         gos: [
-          creature_combat.Go(at_ms: 2600, strike: option.None),
+          creature_combat.Go(
+            at_ms: 2600,
+            strike: option.None,
+            move: option.None,
+          ),
           creature_combat.Go(
             at_ms: 3000,
             strike: option.Some(
@@ -1252,6 +1337,7 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
                 states: [],
               ),
             ),
+            move: option.None,
           ),
           creature_combat.Go(
             at_ms: 3500,
@@ -1262,8 +1348,13 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
                 states: [],
               ),
             ),
+            move: option.None,
           ),
-          creature_combat.Go(at_ms: 3800, strike: option.None),
+          creature_combat.Go(
+            at_ms: 3800,
+            strike: option.None,
+            move: option.None,
+          ),
         ],
         hold_ms:,
       ),

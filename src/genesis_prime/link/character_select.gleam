@@ -44,9 +44,6 @@
 //// - Costumes and item colour sets stay unsent in the list; `gaps` lists them.
 
 import genesis_prime/data/gap
-import genesis_prime/data/message/account_currency_list.{AccountCurrencyList}
-import genesis_prime/data/message/account_currency_total.{AccountCurrencyTotal}
-import genesis_prime/data/message/account_entitlements.{AccountEntitlements}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_list.{CharacterList}
 import genesis_prime/data/message/character_list_entry.{
@@ -59,7 +56,6 @@ import genesis_prime/data/message/delete_character.{type DeleteCharacter}
 import genesis_prime/data/message/delete_character_result.{DeleteCharacterResult}
 import genesis_prime/data/message/delete_result.{type DeleteResult}
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/held_entitlement.{HeldEntitlement}
 import genesis_prime/data/message/max_character_level.{MaxCharacterLevel}
 import genesis_prime/data/message/play_character_refused.{PlayCharacterRefused}
 import genesis_prime/data/message/play_refusal
@@ -69,7 +65,7 @@ import genesis_prime/data/message/rename_character_result.{RenameCharacterResult
 import genesis_prime/data/message/rename_result.{type RenameResult}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
-import genesis_prime/platform/game_settings
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/platform/store/store.{
@@ -79,6 +75,8 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/worn_visual
+import genesis_prime/shared/player/account_currency_frame
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/character_creation
 import gleam/int
 import gleam/list
@@ -90,11 +88,6 @@ import gleam/option.{type Option, None, Some}
 /// 0x1401e83a0: negative for a past time).
 const just_now_days = -0.000001
 
-/// The Entitlement row of BaseCharacterSlots, whose count character select
-/// adds to its slots (Entitlement.tbl row 12;
-/// lua.CharacterSelection.OnLoadFromCharacter).
-const base_character_slots_entitlement_id = 12
-
 /// What a character select asks or sends; the game connection's rule turns
 /// each into its own effect.
 pub type Effect {
@@ -105,6 +98,9 @@ pub type Effect {
   Send(frame: Frame)
   /// Log this as a warning: a request the real client would not send.
   Warn(text: String)
+  /// Tell the guilds service, through a watch opened for the tell. With no service the
+  /// tell is dropped with a line: the service reads the rows anew at its start.
+  TellGuilds(message: guilds_rule.Message)
 }
 
 /// Where character select is.
@@ -306,8 +302,8 @@ pub fn deleted(
 ) -> Result(#(State, List(Effect)), Nil) {
   case state {
     Deleting(character_id:) -> {
-      let #(warning, result) = case answer {
-        store.CharacterDeleted -> #([], delete_result.DeleteOk)
+      let #(extra, result, led) = case answer {
+        store.CharacterDeleted -> #([], delete_result.DeleteOk, 0)
         store.NoSuchCharacter -> #(
           [
             Warn(
@@ -317,9 +313,22 @@ pub fn deleted(
             ),
           ],
           delete_result.DeleteFailed,
+          0,
         )
+        store.CharacterDeletedFromGuild(guild_id:) -> #(
+          [
+            TellGuilds(guilds_rule.CharacterGone(
+              guild: guild_id,
+              character: store.character_id(character_id),
+            )),
+          ],
+          delete_result.DeleteOk,
+          0,
+        )
+        // A character leads at most its one guild.
+        store.GuildLeaderRefused -> #([], delete_result.GuildMaster, 1)
       }
-      Ok(#(Resting, list.append(warning, [delete_result(result:)])))
+      Ok(#(Resting, list.append(extra, [delete_result(result:, data: led)])))
     }
     Resting | Listing(..) | Creating | Renaming(..) -> Error(Nil)
   }
@@ -389,12 +398,12 @@ fn create_result(
   Send(frame: Frame(message_id: create_character_result.message_id, body:))
 }
 
-/// 0x00E6 with the result and 0 in the value, which the client reads only for
-/// a guild leader's count (opcode.0xe6.value).
-fn delete_result(result result: DeleteResult) -> Effect {
+/// 0x00E6 with the result and the value, which the client reads only for a
+/// guild leader: the count of guilds the character leads (opcode.0xe6.value).
+fn delete_result(result result: DeleteResult, data data: Int) -> Effect {
   let body =
     bit_stream.must(
-      DeleteCharacterResult(result:, data: 0),
+      DeleteCharacterResult(result:, data:),
       delete_character_result.encode,
     )
   Send(frame: Frame(message_id: delete_character_result.message_id, body:))
@@ -414,9 +423,11 @@ fn rename_result(
   Send(frame: Frame(message_id: rename_character_result.message_id, body:))
 }
 
-/// 0x097F with the premium tier and 0x0968 with the BaseCharacterSlots
+/// 0x097F with the premium tier and 0x0968 with the account's entitlements: the
+/// SharedRealmBankUnlock that every account is given, without which the client's realm bank has
+/// no slot (`player.realm_bank_capacity`), and the BaseCharacterSlots
 /// entitlement that raises the client's own 2 slots to `character_slots`. The
-/// entry is sent at 2 slots too, with a count of 0, which the client counts as
+/// latter entry is sent at 2 slots too, with a count of 0, which the client counts as
 /// absent (0x1404e4960): 0x0968 sets only the entries it lists, so a count
 /// the client still holds from an earlier list is overwritten
 /// (SetAccountEntitlement 0x1400062c0).
@@ -426,22 +437,13 @@ fn slot_effects(character_slots character_slots: Int) -> List(Effect) {
       PremiumTier(tier: reward_property.signature_tier),
       premium_tier.encode,
     )
-  let entitlements =
-    bit_stream.must(
-      AccountEntitlements(entitlements: [
-        HeldEntitlement(
-          entitlement_id: base_character_slots_entitlement_id,
-          count: character_slots - game_settings.client_base_character_slots,
-        ),
-      ]),
-      account_entitlements.encode,
-    )
   [
     Send(frame: Frame(message_id: premium_tier.message_id, body: tier)),
-    Send(frame: Frame(
-      message_id: account_entitlements.message_id,
-      body: entitlements,
-    )),
+    Send(
+      frame: account_entitlement.list_frame(counts: account_entitlement.given(
+        character_slots:,
+      )),
+    ),
   ]
 }
 
@@ -452,24 +454,7 @@ fn slot_effects(character_slots character_slots: Int) -> List(Effect) {
 fn account_currency_effects(
   account_currencies account_currencies: List(store.HeldAccountCurrency),
 ) -> List(Effect) {
-  let body =
-    bit_stream.must(
-      AccountCurrencyList(
-        entries: list.map(
-          list.sort(account_currencies, fn(a, b) {
-            int.compare(a.account_currency_type_id, b.account_currency_type_id)
-          }),
-          fn(held) {
-            AccountCurrencyTotal(
-              account_currency_type_id: held.account_currency_type_id,
-              total: held.amount,
-            )
-          },
-        ),
-      ),
-      account_currency_list.encode,
-    )
-  [Send(frame: Frame(message_id: account_currency_list.message_id, body:))]
+  [Send(frame: account_currency_frame.list_frame(totals: account_currencies))]
 }
 
 /// 0x0036 with the highest level and 0x0117 with the list.

@@ -18,10 +18,11 @@
 import character/world_entry_support
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
-import genesis_prime/data/table/id.{Item2Id, Spell4BaseId}
+import genesis_prime/data/table/id.{EldanAugmentationId, Item2Id, Spell4BaseId}
 import genesis_prime/platform/store/store.{HeldItem}
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/copies
@@ -191,8 +192,37 @@ pub fn the_checker_comes_from_the_entered_player_test() -> Nil {
   assert checker.items == [held]
     as "the items the unit reads, its copy of what the character holds"
   assert checker.book
-    == [Spell4BaseId(8740), Spell4BaseId(2823), Spell4BaseId(7575)]
-    as "the ability book is the abilities in bar order (0x1403bb170), then the Recall Ability item every bag holds"
+    == [
+      Spell4BaseId(8740),
+      Spell4BaseId(2823),
+      Spell4BaseId(7575),
+      Spell4BaseId(22_919),
+      Spell4BaseId(25_520),
+    ]
+    as "the ability book is the abilities in bar order (0x1403bb170), then the Recall Ability, House and Escape House items every bag holds"
   assert checker.world_difficulty == prerequisite.world_difficulty
     as "the world difficulty is the one 0xF1 tells the client"
+}
+
+pub fn the_checker_of_a_unit_reads_the_amps_the_unit_holds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Type 227 asks the active set's AMP list (`Prerequisite.prerequisiteTypeId.227`), which the
+  // unit holds in its copy of the bars.
+  let with_amps = fn(held_amps) {
+    let entered = entered()
+    unit_state.State(
+      ..entered,
+      copies: copies.Copies(
+        ..entered.copies,
+        bars: copy.Bars(open_sets: [], held_tiers: [], held_amps:, bar: []),
+      ),
+    )
+  }
+  assert prerequisite_player.checker_of(entered: with_amps([])).amps == Some([])
+    as "a unit that holds no AMP has a copy of an empty list, so type 227 is read and fails"
+  assert prerequisite_player.checker_of(
+      entered: with_amps([EldanAugmentationId(937), EldanAugmentationId(40)]),
+    ).amps
+    == Some([EldanAugmentationId(937), EldanAugmentationId(40)])
+    as "the checker holds the AMPs of the unit's copy, in its order"
 }

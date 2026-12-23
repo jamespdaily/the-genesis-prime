@@ -29,12 +29,14 @@ import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/combat/player_change.{type PlayerChange}
 import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
-  type PlayerStrike, type Tell as StrikeTell,
+  type PlayerStrike, type Pushed, type Tell as StrikeTell,
 }
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/map_answer.{type Answer}
+import genesis_prime/shared/public_event/news.{type News}
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
@@ -49,8 +51,16 @@ pub type Payload {
   Struck(answered: Answered)
   /// The credit for the kill the player's blow made.
   KillCredit(credit: Credit)
+  /// The player's blow broke a harvest node: its items and experience are owed.
+  /// Not a re-wrap: a creature can tell only a payload of its map, and the character hears it
+  /// only after the connection has judged the stay of the strike.
+  Gathered(gathered: harvest_node.Gathered)
   /// The creature threatens, releases or strikes the player.
   Fight(told: Fight)
+  /// The creature's ledger replaced casts of the player: their nodes on the creature are over
+  /// (genesis_prime/shared/combat/strike_tell `Pushed`, whose table holds what a lost or late tell
+  /// does).
+  PushedOff(pushed: Pushed)
 }
 
 /// What the map sends a player's connection for a creature: the creature's news,
@@ -196,6 +206,11 @@ pub type Told {
   /// `Respawning`; when the creature has ended the map starts its next life
   /// (`expired`).
   Expired(unit_id: Int, life: Int)
+  /// A player's blow killed the creature `unit_id` of life `life`: a despawn is no kill. A
+  /// tell, from a creature, sent as the first effect of the kill, so it is queued before
+  /// the creature's end is seen. A dungeon copy keeps the spawn killed
+  /// (genesis_prime/map/dungeon_copy); an open world's map changes nothing.
+  Slain(unit_id: Int, life: Int)
   /// A tell of the player of the unit `from` to the creature `unit_id` of life `life`: a
   /// strike, a move, an answer or an effect of its casts (`map_message.Inbound`). A tell,
   /// from a connection. The map admits it by the creature's state, the payload's kind and
@@ -301,6 +316,8 @@ pub type Message {
   /// Take the player of the unit `unit` out of the map, with its unit, the watch on its
   /// connection and the registration of its address. An ask, answered `Left` whether the
   /// unit was in the map or not.
+  /// Not a re-wrap: `UnitNamed` of the link names the unit whose frames it holds, while this
+  /// ask takes the unit out of the map; the one address field is all they share.
   Leave(unit: UnitAddress)
   /// A development command of the connection's player: start `creature_id` as a
   /// run-only spawn at the place and facing the map holds for the player, and
@@ -471,6 +488,8 @@ pub type Notice {
   /// ending, so this connection sends `by` its 0x355 and no more moves. A notice of
   /// an earlier generation than the one this connection holds for `by` changes
   /// nothing.
+  /// Not a re-wrap: the map builds this for a player's unit and `Outgoing`'s `Seen` and
+  /// `Unseen` for a creature, each from its own sight; neither is built from the other.
   UnseenBy(by: UnitAddress, generation: Generation)
   /// The player no longer sees the creature `unit_id`, from the sight `generation`
   /// names: the connection writes the 0x355 of the unit if its client shows it, after
@@ -503,6 +522,11 @@ pub type Notice {
   /// connection writes 0x0755 for it when its client shows the unit. Sent to each player that
   /// shows the chair, the holder included.
   ChairInUse(chair_unit_id: Int, in_use: Bool)
+  /// The door `unit_id` now stands as `stand`: the connection writes 0x93c when its
+  /// client shows the unit. Sent to each player the map showed the door.
+  DoorStands(unit_id: Int, stand: static_object.DoorStand)
+  /// What the map tells the player about a public event.
+  PublicEvent(news: News)
   /// The map's answer to a tell of the player's character, sent to the asker's unit only (a
   /// chair claim's answer goes before the `ChairInUse` of the same step): the unit adds the
   /// facts it holds and hands `answer` to the character unchanged

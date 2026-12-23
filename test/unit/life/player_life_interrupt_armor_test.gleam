@@ -1,14 +1,22 @@
 //// A player's Interrupt Armor (`genesis_prime/unit/life/player_life` `armor_followed`,
-//// `properties_changed`) beside its properties (`genesis_prime/shared/unit/unit_properties`),
-//// as the pure rules they are. Expected values come from these places.
+//// `properties_changed`, `struck`) beside its properties
+//// (`genesis_prime/shared/unit/unit_properties`), as the pure rules they are. Expected values
+//// come from these places.
 //// - `UnitProperty2.InterruptArmor_Threshold` (44, default 0.0 for a player:
 ////   `table_rows -- UnitProperty2 44`) is the unit's Interrupt Armor maximum, and a raised
 ////   maximum is a raised armor: the Soldier's Clear the Lines (Spell4 36861, Spell4Effects
 ////   78035) raises property 44 by +2 with a type 11 row and no type 52 row, and its
 ////   tooltip (text 298981) says the Interrupt Armor rises by 2; a creature's armor is its
-////   maximum until something wears it down (`creature_control`). Nothing wears a player's
-////   armor down, so the armor is the maximum, and dataBits01 of a type 52 row (1 takes the
-////   points back, 0 keeps them) makes no difference to it (`Spell4Effects.effectType.52`).
+////   maximum until something wears it down (`creature_control`).
+//// - A creature's state removes its row's dataBits03 of armor
+////   (`Spell4Effects.effectType.4`: rows 129426 of spell 54595, a 2500 ms Stun removing
+////   1). A type 52 row (199192 adds 1, 210820 adds 2 with dataBits01 1,
+////   `Spell4Effects.effectType.52`) raises the maximum for its time, and dataBits01 is not
+////   used at its end: the armor is cut to the maximum left.
+//// - `opcode.0x247.cc_state`: result 5 with the points taken, 6 with 0, 4 with 0 for
+////   infinite armor.
+//// - Guesses, the server's: no state lands while armor is left, met once for a whole
+////   strike; worn armor comes back only with a raised maximum.
 //// - `opcode.0x938.interrupt_armor`: stat 21 is the current armor, and the client clamps
 ////   it to 0 and the maximum when a 0x938 arrives, unless the maximum is -1 (infinite).
 ////   An armor above a lowered maximum stays until the next 0x938, so the armor is told
@@ -18,21 +26,39 @@
 ////   change is x * 1.0 + n applied in start order, and the same source applied twice is
 ////   held once.
 
+import character/world_entry_support
+import genesis_prime/data/message/crowd_control_result.{
+  type CrowdControlResult, TargetInfiniteInterruptArmor,
+  TargetInterruptArmorReduced,
+}
+import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/table/id.{UnitProperty2Id}
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/strike_tell.{type ControlLanded}
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties.{
   type Changed, type Properties, type Source, Change, Changed,
 }
 import genesis_prime/unit/life/player_life.{
-  type Life, OwnInterruptArmor, Regeneration, ToClient, ToViewers,
+  type Life, OwnInterruptArmor, OwnStateBlocked, Regeneration, ToClient,
+  ToViewers,
 }
+import genesis_prime/unit/out
+import genesis_prime/unit/sight/frames as connection_frames
+import genesis_prime/unit/sight/properties as sight_properties
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None}
+import root/unit_take_support
+import shared/creature/spawn_support
+import shared/spell/crowd_control_support
+import support/character_tables
 import support/properties_support
 import tools/owned_test
 import unit/cast/cast_support
+import unit/life/player_life_support
 
 const regeneration =
   Regeneration(
@@ -181,8 +207,8 @@ pub fn an_interrupt_armor_end_that_takes_back_lowers_the_armor_then_the_maximum_
 pub fn an_interrupt_armor_end_that_keeps_clamps_the_armor_to_the_new_maximum_test() -> Nil {
   use <- owned_test.run(5000)
   // Base 2 and a grant of 3: the maximum 5 and the armor 5, and at the end the maximum is
-  // 2 again and the armor follows it. Row 97343's dataBits01 0 keeps the armor, which
-  // makes no difference while nothing wears armor down.
+  // 2 again and the armor follows it. Row 97343's dataBits01 is 0 (keep the armor), which
+  // is not used at its end: the armor is cut to the maximum left.
   let grant = cast_support.source_of(cast_id: 1, effect_id: 97_343)
   let #(life, properties) = with_base_2()
   assert player_life.interrupt_armor(life:) == 2
@@ -330,4 +356,347 @@ pub fn an_infinite_maximum_does_not_clamp_the_armor_test() -> Nil {
   let #(life, effects) =
     player_life.properties_changed(life:, properties: infinite)
   assert player_life.interrupt_armor(life:) == 0 && effects == []
+}
+
+// ---- a state meets the armor ----
+
+/// The creature's Stun, removing 1 armor.
+fn stun() -> ControlLanded {
+  crowd_control_support.beast_stun_landed(removes: 1)
+}
+
+/// A strike of these states alone.
+fn states_only(
+  life life: Life,
+  states states: List(ControlLanded),
+  cast_id cast_id: Int,
+) -> #(Life, List(player_life.Effect)) {
+  player_life_support.struck_carrying(
+    life:,
+    offence: player_life_support.without_blows(),
+    states:,
+    cast_id:,
+  )
+}
+
+/// A strike of these states with the Beast's blow.
+fn with_blows(
+  life life: Life,
+  states states: List(ControlLanded),
+  cast_id cast_id: Int,
+) -> #(Life, List(player_life.Effect)) {
+  player_life_support.struck_carrying(
+    life:,
+    offence: spawn_support.beast_attack().offence,
+    states:,
+    cast_id:,
+  )
+}
+
+/// A living player of 100 health with the armor of a row of `points` from `source`.
+fn armed(source source: Source, points points: Int) -> #(Life, Properties) {
+  let bits = float32.to_bits(100.0)
+  let properties =
+    unit_properties.new(
+      defaults: properties_support.defaults(),
+      listed: [UnitProperty(property_id: 7, base: bits, value: bits)],
+      level: 1,
+    )
+  let life = player_life.new(health: 100, shield: 0, regeneration:)
+  let #(life, _) = player_life.properties_changed(life:, properties:)
+  let #(life, properties, _, _) = started(life:, properties:, source:, points:)
+  assert player_life.interrupt_armor(life:) == points
+  #(life, properties)
+}
+
+/// The type 52 row 199192 of one point (`table_rows -- Spell4Effects 199192`) from a cast.
+fn one_point(cast_id cast_id: Int) -> Source {
+  cast_support.source_of(cast_id:, effect_id: 199_192)
+}
+
+/// The type 52 row 210820 of two points (`table_rows -- Spell4Effects 210820`).
+fn two_points() -> Source {
+  cast_support.source_of(cast_id: 1, effect_id: 210_820)
+}
+
+/// Spell4Effects 83071: a type 11 row, x * 0.0 + -1.0 on property 44, an infinite maximum.
+fn infinite_row() -> Source {
+  cast_support.source_of(cast_id: 1, effect_id: 83_071)
+}
+
+fn infinite_started(
+  life life: Life,
+  properties properties: Properties,
+) -> #(Life, Properties, List(Changed), List(player_life.Effect)) {
+  change(
+    life:,
+    properties:,
+    source: infinite_row(),
+    modifier: Change(
+      property: unit_properties.interrupt_armor_threshold,
+      mode: 3,
+      multiplier: 0.0,
+      flat: -1.0,
+      per_level: 0.0,
+    ),
+  )
+}
+
+/// What the effects say of the armor and the states, in order.
+fn of_armor(effects: List(player_life.Effect)) -> List(player_life.Effect) {
+  list.filter(effects, fn(effect) {
+    case effect {
+      ToClient(OwnStateBlocked(..))
+      | ToClient(OwnInterruptArmor(..))
+      | ToViewers(unit_news.InterruptArmor(..))
+      | player_life.StatesLanded(..) -> True
+      _ -> False
+    }
+  })
+}
+
+/// The states each answer among the effects lists.
+fn answered_states(
+  effects: List(player_life.Effect),
+) -> List(List(ControlLanded)) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      player_life.Answer(
+        answered: strike_tell.Answered(
+          outcome: strike_tell.Landed(controls:, ..),
+          ..,
+        ),
+        ..,
+      ) -> Ok(controls)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The combat log line of the stun the player's armor met.
+fn line(points: Int, result: CrowdControlResult) -> player_life.Effect {
+  ToClient(OwnStateBlocked(
+    caster_unit_id: 7,
+    spell4_id: spawn_support.beast_attack().spell4_id,
+    state: crowd_control_state.Stun,
+    points:,
+    result:,
+  ))
+}
+
+/// The line of a stun that took one point.
+fn took_one() -> player_life.Effect {
+  line(1, TargetInterruptArmorReduced)
+}
+
+pub fn a_state_landing_on_a_player_with_armor_takes_the_rows_armor_and_does_not_land_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(life, _) = armed(source: one_point(1), points: 1)
+  // Each row: the strike, and whether it lowers the player's health.
+  let rows = [
+    #("with blows", with_blows, True),
+    #("states alone", states_only, False),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, strike, lowered) = row
+    let #(after, effects) = strike(life, [stun()], 2)
+    assert { player_life.health(life: after) < 100 } == lowered
+      as { name <> ": a blow lands all the same" }
+    assert player_life.health(life: after) > 0
+      as { name <> ": the player is alive" }
+    assert of_armor(effects) == [took_one(), ..told(armor: 0)]
+      as { name <> ": the log line, then stat 21 = 0, and no state lands" }
+    assert answered_states(effects) == [[]]
+      as { name <> ": the answer lists no state" }
+    assert player_life.interrupt_armor(life: after) == 0 as name
+  })
+}
+
+pub fn a_state_landing_with_no_armor_left_lands_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(life, _) = armed(source: one_point(1), points: 1)
+  let #(life, _) = states_only(life:, states: [stun()], cast_id: 2)
+  assert player_life.interrupt_armor(life:) == 0 as "the first took the point"
+  let #(_, effects) = states_only(life:, states: [stun()], cast_id: 3)
+  assert of_armor(effects)
+    == [player_life.StatesLanded(cast_id: 3, states: [stun()])]
+    as "the second stun lands, with no log line and no stat 21"
+  assert answered_states(effects) == [[stun()]]
+}
+
+pub fn infinite_armor_blocks_a_state_and_takes_nothing_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(life, _, _, _) =
+    infinite_started(
+      life: player(),
+      properties: properties_support.fresh(level: 1),
+    )
+  let #(_, effects) = states_only(life:, states: [stun()], cast_id: 2)
+  assert of_armor(effects) == [line(0, TargetInfiniteInterruptArmor)]
+    as "the line says infinite armor, and no stat 21 is written"
+  assert answered_states(effects) == [[]]
+}
+
+pub fn a_strike_whose_states_do_not_land_takes_no_armor_from_a_player_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Deflected.
+  let #(life, _) = armed(source: one_point(1), points: 1)
+  let #(life, effects) =
+    player_life_support.struck_with(
+      life:,
+      defence: hit.Defence(..player_life_support.defence(), deflect_chance: 1.0),
+      offence: spawn_support.beast_attack().offence,
+      states: [stun()],
+      cast_id: 2,
+    )
+  assert of_armor(effects) == [] as "a deflected strike takes no armor"
+  let #(_, effects) = states_only(life:, states: [stun()], cast_id: 3)
+  assert of_armor(effects) == [took_one(), ..told(armor: 0)]
+    as "the point is there for the next stun"
+  // The killing blow, then a strike on the dead player.
+  let #(life, _, _, _) =
+    started(
+      life: player(),
+      properties: properties_support.fresh(level: 1),
+      source: one_point(1),
+      points: 1,
+    )
+  let #(life, effects) = with_blows(life:, states: [stun()], cast_id: 2)
+  assert player_life.state(life:) == player_life.Dead
+  assert of_armor(effects) == [] as "a killing blow takes no armor"
+  let #(life, effects) = states_only(life:, states: [stun()], cast_id: 3)
+  assert of_armor(effects) == [] as "nor does a strike on a dead player"
+  let #(life, _) = player_life.came_back(life:)
+  let #(_, effects) = states_only(life:, states: [stun()], cast_id: 4)
+  assert of_armor(effects) == [took_one(), ..told(armor: 0)]
+    as "the point is there when it has come back"
+}
+
+pub fn armor_a_type_52_row_gave_a_player_wears_down_and_comes_back_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The grant ends worn out, and a new one gives its full armor.
+  let #(life, properties) = armed(source: one_point(1), points: 1)
+  let #(life, _) = states_only(life:, states: [stun()], cast_id: 2)
+  assert player_life.interrupt_armor(life:) == 0
+    as "the stun wore the armor out"
+  let #(life, properties, _, effects) =
+    ended(life:, properties:, source: one_point(1))
+  assert effects == [] as "the armor is 0 already, so nothing is told"
+  let #(life, _, _, effects) =
+    started(life:, properties:, source: one_point(3), points: 1)
+  assert effects == told(armor: 1) as "the next grant gives its armor in full"
+  assert player_life.interrupt_armor(life:) == 1
+  // A second grant adds its own points to the worn armor.
+  let #(life, properties) = armed(source: one_point(1), points: 1)
+  let #(life, _) = states_only(life:, states: [stun()], cast_id: 2)
+  let #(_, _, _, effects) =
+    started(life:, properties:, source: two_points(), points: 2)
+  assert effects == told(armor: 2) as "2 more on a worn 0, not the maximum 3"
+  // The same source again while it is live adds nothing.
+  let #(life, properties) = armed(source: two_points(), points: 2)
+  let #(life, _) = states_only(life:, states: [stun()], cast_id: 2)
+  let #(life, _, _, effects) =
+    started(life:, properties:, source: two_points(), points: 2)
+  assert effects == []
+  assert player_life.interrupt_armor(life:) == 1 as "the armor stays worn"
+}
+
+pub fn a_worn_armor_is_cut_to_the_maximum_when_a_grant_ends_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let unit_settings = unit_take_support.the_unit_settings()
+  let now = world_entry_support.now()
+  let grant = fn(unit, source, points) {
+    sight_properties.started(
+      entered: unit,
+      unit_settings:,
+      now:,
+      source:,
+      modifier: unit_properties.interrupt_armor_modifier(points:),
+    ).0
+  }
+  let unit =
+    unit_take_support.entered()
+    |> grant(one_point(1), 1)
+    |> grant(two_points(), 2)
+  let #(life, _) = states_only(life: unit.life, states: [stun()], cast_id: 2)
+  assert player_life.interrupt_armor(life:) == 2 as "3, worn by the stun"
+  let unit = unit_state.State(..unit, life:)
+  let #(unit, outs) =
+    sight_properties.ended(
+      entered: unit,
+      unit_settings:,
+      now:,
+      source: two_points(),
+    )
+  assert player_life.interrupt_armor(life: unit.life) == 1
+    as "the maximum is 1 again and the armor is cut to it"
+  let written =
+    list.filter_map(outs, fn(sent) {
+      case sent {
+        out.Write(frame:)
+          if frame.message_id == 0x0938 || frame.message_id == 0x093A
+        -> Ok(frame)
+        _ -> Error(Nil)
+      }
+    })
+  let one = float32.to_bits(1.0)
+  assert written
+    == [
+      connection_frames.own_unit_frame(
+        entered: unit,
+        tables: character_tables.shared(),
+        now:,
+        written: OwnInterruptArmor(armor: 1),
+      ),
+      connection_frames.properties_changed_frame(
+        unit_id: unit.unit_id,
+        properties: [
+          UnitProperty(property_id: 44, base: float32.to_bits(0.0), value: one),
+        ],
+      ),
+    ]
+    as "one stat 21, before the 0x93a"
+}
+
+pub fn a_worn_armor_stays_when_other_properties_change_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(life, properties) = armed(source: two_points(), points: 2)
+  let #(life, _) = states_only(life:, states: [stun()], cast_id: 2)
+  assert player_life.interrupt_armor(life:) == 1
+  // The gear changes a base, and property 44 is as it was.
+  let #(geared, _) =
+    unit_properties.rebased(properties:, bases: [
+      #(unit_properties.base_health, 200.0),
+    ])
+  let #(life, effects) =
+    player_life.gear_changed(life:, properties: geared, shield: None)
+  assert of_armor(effects) == [] && player_life.interrupt_armor(life:) == 1
+    as "a gear change leaves the worn armor"
+  // Death and coming back while the grant lives.
+  let #(life, effects) =
+    player_life_support.struck_with(
+      life:,
+      defence: player_life_support.defence(),
+      offence: hit.Offence(
+        ..spawn_support.beast_attack().offence,
+        blows: list.repeat(spawn_support.beast_attack().offence.blows, 100)
+          |> list.flatten,
+      ),
+      states: [],
+      cast_id: 3,
+    )
+  assert player_life.state(life:) == player_life.Dead
+  let dying = of_armor(effects)
+  let #(life, effects) = player_life.came_back(life:)
+  assert dying == [] && of_armor(effects) == []
+  assert player_life.interrupt_armor(life:) == 1
+    as "death and coming back leave the worn armor of a grant that stays"
+  // The maximum goes to infinite and back.
+  let #(life, geared, _, effects) = infinite_started(life:, properties: geared)
+  assert effects |> of_armor == told(armor: 0) as "an infinite maximum shows 0"
+  let #(life, _, _, effects) =
+    ended(life:, properties: geared, source: infinite_row())
+  assert of_armor(effects) == told(armor: 2)
+    as "the maximum is a number again, and the armor is all of it"
+  assert player_life.interrupt_armor(life:) == 2
 }
