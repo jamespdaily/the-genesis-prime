@@ -29,6 +29,7 @@ ID	assetPath	flags	type	screenPath	screenModelPath	chunkBounds00	chunkBounds01	c
 1319	Map\\ShiphandAsteroidMining	449	1	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_OffWorld_000.m3	976	978	1343	1199	0	766943	0	0	0	15	2	0	19
 1323	Map\\AdventureWhitevale	20	6	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Dungeon_000.m3	1140	975	1210	1040	0	0	0	0	0	0	0	0	0
 1333	Map\\Datascape	1	9	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Dungeon_000.m3	0	0	2048	2048	0	439159	0	0	0	0	4	0	0
+1336	Map\\OsunDungeon	320	11	UI\\Screens\\UI_CRB_WorldID22_LoadScreen.tex	Art\\Prop\\Character_Creation\\Loading\\PRP_Loading_Dungeon_000.m3	1010	1010	1070	1070	0	766936	0	0	0	15	1	0	15
 1368	Map\\HousingPlugs00	0	4			214	102	217	106	8209	0	0	0	0	0	0	0	0
 1369	Map\\HousingPlugs00	0	4			198	118	201	121	8191	0	0	0	0	0	0	0	0
 1370	Map\\HousingPlugs00	0	4			212	116	220	124	8191	0	0	0	0	0	0	0	0

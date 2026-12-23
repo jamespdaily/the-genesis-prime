@@ -27,7 +27,9 @@ import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/spell/activate.{type Link}
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/in_world_move
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
+import genesis_prime/unit/movement/portal
 import genesis_prime/unit/movement/projector
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
@@ -62,8 +64,8 @@ pub fn moved(
 }
 
 /// The unit placed at `place`, and what is written for it: the client's placement frames, the
-/// tell of the move to the player's map, the move to each viewer and the place to each creature
-/// fighting the player.
+/// tell of the move to the player's map, the move to each viewer, the place to each creature
+/// fighting the player, and the dialog of a dungeon's entrance the move crosses.
 pub fn placed_at(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -104,6 +106,12 @@ pub fn placed_at(
           hit_radius:,
         )
       }),
+      portal.walked(
+        entered:,
+        tables: unit_settings.tables,
+        from: movement.place(state: entered.movement),
+        to: place,
+      ),
     ]),
   )
 }

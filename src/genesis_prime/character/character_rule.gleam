@@ -999,9 +999,11 @@ fn recall_taken(
       case
         alive,
         residence_map.go_outcome(
+          tables: rules.tables,
           current: map,
           place: entry,
           residence: state.residence,
+          character_id: state.character_id,
         )
       {
         False, _ -> refused("a house recall was refused: the player is dead")

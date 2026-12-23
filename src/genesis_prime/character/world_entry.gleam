@@ -2404,7 +2404,13 @@ fn joining(
   visibility visibility: Dict(Int, List(Prerequisite)),
   origin origin: Origin,
 ) -> Result(#(State, List(Effect)), StartFault) {
-  let map = residence_map.map_of(place:, residence:)
+  let map =
+    residence_map.map_of(
+      tables:,
+      place:,
+      residence:,
+      character_id: character.character_id,
+    )
   let hidden =
     visibility.hidden_at_entry(
       prerequisites: result.unwrap(dict.get(visibility, map.world_id), []),

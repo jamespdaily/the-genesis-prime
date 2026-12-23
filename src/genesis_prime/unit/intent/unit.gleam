@@ -39,18 +39,21 @@ import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/data/message/instance_settings_chosen.{
+  type InstanceSettingsChosen,
+}
 import genesis_prime/data/message/item_use.{type ItemUse}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
-import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
-import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/rapid_transport_request.{
   type RapidTransportRequest,
 }
+import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
+import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
-import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
+import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 
@@ -102,6 +105,10 @@ pub type Intent {
   Sprinting(sprint: Sprint)
   /// 0x0177, the weapons toggle key: 1 sheathes the weapon, 0 draws it.
   ToggledWeapons(toggle: ToggleWeapons)
+  /// 0x0163, Enter in the dialog a dungeon's entrance showed.
+  PortalChosen(choice: InstanceSettingsChosen)
+  /// 0x00D2, that dialog was closed. The server holds no open dialog, so it changes nothing.
+  PortalDialogClosed
 }
 
 /// The messages of the player's movement, which the client sends inside 0x038C.
