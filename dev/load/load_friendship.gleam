@@ -35,7 +35,6 @@
 //// right after row 3 and the verdict ends the run after row 5, so rows 4 and 5 print after a
 //// judged failure.
 
-import argv
 import bots/frame_reader
 import bots/friend_bot
 import bots/game_client.{type Game}
@@ -261,15 +260,7 @@ fn with_slots(settings: Settings) -> Settings {
 }
 
 pub fn main() -> Nil {
-  let first = case argv.load().arguments {
-    [] -> 0
-    [number] ->
-      case int.parse(number) {
-        Ok(first) -> first
-        Error(Nil) -> panic as "the argument is the number of the first account"
-      }
-    _ -> panic as "the only argument is the number of the first account"
-  }
+  let first = load_player.first_account()
   load_run.start_clients()
   let peer = load_run.start_peer()
   let started =

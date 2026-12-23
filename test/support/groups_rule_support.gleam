@@ -17,6 +17,7 @@ import genesis_prime/platform/groups/groups_rule.{
 import genesis_prime/platform/step/step.{
   type EndKind, type QuietServiceStep, type TimerId, type WatchId, ConnectionId,
 }
+import gleam/int
 import gleam/list
 import support/connection_rule_support as support
 
@@ -263,10 +264,7 @@ pub fn group(size size: Int) -> #(State, GroupId) {
 
 /// The numbers 1 to `count`.
 pub fn numbers(count: Int) -> List(Int) {
-  case count {
-    0 -> []
-    _ -> list.append(numbers(count - 1), [count])
-  }
+  int.range(from: count, to: 0, with: [], run: list.prepend)
 }
 
 /// What the step sends the connection `connection`: each delivery with the character it is for.

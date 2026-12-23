@@ -342,6 +342,23 @@ pub fn reenter(desk desk: Desk, number number: Int) -> Desk {
   |> carry(number:, taken:)
 }
 
+/// Player 1 and player 2 in the world with the service of `groups`, player 1's invite accepted
+/// by player 2 and every frame it gives taken.
+pub fn grouped(groups: Groups) -> Desk {
+  open(groups)
+  |> enter(number: 1)
+  |> enter(number: 2)
+  |> invite(from: 1, to: 2)
+  |> until(what: "the invite to player 2", done: fn(desk) {
+    group_ids(desk:, number: 2) == [0x041F]
+  })
+  |> accept(number: 2)
+  |> until(what: "both players joined", done: fn(desk) {
+    list.length(group_ids(desk:, number: 1)) >= 3
+    && list.length(group_ids(desk:, number: 2)) >= 2
+  })
+}
+
 /// The frames of this id the connection has written since the last `forget`, decoded.
 pub fn frames(
   desk desk: Desk,

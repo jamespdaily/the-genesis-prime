@@ -934,7 +934,7 @@ fn remove_member(
     list.filter(roster.members, fn(member) { member.card.identity != identity })
   let state = State(..state, member_of: dict.delete(state.member_of, identity))
   let gone = send(state:, to: identity, delivery: Left(group:, reason:))
-  let rest = case remaining {
+  let #(state, rest) = case remaining {
     [] | [_] -> {
       let disbanded = Left(group:, reason: group_remove_reason.Disband)
       #(state, to_members(state:, members: remaining, delivery: disbanded))
@@ -956,8 +956,7 @@ fn remove_member(
       |> then(drop_if_nobody_is_here(_, group))
     }
   }
-  #(state, gone)
-  |> then(fn(_) { rest })
+  #(state, list.append(gone, rest))
   |> then(cancel_invites(_, fn(invite) { invite.from.identity == identity }))
 }
 

@@ -30,6 +30,7 @@
 //// last was sent. It is the game connection that is pinged here; the other two
 //// are idle.
 
+import argv
 import bots/game_client
 import bots/login_client.{type Ports}
 import bots/socket_read
@@ -173,6 +174,19 @@ pub fn describe(stage: Stage) -> String {
     Create -> "the create"
     EnterWorld -> "the world entry"
     FirstPong -> "the first pong"
+  }
+}
+
+/// The number of a run's first account: the program's only argument, 0 with none.
+pub fn first_account() -> Int {
+  case argv.load().arguments {
+    [] -> 0
+    [number] ->
+      case int.parse(number) {
+        Ok(first) -> first
+        Error(Nil) -> panic as "the argument is the number of the first account"
+      }
+    _ -> panic as "the only argument is the number of the first account"
   }
 }
 

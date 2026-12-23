@@ -773,14 +773,18 @@ pub fn groups_rule_promote_failures_give_promotefailed_test() -> Nil {
   ])
 }
 
+/// The players 1, 2 and 3 in the world, and the watch on each.
+fn watched_world() -> #(State, List(#(Int, step.WatchId))) {
+  list.fold([1, 2, 3], #(groups.empty(), []), fn(world, number) {
+    let #(state, watches) = world
+    let #(state, watch) = groups.present(state:, number:)
+    #(state, [#(number, watch), ..watches])
+  })
+}
+
 /// The players 1, 2 and 3 in one group led by 1, and the watch on each.
 fn watched_group() -> #(State, GroupId, List(#(Int, step.WatchId))) {
-  let #(state, watches) =
-    list.fold([1, 2, 3], #(groups.empty(), []), fn(world, number) {
-      let #(state, watches) = world
-      let #(state, watch) = groups.present(state:, number:)
-      #(state, [#(number, watch), ..watches])
-    })
+  let #(state, watches) = watched_world()
   let #(state, group) = groups.group_of(state:, leader: 1, members: [2, 3])
   #(state, group, watches)
 }
@@ -904,12 +908,7 @@ pub fn groups_rule_present_twice_sends_nothing_test() -> Nil {
 
 pub fn groups_rule_group_of_offline_members_is_dropped_test() -> Nil {
   use <- owned_test.run(5000)
-  let #(state, watches) =
-    list.fold([1, 2, 3], #(groups.empty(), []), fn(world, number) {
-      let #(state, watches) = world
-      let #(state, watch) = groups.present(state:, number:)
-      #(state, [#(number, watch), ..watches])
-    })
+  let #(state, watches) = watched_world()
   let #(state, _) = groups.group_of(state:, leader: 1, members: [2])
   let #(state, _) =
     groups.ended(state:, watch: watch_of(watches, 1), end: step.Crashed)

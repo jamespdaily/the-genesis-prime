@@ -21,7 +21,6 @@
 ////   service was not found in a sample, or when its mailbox ever held over `mailbox_bound`
 ////   messages (a guess: one from each pair).
 
-import argv
 import bots/game_client.{type Game}
 import bots/group_bot
 import bots/login_client.{type Ports}
@@ -91,15 +90,7 @@ pub fn judged_mailbox(
 }
 
 pub fn main() -> Nil {
-  let first = case argv.load().arguments {
-    [] -> 0
-    [number] ->
-      case int.parse(number) {
-        Ok(first) -> first
-        Error(Nil) -> panic as "the argument is the number of the first account"
-      }
-    _ -> panic as "the only argument is the number of the first account"
-  }
+  let first = load_player.first_account()
   load_run.start_clients()
   let peer = load_run.start_peer()
   let started =

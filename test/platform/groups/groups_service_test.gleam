@@ -104,20 +104,10 @@ pub fn groups_service_member_connection_death_sets_offline_test() -> Nil {
 pub fn groups_service_restart_removes_members_and_they_can_be_invited_again_test() -> Nil {
   use <- owned_test.run(30_000)
   let groups = service.started()
-  let desk =
-    desk_support.open(groups)
-    |> desk_support.enter(number: 1)
-    |> desk_support.enter(number: 2)
-    |> desk_support.invite(from: 1, to: 2)
-    |> desk_support.until(what: "the invitee's invite", done: fn(desk) {
-      desk_support.group_ids(desk:, number: 2) == [0x041F]
-    })
-    |> desk_support.accept(number: 2)
-    |> desk_support.until(what: "both to be told of the group", done: fn(desk) {
-      desk_support.group_ids(desk:, number: 1) == [0x041D, 0x0427, 0x041D]
-      && desk_support.group_ids(desk:, number: 2) == [0x041F, 0x0427]
-    })
-    |> desk_support.forget
+  let desk = desk_support.grouped(groups)
+  assert desk_support.group_ids(desk:, number: 1) == [0x041D, 0x0427, 0x041D]
+  assert desk_support.group_ids(desk:, number: 2) == [0x041F, 0x0427]
+  let desk = desk_support.forget(desk)
 
   let old = dashboard_coverage_support.holder(groups.settings.groups)
   process.kill(old)

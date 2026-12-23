@@ -185,23 +185,6 @@ fn expect_refused(
     as { name <> ": nothing is written to a client that is no client" }
 }
 
-/// Player 1 and player 2 in the world with the running service, player 1's invite accepted by
-/// player 2 and every frame it gives taken.
-fn grouped_desk() -> desk_support.Desk {
-  desk_support.open(service.started())
-  |> desk_support.enter(number: 1)
-  |> desk_support.enter(number: 2)
-  |> desk_support.invite(from: 1, to: 2)
-  |> desk_support.until(what: "the invite to player 2", done: fn(desk) {
-    desk_support.group_ids(desk:, number: 2) == [0x041F]
-  })
-  |> desk_support.accept(number: 2)
-  |> desk_support.until(what: "both players joined", done: fn(desk) {
-    list.length(desk_support.group_ids(desk:, number: 1)) >= 3
-    && list.length(desk_support.group_ids(desk:, number: 2)) >= 2
-  })
-}
-
 fn joined(
   desk desk: desk_support.Desk,
   number number: Int,
@@ -255,7 +238,7 @@ fn flags_of(desk desk: desk_support.Desk, number number: Int) -> List(Int) {
 
 pub fn game_connection_group_invite_accept_leave_test() -> Nil {
   use <- owned_test.run(60_000)
-  let desk = grouped_desk()
+  let desk = desk_support.grouped(service.started())
   assert desk_support.group_ids(desk:, number: 1) == [0x041D, 0x0427, 0x041D]
     as "the inviter is told the invite was sent, then joins, then that it was accepted"
   assert desk_support.group_ids(desk:, number: 2) == [0x041F, 0x0427]
@@ -299,7 +282,7 @@ pub fn game_connection_group_invite_accept_leave_test() -> Nil {
 
 pub fn game_connection_group_camp_and_reenter_test() -> Nil {
   use <- owned_test.run(60_000)
-  let desk = grouped_desk()
+  let desk = desk_support.grouped(service.started())
   let group_id = joined(desk:, number: 1).group.group_id
   let desk =
     desk_support.forget(desk)
