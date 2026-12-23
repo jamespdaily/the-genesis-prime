@@ -40,6 +40,7 @@ import support/character_rule_driver_support as driver
 import support/chat_support
 import support/groups_rule_support as groups
 import tools/owned_test
+import unitest
 
 /// The group of the tests' chatter (character 42).
 const the_group = 3
@@ -363,6 +364,7 @@ pub fn a_player_who_floods_party_chat_is_held_back_before_the_service_test() -> 
 
 pub fn an_instance_chat_line_stays_unhandled_test() -> Nil {
   use <- owned_test.run(10_000)
+  use <- unitest.tags(["gaps"])
   let #(state, rules) = a_member()
   let text = [0x61]
   let #(state, outs) =

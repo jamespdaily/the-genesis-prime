@@ -4,7 +4,8 @@
 //// (`step.Groups`), tells it a `Message` and turns each `Delivery` into the client's frames.
 ////
 //// A tell goes to the process the connection's watch found, never to whatever holds the name,
-//// so none from before a restart reaches the new service, whose numbers start at 1 again. Each
+//// so none from before a restart reaches the new service, whose invite and request numbers
+//// start at 1 again; a group's number is never used again (`step.Started`). Each
 //// `Message` names its connection, and the service drops one whose connection is not the
 //// character's present one. Each delivery names its character (`Addressed`): a camp keeps the
 //// connection, which drops what is for a character it no longer plays.
@@ -15,6 +16,7 @@
 ////          (the invitee ignores the inviter: NotDelivered ──▶ inviter, nothing reaches groups)
 //// accept:  Answer ──▶ groups ── Joined ──▶ the joiner, and the inviter if it had no group
 ////                            ── Added ──▶ other members; InviteResult(Accepted) ──▶ inviter
+//// say:     Said ──▶ groups ── SayAnswered ──▶ speaker; Heard ──▶ the other members
 //// expiry:  timer ──▶ InviteResult(ExpiredInviter) ──▶ inviter; (ExpiredInvitee) ──▶ invitee
 //// join:    Request ──▶ groups ── JoinRequested ──▶ leader; leader's Reply ──▶ groups
 //// leave:   Leave ──▶ Left(Left) ──▶ leaver; Removed ──▶ the others
@@ -236,8 +238,8 @@ pub type JoinRequest {
 }
 
 /// Who is in the world, the groups and who is in each, the invites by number and by invitee
-/// (one each), the join requests, and the next number for a group, an invite, a request or a
-/// watch.
+/// (one each), the join requests, the next number for a group, an invite, a request or a
+/// watch, and what a group's number is added to: the system time the service started at.
 pub opaque type State {
   State(
     settings: Settings,
@@ -248,6 +250,7 @@ pub opaque type State {
     invite_of_target: Dict(Identity, InviteId),
     requests: Dict(Token, JoinRequest),
     next_number: Int,
+    group_base: Int,
   )
 }
 
@@ -272,6 +275,7 @@ pub fn new(settings: Settings) -> State {
     invite_of_target: dict.new(),
     requests: dict.new(),
     next_number: 1,
+    group_base: 0,
   )
 }
 
@@ -297,7 +301,13 @@ pub fn step(
 ) -> #(State, QuietServiceStep(Addressed)) {
   case input.event {
     Stopping(..) -> #(state, Effects([Stop]))
-    step.OwnEvent(step.Started) -> #(state, Effects([]))
+    // A group's number is the start's FILETIME plus the run's counter, so none is used again
+    // after a restart: the BEAM's system time does not go back within a run of the node, a run
+    // makes far fewer than a group in each 100 ns, and a node's end loses every holder of one.
+    step.OwnEvent(step.Started) -> #(
+      State(..state, group_base: input.now.filetime),
+      Effects([]),
+    )
     step.OwnEvent(step.Told(message:)) -> stepped(told(state:, message:))
     step.OwnEvent(step.ServiceTimerFired(timer:)) ->
       stepped(expired(state:, timer:))
@@ -362,7 +372,8 @@ fn told(state state: State, message message: Message) -> Done {
       from_present(from, fn() { kick(state:, from:, group:, member:) })
     Promote(from:, group:, member:) ->
       from_present(from, fn() { promote(state:, from:, group:, member:) })
-    Said(..) -> #(state, [])
+    Said(from:, group:, request:, spoken:) ->
+      from_present(from, fn() { said(state:, from:, group:, request:, spoken:) })
   }
 }
 
@@ -963,7 +974,7 @@ fn create_group(
   let #(state, number) = numbered(state)
   let roster =
     Roster(
-      group: GroupId(number),
+      group: GroupId(state.group_base + number),
       leader: leader.identity,
       max_size: state.settings.max_size,
       members: [
@@ -1212,6 +1223,29 @@ fn promote(
         True -> pass_lead(state:, roster:, next: member)
         False -> refuse(state:, from:, group:, member:, result:)
       }
+  }
+}
+
+/// A party line: to each other member in the world, if the speaker is in the group it names.
+fn said(
+  state state: State,
+  from from: Identity,
+  group group: GroupId,
+  request request: Int,
+  spoken spoken: Spoken,
+) -> Done {
+  let answer = fn(accepted) {
+    send(state:, to: from, delivery: SayAnswered(request:, accepted:))
+  }
+  case group_of(state:, identity: from) {
+    Ok(roster) if roster.group == group -> {
+      let others =
+        list.filter(roster.members, fn(member) { member.card.identity != from })
+      let heard =
+        to_members(state:, members: others, delivery: Heard(from:, spoken:))
+      #(state, list.append(answer(True), heard))
+    }
+    _ -> #(state, answer(False))
   }
 }
 
