@@ -346,7 +346,7 @@
 #   quest-walk: 460 s, measured 453 s in run 51174049966, a bot walks every quest the client's tables let a player start on the fixture world (174 s of that run, and 105 s on a laptop), then five quests against spawned creatures (195 s of it, and 90 s on a laptop)
 #   real-tables: 150 s, measured 146 s in run 49950808631, the tests that read the client's whole tables, several minutes of test time
 #   squirrel: 100 s, measured 92 s in run 49950808631, the generated queries checked against a database the migrations made
-#   spawn-counts: 180 s, measured 103 s in run 51322055944, the two counts of the stored creatures, whole-data tests run only for a change that can move them (that run's times of the two tests and of the builds they wait for, in the nightly)
+#   spawn-counts: 510 s, measured 505 s in run 51334860046, the two counts of the stored creatures, whole-data tests run only for a change that can move them (the part's own wall time was 110 s of it, the data setup 230 s)
 #   client-suite: 340 s, measured 337 s in run 49950808631, the client scripts' tests and the client rows test, which reads the client's tables
 #
 # The database is on the Postgres named by PGHOST, PGPORT and PGUSER (defaults
