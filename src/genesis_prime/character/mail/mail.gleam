@@ -32,6 +32,7 @@
 import genesis_prime/character/character_name
 import genesis_prime/character/chat/chat
 import genesis_prime/character/item/currency
+import genesis_prime/character/item/inventory
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/mail_delete.{type MailDelete}
@@ -41,6 +42,8 @@ import genesis_prime/data/message/mail_inbox.{MailInbox}
 import genesis_prime/data/message/mail_open.{type MailOpen}
 import genesis_prime/data/message/mail_result.{MailResult}
 import genesis_prime/data/message/mail_send.{type MailSend}
+import genesis_prime/data/message/mail_take_credits.{type MailTakeCredits}
+import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/id.{GameFormulaId}
 import genesis_prime/data/table/loader/formula_requirement
@@ -49,7 +52,10 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
+import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/text_rule
+import genesis_prime/shared/unit/interaction_player
+import genesis_prime/shared/unit/unit_facts
 import gleam/bit_array
 import gleam/bool
 import gleam/list
@@ -225,6 +231,7 @@ pub type Refusal {
   Squelched
   CannotSendAttachments
   LevelRequirement
+  InventoryFull
 }
 
 /// The number of the client's result list that `refusal` is
@@ -251,6 +258,7 @@ pub fn result_number(refusal refusal: Refusal) -> Int {
     Squelched -> 134
     CannotSendAttachments -> 158
     LevelRequirement -> 161
+    InventoryFull -> inventory.inventory_full
   }
 }
 
@@ -293,104 +301,33 @@ pub type Moved {
   )
 }
 
-/// The credits one send costs: GameFormula row 860 `dataint0` (`0x1403e0370`), the same at every
-/// speed. The load checks that the row is present.
-pub fn cost(tables tables: table_store.Tables) -> Int {
-  case game_formula.get(tables:, id: GameFormulaId(send_cost_formula)) {
-    Ok(row) -> row.dataint0
-    Error(Nil) -> panic as "the table load checks the row of the cost of a send"
-  }
+/// The mailboxes `player` sees that are within reach and not hostile to them, by unit id.
+pub fn mailboxes_in_reach(
+  facts facts: unit_facts.Facts,
+  player player: interaction_player.Player,
+  tables tables: table_store.Tables,
+) -> List(Int) {
+  todo as "mailboxes_in_reach"
 }
 
-/// What the rule does with the client's request, on a server of the realm `own_realm` named
-/// `realm_name`. A send is checked in this order: the name, the realm, the speed, the gift, the
-/// cash on delivery, item ids and mailbox unit, then the texts; one that passes asks the store to
-/// find the recipient, and the funds are checked once the recipient is found (`found`).
+/// The credits a send of `items` costs at the delivery speed, the gift left out.
+pub fn cost(
+  tables tables: table_store.Tables,
+  delivery_speed delivery_speed: Int,
+  items items: List(store.HeldItem),
+) -> Result(Int, String) {
+  todo as "cost"
+}
+
+/// What the rule does with the client's request.
 pub fn plan(
   asked asked: Asked,
-  own_realm own_realm: Int,
+  state state: State,
+  player player: Player,
+  tables tables: table_store.Tables,
   realm_name realm_name: String,
 ) -> Plan {
-  case asked {
-    Sends(message:) -> plan_send(message:, own_realm:, realm_name:)
-    Opens(message:) ->
-      case message.mail_ids {
-        [] -> Settled(effects: [])
-        mail_ids -> MarkRead(mail_ids:)
-      }
-    Deletes(message:) ->
-      case message.mail_ids {
-        [] -> Settled(effects: [])
-        mail_ids -> Remove(mail_ids:)
-      }
-  }
-}
-
-fn plan_send(
-  message message: MailSend,
-  own_realm own_realm: Int,
-  realm_name realm_name: String,
-) -> Plan {
-  let refuse = fn(refusal) {
-    Settled(effects: [refused_frame(action: send_action, mail_id: 0, refusal:)])
-  }
-  use <- bool.guard(
-    when: !character_name.follows_rule_0(name: message.recipient_name),
-    return: refuse(CannotFindPlayer),
-  )
-  // The client has no rule on the realm of a recipient: this realm's name and an empty name are
-  // the server's, any other is a realm the server does not reach (a marked guess).
-  use <- bool.guard(
-    when: !chat.is_this_realm(
-      named: message.recipient_realm_name,
-      own: realm_name,
-    ),
-    return: refuse(CannotFindPlayer),
-  )
-  use <- bool.guard(
-    when: message.delivery_speed > 2,
-    return: refuse(InvalidDeliverySpeed),
-  )
-  use <- bool.guard(
-    when: message.gift_amount != 0,
-    return: refuse(FailedToCreate),
-  )
-  use <- bool.guard(
-    when: message.cash_on_delivery_amount != 0
-      || message.mailbox_unit_id != 0
-      || has_item_id(item_ids: message.item_ids),
-    return: refuse(CannotSendAttachments),
-  )
-  // Text rule 8 for the subject (1 to 49 units, no line break, `0x1403e0b60.rule_8`) and text
-  // rule 9 for the body (up to 499 units, the two line breaks allowed, `.rule_9`); an empty body
-  // is refused as well, which rule 9 allows: the server's choice, because the client's compose
-  // window requires a body.
-  use <- bool.guard(
-    when: !text_rule.fits(
-      text: message.subject,
-      least: 1,
-      most: subject_units,
-      line_breaks_allowed: False,
-    )
-      || !text_rule.fits(
-      text: message.body,
-      least: 1,
-      most: body_units,
-      line_breaks_allowed: True,
-    ),
-    return: refuse(InvalidText),
-  )
-  Find(draft: Draft(
-    recipient_name: message.recipient_name,
-    subject: message.subject,
-    body: message.body,
-    own_realm:,
-  ))
-}
-
-/// Whether any of the ten item ids of the client's send is not 0.
-fn has_item_id(item_ids item_ids: BitArray) -> Bool {
-  item_ids != <<0:size(bit_array.bit_size(item_ids))>>
+  todo as "plan"
 }
 
 /// The ask that finds the recipient: the name folded as the store folds it.
@@ -402,163 +339,86 @@ pub fn find_request(draft draft: Draft) -> store.Request {
   )
 }
 
-/// What the rule does with the answer to the find of the recipient, for the character `own`
-/// holding `credits` when a send costs `cost`: a name no character has is result 53, the
-/// sender's own character 120, and too few credits 67, in that order.
+/// What the rule does with the answer to the find of the recipient.
 pub fn found(
-  own own: store.CharacterId,
-  credits credits: Int,
-  cost cost: Int,
+  draft draft: Draft,
+  player player: Player,
+  tables tables: table_store.Tables,
   answer answer: store.FriendshipsAnswer,
 ) -> Result(Found, Nil) {
-  let refuse = fn(refusal) {
-    Ok(
-      Refused(effects: [
-        refused_frame(action: send_action, mail_id: 0, refusal:),
-      ]),
-    )
-  }
-  case answer {
-    store.CharacterNotFound -> refuse(CannotFindPlayer)
-    store.CharacterFound(character_id:, ..) ->
-      case character_id == own, credits < cost {
-        True, _ -> refuse(CannotMailSelf)
-        False, True -> refuse(InsufficientFunds)
-        False, False -> Ok(Deliver(recipient: character_id))
-      }
-    store.FriendshipSaved(..)
-    | store.FriendshipAlreadyStored(..)
-    | store.FriendshipMissing
-    | store.FriendshipNotHeld
-    | store.FriendshipRefused(..)
-    | store.FriendshipsAccepted(..)
-    | store.FriendshipAcceptRefused(..) -> Error(Nil)
-  }
+  todo as "found"
 }
 
-/// The ask that saves the mail and takes its cost. Every speed is due at once (a marked guess,
-/// listed in `gaps`).
+/// The ask that saves the mail, takes its price and gift and moves its items.
 pub fn send_request(
-  draft draft: Draft,
-  recipient recipient: store.CharacterId,
+  parcel parcel: Parcel,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
   credits_held credits_held: Int,
-  cost cost: Int,
 ) -> store.Request {
-  store.Mail(request: store.SendMail(
-    account_id:,
-    character_id:,
-    session_epoch:,
-    recipient_id: recipient,
-    credits_held:,
-    cost:,
-    subject: draft.subject,
-    body: draft.body,
-    deliver_after_seconds: 0,
-  ))
+  todo as "send_request"
 }
 
-/// What the rule does with the answer to the save of a send by the character `sender_id`: a mail
-/// stored sets the credits, tells the client the total (0x0919) and tells the recipient's
-/// connection, when it is online, through a watch of its name (the whisper's way). A send not
-/// held is result 54 and a recipient gone is result 53; no 0x05A2 follows a send stored, as the
-/// client closes its window itself.
+/// What the answer to the save of a send leaves.
 pub fn sent(
-  draft draft: Draft,
-  sender_id sender_id: Int,
+  parcel parcel: Parcel,
+  state state: State,
+  player player: Player,
   answer answer: store.MailAnswer,
-) -> Result(Delivered, Nil) {
-  let refuse = fn(refusal) {
-    Ok(
-      NotSaved(effects: [
-        refused_frame(action: send_action, mail_id: 0, refusal:),
-      ]),
-    )
-  }
-  case answer {
-    store.MailSent(mail_id:, credits:) -> {
-      let entry =
-        entry_of(
-          stored: store.StoredMail(
-            mail_id:,
-            sender_id: Some(sender_id),
-            subject: draft.subject,
-            body: draft.body,
-            read: False,
-          ),
-          own_realm: draft.own_realm,
-        )
-      let target =
-        step.CharacterNamed(folded_name: character_name.fold(
-          name: draft.recipient_name,
-        ))
-      Ok(
-        Saved(credits:, effects: [
-          Send(frame: currency.changed_frame(
-            currency_type_id: currency.credits_type,
-            total: credits,
-          )),
-          ..arrival(target:, entry:)
-        ]),
-      )
-    }
-    store.MailNotHeld -> refuse(FailedToCreate)
-    store.MailRefused(constraint:) if constraint == recipient_gone ->
-      refuse(CannotFindPlayer)
-    store.MailRefused(..)
-    | store.DueMail(..)
-    | store.MailMarked(..)
-    | store.MailRemoved(..) -> Error(Nil)
-  }
+) -> Result(Moved, Nil) {
+  todo as "sent"
 }
 
-/// The notice to a recipient that may be online: a watch of its name, one tell through the
-/// watch and the end of the watch, the way a whisper reaches a character.
-fn arrival(
-  target target: step.Address,
-  entry entry: MailEntry,
-) -> List(Effect) {
-  [
-    Chat(effect: chat.Watch(watch: arrival_watch, target:)),
-    Chat(effect: chat.TellWatched(
-      watch: arrival_watch,
-      tell: chat_tell.MailArrived(mail: entry),
-    )),
-    Chat(effect: chat.Unwatch(watch: arrival_watch)),
-  ]
-}
-
-/// The ask for the rows due for the character.
-pub fn inbox_request(
+/// The ask that moves the item or the credits of a take.
+pub fn take_request(
+  take take: Take,
+  account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  credits_held credits_held: Int,
 ) -> store.Request {
-  store.Mail(request: store.ListDueMail(character_id:))
+  todo as "take_request"
 }
 
-/// The frames of the inbox the answer lists: the mails in the order the store gave them, in
-/// frames of at most 20, the new-mail flag clear. No mail is no frame.
-pub fn listed(
-  own_realm own_realm: Int,
+/// What the answer to a take leaves.
+pub fn taken(
+  take take: Take,
+  state state: State,
+  player player: Player,
+  tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
   answer answer: store.MailAnswer,
-) -> Result(List(Effect), Nil) {
-  case answer {
-    store.DueMail(mails:) ->
-      Ok(
-        list.map(list.sized_chunk(mails, mails_to_a_frame), fn(chunk) {
-          Send(frame: inbox_frame(
-            new_mail: 0,
-            mails: list.map(chunk, entry_of(_, own_realm:)),
-          ))
-        }),
-      )
-    store.MailSent(..)
-    | store.MailNotHeld
-    | store.MailRefused(..)
-    | store.MailMarked(..)
-    | store.MailRemoved(..) -> Error(Nil)
-  }
+) -> Result(Moved, Nil) {
+  todo as "taken"
+}
+
+/// The ask that brings home the mail nobody can receive and lists the mails due.
+pub fn listing_request(
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+) -> store.Request {
+  todo as "listing_request"
+}
+
+/// What the answer to a listing leaves: the mails held and the client's frames.
+pub fn listed(
+  listing listing: Listing,
+  state state: State,
+  tables tables: table_store.Tables,
+  answer answer: store.MailAnswer,
+) -> Result(#(State, List(Effect)), Nil) {
+  todo as "listed"
+}
+
+/// The mail of a stored row as the client's inbox lists it.
+pub fn entry_of(
+  tables tables: table_store.Tables,
+  stored stored: store.StoredMail,
+  own_realm own_realm: Int,
+) -> MailEntry {
+  todo as "entry_of"
 }
 
 /// The ask that marks the mails read.
@@ -589,6 +449,8 @@ pub fn opened(answer answer: store.MailAnswer) -> Result(List(Effect), Nil) {
         ),
       ])
     store.MailSent(..)
+    | store.MailItemTaken
+    | store.MailCreditsTaken(..)
     | store.MailRefused(..)
     | store.DueMail(..)
     | store.MailRemoved(..) -> Error(Nil)
@@ -610,95 +472,13 @@ pub fn delete_request(
   ))
 }
 
-/// The frames the answer to a removal leads to: a 0x05A7 for each id removed, in the store's
-/// order, then result 71 for each asked id the store did not remove (`0x14062ad80`).
+/// What the answer to a removal leaves: the mails held and the client's frames.
 pub fn deleted(
   mail_ids mail_ids: List(Int),
+  state state: State,
   answer answer: store.MailAnswer,
-) -> Result(List(Effect), Nil) {
-  case answer {
-    store.MailRemoved(mail_ids: removed) -> {
-      let told =
-        list.map(removed, fn(mail_id) {
-          Send(frame: Frame(
-            message_id: mail_deleted.message_id,
-            body: bit_stream.must(MailDeleted(mail_id:), mail_deleted.encode),
-          ))
-        })
-      let missing =
-        list.filter(mail_ids, fn(mail_id) { !list.contains(removed, mail_id) })
-      Ok(list.append(
-        told,
-        list.map(missing, fn(mail_id) {
-          refused_frame(action: delete_action, mail_id:, refusal: DoesNotExist)
-        }),
-      ))
-    }
-    store.MailNotHeld ->
-      Ok([
-        Log(
-          level: LogWarning,
-          text: "the delete of a mail changed nothing: a later login holds the character",
-        ),
-      ])
-    store.MailSent(..)
-    | store.MailRefused(..)
-    | store.DueMail(..)
-    | store.MailMarked(..) -> Error(Nil)
-  }
-}
-
-/// The one inbox frame, new-mail flag set, a mail saved for the player is told in
-/// (`opcode.0x5a3`: the client raises its new-mail event for a frame that adds a mail).
-pub fn arrived(mail mail: MailEntry) -> List(Effect) {
-  [Send(frame: inbox_frame(new_mail: 1, mails: [mail]))]
-}
-
-/// The mail of a stored row, as the client's inbox lists it: a character's mail (sender type 0,
-/// no text ids, no creature), a gift of currency type 1 and amount 0, no cash on delivery, no days
-/// to expiry and no attachment, the sender's realm the server's own. The flags are 0x8 and 0x20,
-/// and 0x2 when the mail was opened.
-pub fn entry_of(
-  stored stored: store.StoredMail,
-  own_realm own_realm: Int,
-) -> MailEntry {
-  MailEntry(
-    mail_id: stored.mail_id,
-    sender_type: 0,
-    text_value: 0,
-    subject: stored.subject,
-    body: stored.body,
-    subject_text_id: 0,
-    body_text_id: 0,
-    creature_id: 0,
-    gift_currency_type: 1,
-    gift_amount: 0,
-    cash_on_delivery_amount: 0,
-    expiry_days: 0,
-    flags: case stored.read {
-      True -> base_flags + read_flag
-      False -> base_flags
-    },
-    // A sender who is gone (the account's character was deleted) is no identity at all: 0 in
-    // both fields, a marked guess, since the client's reader takes any value.
-    sender_realm_id: case stored.sender_id {
-      Some(_) -> own_realm
-      None -> 0
-    },
-    sender_character_id: case stored.sender_id {
-      Some(sender_id) -> sender_id
-      None -> 0
-    },
-    attachments: [],
-  )
-}
-
-/// The 0x05A3 of `mails`, the new-mail flag `new_mail`.
-fn inbox_frame(new_mail new_mail: Int, mails mails: List(MailEntry)) -> Frame {
-  Frame(
-    message_id: mail_inbox.message_id,
-    body: bit_stream.must(MailInbox(new_mail:, mails:), mail_inbox.encode),
-  )
+) -> Result(#(State, List(Effect)), Nil) {
+  todo as "deleted"
 }
 
 /// The 0x05A2 of a refusal of the action `action` on the mail `mail_id`.
