@@ -3452,7 +3452,8 @@ class QuickCheckTest(unittest.TestCase):
         # CI's pull request run asks for the verdict alone: 0 when no changed file can move a count, so the leg stops.
         for path, status in [
             (migration, 1), ("src/genesis_prime/shared/creature/spawn.gleam", 1),
-            ("src/genesis_prime/shared/creature/creature_unit_type.gleam", 1), ("CLAUDE.md", 0),
+            ("src/genesis_prime/shared/creature/creature_unit_type.gleam", 1),
+            ("src/genesis_prime/shared/creature/spawn_ground.gleam", 1), ("CLAUDE.md", 0),
         ]:
             with self.subTest(path):
                 verdict = shared_run("spawn-scope-" + path, "spawn-scope", "main", prepare=plant_changes_to(path), GITHUB_ACTIONS="true")

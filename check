@@ -59,7 +59,7 @@
 #                         the message schema or the scripts of the client suite changed;
 #                         changed-tests, each changed test/**/*_test.gleam that exists, on the
 #                         built code; spawn-counts when a migration, the rules of which stored
-#                         creatures start or a test that counts them changed. The one gap is the import closure of the bot test, which
+#                         creatures start and on what ground, or a test that counts them changed. The one gap is the import closure of the bot test, which
 #                         test_check_script reads through src, dev and test: a change there
 #                         selects nothing, and CI's tools job finds it. When no changed file
 #                         selects a check it prints a single `ci-only:` line, starts nothing and
@@ -802,6 +802,12 @@ ci_only_triggers=(
   "src/genesis_prime/shared/creature/creature_unit_type.gleam|spawn-counts"
   "src/genesis_prime/shared/creature/harvest_node.gleam|spawn-counts"
   "src/genesis_prime/map/objective_spawn.gleam|spawn-counts"
+  "src/genesis_prime/shared/creature/spawn_ground.gleam|spawn-counts"
+  "src/genesis_prime/shared/creature/creature_ground_path.gleam|spawn-counts"
+  "src/genesis_prime/data/world/terrain.gleam|spawn-counts"
+  "src/genesis_prime/root/content/spawn.gleam|spawn-counts"
+  "src/genesis_prime/root/content/terrain.gleam|spawn-counts"
+  "dev/tools/import_world_data.gleam|spawn-counts"
   "test/data/table/world_data_counts_test.gleam|spawn-counts"
   "test/root/creature_ground_path_real_test.gleam|spawn-counts"
   "check|spawn-counts"

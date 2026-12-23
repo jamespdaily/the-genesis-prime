@@ -50,6 +50,13 @@ pub const level = 50
 /// and the baseline can show a lost effect.
 pub const gate_faction = 167
 
+/// How many of the 168 abilities of the six classes the plans hold at level 50. The rule test
+/// of every pull request and the nightly's sweep both read it, so the two cannot differ.
+pub const planned_abilities = 161
+
+/// How many of those have a cast time.
+pub const planned_with_cast_time = 25
+
 /// What one class's sweep gave.
 pub type ClassRun {
   ClassRun(

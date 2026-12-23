@@ -215,7 +215,7 @@ fn cast_frames_checked(
 /// Each planned ability of each class: the target the client sends for its kind is not
 /// refused; a spell with a cast time tells its 0x7ff to the map and starts a timer of the table's cast
 /// time, an instant spell writes its 0x7f4; and the plan's cast time and cooldown are the
-/// raw row's. The 161 abilities are the ones the plans hold at level 50, among them class 2
+/// raw row's. The counted abilities are the ones the plans hold at level 50, among them class 2
 /// Spell4 41543 Mortar Strike, whose child's ring telegraph a player's reading builds, class 3
 /// Spell4 32815 Restraint, whose proxy spell 38836 holds effect 84023 behind prerequisite
 /// 29553, a type 56 gate on the struck unit, class 5 Spell4 39565 Stim Drone, whose
@@ -234,10 +234,16 @@ pub fn every_planned_ability_casts_with_table_times_test() -> Nil {
       let #(caster, bag) = caster_of(tables:, class_id:)
       let rows = list.filter(expectations(class_id:), planned(plans:, row: _))
       list.each(rows, cast_checked(plans:, caster:, bag:, row: _))
-      list.length(rows)
+      #(
+        list.length(rows),
+        list.count(rows, fn(row: Expected) { row.cast_time_ms > 0 }),
+      )
     })
-  assert int.sum(counted) == 161
-    as "161 of the 168 abilities of the six classes are planned at level 50"
+  let #(planned, with_cast_time) = list.unzip(counted)
+  assert int.sum(planned) == spell_sweep_support.planned_abilities
+    as "this many of the 168 abilities of the six classes are planned at level 50"
+  assert int.sum(with_cast_time) == spell_sweep_support.planned_with_cast_time
+    as "this many of the planned abilities have a cast time"
   Nil
 }
 
