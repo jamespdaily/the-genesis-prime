@@ -136,6 +136,9 @@ import genesis_prime/data/message/rapid_transport_request.{
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
+import genesis_prime/data/message/tradeskill_grid_finish.{
+  type TradeskillGridFinish,
+}
 import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/eldan_augmentation
@@ -332,6 +335,30 @@ pub fn craft_message(
         tables: unit_settings.tables,
         schematic_id: press.schematic_id,
         count: press.count,
+      ),
+      now:,
+    )
+  })
+}
+
+/// The player's press of Finish on a grid craft, its 0x850, from inside 0x038C in the world:
+/// the cast rule decides it (`cast.grid_finish`), and what the cast does is told to the
+/// character, which holds the craft.
+pub fn grid_finish_message(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  press press: TradeskillGridFinish,
+) -> #(unit_state.State, List(Out)) {
+  pressed(entered:, unit_settings:, now:, decide: fn(world_cast) {
+    cast.grid_finish(
+      cast: entered.cast,
+      press:,
+      caster: world_cast.caster,
+      activations: unit_settings.activations(unit_settings:),
+      verdict: craft_spell.grid_verdict(
+        tables: unit_settings.tables,
+        schematic_id: press.schematic_id,
       ),
       now:,
     )
@@ -1464,8 +1491,31 @@ fn completed(
         alive: player_life.state(life: entered.life) == player_life.Alive,
       )),
     ]
-    cast_state.QuestButton | cast_state.Item(..) | cast_state.GridFinish(..) -> []
+    cast_state.GridFinish(client_cast_id:, station_unit_id:) -> [
+      finish_told(
+        entered:,
+        now:,
+        cast: craft_spell.FinishCast(
+          client_cast_id:,
+          event: craft_spell.Landed(station_unit_id:),
+        ),
+      ),
+    ]
+    cast_state.QuestButton | cast_state.Item(..) -> []
   }
+}
+
+/// What the character is told of a grid finish cast, with the unit's facts of the moment.
+fn finish_told(
+  entered entered: unit_state.State,
+  now now: Now,
+  cast cast: craft_spell.FinishCast,
+) -> Out {
+  out.ToCharacter(message: character_message.GridFinish(
+    from: entered.address,
+    cast:,
+    facts: unit_state.facts_of(entered:, now:),
+  ))
 }
 
 /// Creature2 26350, the Protostar housing hologram of the quests "Housing of the Future"
@@ -1752,7 +1802,9 @@ fn effect_carried(
 ) -> #(unit_state.State, List(Out)) {
   let tables = unit_settings.tables
   case effect {
-    cast_state.FinishTold(..) -> #(entered, [])
+    cast_state.FinishTold(cast:) -> #(entered, [
+      finish_told(entered:, now:, cast:),
+    ])
     cast_state.Send(frame:) -> #(entered, [out.Write(frame:)])
     cast_state.SendLogged(frame:, kind:, unit_id:) -> #(
       entered,

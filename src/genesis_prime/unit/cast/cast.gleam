@@ -118,21 +118,22 @@ import genesis_prime/unit/cast/state.{
   CannotTell, CastClears, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
   ChargeStep, Child, ClientCast, Completed, CooldownEnds, CooldownKept,
   CooldownModifierEnds, CooldownModifierStarts, Craft, Deflected, Described,
-  Finish, ForcedMoveStart, Frames, GateFails, Go, GoAsked, GridFinish, Healing,
-  Held, HeldKey, HeldProc, Hit, Hold, HoldForCast, Holding, Immune, Item,
-  ItemAtPlace, ItemPress, Lingering, Listed, Live, Log, ModifierEnd,
-  ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell,
-  NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer,
-  Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused, PressedAt,
-  ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton, RapidTransport, Reached,
-  Recall, Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send,
-  Shortcut, ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld,
-  Started, StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
-  TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
-  UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
-  UnknownRecallAction, UnknownTransportNode, UnreadItemPrerequisite,
-  UnreadLinkPrerequisite, UnreadPrerequisite, UnreadShortcutPick, UsedUnit,
-  UsedUnitDespawns, WindowEnd, WithCast, WithNothing, WithUse, WrongAnswerSpell,
+  Finish, FinishTold, ForcedMoveStart, Frames, GateFails, Go, GoAsked,
+  GridFinish, Healing, Held, HeldKey, HeldProc, Hit, Hold, HoldForCast, Holding,
+  Immune, Item, ItemAtPlace, ItemPress, Lingering, Listed, Live, Log,
+  ModifierEnd, ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits,
+  NoItemSpell, NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature,
+  OnPlayer, Passive, Plain, PlayerChangeEnd, PressNotBuilt, PressRefused,
+  PressedAt, ProcDue, QuestAdvanceDue, QuestAdvanced, QuestButton,
+  RapidTransport, Reached, Recall, Refuse, RepeatHeld, Resolution, ResourceMoved,
+  RestrictionEnd, Send, Shortcut, ShortcutCast, Stage, Standing, StandingKey,
+  StartChild, StartHeld, Started, StartedMoving, Starts, State, StateEnd,
+  StealthChanged, Strike, TargetModifierStart, Threshold, Tick, UnbuiltItemSpell,
+  UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer,
+  UnknownCancel, UnknownRecallAction, UnknownTransportNode,
+  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
+  UnreadShortcutPick, UsedUnit, UsedUnitDespawns, WindowEnd, WithCast,
+  WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/cast/tool_press
@@ -302,20 +303,82 @@ pub fn craft(
   now now: Now,
 ) -> Result(#(State, List(Effect)), Refusal) {
   let now_ms = now.monotonic_ms
-  craft_pressed(cast:, press:, caster:, activations:, verdict:, now_ms:)
+  let schematic_id = press.schematic_id
+  craft_pressed(
+    cast:,
+    press: CraftPress(
+      client_cast_id: press.client_cast_id,
+      schematic_id:,
+      from: Craft(
+        station_unit_id: press.station_unit_id,
+        schematic_id:,
+        count: press.count,
+      ),
+      began: [],
+      failed: list.map(craft_spell.failed_frames(schematic_id:), fn(frame) {
+        Send(frame:)
+      }),
+    ),
+    caster:,
+    activations:,
+    verdict:,
+    now_ms:,
+  )
   |> press_settled(cast:, caster:, now_ms:)
 }
 
-/// The caster's 0x850, a press of Finish on a grid craft.
+/// The caster's 0x850, a press of Finish on a grid craft, decided: the client's cast of the
+/// same craft spell. The character holds the craft, so it is told that the cast began
+/// (`FinishTold`), that its last go came (`Completed`) or that it ended before it. A press that
+/// is refused, and a cast that ends early, tell the client no 0x853: that clears the craft it
+/// holds (`0x1405e6690`), which stays (`opcode.0x850`).
 pub fn grid_finish(
   cast cast: State,
-  press _press: tradeskill_grid_finish.TradeskillGridFinish,
-  caster _caster: Caster,
-  activations _activations: activate.Activations,
-  verdict _verdict: craft_spell.Verdict,
-  now _now: Now,
+  press press: tradeskill_grid_finish.TradeskillGridFinish,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  verdict verdict: craft_spell.Verdict,
+  now now: Now,
 ) -> Result(#(State, List(Effect)), Refusal) {
-  Ok(#(cast, []))
+  let now_ms = now.monotonic_ms
+  let client_cast_id = press.client_cast_id
+  let station_unit_id = press.station_unit_id
+  craft_pressed(
+    cast:,
+    press: CraftPress(
+      client_cast_id:,
+      schematic_id: press.schematic_id,
+      from: GridFinish(client_cast_id:, station_unit_id:),
+      began: [
+        FinishTold(cast: craft_spell.FinishCast(
+          client_cast_id:,
+          event: craft_spell.Began(
+            tradeskill_schematic2_id: press.schematic_id,
+            station_unit_id:,
+          ),
+        )),
+      ],
+      failed: [],
+    ),
+    caster:,
+    activations:,
+    verdict:,
+    now_ms:,
+  )
+  |> press_settled(cast:, caster:, now_ms:)
+}
+
+/// One press of the craft spell: a plain craft's or a grid finish's.
+type CraftPress {
+  CraftPress(
+    client_cast_id: Int,
+    schematic_id: Int,
+    from: cast_state.PressedFrom,
+    /// What a cast that begins tells besides its frames.
+    began: List(Effect),
+    /// What a refused press tells besides the cast's refusal.
+    failed: List(Effect),
+  )
 }
 
 /// The caster's 0x141, a press of a rapid transport to a taxi node, decided from the server's
@@ -459,16 +522,15 @@ fn rapid_transport_begun(
 
 fn craft_pressed(
   cast cast: State,
-  press press: tradeskill_craft.TradeskillCraft,
+  press press: CraftPress,
   caster caster: Caster,
   activations activations: activate.Activations,
   verdict verdict: craft_spell.Verdict,
   now_ms now_ms: Int,
 ) -> Answer {
-  let client_cast_id = press.client_cast_id
-  let schematic_id = press.schematic_id
+  let CraftPress(client_cast_id:, schematic_id:, from:, began:, failed:) = press
   let spell4_id = activations.craft_spell
-  // The grid and circuit crafts carry no cast: the client sends their 0x852 with cast id 0.
+  // A circuit craft carries no cast: the client sends its 0x852 with cast id 0.
   use <- bool.guard(
     when: client_cast_id == 0,
     return: Ok(
@@ -477,7 +539,7 @@ fn craft_pressed(
           level: LogWarning,
           text: "the craft of schematic "
             <> int.to_string(schematic_id)
-            <> " has no client cast id: a grid or circuit craft, which is not built",
+            <> " has no client cast id: a circuit craft, which is not built",
         ),
       ]),
     ),
@@ -486,10 +548,6 @@ fn craft_pressed(
     when: cast_state.press_refused(cast:, client_cast_id:),
     return: repeat_dropped(cast:, what: "craft cast", client_cast_id:),
   )
-  let failed =
-    list.map(craft_spell.failed_frames(schematic_id:), fn(frame) {
-      Send(frame:)
-    })
   case verdict {
     craft_spell.NotBuilt(why:) ->
       cast_press.not_built_refusal(
@@ -518,11 +576,7 @@ fn craft_pressed(
             role: Shortcut(
               interaction: cast_press.interaction_of(spell:),
               aimed: None,
-              from: Craft(
-                station_unit_id: press.station_unit_id,
-                schematic_id:,
-                count: press.count,
-              ),
+              from:,
             ),
             target_subject: None,
             dropping: fn(cast) { #(cast, []) },
@@ -531,7 +585,7 @@ fn craft_pressed(
             case pressed {
               CastBegan(taken: #(after, effects)) -> #(
                 cast_state.press_recorded(cast: after, client_cast_id:),
-                effects,
+                list.append(effects, began),
               )
               // A guess: a press the live cast refuses (a second one while a craft runs, say) is
               // told 0x853 pass 0 as every refused craft is. The client keeps one pending craft,
@@ -6713,16 +6767,18 @@ fn go(
         ]
         False -> []
       }
-      // A recall's, a craft's or a rapid transport's last go raises its completion, as the
-      // activation is applied: a cast stopped before it moves nobody and makes nothing.
+      // A recall's, a craft's, a grid finish's or a rapid transport's last go raises its
+      // completion, as the activation is applied: a cast stopped before it moves nobody and
+      // makes nothing.
       let recalled = case live.pressed, live.gone == go_count {
         Some(Recall(..) as from), True
         | Some(Craft(..) as from), True
+        | Some(GridFinish(..) as from), True
         | Some(RapidTransport(..) as from), True
         -> [Completed(from:)]
         Some(Recall(..)), False
         | Some(Craft(..)), False
-        | Some(GridFinish(..)), _
+        | Some(GridFinish(..)), False
         | Some(RapidTransport(..)), False
         | Some(QuestButton), _
         | Some(Item(..)), _
@@ -8336,15 +8392,22 @@ fn finish_steps(
     Some(_), False | None, True | None, False -> #(cast, [])
   }
   // A craft that ends before its last go (a cancel, an interrupt, the caster's death) tells the
-  // client it made nothing, so the craft the client keeps pending clears.
+  // client it made nothing, so the craft the client keeps pending clears. A grid finish tells
+  // the character it broke, and the client nothing: its craft stays.
   let gone_for_good = live.gone >= spell_plan.go_count(spell: live.spell)
   let unfinished = case live.pressed, gone_for_good {
     Some(Craft(schematic_id:, ..)), False ->
       list.map(craft_spell.failed_frames(schematic_id:), fn(frame) {
         Send(frame:)
       })
+    Some(GridFinish(client_cast_id:, ..)), False -> [
+      FinishTold(cast: craft_spell.FinishCast(
+        client_cast_id:,
+        event: craft_spell.Broke,
+      )),
+    ]
     Some(Craft(..)), True
-    | Some(GridFinish(..)), _
+    | Some(GridFinish(..)), True
     | Some(QuestButton), _
     | Some(Recall(..)), _
     | Some(RapidTransport(..)), _
