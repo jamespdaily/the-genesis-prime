@@ -346,16 +346,18 @@ pub fn buyback_frame(
 ) -> Frame {
   let assert Ok(body) =
     buyback_added.encode(
-      buyback_added.BuybackAdded(
-        entry: vendor_sale.buyback_entry_message(entry: buyback.BuybackEntry(
+      buyback_added.BuybackAdded(entry: vendor_sale.buyback_entry_message(
+        tables: character_tables.shared(),
+        entry: buyback.BuybackEntry(
           buyback_id: 1,
           item2_id: Item2Id(item2_id),
+          item_guid: 1,
           quantity:,
           words: store.plain_words,
           currency_type_id: 1,
           amount:,
-        )),
-      ),
+        ),
+      )),
     )
     as "0xBA encodes"
   Frame(message_id: buyback_added.message_id, body:)

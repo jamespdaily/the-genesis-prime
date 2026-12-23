@@ -17,7 +17,6 @@
 
 import bots/game_client
 import character/world_entry_support as entry_support
-import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/owned_title_entry.{
   type OwnedTitleEntry, OwnedTitleEntry,
@@ -26,10 +25,8 @@ import genesis_prime/data/message/owned_title_update.{OwnedTitleUpdate}
 import genesis_prime/data/message/owned_titles.{OwnedTitles}
 import genesis_prime/data/message/title_show_request.{TitleShowRequest}
 import genesis_prime/data/message/unit_title
-import genesis_prime/platform/game_settings
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
-import genesis_prime/root/server
 import gleam/list
 import gleam/result
 import platform/store/account_store_support
@@ -43,23 +40,6 @@ import support/login_support
 import support/path_unlock_support.{account_of}
 import tools/owned_test
 
-/// The server's settings with the development commands on, which the play container sets.
-fn with_dev_commands(settings: server.Settings) -> server.Settings {
-  server.Settings(
-    ..settings,
-    game: server.Served(
-      ..settings.game,
-      settings: connection_state.Settings(
-        ..settings.game.settings,
-        game: game_settings.GameSettings(
-          ..settings.game.settings.game,
-          dev_commands: True,
-        ),
-      ),
-    ),
-  )
-}
-
 /// An entry of a title the client holds with no lifetime: not revoked, not scheduled, no time left.
 fn held(title_id title_id: Int) -> OwnedTitleEntry {
   OwnedTitleEntry(title_id:, revoked: 0, scheduled: 0, remaining_time: 0)
@@ -69,7 +49,8 @@ fn held(title_id title_id: Int) -> OwnedTitleEntry {
 pub fn a_saved_title_is_sent_at_entry_and_a_dev_grant_sends_0x18a_on_the_wire_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
-  let started = login_support.start_with(time:, change: with_dev_commands)
+  let started =
+    login_support.start_with(time:, change: login_support.with_dev_commands)
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let port = login_support.ports(started).game_port
   let #(game, character) =
@@ -142,7 +123,8 @@ fn shown_in(frames frames: List(Frame)) -> List(#(Int, Int)) {
 pub fn a_chosen_title_shows_for_the_player_and_a_viewer_and_after_a_relog_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
-  let started = login_support.start_with(time:, change: with_dev_commands)
+  let started =
+    login_support.start_with(time:, change: login_support.with_dev_commands)
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let port = login_support.ports(started).game_port
   // The first player owns title 2 and chooses it before the second player plays.

@@ -800,6 +800,7 @@ fn role_of(message: ClientMessage) -> Role {
     | client_message.GuildInviteResponse(..)
     | client_message.GuildOperationRequest(..)
     | client_message.WhoRequest(..)
+    | client_message.AccountItemTakeRequest(..)
     | client_message.BagItemToBank(..) -> Plain
   }
 }

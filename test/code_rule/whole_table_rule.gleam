@@ -63,6 +63,11 @@ pub fn named_data_checks() -> List(NamedCheck) {
       reason: "reads every tier 2 to 9 row of every ability of the six classes against the tier plans (checks the plans)",
     ),
     NamedCheck(
+      path: "test/character/character_account_inventory_table_test.gleam",
+      test_name: "every_account_item_row_is_taken_or_listed_as_a_gap_test",
+      reason: "reads every AccountItem row against what a take of it does, and counts the taken and the refused ones (checks the table)",
+    ),
+    NamedCheck(
       path: "test/character/ability/limited_action_set_test.gleam",
       test_name: "every_ability_the_book_offers_has_tier_data_for_every_class_and_faction_at_level_50_test",
       reason: "reads the tier data of every ability the book offers to each class and faction at level 50 (checks the tables)",
@@ -546,6 +551,11 @@ pub fn named_data_checks() -> List(NamedCheck) {
       path: "test/unit/cast/spell_sweep_rule_test.gleam",
       test_name: "a_caster_kind_press_naming_the_casters_own_id_casts_as_one_naming_0_test",
       reason: "casts every planned Caster-kind ability of each class twice, naming 0 and the caster's own unit id",
+    ),
+    NamedCheck(
+      path: "test/shared/item/sent_words_test.gleam",
+      test_name: "every_armor_and_weapon_row_is_sent_as_version_1_with_a_type_in_each_counted_slot_test",
+      reason: "counts the slots of every armor and weapon row (37,492) of the whole Item2 table (checks the tables)",
     ),
   ]
 }

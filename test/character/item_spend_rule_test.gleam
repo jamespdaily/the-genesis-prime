@@ -50,6 +50,7 @@ import gleam/result
 import gleam/set
 import qcheck
 import shared/item/item_charge_support as support_items
+import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import tools/owned_test
@@ -454,6 +455,7 @@ fn unit_takes(
       |> written(
         frames: list.flat_map(corrections, fn(correction) {
           item_charge.trued(
+            tables: character_tables.shared(),
             predicted: correction.predicted,
             held: correction.held,
             now_unix_ms: 0,

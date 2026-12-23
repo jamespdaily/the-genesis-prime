@@ -1395,7 +1395,7 @@ create view content_import as select file, rows, imported_at, case when nextval(
   assert content_support.terms(key) == [] as "a refused load puts no term"
 }
 
-pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_85_less_the_38_receiver_stands_they_serve_test() -> Nil {
+pub fn the_load_starts_the_written_rows_and_the_ids_grow_by_87_less_the_38_receiver_stands_they_serve_test() -> Nil {
   // deadline: the shared load takes about 20 s and this test's own load as long, with the import
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")

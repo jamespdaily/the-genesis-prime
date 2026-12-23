@@ -73,6 +73,7 @@ import gleam/string
 import support/bank_support
 import support/character_intent_support
 import support/character_support
+import support/character_tables
 import support/fixture_tables
 import support/game_connection_support
 import tools/owned_test
@@ -250,7 +251,13 @@ pub fn a_move_to_an_empty_slot_is_saved_then_answered_with_its_new_place_test() 
     as "the store is asked for the moves, fenced by the login's epoch"
   assert items == held() as "nothing is moved before the store has answered"
   let #(moved, effects) =
-    inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 0)
+    inventory.answered(
+      tables: character_tables.shared(),
+      items:,
+      moving:,
+      answer: ItemsSaved,
+      now_unix_ms: 0,
+    )
   assert at(items: moved, guid: 8) == #(1, 5)
     as "opcode.0x111.guid: the item is at its new place with the guid it had"
   assert list.length(moved) == list.length(items)
@@ -266,6 +273,7 @@ pub fn a_move_to_an_empty_slot_is_saved_then_answered_with_its_new_place_test() 
   let unequipped = accepted(items:, from: #(0, 0), to: #(1, 3))
   let #(moved, effects) =
     inventory.answered(
+      tables: character_tables.shared(),
       items:,
       moving: unequipped,
       answer: ItemsSaved,
@@ -304,7 +312,13 @@ pub fn a_move_onto_an_item_swaps_the_two_test() -> Nil {
     ]
     as "two moves, each item to the other's place, which the store applies together"
   let #(moved, effects) =
-    inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 0)
+    inventory.answered(
+      tables: character_tables.shared(),
+      items:,
+      moving:,
+      answer: ItemsSaved,
+      now_unix_ms: 0,
+    )
   assert at(items: moved, guid: 1) == #(1, 0)
   assert at(items: moved, guid: 8) == #(0, 0)
     as "each item keeps its guid and takes the other's place"
@@ -613,7 +627,13 @@ pub fn a_move_the_store_did_not_make_is_refused_db_failure_test() -> Nil {
   let items = held()
   let moving = accepted(items:, from: #(1, 0), to: #(1, 5))
   let #(unmoved, effects) =
-    inventory.answered(items:, moving:, answer: ItemsNotSaved, now_unix_ms: 0)
+    inventory.answered(
+      tables: character_tables.shared(),
+      items:,
+      moving:,
+      answer: ItemsNotSaved,
+      now_unix_ms: 0,
+    )
   assert unmoved == items as "nothing was moved, so the items are as they were"
   assert failed_with(effects) == [#(8, 5)]
     as "GenericError 5 DbFailure, naming the item"
@@ -624,6 +644,7 @@ pub fn a_move_the_store_did_not_make_is_refused_db_failure_test() -> Nil {
   assert string.contains(text, "moved")
   let #(unmoved, effects) =
     inventory.answered(
+      tables: character_tables.shared(),
       items:,
       moving:,
       answer: SaveRefused(constraint: "character_item_one_per_slot"),
@@ -792,6 +813,7 @@ pub fn a_split_onto_an_empty_slot_is_saved_then_answered_with_the_new_stack_test
     as "the store is asked for the split, fenced by the login's epoch and the stack as held"
   let #(made, effects) =
     inventory.answered(
+      tables: character_tables.shared(),
       items:,
       moving:,
       answer: ItemMade(item_guid: 77),
@@ -854,6 +876,7 @@ pub fn a_split_stack_holds_all_the_words_of_its_source_test() -> Nil {
     ))
   let #(made, _) =
     inventory.answered(
+      tables: character_tables.shared(),
       items:,
       moving:,
       answer: ItemMade(item_guid: 77),
@@ -894,7 +917,13 @@ pub fn a_merged_stack_runs_out_at_the_earlier_moment_of_the_two_test() -> Nil {
     // 2 of the source's 5 fit under the stack limit of 20, so the source stays with 3.
     let moving = accepted(items:, from: #(1, 1), to: #(1, 2))
     let #(merged, _) =
-      inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 0)
+      inventory.answered(
+        tables: character_tables.shared(),
+        items:,
+        moving:,
+        answer: ItemsSaved,
+        now_unix_ms: 0,
+      )
     let assert Ok(raised) = list.find(merged, fn(item) { item.item_guid == 21 })
     assert raised.words.expires_at_unix_ms == expected
       as {
@@ -992,7 +1021,13 @@ pub fn a_move_onto_a_stack_of_the_same_item_merges_it_whole_test() -> Nil {
     ))
     as "the store is asked for the merge, fenced by the login's epoch and both stacks as held"
   let #(merged, effects) =
-    inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 0)
+    inventory.answered(
+      tables: character_tables.shared(),
+      items:,
+      moving:,
+      answer: ItemsSaved,
+      now_unix_ms: 0,
+    )
   assert count_of(items: merged, guid: 21) == 7 as "the target holds the sum"
   assert list.find(merged, fn(item) { item.item_guid == 20 }) == Error(Nil)
     as "the source is gone"
@@ -1021,7 +1056,13 @@ pub fn a_merge_past_the_stack_limit_fills_the_target_and_keeps_the_rest_test() -
   assert moving.change == inventory.Merged(source:, target:, count: 2)
     as "only the 2 that fit move"
   let #(merged, effects) =
-    inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 0)
+    inventory.answered(
+      tables: character_tables.shared(),
+      items:,
+      moving:,
+      answer: ItemsSaved,
+      now_unix_ms: 0,
+    )
   assert count_of(items: merged, guid: 21) == 20
     as "the target is full, at the Item2's maxStackCount"
   assert count_of(items: merged, guid: 20) == 3
@@ -1078,7 +1119,13 @@ pub fn a_move_onto_a_full_stack_or_an_item_that_does_not_stack_swaps_test() -> N
       ]
       as { what <> ": the two items trade places" }
     let #(swapped, effects) =
-      inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 0)
+      inventory.answered(
+        tables: character_tables.shared(),
+        items:,
+        moving:,
+        answer: ItemsSaved,
+        now_unix_ms: 0,
+      )
     assert at(items: swapped, guid: 20) == #(1, 2)
       as { what <> ": the first item stands at the second place" }
     assert at(items: swapped, guid: 21) == #(1, 1)
@@ -1121,7 +1168,13 @@ pub fn a_delete_is_saved_then_answered_with_the_destroy_reason_test() -> Nil {
     )
     as "the store is asked for the delete, fenced by the login's epoch and the item as held"
   let #(left, effects) =
-    inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 0)
+    inventory.answered(
+      tables: character_tables.shared(),
+      items:,
+      moving:,
+      answer: ItemsSaved,
+      now_unix_ms: 0,
+    )
   assert left == held() as "the stack is gone and no other item changed"
   let assert [frame] = item_flags_support.sent(effects)
   assert frame.message_id == 0x0148
@@ -1191,7 +1244,13 @@ pub fn a_split_merge_or_delete_the_store_did_not_save_is_refused_db_failure_test
   list.each(changes, fn(change) {
     let #(what, word, moving) = change
     let #(unchanged, effects) =
-      inventory.answered(items:, moving:, answer: ItemsNotSaved, now_unix_ms: 0)
+      inventory.answered(
+        tables: character_tables.shared(),
+        items:,
+        moving:,
+        answer: ItemsNotSaved,
+        now_unix_ms: 0,
+      )
     assert unchanged == items
       as { what <> ": nothing was saved, so the items are as they were" }
     assert failed_with(effects) == [#(20, 5)]
@@ -1209,6 +1268,7 @@ pub fn a_split_merge_or_delete_the_store_did_not_save_is_refused_db_failure_test
       as { what <> ": the log line names " <> word }
     let #(unchanged, effects) =
       inventory.answered(
+        tables: character_tables.shared(),
         items:,
         moving:,
         answer: SaveRefused(constraint: "character_item_one_per_slot"),
@@ -1696,7 +1756,13 @@ pub fn a_bag_worn_in_a_bag_slot_opens_its_slots_test() -> Nil {
     ))
     as "the store is asked for the bag's move"
   let #(worn, effects) =
-    inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 0)
+    inventory.answered(
+      tables: character_tables.shared(),
+      items:,
+      moving:,
+      answer: ItemsSaved,
+      now_unix_ms: 0,
+    )
   assert at(items: worn, guid: 20) == #(0, 17)
   assert item_flags_support.frame_ids(effects) == [0x0569, 0x0567]
     as "opcode.0x569 then the 0x567 of its bind on equip (bindFlags 16)"
@@ -1710,7 +1776,13 @@ pub fn a_bag_worn_in_a_bag_slot_opens_its_slots_test() -> Nil {
   // A second bag adds its slots to the first's.
   let moving = asked(bagged(items: worn, from: #(1, 2), to: #(0, 18)))
   let #(both, effects) =
-    inventory.answered(items: worn, moving:, answer: ItemsSaved, now_unix_ms: 0)
+    inventory.answered(
+      tables: character_tables.shared(),
+      items: worn,
+      moving:,
+      answer: ItemsSaved,
+      now_unix_ms: 0,
+    )
   assert item_flags_support.frame_ids(effects) == [0x0569, 0x0567]
     as "opcode.0x569 then the 0x567 of its bind on equip (bindFlags 16)"
   assert moved_places(list.take(effects, 1)) == [#(21, 18)]
@@ -1871,7 +1943,13 @@ pub fn items_past_a_shrunk_inventory_move_to_free_slots_test() -> Nil {
     ]
     as "the bag, then each item past the new end, in index order, to the lowest free slot but the bag's own"
   let #(moved, effects) =
-    inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 0)
+    inventory.answered(
+      tables: character_tables.shared(),
+      items:,
+      moving:,
+      answer: ItemsSaved,
+      now_unix_ms: 0,
+    )
   assert moved_places(effects)
     == [#(220, 261), #(221, 263), #(223, 265), #(20, 259)]
     as "opcode.0x569: each displaced item's new place, then the bag's, 1 * 256 + the index"
@@ -1882,7 +1960,13 @@ pub fn items_past_a_shrunk_inventory_move_to_free_slots_test() -> Nil {
   assert size_of(moved) == 16
   assert list.length(moved) == list.length(items) as "no item is lost"
   let #(unchanged, effects) =
-    inventory.answered(items:, moving:, answer: ItemsNotSaved, now_unix_ms: 0)
+    inventory.answered(
+      tables: character_tables.shared(),
+      items:,
+      moving:,
+      answer: ItemsNotSaved,
+      now_unix_ms: 0,
+    )
   assert unchanged == items as "a save the store did not make leaves every item"
   assert failed_with(effects) == [#(20, 5)]
 }
@@ -1928,6 +2012,7 @@ pub fn a_worn_bag_cannot_be_deleted_test() -> Nil {
   assert moving.guid == 22
   let #(_, effects) =
     inventory.answered(
+      tables: character_tables.shared(),
       items: stacked,
       moving:,
       answer: ItemMade(item_guid: 77),
@@ -1980,6 +2065,7 @@ pub fn a_split_stack_keeps_the_charges_of_its_source_test() -> Nil {
       ))
     let #(made, _) =
       inventory.answered(
+        tables: character_tables.shared(),
         items:,
         moving:,
         answer: ItemMade(item_guid: 77),
@@ -2008,6 +2094,7 @@ pub fn item_added_frames_carry_the_held_charges_test() -> Nil {
     ))
   let #(_, effects) =
     inventory.answered(
+      tables: character_tables.shared(),
       items:,
       moving:,
       answer: ItemMade(item_guid: 77),
@@ -2022,6 +2109,7 @@ pub fn item_added_frames_carry_the_held_charges_test() -> Nil {
   let charges_of = fn(charges) {
     let frame =
       item_frame.item_added_frame(
+        rune_slots: 0,
         item_guid: 5,
         item_id: stackable(),
         location: 1,
@@ -2175,7 +2263,13 @@ pub fn an_equip_asks_the_move_with_the_flags_it_sets_test() -> Nil {
       == flags_set
       as { why <> ": the bits the ask sets in each moved item" }
     let #(moved, effects) =
-      inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 0)
+      inventory.answered(
+        tables: character_tables.shared(),
+        items:,
+        moving:,
+        answer: ItemsSaved,
+        now_unix_ms: 0,
+      )
     assert item_flags_support.frame_ids(effects) == ids
       as { why <> ": the move's own frame, then each 0x567" }
     assert flags_changed_in(effects) == flags_written
@@ -2218,6 +2312,7 @@ pub fn item_added_frames_carry_the_held_flags_test() -> Nil {
   let flags_of = fn(item_flags) {
     let frame =
       item_frame.item_added_frame(
+        rune_slots: 0,
         item_guid: 5,
         item_id: stackable(),
         location: 1,
@@ -2274,6 +2369,7 @@ pub fn a_split_stack_keeps_the_flags_of_its_source_test() -> Nil {
       ))
     let #(made, effects) =
       inventory.answered(
+        tables: character_tables.shared(),
         items:,
         moving:,
         answer: ItemMade(item_guid: 77),
@@ -2309,7 +2405,13 @@ pub fn item_added_frames_carry_the_time_left_test() -> Nil {
     let bag = in_bag(guid: 20, item2_id: stackable(), index: 1, count: 10)
     let item =
       HeldItem(..bag, words: store.ItemWords(..bag.words, expires_at_unix_ms:))
-    let frame = item_frame.held_item_frame(item:, now_unix_ms: now, reason: 0)
+    let frame =
+      item_frame.held_item_frame(
+        tables: character_tables.shared(),
+        item:,
+        now_unix_ms: now,
+        reason: 0,
+      )
     let assert Ok(added) = item_added.decode(frame.body) as "the 0x111 decodes"
     assert added.held_item.item.time_left_ms == expected
       as {
@@ -2381,7 +2483,13 @@ pub fn a_delete_names_its_reason_test() -> Nil {
   list.each(cases, fn(row) {
     let #(moving, answer, ids, reason, why) = row
     let #(left, effects) =
-      inventory.answered(items:, moving:, answer:, now_unix_ms: 0)
+      inventory.answered(
+        tables: character_tables.shared(),
+        items:,
+        moving:,
+        answer:,
+        now_unix_ms: 0,
+      )
     let frames = item_flags_support.sent(effects)
     assert list.map(frames, fn(frame) { frame.message_id }) == ids as why
     assert case reason {
@@ -2448,6 +2556,7 @@ pub fn a_split_copies_the_refund_to_both_stacks_test() -> Nil {
     ))
   let #(made, effects) =
     inventory.answered(
+      tables: character_tables.shared(),
       items:,
       moving:,
       answer: ItemMade(item_guid: 77),
@@ -2489,7 +2598,13 @@ pub fn a_merge_of_equal_open_refunds_keeps_the_refund_test() -> Nil {
     as "equal open refunds merge"
   assert moving.change == inventory.Merged(source:, target:, count: 3)
   let #(merged, _) =
-    inventory.answered(items:, moving:, answer: ItemsSaved, now_unix_ms: 1000)
+    inventory.answered(
+      tables: character_tables.shared(),
+      items:,
+      moving:,
+      answer: ItemsSaved,
+      now_unix_ms: 1000,
+    )
   let assert Ok(raised) = list.find(merged, fn(item) { item.item_guid == 21 })
   assert raised.stack_count == 7
   assert raised.words.refund == refund as "the merged stack keeps the refund"
@@ -2543,6 +2658,7 @@ pub fn a_merge_of_unequal_refunds_swaps_instead_of_merging_test() -> Nil {
           as { why <> ": the stacks merge" }
         let #(merged, _) =
           inventory.answered(
+            tables: character_tables.shared(),
             items:,
             moving:,
             answer: ItemsSaved,
@@ -2572,6 +2688,7 @@ pub fn a_merge_of_unequal_refunds_swaps_instead_of_merging_test() -> Nil {
           as { why <> ": the two stacks trade places and keep their words" }
         let #(swapped, _) =
           inventory.answered(
+            tables: character_tables.shared(),
             items:,
             moving:,
             answer: ItemsSaved,

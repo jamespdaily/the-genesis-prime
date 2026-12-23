@@ -1274,6 +1274,7 @@ pub fn request(
 /// changed is told to the client as one 0x967 with that total (`account_currency.total_frame`),
 /// in the order of the turn-in's rows.
 pub fn answered(
+  tables tables: table_store.Tables,
   turn_in turn_in: TurnIn,
   items items: List(HeldItem),
   currencies currencies: Currencies,
@@ -1311,6 +1312,7 @@ pub fn answered(
         account_currencies:,
         rewards: list.map(
           item_frame.placed_frames(
+            tables:,
             made:,
             grow:,
             now_unix_ms:,

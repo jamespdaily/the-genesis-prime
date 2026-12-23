@@ -1158,7 +1158,7 @@ pub fn a_run_over_a_table_with_no_stored_row_stops_and_says_why_the_giver_would_
 
 // ---------------------------------------------------------------- the real record
 
-pub fn the_join_reproduces_152_quests_and_82_giver_creatures_test() -> Nil {
+pub fn the_join_reproduces_154_quests_and_84_giver_creatures_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1307,7 +1307,7 @@ pub fn the_namesake_list_counts_16_creatures_and_23_quests_standing_within_25_un
     as "creature 37872 is listed"
 }
 
-pub fn the_stacks_count_13_places_of_one_name_and_3_places_of_other_names_and_the_vetting_list_holds_38_creatures_test() -> Nil {
+pub fn the_stacks_count_13_places_of_one_name_and_4_places_of_other_names_and_the_vetting_list_holds_38_creatures_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1402,7 +1402,7 @@ fn square_in_world(row row: spawn.Row) -> Result(#(Int, #(Int, Int)), Nil) {
   |> result.map(fn(square) { #(row.world_id, square) })
 }
 
-pub fn the_real_record_marks_103_quests_and_leaves_49_unmarked_test() -> Nil {
+pub fn the_real_record_marks_103_quests_and_leaves_51_unmarked_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
@@ -1437,7 +1437,7 @@ pub fn the_real_record_marks_103_quests_and_leaves_49_unmarked_test() -> Nil {
     as "the unmarked quests have the counted creatures"
   assert set.size(set.union(creatures_of(marked), creatures_of(unmarked)))
     == support.first_position_creatures
-    as "which together are the counted 82, a creature standing on two maps in both"
+    as "which together are the counted 84, a creature standing on two maps in both"
   let #(marked_stands, unmarked_stands) =
     retail_giver_spawn.by_mark(stands: real.plan.stands)
   assert list.length(marked_stands) == support.first_position_marked_stands
