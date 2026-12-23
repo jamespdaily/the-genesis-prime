@@ -529,6 +529,21 @@ pub type MaterialChange {
   MaterialChange(material_id: Int, held: Int, after: Int)
 }
 
+/// The grid craft a character has started and not yet finished or abandoned
+/// (`character_current_craft`): `craft_id` names this one start and no other, `craft_count` how
+/// many times the recipe is made at the finish, and the marker is two 32-bit floats, as the
+/// client is sent it.
+pub type CurrentCraft {
+  CurrentCraft(
+    craft_id: Int,
+    tradeskill_schematic2_id: Int,
+    craft_count: Int,
+    additive_count: Int,
+    marker_x: Float,
+    marker_y: Float,
+  )
+}
+
 /// What an account holds of its daily login (`account_daily_login`): the login days counted
 /// (`login_days`), the days in a row up to the last one counted (`streak`), the UTC day
 /// number of the last day counted (`last_login_day`, days since 1970-01-01; 0 for no day) and
@@ -1181,6 +1196,66 @@ pub type TradeskillsRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     changes: List(HeldTradeskill),
+  )
+}
+
+/// What a grid craft asks the store. Each request is one transaction that takes the character's
+/// row lock first and changes everything it names or nothing: only while the character's
+/// `session_epoch` is still `session_epoch`, the one the login was told, and only while every row
+/// it names is as it is held. A request about a craft names its `craft_id` and the additive count
+/// it was decided on, so one that comes late changes nothing on a later craft, and one that is
+/// repeated changes nothing the second time. Answered by `ForGridCraft`.
+pub type GridCraftRequest {
+  /// The materials `taken` and `satchel` leave as `CraftItem` takes them, and the character holds
+  /// a new craft of the recipe with the marker at the origin. `experience` is what the active
+  /// tradeskill `tradeskill_id` holds, which the start leaves as it is. Answered by
+  /// `CraftStarted`, and by `CraftRefused` with `character_current_craft_pkey` when the character
+  /// holds a craft already.
+  StartCraft(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    tradeskill_id: Int,
+    experience: Int,
+    tradeskill_schematic2_id: Int,
+    craft_count: Int,
+    taken: List(SoldStack),
+    satchel: List(MaterialChange),
+  )
+  /// The character's credits go from `credits_held` to `credits_after`, the marker of the craft
+  /// lies at the point given and its additive count goes up by one. Answered by `AdditiveAdded`.
+  AddAdditive(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    craft_id: Int,
+    additive_count: Int,
+    credits_held: Int,
+    credits_after: Int,
+    marker_x: Float,
+    marker_y: Float,
+  )
+  /// The craft goes, and `placed`, `satchel` and the experience come as `CraftItem` gives them
+  /// with nothing taken. Answered by `CraftFinished`.
+  FinishCraft(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    craft_id: Int,
+    additive_count: Int,
+    tradeskill_id: Int,
+    experience: Int,
+    experience_after: Int,
+    satchel: List(MaterialChange),
+    placed: List(Placed),
+  )
+  /// The craft goes and nothing comes back. Answered by `CraftAbandoned`.
+  AbandonCraft(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    craft_id: Int,
+    additive_count: Int,
   )
 }
 
@@ -2056,6 +2131,26 @@ pub type TradeskillsAnswer {
   /// (`character_tradeskill_id_is_positive` or `character_tradeskill_experience_in_range`),
   /// which no entry of the rule's breaks: a bug of the server's, so nothing was stored.
   TradeskillsRefused(constraint: String)
+}
+
+/// What the store answers a `GridCraftRequest`. A request whose commit is not known to have run
+/// gets none of these: the ask is lost and the session ends, and the next login loads what the
+/// store holds.
+pub type GridCraftAnswer {
+  /// The materials left and the character holds the craft `craft_id`.
+  CraftStarted(craft_id: Int)
+  /// The credits left and the craft holds the marker and the additive.
+  AdditiveAdded
+  /// The craft is gone and the item and the experience are the character's: `made` the new
+  /// stacks, each with the guid the database gave it.
+  CraftFinished(made: List(HeldItem))
+  /// The craft is gone.
+  CraftAbandoned
+  /// Nothing was changed: a later login holds the character, or a row was not as the request
+  /// holds it.
+  CraftNotSaved
+  /// The database refused the request for the constraint of this name, so nothing was changed.
+  CraftRefused(constraint: String)
 }
 
 /// What the store answers a `SaveAchievements`.
