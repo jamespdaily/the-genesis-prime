@@ -25,6 +25,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/group/group
+import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Corpse, type Holder}
@@ -141,6 +142,9 @@ pub type State {
     /// The group the client shows and the watch on the groups service, as a map change keeps
     /// them and a camp clears them (genesis_prime/character/group/group).
     group: group.State,
+    /// The guild the client shows and the watch on the guilds service, as a map change keeps
+    /// them and a camp clears them (genesis_prime/character/guild/guild).
+    guild: guild.State,
     /// The trade record the client holds and the watch on the trades service; every end of a
     /// stay resets it (genesis_prime/character/trade/trade).
     trade: trade.State,

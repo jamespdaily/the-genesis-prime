@@ -44,6 +44,9 @@ import genesis_prime/data/message/flight_purchase_request.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/guild_operation_request.{
+  type GuildOperationRequest,
+}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
@@ -54,6 +57,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
@@ -357,6 +361,15 @@ pub type Message {
   GroupTold(tell: group_tell.Tell, own_realm: Int)
   /// The groups service's delivery to this connection.
   GroupDelivered(addressed: groups_rule.Addressed)
+  /// The player entered the world: the guild feature watches the guilds service and tells it
+  /// the character is there. `own_realm` is the realm this server serves, which the guild
+  /// frames name.
+  GuildEntered(own_realm: Int)
+  /// The client's guild operation request (0x04B1), read. `own_realm` is the realm this server
+  /// serves, which the request must name.
+  GuildAsked(request: GuildOperationRequest, own_realm: Int)
+  /// The guilds service's delivery to this connection.
+  GuildDelivered(addressed: guilds_rule.Addressed)
   /// The trades service's delivery to this connection.
   TradeDelivered(delivery: trades_rule.Delivery)
   /// The client's bug report (0x0830) or suggestion (0x0833), read: the character checks it and
@@ -434,6 +447,8 @@ pub type Timer {
   InviteTimer(invite: Int)
   /// The wait after the groups service was lost is over.
   GroupRetryTimer
+  /// The wait after the guilds service was lost is over.
+  GuildRetryTimer
   /// The timer that tells the who index the row again fired.
   WhoResendTimer
   /// The time limit of the challenge the player is playing.

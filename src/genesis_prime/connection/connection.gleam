@@ -79,8 +79,8 @@ import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentByFriend, SentByGroupPeer, SentByGroups, SentBySessions, SentByTrades,
-  SentByWho, SentToCharacter, SentToLink,
+  SentByFriend, SentByGroupPeer, SentByGroups, SentByGuilds, SentBySessions,
+  SentByTrades, SentByWho, SentToCharacter, SentToLink,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -228,6 +228,15 @@ fn connected(
     OwnEvent(Woken(message: SentByGroups(addressed:))) ->
       settled(
         handled: connection_character.group_delivered(
+          session:,
+          now:,
+          addressed:,
+        ),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByGuilds(addressed:))) ->
+      settled(
+        handled: connection_character.guild_delivered(
           session:,
           now:,
           addressed:,
@@ -707,6 +716,7 @@ fn character_intent(
     | intent_character.PathChange(..)
     | intent_character.AccountItemTake(..)
     | intent_character.ChairSit(..)
+    | intent_character.GuildRegister(..)
     | intent_character.Trade(..) ->
       connection_link_host.taken(
         session:,
@@ -813,6 +823,15 @@ fn character_intent(
         now:,
         message: character_message.GroupAsked(
           asked:,
+          own_realm: session.settings.realm_id,
+        ),
+      )
+    intent_character.GuildOperation(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.GuildAsked(
+          request:,
           own_realm: session.settings.realm_id,
         ),
       )
@@ -1017,6 +1036,12 @@ fn timer_due(
         now:,
         message: character_message.Timer(character_message.GroupRetryTimer),
       )
+    _ if timer == connection_state.guild_retry_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.GuildRetryTimer),
+      )
     _ if timer == connection_state.who_resend_timer ->
       connection_character.taken(
         session:,
@@ -1090,7 +1115,7 @@ fn watch_ended(
   {
     True, InWorld(..) ->
       case
-        connection_character.whisper_watch_ended(session:, now:, watch:, end:)
+        connection_character.character_watch_ended(session:, now:, watch:, end:)
       {
         Ok(handled) -> handled
         Error(Nil) -> connection_world.unit_watch_ended(session:, now:, watch:)

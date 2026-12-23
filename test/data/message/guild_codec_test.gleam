@@ -34,7 +34,9 @@ import genesis_prime/data/message/guild_member_change.{GuildMemberChange}
 import genesis_prime/data/message/guild_member_removed.{GuildMemberRemoved}
 import genesis_prime/data/message/guild_nameplate_change.{GuildNameplateChange}
 import genesis_prime/data/message/guild_operation.{
-  Disband, Invite, Kick, Leave, Other, RequestRoster,
+  AddRank, Demote, Disband, Invite, Kick, Leave, MakeLeader, ModifyRank,
+  NominateOrVote, Other, Promote, RemoveRank, RenameRank, RequestRoster,
+  SetFlags, SetInfo, SetMessageOfTheDay, SetNameplate, SetNote, SetRecruitment,
 }
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
 import genesis_prime/data/message/guild_perk.{GuildPerk}
@@ -52,8 +54,11 @@ import genesis_prime/data/message/guild_standard.{
   type GuildStandard, GuildStandard,
 }
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
+import genesis_prime/data/message/guild_unit_ids.{GuildUnitIds}
 import genesis_prime/data/message/guild_unit_name.{GuildUnitName}
 import genesis_prime/data/table/guild_permission
+import genesis_prime/platform/socket/frame
+import gleam/bit_array
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -300,7 +305,7 @@ fn register_value(
     council_rank_name: council,
     member_rank_name: member,
     standard: standard(),
-    field_8: 0,
+    alternate_cost: 0,
   )
 }
 
@@ -447,12 +452,14 @@ pub fn guild_codec_register_text_limits_test() -> Nil {
 }
 
 fn operation_bits(
+  rank rank: Int,
+  data data: Int,
   name name: List(#(Int, Int)),
   operation operation: Int,
 ) -> BitArray {
   message_support.packed(
     list.flatten([
-      [#(14, 1), #(64, guild_id), #(32, 0), #(64, 0)],
+      [#(14, 1), #(64, guild_id), #(32, rank), #(64, data)],
       name,
       [#(6, operation)],
     ]),
@@ -460,50 +467,56 @@ fn operation_bits(
 }
 
 fn operation_value(
+  rank rank: Int,
+  data data: Int,
   name name: String,
   operation operation: guild_operation.GuildOperation,
 ) -> guild_operation_request.GuildOperationRequest {
-  GuildOperationRequest(
-    realm_id: 1,
-    guild_id:,
-    field_3: 0,
-    field_4: 0,
-    name:,
-    operation:,
-  )
+  GuildOperationRequest(realm_id: 1, guild_id:, rank:, data:, name:, operation:)
 }
 
 pub fn guild_codec_operation_vectors_test() -> Nil {
   use <- owned_test.run(10_000)
   // The writers 0x1400915f0 and 0x140090b40 lay out the guild's identity (14 + 64 bits), a
-  // 32-bit and a 64-bit value the senders set to 0, the name (a wide text; the senders fill it
-  // for kick and invite) and the operation in 6 bits.
+  // rank in 32 bits, a data value in 64 bits, a text and the operation in 6 bits. The numbers
+  // and what each operation fills are the senders' (`opcode.0x4b1`).
   let rows = [
-    #("disband", 1, "", Disband),
-    #("invite", 8, "Jo", Invite),
-    #("kick", 9, "Bo", Kick),
-    #("leave", 10, "", Leave),
-    #("request roster", 11, "", RequestRoster),
-    #("an operation the schema does not name", 2, "", Other(2)),
+    #("disband", 1, 0, 0, "", Disband),
+    #("add rank", 2, 2, 0, "Scout", AddRank),
+    #("remove rank", 3, 2, 0, "", RemoveRank),
+    #("modify rank", 4, 2, 0x800, "", ModifyRank),
+    #("nominate or vote", 5, 0, 1, "", NominateOrVote),
+    #("promote", 6, 0, 0, "Bo", Promote),
+    #("demote", 7, 0, 0, "Bo", Demote),
+    #("invite", 8, 0, 0, "Jo", Invite),
+    #("kick", 9, 0, 0, "Bo", Kick),
+    #("leave", 10, 0, 0, "", Leave),
+    #("request roster", 11, 0, 0, "", RequestRoster),
+    #("rename rank", 15, 1, 0, "Elder", RenameRank),
+    #("set nameplate", 16, 0, 0, "", SetNameplate),
+    #("make leader", 21, 0, 1, "Bo", MakeLeader),
+    #("set message of the day", 27, 0, 0, "Hi", SetMessageOfTheDay),
+    #("set note", 28, 0, 0, "Tank", SetNote),
+    #("set flags", 29, 0, 1, "", SetFlags),
+    #("set info", 33, 0, 0, "We raid", SetInfo),
+    #("set recruitment", 39, 0, 1, "", SetRecruitment),
+    #("an operation the schema does not name", 12, 0, 0, "", Other(12)),
   ]
   list.each(rows, fn(row) {
-    let #(label, number, name, operation) = row
+    let #(label, number, rank, data, name, operation) = row
     assert guild_operation.to_value(operation) == number
       as { label <> ": the operation's number" }
+    let body = operation_bits(rank:, data:, name: text(name), operation: number)
+    let value = operation_value(rank:, data:, name:, operation:)
     message_support.assert_codec(
       name: "0x4B1 " <> label,
-      body: operation_bits(name: text(name), operation: number),
-      value: operation_value(name:, operation:),
+      body:,
+      value:,
       encode: guild_operation_request.encode,
       decode: guild_operation_request.decode,
     )
-    assert client_message.decode(
-        message_id: 0x04B1,
-        body: operation_bits(name: text(name), operation: number),
-      )
-      == Ok(
-        client_message.GuildOperationRequest(operation_value(name:, operation:)),
-      )
+    assert client_message.decode(message_id: 0x04B1, body:)
+      == Ok(client_message.GuildOperationRequest(value))
       as { label <> ": 0x04B1 decodes to the operation message" }
   })
 }
@@ -669,11 +682,8 @@ pub fn guild_codec_guild_data_vector_test() -> Nil {
       "guild_data.field_42",
       "guild_invite.field_5",
       "guild_member.field_14",
-      "guild_operation_request.field_3",
-      "guild_operation_request.field_4",
       "guild_perk.field_1",
       "guild_perk.field_2",
-      "guild_register.field_8",
     ]
     as "the open fields are the ones the reader does not settle, and no other"
 }
@@ -803,6 +813,64 @@ pub fn guild_codec_roster_vector_test() -> Nil {
     encode: guild_member_removed.encode,
     decode: guild_member_removed.decode,
   )
+}
+
+pub fn guild_codec_unit_guild_ids_vector_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // 0x4D4: the unit's id, a count in 8 bits and that many guild ids (reader 0x1400930d0).
+  message_support.assert_vector(
+    name: "vector.opcode.0x4d4.body",
+    body: message_support.hex("040302010288776655443322110100000000000000"),
+    value: GuildUnitIds(unit_id: 0x01020304, guild_ids: [guild_id, 1]),
+    encode: guild_unit_ids.encode,
+    decode: guild_unit_ids.decode,
+  )
+}
+
+pub fn guild_codec_roster_offline_days_vector_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The days since a member was last online are a float below 0 for one who is not in the
+  // world (0x140090590): -1.5 is the bits 0xbfc00000.
+  message_support.assert_vector(
+    name: "vector.opcode.0x4a0.offline_body",
+    body: message_support.hex(
+      "0100e29d5915d18c4844000000400020040000000000002000000040a004f006d00000008000000000050000000000f06f01000080010000c0010000000112401a000200004002000040",
+    ),
+    value: GuildRoster(
+      realm_id: 1,
+      guild_id:,
+      members: [
+        GuildMember(
+          ..member(character_id: 0x42, name: "Jo"),
+          last_online_days: 0xbfc00000,
+        ),
+      ],
+      done: 1,
+    ),
+    encode: guild_roster.encode,
+    decode: guild_roster.decode,
+  )
+}
+
+pub fn guild_roster_of_500_fits_the_message_limit_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A guild holds at most 500 members (a guess the server makes) and a note 32 units; 30 units
+  // is over any character name.
+  let longest =
+    GuildMember(
+      ..member(character_id: all, name: string.repeat("a", 30)),
+      note: string.repeat("a", 32),
+    )
+  let roster =
+    GuildRoster(
+      realm_id: 1,
+      guild_id:,
+      members: list.repeat(longest, 500),
+      done: 1,
+    )
+  let assert Ok(body) = guild_roster.encode(roster) as "0x4A0 encodes"
+  // A frame is its size in 4 bytes, the message id in 2 and the body.
+  assert bit_array.byte_size(body) + 6 <= frame.size_limit
 }
 
 /// Every result number the first guild steps send, with the name the client's GuildLib gives it.
