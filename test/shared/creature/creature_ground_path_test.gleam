@@ -209,33 +209,32 @@ pub fn a_hole_in_the_ground_mid_chord_is_skipped_without_a_crash_test() -> Nil {
 
 pub fn more_than_1023_points_gives_the_straight_path_test() -> Nil {
   use <- owned_test.run(10_000)
-  // A ground that is 0 at an even x and 4 at an odd x, read every unit, keeps every sample:
-  // 499 points in a chord of 500, and 1999 in one of 2000, which a kind 4 path cannot hold.
+  // A ground of teeth on the cells' corners, 0 at a multiple of 4 and 4 two further on, straight
+  // between, keeps every tooth and hollow: 499 points in a chord of 1000, and 1999 in one of
+  // 4000, which a kind 4 path cannot hold.
   let saw = fn(x, _z) {
-    case float.round(x) % 2 == 0 {
-      True -> Ok(0.0)
-      False -> Ok(4.0)
-    }
+    let assert Ok(across) = float.modulo(x, 4.0) as "4 is not zero"
+    Ok(4.0 -. 2.0 *. float.absolute_value(across -. 2.0))
   }
   let from = at(x: 0.0, y: 0.0, z: 0.0)
   assert list.length(creature_ground_path.via(
       height: saw,
       from:,
-      to: at(x: 500.0, y: 0.0, z: 0.0),
+      to: at(x: 1000.0, y: 0.0, z: 0.0),
     ))
     == 499
-    as "500 units of teeth keep 499 points, under the most"
+    as "1000 units of teeth keep 499 points, under the most"
   assert creature_ground_path.via(
       height: saw,
       from:,
-      to: at(x: 2000.0, y: 0.0, z: 0.0),
+      to: at(x: 4000.0, y: 0.0, z: 0.0),
     )
     == []
-    as "2000 units of teeth would need 2001 points: straight"
+    as "4000 units of teeth would need 2001 points: straight"
 }
 
-/// A ridge of 8 whose top is between two of the samples a unit apart, both 4 under it: the
-/// path goes over the top, so it is never more than the tolerance below the ground there.
+/// A ridge of 8 whose top is on a cell's side, 4 above the ground half a unit to each side of it:
+/// the path goes over the top, so it is never more than the tolerance below the ground there.
 pub fn a_ridge_between_two_samples_a_unit_apart_is_followed_to_its_top_test() -> Nil {
   use <- owned_test.run(5000)
   let ridge =
@@ -256,7 +255,7 @@ pub fn a_ridge_between_two_samples_a_unit_apart_is_followed_to_its_top_test() ->
     float.absolute_value(start_place.x(point) -. 10.0) <. 0.01
     && float.absolute_value(start_place.y(point) -. 8.0) <. 0.01
   })
-    as "a point is at the top of the ridge, which the samples at 9.5 and 10.5 are under"
+    as "a point is at the top of the ridge, on a cell's side"
 }
 
 /// A spike of 2.3 at x = 10, narrower than a unit, between two places a unit apart that are
