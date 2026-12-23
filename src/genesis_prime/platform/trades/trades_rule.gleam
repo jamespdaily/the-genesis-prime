@@ -68,6 +68,9 @@
 ////   both) or Unknown. An inviter that ends or leaves with no `Done` told is Unknown. A side that
 ////   gets Unknown, or no answer to its `Ready` as the invited, ends its connection, and the next
 ////   login loads what the store holds. Nobody asks again.
+//// - **Every caller held is answered once**, whatever ends the attempt and even when its
+////   connection has ended, since the shell keeps a caller until its reply. The settle timer ends
+////   the attempt, never the trade.
 //// - **The invited ends after `Go`:** the swap goes on, or the store refuses it when a newer login
 ////   holds the character.
 
