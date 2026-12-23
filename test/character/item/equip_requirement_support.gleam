@@ -40,6 +40,7 @@ pub fn engineer() -> Wearer {
       materials: [],
       generic_unlocks: option.None,
       amps: option.None,
+      entitlements: option.None,
     ),
   )
 }

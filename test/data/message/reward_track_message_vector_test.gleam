@@ -191,7 +191,8 @@ pub fn a_0x7d5_frame_carries_the_track_points_mask_and_active_bit_test() -> Nil 
     as "the schema lists the client reader's fields in its order"
   let assert Ok(third) =
     list.find(message.fields, fn(field) { field.name == "field_4" })
-  assert option.is_some(third.open) as "the third value is open with its question"
+  assert option.is_some(third.open)
+    as "the third value is open with its question"
   assert third.named_by == option.None
     as "the third value is not traced, so it names no record"
 }

@@ -104,5 +104,6 @@ pub fn checker_of(
     achievements: Some(achievement_book.view(tables:, held: achievements)),
     generic_unlocks: None,
     amps: None,
+    entitlements: None,
   )
 }

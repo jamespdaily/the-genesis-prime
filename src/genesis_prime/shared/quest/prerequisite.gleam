@@ -632,6 +632,10 @@ pub type Checker {
     /// (`Prerequisite.prerequisiteTypeId.227`). `None` is a check with no copy of them, whose
     /// conditions of type 227 are not read.
     amps: Option(List(EldanAugmentationId)),
+    /// The account's count of each Entitlement id, given plus stored: what type 273 reads
+    /// (`Prerequisite.prerequisiteTypeId.273`). `None` is a check with no copy of them, whose
+    /// conditions of type 273 are not read.
+    entitlements: Option(Dict(Int, Int)),
   )
 }
 

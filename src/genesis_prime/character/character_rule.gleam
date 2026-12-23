@@ -333,6 +333,9 @@ pub type Rules {
     connection: ConnectionId,
     /// Whether a `!` line is a development command.
     dev_commands: Bool,
+    /// The entitlement counts the server gives every account
+    /// (genesis_prime/shared/player/account_entitlement `given`).
+    given_entitlements: Dict(Int, Int),
     /// Where a recall lands a player, by BindPoint id: the place beside the Transmat Terminal
     /// of that bind point (genesis_prime/shared/creature/bind_creature `landings`).
     bind_places: Dict(Int, Place),
@@ -7333,6 +7336,8 @@ fn account_item_take_requested(
       asker: asker_of(state:, rules:, place: facts.place),
       dead: facts.life.dead,
       generic_unlocks: state.generic_unlocks,
+      given: rules.given_entitlements,
+      stored: state.account_entitlements,
     )
   {
     Error(refusal) -> {
@@ -7343,7 +7348,9 @@ fn account_item_take_requested(
         account_inventory.RowNotInTables(..)
         | account_inventory.Refused(..)
         | account_inventory.PrerequisiteNotMet(..)
-        | account_inventory.UnlockAlreadyHeld -> []
+        | account_inventory.UnlockAlreadyHeld
+        | account_inventory.PastMaxCount(..)
+        | account_inventory.FortuneCoinsBlocked -> []
       }
       intent_settled(
         state:,
@@ -7387,6 +7394,12 @@ fn account_item_take_requested(
       case grant {
         account_inventory.GrantsCurrency(account_currency_type_id:, amount:) ->
           asked(store.GrantedCurrency(account_currency_type_id:, amount:))
+        account_inventory.GrantsEntitlement(entitlement_id:, count:, max_count:) ->
+          asked(store.GrantedEntitlement(
+            entitlement_id:,
+            count:,
+            most_stored: max_count,
+          ))
         account_inventory.GrantsItem(item2_id:) ->
           placed_item(
             state:,
@@ -7504,6 +7517,7 @@ fn account_item_take_answered(
         }
         store.GrantedCurrency(..), None ->
           panic as "a take of a currency is answered with its total"
+        store.GrantedEntitlement(..), _ -> #(state, [])
       }
     }
     store.AccountItemGone(total:) -> {
@@ -7512,10 +7526,10 @@ fn account_item_take_answered(
           holding(state, account_currency_type_id, amount),
           [listed(account_currency_type_id, amount)],
         )
-        store.GrantedCurrency(..), None | store.GrantedItem(..), _ -> #(
-          state,
-          [],
-        )
+        store.GrantedCurrency(..), None
+        | store.GrantedItem(..), _
+        | store.GrantedEntitlement(..), _
+        -> #(state, [])
       }
       intent_settled(
         state: without_entry(state),
@@ -7542,6 +7556,7 @@ fn account_item_take_answered(
         LogError,
         ": the store refused the change by the constraint " <> constraint,
       )
+    store.AccountItemOverCap(..) -> #(state, [])
     store.AccountItemAdded(..) ->
       panic as "a take of an account item is answered with what it took"
   }
@@ -7568,6 +7583,7 @@ fn account_item_given(
     ])
     store.AccountItemTaken(..)
     | store.AccountItemGone(..)
+    | store.AccountItemOverCap(..)
     | store.AccountItemNotSaved ->
       panic as "a new account item is answered with its entry"
   }

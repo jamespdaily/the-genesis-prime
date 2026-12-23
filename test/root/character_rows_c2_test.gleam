@@ -493,6 +493,7 @@ pub fn departures_rows_1_test() -> Nil {
       scripts: objective.no_rows(),
       held_objectives: set.new(),
       tables:,
+      given_entitlements: world_entry_support.given_entitlements(),
       origin: world_entry_support.origin(),
       now: world_entry_support.now(),
     )
@@ -2016,6 +2017,7 @@ pub fn objective_rows_6_test() -> Nil {
       scripts: objective.no_rows(),
       held_objectives: set.new(),
       tables:,
+      given_entitlements: world_entry_support.given_entitlements(),
       origin: world_entry_support.origin(),
       now: world_entry_support.now(),
     )

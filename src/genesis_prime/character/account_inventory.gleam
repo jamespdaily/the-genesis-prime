@@ -37,6 +37,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/account_currency_frame
 import genesis_prime/shared/quest/prerequisite
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -61,6 +62,8 @@ const first_total_currency = 5
 pub type Grant {
   GrantsItem(item2_id: Item2Id)
   GrantsCurrency(account_currency_type_id: Int, amount: Int)
+  /// `count` more of an account entitlement, of which the table allows `max_count`.
+  GrantsEntitlement(entitlement_id: Int, count: Int, max_count: Int)
 }
 
 /// Why the server refuses every take of a row.
@@ -68,6 +71,9 @@ pub type Unsupported {
   PrerequisiteNotRead(types: List(Int))
   ItemNotInTables(item2_id: Int)
   EntitlementNotTaken
+  CharacterEntitlement
+  CharacterSlots
+  EntitlementNotInTables(entitlement_id: Int)
   CurrencyNotTakeable(account_currency_type_id: Int)
   InstantEventNotRun
   GrantsNothing
@@ -116,6 +122,9 @@ pub fn describe(why why: Unsupported) -> String {
       <> string.join(list.map(types, int.to_string), ", ")
     ItemNotInTables(..) -> "its Item2 id has no row"
     EntitlementNotTaken -> "it gives an entitlement"
+    CharacterEntitlement -> "it gives a character's entitlement"
+    CharacterSlots -> "it gives character slots"
+    EntitlementNotInTables(..) -> "its Entitlement id has no row"
     CurrencyNotTakeable(..) ->
       "it gives a currency the client counts from the held entries (1 to 4)"
     InstantEventNotRun -> "it runs an instant event"
@@ -135,6 +144,8 @@ pub type Refusal {
   Refused(why: Unsupported)
   PrerequisiteNotMet(prerequisite_id: Int)
   UnlockAlreadyHeld
+  PastMaxCount(entitlement_id: Int)
+  FortuneCoinsBlocked
 }
 
 /// The take of the entry `entry_id` of the entries the account holds, judged in turn: the entry,
@@ -148,6 +159,8 @@ pub fn take(
   asker asker: quest.Asker,
   dead dead: Bool,
   generic_unlocks generic_unlocks: List(Int),
+  given _given: Dict(Int, Int),
+  stored _stored: Dict(Int, Int),
 ) -> Result(Take, Refusal) {
   use entry <- result.try(
     list.find(held, fn(one) { one.entry_id == entry_id })
@@ -178,7 +191,7 @@ pub fn take(
         Ok(entries) -> list.all(entries, list.contains(generic_unlocks, _))
         Error(Nil) -> False
       }
-    GrantsCurrency(..) -> False
+    GrantsCurrency(..) | GrantsEntitlement(..) -> False
   }
   case unlock_held {
     True -> Error(UnlockAlreadyHeld)
@@ -193,8 +206,11 @@ pub fn result_code(refusal refusal: Refusal) -> Int {
     NotHeld -> result_invalid_account_item
     Refused(why: PrerequisiteNotRead(..)) | PrerequisiteNotMet(..) ->
       result_prerequisite
-    RowNotInTables(..) | Refused(..) | UnlockAlreadyHeld ->
-      daily_login.result_generic_fail
+    RowNotInTables(..)
+    | Refused(..)
+    | UnlockAlreadyHeld
+    | PastMaxCount(..)
+    | FortuneCoinsBlocked -> daily_login.result_generic_fail
   }
 }
 
@@ -213,6 +229,9 @@ pub fn refusal_text(refusal refusal: Refusal) -> String {
     PrerequisiteNotMet(prerequisite_id:) ->
       "prerequisite " <> int.to_string(prerequisite_id) <> " does not hold"
     UnlockAlreadyHeld -> "the account holds every unlock of the item"
+    PastMaxCount(..) -> "the entitlement would pass its maxCount"
+    FortuneCoinsBlocked ->
+      "the account holds the entitlement that stops Fortune Coins"
   }
 }
 
@@ -347,6 +366,8 @@ pub fn entry_frames(
   tables tables: table_store.Tables,
   held held: List(store.HeldAccountItem),
   account_currencies account_currencies: AccountCurrencies,
+  given _given: Dict(Int, Int),
+  stored _stored: Dict(Int, Int),
 ) -> List(Frame) {
   case held {
     [] -> []

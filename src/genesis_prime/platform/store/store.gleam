@@ -1194,6 +1194,13 @@ pub type HeldAccountItem {
   HeldAccountItem(entry_id: Int, account_item_id: Int)
 }
 
+/// One entitlement the account has a stored count of (`account.account_entitlement`). The
+/// counts the server gives every account are not stored
+/// (genesis_prime/shared/player/account_entitlement).
+pub type HeldAccountEntitlement {
+  HeldAccountEntitlement(entitlement_id: Int, count: Int)
+}
+
 /// What the account inventory asks the store.
 pub type AccountItemsRequest {
   /// The account's entry `entry_id` taken, all or none, in one transaction that holds the
@@ -1222,16 +1229,24 @@ pub type AccountItemGrant {
   GrantedItem(placed: Placed)
   /// An amount (not a total) added to the account's currency.
   GrantedCurrency(account_currency_type_id: Int, amount: Int)
+  /// An amount (not a total) added to the account's stored count of an entitlement, only while
+  /// the stored count after it is at most `most_stored`.
+  GrantedEntitlement(entitlement_id: Int, count: Int, most_stored: Int)
 }
 
 /// What the store answers the account inventory.
 pub type AccountItemsAnswer {
   /// The take is saved: `made` the new stacks, each with the guid the database gave it, and
-  /// `total` what the account holds of the granted currency after it (`None` for items).
+  /// `total` what the account holds of the granted currency, or has stored of the granted
+  /// entitlement, after it (`None` for items).
   AccountItemTaken(made: List(HeldItem), total: Option(Int))
   /// The account no longer holds the entry: nothing was changed, and `total` is what the
-  /// account holds of the currency the take would have added to (`None` for items).
+  /// account holds of the currency, or has stored of the entitlement, the take would have added
+  /// to (`None` for items).
   AccountItemGone(total: Option(Int))
+  /// The entitlement would pass the request's `most_stored`: nothing was changed, and `stored`
+  /// is the account's stored count.
+  AccountItemOverCap(stored: Int)
   /// Nothing was saved: a later login raised the character's `session_epoch`, a row was not as
   /// the request held it, or the account has no such character.
   AccountItemNotSaved
@@ -2084,7 +2099,8 @@ pub type WorldAnswer {
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
   /// and the GenericUnlockEntry ids its account holds (`generic_unlocks`, in id order; none for
   /// an account that holds none) and the entries of its account's inventory
-  /// (`account_items`, in entry id order) and the residence it holds (`residence`; `None` for a character
+  /// (`account_items`, in entry id order) and the entitlements its account has stored counts of
+  /// (`account_entitlements`, in id order) and the residence it holds (`residence`; `None` for a character
   /// that holds none)
   /// and the rested experience its last save kept (`rest_experience`, 0 for
   /// a character that never rested) and its experience on each path (`path_experience`,
@@ -2121,6 +2137,7 @@ pub type WorldAnswer {
     daily_login: HeldDailyLogin,
     generic_unlocks: List(Int),
     account_items: List(HeldAccountItem),
+    account_entitlements: List(HeldAccountEntitlement),
     friendships: List(HeldFriendship),
     residence: Option(HeldResidence),
     rest_experience: Int,

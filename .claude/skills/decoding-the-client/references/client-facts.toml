@@ -27386,3 +27386,8 @@ grade = "sure"
 statement = "Message 0x97C's body read by the client for the entry id 0x0123456789ABCDEF: the 8 bytes efcdab89 67452301, which the reader takes back whole."
 proof = "The client's own reader, scripts/client_oracle.py check 0x97c on these bytes (2026-12-22): result 'ACCEPTED whole', bits_read 64, total_bits 64. The reader is ReadUint64Body, and the handler compares the number it read at 0x140004c83 cmp qword ptr [rax], rdx."
 grade = "sure"
+
+["vector.opcode.0x973.body"]
+statement = "Message 0x973's body read by the client for entitlement 75 held 23 times: the 8 bytes 4b000000 17000000, which the reader takes back whole."
+proof = "The client's own reader, scripts/client_oracle.py check 0x973 on these bytes (2026-12-23): result 'ACCEPTED whole', bits_read 64, total_bits 64. The reader is ReadTwoUint32Body (record 0x14007a040); the id then the count is the handler's order (record opcode.0x973)."
+grade = "sure"

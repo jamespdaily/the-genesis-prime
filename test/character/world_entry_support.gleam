@@ -14,6 +14,8 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/account_currency_list
+import genesis_prime/data/message/account_entitlement_changed
+import genesis_prime/data/message/account_entitlements
 import genesis_prime/data/message/account_item_added
 import genesis_prime/data/message/account_item_list
 import genesis_prime/data/message/account_item_removed
@@ -36,6 +38,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/game_settings
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, ConnectionId, Now}
 import genesis_prime/platform/store/store.{
@@ -46,6 +49,7 @@ import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/creature/creature_drop
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/item/loot_bag_content
+import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/player_unit
@@ -124,9 +128,17 @@ pub fn character_rules(
     realm_name: "Test Realm",
     connection: ConnectionId(1),
     dev_commands: False,
+    given_entitlements: given_entitlements(),
     bind_places: dict.new(),
     beaconed_missions: set.new(),
     ending_by_ms: None,
+  )
+}
+
+/// The entitlement counts a server of the client's own 2 character slots gives every account.
+pub fn given_entitlements() -> dict.Dict(Int, Int) {
+  account_entitlement.given(
+    character_slots: game_settings.client_base_character_slots,
   )
 }
 
@@ -267,6 +279,7 @@ pub fn loaded_unlocking(
     taxi_nodes: [],
     generic_unlocks:,
     account_items: [],
+    account_entitlements: [],
     residence: None,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -580,6 +593,7 @@ fn loaded_answer(
     taxi_nodes: [],
     generic_unlocks: [],
     account_items: [],
+    account_entitlements: [],
     residence: None,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -615,6 +629,7 @@ fn loaded_after_rest(
   taxi_nodes taxi_nodes: List(Int),
   generic_unlocks generic_unlocks: List(Int),
   account_items account_items: List(store.HeldAccountItem),
+  account_entitlements account_entitlements: List(store.HeldAccountEntitlement),
   residence residence: Option(store.HeldResidence),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
@@ -650,6 +665,7 @@ fn loaded_after_rest(
         taxi_nodes:,
         generic_unlocks:,
         account_items:,
+        account_entitlements:,
         residence:,
         rest_experience:,
         path_experience:,
@@ -927,6 +943,7 @@ pub fn loaded_residing(
     taxi_nodes: [],
     generic_unlocks: [],
     account_items: [],
+    account_entitlements: [],
     residence:,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
@@ -1283,6 +1300,7 @@ fn loaded_after_pools(
   taxi_nodes taxi_nodes: List(Int),
   account_items account_items: List(store.HeldAccountItem),
   account_currencies account_currencies: List(store.HeldAccountCurrency),
+  account_entitlements account_entitlements: List(store.HeldAccountEntitlement),
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
 ) -> #(world_entry.State, world_entry.Loaded) {
@@ -1311,6 +1329,7 @@ fn loaded_after_pools(
     taxi_nodes:,
     generic_unlocks: [],
     account_items:,
+    account_entitlements:,
     residence: None,
     rest_experience:,
     path_experience:,
@@ -1335,6 +1354,7 @@ pub fn entry_with_path_experience(
       taxi_nodes: [],
       account_items: [],
       account_currencies: [],
+      account_entitlements: [],
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1359,6 +1379,7 @@ pub fn entry_with_taxi_nodes(
       taxi_nodes:,
       account_items: [],
       account_currencies: [],
+      account_entitlements: [],
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1399,14 +1420,15 @@ pub fn entry_with_account_currencies(
   played
 }
 
-/// `entry_at` for a character whose account the store holds these inventory entries and account
-/// currency totals for: the load's warnings and the entry's effects, in order, and the character
+/// `entry_at` for a character whose account the store holds these inventory entries, account
+/// currency totals and stored entitlement counts for: the load's warnings and the entry's effects, in order, and the character
 /// the entry builds.
 pub fn entry_with_account_items(
   tables tables: table_store.Tables,
   character character: Character,
   account_items account_items: List(store.HeldAccountItem),
   account_currencies account_currencies: List(store.HeldAccountCurrency),
+  account_entitlements account_entitlements: List(store.HeldAccountEntitlement),
 ) -> #(List(world_entry.Effect), character.State) {
   let assert #(_, world_entry.Join(state:, effects: before_the_map)) =
     loaded_after_pools(
@@ -1417,6 +1439,7 @@ pub fn entry_with_account_items(
       taxi_nodes: [],
       account_items:,
       account_currencies:,
+      account_entitlements:,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1742,6 +1765,7 @@ pub fn joined_state_in_realm(
       scripts: objective.no_rows(),
       held_objectives: set.new(),
       tables:,
+      given_entitlements: given_entitlements(),
       origin: origin(),
       now:,
     )
@@ -1769,6 +1793,7 @@ pub fn pool_on_entry(
       taxi_nodes: [],
       account_items: [],
       account_currencies: [],
+      account_entitlements: [],
       saved_at_unix_ms:,
       now:,
     )
@@ -1943,6 +1968,30 @@ pub fn account_item_removals(
     message_id: account_item_removed.message_id,
     decode: account_item_removed.decode,
     what: "account_item_removed",
+  )
+}
+
+/// The `account_entitlements` (0x0968) messages among the frames, decoded, in order.
+pub fn account_entitlement_lists(
+  frames frames: List(Frame),
+) -> List(account_entitlements.AccountEntitlements) {
+  decoded_frames(
+    frames:,
+    message_id: account_entitlements.message_id,
+    decode: account_entitlements.decode,
+    what: "account_entitlements",
+  )
+}
+
+/// The `account_entitlement_changed` (0x0973) messages among the frames, decoded, in order.
+pub fn account_entitlement_changes(
+  frames frames: List(Frame),
+) -> List(account_entitlement_changed.AccountEntitlementChanged) {
+  decoded_frames(
+    frames:,
+    message_id: account_entitlement_changed.message_id,
+    decode: account_entitlement_changed.decode,
+    what: "account_entitlement_changed",
   )
 }
 

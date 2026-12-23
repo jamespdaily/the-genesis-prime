@@ -35,6 +35,7 @@ import genesis_prime/data/message/item_split.{ItemSplit}
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
 import genesis_prime/shared/item/reward_property.{type ItemAllowances}
 import genesis_prime/unit/life/player_life
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -234,19 +235,31 @@ pub fn move_from_the_bank_without_an_open_window_is_refused_test() -> Nil {
 /// The character rule's outs for a drag from the bags into the bank, with the banker the
 /// window was opened on `gap` from the player's edge when the move arrives.
 fn drag_with_banker_at(gap gap: Float) -> List(character_rule.Out) {
+  dragged_with_banker(gap:, kind: 66, to: #(banked, 0), entitlements: [])
+}
+
+/// The same for the window `kind` opens (66 the bank, 67 the realm bank) and the slot `to`,
+/// with the account's stored entitlement counts.
+fn dragged_with_banker(
+  gap gap: Float,
+  kind kind: Int,
+  to to: #(Int, Int),
+  entitlements entitlements: List(#(Int, Int)),
+) -> List(character_rule.Out) {
   let #(entered, rules) = driver.a_medic_at(level: 10)
   let held = item(item2_id: shield, guid: 50, at: #(bags, 0))
   let state =
-    character.State(..entered.character, items: [
-      held,
-      ..entered.character.items
-    ])
+    character.State(
+      ..entered.character,
+      items: [held, ..entered.character.items],
+      account_entitlements: dict.from_list(entitlements),
+    )
   let opened =
     trainers.clicked_state(
       state:,
       rules:,
       unit_id: trainers.unit,
-      kind: 66,
+      kind:,
       picture: trainers.picture(creature_id: banker, gap: 1.0, alive: True),
     )
   let assert Ok(move) =
@@ -254,7 +267,7 @@ fn drag_with_banker_at(gap gap: Float) -> List(character_rule.Out) {
       message_id: item_move.message_id,
       body: game_connection_support.item_move_body(
         from: ItemPlace(location: bags, bag_index: 0),
-        to: ItemPlace(location: banked, bag_index: 0),
+        to: ItemPlace(location: to.0, bag_index: to.1),
       ),
     )
     as "the body is one the client's reader accepts"
@@ -396,6 +409,21 @@ pub fn a_realm_bank_slot_past_20_is_refused_test() -> Nil {
   assert moves(into(19)) == [#(1, realm, 19)]
   assert into(20) == refused(1, 32)
   assert into(21) == refused(1, 37)
+
+  // Each SharedRealmBankSlots (75) the account holds adds 10 slots.
+  let asked = fn(index, extra) {
+    driver.asks_or_ends(
+      dragged_with_banker(
+        gap: 1.0,
+        kind: 67,
+        to: #(realm, index),
+        entitlements: [#(75, extra)],
+      ),
+    )
+  }
+  assert asked(29, 1)
+  assert !asked(30, 1)
+  assert asked(249, 23)
 }
 
 pub fn a_soulbound_item_is_refused_by_the_realm_bank_test() -> Nil {

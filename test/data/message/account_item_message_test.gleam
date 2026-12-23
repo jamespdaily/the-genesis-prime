@@ -2,12 +2,16 @@
 //// request 0x839 as the client's writer 0x14007d840 makes it (`vector.opcode.0x839.body`), and
 //// the list 0x96D, the arrival 0x975 and the removal 0x97C as the client's own reader takes them
 //// back whole (`vector.opcode.0x96d.body`, `vector.opcode.0x975.body`,
-//// `vector.opcode.0x97c.body`). Four fields of a held entry are read by the client and dropped
+//// `vector.opcode.0x97c.body`, and a changed entitlement 0x973 as
+//// `vector.opcode.0x973.body`). Four fields of a held entry are read by the client and dropped
 //// (0x140006000), so the schema marks each open.
 
 import connection/intent_support
 import genesis_prime/character/intent/character
 import genesis_prime/connection/intent
+import genesis_prime/data/message/account_entitlement_changed.{
+  AccountEntitlementChanged,
+}
 import genesis_prime/data/message/account_item_added.{AccountItemAdded}
 import genesis_prime/data/message/account_item_entry.{AccountItemEntry}
 import genesis_prime/data/message/account_item_list.{AccountItemList}
@@ -97,6 +101,14 @@ pub fn the_account_item_messages_match_the_clients_layout_test() -> Nil {
     value: AccountItemAdded(entry: full_entry()),
     encode: account_item_added.encode,
     decode: account_item_added.decode,
+  )
+  assert account_entitlement_changed.message_id == 0x0973
+  message_support.assert_codec(
+    name: "vector.opcode.0x973.body",
+    body: message_support.hex("4b000000 17000000"),
+    value: AccountEntitlementChanged(entitlement_id: 75, count: 23),
+    encode: account_entitlement_changed.encode,
+    decode: account_entitlement_changed.decode,
   )
   message_support.assert_codec(
     name: "vector.opcode.0x97c.body",

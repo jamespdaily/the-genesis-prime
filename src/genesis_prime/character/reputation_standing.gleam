@@ -18,7 +18,6 @@
 ////   (`0x1407a2950`) of the first Faction2Relationship level between the player's base faction and
 ////   the faction (genesis_prime/shared/unit/faction_level `start_standing`), 32000 for the base
 ////   faction itself, else 0. A gain adds to the held standing, else to that start. The saved
-///   rows of characters that already hold a standing are not re-based.
 //// - **The amounts** are the quest's type 2 rows (a Faction2 id in the object, the amount in the
 ////   object's amount: Dialog.lua 430-439) and each nonzero Quest2 `faction2IdRewardReputation00`
 ////   and `01`: with no Quest2Difficulty row for the quest, none; else `rewardReputationOverride`
@@ -39,6 +38,7 @@
 ////
 //// Gaps for the coverage measure are stated in `quest_turn_in.gaps()`.
 
+///   rows of characters that already hold a standing are not re-based.
 import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/character/quest/quest_reward_sum
 import genesis_prime/data/message/bit_stream

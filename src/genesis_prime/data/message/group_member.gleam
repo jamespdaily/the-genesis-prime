@@ -48,13 +48,7 @@ pub fn read(reader: Reader) -> Result(#(GroupMember, Reader), DecodeError) {
   use #(details, reader) <- result.try(group_character.read(reader))
   use #(group_index, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   Ok(#(
-    GroupMember(
-      realm_id:,
-      character_id:,
-      member_flags:,
-      details:,
-      group_index:,
-    ),
+    GroupMember(realm_id:, character_id:, member_flags:, details:, group_index:),
     reader,
   ))
 }

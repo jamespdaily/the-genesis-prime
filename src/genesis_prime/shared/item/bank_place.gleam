@@ -22,6 +22,16 @@ const last_bank_bag_slot = 30
 /// SharedRealmBankUnlock (`player.realm_bank_capacity`).
 pub const unlock_entitlement_id = 74
 
+/// The account entitlement each of which adds 10 realm bank slots, SharedRealmBankSlots
+/// (`player.realm_bank_capacity`).
+pub const realm_bank_slots_entitlement_id = 75
+
+/// The usable slots of the realm bank of an account that holds the unlock and `extra`
+/// SharedRealmBankSlots (`player.realm_bank_capacity`).
+pub fn realm_bank_slots(extra _extra: Int) -> Int {
+  20
+}
+
 /// Whether the equipped index is one of the bank bags' slots.
 pub fn in_bank_bag_slots(bag_index: Int) -> Bool {
   bag_index >= first_bank_bag_slot && bag_index <= last_bank_bag_slot

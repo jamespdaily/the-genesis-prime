@@ -3242,6 +3242,7 @@ fn take_account_item(
       grow:,
       make:,
     )) -> #(0, 0, number, grow, make)
+    store.GrantedEntitlement(..) -> #(0, 0, 0, [], [])
   }
   let made_words = word_lists(list.map(make, fn(stack) { stack.words }))
   let outcome =
@@ -3286,7 +3287,7 @@ fn take_account_item(
             account_id,
           ))
           let total = case grant {
-            store.GrantedItem(..) -> None
+            store.GrantedItem(..) | store.GrantedEntitlement(..) -> None
             store.GrantedCurrency(..) ->
               Some(
                 list.find(currencies.rows, fn(row) {
@@ -4854,6 +4855,7 @@ fn load_character(
         generic_unlocks: list.map(generic_unlock_rows, fn(row) {
           row.generic_unlock_entry_id
         }),
+        account_entitlements: [],
         saved_health: row.health,
         saved_experience: row.experience,
         items: held.0,

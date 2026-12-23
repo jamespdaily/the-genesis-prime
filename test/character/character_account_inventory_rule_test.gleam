@@ -6,13 +6,20 @@
 ////   the client shows as gained from the total it held (`AccountItem.accountCurrencyEnum.shown_total`).
 //// - `opcode.0x970`: the answer is an operation and a result of
 ////   AccountItemLib.CodeEnumAccountOperation: 3 TakeItem; 0 Ok, 1 GenericFail, 8
-////   InvalidAccountItem, 20 Prereq.
+////   InvalidAccountItem, 14 MaxEntitlementCount, 20 Prereq.
+//// - `opcode.0x968`: the account's entitlements, an id and a count each; `opcode.0x973`: one
+////   entitlement's new count.
+//// - The server gives every account 74 once and, at the client's own 2 character slots, 0 of 12.
+//// - Entitlement maxCount: 48 is 3, 49 is 1, 75 is 23.
 //// - The AccountItem rows: 1 gives Item2 175 under prerequisite 22 (the player is alive), 2 an
 ////   entitlement, 5 an instant event, 10 names a prerequisite the server does not read, 22 is of
 ////   currency 1, 28 is claimable more than once (`AccountItem.flags.multiRedeem`), 62 names an
 ////   Item2 the client has no row for, 170 gives nothing, 180 gives Item2 83615, 591 an unlock item
 ////   whose set is GenericUnlockSet 112, 866 a prerequisite of type 241, 2485 and 2486 five and
-////   seven of currency 14.
+////   seven of currency 14, 32 ten character slots (entitlement 12), 726 one of entitlement 48,
+////   727 one of entitlement 49, 3084 entitlement 74 under Prerequisite 44563 (the count of 74 is
+////   below 1) and 3085 entitlement 75 under 44564 (the count of 74 is at least 1 and of 75 below
+////   10,000).
 //// - Prerequisite 40550 passes off Worlds 3460, 1537 and 1634 (type 109); the character is saved
 ////   in World 3460.
 
@@ -41,10 +48,10 @@ import genesis_prime/data/table/id.{AccountItemId, Item2Id}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldAccountCurrency, type HeldAccountItem, HeldAccountCurrency,
-  HeldAccountItem,
+  HeldAccountEntitlement, HeldAccountItem,
 }
 import genesis_prime/shared/chat/chat_channel
-import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
+import genesis_prime/shared/quest/prerequisite.{Fails, NotRead, Passes}
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import genesis_prime/unit/sight/shown
 import gleam/dict
@@ -69,6 +76,8 @@ const result_generic_fail = 1
 
 const result_invalid_account_item = 8
 
+const result_max_entitlement_count = 14
+
 const result_prerequisite = 20
 
 /// 27 Item_InventoryFull, the code the client's list of generic errors holds for a full bag.
@@ -85,6 +94,10 @@ const id_result = 0x0970
 const id_currency_list = 0x0966
 
 const id_items_added = 0x0111
+
+const id_entitlements = 0x0968
+
+const id_entitlement_changed = 0x0973
 
 /// The entry id of the tests' one held item.
 const entry = 41
@@ -187,6 +200,23 @@ fn removed(frames frames: List(Frame)) -> List(Int) {
   })
 }
 
+/// The pairs of each 0x968 among the frames.
+fn entitlement_lists(frames frames: List(Frame)) -> List(List(#(Int, Int))) {
+  list.map(world_entry_support.account_entitlement_lists(frames:), fn(message) {
+    list.map(message.entitlements, fn(held) {
+      #(held.entitlement_id, held.count)
+    })
+  })
+}
+
+/// Each 0x973 among the frames as its entitlement and count.
+fn entitlement_changes(frames frames: List(Frame)) -> List(#(Int, Int)) {
+  list.map(
+    world_entry_support.account_entitlement_changes(frames:),
+    fn(message) { #(message.entitlement_id, message.count) },
+  )
+}
+
 /// Each 0x966 among the frames as its pairs of currency and total.
 fn currency_lists(frames frames: List(Frame)) -> List(List(#(Int, Int))) {
   list.map(world_entry_support.account_currency_lists(frames:), fn(message) {
@@ -218,17 +248,21 @@ pub fn world_entry_sends_the_held_items_then_each_named_currency_total_and_the_e
   let tables = fixture_tables.shared()
   let character =
     world_entry_support.character(class: 1, faction: 166, level: 3)
-  let entered = fn(items, currencies) {
+  let entered_holding = fn(items, currencies, entitlements) {
     let #(effects, state) =
       world_entry_support.entry_with_account_items(
         tables:,
         character:,
         account_items: items,
         account_currencies: currencies,
+        account_entitlements: entitlements,
       )
     let sent =
       list.filter(world_entry_support.frames_of(effects:), fn(frame) {
-        list.contains([id_list, id_currency_list], frame.message_id)
+        list.contains(
+          [id_list, id_currency_list, id_entitlements],
+          frame.message_id,
+        )
       })
     let warnings =
       list.filter(effects, fn(effect) {
@@ -239,6 +273,7 @@ pub fn world_entry_sends_the_held_items_then_each_named_currency_total_and_the_e
       })
     #(sent, state, list.length(warnings))
   }
+  let entered = fn(items, currencies) { entered_holding(items, currencies, []) }
   let entries = fn(sent: List(Frame)) {
     let assert [sent_list] =
       world_entry_support.account_item_lists(frames: sent)
@@ -282,6 +317,100 @@ pub fn world_entry_sends_the_held_items_then_each_named_currency_total_and_the_e
   let #(sent, _, warnings) = entered([lost, item], [])
   assert entries(sent) == [listed(entry_id: 11, account_item_id: 1)]
   assert warnings == plain_warnings + 1
+
+  // Entitlements and no item: the entitlements alone, each stored id in id order.
+  let stored = [
+    HeldAccountEntitlement(entitlement_id: 75, count: 2),
+    HeldAccountEntitlement(entitlement_id: 48, count: 1),
+  ]
+  let #(sent, state, _) = entered_holding([], [], stored)
+  assert frame_ids(sent) == [id_entitlements]
+  assert entitlement_lists(sent) == [[#(48, 1), #(75, 2)]]
+    as "and no entry for 12 or 74, which the character list's 0x968 gave"
+  assert state.account_entitlements == dict.from_list([#(48, 1), #(75, 2)])
+
+  // After the list and the totals. A stored count of a given id goes on top of what is given.
+  let #(sent, _, _) =
+    entered_holding([coins], [], [
+      HeldAccountEntitlement(entitlement_id: 74, count: 1),
+      HeldAccountEntitlement(entitlement_id: 12, count: 3),
+    ])
+  assert frame_ids(sent) == [id_list, id_currency_list, id_entitlements]
+  assert entitlement_lists(sent) == [[#(12, 3), #(74, 2)]]
+}
+
+pub fn a_take_of_an_entitlement_item_sends_the_new_count_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let two = [
+    HeldAccountItem(entry_id: entry, account_item_id: 727),
+    HeldAccountItem(entry_id: second_entry, account_item_id: 727),
+  ]
+  let #(state, rules) = holding(items: two, currencies: [])
+  let ids = [id_removed, id_entitlement_changed, id_result]
+  let taken = fn(state, rules, entry_id, total) {
+    let #(asked, outs) =
+      stepped(state:, rules:, message: take(entry_id, facts_support.none()))
+    let assert store.TakeAccountItem(
+      keeps_entry:,
+      grant: store.GrantedEntitlement(entitlement_id:, count:, most_stored:),
+      ..,
+    ) = asked_take(outs:)
+      as "an entitlement take asks for the entitlement"
+    assert settled(outs:) == [] as "nothing is told before the store answers"
+    let #(after, outs) =
+      answered(
+        state: asked,
+        rules:,
+        answer: store.AccountItemTaken(made: [], total: option.Some(total)),
+      )
+    #(after, settled(outs:), #(entitlement_id, count, most_stored, keeps_entry))
+  }
+
+  // Row 727, one claim: the entry leaves, the new count is told, then Ok.
+  let #(after, sent, asked) = taken(state, rules, entry, 1)
+  assert asked == #(49, 1, 1, False)
+  assert frame_ids(sent) == ids
+  assert entitlement_changes(sent) == [#(49, 1)]
+  assert results(sent) == [result(result_ok)]
+  assert after.account_items
+    == [HeldAccountItem(entry_id: second_entry, account_item_id: 727)]
+  assert after.account_entitlements == dict.from_list([#(49, 1)])
+  // The second take sees the count the first one set: 49 is at its maxCount of 1.
+  let #(_, outs) =
+    stepped(
+      state: after,
+      rules:,
+      message: take(second_entry, facts_support.none()),
+    )
+  assert friendship_support.asks_of(outs:) == []
+  assert results(settled(outs:)) == [result(result_max_entitlement_count)]
+
+  // What is given counts toward the count told and lowers what may be stored.
+  let slot = [HeldAccountItem(entry_id: entry, account_item_id: 726)]
+  let #(state, rules) = holding(items: slot, currencies: [])
+  let given = Rules(..rules, given_entitlements: dict.from_list([#(48, 1)]))
+  let #(_, sent, asked) = taken(state, given, entry, 1)
+  assert asked == #(48, 1, 2, False)
+  assert entitlement_changes(sent) == [#(48, 2)]
+
+  // A multi-claim row keeps its entry and sends no 0x97C.
+  fixture_tables.changes(
+    edits: [#("AccountItem", 726, [#("flags", Integer(2))])],
+    body: fn(planted) {
+      let #(after, sent, asked) =
+        taken(state, Rules(..rules, tables: planted), entry, 1)
+      assert asked == #(48, 1, 3, True)
+      assert frame_ids(sent) == [id_entitlement_changed, id_result]
+      assert after.account_items == slot
+    },
+  )
+
+  // Row 3085: its prerequisite asks for the realm bank unlock, which every account is given.
+  let bank = [HeldAccountItem(entry_id: entry, account_item_id: 3085)]
+  let #(state, rules) = holding(items: bank, currencies: [])
+  let #(_, sent, asked) = taken(state, rules, entry, 1)
+  assert asked == #(75, 1, 23, False)
+  assert entitlement_changes(sent) == [#(75, 1)]
 }
 
 pub fn a_take_of_an_item_removes_the_entry_and_answers_ok_before_the_item_test() -> Nil {
@@ -460,6 +589,10 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
     #(10, alive, result_prerequisite),
     #(866, alive, result_prerequisite),
     #(1, dead, result_prerequisite),
+    // Character slots; then the unlock of the realm bank, whose prerequisite asks that the
+    // account hold none, and every account is given one.
+    #(32, alive, result_generic_fail),
+    #(3084, alive, result_prerequisite),
   ]
   list.each(rows, fn(row) {
     let #(account_item_id, facts, code) = row
@@ -469,6 +602,47 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
     assert after.account_items
       == [HeldAccountItem(entry_id: entry, account_item_id:)]
   })
+
+  // An entitlement at its maxCount, by the stored count or by the given one.
+  let at_the_cap = fn(rules: Rules, stored) {
+    let held = [HeldAccountItem(entry_id: entry, account_item_id: 727)]
+    let state =
+      State(
+        ..with_held(full.character, items: held, currencies: []),
+        account_entitlements: dict.from_list(stored),
+      )
+    let #(_, outs) = stepped(state:, rules:, message: take(entry, alive))
+    assert friendship_support.asks_of(outs:) == []
+    results(settled(outs:))
+  }
+  assert at_the_cap(rules, [#(49, 1)]) == [result(result_max_entitlement_count)]
+  assert at_the_cap(
+      Rules(..rules, given_entitlements: dict.from_list([#(49, 1)])),
+      [],
+    )
+    == [result(result_max_entitlement_count)]
+
+  // Fortune Coins (currency 5) while the account holds entitlement 49.
+  fixture_tables.changes(
+    edits: [#("AccountItem", 2485, [#("accountCurrencyEnum", Integer(5))])],
+    body: fn(planted) {
+      let held = [HeldAccountItem(entry_id: entry, account_item_id: 2485)]
+      let #(free, free_rules) = holding(items: held, currencies: [])
+      let taken_holding = fn(stored) {
+        let #(_, outs) =
+          stepped(
+            state: State(..free, account_entitlements: dict.from_list(stored)),
+            rules: Rules(..free_rules, tables: planted),
+            message: take(entry, alive),
+          )
+        outs
+      }
+      let assert store.TakeAccountItem(..) = asked_take(outs: taken_holding([]))
+      let refused = taken_holding([#(49, 1)])
+      assert friendship_support.asks_of(outs: refused) == []
+      assert results(settled(outs: refused)) == [result(result_generic_fail)]
+    },
+  )
 
   // A row the server takes, with no room: the answer a full bag gives everywhere.
   let #(_, sent) = refused(rules, 180, entry, [], alive)
@@ -589,6 +763,25 @@ pub fn a_refused_take_answer_from_the_store_changes_nothing_but_a_gone_entry_tes
       account_currency_type_id: 14,
     )
     == 100
+
+  // The store found the entitlement at its cap, or the entry gone: the stored count it answers
+  // is kept.
+  let #(asked, rules) = asked_for(726)
+  let #(after, outs) =
+    answered(state: asked, rules:, answer: store.AccountItemOverCap(stored: 3))
+  assert frame_ids(settled(outs:)) == [id_result]
+  assert results(settled(outs:)) == [result(result_max_entitlement_count)]
+  assert after.account_items == asked.account_items
+  assert after.account_entitlements == dict.from_list([#(48, 3)])
+  let #(after, outs) =
+    answered(
+      state: asked,
+      rules:,
+      answer: store.AccountItemGone(total: option.Some(2)),
+    )
+  assert frame_ids(settled(outs:)) == [id_result, id_removed]
+  assert after.account_items == []
+  assert after.account_entitlements == dict.from_list([#(48, 2)])
 
   // A later login of the character, a stack that changed, or a row the database refused: the
   // connection ends, as for a daily login claim.
@@ -747,6 +940,65 @@ pub fn account_unlock_prerequisites_are_read_from_what_the_account_holds_test() 
       == [Fails, Passes, Fails, Fails, Fails, Fails]
     assert !list.contains(prerequisite_support.unread_types(), type_id)
   })
+
+  // Type 273, the player's count of an entitlement: six comparisons of the count with the
+  // value. A check with no copy of the counts, as the unit's side makes, leaves it not read.
+  let counting = fn(counts) { prerequisite_support.entitled(subject:, counts:) }
+  assert prerequisite_support.comparisons(
+      type_id: 273,
+      object_id: 48,
+      value: 2,
+      subject: counting([#(48, 2)]),
+    )
+    == [Passes, Fails, Fails, Passes, Fails, Passes]
+  assert prerequisite_support.comparisons(
+      type_id: 273,
+      object_id: 75,
+      value: 1,
+      subject: counting([#(48, 2)]),
+    )
+    == [Fails, Passes, Fails, Fails, Passes, Passes]
+    as "an entitlement the account holds none of counts 0"
+  assert prerequisite_support.comparisons(
+      type_id: 273,
+      object_id: 48,
+      value: 2,
+      subject:,
+    )
+    == list.repeat(NotRead(prerequisite_type: 273), 6)
+
+  // The character's checks count what is given plus what is stored.
+  fixture_tables.changes(
+    edits: [
+      #("AccountItem", 726, [#("prerequisiteId", Integer(44_563))]),
+      #("Prerequisite", 44_563, [
+        #("prerequisiteComparisonId0", Integer(4)),
+        #("objectId0", Integer(48)),
+        #("value0", Integer(2)),
+      ]),
+    ],
+    body: fn(planted) {
+      let held = [HeldAccountItem(entry_id: entry, account_item_id: 726)]
+      let #(free, free_rules) = holding(items: held, currencies: [])
+      let free_rules =
+        Rules(
+          ..free_rules,
+          tables: planted,
+          given_entitlements: dict.from_list([#(48, 1)]),
+        )
+      let asks = fn(stored) {
+        let #(_, outs) =
+          stepped(
+            state: State(..free, account_entitlements: dict.from_list(stored)),
+            rules: free_rules,
+            message: take(entry, facts_support.none()),
+          )
+        friendship_support.asks_of(outs:) != []
+      }
+      assert !asks([])
+      assert asks([#(48, 1)])
+    },
+  )
 }
 
 pub fn an_account_item_line_adds_a_held_item_or_refuses_an_unknown_id_test() -> Nil {
