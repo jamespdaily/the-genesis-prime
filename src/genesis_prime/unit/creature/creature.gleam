@@ -62,7 +62,8 @@
 ////                                    then the hit rule on its health (genesis_prime/unit/creature/creature_life)
 ////                                    alive: Relay(c0, Struck(Landed | Deflected))   Broadcast(Shield(s'), Health(h', dead))
 ////                                    landed: the fight takes StruckBy (genesis_prime/unit/creature/creature_fight)
-////                                    killed: Broadcast(Died); StartServiceTimer(corpse, respawn_ms); the fight takes Killed
+////                                    killed: Send(map, Slain(unit, life)) first; Broadcast(Died);
+////                                            StartServiceTimer(corpse, respawn_ms); the fight takes Killed
 ////                                            Relay(c0, KillCredit(unit, creature row, faction, level)), once, for the blow that killed it
 ////                                    dead:  Relay(c0, Struck(Refused(Dead)))
 ////                                    walking home: Relay(c0, Struck(Refused(Returning)))
@@ -1817,6 +1818,19 @@ fn hit_by(
     Some(..), None | None, _ -> []
   }
   let credit = credit_for(state:, tell:, reaction:, now_ms:)
+  // The map is told of the kill first, so it holds it before anything else the kill does.
+  let slain = case reaction.corpse_for_ms {
+    Some(..) -> {
+      let creature = state.settings.creature
+      [
+        to_the_map(
+          state:,
+          message: Slain(unit_id: creature.unit_id, life: creature.life),
+        ),
+      ]
+    }
+    None -> []
+  }
   let state =
     State(
       ..state,
@@ -1870,6 +1884,7 @@ fn hit_by(
     state,
     Effects(
       list.flatten([
+        slain,
         answer,
         credit,
         news,

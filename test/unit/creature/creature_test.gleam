@@ -586,8 +586,11 @@ pub fn a_creature_answers_the_caster_before_it_tells_any_viewer_its_health_and_d
     ]
     as "the answer goes first, one sender in one order: the caster's connection knows the strike before it is told the health it left, so it can hold the news for the go (genesis_prime/unit/spell/strike); the killer's credit follows its answer"
   assert creature_news_support.said_to_the_map(raw)
-    == ["answer to 2", "credit to 2", "0x937(0) to all", "0x88c to all"]
-    as "to the map, in one step so in one stream: the answer and the credit to the caster, then the health and the death once for every viewer"
+    == [
+      "slain 7 of life 3", "answer to 2", "credit to 2", "0x937(0) to all",
+      "0x88c to all",
+    ]
+    as "to the map, in one step so in one stream: the kill, then the answer and the credit to the caster, then the health and the death once for every viewer"
   assert support.effects_of(taken)
     |> list.any(fn(effect) {
       effect

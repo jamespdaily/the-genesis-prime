@@ -3,9 +3,9 @@
 //// effects out, the clock driven through the inputs' times. Expected values come from
 //// these places.
 //// - `World 1336`: the Ruins of Kel Voreth, type 11, a dungeon. World 3460 is an open world.
-//// - Another server keeps what is killed in an instance dead until the instance resets
-////   (bezgelor), and resets an empty one after 10 minutes: 600,000 ms, this project's marked
-////   guess, counted from the last player's leave.
+//// - bezgelor keeps what is killed in an instance dead until the instance resets, and
+////   resets an empty one after 10 minutes: 600,000 ms, a marked guess, counted here from the
+////   last player's leave.
 //// - The server's test maps: a creature that crashed waits 60 s, and a creature no player
 ////   sees for 60 s is told to retire.
 

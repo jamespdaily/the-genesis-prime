@@ -1,0 +1,97 @@
+//// What a map remembers as a dungeon's copy: the spawns players killed in it, which the
+//// map does not start again until the copy has stood empty for ten minutes. A map of any
+//// other world remembers nothing. The map (genesis_prime/map/map) tells it of each kill,
+//// of the last player's going and of a join that finds no player, and asks it before it
+//// starts a creature.
+////
+//// ```
+//// kill of spawn s                 ─▶ s stays dead
+//// the last player goes, at t      ─▶ empty since t
+//// a join that finds no player     ─▶ 600,000 ms or more after t: nothing stays dead
+//// ```
+////
+//// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/world/dungeon
+////   `is_dungeon`).
+//// - **What is killed stays dead** until the reset, as bezgelor keeps it in an instance.
+//// - **The reset** after 10 minutes with no player inside is bezgelor's time, a marked
+////   guess. It has no timer: the next join checks the time.
+//// - **Kept in the map's memory:** an empty copy's map runs on, idle, until the server
+////   restarts.
+
+import genesis_prime/data/gap
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/spawn_id.{type SpawnId}
+import gleam/bool
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/set.{type Set}
+
+/// How long a dungeon's copy stands empty before it is fresh: a marked guess.
+const reset_after_ms = 600_000
+
+/// What one map remembers.
+pub opaque type Copy {
+  /// A map of a world that is no dungeon.
+  NoDungeon
+  /// `slain` are the spawns killed since the last reset; `emptied_at_ms` is the
+  /// monotonic time the last player went, `None` when none has gone yet.
+  DungeonCopy(slain: Set(SpawnId), emptied_at_ms: Option(Int))
+}
+
+/// What a new map of the world remembers: nothing killed.
+pub fn new(tables tables: table_store.Tables, world_id world_id: Int) -> Copy {
+  use <- bool.guard(
+    when: !dungeon.is_dungeon(tables:, world_id:),
+    return: NoDungeon,
+  )
+  DungeonCopy(slain: set.new(), emptied_at_ms: None)
+}
+
+/// A player killed the creature of the spawn.
+pub fn killed(copy copy: Copy, spawn spawn: SpawnId) -> Copy {
+  case copy {
+    NoDungeon -> NoDungeon
+    DungeonCopy(slain:, ..) ->
+      DungeonCopy(..copy, slain: set.insert(slain, spawn))
+  }
+}
+
+/// Whether the map must not start a creature at the spawn.
+pub fn stays_dead(copy copy: Copy, spawn spawn: SpawnId) -> Bool {
+  case copy {
+    NoDungeon -> False
+    DungeonCopy(slain:, ..) -> set.contains(slain, spawn)
+  }
+}
+
+/// The last player in the map went, at monotonic time `now_ms`.
+pub fn emptied(copy copy: Copy, now_ms now_ms: Int) -> Copy {
+  case copy {
+    NoDungeon -> NoDungeon
+    DungeonCopy(..) -> DungeonCopy(..copy, emptied_at_ms: Some(now_ms))
+  }
+}
+
+/// A player joins the map, which holds no player, at monotonic time `now_ms`: a copy that
+/// stood empty for the reset time or more forgets what was killed.
+pub fn joined_empty(copy copy: Copy, now_ms now_ms: Int) -> Copy {
+  case copy {
+    DungeonCopy(emptied_at_ms: Some(since_ms), ..)
+      if now_ms - since_ms >= reset_after_ms
+    -> DungeonCopy(slain: set.new(), emptied_at_ms: None)
+    DungeonCopy(..) -> copy
+    NoDungeon -> NoDungeon
+  }
+}
+
+/// What a dungeon's copy does not do.
+pub fn gaps() -> List(gap.Entry) {
+  list.map(
+    [
+      "a dungeon's copy is not saved, so a server restart or a lost map brings back what was killed in it",
+      "a dungeon has no completion, and its loot and boss attacks are those of any creature",
+    ],
+    fn(missing) { gap.Entry(area: "Dungeons", missing:) },
+  )
+}
