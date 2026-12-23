@@ -8,6 +8,8 @@
 ////   open dialog.
 //// - `opcode.0xad`: the map change is the client's world change. `World 1336` is the Ruins of
 ////   Kel Voreth.
+//// - `opcode.0x93c`: a unit's stand state. Grond's Gate (Creature2 32778) opens when the
+////   Blood Pit's three kills are made; 3 is closed and 4 open.
 //// - A death there: `opcode.0x1b3` offers flag 2, the Holocrypt, alone; `opcode.0x15a` takes
 ////   it to the start, `WorldLocation2 40297`. The reset: genesis_prime/map/dungeon_copy.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
@@ -23,11 +25,15 @@ import genesis_prime/data/message/instance_settings_closed.{
 }
 import genesis_prime/data/message/instance_settings_show
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/unit_create_door
+import genesis_prime/data/message/unit_stand_state.{UnitStandState}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/unit/unit_fields
 import gleam/int
 import gleam/list
 import pog
@@ -285,5 +291,119 @@ pub fn what_a_player_kills_in_its_copy_stays_dead_until_the_copy_has_stood_empty
   let #(fresh, _) = entered(time:, game: again, character:)
   assert created(fresh) == [73_464, 73_465] as "after 600,000 ms A is back"
   game_client.close(game: again)
+  login_support.stop(started)
+}
+
+// Whole server: a new message, 0x93c, which the map sends the player's unit and its connection writes
+pub fn a_dungeon_door_opens_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
+  let time = driven_time.new()
+  let #(x, y, z) = start
+  let at = fn(across, along) {
+    place_support.at(
+      world_id: 1336,
+      world_zone_id: 1662,
+      x: x +. across,
+      y:,
+      z: z +. along,
+    )
+  }
+  // Three creatures of the Blood Pit's races, gladiators (Creature2 51068), 3 m in front of
+  // the player, and one of each boss far off, so the event has a creature for each step.
+  let creature = fn(number, creature_id, place) {
+    creature_spawn.Spawn(
+      ..spawn_support.beast_without_deflect_at(number:, place:),
+      creature_id: Creature2Id(creature_id),
+    )
+  }
+  let pit = [
+    creature(1, 51_068, at(-1.0, 37.0)),
+    creature(2, 51_068, at(0.0, 37.0)),
+    creature(3, 51_068, at(1.0, 37.0)),
+  ]
+  let bosses = [
+    creature(4, 32_534, at(5000.0, 0.0)),
+    creature(5, 32_536, at(5100.0, 0.0)),
+    creature(6, 32_531, at(5200.0, 0.0)),
+  ]
+  let started =
+    game_wire_support.world_with_objects_in(
+      world_id: 1336,
+      spawns: list.append(pit, bosses),
+      objects: [
+        spawn_support.door(number: 7, creature_id: 32_778, place: at(0.0, 20.0)),
+      ],
+      respawn_ms: 1000,
+      tables:,
+      time:,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 1,
+    )
+  character_support.move_to(
+    pool:,
+    character_id: character,
+    world_id: 1336,
+    world_zone_id: 1662,
+    position: #(x, y, z +. 40.0),
+  )
+  let #(entry, have) = entered(time:, game:, character:)
+  let assert [door] =
+    list.filter_map(of_id(entry, unit_create_door.message_id), fn(frame) {
+      unit_create_door.decode(frame.body)
+    })
+    as "the gate is the one door"
+  assert unit_fields.stat(tail: door.tail, stat_id: 12) == Ok(3)
+    as "it is created closed"
+  let pit_units =
+    game_client.creatures_created_in(frames: entry)
+    |> list.filter(fn(creature) { creature.creature_id == 51_068 })
+    |> list.map(fn(creature) { creature.unit_id })
+  assert list.length(pit_units) == 3 as "the pit's creatures are in sight"
+  let assert Ok(loaded) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1662))
+  game_client.send_world(
+    game:,
+    message_id: terrain_loaded.message_id,
+    body: loaded,
+  )
+  let #(_, have) = read_settled(time:, game:, have:)
+
+  let #(_, frames) =
+    list.index_fold(pit_units, #(have, []), fn(held, beast, index) {
+      let #(have, frames) = held
+      case list.contains(game_wire_support.destroyed_units(frames), beast) {
+        True -> held
+        False -> {
+          let #(have, _, fight) =
+            game_wire_support.press_until_dead_reading(
+              time:,
+              game:,
+              have:,
+              bag_index: fight_bot.paralytic_surge.bag_index,
+              cast_ms: fight_bot.paralytic_surge.cast_ms,
+              lingers_ms: fight_bot.paralytic_surge.lingers_ms,
+              beast:,
+              cast_id: 1 + index * 100,
+            )
+          driven_time.advance(time:, ms: 5000)
+          let #(later, have) = read_settled(time:, game:, have:)
+          #(have, list.flatten([frames, fight, later]))
+        }
+      }
+    })
+  assert list.map(of_id(frames, unit_stand_state.message_id), fn(frame) {
+      unit_stand_state.decode(frame.body)
+    })
+    == [Ok(UnitStandState(unit_id: door.unit_id, stand_state: 4, emote_id: 0))]
+    as "opcode.0x93c: the gate opens once, on the Blood Pit's third kill"
+  game_client.close(game:)
   login_support.stop(started)
 }

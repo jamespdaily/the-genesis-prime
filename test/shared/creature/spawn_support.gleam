@@ -289,6 +289,21 @@ pub fn holoring(number number: Int, place place: Place) -> StaticObject {
   )
 }
 
+/// The door numbered `number`: a type 4 static object of Creature2 `creature_id`, claiming
+/// the world's prop `number`, standing at `place`.
+pub fn door(
+  number number: Int,
+  creature_id creature_id: Int,
+  place place: Place,
+) -> StaticObject {
+  StaticObject(
+    ..holoring(number:, place:),
+    unit_type: static_object.Door,
+    creature_id: Creature2Id(creature_id),
+    world_object_id: number,
+  )
+}
+
 /// The object as the map tells a player who sees it (`ObjectsSeen`): its spawn's id and
 /// its 0x262 under the unit id `unit_id`, stamped with the time 0.
 pub fn seen(
@@ -297,7 +312,12 @@ pub fn seen(
 ) -> #(SpawnId, static_object.Created) {
   #(
     object.id,
-    static_object.create(object:, unit_id:, server_time_estimate_start: 0),
+    static_object.create(
+      object:,
+      unit_id:,
+      stand: option.None,
+      server_time_estimate_start: 0,
+    ),
   )
 }
 

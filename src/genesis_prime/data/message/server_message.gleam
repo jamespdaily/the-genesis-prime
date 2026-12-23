@@ -293,6 +293,7 @@ import genesis_prime/data/message/unit_properties_changed.{
   type UnitPropertiesChanged,
 }
 import genesis_prime/data/message/unit_seat_set.{type UnitSeatSet}
+import genesis_prime/data/message/unit_stand_state.{type UnitStandState}
 import genesis_prime/data/message/unit_stat_changed.{type UnitStatChanged}
 import genesis_prime/data/message/unit_stealth.{type UnitStealth}
 import genesis_prime/data/message/unit_tag.{type UnitTag}
@@ -513,6 +514,7 @@ pub type ServerMessage {
   RandomRollResult(message: RandomRollResult)
   UnitSeatSet(message: UnitSeatSet)
   UnitInUseSet(message: UnitInUseSet)
+  UnitStandState(message: UnitStandState)
   InstanceSettingsShow(message: InstanceSettingsShow)
   InstanceSettingsHide(message: InstanceSettingsHide)
   PublicEventJoin(message: PublicEventJoin)
@@ -1080,6 +1082,7 @@ pub fn decode(
       decoded(body, message_id, random_roll_result.decode, RandomRollResult)
     0x08CF -> decoded(body, message_id, unit_seat_set.decode, UnitSeatSet)
     0x0755 -> decoded(body, message_id, unit_in_use_set.decode, UnitInUseSet)
+    0x093C -> decoded(body, message_id, unit_stand_state.decode, UnitStandState)
     0x0164 ->
       decoded(
         body,
@@ -1316,6 +1319,7 @@ pub fn name(message: ServerMessage) -> String {
     RandomRollResult(..) -> "random_roll_result"
     UnitSeatSet(..) -> "unit_seat_set"
     UnitInUseSet(..) -> "unit_in_use_set"
+    UnitStandState(..) -> "unit_stand_state"
     InstanceSettingsShow(..) -> "instance_settings_show"
     InstanceSettingsHide(..) -> "instance_settings_hide"
     PublicEventJoin(..) -> "public_event_join"

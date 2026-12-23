@@ -340,7 +340,7 @@ fn notice_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Notice",
-      variants: ["ObjectsSeen", "ObjectsUnseen"],
+      variants: ["ObjectsSeen", "ObjectsUnseen", "DoorStands"],
       cover: Independent(only_the_map),
     ),
     Row(

@@ -98,7 +98,8 @@ import unitest
 ///
 /// With `GENESIS_TEST_SHARD=K/N`, a test of a module that shard K of N does not own is
 /// skipped before its body starts (`owned_test.run`, `tools/test_shard`): `./check part
-/// gleam-test K/N` sets it for its first run and its serial run.
+/// gleam-test K/N` sets it for its first run and its serial run, and `./check part
+/// world-data K/N` for its run.
 ///
 /// One file is run by unitest's positional filter (`gleam test -- test/a_test.gleam`,
 /// or `test/a_test.gleam:LINE` for one test); `scripts/workflow/run_tests` runs the

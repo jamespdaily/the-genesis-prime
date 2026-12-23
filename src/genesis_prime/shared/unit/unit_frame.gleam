@@ -6,6 +6,7 @@ import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/unit_in_use_set.{UnitInUseSet}
+import genesis_prime/data/message/unit_stand_state.{UnitStandState}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 
 /// 0x262 for a unit, as the map built it: the entry burst's own player and
@@ -51,4 +52,17 @@ pub fn unit_in_use_frame(unit_id unit_id: Int, in_use in_use: Bool) -> Frame {
       unit_in_use_set.encode,
     )
   Frame(message_id: unit_in_use_set.message_id, body:)
+}
+
+/// Message 0x93c: the unit `unit_id` now stands in `stand_state`, with no emote beside it.
+pub fn stand_state_frame(
+  unit_id unit_id: Int,
+  stand_state stand_state: Int,
+) -> Frame {
+  let body =
+    bit_stream.must(
+      UnitStandState(unit_id:, stand_state:, emote_id: 0),
+      unit_stand_state.encode,
+    )
+  Frame(message_id: unit_stand_state.message_id, body:)
 }

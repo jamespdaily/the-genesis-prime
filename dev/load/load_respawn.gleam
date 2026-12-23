@@ -119,6 +119,7 @@ fn of_notice(notice: Notice) -> Told {
     map_message.SeenBy(..)
     | map_message.UnseenBy(..)
     | map_message.ChairInUse(..)
+    | map_message.DoorStands(..)
     | map_message.ForCharacter(..)
     | map_message.PublicEvent(..) -> Unrelated
   }

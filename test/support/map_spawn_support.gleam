@@ -721,6 +721,11 @@ pub fn said(message: map_message.Outgoing) -> String {
         map_answer.ChairRefused(chair_unit_id:) ->
           "Chair refused " <> int.to_string(chair_unit_id)
       }
+    map_message.Noticed(notice: map_message.DoorStands(unit_id:, stand:)) ->
+      "Door "
+      <> int.to_string(unit_id)
+      <> " "
+      <> int.to_string(static_object.stand_state(stand))
     map_message.Noticed(notice: map_message.ChairInUse(chair_unit_id:, in_use:)) ->
       "Chair "
       <> int.to_string(chair_unit_id)
