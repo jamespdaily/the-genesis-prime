@@ -79,7 +79,7 @@ shift
       *) cat "$PLANT_DIR/head" ;;
     esac ;;
   merge-base) [ "$(next_line ancestry ancestry_asked)" = yes ] ;;
-  merge-tree) exit 1 ;;
+  rev-list) echo 1 ;;
   merge)
     [ "$1" = --abort ] && exit 0
     if [ -n "$PLANT_CONFLICT_FILES" ]; then echo "CONFLICT (content)"; exit 1; fi
@@ -696,6 +696,14 @@ class MergeWhenGreenOnRealGitTest(unittest.TestCase):
             ["pr_wait 7", f"gh pr merge 7 --merge --match-head-commit {head}"],
         )
         self.assertEqual(self.origin_branch(), head, "a merge of main was pushed although it changes nothing")
+
+    def test_a_main_that_took_a_change_back_is_merged_in_because_ci_may_have_tested_the_change(self):
+        self.move_main("shared.txt", "changed\n")
+        self.move_main("shared.txt", "base\n")
+        done = self.run_script()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assert_origin_branch_holds_main()
+        self.assertIn("check cold", done.calls)
 
     def test_a_conflict_with_main_pushes_nothing_and_leaves_the_worktree_clean(self):
         self.git("switch", "-q", BRANCH, cwd=self.clone)

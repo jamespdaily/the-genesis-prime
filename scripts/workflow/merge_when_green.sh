@@ -148,14 +148,16 @@ fetch() {
   git -C "$repository" fetch -q origin main "$branch" || die "fetch of origin main and $branch failed"
 }
 
-# holds_main: succeeds when merging origin/main into the worktree's HEAD would change no file: HEAD
-# holds origin/main, or it holds all that main gained and lacks only main's merge commits.
+# holds_main: succeeds when HEAD holds origin/main, or lacks only merge commits of main that change
+# no file of HEAD. The same files alone are not enough: main may have gained a change while CI
+# tested it with HEAD, and taken it back since.
 holds_main() {
   local status=0 merged
   git -C "$work" merge-base --is-ancestor origin/main HEAD || status=$?
   case $status in
     0) return 0 ;;
     1)
+      [[ $(git -C "$work" rev-list --count --no-merges HEAD..origin/main) == 0 ]] || return 1
       merged=$(git -C "$work" merge-tree --write-tree origin/main HEAD) || return 1
       [[ $merged == "$(git -C "$work" rev-parse 'HEAD^{tree}')" ]]
       ;;
