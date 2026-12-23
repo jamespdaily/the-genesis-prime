@@ -6149,17 +6149,13 @@ fn allowances_of(
   state state: State,
   rules rules: Rules,
 ) -> reward_property.ItemAllowances {
-  reward_property.ItemAllowances(
-    ..reward_property.item_allowances(
-      tables: rules.tables,
-      system: reward_property.hybrid_system,
-      tier: reward_property.signature_tier,
-    ),
-    realm_bank_slots: bank_place.realm_bank_slots(
-      extra: account_entitlement.count(
-        counts: entitlement_counts(state:, rules:),
-        id: bank_place.realm_bank_slots_entitlement_id,
-      ),
+  reward_property.item_allowances(
+    tables: rules.tables,
+    system: reward_property.hybrid_system,
+    tier: reward_property.signature_tier,
+    extra_realm_bank_slots: account_entitlement.count(
+      counts: entitlement_counts(state:, rules:),
+      id: bank_place.realm_bank_slots_entitlement_id,
     ),
   )
 }
@@ -7500,6 +7496,17 @@ fn account_item_take_answered(
       ),
     )
   }
+  // The state with the stored count of an entitlement whose take the store refused, and the
+  // 0x0968 that sets the client's count to it; 0 is none to tell.
+  let recounted = fn(entitlement_id, stored) {
+    use <- bool.guard(when: stored == 0, return: #(state, []))
+    let state = having(state, entitlement_id, stored)
+    #(state, [
+      account_entitlement.list_frame(
+        counts: dict.take(entitlement_counts(state:, rules:), [entitlement_id]),
+      ),
+    ])
+  }
   let listed = fn(account_currency_type_id, amount) {
     account_currency_frame.list_frame(totals: [
       store.HeldAccountCurrency(account_currency_type_id:, amount:),
@@ -7571,10 +7578,8 @@ fn account_item_take_answered(
     }
     store.AccountItemGone(total:) -> {
       let #(state, totals) = case grant, total {
-        store.GrantedEntitlement(entitlement_id:, ..), Some(stored) -> #(
-          having(state, entitlement_id, stored),
-          [],
-        )
+        store.GrantedEntitlement(entitlement_id:, ..), Some(stored) ->
+          recounted(entitlement_id, stored)
         store.GrantedCurrency(account_currency_type_id:, ..), Some(amount) -> #(
           holding(state, account_currency_type_id, amount),
           [listed(account_currency_type_id, amount)],
@@ -7603,9 +7608,9 @@ fn account_item_take_answered(
         ": the store refused the change by the constraint " <> constraint,
       )
     store.AccountItemOverCap(stored:) -> {
-      let state = case grant {
+      let #(state, counts) = case grant {
         store.GrantedEntitlement(entitlement_id:, ..) ->
-          having(state, entitlement_id, stored)
+          recounted(entitlement_id, stored)
         store.GrantedItem(..) | store.GrantedCurrency(..) ->
           panic as "only a take of an entitlement can pass its most"
       }
@@ -7613,6 +7618,7 @@ fn account_item_take_answered(
         account_inventory.result_frame(
           result: account_inventory.result_max_entitlement_count,
         ),
+        ..counts
       ])
     }
     store.AccountItemAdded(..) ->

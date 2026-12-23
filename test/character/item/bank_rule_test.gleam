@@ -361,6 +361,7 @@ pub fn bank_bag_slots_widen_the_bank_by_property_13_test() -> Nil {
       tables: fixture_tables.shared(),
       system: reward_property.hybrid_system,
       tier: reward_property.signature_tier,
+      extra_realm_bank_slots: 0,
     )
   assert allowed.bank_bag_slots == 2
     as "BankSlots (13) is 2 for the Hybrid system's signature tier"

@@ -765,23 +765,35 @@ pub fn a_refused_take_answer_from_the_store_changes_nothing_but_a_gone_entry_tes
     == 100
 
   // The store found the entitlement at its cap, or the entry gone: the stored count it answers
-  // is kept.
+  // is kept, and the client is sent the count it stands for, given plus stored, in a 0x968. A
+  // count of 0 is none to tell.
   let #(asked, rules) = asked_for(726)
   let #(after, outs) =
     answered(state: asked, rules:, answer: store.AccountItemOverCap(stored: 3))
-  assert frame_ids(settled(outs:)) == [id_result]
+  assert frame_ids(settled(outs:)) == [id_result, id_entitlements]
   assert results(settled(outs:)) == [result(result_max_entitlement_count)]
+  assert entitlement_lists(settled(outs:)) == [[#(48, 3)]]
   assert after.account_items == asked.account_items
   assert after.account_entitlements == dict.from_list([#(48, 3)])
+  let given = Rules(..rules, given_entitlements: dict.from_list([#(48, 1)]))
+  let #(after, outs) =
+    answered(
+      state: asked,
+      rules: given,
+      answer: store.AccountItemGone(total: option.Some(2)),
+    )
+  assert frame_ids(settled(outs:)) == [id_result, id_removed, id_entitlements]
+  assert entitlement_lists(settled(outs:)) == [[#(48, 3)]]
+  assert after.account_items == []
+  assert after.account_entitlements == dict.from_list([#(48, 2)])
   let #(after, outs) =
     answered(
       state: asked,
       rules:,
-      answer: store.AccountItemGone(total: option.Some(2)),
+      answer: store.AccountItemGone(total: option.Some(0)),
     )
   assert frame_ids(settled(outs:)) == [id_result, id_removed]
-  assert after.account_items == []
-  assert after.account_entitlements == dict.from_list([#(48, 2)])
+  assert after.account_entitlements == dict.new()
 
   // A later login of the character, a stack that changed, or a row the database refused: the
   // connection ends, as for a daily login claim.

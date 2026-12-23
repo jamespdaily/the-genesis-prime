@@ -3185,8 +3185,8 @@ fn add_account_item(
 
 /// What a take's transaction leaves: the rows of take_account_item.sql when it took the
 /// entry, or, when it changed nothing, whether the login is the character's current one, whether
-/// the account still holds the entry and what it holds of the currency the take would have added
-/// to (`None` for items).
+/// the account still holds the entry and what it holds of the currency, or has stored of the
+/// entitlement, the take would have added to (`None` for items).
 type TakeOutcome {
   Took(rows: List(sql.TakeAccountItemRow))
   TakeRefused(login_is_current: Bool, entry_held: Bool, total: Option(Int))

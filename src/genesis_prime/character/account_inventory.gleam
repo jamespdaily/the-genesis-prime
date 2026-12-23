@@ -11,9 +11,10 @@
 //// ```
 ////
 //// - **An entitlement is told as given plus stored**
-////   (genesis_prime/shared/player/account_entitlement): by 0x0973 after a take and by 0x0968 at
-////   world entry. The take refuses one that would pass `Entitlement.maxCount`, which the
-////   store checks again in the take's own write.
+////   (genesis_prime/shared/player/account_entitlement): by 0x0973 after a take, and by 0x0968 at
+////   world entry and when the store refuses a take for a count the server did not know. The take
+////   refuses one that would pass `Entitlement.maxCount`, which the store checks again in the
+////   take's own write.
 ////
 //// - **The order at world entry and for a new entry is the client's** (`opcode.0x96d.order`,
 ////   `AccountItem.accountCurrencyEnum.shown_total`): a held entry of a currency adds 1 to the

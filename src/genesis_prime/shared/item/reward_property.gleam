@@ -174,11 +174,13 @@ pub type ItemAllowances {
   )
 }
 
-/// The item allowances of the premium system at the tier.
+/// The item allowances of the premium system at the tier, for an account that holds
+/// `extra_realm_bank_slots` of the entitlement SharedRealmBankSlots.
 pub fn item_allowances(
   tables tables: table_store.Tables,
   system system: Int,
   tier tier: Int,
+  extra_realm_bank_slots extra_realm_bank_slots: Int,
 ) -> ItemAllowances {
   let values = premium_values(tables:, system:, tier:)
   let value = fn(property_id) { sum_of(values:, property_id:) }
@@ -187,7 +189,7 @@ pub fn item_allowances(
     bank_bag_slots: value(bank_bag_slots_property),
     trading: value(trading_property) > 0,
     material_trading: value(material_trading_property) > 0,
-    realm_bank_slots: bank_place.realm_bank_slots(extra: 0),
+    realm_bank_slots: bank_place.realm_bank_slots(extra: extra_realm_bank_slots),
   )
 }
 

@@ -2248,6 +2248,7 @@ pub fn press_unread_types(
       Unread(prerequisite_type:) -> [prerequisite_type]
       AchievementCompleted(..) -> [7]
       AchievementBitSet(..) -> [201]
+      EntitlementCount(..) -> [273]
       Roll(..) -> [37]
       UnderCastBy(..) -> [50]
       StackCountByCaster(..) -> [60]
@@ -2299,7 +2300,6 @@ pub fn press_unread_types(
       | SpellKnown(..)
       | BarHolds(..)
       | AmpHeld(..)
-      | EntitlementCount(..)
       | ActionSetOpen(..)
       | ItemHeld(..)
       | WorldDifficulty(..)
@@ -2343,16 +2343,17 @@ pub const casts_held_types = [15, 59, 102, 129]
 /// The PrerequisiteTypes of the conditions the client decides and the server does
 /// not decode, in the prerequisite and the rows it nests, each once.
 pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
-  unread_by(prerequisite:, reading_achievements: True, reading_height: True)
+  unread_by(prerequisite:, on_the_character: True, reading_height: True)
 }
 
 /// The PrerequisiteTypes a check on the unit side cannot decide, each once: those of
-/// `unread_types` and the achievement types 7 and 201, which only a checker holding the
-/// client's entries reads (`Checker.achievements`) and the unit's holds none
-/// (`prerequisite_player.checker_of`). A gate on the unit side that names one answers
-/// `NotRead`, so the spell plan treats it as one the server has not decoded.
+/// `unread_types`, the achievement types 7 and 201 and the entitlement type 273, which only a
+/// checker holding the client's entries and the account's counts reads (`Checker.achievements`,
+/// `Checker.entitlements`) and the unit's holds neither (`prerequisite_player.checker_of`). A
+/// gate on the unit side that names one answers `NotRead`, so the spell plan treats it as one
+/// the server has not decoded.
 pub fn unit_unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
-  unread_by(prerequisite:, reading_achievements: False, reading_height: True)
+  unread_by(prerequisite:, on_the_character: False, reading_height: True)
 }
 
 /// The PrerequisiteTypes a target apply gate holds that the cast rule cannot decide, each once:
@@ -2361,24 +2362,25 @@ pub fn unit_unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
 pub fn target_unread_types(
   prerequisite prerequisite: Prerequisite,
 ) -> List(Int) {
-  unread_by(prerequisite:, reading_achievements: False, reading_height: False)
+  unread_by(prerequisite:, on_the_character: False, reading_height: False)
 }
 
 fn unread_by(
   prerequisite prerequisite: Prerequisite,
-  reading_achievements reading_achievements: Bool,
+  on_the_character on_the_character: Bool,
   reading_height reading_height: Bool,
 ) -> List(Int) {
   list.flat_map(prerequisite.conditions, fn(condition) {
     case condition {
       Unread(prerequisite_type:) -> [prerequisite_type]
       Nested(row: Some(nested), ..) ->
-        unread_by(prerequisite: nested, reading_achievements:, reading_height:)
-      AchievementCompleted(..) if !reading_achievements -> [7]
-      AchievementBitSet(..) if !reading_achievements -> [201]
+        unread_by(prerequisite: nested, on_the_character:, reading_height:)
+      AchievementCompleted(..) if !on_the_character -> [7]
+      AchievementBitSet(..) if !on_the_character -> [201]
+      EntitlementCount(..) if !on_the_character -> [273]
       WorldDistance(..) if !reading_height -> [16]
       DyeUnlocked(ramp_prerequisite: Some(ramp), ..) ->
-        unread_by(prerequisite: ramp, reading_achievements:, reading_height:)
+        unread_by(prerequisite: ramp, on_the_character:, reading_height:)
       Nested(row: None, ..)
       | TargetOfLiveCast(..)
       | UnderCastBy(..)
