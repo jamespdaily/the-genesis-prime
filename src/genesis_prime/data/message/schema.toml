@@ -6104,7 +6104,7 @@ summary = "shows the instance settings dialog for a portal, whatever the portal'
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x164", named_by = "opcode.0x164" },
   { name = "allowed_difficulties", kind = "unsigned", bits = 2, evidence = "opcode.0x164", named_by = "0x1404259d0" },
-  { name = "flags", kind = "unsigned", bits = 11, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "flags", kind = "unsigned", bits = 11, evidence = "opcode.0x164", open = "What did the nine flag bits the client does not read mean? Bit 0 lets the player choose level scaling and bit 9 says the instance has prime levels (opcode.0x164)." },
   { name = "existing_difficulty", kind = "unsigned", bits = 2, evidence = "opcode.0x164", named_by = "0x1404259d0" },
   { name = "max_prime_level_world", kind = "unsigned", bits = 8, evidence = "opcode.0x164", named_by = "0x1404259d0" },
   { name = "max_prime_level_group", kind = "unsigned", bits = 8, evidence = "opcode.0x164", named_by = "0x1404259d0" },

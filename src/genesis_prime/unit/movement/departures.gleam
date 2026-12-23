@@ -1,7 +1,10 @@
-//// The start of a departures terminal's move on the game connection
-//// (genesis_prime/shared/player/departures): the 0 ms timer the terminal's `Activated` started
-//// fires after the cast's frames (0x7fe, 0x361) are carried out, and the player leaves
-//// the tutorial map and joins the landing's, as the Holocrypt's leave and join do
+//// The start of a move that takes the player to another map: by a departures terminal
+//// (genesis_prime/shared/player/departures), a dungeon's entrance
+//// (genesis_prime/unit/movement/portal) or a dungeon's exit
+//// (genesis_prime/unit/player/objective `used`). Each keeps the place it leads to and starts
+//// the 0 ms timer, which fires after the frames of the use (a cast's 0x7fe and 0x361) are
+//// carried out; the player leaves its map and joins the place's, as the Holocrypt's leave and
+//// join do
 //// (`connection/life.leaving_for_the_holocrypt`, `connection/world.joining_at`).
 ////
 //// ```
@@ -48,7 +51,7 @@ pub fn begin(
   ])
 }
 
-/// The departure timer fired: the leave of the tutorial map begins when the player is alive
+/// The departure timer fired: the leave of the player's map begins when the player is alive
 /// with a landing kept in `State.departing`, and the landing is cleared either way.
 pub fn due(
   entered entered: unit_state.State,

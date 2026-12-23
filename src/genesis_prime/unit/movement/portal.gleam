@@ -5,16 +5,21 @@
 //// ```
 //// a move from outside to inside, at the level ─▶ 0x0164, the dialog (opcode.0x164)
 //// a move from inside to outside              ─▶ 0x00D3, hide it (opcode.0xd3)
+//// the map left from inside                   ─▶ 0x00D3, hide it
 //// 0x0163 the client could give (opcode.0x163) ─▶ State.departing = the dungeon's start
 //// ```
 ////
-//// - **The radius** is half the portal's hit radius, 2 m for Creature2 33528: another
-////   server's rule and a marked guess.
+//// - **Inside** is within the portal's hit radius on the ground, 4 m for Creature2 33528,
+////   and within `half_height` above or below its origin: this project's marked guess. The
+////   origin is the middle of a tall vortex, and the floor a player walks in on lies about
+////   23 m below it.
 //// - **The level** is the minimum of the portal's InstancePortal row. A player above its
 ////   maximum may still enter, and nothing scales its level down (the dialog's scaling
 ////   level is 0): a marked guess.
 //// - **Normal only:** the dialog offers Normal, and existing difficulty 2 says no saved
 ////   instance (`opcode.0x164`).
+//// - **A refused answer** tells the player nothing: the server logs it, and which message
+////   the client shows for a refused entry is an open question.
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/instance_settings_chosen.{
@@ -30,7 +35,6 @@ import genesis_prime/data/world/dungeon.{type Dungeon}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{LogWarning}
-import genesis_prime/shared/creature/creature_path
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/departures
 import genesis_prime/unit/movement/movement
@@ -39,6 +43,7 @@ import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import gleam/bool
 import gleam/dict
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None}
@@ -52,6 +57,10 @@ const normal = 0
 
 /// The dialog's existing difficulty for a player with no saved instance.
 const no_saved_instance = 2
+
+/// How far above or below the portal's origin a player is still inside, in metres: half of
+/// the 83 m the vortex model of Creature2 33528 is high.
+const half_height = 42.0
 
 /// A shown dungeon entrance.
 type Entrance {
@@ -73,20 +82,18 @@ fn entrance(
     shown.ShownObject(creature_id:, place:, hit_radius:, ..) ->
       dungeon.by_entrance(creature_id:)
       |> result.map(fn(dungeon) {
-        Entrance(
-          unit_id:,
-          creature_id:,
-          place:,
-          radius: hit_radius /. 2.0,
-          dungeon:,
-        )
+        Entrance(unit_id:, creature_id:, place:, radius: hit_radius, dungeon:)
       })
     shown.ShownCreature(..) | shown.ShownPlayer(..) -> Error(Nil)
   }
 }
 
 fn inside(entrance entrance: Entrance, place place: Place) -> Bool {
-  creature_path.distance(from: place, to: entrance.place) <=. entrance.radius
+  let dx = start_place.x(place) -. start_place.x(entrance.place)
+  let dy = start_place.y(place) -. start_place.y(entrance.place)
+  let dz = start_place.z(place) -. start_place.z(entrance.place)
+  dx *. dx +. dz *. dz <=. entrance.radius *. entrance.radius
+  && float.absolute_value(dy) <=. half_height
 }
 
 /// Whether the player's level is the entrance's InstancePortal minimum or more.
@@ -123,6 +130,23 @@ pub fn walked(
       }
     True, False -> Ok(hide())
     True, True | False, False -> Error(Nil)
+  }
+}
+
+/// The hide of the dialog for a player who leaves the map from inside an entrance. The
+/// client closes the dialog by itself only for a type 1 portal (`opcode.0xd3`).
+pub fn left(entered entered: unit_state.State) -> List(Out) {
+  let place = movement.place(state: entered.movement)
+  let stands_inside =
+    list.any(dict.to_list(entered.shown), fn(shown) {
+      case entrance(unit_id: shown.0, shown: shown.1) {
+        Ok(entrance) -> inside(entrance:, place:)
+        Error(Nil) -> False
+      }
+    })
+  case stands_inside {
+    True -> [hide()]
+    False -> []
   }
 }
 

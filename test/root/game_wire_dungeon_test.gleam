@@ -37,6 +37,10 @@ const folder = "test/fixture/world_data_dungeon"
 /// The entrance's place, the world database's spawn 56704: World 22, area 1551.
 const entrance = #(-756.6497, -794.9814, -435.6624)
 
+/// The height of the stairs' floor in front of it (`WorldLocation2 24997`), where a player
+/// walks in.
+const stairs_floor_y = -817.8
+
 fn of_id(frames frames: List(Frame), id id: Int) -> List(Frame) {
   list.filter(frames, fn(frame) { frame.message_id == id })
 }
@@ -66,7 +70,7 @@ pub fn walking_in_and_choosing_normal_puts_the_player_in_its_own_copy_test() -> 
     character_id: character,
     world_id: 22,
     world_zone_id: 1551,
-    position: #(entrance.0 +. 6.0, entrance.1, entrance.2),
+    position: #(entrance.0 +. 6.0, stairs_floor_y, entrance.2),
   )
   send_play(game:, character_id: character)
   let #(_, have) =
@@ -81,7 +85,7 @@ pub fn walking_in_and_choosing_normal_puts_the_player_in_its_own_copy_test() -> 
     game:,
     clock: 2000,
     x: entrance.0 +. 0.5,
-    y: entrance.1,
+    y: stairs_floor_y,
     z: entrance.2,
   )
   let #(asked, have) = read_settled(time:, game:, have:)

@@ -9,15 +9,15 @@
 ////   Creature2 40771, whose activate spell 1817 casts for 2,000 ms and holds no teleport
 ////   effect (`Creature2.40771`), so the server moves the player when the cast finishes.
 //// - **Start:** WorldLocation2 40297, another server's value and a marked guess.
-//// - **Return place:** 6 m in front of the stored entrance, outside its radius: this
-////   project's marked guess. The terrain files lie about 30 m below the entrance, so
-////   no file says a floor is there.
+//// - **Return place:** WorldLocation2 24997, on the floor of the stairs beside the entrance
+////   and outside its radius: this project's marked guess, because no column names the row's
+////   purpose.
 
 import genesis_prime/data/kind/world_kind
 import genesis_prime/data/table/id.{type Creature2Id, WorldId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
-import genesis_prime/data/world/start_place.{type Place, Facing}
+import genesis_prime/data/world/start_place.{type Place}
 import gleam/list
 
 /// One built dungeon.
@@ -31,13 +31,8 @@ pub type Dungeon {
     exit_creature_id: Int,
     /// The WorldLocation2 row a player enters the dungeon at.
     start_location_id: Int,
-    /// The world, zone, position and yaw the exit returns a player to.
-    return_world_id: Int,
-    return_zone_id: Int,
-    return_x: Float,
-    return_y: Float,
-    return_z: Float,
-    return_yaw: Float,
+    /// The WorldLocation2 row the exit returns a player to.
+    return_location_id: Int,
   )
 }
 
@@ -48,12 +43,7 @@ const dungeons: List(Dungeon) = [
     entrance_creature_id: 33_528,
     exit_creature_id: 40_771,
     start_location_id: 40_297,
-    return_world_id: 22,
-    return_zone_id: 1551,
-    return_x: -761.77,
-    return_y: -794.9814,
-    return_z: -438.79,
-    return_yaw: 1.021368,
+    return_location_id: 24_997,
   ),
 ]
 
@@ -93,19 +83,16 @@ pub fn start(
   start_place.place_of_row(tables:, location_id: dungeon.start_location_id)
 }
 
-/// The place the dungeon's exit returns a player to. `Error(Nil)` for a return world of 0.
-pub fn return_place(dungeon dungeon: Dungeon) -> Result(Place, Nil) {
-  start_place.place(
-    world_id: dungeon.return_world_id,
-    world_zone_id: dungeon.return_zone_id,
-    x: dungeon.return_x,
-    y: dungeon.return_y,
-    z: dungeon.return_z,
-    facing: Facing(yaw: dungeon.return_yaw, pitch: 0.0, roll: 0.0),
-  )
+/// The place the dungeon's exit returns a player to. `Error(Nil)` for tables without the
+/// row, which `requirements` refuses at load.
+pub fn return_place(
+  tables tables: table_store.Tables,
+  dungeon dungeon: Dungeon,
+) -> Result(Place, Nil) {
+  start_place.place_of_row(tables:, location_id: dungeon.return_location_id)
 }
 
-/// Each dungeon's start row must be in the tables.
+/// Each dungeon's start and return rows must be in the tables.
 pub fn requirements() -> List(table_store.Requirement) {
   [
     table_store.Requirement(
@@ -113,11 +100,11 @@ pub fn requirements() -> List(table_store.Requirement) {
       column: "WorldLocation2 id",
       to_table: "WorldLocation2",
       missing: fn(tables) {
-        list.filter_map(dungeons, fn(dungeon) {
-          case start(tables:, dungeon:) {
-            Ok(_) -> Error(Nil)
-            Error(Nil) -> Ok(dungeon.start_location_id)
-          }
+        list.flat_map(dungeons, fn(dungeon) {
+          [dungeon.start_location_id, dungeon.return_location_id]
+        })
+        |> list.filter(fn(location_id) {
+          start_place.place_of_row(tables:, location_id:) == Error(Nil)
         })
       },
     ),

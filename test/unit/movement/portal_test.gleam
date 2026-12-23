@@ -2,8 +2,10 @@
 //// Expected values come from these places.
 //// - `Creature2.33528`: the entrance of the Ruins of Kel Voreth, a portal of InstancePortal 26,
 ////   which holds a type of 0 and a minimum level of 22. Its Creature2DisplayInfo row 22237 has a
-////   hit radius of 4.0. The radius the player walks into is half of it, 2 m (another server's
-////   rule, and a marked guess).
+////   hit radius of 4.0. The player is inside within that radius on the ground and 42 m of its
+////   origin in height, half of the vortex model's 83 m (this project's marked guess).
+//// - `WorldLocation2 24997`: the floor of the stairs beside the entrance, at y -817.8, 23 m
+////   below the portal's stored y of -794.98.
 //// - `opcode.0x164`: the dialog the server shows, its 82 bits. Allowed difficulties bit 0 is
 ////   Normal; an existing difficulty of 2 is no saved instance.
 //// - `opcode.0xd3`: the server hides the dialog of a portal that is not of type 1.
@@ -36,7 +38,9 @@ import genesis_prime/shared/player/departures
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/leave
 import genesis_prime/unit/readiness
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
@@ -77,6 +81,16 @@ fn along_x(unit unit: unit_state.State, metres metres: Float) -> Place {
     x: start_place.x(at) +. metres,
     y: start_place.y(at),
     z: start_place.z(at),
+  )
+}
+
+/// `place` moved up by `metres`.
+fn up(place place: Place, metres metres: Float) -> Place {
+  start_place.moved(
+    place:,
+    x: start_place.x(place),
+    y: start_place.y(place) +. metres,
+    z: start_place.z(place),
   )
 }
 
@@ -197,6 +211,26 @@ pub fn walking_into_the_entrance_asks_once_and_again_only_after_leaving_it_test(
   let #(_, outs) = walked(unit: away, to: inside)
   assert asked(outs) as "back in after leaving asks again"
 
+  // The portal's origin is the middle of its vortex, so the floor is far below it.
+  list.each(
+    [
+      #("the stairs' floor, 23 m below the origin", 23.0, True),
+      #("a ledge 43 m below the origin", 43.0, False),
+      #("a ledge 43 m above the origin", -43.0, False),
+    ],
+    fn(row) {
+      let #(why, metres, asks) = row
+      let unit =
+        seeing(
+          unit: near,
+          creature_id: entrance_creature,
+          place: up(place: entrance, metres:),
+        )
+      let #(_, outs) = walked(unit:, to: inside)
+      assert asked(outs) == asks as why
+    },
+  )
+
   let low =
     seeing(
       unit: player(level: 21),
@@ -215,6 +249,42 @@ pub fn walking_into_the_entrance_asks_once_and_again_only_after_leaving_it_test(
   let dead = unit_state.State(..near, life: player_life_support.dead())
   let #(_, outs) = walked(unit: dead, to: inside)
   assert dialog_frames(outs) == [] as "a dead player's move is dropped"
+}
+
+/// `opcode.0xd3`: the client leaves the dialog open unless the server hides it.
+pub fn a_player_moved_out_of_the_entrance_has_the_dialog_hidden_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let start = player(level: 22)
+  let inside =
+    seeing(unit: start, creature_id: entrance_creature, place: here(start))
+  let beside =
+    seeing(
+      unit: start,
+      creature_id: entrance_creature,
+      place: along_x(unit: start, metres: 5.0),
+    )
+  let left = fn(unit: unit_state.State) {
+    leave.left(
+      entered: unit,
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+    ).1
+  }
+  assert hidden(left(inside)) as "a leave of the map from inside"
+  assert dialog_frames(left(beside)) == [] as "a leave from outside"
+
+  let placed = fn(unit: unit_state.State, place: Place) {
+    projector_step.placed_at(
+      entered: unit,
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      place:,
+    ).1
+  }
+  assert hidden(placed(inside, along_x(unit: start, metres: 50.0)))
+    as "the server places the player outside"
+  assert asked(placed(beside, along_x(unit: start, metres: 5.0)))
+    as "the server places the player inside"
 }
 
 /// Normal difficulty, as the stock dialog sends it.
@@ -299,7 +369,7 @@ pub fn a_portal_answer_the_client_could_not_give_is_refused_test() -> Nil {
       seeing(
         unit: start,
         creature_id: entrance_creature,
-        place: along_x(unit: start, metres: 3.0),
+        place: along_x(unit: start, metres: 5.0),
       ),
       normal(),
     ),
@@ -382,11 +452,12 @@ pub fn the_exit_portals_finished_cast_returns_the_player_beside_the_entrance_tes
   let assert Ok(from_entrance) =
     float.square_root(
       square(start_place.x(to) -. -756.6497)
-      +. square(start_place.y(to) -. -794.9814)
       +. square(start_place.z(to) -. -435.6624),
     )
-  assert from_entrance >. 2.0 as "outside the entrance's radius: no dialog"
+  assert from_entrance >. 4.0 as "outside the entrance's radius: no dialog"
   assert from_entrance <. 10.0 as "beside the entrance"
+  assert float.absolute_value(start_place.y(to) -. -817.8) <. 0.1
+    as "on the floor of the stairs, not at the portal's own height"
   let #(_, outs) = fired(unit: leaving, timer: departures.timer)
   let assert [out.ToCharacter(character_message.MapChange(move:, ..))] = outs
     as "the departure asks the character for the map change"

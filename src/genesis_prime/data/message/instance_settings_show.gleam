@@ -20,6 +20,9 @@ pub type InstanceSettingsShow {
   InstanceSettingsShow(
     unit_id: Int,
     allowed_difficulties: Int,
+    /// Open: What did the nine flag bits the client does not read mean? Bit 0
+    /// lets the player choose level scaling and bit 9 says the instance has
+    /// prime levels (opcode.0x164).
     flags: Int,
     existing_difficulty: Int,
     max_prime_level_world: Int,

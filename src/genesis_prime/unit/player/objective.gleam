@@ -55,7 +55,9 @@ pub fn used(
     )
   let exit =
     dungeon.by_exit(creature_id: target.creature_id)
-    |> result.try(dungeon.return_place)
+    |> result.try(fn(built) {
+      dungeon.return_place(tables: unit_settings.tables, dungeon: built)
+    })
   let #(entered, told) = counted(entered:, unit_settings:, now:, event:)
   let to = case landing, entered.departing {
     Ok(place), _ -> Some(place)
