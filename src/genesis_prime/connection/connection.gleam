@@ -724,6 +724,7 @@ fn character_intent(
     | intent_character.AccountItemTake(..)
     | intent_character.ChairSit(..)
     | intent_character.GuildRegister(..)
+    | intent_character.Mail(..)
     | intent_character.Trade(..) ->
       connection_link_host.taken(
         session:,
@@ -855,15 +856,6 @@ fn character_intent(
         session:,
         now:,
         message: character_message.Friended(
-          asked:,
-          own_realm: session.settings.realm_id,
-        ),
-      )
-    intent_character.Mail(asked:) ->
-      connection_character.taken(
-        session:,
-        now:,
-        message: character_message.Mailed(
           asked:,
           own_realm: session.settings.realm_id,
         ),

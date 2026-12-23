@@ -3,8 +3,9 @@
 //// answers each id, the notice of a mail that arrived, and the gaps the plain mail states.
 //// Expected values come from these places.
 //// - `0x1406b33f0.inbox_fields`: the client's inbox merges the mails of a 0x05A3
-////   by id and ignores an id it holds, so the server lists every due row and a repeat adds
-////   nothing; the entry's values are the server's choices named in `mail.entry_of`.
+////   by id and ignores an id it holds, so the entry lists every due row and a later read tells
+////   only the rows the client lacks; the entry's values are the server's choices named in
+////   `mail.entry_of`.
 //// - `opcode.0x5a3`: the 1-bit new-mail flag, the u32 count and the entries; the notice of an
 ////   arrival is a 0x05A3 with the flag set (the client raises its event only for added mail).
 //// - `0x14062b0b0`, `opcode.0x122`: an open sets the read flag in the client and raises `MailRead`
@@ -86,18 +87,21 @@ pub fn mail_rule_inbox_lists_every_due_row_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules) = support.a_player(credits: purse)
   let #(held, outs) = entered(state:, rules:)
+  let listing =
+    character_ask.ListingMail(listing: mail.PlayBegins(own_realm: support.realm()))
   assert outs
     == [
       Ask(
-        request: store.Mail(request: store.ListDueMail(
+        request: store.Mail(request: store.SettleMail(
+          account_id: rules.account_id,
           character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
         )),
-        kind: character_ask.ListingMail(own_realm: support.realm()),
+        kind: listing,
       ),
     ]
     as "the entry asks the store for the rows due for the character, and nothing else"
-  assert held.asking
-    == Some(character_ask.ListingMail(own_realm: support.realm()))
+  assert held.asking == Some(listing)
     as "the character holds the read as the ask in flight"
   // Three rows, a read one among them: one frame, the new-mail flag clear, each row's read flag.
   let few = rows(count: 3)
@@ -149,7 +153,7 @@ pub fn mail_rule_open_asks_the_store_and_sends_nothing_test() -> Nil {
     )
   assert outs == [support.open_ask(state:, rules:, mail_ids: [3, 5])]
     as "an open asks the store to mark the ids read, for this character, and nothing else"
-  assert held.asking == Some(character_ask.OpeningMail)
+  assert held.asking == Some(character_ask.OpeningMail(seq: 1))
     as "the character holds the open as the ask in flight"
   let #(done, outs) =
     support.mail_answered(
@@ -168,8 +172,10 @@ pub fn mail_rule_open_asks_the_store_and_sends_nothing_test() -> Nil {
       rules:,
       asked: mail.Opens(message: MailOpen(mail_ids: [])),
     )
-  assert outs == [] as "an open of no id does nothing"
-  assert same == state as "an open of no id leaves the character as it was"
+  assert support.asks_nothing(outs:) && support.written(outs:) == []
+    as "an open of no id asks nothing and writes nothing"
+  assert support.settled(outs:) == [1] as "the intent is settled"
+  assert same.asking == None as "no ask is in flight"
 }
 
 // ---- 3. the delete ----
@@ -188,7 +194,7 @@ pub fn mail_rule_delete_answers_5a7_per_removed_id_and_71_per_missing_test() -> 
   // store's own.
   assert outs == [support.delete_ask(state:, rules:, mail_ids: ids)]
     as "a delete asks the store to remove the ids of this character, and nothing else"
-  assert held.asking == Some(character_ask.DeletingMail(mail_ids: ids))
+  assert held.asking == Some(character_ask.DeletingMail(mail_ids: ids, seq: 1))
     as "the character holds the delete as the ask in flight"
   // The store removed 3 and 8: each gets a 0x05A7, and 5 gets result 71.
   let #(done, outs) =
@@ -263,6 +269,28 @@ pub fn mail_rule_delete_unread_mail_is_allowed_test() -> Nil {
 pub fn mail_rule_notice_sends_one_5a3_with_the_new_flag_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, rules) = support.a_player(credits: purse)
+  // The entry's read found no mail, so the client lacks the one saved after it.
+  let #(held, _) = entered(state:, rules:)
+  let #(listed, _) =
+    support.mail_answered(state: held, rules:, answer: store.DueMail(mails: []))
+  let told = fn(state) {
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Told(tell: chat_tell.MailWaiting),
+    )
+  }
+  let due =
+    store.DueMail(mails: [
+      support.stored(
+        mail_id: 9,
+        sender: 77,
+        subject: "Hi",
+        body: "There",
+        read: False,
+      ),
+    ])
   let entry =
     support.entry(
       mail_id: 9,
@@ -271,30 +299,17 @@ pub fn mail_rule_notice_sends_one_5a3_with_the_new_flag_test() -> Nil {
       body: "There",
       read: False,
     )
-  let #(held, outs) =
-    character_rule.step(
-      state:,
-      rules:,
-      now: world_entry_support.now(),
-      message: character_message.Told(tell: chat_tell.MailArrived(mail: entry)),
-    )
+  let #(held, _) = told(listed)
+  let #(seen, outs) = support.mail_answered(state: held, rules:, answer: due)
   let assert [inbox] = support.inboxes_of(outs:)
   assert inbox.new_mail == 1 as "the notice sets the new-mail flag"
   assert inbox.mails == [entry] as "the notice carries the one mail"
   assert list.length(support.written(outs:)) == 1 as "one frame is written"
   assert support.asks_nothing(outs:) as "no ask is made"
-  assert held == state
-    as "the character holds no set of the ids it listed: the client merges by id"
-  // The same mail told twice is two frames the client merges to one.
-  let #(_, again) =
-    character_rule.step(
-      state: held,
-      rules:,
-      now: world_entry_support.now(),
-      message: character_message.Told(tell: chat_tell.MailArrived(mail: entry)),
-    )
-  assert support.mails_of(outs: again) == [entry]
-    as "a repeat is told like the first"
+  // A second tell reads the same rows, which the client now holds.
+  let #(held, _) = told(seen)
+  let #(_, again) = support.mail_answered(state: held, rules:, answer: due)
+  assert support.written(outs: again) == [] as "a mail held is not told again"
 }
 
 // ---- 5. the gaps ----
@@ -307,8 +322,8 @@ pub fn mail_rule_gaps_list_what_is_not_built_test() -> Nil {
   let text = string.join(list.map(entries, fn(entry) { entry.missing }), "\n")
   list.each(
     [
-      "gift", "cash on delivery", "attachment", "return", "expir", "cap",
-      "ignore", "faction", "sort", "timed",
+      "cash on delivery", "return", "expir", "cap", "ignore", "faction", "sort",
+      "timed", "every attachment", "time limit",
     ],
     fn(words) {
       assert string.contains(text, words)

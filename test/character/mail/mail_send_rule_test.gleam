@@ -11,10 +11,11 @@
 //// - `opcode.0x5a2`, `opcode.0x919`: a refusal is one 0x05A2, a send saved is one 0x0919 and
 ////   no 0x05A2.
 //// The choices the client cannot settle are named in each test: the action number a refusal
-//// carries, the realm rule, the faction rule, the speeds that are due at once, the gift, the
-//// cash on delivery and the item ids the server does not carry.
+//// carries, the realm rule, the faction rule, the speeds that are due at once and the cash on
+//// delivery the server does not carry. A send with a gift or an item is in
+//// `mail_goods_rule_test`.
 
-import genesis_prime/character/character_rule.{Ask, Chatted}
+import genesis_prime/character/character_rule.{Ask}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/mail/mail
 import genesis_prime/data/message/mail_send.{MailSend}
@@ -25,6 +26,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/string
+import support/character_rule_driver_support as driver
 import support/friendship_support
 import support/mail_support as support
 import tools/owned_test
@@ -36,7 +38,9 @@ const purse = 500
 /// The result numbers the rule sends, from `GameLib.CodeEnumGenericError.mail_results`.
 const cannot_find_player = 53
 
-const failed_to_create = 54
+const mailbox_out_of_range = 65
+
+const invalid_inventory_slot = 68
 
 const insufficient_funds = 67
 
@@ -314,7 +318,7 @@ pub fn mail_rule_speed_3_gives_101_test() -> Nil {
   assert held == state as "the character is as it was"
 }
 
-// ---- 7. what the server does not carry ----
+// ---- 7. what a plain send may not hold ----
 
 pub fn mail_rule_gift_or_attachment_value_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
@@ -327,29 +331,32 @@ pub fn mail_rule_gift_or_attachment_value_is_refused_test() -> Nil {
     assert support.asks_nothing(outs:) as { what <> " asks nothing" }
     assert held == state as { what <> " takes no money" }
   }
-  // Money in the gift box: the server carries none (a marked guess, listed in `gaps()`).
-  refused("a gift", MailSend(..plain, gift_amount: 1), failed_to_create)
+  // Money and an item need a mailbox in reach, and the facts hold no unit; an item id names an
+  // item in the bags, and this one names none.
+  refused("a gift", MailSend(..plain, gift_amount: 1), mailbox_out_of_range)
   refused(
     "a large gift",
     MailSend(..plain, gift_amount: 1_000_000),
-    failed_to_create,
+    mailbox_out_of_range,
   )
-  // Cash on delivery, an item id and a mailbox unit: the server carries none.
+  refused(
+    "an item id",
+    MailSend(..plain, item_ids: <<7:size(64)-little, 0:size(576)>>),
+    invalid_inventory_slot,
+  )
+  // Cash on delivery: the server carries none (listed in `gaps()`).
   refused(
     "cash on delivery",
     MailSend(..plain, cash_on_delivery_amount: 5),
     cannot_send_attachments,
   )
-  refused(
-    "an item id",
-    MailSend(..plain, item_ids: <<7:size(64)-little, 0:size(576)>>),
-    cannot_send_attachments,
+  // A mailbox unit on a mail with neither is not read.
+  support.finding(
+    state:,
+    rules:,
+    message: MailSend(..plain, mailbox_unit_id: 3),
   )
-  refused(
-    "a mailbox unit",
-    MailSend(..plain, mailbox_unit_id: 3),
-    cannot_send_attachments,
-  )
+  Nil
 }
 
 // ---- 8. the notice ----
@@ -373,25 +380,10 @@ pub fn mail_rule_notice_is_watch_tell_unwatch_test() -> Nil {
     )
   let watch = mail.arrival_watch
   let target = step.CharacterNamed(folded_name: "zed qu")
-  let entry =
-    support.entry(
-      mail_id: 9,
-      sender: support.own_number(state:),
-      subject:,
-      body:,
-      read: False,
-    )
-  let told =
-    list.filter_map(outs, fn(out) {
-      case out {
-        Chatted(effect:) -> Ok(effect)
-        _ -> Error(Nil)
-      }
-    })
-  assert told
+  assert driver.seen(outs).chatted
     == [
       chat.Watch(watch:, target:),
-      chat.TellWatched(watch:, tell: chat_tell.MailArrived(mail: entry)),
+      chat.TellWatched(watch:, tell: chat_tell.MailWaiting),
       chat.Unwatch(watch:),
     ]
     as "the notice is a watch of the recipient's name, one tell through it and the end of the watch"

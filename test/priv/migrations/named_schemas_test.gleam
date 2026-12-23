@@ -55,6 +55,7 @@ const table_schemas = [
   #("guild", "character"),
   #("guild_member", "character"),
   #("guild_rank", "character"),
+  #("mail_item", "character"),
   #("residence", "character"),
   #("service_writer", "character"),
   #("support_report", "character"),

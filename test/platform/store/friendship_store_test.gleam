@@ -247,13 +247,28 @@ pub fn friendship_store_find_by_name_test() -> Nil {
       path: 2,
     )
   assert find(store:, name: character_name.fold("zED qU"))
-    == CharacterFound(character_id: store.character_id(mine), name: "Zed Qu")
-    as "a name in another case finds the character, with its name as stored"
+    == CharacterFound(
+      character_id: store.character_id(mine),
+      account_id: account,
+      name: "Zed Qu",
+      faction_id: 166,
+    )
+    as "a name in another case finds the character, with its name as stored and its faction"
   assert find(store:, name: character_name.fold("ABE CD"))
-    == CharacterFound(character_id: store.character_id(theirs), name: "Abe Cd")
+    == CharacterFound(
+      character_id: store.character_id(theirs),
+      account_id: account,
+      name: "Abe Cd",
+      faction_id: 166,
+    )
     as "and the other character by its own name"
   assert find(store:, name: character_name.fold("éB cD"))
-    == CharacterFound(character_id: store.character_id(accented), name: "Éb Cd")
+    == CharacterFound(
+      character_id: store.character_id(accented),
+      account_id: account,
+      name: "Éb Cd",
+      faction_id: 166,
+    )
     as "a letter beyond A to Z folds as the unique index folds it"
   assert find(store:, name: character_name.fold("Nobody Here"))
     == CharacterNotFound

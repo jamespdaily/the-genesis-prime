@@ -75,7 +75,8 @@ import gleam/list
 ///   (genesis_prime/shared/spell/crowd_control).
 /// - A Class row for each playable class and a Spell4 row for each of its two attack spells
 ///   (genesis_prime/unit/spell/class_attack).
-/// - GameFormula row 860, the credits a plain mail costs (genesis_prime/character/mail/mail).
+/// - GameFormula rows 860 to 863, the price of a send, and row 237, the reach of a mailbox
+///   (genesis_prime/character/mail/mail).
 /// - The ChallengeTier row of each tier a Challenge row names, its TargetGroup row and its
 ///   RewardTrack row (genesis_prime/character/challenge/challenge).
 /// - GameFormula row 952, the factor of a flight's fare (genesis_prime/character/flight_purchase).

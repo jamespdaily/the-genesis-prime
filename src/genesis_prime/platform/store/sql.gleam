@@ -596,6 +596,78 @@ returning item_guid;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `bring_mail_home` query
+/// defined in `./src/genesis_prime/platform/store/sql/bring_mail_home.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type BringMailHomeRow {
+  BringMailHomeRow(held: Int)
+}
+
+/// Gives the character `$1` of the account `$2` each mail it sent whose recipient was deleted: due
+/// at once, unread, with no sender, not returnable and never running out. It changes only while the
+/// character is still held by the login that asks, that is while its `session_epoch` ($3) is still
+/// the one that login was told (load_character.sql). A mail with no recipient is touched by no other
+/// character, so the character's row lock orders it. The row it returns says whether the statement
+/// found the character held (`held`, 0 or 1).
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, and list_due_mail.sql
+/// and list_due_mail_items.sql follow it there.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn bring_mail_home(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+) -> Result(pog.Returned(BringMailHomeRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(BringMailHomeRow(held:))
+  }
+
+  "-- Gives the character `$1` of the account `$2` each mail it sent whose recipient was deleted: due
+-- at once, unread, with no sender, not returnable and never running out. It changes only while the
+-- character is still held by the login that asks, that is while its `session_epoch` ($3) is still
+-- the one that login was told (load_character.sql). A mail with no recipient is touched by no other
+-- character, so the character's row lock orders it. The row it returns says whether the statement
+-- found the character held (`held`, 0 or 1).
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, and list_due_mail.sql
+-- and list_due_mail_items.sql follow it there.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+home as (
+  update character_mail
+  set recipient_id = character_mail.sender_id,
+      sender_id = null,
+      returnable = false,
+      expires_at = null,
+      deliver_at = now(),
+      read_at = null
+  where character_mail.sender_id in (select character_id from allowed)
+    and character_mail.recipient_id is null
+  returning character_mail.mail_id
+)
+select (select count(*) from allowed)::int as held;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `buy_from_vendor` query
 /// defined in `./src/genesis_prime/platform/store/sql/buy_from_vendor.sql`.
 ///
@@ -2326,6 +2398,67 @@ returning item.item_guid;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `delete_character_mail` query
+/// defined in `./src/genesis_prime/platform/store/sql/delete_character_mail.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type DeleteCharacterMailRow {
+  DeleteCharacterMailRow(mail_id: Int)
+}
+
+/// Deletes the mail that ends with the character `$1`: mail to it that holds no goods, and any mail
+/// that no character can receive once it is gone (to it from a character that was deleted, or from it
+/// to one that was), with its items. Mail that holds goods of a sender who still exists stays, and
+/// the character's delete empties its recipient. Mail it sent to a character that exists stays too.
+///
+/// It runs after lock_character_mail.sql and before delete_character.sql in one transaction.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn delete_character_mail(
+  db: pog.Connection,
+  mail_recipient_id: Int,
+) -> Result(pog.Returned(DeleteCharacterMailRow), pog.QueryError) {
+  let decoder = {
+    use mail_id <- decode.field(0, decode.int)
+    decode.success(DeleteCharacterMailRow(mail_id:))
+  }
+
+  "-- Deletes the mail that ends with the character `$1`: mail to it that holds no goods, and any mail
+-- that no character can receive once it is gone (to it from a character that was deleted, or from it
+-- to one that was), with its items. Mail that holds goods of a sender who still exists stays, and
+-- the character's delete empties its recipient. Mail it sent to a character that exists stays too.
+--
+-- It runs after lock_character_mail.sql and before delete_character.sql in one transaction.
+with ended as (
+  select mail.mail_id
+  from character_mail as mail
+  where (mail.recipient_id = $1 and mail.sender_id is null)
+    or (mail.sender_id = $1 and mail.recipient_id is null)
+    or (
+      mail.recipient_id = $1
+      and mail.gift_credits = 0
+      and not exists (select 1 from mail_item as item where item.mail_id = mail.mail_id)
+    )
+),
+items as (
+  delete from mail_item
+  where mail_id in (select mail_id from ended)
+  returning mail_id
+)
+delete from character_mail
+where mail_id in (select mail_id from ended)
+returning mail_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(mail_recipient_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `delete_expired_character_items` query
 /// defined in `./src/genesis_prime/platform/store/sql/delete_expired_character_items.sql`.
 ///
@@ -2432,15 +2565,16 @@ pub type DeleteMailRow {
 /// Each mail of the character `$1` of the account `$2` named in the list `$4` deleted. It changes
 /// only while the character is still held by the login that asks, that is while its
 /// `session_epoch` ($3) is still the one that login was told (load_character.sql). Another
-/// character's mail, an id deleted already and a mail not yet due (`deliver_at` after now, as
-/// mark_mail_read.sql and list_due_mail.sql take it) change nothing and are not returned: the
-/// client was never shown a mail not due, so it cannot name one.
+/// character's mail, an id deleted already, a mail that holds credits or an item and a mail not yet
+/// due (`deliver_at` after now, as mark_mail_read.sql and list_due_mail.sql take it) change nothing
+/// and are not returned: the client was never shown a mail not due, so it cannot name one.
 /// The account's id is in the statement, as for a load.
 /// The row it returns says whether the statement found the character (`held`, 0 or 1) and the
 /// ids of the mail it deleted, ascending.
 ///
-/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
-/// a login that is raising the epoch and then reads the epoch that login stored.
+/// The statement runs after lock_character_for_save.sql and lock_mail.sql in one transaction, so it
+/// waits for a login that is raising the epoch and then reads the epoch that login stored, and its
+/// mails are locked by ascending id.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -2461,15 +2595,16 @@ pub fn delete_mail(
   "-- Each mail of the character `$1` of the account `$2` named in the list `$4` deleted. It changes
 -- only while the character is still held by the login that asks, that is while its
 -- `session_epoch` ($3) is still the one that login was told (load_character.sql). Another
--- character's mail, an id deleted already and a mail not yet due (`deliver_at` after now, as
--- mark_mail_read.sql and list_due_mail.sql take it) change nothing and are not returned: the
--- client was never shown a mail not due, so it cannot name one.
+-- character's mail, an id deleted already, a mail that holds credits or an item and a mail not yet
+-- due (`deliver_at` after now, as mark_mail_read.sql and list_due_mail.sql take it) change nothing
+-- and are not returned: the client was never shown a mail not due, so it cannot name one.
 -- The account's id is in the statement, as for a load.
 -- The row it returns says whether the statement found the character (`held`, 0 or 1) and the
 -- ids of the mail it deleted, ascending.
 --
--- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
--- a login that is raising the epoch and then reads the epoch that login stored.
+-- The statement runs after lock_character_for_save.sql and lock_mail.sql in one transaction, so it
+-- waits for a login that is raising the epoch and then reads the epoch that login stored, and its
+-- mails are locked by ascending id.
 with allowed as (
   select character.character_id
   from character
@@ -2482,6 +2617,8 @@ removed as (
   where character_mail.recipient_id in (select character_id from allowed)
     and character_mail.mail_id = any($4::bigint[])
     and character_mail.deliver_at <= now()
+    and character_mail.gift_credits = 0
+    and not exists (select 1 from mail_item as item where item.mail_id = character_mail.mail_id)
   returning character_mail.mail_id
 )
 select
@@ -2493,6 +2630,62 @@ select
   |> pog.parameter(pog.int(character_account_id))
   |> pog.parameter(pog.int(character_session_epoch))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `empty_mail_gift` query
+/// defined in `./src/genesis_prime/platform/store/sql/empty_mail_gift.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type EmptyMailGiftRow {
+  EmptyMailGiftRow(mail_id: Int)
+}
+
+/// Takes the credits out of the mail `$2` of the character `$1` when it is due and holds exactly `$3`,
+/// above 0, and marks it read, keeping the moment of one that is read already, and not returnable. No
+/// row means the mail is not so, and the transaction is then rolled back.
+///
+/// It runs after lock_character_for_save.sql, lock_mail.sql and set_currency.sql in one transaction;
+/// set_currency.sql puts the same credits in the purse, for the current login alone.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn empty_mail_gift(
+  db: pog.Connection,
+  recipient_id: Int,
+  mail_id: Int,
+  gift_credits: Int,
+) -> Result(pog.Returned(EmptyMailGiftRow), pog.QueryError) {
+  let decoder = {
+    use mail_id <- decode.field(0, decode.int)
+    decode.success(EmptyMailGiftRow(mail_id:))
+  }
+
+  "-- Takes the credits out of the mail `$2` of the character `$1` when it is due and holds exactly `$3`,
+-- above 0, and marks it read, keeping the moment of one that is read already, and not returnable. No
+-- row means the mail is not so, and the transaction is then rolled back.
+--
+-- It runs after lock_character_for_save.sql, lock_mail.sql and set_currency.sql in one transaction;
+-- set_currency.sql puts the same credits in the purse, for the current login alone.
+update character_mail
+set gift_credits = 0,
+    returnable = false,
+    read_at = coalesce(read_at, now())
+where mail_id = $2
+  and recipient_id = $1
+  and deliver_at <= now()
+  and gift_credits = $3
+  and $3::bigint > 0
+returning mail_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(recipient_id))
+  |> pog.parameter(pog.int(mail_id))
+  |> pog.parameter(pog.int(gift_credits))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -2648,15 +2841,21 @@ where login_name = $1;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type FindCharacterByNameRow {
-  FindCharacterByNameRow(character_id: Int, name: String)
+  FindCharacterByNameRow(
+    character_id: Int,
+    account_id: Int,
+    name: String,
+    faction_id: Int,
+  )
 }
 
-/// The character with the name `$1`, as the name is folded (`character_name.fold`): the id and the
-/// name as stored. A name that another character holds in any case is the one character, because
-/// the unique index on lower(name collate "und-x-icu") (migration 0005) allows one row for each
-/// folded name; the statement compares the same expression, so that index serves it. No row means
-/// no character has the name. It changes nothing and takes no lock: a character deleted after
-/// the answer is met by the write that names it (character_friendship_other_character_exists).
+/// The character with the name `$1`, as the name is folded (`character_name.fold`): the id, the
+/// account, the name as stored and the faction. A name that another character holds in any case is the one
+/// character, because the unique index on lower(name collate "und-x-icu") (migration 0005) allows
+/// one row for each folded name; the statement compares the same expression, so that index serves
+/// it. No row means no character has the name. It changes nothing and takes no lock: a character
+/// deleted after the answer is met by the write that names it
+/// (character_friendship_other_character_exists).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -2667,17 +2866,25 @@ pub fn find_character_by_name(
 ) -> Result(pog.Returned(FindCharacterByNameRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
-    use name <- decode.field(1, decode.string)
-    decode.success(FindCharacterByNameRow(character_id:, name:))
+    use account_id <- decode.field(1, decode.int)
+    use name <- decode.field(2, decode.string)
+    use faction_id <- decode.field(3, decode.int)
+    decode.success(FindCharacterByNameRow(
+      character_id:,
+      account_id:,
+      name:,
+      faction_id:,
+    ))
   }
 
-  "-- The character with the name `$1`, as the name is folded (`character_name.fold`): the id and the
--- name as stored. A name that another character holds in any case is the one character, because
--- the unique index on lower(name collate \"und-x-icu\") (migration 0005) allows one row for each
--- folded name; the statement compares the same expression, so that index serves it. No row means
--- no character has the name. It changes nothing and takes no lock: a character deleted after
--- the answer is met by the write that names it (character_friendship_other_character_exists).
-select character_id, name
+  "-- The character with the name `$1`, as the name is folded (`character_name.fold`): the id, the
+-- account, the name as stored and the faction. A name that another character holds in any case is the one
+-- character, because the unique index on lower(name collate \"und-x-icu\") (migration 0005) allows
+-- one row for each folded name; the statement compares the same expression, so that index serves
+-- it. No row means no character has the name. It changes nothing and takes no lock: a character
+-- deleted after the answer is met by the write that names it
+-- (character_friendship_other_character_exists).
+select character_id, account_id, name, faction_id
 from character
 where lower(name collate \"und-x-icu\") = $1;
 "
@@ -3440,13 +3647,14 @@ pub type ListDueMailRow {
     subject: String,
     body: String,
     read: Bool,
+    gift_credits: Int,
   )
 }
 
 /// The mail of the character `$1` that is due: every mail row for it whose `deliver_at` has come,
 /// whoever sent it, in ascending id, with the sender's id (0 when the sender was deleted), the
-/// subject, the body and whether it was opened (`read_at` is set). It changes nothing and takes
-/// no lock.
+/// subject, the body, whether it was opened (`read_at` is set) and the credits it holds. It changes
+/// nothing and takes no lock.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -3461,19 +3669,28 @@ pub fn list_due_mail(
     use subject <- decode.field(2, decode.string)
     use body <- decode.field(3, decode.string)
     use read <- decode.field(4, decode.bool)
-    decode.success(ListDueMailRow(mail_id:, sender_id:, subject:, body:, read:))
+    use gift_credits <- decode.field(5, decode.int)
+    decode.success(ListDueMailRow(
+      mail_id:,
+      sender_id:,
+      subject:,
+      body:,
+      read:,
+      gift_credits:,
+    ))
   }
 
   "-- The mail of the character `$1` that is due: every mail row for it whose `deliver_at` has come,
 -- whoever sent it, in ascending id, with the sender's id (0 when the sender was deleted), the
--- subject, the body and whether it was opened (`read_at` is set). It changes nothing and takes
--- no lock.
+-- subject, the body, whether it was opened (`read_at` is set) and the credits it holds. It changes
+-- nothing and takes no lock.
 select
   mail_id,
   coalesce(sender_id, 0)::bigint as sender_id,
   subject,
   body,
-  (read_at is not null) as read
+  (read_at is not null) as read,
+  gift_credits
 from character_mail
 where recipient_id = $1
   and deliver_at <= now()
@@ -3481,6 +3698,77 @@ order by mail_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(recipient_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `list_due_mail_items` query
+/// defined in `./src/genesis_prime/platform/store/sql/list_due_mail_items.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ListDueMailItemsRow {
+  ListDueMailItemsRow(
+    mail_id: Int,
+    item_guid: Int,
+    item2_id: Int,
+    stack_count: Int,
+    random_stats: Int,
+    charges: Int,
+    item_flags: Int,
+  )
+}
+
+/// The items of the mail of the character `$1` that is due (list_due_mail.sql), by the mail's id and
+/// then by position. It changes nothing and takes no lock. A mail that came since that list has
+/// items here that no listed mail holds; the caller leaves them out.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn list_due_mail_items(
+  db: pog.Connection,
+  mail_recipient_id: Int,
+) -> Result(pog.Returned(ListDueMailItemsRow), pog.QueryError) {
+  let decoder = {
+    use mail_id <- decode.field(0, decode.int)
+    use item_guid <- decode.field(1, decode.int)
+    use item2_id <- decode.field(2, decode.int)
+    use stack_count <- decode.field(3, decode.int)
+    use random_stats <- decode.field(4, decode.int)
+    use charges <- decode.field(5, decode.int)
+    use item_flags <- decode.field(6, decode.int)
+    decode.success(ListDueMailItemsRow(
+      mail_id:,
+      item_guid:,
+      item2_id:,
+      stack_count:,
+      random_stats:,
+      charges:,
+      item_flags:,
+    ))
+  }
+
+  "-- The items of the mail of the character `$1` that is due (list_due_mail.sql), by the mail's id and
+-- then by position. It changes nothing and takes no lock. A mail that came since that list has
+-- items here that no listed mail holds; the caller leaves them out.
+select
+  item.mail_id,
+  item.item_guid,
+  item.item2_id,
+  item.stack_count,
+  item.random_stats,
+  item.charges,
+  item.item_flags
+from mail_item as item
+join character_mail as mail on mail.mail_id = item.mail_id
+where mail.recipient_id = $1
+  and mail.deliver_at <= now()
+order by item.mail_id, item.position;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(mail_recipient_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -5520,6 +5808,58 @@ for no key update;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `lock_character_for_delete` query
+/// defined in `./src/genesis_prime/platform/store/sql/lock_character_for_delete.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LockCharacterForDeleteRow {
+  LockCharacterForDeleteRow(character_id: Int)
+}
+
+/// Takes the row lock of the character `$1` of the account `$2` for its deletion, until the
+/// transaction ends. No row means the account has no such character, and nothing may follow.
+///
+/// The lock is `for update`, which waits for every transaction that has made a row naming the
+/// character (a foreign key's check holds `for key share`) and stops the next one. So the statements
+/// after it read each mail sent to the character, and none comes later: with the lock of
+/// lock_character_for_save.sql, a mail not yet committed was missed, and its goods were left with
+/// neither a recipient nor a sender when both were deleted.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn lock_character_for_delete(
+  db: pog.Connection,
+  character_id: Int,
+  account_id: Int,
+) -> Result(pog.Returned(LockCharacterForDeleteRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    decode.success(LockCharacterForDeleteRow(character_id:))
+  }
+
+  "-- Takes the row lock of the character `$1` of the account `$2` for its deletion, until the
+-- transaction ends. No row means the account has no such character, and nothing may follow.
+--
+-- The lock is `for update`, which waits for every transaction that has made a row naming the
+-- character (a foreign key's check holds `for key share`) and stops the next one. So the statements
+-- after it read each mail sent to the character, and none comes later: with the lock of
+-- lock_character_for_save.sql, a mail not yet committed was missed, and its goods were left with
+-- neither a recipient nor a sender when both were deleted.
+select character_id
+from character
+where character_id = $1 and account_id = $2
+for update;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `lock_character_for_save` query
 /// defined in `./src/genesis_prime/platform/store/sql/lock_character_for_save.sql`.
 ///
@@ -5572,6 +5912,50 @@ for no key update;
   |> pog.query
   |> pog.parameter(pog.int(character_id))
   |> pog.parameter(pog.int(account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `lock_character_mail` query
+/// defined in `./src/genesis_prime/platform/store/sql/lock_character_mail.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LockCharacterMailRow {
+  LockCharacterMailRow(mail_id: Int)
+}
+
+/// Takes the row lock of every mail to or from the character `$1` until the transaction ends, by
+/// ascending id, so two characters who mailed each other are deleted one after the other. It runs
+/// after lock_character_for_delete.sql, which lets no mail to the character come later, and the locks
+/// of its chat channels and its guild.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn lock_character_mail(
+  db: pog.Connection,
+  recipient_id: Int,
+) -> Result(pog.Returned(LockCharacterMailRow), pog.QueryError) {
+  let decoder = {
+    use mail_id <- decode.field(0, decode.int)
+    decode.success(LockCharacterMailRow(mail_id:))
+  }
+
+  "-- Takes the row lock of every mail to or from the character `$1` until the transaction ends, by
+-- ascending id, so two characters who mailed each other are deleted one after the other. It runs
+-- after lock_character_for_delete.sql, which lets no mail to the character come later, and the locks
+-- of its chat channels and its guild.
+select mail_id
+from character_mail
+where recipient_id = $1
+   or sender_id = $1
+order by mail_id
+for update;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(recipient_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -5792,6 +6176,54 @@ for update of guild;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `lock_mail` query
+/// defined in `./src/genesis_prime/platform/store/sql/lock_mail.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LockMailRow {
+  LockMailRow(mail_id: Int)
+}
+
+/// Takes the row lock of each mail of the character `$1` in the list `$2` until the transaction ends,
+/// by ascending id, so the statement after it reads what the last holder left and two transactions
+/// that lock several mails never wait for each other in a circle. It runs after
+/// lock_character_for_save.sql: a character's row is locked before any mail. A mail the character
+/// does not have gives no row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn lock_mail(
+  db: pog.Connection,
+  recipient_id: Int,
+  arg_2: List(Int),
+) -> Result(pog.Returned(LockMailRow), pog.QueryError) {
+  let decoder = {
+    use mail_id <- decode.field(0, decode.int)
+    decode.success(LockMailRow(mail_id:))
+  }
+
+  "-- Takes the row lock of each mail of the character `$1` in the list `$2` until the transaction ends,
+-- by ascending id, so the statement after it reads what the last holder left and two transactions
+-- that lock several mails never wait for each other in a circle. It runs after
+-- lock_character_for_save.sql: a character's row is locked before any mail. A mail the character
+-- does not have gives no row.
+select mail_id
+from character_mail
+where recipient_id = $1
+  and mail_id = any($2::bigint[])
+order by mail_id
+for update;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(recipient_id))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `lock_service_writer` query
 /// defined in `./src/genesis_prime/platform/store/sql/lock_service_writer.sql`.
 ///
@@ -5850,8 +6282,9 @@ pub type MarkMailReadRow {
 /// The row it returns says whether the statement found the character (`held`, 0 or 1) and the
 /// ids of the mail it found, ascending.
 ///
-/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
-/// a login that is raising the epoch and then reads the epoch that login stored.
+/// The statement runs after lock_character_for_save.sql and lock_mail.sql in one transaction, so it
+/// waits for a login that is raising the epoch and then reads the epoch that login stored, and its
+/// mails are locked by ascending id.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -5877,8 +6310,9 @@ pub fn mark_mail_read(
 -- The row it returns says whether the statement found the character (`held`, 0 or 1) and the
 -- ids of the mail it found, ascending.
 --
--- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
--- a login that is raising the epoch and then reads the epoch that login stored.
+-- The statement runs after lock_character_for_save.sql and lock_mail.sql in one transaction, so it
+-- waits for a login that is raising the epoch and then reads the epoch that login stored, and its
+-- mails are locked by ascending id.
 with allowed as (
   select character.character_id
   from character
@@ -6375,6 +6809,94 @@ order by made.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_19))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_20))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `move_items_to_mail` query
+/// defined in `./src/genesis_prime/platform/store/sql/move_items_to_mail.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type MoveItemsToMailRow {
+  MoveItemsToMailRow(item_guid: Int)
+}
+
+/// Moves items of the character `$1` into the mail `$2`: each item of the lists `$3` to `$7` at the
+/// same position (its guid, bag index, Item2, count and flags byte) that is still in the bags as
+/// named and has no moment it runs out leaves the character's rows and becomes a row of the mail
+/// under its guid, with its own random-stat word and charges, at the list's position counted from 0.
+/// A refund is not kept. Bit 3 of the flags is not compared: the end of a refund sets it in
+/// memory alone (item_refund `closed_at`), and the row moves with the flags it has. It returns the
+/// guid of each item moved: fewer than were named means one was not as the request holds it, and the
+/// transaction is then rolled back.
+///
+/// It runs after send_mail.sql in the send's transaction, under the character's row lock, which
+/// every write of its items takes.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn move_items_to_mail(
+  db: pog.Connection,
+  held_character_id: Int,
+  arg_2: Int,
+  arg_3: List(Int),
+  arg_4: List(Int),
+  arg_5: List(Int),
+  arg_6: List(Int),
+  arg_7: List(Int),
+) -> Result(pog.Returned(MoveItemsToMailRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(MoveItemsToMailRow(item_guid:))
+  }
+
+  "-- Moves items of the character `$1` into the mail `$2`: each item of the lists `$3` to `$7` at the
+-- same position (its guid, bag index, Item2, count and flags byte) that is still in the bags as
+-- named and has no moment it runs out leaves the character's rows and becomes a row of the mail
+-- under its guid, with its own random-stat word and charges, at the list's position counted from 0.
+-- A refund is not kept. Bit 3 of the flags is not compared: the end of a refund sets it in
+-- memory alone (item_refund `closed_at`), and the row moves with the flags it has. It returns the
+-- guid of each item moved: fewer than were named means one was not as the request holds it, and the
+-- transaction is then rolled back.
+--
+-- It runs after send_mail.sql in the send's transaction, under the character's row lock, which
+-- every write of its items takes.
+with named as (
+  select item.item_guid, item.bag_index, item.item2_id, item.stack_count, item.item_flags,
+    (item.ordinality - 1)::smallint as position
+  from unnest($3::bigint[], $4::int[], $5::int[], $6::int[], $7::int[])
+    with ordinality as item (item_guid, bag_index, item2_id, stack_count, item_flags, ordinality)
+),
+left_bags as (
+  delete from character_item as held
+  using named
+  where held.item_guid = named.item_guid
+    and held.character_id = $1
+    and held.location = 1
+    and held.bag_index = named.bag_index
+    and held.item2_id = named.item2_id
+    and held.stack_count = named.stack_count
+    and (held.item_flags | 8) = (named.item_flags | 8)
+    and held.expires_at_unix_ms is null
+  returning held.item_guid, held.item2_id, held.stack_count, held.random_stats, held.charges,
+    held.item_flags, named.position
+)
+insert into mail_item (item_guid, mail_id, position, item2_id, stack_count, random_stats, charges, item_flags)
+select item_guid, $2, position, item2_id, stack_count, random_stats, charges, item_flags
+from left_bags
+returning item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(held_character_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -9114,10 +9636,11 @@ pub type SendMailRow {
   SendMailRow(held: Int, mail_id: Int, amount: Int)
 }
 
-/// A plain mail sent, all or none, in one statement: the character `$1` of the account `$2`
-/// lowers the amount it holds of the currency type `$4` by the cost `$6` and one mail row is
-/// inserted for the character `$7` with the sender `$1`, the subject `$8` and the body `$9`,
-/// due `$10` seconds after it is sent. It changes only while the character is still held by the
+/// A mail sent, all or none, in one statement: the character `$1` of the account `$2` lowers the
+/// amount it holds of the currency type `$4` by `$6`, the price of the mail and the credits `$11`
+/// it carries together, and one mail row is inserted for the character `$7` with the sender `$1`,
+/// the subject `$8`, the body `$9` and the credits `$11`, due `$10` seconds after it is sent and
+/// running out `$12` days after it is sent. It changes only while the character is still held by the
 /// login that asks, that is while its `session_epoch` ($3) is still the one that login was told
 /// (load_character.sql), only while the character holds exactly `$5` of that currency (the total
 /// the login holds) and at least `$6`; otherwise it changes nothing. A character with no row for
@@ -9129,6 +9652,8 @@ pub type SendMailRow {
 /// The row it returns says whether the statement found the character held with the credits
 /// (`held`, 0 or 1), the mail's id and the amount the character holds after the cost. They are 0,
 /// 0 and 0 when it is not held.
+///
+/// The mail's items follow by move_items_to_mail.sql in the same transaction.
 ///
 /// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 /// a login that is raising the epoch and then reads the epoch that login stored.
@@ -9148,6 +9673,8 @@ pub fn send_mail(
   arg_8: String,
   arg_9: String,
   arg_10: Int,
+  arg_11: Int,
+  arg_12: Int,
 ) -> Result(pog.Returned(SendMailRow), pog.QueryError) {
   let decoder = {
     use held <- decode.field(0, decode.int)
@@ -9156,10 +9683,11 @@ pub fn send_mail(
     decode.success(SendMailRow(held:, mail_id:, amount:))
   }
 
-  "-- A plain mail sent, all or none, in one statement: the character `$1` of the account `$2`
--- lowers the amount it holds of the currency type `$4` by the cost `$6` and one mail row is
--- inserted for the character `$7` with the sender `$1`, the subject `$8` and the body `$9`,
--- due `$10` seconds after it is sent. It changes only while the character is still held by the
+  "-- A mail sent, all or none, in one statement: the character `$1` of the account `$2` lowers the
+-- amount it holds of the currency type `$4` by `$6`, the price of the mail and the credits `$11`
+-- it carries together, and one mail row is inserted for the character `$7` with the sender `$1`,
+-- the subject `$8`, the body `$9` and the credits `$11`, due `$10` seconds after it is sent and
+-- running out `$12` days after it is sent. It changes only while the character is still held by the
 -- login that asks, that is while its `session_epoch` ($3) is still the one that login was told
 -- (load_character.sql), only while the character holds exactly `$5` of that currency (the total
 -- the login holds) and at least `$6`; otherwise it changes nothing. A character with no row for
@@ -9171,6 +9699,8 @@ pub fn send_mail(
 -- The row it returns says whether the statement found the character held with the credits
 -- (`held`, 0 or 1), the mail's id and the amount the character holds after the cost. They are 0,
 -- 0 and 0 when it is not held.
+--
+-- The mail's items follow by move_items_to_mail.sql in the same transaction.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 -- a login that is raising the epoch and then reads the epoch that login stored.
@@ -9188,6 +9718,7 @@ with allowed as (
     ), 0) = $5
     and $6 >= 0
     and $5 >= $6
+    and $11::bigint between 0 and $6
 ),
 spent as (
   insert into character_currency (character_id, currency_type_id, amount)
@@ -9198,8 +9729,10 @@ spent as (
   returning amount
 ),
 made as (
-  insert into character_mail (recipient_id, sender_id, subject, body, deliver_at)
-  select $7, allowed.character_id, $8, $9, now() + ($10::int * interval '1 second')
+  insert into character_mail (recipient_id, sender_id, subject, body, deliver_at, gift_credits, expires_at)
+  select
+    $7, allowed.character_id, $8, $9, now() + ($10::int * interval '1 second'), $11::bigint,
+    now() + ($12::int * interval '1 day')
   from allowed
   returning mail_id
 )
@@ -9219,6 +9752,8 @@ select
   |> pog.parameter(pog.text(arg_8))
   |> pog.parameter(pog.text(arg_9))
   |> pog.parameter(pog.int(arg_10))
+  |> pog.parameter(pog.int(arg_11))
+  |> pog.parameter(pog.int(arg_12))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -10010,6 +10545,95 @@ order by made.item_guid;
   |> pog.parameter(pog.int(arg_20))
   |> pog.parameter(pog.int(arg_21))
   |> pog.parameter(pog.int(arg_22))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `take_mail_item` query
+/// defined in `./src/genesis_prime/platform/store/sql/take_mail_item.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type TakeMailItemRow {
+  TakeMailItemRow(item_guid: Int)
+}
+
+/// Moves the item `$5` out of the mail `$4` into the bags of the character `$1` of the account `$2`,
+/// at the bag index `$6`, under its guid and with the words it had in the mail, and marks the mail
+/// read, keeping the moment of one that is read already, and not returnable. It changes only while
+/// the character is still held by the login that asks, that is while its `session_epoch` ($3) is
+/// still the one that login was told (load_character.sql), and only when the mail is the character's,
+/// is due and holds the item; otherwise it changes nothing and returns no row. A slot that holds an
+/// item breaks `character_item_one_per_slot`, and the statement changes nothing.
+///
+/// The statement runs after lock_character_for_save.sql and lock_mail.sql in one transaction.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn take_mail_item(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  character_mail_mail_id: Int,
+  item_guid: Int,
+  arg_6: Int,
+) -> Result(pog.Returned(TakeMailItemRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    decode.success(TakeMailItemRow(item_guid:))
+  }
+
+  "-- Moves the item `$5` out of the mail `$4` into the bags of the character `$1` of the account `$2`,
+-- at the bag index `$6`, under its guid and with the words it had in the mail, and marks the mail
+-- read, keeping the moment of one that is read already, and not returnable. It changes only while
+-- the character is still held by the login that asks, that is while its `session_epoch` ($3) is
+-- still the one that login was told (load_character.sql), and only when the mail is the character's,
+-- is due and holds the item; otherwise it changes nothing and returns no row. A slot that holds an
+-- item breaks `character_item_one_per_slot`, and the statement changes nothing.
+--
+-- The statement runs after lock_character_for_save.sql and lock_mail.sql in one transaction.
+with mail as (
+  select character_mail.mail_id, character.character_id
+  from character_mail
+  join character on character.character_id = character_mail.recipient_id
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+    and character_mail.mail_id = $4
+    and character_mail.deliver_at <= now()
+),
+taken as (
+  delete from mail_item as item
+  using mail
+  where item.mail_id = mail.mail_id
+    and item.item_guid = $5
+  returning mail.mail_id, mail.character_id, item.item_guid, item.item2_id, item.stack_count,
+    item.random_stats, item.charges, item.item_flags
+),
+marked as (
+  update character_mail
+  set returnable = false,
+      read_at = coalesce(character_mail.read_at, now())
+  from taken
+  where character_mail.mail_id = taken.mail_id
+  returning character_mail.mail_id
+)
+insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags)
+overriding system value
+select item_guid, character_id, item2_id, 1, $6, stack_count, random_stats, charges, item_flags
+from taken
+returning item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(character_mail_mail_id))
+  |> pog.parameter(pog.int(item_guid))
+  |> pog.parameter(pog.int(arg_6))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

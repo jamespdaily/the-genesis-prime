@@ -180,17 +180,29 @@ fn quality(
   })
 }
 
-/// The item's sell price at a vendor multiplier of 1.0 (`0x14040d160`): the computed buy
-/// price times GameFormula 1026's fraction, at least 1, in credits when neither of the row's
-/// SellToVendor currency types is set; else the row's first SellToVendor slot, in its
-/// currency. The client's sale check reads the first slot's amount alone (`0x1403d6a10`), so
-/// the second slot never prices an item, and a first amount of 0 is a price of 0, which the
+/// The item's sell price at a vendor multiplier of 1.0 (`0x14040d160`): the first of its
+/// `sell_amounts`. The client's sale check reads the first slot's amount alone (`0x1403d6a10`),
+/// so the second slot never prices an item, and a first amount of 0 is a price of 0, which the
 /// sale refuses. A row with an amount in both slots is `TwoSellCurrencies`. Whether the item
 /// may be sold at all is `item_property.sellable`'s.
 pub fn sell_price(
   tables tables: table_store.Tables,
   item2_id item2_id: Item2Id,
 ) -> Result(SellPrice, PriceError) {
+  use #(first, second) <- result.try(sell_amounts(tables:, item2_id:))
+  case first.amount > 0 && second.amount > 0 {
+    True -> Error(TwoSellCurrencies(item2_id:))
+    False -> Ok(first)
+  }
+}
+
+/// The item's two sell amounts as the client fills them (`0x14040d160`): when neither of the
+/// row's SellToVendor currency types is set, the computed buy price times GameFormula 1026's
+/// fraction, at least 1, in credits, and nothing second; else the row's two SellToVendor slots.
+pub fn sell_amounts(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Item2Id,
+) -> Result(#(SellPrice, SellPrice), PriceError) {
   let Item2Id(raw_id) = item2_id
   use item <- result.try(
     item2.get(tables:, id: item2_id)
@@ -210,10 +222,11 @@ pub fn sell_price(
     names_currency(number: first.currency_type_id)
     || names_currency(number: second.currency_type_id)
   {
-    False -> computed_sell(tables:, item:)
-    True if first.amount > 0 && second.amount > 0 ->
-      Error(TwoSellCurrencies(item2_id:))
-    True -> Ok(first)
+    True -> Ok(#(first, second))
+    False -> {
+      use computed <- result.map(computed_sell(tables:, item:))
+      #(computed, SellPrice(currency_type_id: 0, amount: 0))
+    }
   }
 }
 

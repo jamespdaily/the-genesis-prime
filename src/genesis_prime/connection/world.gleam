@@ -187,7 +187,8 @@ fn outside_the_world(
         | option.Some(character_ask.FindingMailRecipient(..))
         | option.Some(character_ask.SendingMail(..))
         | option.Some(character_ask.ListingMail(..))
-        | option.Some(character_ask.OpeningMail)
+        | option.Some(character_ask.OpeningMail(..))
+        | option.Some(character_ask.TakingMail(..))
         | option.Some(character_ask.DeletingMail(..))
         | option.Some(character_ask.SavingReport)
         | option.Some(character_ask.FindingReportedPlayer(..))
@@ -277,7 +278,7 @@ fn daily_login_decided(
 }
 
 /// The mail inbox's list, asked of the store as the player enters the world
-/// (genesis_prime/character/mail/mail `inbox_request`). It is the last decision of the entry,
+/// (genesis_prime/character/mail/mail `listing_request`). It is the last decision of the entry,
 /// because the connection takes no frame while the store's answer is awaited.
 fn mail_entered_decided(
   handled handled: exchange.Handled(Session),
