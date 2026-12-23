@@ -24,6 +24,7 @@ import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import load/load_queue
 import load/load_step
 import tools/dev_exit
 
@@ -341,6 +342,38 @@ pub fn age_read_in_every_sample(unread unread: Int) -> Condition {
           <> int.to_string(unread)
           <> " were over the cap",
       )
+  }
+}
+
+/// The condition that the mailbox of the service named `service` never held over `bound`
+/// messages: `series` is (ms, messages waiting) since the sampler started. A service that was
+/// never sampled is not known to be bounded.
+pub fn mailbox_bounded(
+  series series: List(#(Int, Int)),
+  bound bound: Int,
+  service service: String,
+) -> Condition {
+  case load_queue.peak(series:) {
+    Error(Nil) ->
+      Condition(held: False, said: service <> "'s mailbox was never sampled")
+    Ok(load_queue.Second(second:, longest:)) -> {
+      let held = longest <= bound
+      Condition(
+        held:,
+        said: service
+          <> "'s mailbox is "
+          <> case held {
+          True -> "bounded"
+          False -> "unbounded"
+        }
+          <> ": longest "
+          <> int.to_string(longest)
+          <> " messages, in second "
+          <> int.to_string(second)
+          <> " of the run, against a bound of "
+          <> int.to_string(bound),
+      )
+    }
   }
 }
 

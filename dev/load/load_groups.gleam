@@ -34,7 +34,7 @@ import gleam/erlang/process
 import gleam/int
 import gleam/io
 import gleam/list
-import load/load_judged.{type Condition, Condition, Judged}
+import load/load_judged.{type Condition, Judged}
 import load/load_player.{type Account}
 import load/load_queue
 import load/load_run
@@ -63,30 +63,7 @@ pub fn judged_mailbox(
   series series: List(#(Int, Int)),
   bound bound: Int,
 ) -> Condition {
-  case load_queue.peak(series:) {
-    Error(Nil) ->
-      Condition(
-        held: False,
-        said: "the groups service's mailbox was never sampled",
-      )
-    Ok(load_queue.Second(second:, longest:)) -> {
-      let held = longest <= bound
-      Condition(
-        held:,
-        said: "the groups service's mailbox is "
-          <> case held {
-          True -> "bounded"
-          False -> "unbounded"
-        }
-          <> ": longest "
-          <> int.to_string(longest)
-          <> " messages, in second "
-          <> int.to_string(second)
-          <> " of the run, against a bound of "
-          <> int.to_string(bound),
-      )
-    }
-  }
+  load_judged.mailbox_bounded(series:, bound:, service: "the groups service")
 }
 
 pub fn main() -> Nil {
@@ -266,15 +243,7 @@ fn round(game game: Game, other other: Game, name name: String) -> Nil {
 }
 
 fn report(rounds rounds: Int, sampled sampled: load_queue.Mailboxes) -> Nil {
-  let series =
-    list.map(sampled.samples, fn(sample) {
-      #(
-        sample.at_ms,
-        list.fold(sample.mailboxes, 0, fn(queued, mailbox) {
-          queued + mailbox.queued
-        }),
-      )
-    })
+  let series = load_queue.queued_series(mailboxes: sampled)
   let ages = load_queue.ages(mailboxes: sampled)
   io.println(
     int.to_string(rounds)

@@ -171,20 +171,7 @@ pub fn judged_mailbox(
   series series: List(#(Int, Int)),
   bound bound: Int,
 ) -> Condition {
-  case load_queue.peak(series:) {
-    Error(Nil) ->
-      Condition(held: False, said: "the guilds service was never sampled")
-    Ok(load_queue.Second(second:, longest:)) ->
-      Condition(
-        held: longest <= bound,
-        said: "the guilds service's mailbox: longest "
-          <> int.to_string(longest)
-          <> " messages, in second "
-          <> int.to_string(second)
-          <> " of the run, against a bound of "
-          <> int.to_string(bound),
-      )
-  }
+  load_judged.mailbox_bounded(series:, bound:, service: "the guilds service")
 }
 
 /// Whether every sample taken `within_ms` or more after the release at `released_ms` has
@@ -810,15 +797,7 @@ fn judged_requests(
   sampled sampled: load_queue.Mailboxes,
   released_ms released_ms: Int,
 ) -> Nil {
-  let series =
-    list.map(sampled.samples, fn(sample) {
-      #(
-        sample.at_ms,
-        list.fold(sample.mailboxes, 0, fn(queued, mailbox) {
-          queued + mailbox.queued
-        }),
-      )
-    })
+  let series = load_queue.queued_series(mailboxes: sampled)
   let ages = load_queue.ages(mailboxes: sampled)
   let times = list.map(load.answers, fn(answer) { answer.ms })
   let p99 = load_step.percentile(values: times, percent: 99)
