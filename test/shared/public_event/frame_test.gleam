@@ -107,6 +107,42 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
     |> bit_stream.write_unsigned("world_socket_id", 0, 14)
     |> bit_stream.finish
   assert sent == Frame(message_id: public_event_join.message_id, body:)
+
+  // Kel Voreth's event carries its medals' points.
+  let sent =
+    public_event_frame.of(
+      Joined(
+        Snapshot(
+          event_id: PublicEventId(161),
+          elapsed_ms: 5000,
+          objectives: [],
+          places: [],
+        ),
+      ),
+    )
+  let assert Ok(body) =
+    bit_stream.new_writer()
+    |> bit_stream.write_unsigned("event_id", 161, 14)
+    |> bit_stream.write_unsigned("team_id", 1, 14)
+    |> bit_stream.write_unsigned("elapsed_ms", 5000, 32)
+    |> bit_stream.write_unsigned("busy", 0, 1)
+    |> bit_stream.write_unsigned("objectives", 0, 32)
+    |> bit_stream.write_unsigned("locations", 0, 32)
+    |> bit_stream.write_unsigned("reward_type", 0, 32)
+    |> bit_stream.write_unsigned("bronze_threshold", 4250, 32)
+    |> bit_stream.write_unsigned("silver_threshold", 6750, 32)
+    |> bit_stream.write_unsigned("gold_threshold", 8350, 32)
+    |> bit_stream.write_unsigned("world_socket_id", 0, 14)
+    |> bit_stream.finish
+  assert sent == Frame(message_id: public_event_join.message_id, body:)
+  let ended =
+    public_event_frame.of(
+      Ended(End(event_id: PublicEventId(161), elapsed_ms: 5000, objectives: [])),
+    )
+  let assert Ok(end) = public_event_end.decode(ended.body)
+    as "the body is a 0x00D6"
+  assert #(end.bronze_threshold, end.silver_threshold, end.gold_threshold)
+    == #(4250, 6750, 8350)
 }
 
 pub fn an_objective_update_carries_the_ratio_pool_three_and_no_dynamic_count_test() -> Nil {

@@ -188,8 +188,23 @@ pub fn only_an_event_the_server_can_finish_starts_test() -> Nil {
   use <- owned_test.run(5000)
   let event = zombie_invasion()
   let here = [zombie()]
+  // A dungeon's event (PublicEvent 161) starts only with each step's creatures stored.
+  let assert [dungeon] =
+    public_event.of_world(tables: fixture_tables.shared(), world_id: 1336)
+    as "World 1336 holds event 161 alone"
+  let boss = fn(creature_id, race) {
+    target_group.Unit(
+      creature_id: Creature2Id(creature_id),
+      faction_id: Faction2Id(691),
+      unit_race_id: UnitRaceId(race),
+      set_id: 0,
+    )
+  }
+  let without_trogun = [boss(32_534, 278), boss(32_536, 184)]
   list.each(
     [
+      #("event 161", dungeon, [boss(32_531, 184), ..without_trogun], True),
+      #("event 161 with no Trogun stored", dungeon, without_trogun, False),
       #("event 401", event, here, True),
       #("type 11", Event(..event, event_type: SubEvent), here, True),
       #(

@@ -62,6 +62,10 @@ pub type Input {
   Removed(player: UnitAddress, why: Removal)
   /// A player struck the killing blow on `unit`.
   Killed(by: UnitAddress, unit: target_group.Unit)
+  /// The spawns that stay dead in a dungeon's copy changed: the unit of each one.
+  Dead(units: List(target_group.Unit))
+  /// A dungeon's copy became fresh.
+  Reset
   /// A deadline passed (`next_deadline`), with where each `Loaded` player stands when
   /// `standing_wanted` asks for them.
   Due(standing: List(#(UnitAddress, Place)))
@@ -313,6 +317,7 @@ fn apply(
     Removed(player:, why:) -> remove(tracked, player, why, now_ms)
     Killed(by:, unit:) -> kill(tracked, by, unit, now_ms)
     Due(standing:) -> gather(tracked, standing, now_ms)
+    Dead(..) | Reset -> #(tracked, [])
   }
 }
 
