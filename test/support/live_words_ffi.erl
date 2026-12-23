@@ -19,24 +19,23 @@ most(Body) ->
     1 = trace:process(Session, Pid, true, [garbage_collection]),
     Pid ! Ref,
     Reason = receive {'DOWN', Monitor, process, Pid, Why} -> Why end,
-    %% Every trace message of the process is in the mailbox once this one is.
+    %% The mark comes after every trace message of the process, so the reading ends at it.
     Delivered = trace:delivered(Session, Pid),
-    receive {trace_delivered, Pid, Delivered} -> ok end,
+    Most = most_live(Pid, Delivered, 0),
     trace:session_destroy(Session),
-    Most = most_live(Pid, 0),
     case Reason of
         normal -> receive {Ref, Result} -> {Result, Most} end;
         _ -> erlang:error({body_crashed, Reason})
     end.
 
-most_live(Pid, Most) ->
+most_live(Pid, Delivered, Most) ->
     receive
         {trace, Pid, End, Sizes} when End =:= gc_major_end; End =:= gc_minor_end ->
             {heap_size, Young} = lists:keyfind(heap_size, 1, Sizes),
             {old_heap_size, Old} = lists:keyfind(old_heap_size, 1, Sizes),
-            most_live(Pid, max(Most, Young + Old));
+            most_live(Pid, Delivered, max(Most, Young + Old));
         {trace, Pid, _Start, _Sizes} ->
-            most_live(Pid, Most)
-    after 0 ->
-        Most
+            most_live(Pid, Delivered, Most);
+        {trace_delivered, Pid, Delivered} ->
+            Most
     end.
