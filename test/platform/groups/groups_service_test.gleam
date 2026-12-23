@@ -12,6 +12,7 @@
 ////   bDisconnected. [client]
 
 import genesis_prime/data/message/group_invite_result
+import genesis_prime/data/message/group_join
 import genesis_prime/data/message/group_left
 import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/group_result
@@ -107,6 +108,7 @@ pub fn groups_service_restart_removes_members_and_they_can_be_invited_again_test
   let desk = desk_support.grouped(groups)
   assert desk_support.group_ids(desk:, number: 1) == [0x041D, 0x0427, 0x041D]
   assert desk_support.group_ids(desk:, number: 2) == [0x041F, 0x0427]
+  let first = joined_group(desk)
   let desk = desk_support.forget(desk)
 
   let old = dashboard_coverage_support.holder(groups.settings.groups)
@@ -138,10 +140,7 @@ pub fn groups_service_restart_removes_members_and_they_can_be_invited_again_test
     |> desk_support.forget
     |> desk_support.retry(number: 1)
     |> desk_support.retry(number: 2)
-    |> desk_support.invite(from: 1, to: 2)
-    |> desk_support.until(what: "the invite after the restart", done: fn(desk) {
-      desk_support.group_ids(desk:, number: 1) == [0x041D]
-    })
+    |> desk_support.group_up
   assert desk_support.frames(
       desk:,
       number: 1,
@@ -149,7 +148,22 @@ pub fn groups_service_restart_removes_members_and_they_can_be_invited_again_test
       decode: group_invite_result.decode,
     )
     |> list.map(fn(sent) { sent.result })
-    == [group_result.Sent]
+    == [group_result.Sent, group_result.Accepted]
+  assert joined_group(desk) > first
+    as "the new service's groups are past the old one's"
+}
+
+/// The id of the group player 1 joined since the last `forget`.
+fn joined_group(desk: desk_support.Desk) -> Int {
+  let assert [joined] =
+    desk_support.frames(
+      desk:,
+      number: 1,
+      id: group_join.message_id,
+      decode: group_join.decode,
+    )
+    as "player 1 joined one group"
+  joined.group.group_id
 }
 
 pub fn groups_service_accept_races_expiry_test() -> Nil {

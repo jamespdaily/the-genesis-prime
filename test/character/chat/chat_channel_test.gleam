@@ -9,7 +9,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_channel_result.{
-  DoesntExist, NoPermissions, NotInGroup,
+  DoesntExist, NoPermissions,
 }
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_result.{ChatResult}
@@ -20,8 +20,8 @@ import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step
 import genesis_prime/shared/chat/chat_channel.{
-  type ChannelType, type Outcome, Gap, Joined, Local, RealmScope, ServerOnly,
-  Whispered, ZoneScope,
+  type ChannelType, type Outcome, Gap, Grouped, Joined, Local, RealmScope,
+  ServerOnly, Whispered, ZoneScope,
 }
 import genesis_prime/shared/chat/chat_tell.{Line, RealmLine, Speaker, ZoneLine}
 import gleam/int
@@ -245,6 +245,7 @@ fn type_of(outcome: Outcome) -> String {
     Local -> "local"
     Whispered -> "whispered"
     Joined(..) -> "joined"
+    Grouped -> "grouped"
     ServerOnly -> "server only"
     Gap(..) -> "gap"
   }
@@ -275,6 +276,11 @@ pub fn chat_channel_every_row_has_an_outcome_test() -> Nil {
         assert chat_channel.may_send(row.flags)
           && chat_channel.joined_by_the_server(row.flags)
           as { stated <> ": the server joins it and the client may send on it" }
+      }
+      Grouped -> {
+        assert chat_channel.may_send(row.flags)
+          && chat_channel.made_by_the_client(row.flags)
+          as { stated <> ": the client makes it and may send on it" }
       }
       ServerOnly -> {
         assert !chat_channel.may_send(row.flags)
@@ -779,11 +785,10 @@ pub fn chat_channel_german_and_french_rows_are_gaps_test() -> Nil {
   )
 }
 
-pub fn chat_channel_party_guild_society_community_warparty_rows_are_gaps_test() -> Nil {
+pub fn chat_channel_guild_society_community_warparty_rows_are_gaps_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
   let owned = [
-    #(7, "Party", "group step"),
     #(15, "Guild", "guild step"),
     #(16, "GuildOfficer", "guild step"),
     #(17, "Society", "guild step"),
@@ -805,12 +810,8 @@ pub fn chat_channel_party_guild_society_community_warparty_rows_are_gaps_test() 
         message_id: 9,
       )
     assert support.tells_of(effects) == []
-    assert support.refused(effects).result
-      == case row_id {
-        7 -> NotInGroup
-        _ -> DoesntExist
-      }
-      as "the existing refusals stay: Party gives NotInGroup, the others are channels the player does not hold"
+    assert support.refused(effects).result == DoesntExist
+      as "the existing refusals stay: channels the player does not hold"
   })
 }
 

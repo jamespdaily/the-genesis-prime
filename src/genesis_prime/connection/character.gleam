@@ -1027,7 +1027,7 @@ pub fn groups_left(
       case effect {
         group.Shell(effect:) -> Ok(group_effect(effect:))
         // `left` only asks the shell.
-        group.Send(..) | group.Log(..) -> Error(Nil)
+        group.Send(..) | group.Log(..) | group.Chats(..) -> Error(Nil)
       }
     })
   #(Session(..session, next_group_watch: left.next_watch), shell)

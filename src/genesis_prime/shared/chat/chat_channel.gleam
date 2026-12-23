@@ -130,6 +130,8 @@ pub type Outcome {
   Whispered
   /// Joined at world entry; a line is told to the scope.
   Joined(scope: Scope)
+  /// Said to the members of the speaker's group, through the groups service.
+  Grouped
   /// The client may not send on it; only the server writes it.
   ServerOnly
   /// Not served here, for the reason.
@@ -144,7 +146,7 @@ pub fn outcome(row_id row_id: Int) -> Result(Outcome, Nil) {
     9 | 10 | 11 -> Ok(Joined(scope: ZoneScope))
     33 -> Ok(Joined(scope: RealmScope))
     1 | 2 | 3 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 31 -> Ok(ServerOnly)
-    7 -> Ok(Gap(reason: "no group exists to say a line to"))
+    7 -> Ok(Grouped)
     15 | 16 | 17 | 47 -> Ok(Gap(reason: "no guild or community exists"))
     29 | 30 -> Ok(Gap(reason: "no war party exists"))
     19 | 32 ->
@@ -172,9 +174,6 @@ pub fn gaps() -> List(gap.Entry) {
       "The scope of ZonePvP, Trade and Nexus is a guess: the client's code settles no one's, so a line on ZonePvP or Trade reaches every player of the speaker's map run under the same top zone, as a Zone line does, and a line on Nexus reaches every player of the realm, which bezgelor's realm-wide Nexus is the lead for.",
     ),
     chat(
-      "Party is held by the client and the server joins no player to a group, so a line on it is refused as not in a group, until the group step builds the group.",
-    ),
-    chat(
       "Guild, GuildOfficer, Society and Community are held by the client and the server joins no player to one, so a line on any is refused as a channel the player does not hold, until the guild step builds them.",
     ),
     chat(
@@ -196,7 +195,7 @@ pub fn gaps() -> List(gap.Entry) {
       "ActionEmote cannot be sent on by the client (flag 0x4 is unset) and the server's join does not make it (flag 0x80 is unset), so a line on it is refused as a channel the player does not hold; what flag 0x40 does is not read.",
     ),
     chat(
-      "Only a type 9 item link is rewritten for its readers, as a type 8 link carrying the speaker's item record (a whisper and a line on Say, Yell, Emote, Realm or Zone). A link of another type (item id, quest id, article id, navigation point) is told as the speaker sent it, and what a reader's client shows for it is not read.",
+      "Only a type 9 item link is rewritten for its readers, as a type 8 link carrying the speaker's item record (a whisper and a line on Say, Yell, Emote, Party, Realm or Zone). A link of another type (item id, quest id, article id, navigation point) is told as the speaker sent it, and what a reader's client shows for it is not read.",
     ),
   ]
 }
