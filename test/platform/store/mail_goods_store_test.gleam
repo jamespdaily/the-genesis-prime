@@ -699,7 +699,7 @@ pub fn a_mail_with_goods_gets_its_end_date_when_it_is_made_test() -> Nil {
   let assert Ok(_) =
     database_support.psql(with: shared.settings, database:, arguments: [
       "-c",
-      "insert into account (login_name, srp_salt, srp_verifier, game_account_id) values ('login-1', '\\x01', '\\x02', '01234567-89ab-cdef-0123-456789abcdef'); insert into character (account_id, name, sex, race_id, class_id, faction_id, path) select account_id, 'Zed Qu', 0, 1, 1, 166, 0 from account; insert into character_mail (recipient_id, sender_id, subject, body, sent_at, deliver_at) select character_id, character_id, 'Old', 'Before', timestamptz '2026-01-01 00:00:00+00', timestamptz '2026-01-01 00:00:00+00' from character;",
+      "insert into account (login_name, srp_salt, srp_verifier, game_account_id) values ('login-1', '\\x01', '\\x02', '01234567-89ab-cdef-0123-456789abcdef'); insert into character (account_id, name, gender, race_id, class_id, faction_id, level, path, world_id, world_zone_id, position_x, position_y, position_z, unlocked_paths) select account_id, 'Zed Qu', 0, 1, 1, 166, 1, 0, 51, 2545, 0, 0, 0, 1 from account; insert into character_mail (recipient_id, sender_id, subject, body, sent_at, deliver_at) select character_id, character_id, 'Old', 'Before', timestamptz '2026-01-01 00:00:00+00', timestamptz '2026-01-01 00:00:00+00' from character;",
     ])
     as "a mail was saved"
   let assert Ok(_) =

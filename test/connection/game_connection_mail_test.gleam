@@ -22,7 +22,6 @@
 import connection/game_connection_dev_command_store_support as store_support
 import connection/intent_support
 import genesis_prime/character/character_name
-import genesis_prime/character/mail/mail
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/mail_delete.{MailDelete}
 import genesis_prime/data/message/mail_open.{MailOpen}

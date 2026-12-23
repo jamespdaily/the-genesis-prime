@@ -1366,55 +1366,290 @@ fn mail(
   request: store.MailRequest,
 ) -> Result(store.MailAnswer, Nil) {
   case request {
-    store.SendMail(..) -> todo as "SendMail"
-    store.SettleMail(..) -> todo as "SettleMail"
-    store.TakeMailItem(..) -> todo as "TakeMailItem"
-    store.TakeMailCredits(..) -> todo as "TakeMailCredits"
+    store.SendMail(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      recipient_id:,
+      credits_held:,
+      cost:,
+      gift_credits:,
+      items:,
+      subject:,
+      body:,
+      deliver_after_seconds:,
+      expire_after_days:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use made <- result.try(
+        changed(sql.send_mail(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          currency_kind.credits_type,
+          credits_held,
+          cost + gift_credits,
+          store.character_id_number(recipient_id),
+          subject,
+          body,
+          deliver_after_seconds,
+          gift_credits,
+          expire_after_days,
+        )),
+      )
+      use <- bool.guard(made.held == 0, Error(Unchanged))
+      use moved <- result.try(
+        sql.move_items_to_mail(
+          connection,
+          character_id,
+          made.mail_id,
+          list.map(items, fn(item) { item.item_guid }),
+          list.map(items, fn(item) { item.bag_index }),
+          list.map(items, fn(item) {
+            let Item2Id(number) = item.item2_id
+            number
+          }),
+          list.map(items, fn(item) { item.stack_count }),
+          list.map(items, fn(item) { item.words.item_flags }),
+        )
+        |> result.map_error(Failed),
+      )
+      use <- bool.guard(
+        list.length(moved.rows) != list.length(items),
+        Error(Unchanged),
+      )
+      Ok(store.MailSent(mail_id: made.mail_id, credits: made.amount))
+    }
+    store.SettleMail(account_id:, character_id:, session_epoch:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      settled_mail(connection:, account_id:, character_id:, session_epoch:)
+    }
+    store.TakeMailItem(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      mail_id:,
+      item_guid:,
+      bag_index:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use _ <- result.try(
+        lock_mail(connection:, character_id:, mail_ids: [mail_id]),
+      )
+      use _ <- result.map(
+        changed(sql.take_mail_item(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          mail_id,
+          item_guid,
+          bag_index,
+        )),
+      )
+      store.MailItemTaken
+    }
+    store.TakeMailCredits(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      mail_id:,
+      gift_credits:,
+      credits_held:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use _ <- result.try(
+        lock_mail(connection:, character_id:, mail_ids: [mail_id]),
+      )
+      use set <- result.try(
+        changed(sql.set_currency(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          currency_kind.credits_type,
+          credits_held,
+          credits_held + gift_credits,
+        )),
+      )
+      use _ <- result.map(
+        changed(sql.empty_mail_gift(
+          connection,
+          character_id,
+          mail_id,
+          gift_credits,
+        )),
+      )
+      store.MailCreditsTaken(credits: set.amount)
+    }
     store.MarkMailRead(account_id:, character_id:, session_epoch:, mail_ids:) -> {
       let AccountId(account_id) = account_id
       let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.mark_mail_read(
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use _ <- result.try(lock_mail(connection:, character_id:, mail_ids:))
+      use marked <- result.try(
+        changed(sql.mark_mail_read(
           connection,
           character_id,
           account_id,
           store.session_epoch_number(session_epoch),
           mail_ids,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          case row {
-            sql.MarkMailReadRow(held: 0, ..) -> store.MailNotHeld
-            sql.MarkMailReadRow(mail_ids:, ..) -> store.MailMarked(mail_ids:)
-          }
-        },
-        refused: store.MailRefused,
+        )),
       )
+      case marked {
+        sql.MarkMailReadRow(held: 0, ..) -> Error(Unchanged)
+        sql.MarkMailReadRow(mail_ids:, ..) -> Ok(store.MailMarked(mail_ids:))
+      }
     }
     store.DeleteMail(account_id:, character_id:, session_epoch:, mail_ids:) -> {
       let AccountId(account_id) = account_id
       let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.delete_mail(
+      use connection <- mail_transaction(pool:, account_id:, character_id:)
+      use _ <- result.try(lock_mail(connection:, character_id:, mail_ids:))
+      use removed <- result.try(
+        changed(sql.delete_mail(
           connection,
           character_id,
           account_id,
           store.session_epoch_number(session_epoch),
           mail_ids,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          case row {
-            sql.DeleteMailRow(held: 0, ..) -> store.MailNotHeld
-            sql.DeleteMailRow(mail_ids:, ..) -> store.MailRemoved(mail_ids:)
-          }
-        },
-        refused: store.MailRefused,
+        )),
       )
+      case removed {
+        sql.DeleteMailRow(held: 0, ..) -> Error(Unchanged)
+        sql.DeleteMailRow(mail_ids:, ..) -> Ok(store.MailRemoved(mail_ids:))
+      }
     }
   }
+}
+
+/// One mail request as one transaction on the character's row lock: `work` runs after the lock
+/// and its error rolls all of it back. `Unchanged` answers `MailNotHeld`, a refusing check or key
+/// `MailRefused`, and `Error(Nil)` is the database away.
+fn mail_transaction(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  work work: fn(pog.Connection) -> Result(store.MailAnswer, RolledBack),
+) -> Result(store.MailAnswer, Nil) {
+  let transaction = fn() {
+    in_unit(pool, fn(connection) {
+      use _ <- result.try(
+        sql.lock_character_for_save(connection, character_id, account_id)
+        |> result.map_error(Failed),
+      )
+      result.map(work(connection), one)
+    })
+  }
+  case attempt_transaction(transaction) {
+    Ok([answer]) -> Ok(answer)
+    Ok([]) -> Ok(store.MailNotHeld)
+    Ok(_) -> panic as "a mail request gives one answer"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) -> Ok(store.MailRefused(constraint:))
+    Error(Unexpected(error:)) -> exit_with(error)
+  }
+}
+
+/// The one row a statement of a transaction returns; no row is a statement that changed nothing.
+fn changed(
+  returned: Result(pog.Returned(row), pog.QueryError),
+) -> Result(row, RolledBack) {
+  case returned {
+    Ok(pog.Returned(rows: [], ..)) -> Error(Unchanged)
+    Ok(pog.Returned(rows: [row], ..)) -> Ok(row)
+    Ok(_) -> panic as "the statement returns one row at most"
+    Error(error) -> Error(Failed(error))
+  }
+}
+
+/// The row locks of the character's mails among `mail_ids` (lock_mail.sql).
+fn lock_mail(
+  connection connection: pog.Connection,
+  character_id character_id: Int,
+  mail_ids mail_ids: List(Int),
+) -> Result(Nil, RolledBack) {
+  sql.lock_mail(connection, character_id, mail_ids)
+  |> result.replace(Nil)
+  |> result.map_error(Failed)
+}
+
+/// The mail the character sent to a character that is gone made its own (bring_mail_home.sql),
+/// then every due mail for it with its items.
+fn settled_mail(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: store.SessionEpoch,
+) -> Result(store.MailAnswer, RolledBack) {
+  use home <- result.try(
+    changed(sql.bring_mail_home(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+    )),
+  )
+  use <- bool.guard(home.held == 0, Error(Unchanged))
+  use mails <- result.try(
+    sql.list_due_mail(connection, character_id) |> result.map_error(Failed),
+  )
+  use items <- result.map(
+    sql.list_due_mail_items(connection, character_id)
+    |> result.map_error(Failed),
+  )
+  store.DueMail(
+    mails: list.map(mails.rows, fn(row) {
+      let sql.ListDueMailRow(
+        mail_id:,
+        sender_id:,
+        subject:,
+        body:,
+        read:,
+        gift_credits:,
+      ) = row
+      store.StoredMail(
+        mail_id:,
+        sender_id: case sender_id {
+          0 -> None
+          sender_id -> Some(sender_id)
+        },
+        subject:,
+        body:,
+        read:,
+        gift_credits:,
+        items: list.filter_map(items.rows, fn(item) {
+          case item.mail_id == mail_id {
+            True -> Ok(mailed_item(item))
+            False -> Error(Nil)
+          }
+        }),
+      )
+    }),
+  )
+}
+
+fn mailed_item(row: sql.ListDueMailItemsRow) -> store.MailedItem {
+  store.MailedItem(
+    item_guid: row.item_guid,
+    item2_id: Item2Id(row.item2_id),
+    stack_count: row.stack_count,
+    words: store.ItemWords(
+      ..store.plain_words,
+      random_stats: row.random_stats,
+      charges: row.charges,
+      item_flags: row.item_flags,
+    ),
+  )
 }
 
 /// Runs one of the player's report requests: one insert, with no row lock and no epoch, since a

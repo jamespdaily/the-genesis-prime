@@ -1885,7 +1885,7 @@ fn mail_asked(
   facts facts: unit_facts.Facts,
   asked asked: mail.Asked,
 ) -> #(State, List(Out)) {
-  use player <- with_mail_player(state:, rules:, seq:, facts:)
+  use player <- with_mail_player(state:, rules:, facts:)
   case
     mail.plan(
       asked:,
@@ -1944,13 +1944,12 @@ fn mail_asked(
 fn with_mail_player(
   state state: State,
   rules rules: Rules,
-  seq seq: Int,
   facts facts: unit_facts.Facts,
   then then: fn(mail.Player) -> #(State, List(Out)),
 ) -> #(State, List(Out)) {
   case inventory.size(items: state.items, tables: rules.tables) {
     Error(_) ->
-      mail_unreadable(state:, seq:, text: "a mail met bags no size is read of")
+      mail_unreadable(state:, text: "a mail met bags no size is read of")
     Ok(bag_size) ->
       then(mail.Player(
         character_id: state.character_id,
@@ -1969,20 +1968,12 @@ fn with_mail_player(
 }
 
 /// The end of the connection for a mail request the server cannot go on with, which is a bug of
-/// the server, with the intent settled.
+/// the server.
 fn mail_unreadable(
   state state: State,
-  seq seq: Int,
   text text: String,
 ) -> #(State, List(Out)) {
-  intent_settled(
-    state:,
-    seq:,
-    before: [Ends(level: LogError, text:)],
-    frames: [],
-    told: quiet,
-    copied: [],
-  )
+  #(state, [Ends(level: LogError, text:)])
 }
 
 /// The store's answer to the find of a mail's recipient: a refusal is told, and a recipient
@@ -1995,7 +1986,7 @@ fn mail_found(
   seq seq: Int,
   answer answer: store.FriendshipsAnswer,
 ) -> #(State, List(Out)) {
-  use player <- with_mail_player(state:, rules:, seq:, facts:)
+  use player <- with_mail_player(state:, rules:, facts:)
   case mail.found(draft:, player:, tables: rules.tables, answer:) {
     Ok(mail.Refused(effects:)) -> mail_settled(state:, seq:, effects:)
     Ok(mail.Deliver(parcel:)) ->
@@ -2013,7 +2004,6 @@ fn mail_found(
     Error(Nil) ->
       mail_unreadable(
         state:,
-        seq:,
         text: "the find of a mail's recipient was answered with none a find has",
       )
   }
@@ -2029,13 +2019,12 @@ fn mail_sent(
   seq seq: Int,
   answer answer: store.MailAnswer,
 ) -> #(State, List(Out)) {
-  use player <- with_mail_player(state:, rules:, seq:, facts:)
+  use player <- with_mail_player(state:, rules:, facts:)
   case mail.sent(parcel:, state: state.mail, player:, answer:) {
     Ok(moved) -> mail_moved(state:, rules:, now:, facts:, seq:, moved:)
     Error(Nil) ->
       mail_unreadable(
         state:,
-        seq:,
         text: "the save of a mail was answered with none a save has",
       )
   }
@@ -2051,7 +2040,7 @@ fn mail_taken(
   seq seq: Int,
   answer answer: store.MailAnswer,
 ) -> #(State, List(Out)) {
-  use player <- with_mail_player(state:, rules:, seq:, facts:)
+  use player <- with_mail_player(state:, rules:, facts:)
   case
     mail.taken(
       take:,
@@ -2066,7 +2055,6 @@ fn mail_taken(
     Error(Nil) ->
       mail_unreadable(
         state:,
-        seq:,
         text: "a take from a mail was answered with none a take has",
       )
   }
@@ -2143,16 +2131,14 @@ fn mail_listed(
   listing listing: mail.Listing,
   answer answer: store.MailAnswer,
 ) -> #(State, List(Out)) {
-  case
-    mail.listed(listing:, state: state.mail, tables: rules.tables, answer:)
-  {
-    Ok(#(held, effects)) -> mail_told(state: State(..state, mail: held), effects:)
-    Error(Nil) -> #(state, [
-      Ends(
-        level: LogError,
+  case mail.listed(listing:, state: state.mail, tables: rules.tables, answer:) {
+    Ok(#(held, effects)) ->
+      mail_told(state: State(..state, mail: held), effects:)
+    Error(Nil) ->
+      mail_unreadable(
+        state:,
         text: "the read of the due mail was answered with none it asks for",
-      ),
-    ])
+      )
   }
 }
 
@@ -2167,7 +2153,6 @@ fn mail_opened(
     Error(Nil) ->
       mail_unreadable(
         state:,
-        seq:,
         text: "the mark of mail as read was answered with none it asks for",
       )
   }
@@ -2186,7 +2171,6 @@ fn mail_deleted(
     Error(Nil) ->
       mail_unreadable(
         state:,
-        seq:,
         text: "the delete of mail was answered with none it asks for",
       )
   }
@@ -2201,14 +2185,7 @@ fn mail_settled(
 ) -> #(State, List(Out)) {
   let #(logs, frames, chats) = mail_parts(effects:)
   let #(state, outs) =
-    intent_settled(
-      state:,
-      seq:,
-      before: logs,
-      frames:,
-      told: quiet,
-      copied: [],
-    )
+    intent_settled(state:, seq:, before: logs, frames:, told: quiet, copied: [])
   #(state, list.append(outs, chats))
 }
 
