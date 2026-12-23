@@ -6,8 +6,8 @@
 ////   while the character's epoch is the request's and every row is as the request holds it; a
 ////   request that does not match is answered `ItemsNotSaved` and changes no row, and a refusal of
 ////   the database (the unique key `character_item_one_per_slot` of `priv/migrations/0019_*`,
-////   deferred to the commit, so a made stack at the place a taken stack frees is allowed) rolls
-////   the whole request back.
+////   checked at the statement's end, so a made stack at the place a taken stack frees is
+////   allowed) rolls the whole request back.
 //// - The cast rule's craft cast writes nothing: its last go raises `Completed` and the character's
 ////   one request follows it, so a logout before the go leaves every row as it was
 ////   (`opcode.0x852`: the client's craft is a cast of Spell4 70386 of castTime 2500).
@@ -418,6 +418,57 @@ pub fn one_craft_save_writes_two_items_satchel_counts_and_experience_or_nothing_
   assert counted.tradeskills
     == [HeldTradeskill(tradeskill_id: tradeskill, experience: 30, active: True)]
     as "the experience rose again"
+  // Two grown stacks of different Item2s, the second named as `second_item` with
+  // `second_held` in it.
+  let two_grown = fn(epoch, second_item, second_held) {
+    craft_request(
+      stored:,
+      epoch:,
+      experience: 30,
+      experience_after: 40,
+      taken: [],
+      satchel: [],
+      placed: [
+        Placed(
+          item2_id: Item2Id(output_item),
+          grow: [StackGrowth(item_guid: output, held_count: 8, new_count: 10)],
+          make: [],
+        ),
+        Placed(
+          item2_id: Item2Id(second_item),
+          grow: [
+            StackGrowth(
+              item_guid: made_cloth,
+              held_count: second_held,
+              new_count: 7,
+            ),
+          ],
+          make: [],
+        ),
+      ],
+    )
+  }
+  assert ask(stored:, request: two_grown(counted.epoch, cloth_item, 3))
+    == ForItems(ItemsNotSaved)
+    as "one stack whose count is not as held refuses both growths"
+  assert ask(stored:, request: two_grown(counted.epoch, metal_item, 4))
+    == ForItems(ItemsNotSaved)
+    as "one stack that holds another Item2 refuses both growths"
+  let unchanged = held(stored:)
+  assert rows(held: unchanged) == rows(held: counted)
+    as "the refused growths changed no stack, no satchel count and no experience"
+  assert ask(stored:, request: two_grown(unchanged.epoch, cloth_item, 4))
+    == ForItems(StacksMade(made: []))
+    as "two stacks of different Item2s grow in one request"
+  assert held(stored:).stacks
+    == [
+      #(metal, metal_item, 0, 6),
+      #(cloth, cloth_item, 1, 2),
+      #(output, output_item, 2, 10),
+      #(made_cloth, cloth_item, 3, 7),
+      #(made_metal, metal_item, 4, 2),
+    ]
+    as "each stack grew to its own count"
   account_store_support.stop(stored.store)
 }
 

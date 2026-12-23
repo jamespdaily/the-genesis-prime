@@ -22,8 +22,8 @@
 //// - **The output** is the row's outputCount of Item2 item2IdOutput, placed as a development
 ////   command's item is (`vendor_purchase.given`) over the items and the satchel the take left:
 ////   a material goes to the satchel first, the rest grows a stack or makes one. Bags with no
-////   room refuse the whole craft and nothing is taken (a marked guess). A craft is built for one
-////   new stack, so an output that needs more is refused.
+////   room refuse the whole craft and nothing is taken (a marked guess). An output that needs
+////   more than one new stack is refused: this rule's own limit, as the store saves several.
 //// - **The experience** is the craftXp of the TradeskillTier row of the recipe's tradeskill and
 ////   tier (tier 0 takes tier 1), added to the book entry with its `active` unchanged and stopped
 ////   at the requiredXp of the tradeskill's top tier (bezgelor's cap, `experience_after`).

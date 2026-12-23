@@ -1575,9 +1575,11 @@ pub type ItemsRequest {
   /// and deleted when that empties it, each satchel row is set to its `after` (a row that
   /// reaches 0 holds 0, as the move out of the satchel leaves it), the stacks of `placed` are
   /// raised and made as `BuyFromVendor` does it, and the tradeskill's experience is set to
-  /// `experience_after`. `satchel` names a material once. Answered by `StacksMade` with the
-  /// stacks made (none when `placed` makes none), and `ItemsNotSaved` when the login is no
-  /// longer current or a row was not as held.
+  /// `experience_after`. `satchel` names a material once, and `placed` a stack to raise once:
+  /// the amounts of one Item2 are summed before they are placed, as two raises of one stack
+  /// lose one of them or refuse the save. Answered by `StacksMade` with the stacks made (none
+  /// when `placed` makes none), and `ItemsNotSaved` when the login is no longer current or a
+  /// row was not as held.
   CraftItem(
     account_id: AccountId,
     character_id: CharacterId,
