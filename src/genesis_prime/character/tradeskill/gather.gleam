@@ -18,6 +18,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/data/gap
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/table/loader/store as table_store
@@ -232,4 +233,18 @@ fn placed_each(
       },
     )
   #(placed, satchel, lines, logged)
+}
+
+/// What gathering leaves out.
+pub fn gaps() -> List(gap.Entry) {
+  list.map(
+    [
+      "character experience for a gather, which no source gives a number for",
+      "damage to a harvest node by an area ability, which passes over it",
+      "a Farmer or Fishing harvest node, which no spawn serves",
+      "a group's share of a gather: the player whose strike breaks the node gets every item",
+      "the housing plot owner's rule for a node on a plot (GameFormula 869)",
+    ],
+    gap.Entry(area: "Gathering", missing: _),
+  )
 }
