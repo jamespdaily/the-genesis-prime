@@ -15,8 +15,8 @@
 ////   same in every world, though each world works them out again: a dictionary carried
 ////   from world to world was measured on the play data at 310 MiB flat, copied by every
 ////   collection of the loading process, and made the judging take twice as long.
-//// - Memory bound: `max_heap_size` counts a process's old heap, its new heap and the heap
-////   during a collection, so a body that passes it is killed on any machine.
+//// - Memory: the most live words of a process that judges the rows, against those of one
+////   that judges them the other way (`support/live_words`), so no number of words is held.
 
 import genesis_prime/data/content/refusal
 import genesis_prime/data/table/loader/store as table_store
@@ -35,7 +35,7 @@ import shared/combat/rating_support
 import shared/creature/spawn_support
 import support/character_tables
 import support/fixture_tables
-import support/heap_bound
+import support/live_words
 import support/planted_table.{Integer}
 import tools/owned_test
 
@@ -327,16 +327,18 @@ pub fn refusals_in_worlds_one_and_three_are_both_listed_test() -> Nil {
   assert list.length(by_world.refusals) == 2 as "each once"
 }
 
-/// How many rows each of the three worlds of the memory test has.
-const rows_each = 6000
+/// How many worlds the memory test judges, and how many rows each has: enough worlds that
+/// one world's data is little beside all of it.
+const memory_worlds = 9
 
-/// The most words the memory test's process may hold on its heap.
-const heap_words = 7_300_000
+const rows_each = 2000
 
 /// The rows of the memory test, made in the process that judges them: a value passed
 /// to it would be copied onto its heap and counted.
 fn generated_rows() -> List(Row) {
-  list.flat_map(worlds, fn(world) {
+  character_tables.content_worlds()
+  |> list.take(memory_worlds)
+  |> list.flat_map(fn(world) {
     list.map(numbers(1, rows_each), fn(number) {
       beast(world * 10_000 + number, world)
     })
@@ -385,23 +387,29 @@ fn started_at_once() -> Int {
 
 pub fn judging_the_worlds_one_at_a_time_holds_less_than_judging_all_rows_at_once_test() -> Nil {
   use <- owned_test.run(60_000)
-  // 18,000 rows in three worlds, 6,000 spawns each. The bound is a guess of this
-  // project, set between the two heaps measured by `max_heap_size` bisection on this
-  // fixture: 6.6 million words for the worlds judged one at a time (the tables, the plan
-  // and one world's data), 8.0 million for all rows judged at once. On the play data
-  // the same direction is measured by hand (world 51 alone held 575 MiB of main heap at
-  // its judged mark against 991 MiB for all rows). A change of the rows' size moves
-  // both heaps, so the bound is chosen again by that bisection.
+  // 18,000 rows in nine worlds. Judged one world at a time the process holds the rows, the
+  // plan and one world's data, 0.90 million words at most; judged at once it holds every
+  // world's, 1.91 million, 2.1 times as much. The 1.5 asked for is a guess of this
+  // project, about as far from 2.1 as from 1, where the worlds' data would pile up. On the
+  // play data the same direction is measured by hand (world 51 alone held 575 MiB of main
+  // heap at its judged mark against 991 MiB for all rows).
   //
-  // The one-time builds the judging reads come first: one that ran inside the bounded
-  // process would be counted on its heap, and the test would fail when it runs first.
+  // The one-time builds the judging reads come first: one that ran inside a measured
+  // process would be counted on its heap.
   let _tables = character_tables.content_tables()
   let _formulas = rating_support.formulas()
   let _kinds = spawn_support.kinds()
-  assert heap_bound.within(words: heap_words, body: started_by_world)
-    == Ok(3 * rows_each)
-    as "the world-by-world judging of all three worlds ends within the bound"
-  assert heap_bound.within(words: heap_words, body: started_at_once)
-    == Error(Nil)
-    as "the same rows judged at once pass it, so the bound holds the one world's data and not all three"
+  let #(by_world, held_by_world) = live_words.most(body: started_by_world)
+  let #(at_once, held_at_once) = live_words.most(body: started_at_once)
+  assert #(by_world, at_once)
+    == #(memory_worlds * rows_each, memory_worlds * rows_each)
+    as "both start every row"
+  assert held_at_once * 2 >= held_by_world * 3
+    as {
+      "judged one world at a time the process holds one world's data and not all nine: "
+      <> int.to_string(held_by_world)
+      <> " live words at most, against "
+      <> int.to_string(held_at_once)
+      <> " judged at once"
+    }
 }

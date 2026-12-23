@@ -1,11 +1,13 @@
-//// A body run in a process whose heap may not pass a number of words, for a test
-//// of how much a computation holds at once. The bound is the VM's own
-//// `max_heap_size`, which counts the old heap, the new heap and the heap during a
-//// collection, so it holds on any machine, with no clock and no sampling. Every collection
-//// of the process is a full one, so the bound is on what the body holds.
+//// The most live data a body's process holds at once, in words, for a test that
+//// compares how much two computations hold. The number is what is live after each
+//// collection, as the VM's trace of the collections gives it, and not the size of the
+//// heap's blocks (which `max_heap_size` counts): a block grows in steps of 20%, so its
+//// size follows when a collection happens to fall. Every collection of the process is a
+//// full one, so no garbage is counted.
 
-/// The body's result if it ends within `words` words of heap, `Error(Nil)` if the
-/// VM kills its process for passing them. The body makes its own data: a value
-/// passed in is copied onto the process's heap and counted.
-@external(erlang, "heap_bound_ffi", "within")
-pub fn within(words words: Int, body body: fn() -> a) -> Result(a, Nil)
+/// The body's result and the most words its process held live after a collection. The
+/// body makes its own data: a value passed in is copied onto the process's heap and
+/// counted, as is a one-time build that runs inside it. A body that crashes crashes the
+/// caller with its reason.
+@external(erlang, "live_words_ffi", "most")
+pub fn most(body body: fn() -> a) -> #(a, Int)
