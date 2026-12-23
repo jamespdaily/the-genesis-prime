@@ -29,7 +29,8 @@
 #   0. The pull request is read; once origin/<branch> is its head, a draft is marked ready
 #      (`gh pr ready P`), so a run that stops before that leaves a draft as it was.
 #   1. origin/main is fetched. A branch that holds origin/main has had CI on exactly that
-#      combination (CI tests the head merged with main), so nothing is merged in; otherwise
+#      combination (CI tests the head merged with main), so nothing is merged in. So has a branch
+#      stacked on the one main just merged: merging main into it changes no file. Otherwise
 #      origin/main is merged into the worktree's copy of the branch, `./check fast` runs
 #      there (so the merge commit builds before it is pushed), and the merge is pushed to the branch.
 #   2. scripts/workflow/pr_wait.sh P waits for the head's checks: it waits while none exists or one is
@@ -147,13 +148,17 @@ fetch() {
   git -C "$repository" fetch -q origin main "$branch" || die "fetch of origin main and $branch failed"
 }
 
-# holds_main: succeeds when the worktree's HEAD holds origin/main.
+# holds_main: succeeds when merging origin/main into the worktree's HEAD would change no file: HEAD
+# holds origin/main, or it holds all that main gained and lacks only main's merge commits.
 holds_main() {
-  local status=0
+  local status=0 merged
   git -C "$work" merge-base --is-ancestor origin/main HEAD || status=$?
   case $status in
     0) return 0 ;;
-    1) return 1 ;;
+    1)
+      merged=$(git -C "$work" merge-tree --write-tree origin/main HEAD) || return 1
+      [[ $merged == "$(git -C "$work" rev-parse 'HEAD^{tree}')" ]]
+      ;;
     *) die "git merge-base failed (exit $status)" ;;
   esac
 }
