@@ -124,6 +124,7 @@ pub fn a_looted_item_is_saved_in_one_transaction_with_reason_15_test() -> Nil {
     let #(purchase, item) = row
     let vendor_purchase.Answered(effects:, ..) =
       vendor_purchase.answered(
+        tables: character_tables.shared(),
         purchase:,
         items: [],
         currencies: currency.from_held(held: []),

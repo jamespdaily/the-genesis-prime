@@ -2149,6 +2149,7 @@ pub fn interaction_rows_3_test() -> Nil {
         grow: [store.StackGrowth(item_guid: 500, held_count: 3, new_count: 5)],
         make: [],
         item2_id: id.Item2Id(20_791),
+        reuse_item_guid: None,
         satchel: [],
       ),
     )

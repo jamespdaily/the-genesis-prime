@@ -1240,6 +1240,7 @@ pub fn a_quest_reward_with_random_stats_is_made_rolled_test() -> Nil {
     )
   let assert quest_turn_in.Saved(items:, rewards:, ..) =
     quest_turn_in.answered(
+      tables: character_tables.shared(),
       turn_in: rolled,
       items: [],
       currencies: support.credits(total: 0),
@@ -1288,6 +1289,7 @@ pub fn a_credit_reward_sends_the_gain_after_the_total_test() -> Nil {
     )
   let assert quest_turn_in.Saved(then:, ..) =
     quest_turn_in.answered(
+      tables: character_tables.shared(),
       turn_in:,
       items: [],
       currencies: support.credits(total: 1000),
@@ -1326,6 +1328,7 @@ pub fn a_turn_in_with_no_credits_sends_no_gain_test() -> Nil {
     )
   let assert quest_turn_in.Saved(then:, ..) =
     quest_turn_in.answered(
+      tables: character_tables.shared(),
       turn_in:,
       items: [],
       currencies: support.credits(total: 0),
@@ -1535,6 +1538,7 @@ pub fn a_server_completion_of_a_quest_with_a_reward_choice_gives_only_its_fixed_
     as "only Quest2Reward 2370's item and count; neither choice's item (13005, 6998) is placed"
   let assert quest_turn_in.Saved(then:, ..) =
     quest_turn_in.answered(
+      tables: character_tables.shared(),
       turn_in:,
       items: [],
       currencies: support.credits(total: 0),
@@ -1621,6 +1625,7 @@ pub fn a_server_completion_answered_saved_ends_with_0x35c_state_3_test() -> Nil 
     })
   let assert quest_turn_in.Saved(rewards:, then:, ..) =
     quest_turn_in.answered(
+      tables: character_tables.shared(),
       turn_in:,
       items: [],
       currencies: support.credits(total: 0),

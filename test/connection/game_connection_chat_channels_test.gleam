@@ -171,7 +171,11 @@ pub fn game_connection_chat_trade_line_reaches_a_second_player_test() -> Nil {
 pub fn game_connection_chat_item_link_reaches_a_second_player_test() -> Nil {
   use <- owned_test.run(10_000)
   let sword =
-    chat_support.held(guid: 77, item2_id: 1234, random_stats: 0x0123456789ABCD)
+    chat_support.held(
+      guid: 77,
+      item2_id: 14_838,
+      random_stats: 0x0123456789ABCD,
+    )
   let record = chat_support.item_record(sword)
   // The speaker's connection holds the sword and links it by its guid.
   let #(_, said) =

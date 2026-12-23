@@ -1,7 +1,7 @@
 //// The picture of what the server leaves undone for prerequisite types 102, 117 and 123
 //// (`prerequisite.gaps`): the coverage measure prints it, so it must name what a reader
 //// needs to know about whose effect list type 102 reads and which effects the list holds, and
-//// that the server holds no public event for types 117, 118 and 123.
+//// that the checks do not read the map's public events for types 117, 118 and 123.
 
 import genesis_prime/data/gap
 import genesis_prime/shared/column_reading.{Reads}
@@ -54,7 +54,7 @@ pub fn the_picture_names_the_117_gap_as_no_public_event_ever_active_test() -> Ni
   assert area == "Prerequisites"
   list.each(
     [
-      #("public event", "it names what the server does not hold"),
+      #("public event", "it names what the checks do not read"),
       #("active", "it names the state the condition asks of the event"),
       #("none", "it says no event is ever active"),
       #("comparison 1", "it says comparison 1 fails"),
@@ -77,8 +77,8 @@ pub fn type_123_reads_and_its_gap_is_listed_test() -> Nil {
   use <- unitest.tag("gaps")
   assert prerequisite.prerequisite_type_reading(prerequisite_type: 123) == Reads
     as "type 123 is decoded, so it reads and leaves no question open"
-  // Types 117, 118 and 123 are one gap: the one state, the public events the server does not
-  // hold, answers all three.
+  // Types 117, 118 and 123 are one gap: the one state, the map's public events, which the
+  // checks do not read, answers all three.
   let entries =
     list.filter(prerequisite.gaps(), fn(entry) {
       let gap.Entry(missing:, ..) = entry
@@ -91,8 +91,8 @@ pub fn type_123_reads_and_its_gap_is_listed_test() -> Nil {
     [
       #("types 117, 118 and 123", "it names the three types that share the gap"),
       #(
-        "the server holds no public event",
-        "it names what the server does not hold",
+        "do not read the map's public events",
+        "it names what the checks do not read",
       ),
       #("type 117", "it says what type 117 gives"),
       #("type 118", "it says what type 118 gives"),

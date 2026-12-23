@@ -294,10 +294,13 @@ type Condition {
     value: Int,
     quest: Option(Quest),
   )
-  /// Types 125, 69 and 74: a flag of the player's challenge record (in cooldown,
-  /// active, unlocked: a guess for 74); the server holds no challenge record, so every flag is clear
-  /// (`Prerequisite.prerequisiteTypeId.125`, `.69`, `.74`).
-  ChallengeFlag(comparison: Comparison)
+  /// What the server holds nothing of, so that comparison 1 fails, 2 passes and any other fails,
+  /// for every objectId. Types 125, 69 and 74: a flag of the player's challenge record (in
+  /// cooldown, active, unlocked: a guess for 74); the server holds no challenge record
+  /// (`Prerequisite.prerequisiteTypeId.125`, `.69`, `.74`). Types 190 and 275: a pet flair or a
+  /// costume item the account unlocked; the server stores no unlock of either
+  /// (`Prerequisite.prerequisiteTypeId.190`, `.275.account_items`).
+  NeverHeld(comparison: Comparison)
   /// Type 295: the first unit's presence. With a first unit, comparison 2 passes and any other
   /// fails; the value and the objectId are not read (`Prerequisite.prerequisiteTypeId.295`,
   /// `0x1404a2100` case 295). It is the client's own rule and not the challenge record's: a
@@ -370,17 +373,16 @@ type Condition {
   /// player character or a ghost (`Prerequisite.prerequisiteTypeId.269`, `0x14049cb30`).
   HealthyGamingState(relation: Relation, object_id: Int)
   /// Type 118: the status of a public event objective against the value
-  /// (`Prerequisite.prerequisiteTypeId.118`, `0x1404a0590`). The objective is kept for
-  /// the day the server holds public events.
+  /// (`Prerequisite.prerequisiteTypeId.118`, `0x1404a0590`). The checks do not read the
+  /// map's public events, so every objective has status 0.
   ObjectiveStatus(comparison: Comparison, objective: Int, value: Int)
   /// Type 123: how many of the public event objective are counted, against the value, by the
   /// six comparisons (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
-  /// The server holds no public event, so every objective counts 0; the objective is kept
-  /// for the day it does.
+  /// The checks do not read the map's public events, so every objective counts 0.
   ObjectiveCount(relation: Relation, objective: Int, value: Int)
   /// Type 117: whether the public event in the objectId is active
-  /// (`Prerequisite.prerequisiteTypeId.117`, `0x1404a0540`). The server holds no public
-  /// event, so none is active; the objectId and the value are not read.
+  /// (`Prerequisite.prerequisiteTypeId.117`, `0x1404a0540`). The checks do not read the
+  /// map's public events, so none is active; the objectId and the value are not read.
   PublicEventActive(comparison: Comparison)
   /// Type 232: whether the planes the player is in share a bit with the value, which is the
   /// mask (`Prerequisite.prerequisiteTypeId.232`, `0x14049e610`). The objectId is not read and
@@ -1430,7 +1432,7 @@ pub fn live_cast_of(
     | ObjectiveOpen(..)
     | TargetCounted(..)
     | ObjectiveProgress(..)
-    | ChallengeFlag(..)
+    | NeverHeld(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
     | AmpUnlocked(..)
@@ -1781,7 +1783,8 @@ fn condition_of(
     52 -> PlayerPath(comparison: comparison_of(comparison), value:)
     10 -> Gender(comparison: comparison_of(comparison), value:)
     109 -> InWorld(comparison: comparison_of(comparison), world_id: object_id)
-    125 | 69 | 74 -> ChallengeFlag(comparison: comparison_of(comparison))
+    125 | 69 | 74 | 190 | 275 ->
+      NeverHeld(comparison: comparison_of(comparison))
     295 -> FirstUnitPresent(comparison: comparison_of(comparison))
     288 -> TitleOwned(comparison: comparison_of(comparison))
     231 -> AmpUnlocked(comparison: comparison_of(comparison))
@@ -1916,7 +1919,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | ObjectiveOpen(..)
     | TargetCounted(..)
     | ObjectiveProgress(..)
-    | ChallengeFlag(..)
+    | NeverHeld(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
     | AmpUnlocked(..)
@@ -2004,7 +2007,7 @@ pub fn casts_held_below(
           | ObjectiveOpen(..)
           | TargetCounted(..)
           | ObjectiveProgress(..)
-          | ChallengeFlag(..)
+          | NeverHeld(..)
           | FirstUnitPresent(..)
           | TitleOwned(..)
           | AmpUnlocked(..)
@@ -2089,7 +2092,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | ObjectiveOpen(..)
       | TargetCounted(..)
       | ObjectiveProgress(..)
-      | ChallengeFlag(..)
+      | NeverHeld(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
       | AmpUnlocked(..)
@@ -2200,7 +2203,7 @@ pub fn objective_links(
       | DyeUnlocked(..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
-      | ChallengeFlag(..)
+      | NeverHeld(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
       | AmpUnlocked(..)
@@ -2264,7 +2267,7 @@ pub fn press_unread_types(
       | ObjectiveOpen(..)
       | TargetCounted(..)
       | ObjectiveProgress(..)
-      | ChallengeFlag(..)
+      | NeverHeld(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
       | AmpUnlocked(..)
@@ -2415,7 +2418,7 @@ fn unread_by(
       | DyeUnlocked(ramp_prerequisite: None, ..)
       | AchievementCompleted(..)
       | AchievementBitSet(..)
-      | ChallengeFlag(..)
+      | NeverHeld(..)
       | FirstUnitPresent(..)
       | TitleOwned(..)
       | AmpUnlocked(..)
@@ -2455,7 +2458,7 @@ pub fn prerequisite_type_reading(
     // The records graded sure: the client's check is read in full and holds nothing open. The
     // server's `condition_of` does not decode these types, so `is_read` is False for them and
     // the coverage measure counts them as not read; the record settles the value, the code does not.
-    61 | 67 | 103 | 190 | 273 | 289 | 293 -> column_reading.Reads
+    61 | 67 | 103 | 273 | 289 | 293 -> column_reading.Reads
     5 ->
       open(
         "Whether the player's current faction object can differ from the base one",
@@ -2625,7 +2628,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | DyeUnlocked(..)
     | AchievementCompleted(..)
     | AchievementBitSet(..)
-    | ChallengeFlag(..)
+    | NeverHeld(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
     | AmpUnlocked(..)
@@ -2799,7 +2802,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | ObjectiveOpen(..)
     | TargetCounted(..)
     | ObjectiveProgress(..)
-    | ChallengeFlag(..)
+    | NeverHeld(..)
     | FirstUnitPresent(..)
     | TitleOwned(..)
     | AmpUnlocked(..)
@@ -3170,8 +3173,8 @@ fn condition_decided(
     )
     // No 0xc7 is ever sent, so the client's challenge list is empty and no challenge
     // flag is set: not in cooldown, not active, not unlocked (`opcode.0xc7`,
-    // `0x140c65948`).
-    ChallengeFlag(comparison:) -> #(rolls, asked(comparison:, holds: False))
+    // `0x140c65948`). No pet flair or costume unlock is stored or sent.
+    NeverHeld(comparison:) -> #(rolls, asked(comparison:, holds: False))
     // Type 295 reads only that the first unit exists: comparison 2 passes, any other fails
     // (`0x1404a2100` case 295). Each subject here has a first unit, so no other answer exists;
     // a subject with none would have to fail, and this case then needs an arm for it.
@@ -3320,15 +3323,15 @@ fn condition_decided(
           ))
       },
     )
-    // The server holds no public event, so every objective has status 0
+    // The checks do not read the map's public events, so every objective has status 0
     // (`Prerequisite.prerequisiteTypeId.118`).
     ObjectiveStatus(comparison:, value:, ..) -> #(
       rolls,
       equality_verdict(comparison:, equal: value == 0),
     )
-    // The server holds no public event, so every objective counts 0, whoever the unit is; the
-    // value is compared as an unsigned 32-bit number by the six comparisons, any other code
-    // being false (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
+    // The checks do not read the map's public events, so every objective counts 0, whoever
+    // the unit is; the value is compared as an unsigned 32-bit number by the six comparisons,
+    // any other code being false (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
     // A marked guess: the public event manager exists in every session. The client's record
     // says the check fails when the manager is absent; if it is absent in some sessions, the
     // conditions that pass here fail there.
@@ -3336,7 +3339,7 @@ fn condition_decided(
       rolls,
       verdict_of(compare(relation:, measured: 0, value:)),
     )
-    // The server holds no public event, so none is active: comparison 1 fails and
+    // The checks do not read the map's public events, so none is active: comparison 1 fails and
     // comparison 2 passes, whoever the unit is (`Prerequisite.prerequisiteTypeId.117`).
     PublicEventActive(comparison:) -> #(
       rolls,
@@ -3981,7 +3984,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a public event (types 117, 118 and 123): the server holds no public event, so none is ever active (type 117: comparison 1 fails, comparison 2 passes), every objective reads inactive (type 118) and counts 0 (type 123), and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
+      missing: "a public event (types 117, 118 and 123): the checks do not read the map's public events, so to them none is ever active (type 117: comparison 1 fails, comparison 2 passes), every objective reads inactive (type 118) and counts 0 (type 123), and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
     ),
     gap.Entry(
       area: "Prerequisites",
@@ -4078,10 +4081,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Prerequisites",
       missing: "the dye a spell's Learn Dye effect (type 110) names: a gate of type 245 passes for a dye the account has not unlocked and the cast goes through, but the cast unlocks no dye, so the gate passes again until the account gains the entry another way",
-    ),
-    gap.Entry(
-      area: "Prerequisites",
-      missing: "the prerequisiteId of AccountItem rows (28 reward items name a row with a type 245 condition): no code reads the column, so those items are kept with no check, and none is refused for a dye the account holds",
     ),
     gap.Entry(
       area: "Prerequisites",

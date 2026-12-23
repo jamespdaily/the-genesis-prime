@@ -18,6 +18,9 @@ import genesis_prime/data/message/account_currency_list.{
 }
 import genesis_prime/data/message/account_currency_set.{type AccountCurrencySet}
 import genesis_prime/data/message/account_entitlements.{type AccountEntitlements}
+import genesis_prime/data/message/account_item_added.{type AccountItemAdded}
+import genesis_prime/data/message/account_item_list.{type AccountItemList}
+import genesis_prime/data/message/account_item_removed.{type AccountItemRemoved}
 import genesis_prime/data/message/account_operation_result.{
   type AccountOperationResult,
 }
@@ -188,6 +191,12 @@ import genesis_prime/data/message/player_path.{type PlayerPath}
 import genesis_prime/data/message/pong.{type Pong}
 import genesis_prime/data/message/premium_tier.{type PremiumTier}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
+import genesis_prime/data/message/public_event_end.{type PublicEventEnd}
+import genesis_prime/data/message/public_event_join.{type PublicEventJoin}
+import genesis_prime/data/message/public_event_leave.{type PublicEventLeave}
+import genesis_prime/data/message/public_event_objective.{
+  type PublicEventObjective,
+}
 import genesis_prime/data/message/quest_log.{type QuestLog}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
@@ -456,6 +465,9 @@ pub type ServerMessage {
   UnitCreatePinata(message: UnitCreatePinata)
   DailyLoginUpdate(message: DailyLoginUpdate)
   AccountOperationResult(message: AccountOperationResult)
+  AccountItemList(message: AccountItemList)
+  AccountItemAdded(message: AccountItemAdded)
+  AccountItemRemoved(message: AccountItemRemoved)
   GenericUnlockList(message: GenericUnlockList)
   GenericUnlockAdded(message: GenericUnlockAdded)
   GenericUnlockResult(message: GenericUnlockResult)
@@ -493,6 +505,10 @@ pub type ServerMessage {
   UnitInUseSet(message: UnitInUseSet)
   InstanceSettingsShow(message: InstanceSettingsShow)
   InstanceSettingsHide(message: InstanceSettingsHide)
+  PublicEventJoin(message: PublicEventJoin)
+  PublicEventLeave(message: PublicEventLeave)
+  PublicEventObjective(message: PublicEventObjective)
+  PublicEventEnd(message: PublicEventEnd)
 }
 
 /// Why a body is not a message the server sends.
@@ -948,6 +964,12 @@ pub fn decode(
         account_operation_result.decode,
         AccountOperationResult,
       )
+    0x096D ->
+      decoded(body, message_id, account_item_list.decode, AccountItemList)
+    0x0975 ->
+      decoded(body, message_id, account_item_added.decode, AccountItemAdded)
+    0x097C ->
+      decoded(body, message_id, account_item_removed.decode, AccountItemRemoved)
     0x0981 ->
       decoded(body, message_id, generic_unlock_list.decode, GenericUnlockList)
     0x0982 ->
@@ -1050,6 +1072,18 @@ pub fn decode(
         instance_settings_hide.decode,
         InstanceSettingsHide,
       )
+    0x0112 ->
+      decoded(body, message_id, public_event_join.decode, PublicEventJoin)
+    0x0113 ->
+      decoded(body, message_id, public_event_leave.decode, PublicEventLeave)
+    0x0132 ->
+      decoded(
+        body,
+        message_id,
+        public_event_objective.decode,
+        PublicEventObjective,
+      )
+    0x00D6 -> decoded(body, message_id, public_event_end.decode, PublicEventEnd)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1218,6 +1252,9 @@ pub fn name(message: ServerMessage) -> String {
     UnitCreatePinata(..) -> "unit_create_pinata"
     DailyLoginUpdate(..) -> "daily_login_update"
     AccountOperationResult(..) -> "account_operation_result"
+    AccountItemList(..) -> "account_item_list"
+    AccountItemAdded(..) -> "account_item_added"
+    AccountItemRemoved(..) -> "account_item_removed"
     GenericUnlockList(..) -> "generic_unlock_list"
     GenericUnlockAdded(..) -> "generic_unlock_added"
     GenericUnlockResult(..) -> "generic_unlock_result"
@@ -1255,6 +1292,10 @@ pub fn name(message: ServerMessage) -> String {
     UnitInUseSet(..) -> "unit_in_use_set"
     InstanceSettingsShow(..) -> "instance_settings_show"
     InstanceSettingsHide(..) -> "instance_settings_hide"
+    PublicEventJoin(..) -> "public_event_join"
+    PublicEventLeave(..) -> "public_event_leave"
+    PublicEventObjective(..) -> "public_event_objective"
+    PublicEventEnd(..) -> "public_event_end"
   }
 }
 

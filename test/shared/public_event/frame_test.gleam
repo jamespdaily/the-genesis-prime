@@ -1,0 +1,184 @@
+//// The frames of the public event news. No captured vector holds these messages, so each
+//// field and its order are the client's readers' as `data/message/schema.toml` records
+//// them: the join is written here bit by bit, and the others are read back with the
+//// generated decoders. The values no news carries are those the server sends: team 1, an
+//// objective's resource pool 3 and no dynamic count, an end reason of 1, and no stats,
+//// team, participant, reward or socket.
+
+import genesis_prime/data/message/bit_stream.{type Writer}
+import genesis_prime/data/message/public_event_end
+import genesis_prime/data/message/public_event_join
+import genesis_prime/data/message/public_event_leave
+import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
+import genesis_prime/data/message/public_event_objective
+import genesis_prime/data/message/public_event_objective_outcome.{
+  PublicEventObjectiveOutcome,
+}
+import genesis_prime/data/message/public_event_objective_status.{
+  Active, Succeeded,
+}
+import genesis_prime/data/message/public_event_objective_update.{
+  PublicEventObjectiveUpdate,
+}
+import genesis_prime/data/message/public_event_stats.{PublicEventStats}
+import genesis_prime/data/table/id.{
+  PublicEventId, PublicEventObjectiveId, WorldLocation2Id,
+}
+import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/shared/public_event/frame as public_event_frame
+import genesis_prime/shared/public_event/news.{
+  End, Ended, Joined, Left, ObjectiveChanged, ObjectiveNews, Snapshot,
+}
+import gleam/list
+import gleam/option.{None, Some}
+import tools/owned_test
+
+/// 1 of 25 as a 32-bit float's bits.
+const one_of_25 = 0x3D23D70A
+
+/// One objective update of the join, field by field in the reader's order.
+fn update(
+  writer: Writer,
+  id id: Int,
+  count count: Int,
+  ratio ratio: Int,
+  locations locations: List(Int),
+) -> Writer {
+  let writer =
+    writer
+    |> bit_stream.write_unsigned("objective_id", id, 15)
+    |> bit_stream.write_unsigned("status", 1, 32)
+    |> bit_stream.write_unsigned("count", count, 32)
+    |> bit_stream.write_unsigned("dynamic_required", 0, 32)
+    |> bit_stream.write_unsigned("ratio", ratio, 32)
+    |> bit_stream.write_unsigned("resource_pool", 3, 32)
+    |> bit_stream.write_unsigned("value_kind", 0, 3)
+    |> bit_stream.write_unsigned("value", 0, 8)
+    |> bit_stream.write_unsigned("busy", 0, 1)
+    |> bit_stream.write_unsigned("elapsed_ms", 5000, 32)
+    |> bit_stream.write_unsigned("notification_mode", 0, 32)
+    |> bit_stream.write_unsigned("locations", list.length(locations), 32)
+  list.fold(locations, writer, fn(writer, location) {
+    bit_stream.write_unsigned(writer, "location", location, 32)
+  })
+  |> bit_stream.write_unsigned("sockets", 0, 32)
+}
+
+pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
+  use <- owned_test.run(5000)
+  let objective = fn(id, count, needed, place) {
+    ObjectiveNews(
+      id: PublicEventObjectiveId(id),
+      status: Active,
+      count:,
+      needed:,
+      elapsed_ms: 5000,
+      place:,
+    )
+  }
+  let sent =
+    public_event_frame.of(
+      Joined(Snapshot(
+        event_id: PublicEventId(401),
+        elapsed_ms: 5000,
+        objectives: [
+          objective(1665, 1, 25, Some(WorldLocation2Id(18_766))),
+          // An objective with no place names none.
+          objective(1666, 0, 1, None),
+        ],
+        places: [WorldLocation2Id(18_766)],
+      )),
+    )
+  let assert Ok(body) =
+    bit_stream.new_writer()
+    |> bit_stream.write_unsigned("event_id", 401, 14)
+    |> bit_stream.write_unsigned("team_id", 1, 14)
+    |> bit_stream.write_unsigned("elapsed_ms", 5000, 32)
+    |> bit_stream.write_unsigned("busy", 0, 1)
+    |> bit_stream.write_unsigned("objectives", 2, 32)
+    |> update(id: 1665, count: 1, ratio: one_of_25, locations: [18_766])
+    |> update(id: 1666, count: 0, ratio: 0, locations: [])
+    |> bit_stream.write_unsigned("locations", 1, 32)
+    |> bit_stream.write_unsigned("location", 18_766, 32)
+    |> bit_stream.write_unsigned("reward_type", 0, 32)
+    |> bit_stream.write_unsigned("bronze_threshold", 0, 32)
+    |> bit_stream.write_unsigned("silver_threshold", 0, 32)
+    |> bit_stream.write_unsigned("gold_threshold", 0, 32)
+    |> bit_stream.write_unsigned("world_socket_id", 0, 14)
+    |> bit_stream.finish
+  assert sent == Frame(message_id: public_event_join.message_id, body:)
+}
+
+pub fn an_objective_update_carries_the_ratio_pool_three_and_no_dynamic_count_test() -> Nil {
+  use <- owned_test.run(5000)
+  let sent =
+    public_event_frame.of(
+      ObjectiveChanged(ObjectiveNews(
+        id: PublicEventObjectiveId(1665),
+        status: Succeeded,
+        count: 25,
+        needed: 25,
+        elapsed_ms: 5000,
+        place: Some(WorldLocation2Id(18_766)),
+      )),
+    )
+  assert sent.message_id == public_event_objective.message_id
+  let assert Ok(message) = public_event_objective.decode(sent.body)
+    as "the body is a 0x0132"
+  assert message.objective
+    == PublicEventObjectiveUpdate(
+      objective_id: 1665,
+      status: Succeeded,
+      count: 25,
+      dynamic_required: 0,
+      ratio: 0x3F800000,
+      resource_pool: 3,
+      value: 0,
+      busy: 0,
+      elapsed_ms: 5000,
+      notification_mode: 0,
+      world_location_ids: [18_766],
+      sockets: [],
+    )
+}
+
+pub fn an_end_frame_and_a_leave_frame_carry_their_reasons_test() -> Nil {
+  use <- owned_test.run(5000)
+  let ended =
+    public_event_frame.of(
+      Ended(
+        End(event_id: PublicEventId(401), elapsed_ms: 5000, objectives: [
+          #(PublicEventObjectiveId(1665), Succeeded),
+          #(PublicEventObjectiveId(1666), Active),
+        ]),
+      ),
+    )
+  assert ended.message_id == public_event_end.message_id
+  let assert Ok(end) = public_event_end.decode(ended.body)
+    as "the body is a 0x00D6"
+  assert end
+    == public_event_end.PublicEventEnd(
+      event_id: 401,
+      end_reason: 1,
+      elapsed_ms: 5000,
+      own_stats: PublicEventStats(mask: 0, values: []),
+      teams: [],
+      participants: [],
+      objectives: [
+        PublicEventObjectiveOutcome(objective_id: 1665, status: Succeeded),
+        PublicEventObjectiveOutcome(objective_id: 1666, status: Active),
+      ],
+      reward_tier: 0,
+      reward_type: 0,
+      bronze_threshold: 0,
+      silver_threshold: 0,
+      gold_threshold: 0,
+    )
+  let left =
+    public_event_frame.of(Left(event_id: PublicEventId(401), reason: LeftArea))
+  assert left.message_id == public_event_leave.message_id
+  let assert Ok(leave) = public_event_leave.decode(left.body)
+    as "the body is a 0x0113"
+  assert leave
+    == public_event_leave.PublicEventLeave(event_id: 401, reason: LeftArea)
+}

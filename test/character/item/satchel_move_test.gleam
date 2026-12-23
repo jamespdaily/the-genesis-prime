@@ -130,7 +130,14 @@ fn answered(
   materials materials: List(HeldMaterial),
   answer answer: store.ItemsAnswer,
 ) -> #(List(HeldItem), List(HeldMaterial), List(Effect)) {
-  satchel_move.answered(items:, materials:, moving:, answer:, now_unix_ms: 0)
+  satchel_move.answered(
+    tables: character_tables.shared(),
+    items:,
+    materials:,
+    moving:,
+    answer:,
+    now_unix_ms: 0,
+  )
 }
 
 fn sends(frames: List(Frame)) -> List(Effect) {
@@ -449,6 +456,7 @@ pub fn a_move_out_to_location_300_grows_a_held_stack_of_the_same_item_before_mak
       [HeldMaterial(material_id: 11, count: 70)],
       sends([
         item_frame.held_item_frame(
+          tables: character_tables.shared(),
           item: stack,
           now_unix_ms: 0,
           reason: move_reason,

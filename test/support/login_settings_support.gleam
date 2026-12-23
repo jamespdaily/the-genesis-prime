@@ -15,8 +15,8 @@ import genesis_prime/platform/game_settings
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/sts_connection
 import genesis_prime/shared/creature/creature_drop
-import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/item/loot_bag_content
 import gleam/dict
 import gleam/option.{None}
 import gleam/set

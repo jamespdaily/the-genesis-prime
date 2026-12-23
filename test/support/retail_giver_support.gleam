@@ -442,11 +442,9 @@ pub fn planted() -> String {
 
 // What the join counts over the real record while a page's place is its first listed location
 // (`jabbithole_location.position`): the one place these numbers live, so a change of that choice
-// is a change here and in `position`. A quest stands only where the machine's ground files
-// hold its world, and those follow the play database's spawn rows
-// (scripts/data/terrain_extract.py): World 1336's two givers, Creature2 39809 (Quest2 9735)
-// and 39831 (Quest2 9736), stand once that database holds the world's spawns. The quests with a creature giver and no giver with a stored
-// row are the sum of the counts, 1,538.
+// is a change here and in `position`. The quests with a creature giver and no giver with a stored
+// row are the sum of the counts, 1,538. Two of the standing quests (9735 and 9736) are in
+// World 1336, whose ground the load reads for the rows of migration 0102.
 
 /// The quests of each outcome: how many stand and how many are left out for each reason.
 pub const first_position_counts =
@@ -494,9 +492,9 @@ pub const newly_tied_quests_by_world = [
 /// Of those stands, the ones in an area square (a world and a 512-unit square) some stored row of
 /// the world database already stands in, which the load reads the ground of without them, and the
 /// ones in a square only they stand in.
-pub const first_position_stands_in_read_squares = 73
+pub const first_position_stands_in_read_squares = 75
 
-pub const first_position_stands_in_added_squares = 14
+pub const first_position_stands_in_added_squares = 12
 
 /// The receiver stands (placed units, `spawn_id.is_placed`) the load places before the import
 /// and no longer after it, counted over the pinned spawn file: a written row serves the quests
