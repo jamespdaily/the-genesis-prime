@@ -590,9 +590,8 @@ pub const in_duel = False
 /// server sends none, so the state is 0.
 pub const healthy_gaming_state = 0
 
-/// The tier a check holds in each tradeskill (type 19) when it has no tradeskill book to read:
-/// none, so every tradeskill measures 0. The character's quest checks read the tiers of its book
-/// (`tradeskill_book.tiers`); the unit's checks, which hold no copy of the book, use this.
+/// The tier a check holds in each tradeskill (type 19) for a player with no tradeskill book:
+/// none, so every tradeskill measures 0.
 pub fn no_tradeskill_tiers() -> Dict(Int, Int) {
   dict.new()
 }
@@ -3971,10 +3970,6 @@ fn floats_compare(
 /// What the prerequisite conditions read that the server does not hold.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Prerequisites",
-      missing: "the tier a unit holds in each tradeskill (type 19) for a check the unit makes: the unit holds no copy of the character's tradeskill book, so every tradeskill measures tier 0 there; the quest accept reads the tiers from the character's book",
-    ),
     gap.Entry(
       area: "Prerequisites",
       missing: "the achievement entries a unit holds (types 7 and 201) for a check the unit makes: the unit holds no copy of the character's entries, so these types read as not read there, which leaves the visibility of a creature (128 Creature2 rows reach one), a creature's activate, animation state and animation priority gates (118 Creature2 rows), and a cast's and an effect's gates undecided, and the spell plan refuses an effect row behind one; the checks of the character itself read the entries it was sent",

@@ -54,7 +54,7 @@ pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
     world_difficulty: prerequisite.world_difficulty,
     in_duel: prerequisite.in_duel,
     healthy_gaming_state: prerequisite.healthy_gaming_state,
-    tradeskill_tiers: prerequisite.no_tradeskill_tiers(),
+    tradeskill_tiers: entered.copies.tradeskill_tiers,
     bar: Some(entered.copies.bars.bar),
     achievements: None,
     generic_unlocks: Some(entered.copies.generic_unlocks),

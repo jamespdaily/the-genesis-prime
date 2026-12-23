@@ -290,7 +290,7 @@ import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/unit/copy.{
   BarsChanged, GearChanged, GearKind, ItemsChanged, LevelChanged, LevelKind,
-  PathChanged, QuestsChanged, TitleChanged,
+  PathChanged, QuestsChanged, TitleChanged, TradeskillsChanged,
 }
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
@@ -477,10 +477,32 @@ pub fn step(
       dropped(state:, what: "a message of the leaving unit")
     Some(_), _ | None, _ -> taken(state:, rules:, now:, message:)
   }
+  let #(after, outs) =
+    tiers_copied(before: state.tradeskills, state: after, rules:, outs:)
   #(
     items_gained(before: state.items, state: after, rules:),
     calls_after_quest_state(state: after, rules:, outs:),
   )
+}
+
+/// The unit's copy of the tradeskill tiers after a step that changed them: a tradeskill learned
+/// or dropped, or experience that reached a tier.
+fn tiers_copied(
+  before before: List(store.HeldTradeskill),
+  state state: State,
+  rules rules: Rules,
+  outs outs: List(Out),
+) -> #(State, List(Out)) {
+  use <- bool.guard(when: state.tradeskills == before, return: #(state, outs))
+  let tiers =
+    tradeskill_book.tiers(book: state.tradeskills, tables: rules.tables)
+  use <- bool.guard(
+    when: tradeskill_book.tiers(book: before, tables: rules.tables) == tiers,
+    return: #(state, outs),
+  )
+  let #(state, out, _) =
+    copy_sent(state:, change: TradeskillsChanged(tiers:), before: [])
+  #(state, list.append(outs, [out]))
 }
 
 /// The items a step added to the held ones, owed to the achievements whose type 9 slots list them:
