@@ -41,6 +41,7 @@ import genesis_prime/data/table/daily_login_reward
 import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/eldan_augmentation
 import genesis_prime/data/table/eldan_augmentation_category
+import genesis_prime/data/table/entitlement
 import genesis_prime/data/table/episode
 import genesis_prime/data/table/episode_quest
 import genesis_prime/data/table/faction2
@@ -321,6 +322,7 @@ pub fn entries() -> List(store.Entry) {
     dye_color_ramp.entry(),
     eldan_augmentation.entry(),
     eldan_augmentation_category.entry(),
+    entitlement.entry(),
     episode.entry(),
     episode_quest.entry(),
     faction2.entry(),

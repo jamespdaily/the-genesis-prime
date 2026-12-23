@@ -341,7 +341,16 @@ fn take_bank_move(
       case side {
         Error(code) -> refused_with(item: source, code:)
         Ok(location) ->
-          case free_place(items:, tables:, now_unix_ms:, item:, location:) {
+          case
+            free_place(
+              items:,
+              tables:,
+              allowed:,
+              now_unix_ms:,
+              item:,
+              location:,
+            )
+          {
             Error(stop) -> stopped(stop:, source:)
             Ok(to) ->
               take_move(
@@ -365,6 +374,7 @@ fn take_bank_move(
 fn free_place(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
+  allowed allowed: ItemAllowances,
   now_unix_ms now_unix_ms: Int,
   item item: HeldItem,
   location location: Int,
@@ -374,7 +384,8 @@ fn free_place(
     |> result.replace_error(Broken(NoItemRow(item2_id: item.item2_id))),
   )
   use usable <- result.try(
-    usable_slots(items:, tables:, location:) |> result.map_error(Broken),
+    usable_slots(items:, tables:, allowed:, location:)
+    |> result.map_error(Broken),
   )
   let found =
     placed_in(
@@ -550,7 +561,7 @@ fn split_code(
       && to.bag_index >= inventory_slots,
     return: Error(Code(params)),
   )
-  use Nil <- result.try(within_size(items:, tables:, to:))
+  use Nil <- result.try(within_size(items:, tables:, allowed:, to:))
   use Nil <- result.try(realm_given(tables:, allowed:, item:, to:))
   case item_lookup.held_at(items:, place: to) {
     Ok(_) -> Error(Code(params))
@@ -563,11 +574,12 @@ fn split_code(
 fn usable_slots(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
+  allowed allowed: ItemAllowances,
   location location: Int,
 ) -> Result(Int, Refusal) {
   case location {
     location if location == bank_place.realm_bank_location ->
-      Ok(bank.realm_bank_usable_slots)
+      Ok(allowed.realm_bank_slots)
     location if location == bank_place.bank_location ->
       bank_size(items:, tables:)
     _ -> size(items:, tables:)
@@ -580,6 +592,7 @@ fn usable_slots(
 fn within_size(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
+  allowed allowed: ItemAllowances,
   to to: ItemPlace,
 ) -> Result(Nil, Stop) {
   use <- bool.guard(
@@ -587,7 +600,7 @@ fn within_size(
     return: Ok(Nil),
   )
   use usable <- result.try(
-    usable_slots(items:, tables:, location: to.location)
+    usable_slots(items:, tables:, allowed:, location: to.location)
     |> result.map_error(Broken),
   )
   case int.compare(to.bag_index, usable) {
@@ -891,7 +904,7 @@ fn checked(
     to:,
     other: destination,
   ))
-  use Nil <- result.try(within_size(items:, tables:, to:))
+  use Nil <- result.try(within_size(items:, tables:, allowed:, to:))
   use Nil <- result.try(wearable_at(tables:, wearer:, allowed:, item:, to:))
   use Nil <- result.try(realm_given(tables:, allowed:, item:, to:))
   use Nil <- result.try(case destination {

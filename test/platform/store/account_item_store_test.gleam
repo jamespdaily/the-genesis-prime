@@ -10,11 +10,12 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
   type AccountId, type AccountItemGrant, type AccountItemsAnswer, AccountId,
-  AccountItemAdded, AccountItemGone, AccountItemNotSaved, AccountItemSaveRefused,
-  AccountItemTaken, AccountItems, AddAccountItem, ForAccountItems,
-  GrantedCurrency, GrantedItem, HeldAccountItem, Placed, StackGrowth,
-  TakeAccountItem,
+  AccountItemAdded, AccountItemGone, AccountItemNotSaved, AccountItemOverCap,
+  AccountItemSaveRefused, AccountItemTaken, AccountItems, AddAccountItem,
+  ForAccountItems, GrantedCurrency, GrantedEntitlement, GrantedItem,
+  HeldAccountItem, Placed, StackGrowth, TakeAccountItem,
 }
+import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
@@ -94,6 +95,27 @@ fn one_stack(bag_index: Int) -> AccountItemGrant {
     item2: reward_item,
     bag_index:,
   ))
+}
+
+/// The account's stored entitlement counts, by id.
+fn entitlements_of(
+  store store: Store,
+  account account: AccountId,
+) -> List(#(Int, Int)) {
+  let AccountId(account_id) = account
+  let assert Ok(returned) =
+    pog.query(
+      "select entitlement_id, entitlement_count from account_entitlement where account_id = $1 order by 1",
+    )
+    |> pog.parameter(pog.int(account_id))
+    |> pog.returning({
+      use entitlement_id <- decode.field(0, decode.int)
+      use entitlement_count <- decode.field(1, decode.int)
+      decode.success(#(entitlement_id, entitlement_count))
+    })
+    |> pog.execute(store.pool)
+    as "the entitlement rows were read"
+  returned.rows
 }
 
 fn stacks_of(store store: Store, character_id character_id: Int) -> List(Int) {
@@ -199,6 +221,106 @@ pub fn a_take_deletes_the_entry_and_grants_in_one_transaction_test() -> Nil {
   assert stacks_of(store:, character_id: mine) == [1]
   assert stacks_of(store:, character_id: theirs) == [1]
   assert account_race_support.totals_of(store:, account:) == [#(protobucks, 5)]
+
+  // An entitlement: the entry goes unless it is multi-claim, and the count is added to what
+  // is stored.
+  let slots = fn(entry_id, epoch, keeps_entry) {
+    take(
+      store:,
+      account:,
+      character_id: mine,
+      epoch:,
+      entry_id:,
+      keeps_entry:,
+      grant: GrantedEntitlement(entitlement_id: 75, count: 2, most_stored: 23),
+    )
+  }
+  let bank = added(store:, account:, account_item_id: 3085)
+  assert slots(bank, epoch, False) == AccountItemTaken(made: [], total: Some(2))
+  let kept = added(store:, account:, account_item_id: 3085)
+  assert slots(kept, epoch, True) == AccountItemTaken(made: [], total: Some(4))
+  assert entitlements_of(store:, account:) == [#(75, 4)]
+  let held = list.append(held, [HeldAccountItem(kept, 3085)])
+  assert account_store_support.account_items_of(store:, account:) == held
+  // A later login of the character saves nothing of it.
+  let _newer = login(store:, account:, character_id: mine)
+  assert slots(kept, epoch, False) == AccountItemNotSaved
+  assert entitlements_of(store:, account:) == [#(75, 4)]
+  assert account_store_support.account_items_of(store:, account:) == held
+  account_store_support.stop(store)
+}
+
+pub fn two_takes_at_the_entitlement_cap_grant_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = account_race_support.scene(paths: [0, 1], tokens: 100)
+  let account_race_support.Scene(store:, account:, characters:, arrivals: _) =
+    scene
+  let AccountId(account_id) = account
+  let grant = fn(entitlement_id, most_stored) {
+    GrantedEntitlement(entitlement_id:, count: 1, most_stored:)
+  }
+  let request = fn(seated: account_race_support.Seated, entry_id, grant) {
+    AccountItems(TakeAccountItem(
+      account_id: account,
+      character_id: seated.id,
+      session_epoch: seated.epoch,
+      entry_id:,
+      keeps_entry: False,
+      grant:,
+    ))
+  }
+  let assert [first, second] = characters
+  let entry = fn() { added(store:, account:, account_item_id: 727) }
+  let answered = fn(request) {
+    let assert ForAccountItems(answer) =
+      account_store_support.ask(store:, request:)
+      as "a take is answered with the answer of the account's items"
+    answer
+  }
+
+  // One after the other: the second finds the count at the most it may be.
+  let one = entry()
+  let other = entry()
+  assert answered(request(first, one, grant(49, 1)))
+    == AccountItemTaken(made: [], total: Some(1))
+  assert answered(request(second, other, grant(49, 1)))
+    == AccountItemOverCap(stored: 1)
+  assert account_store_support.account_items_of(store:, account:)
+    == [HeldAccountItem(other, 727)]
+    as "the refused entry is kept"
+
+  // What is given lowers the most that may be stored, to none here.
+  assert answered(request(first, other, grant(74, 0)))
+    == AccountItemOverCap(stored: 0)
+
+  // Both at once, each with its own entry: both wait for the account's row.
+  let left = entry()
+  let right = entry()
+  let answers =
+    account_race_support.asked_over(
+      scene:,
+      lock: fn(connection) {
+        let assert Ok(_) =
+          pog.query(
+            "select 1 from account where account_id = $1 for no key update",
+          )
+          |> pog.parameter(pog.int(account_id))
+          |> pog.execute(connection)
+          as "the account's row was locked"
+        Nil
+      },
+      requests: [
+        request(first, left, grant(48, 1)),
+        request(second, right, grant(48, 1)),
+      ],
+    )
+  let taken = ForAccountItems(AccountItemTaken(made: [], total: Some(1)))
+  let refused = ForAccountItems(AccountItemOverCap(stored: 1))
+  assert answers == [taken, refused] || answers == [refused, taken]
+    as "one take wins and the other finds the entitlement at its most"
+  assert entitlements_of(store:, account:) == [#(48, 1), #(49, 1)]
+  assert list.length(account_store_support.account_items_of(store:, account:))
+    == 2
   account_store_support.stop(store)
 }
 
