@@ -434,6 +434,14 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Account inventory",
+      missing: "a taken item is sent unbound: the client's button reads 'Bind to Character', but nothing in its code or tables shows whether the item's soulbound bit is then set, which shows on the items of 352 rows whose Item2 does not bind on pickup",
+    ),
+    gap.Entry(
+      area: "Account inventory",
+      missing: "a take of a currency 5 item is not refused while the account holds entitlement 49, since no entitlement of an account is stored",
+    ),
+    gap.Entry(
+      area: "Account inventory",
       missing: "a contract reward's coin pack goes to the account inventory window as its other account items do, a marked guess",
     ),
   ]

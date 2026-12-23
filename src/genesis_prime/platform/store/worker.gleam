@@ -3204,16 +3204,18 @@ fn add_account_item(
 }
 
 /// What a take's transaction leaves: the rows of take_account_item.sql when it took the
-/// entry, or, when it changed nothing, whether the account still holds the entry and what it
-/// holds of the currency the take would have added to (`None` for items).
+/// entry, or, when it changed nothing, whether the login is the character's current one, whether
+/// the account still holds the entry and what it holds of the currency the take would have added
+/// to (`None` for items).
 type TakeOutcome {
   Took(rows: List(sql.TakeAccountItemRow))
-  TakeRefused(entry_held: Bool, total: Option(Int))
+  TakeRefused(login_is_current: Bool, entry_held: Bool, total: Option(Int))
 }
 
 /// A take: in the character's row lock, lock_account_no_key.sql, then
-/// take_account_item.sql. When it changed nothing, load_account_items.sql and
-/// load_account_currencies.sql read in the same transaction whether the entry is gone.
+/// take_account_item.sql. When it changed nothing, read_character_epoch.sql,
+/// load_account_items.sql and load_account_currencies.sql read in the same transaction whether
+/// the login is current and the entry is gone.
 fn take_account_item(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -3268,6 +3270,11 @@ fn take_account_item(
       case taken.rows {
         [_, ..] -> Ok(pog.Returned(count: 1, rows: [Took(rows: taken.rows)]))
         [] -> {
+          use epoch <- result.try(sql.read_character_epoch(
+            connection,
+            character_id,
+            account_id,
+          ))
           use entries <- result.try(sql.load_account_items(
             connection,
             account_id,
@@ -3289,6 +3296,10 @@ fn take_account_item(
           }
           pog.Returned(count: 1, rows: [
             TakeRefused(
+              login_is_current: list.map(epoch.rows, fn(held) {
+                held.session_epoch
+              })
+                == [store.session_epoch_number(session_epoch)],
               entry_held: list.any(entries.rows, fn(row) {
                 row.account_item_row_id == entry_id
               }),
@@ -3316,7 +3327,7 @@ fn take_account_item(
         }),
         total: first.total,
       ))
-    Ok([TakeRefused(entry_held: False, total:)]) ->
+    Ok([TakeRefused(login_is_current: True, entry_held: False, total:)]) ->
       Ok(store.AccountItemGone(total:))
     Ok(_) -> Ok(store.AccountItemNotSaved)
     Error(Unreachable) -> Error(Nil)

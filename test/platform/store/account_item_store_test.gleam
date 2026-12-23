@@ -360,6 +360,17 @@ pub fn a_take_after_a_newer_login_of_the_character_is_not_saved_test() -> Nil {
   assert account_store_support.account_items_of(store:, account:)
     == [HeldAccountItem(entry, 180)]
   assert stacks_of(store:, character_id: mine) == []
+  assert take(
+      store:,
+      account:,
+      character_id: mine,
+      epoch: old,
+      entry_id: entry + 1,
+      keeps_entry: False,
+      grant: one_stack(0),
+    )
+    == AccountItemNotSaved
+    as "nor is it told that an entry the account does not hold is gone"
   account_store_support.stop(store)
 }
 

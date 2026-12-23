@@ -9,9 +9,11 @@ import genesis_prime/character/account_inventory.{
   CurrencyNotTakeable, EntitlementNotTaken, GrantsCurrency, GrantsItem,
   GrantsNothing, InstantEventNotRun, ItemNotInTables, PrerequisiteNotRead,
 }
+import genesis_prime/character/quest/quest
 import genesis_prime/data/table/account_item
 import gleam/int
 import gleam/list
+import gleam/result
 import support/client_tables
 import tools/owned_test
 import unitest
@@ -47,6 +49,15 @@ pub fn every_account_item_row_is_taken_or_listed_as_a_gap_test() -> Nil {
       }
     })
     == 38
+  assert list.filter(rows, fn(row) {
+      row.prerequisite_id != 0
+      && result.is_error(quest.loaded_prerequisite(
+        tables:,
+        prerequisite_id: row.prerequisite_id,
+      ))
+    })
+    == []
+    as "every prerequisite a row names loads, so no row listed as taken is refused by all"
   let refused_as = fn(kind) {
     list.filter_map(measured.refused, fn(one) {
       case kind(one.1) {
