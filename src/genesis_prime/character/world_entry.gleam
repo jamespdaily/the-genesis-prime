@@ -775,10 +775,12 @@ pub fn group_held(entry entry: State) -> Result(group.State, Nil) {
   }
 }
 
-/// As `group_held`, for the guild feature.
-pub fn guild_held(entry entry: State) -> Result(guild.State, Nil) {
+/// As `group_held`, for the guild feature, with the character it is of.
+pub fn guild_held(
+  entry entry: State,
+) -> Result(#(guild.State, store.CharacterId), Nil) {
   case entry {
-    Joining(guild:, ..) -> Ok(guild)
+    Joining(guild:, character:, ..) -> Ok(#(guild, character.character_id))
     Loading(..) | Filling(..) -> Error(Nil)
   }
 }

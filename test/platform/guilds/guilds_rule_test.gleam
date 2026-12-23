@@ -48,7 +48,9 @@ fn two_online() -> #(guilds_rule.State, step.WatchId, step.WatchId) {
 
 /// What a step tells of another member's presence: whether its record says it is in the
 /// world, the online count and the notice.
-fn presence(deliveries: List(Delivery)) {
+fn presence(
+  deliveries: List(Delivery),
+) -> #(store.CharacterId, Float, Int, guild_result.GuildResult, String) {
   let assert [
     MemberChanged(member:, online_count:, ..),
     Notice(result:, name:, ..),

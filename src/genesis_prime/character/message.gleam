@@ -362,8 +362,9 @@ pub type Message {
   /// the character is there. `own_realm` is the realm this server serves, which the guild
   /// frames name.
   GuildEntered(own_realm: Int)
-  /// The client's guild operation request (0x04B1), read.
-  GuildAsked(request: GuildOperationRequest)
+  /// The client's guild operation request (0x04B1), read. `own_realm` is the realm this server
+  /// serves, which the request must name.
+  GuildAsked(request: GuildOperationRequest, own_realm: Int)
   /// The guilds service's delivery to this connection.
   GuildDelivered(addressed: guilds_rule.Addressed)
   /// The client's bug report (0x0830) or suggestion (0x0833), read: the character checks it and

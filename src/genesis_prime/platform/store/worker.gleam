@@ -5699,8 +5699,10 @@ fn delete_character(
       })
     }),
   )
-  let assert [answer] = answers as "a delete gives one answer"
-  answer
+  case answers {
+    [answer] -> answer
+    _ -> panic as "a delete gives one answer"
+  }
 }
 
 /// One value as the rows of a statement that gave it.
@@ -5727,11 +5729,33 @@ fn guilds(
           in_transaction(pool, sql.count_guild_members(_, guild_id))
         }),
       )
-      let assert [sql.CountGuildMembersRow(member_count:)] = rows
-        as "a count gives one row"
-      store.GuildMembersCounted(member_count:)
+      case rows {
+        [sql.CountGuildMembersRow(member_count:)] ->
+          store.GuildMembersCounted(member_count:)
+        _ -> panic as "a count gives one row"
+      }
     }
-    store.FoundGuild(..) -> found_guild(pool, request)
+    store.FoundGuild(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      name:,
+      ranks:,
+      currency_type_id:,
+      held:,
+      cost:,
+    ) ->
+      found_guild(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        name:,
+        ranks:,
+        currency_type_id:,
+        held:,
+        cost:,
+      )
   }
 }
 
@@ -5761,8 +5785,10 @@ fn settle_guilds(
     query(fn() {
       in_transaction(pool, fn(connection) {
         use raised <- result.try(sql.raise_guild_writer_epoch(connection))
-        let assert [sql.RaiseGuildWriterEpochRow(epoch:)] = raised.rows
-          as "the writer's table holds one row"
+        let epoch = case raised.rows {
+          [sql.RaiseGuildWriterEpochRow(epoch:)] -> epoch
+          _ -> panic as "the writer's table holds one row"
+        }
         use standings <- result.try(sql.load_guild_standings(connection, ids))
         use ranks <- result.map(sql.load_guild_ranks(
           connection,
@@ -5772,8 +5798,10 @@ fn settle_guilds(
       })
     }),
   )
-  let assert [#(epoch, standings, ranks)] = answers
-    as "a settle gives one answer"
+  let #(epoch, standings, ranks) = case answers {
+    [answer] -> answer
+    _ -> panic as "a settle gives one answer"
+  }
   store.GuildsSettled(
     epoch:,
     standings: list.map(characters, fn(character_id) {
@@ -5840,19 +5868,16 @@ fn failed(result: Result(a, pog.QueryError)) -> Result(a, Unfounded) {
 /// debit (set_currency.sql, which changes nothing for another login or another total), the
 /// guild, its ranks and the founder as its member of rank 0.
 fn found_guild(
-  pool: Pool,
-  request: store.GuildsRequest,
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  name name: String,
+  ranks ranks: List(store.GuildRank),
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  cost cost: Int,
 ) -> Result(store.GuildsAnswer, Nil) {
-  let assert store.FoundGuild(
-    account_id: AccountId(account_id),
-    character_id:,
-    session_epoch:,
-    name:,
-    ranks:,
-    currency_type_id:,
-    held:,
-    cost:,
-  ) = request
   let character_id = store.character_id_number(character_id)
   let founding = fn(connection) {
     use _ <- result.try(
@@ -5875,8 +5900,10 @@ fn found_guild(
     )
     use <- bool.guard(paid.rows == [], Error(FounderMoved))
     use made <- result.try(failed(sql.insert_guild(connection, name)))
-    let assert [sql.InsertGuildRow(guild_id:)] = made.rows
-      as "an insert gives the row it made"
+    let guild_id = case made.rows {
+      [sql.InsertGuildRow(guild_id:)] -> guild_id
+      _ -> panic as "an insert gives the row it made"
+    }
     use _ <- result.try(
       failed(sql.insert_guild_ranks(
         connection,

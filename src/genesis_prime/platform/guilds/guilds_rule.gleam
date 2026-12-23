@@ -414,8 +414,10 @@ fn answered(
   outcome outcome: step.Outcome(store.Answer),
   now now: Now,
 ) -> Done {
-  let assert Some(#(out, asking)) = state.asking
-    as "an outcome comes only for the ask out"
+  let #(out, asking) = case state.asking {
+    Some(asking) -> asking
+    None -> panic as "an outcome comes only for the ask out"
+  }
   assert out == ask as "the service makes one ask at a time"
   let state = State(..state, asking: None)
   case asking, outcome {
@@ -466,12 +468,11 @@ fn settled(
   let present =
     list.filter_map(standings, fn(standing) {
       use presence <- result.map(dict.get(state.online, standing.character_id))
-      #(standing, presence.member == None)
+      #(standing, presence)
     })
   let state =
     list.fold(present, State(..state, owed: [], retrying: None), fn(state, one) {
-      let #(store.CharacterStanding(character_id:, standing:), _) = one
-      let assert Ok(presence) = dict.get(state.online, character_id)
+      let #(store.CharacterStanding(character_id:, standing:), presence) = one
       let member = case standing {
         Some(standing) -> Some(#(standing.guild_id, standing.member))
         None -> None
@@ -510,7 +511,8 @@ fn settled(
     })
   let record_effects =
     list.flat_map(present, fn(one) {
-      let #(store.CharacterStanding(character_id:, standing:), new) = one
+      let #(store.CharacterStanding(character_id:, standing:), before) = one
+      let new = before.member == None
       case standing {
         Some(standing) -> {
           let guild = standing.guild_id
@@ -734,8 +736,11 @@ fn online_count(state: State, guild: GuildId) -> Int {
 }
 
 fn member_changed(state: State, guild: GuildId, member: Member) -> Delivery {
-  let assert Ok(member_count) = dict.get(state.member_counts, guild)
-    as "a standing counted the guild before a record of it is sent"
+  let member_count = case dict.get(state.member_counts, guild) {
+    Ok(member_count) -> member_count
+    Error(Nil) ->
+      panic as "a standing counted the guild before a record of it is sent"
+  }
   MemberChanged(
     guild:,
     member:,

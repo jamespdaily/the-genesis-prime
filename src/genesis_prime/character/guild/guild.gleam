@@ -34,7 +34,9 @@ import genesis_prime/data/gap
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/guild_bank_state.{GuildBankState}
+import genesis_prime/data/message/guild_bank_state.{
+  type GuildBankState, GuildBankState,
+}
 import genesis_prime/data/message/guild_data.{type GuildData, GuildData}
 import genesis_prime/data/message/guild_joined.{GuildJoined}
 import genesis_prime/data/message/guild_list.{GuildList}
@@ -51,7 +53,9 @@ import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice.{GuildResultNotice}
 import genesis_prime/data/message/guild_roster.{GuildRoster}
 import genesis_prime/data/message/guild_standard.{GuildStandard}
-import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
+import genesis_prime/data/message/guild_standard_part.{
+  type GuildStandardPart, GuildStandardPart,
+}
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Member, Absent, Done, Enter, FromCharacter,
   MemberChanged, MemberGone, Notice, Roster, RosterPart, Standing, Unsettled,
@@ -234,12 +238,13 @@ pub fn operated(
   state state: State,
   player player: Player,
   request request: GuildOperationRequest,
+  realm_id realm_id: Int,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   let refused = fn(code) {
     #(state, [
       notice(
-        state.realm_id,
+        realm_id,
         guild_id: request.guild_id,
         rank_index: 0,
         name: "",
@@ -249,10 +254,9 @@ pub fn operated(
   }
   case request.operation {
     guild_operation.RequestRoster -> {
-      use <- bool.lazy_guard(
-        when: request.realm_id != state.realm_id,
-        return: fn() { refused(guild_result.NotInThatGuild) },
-      )
+      use <- bool.lazy_guard(when: request.realm_id != realm_id, return: fn() {
+        refused(guild_result.NotInThatGuild)
+      })
       case state.service, state.settled {
         Up(..), True ->
           case state.roster_out {
@@ -266,10 +270,29 @@ pub fn operated(
               ),
             ])
           }
-        _, _ -> refused(guild_result.UnableToProcess)
+        Up(..), False | Down, _ | Unwatched, _ ->
+          refused(guild_result.UnableToProcess)
       }
     }
-    _ -> refused(guild_result.UnableToProcess)
+    guild_operation.Disband
+    | guild_operation.AddRank
+    | guild_operation.RemoveRank
+    | guild_operation.ModifyRank
+    | guild_operation.NominateOrVote
+    | guild_operation.Promote
+    | guild_operation.Demote
+    | guild_operation.Invite
+    | guild_operation.Kick
+    | guild_operation.Leave
+    | guild_operation.RenameRank
+    | guild_operation.SetNameplate
+    | guild_operation.MakeLeader
+    | guild_operation.SetMessageOfTheDay
+    | guild_operation.SetNote
+    | guild_operation.SetFlags
+    | guild_operation.SetInfo
+    | guild_operation.SetRecruitment
+    | guild_operation.Other(..) -> refused(guild_result.UnableToProcess)
   }
 }
 
@@ -554,7 +577,7 @@ pub fn watch_ended(
           ))
         }
       }
-    _, _ -> Error(Nil)
+    Up(..), False | Down, _ | Unwatched, _ -> Error(Nil)
   }
 }
 
@@ -696,11 +719,11 @@ fn rank_slot(guild: GuildStanding, index: Int) -> GuildRank {
   )
 }
 
-fn no_part() {
+fn no_part() -> GuildStandardPart {
   GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
 }
 
-fn bank_state() {
+fn bank_state() -> GuildBankState {
   GuildBankState(
     money_withdrawn_today: 0,
     items_withdrawn_today: <<0:size(320)>>,

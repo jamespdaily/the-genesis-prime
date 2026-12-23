@@ -5891,8 +5891,8 @@ direction = "server_to_client"
 evidence = "opcode.0x4d4"
 summary = "the guilds a unit in view belongs to: the unit id and the ids of its guilds, which replace the whole list the client keeps for the unit; an empty list clears it"
 fields = [
-  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x1400930d0", named_by = "opcode.0x4d4" },
-  { name = "guild_ids", kind = "array", count_bits = 8, element = "unsigned", element_bits = 64, evidence = "0x1400930d0", named_by = "opcode.0x4d4" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x4d4", named_by = "opcode.0x4d4" },
+  { name = "guild_ids", kind = "array", count_bits = 8, element = "unsigned", element_bits = 64, evidence = "opcode.0x4d4", named_by = "opcode.0x4d4" },
 ]
 
 [[message]]

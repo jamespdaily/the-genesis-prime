@@ -164,9 +164,11 @@ fn standard_is_of_the_tables(
 }
 
 fn formula(tables: table_store.Tables, id: Int) -> Int {
-  let assert Ok(row) = game_formula.get(tables:, id: GameFormulaId(id))
-    as "founding's requirements fail the load without its GameFormula rows"
-  row.dataint0
+  case game_formula.get(tables:, id: GameFormulaId(id)) {
+    Ok(row) -> row.dataint0
+    Error(Nil) ->
+      panic as "founding's requirements fail the load without its GameFormula rows"
+  }
 }
 
 /// What the tables must hold at load: the level and the cost of a guild.

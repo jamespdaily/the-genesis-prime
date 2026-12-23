@@ -174,6 +174,7 @@ fn roster_asked(state: Feature) -> #(Feature, List(Effect)) {
       data: 0,
       operation: guild_operation.RequestRoster,
     ),
+    realm_id: realm,
     now_ms: 0,
   )
 }
@@ -751,7 +752,7 @@ pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
       state:,
       rules:,
       now: world_entry_support.now(),
-      message: character_message.GuildAsked(request:),
+      message: character_message.GuildAsked(request:, own_realm: realm),
     )
   }
   let sends = fn(outs: List(Out)) {
@@ -798,6 +799,7 @@ pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil
             data: 0,
             operation:,
           ),
+          realm_id: realm,
           now_ms: 0,
         )
       assert results(frames(effects)) == [guild_result.UnableToProcess]

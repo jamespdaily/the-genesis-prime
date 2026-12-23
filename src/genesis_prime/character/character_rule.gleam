@@ -983,7 +983,7 @@ fn taken(
           now_ms: now.monotonic_ms,
         ),
       )
-    character_message.GuildAsked(request:) ->
+    character_message.GuildAsked(request:, own_realm:) ->
       case state.leaving {
         Some(_) -> dropped(state:, what: "a guild request of a leaving player")
         None ->
@@ -993,6 +993,7 @@ fn taken(
               state: state.guild,
               player: guild_player(state:, rules:),
               request:,
+              realm_id: own_realm,
               now_ms: now.monotonic_ms,
             ),
           )

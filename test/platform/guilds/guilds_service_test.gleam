@@ -22,6 +22,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/root/server
 import genesis_prime/unit/exchange
 import gleam/erlang/process.{type Subject}
+import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/otp/static_supervisor as supervisor
@@ -29,6 +30,7 @@ import gleam/string
 import platform/store/account_store_support.{type Store}
 import pog
 import root/ask_support
+import support/driven_time
 import support/login_support
 import tools/open_wait
 import tools/owned_test
@@ -46,7 +48,7 @@ fn paying(
   let #(epoch, _) =
     account_store_support.login(store:, account:, character_id: character)
   let assert Ok(epoch) = store.session_epoch(epoch)
-  let _ =
+  let _saved =
     account_store_support.ask(
       store:,
       request: store.Items(store.SetCurrency(
@@ -90,9 +92,9 @@ fn a_guild_of_two(store store: Store) -> #(CharacterId, CharacterId, Int) {
   let assert Ok(_) =
     pog.query(
       "insert into guild_member (character_id, guild_type, guild_id, rank_index) values ("
-      <> string.inspect(second)
+      <> int.to_string(second)
       <> ", 1, "
-      <> string.inspect(guild)
+      <> int.to_string(guild)
       <> ", 9)",
     )
     |> pog.execute(store.pool)
@@ -139,7 +141,10 @@ fn pass_on(
 }
 
 /// Tells the service what the effects ask of it.
-fn told(settings settings: server.Settings, effects effects: List(Effect)) {
+fn told(
+  settings settings: server.Settings,
+  effects effects: List(Effect),
+) -> Nil {
   list.each(effects, fn(effect) {
     case effect {
       Shell(TellGuilds(message:, ..)) -> {
@@ -194,8 +199,13 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(leader, member, guild_id) = a_guild_of_two(store:)
+  // The service's clock is the test's: the settle's timer of 0 ms fires when the test moves it.
+  let time = driven_time.new()
   let settings =
-    server.Settings(..login_support.servers_settings(), store: store.name)
+    server.Settings(
+      ..login_support.servers_settings_on(time:),
+      store: store.name,
+    )
   let assert Ok(tree) =
     supervisor.new(supervisor.OneForOne)
     |> supervisor.add(registry.supervised(settings.registry))
@@ -216,6 +226,7 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
     let #(state, effects) =
       guild.entered(state:, player:, realm_id: realm, now_ms: 0)
     told(settings:, effects:)
+    driven_time.advance(time, ms: 1)
     state
   }
 
@@ -237,6 +248,7 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
       now_ms: 0,
     )
   told(settings:, effects:)
+  driven_time.advance(time, ms: 1)
 
   // Before the other member entered again: the leader alone is in the world.
   let #(one, effects) = delivered(one, first, next(deliveries, to: 1))

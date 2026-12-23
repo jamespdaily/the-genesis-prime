@@ -150,6 +150,7 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/group_registry.{type Scope}
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
+import genesis_prime/platform/guilds/guilds_service
 import genesis_prime/platform/hand_off
 import genesis_prime/platform/health/health
 import genesis_prime/platform/health/status
@@ -1052,8 +1053,7 @@ pub fn guilds(
   |> supervisor.restart_tolerance(intensity: 3, period: 60)
   |> supervisor.add(service_shell.supervised(
     name: settings.guilds,
-    settings: service_shell.Settings(
-      rule: guilds_rule.rule(),
+    settings: guilds_service.settings(
       reach: connection_reach(settings, fn(_to, addressed) {
         Ok(SentByGuilds(addressed:))
       }),
@@ -1061,7 +1061,6 @@ pub fn guilds(
         worker.ask(store, request, due, reply)
       },
       shutdown_ms: settings.guilds_shutdown_ms,
-      found_at: None,
       time: settings.service_time,
     ),
   ))

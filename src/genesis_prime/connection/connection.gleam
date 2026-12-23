@@ -823,7 +823,10 @@ fn character_intent(
       connection_character.taken(
         session:,
         now:,
-        message: character_message.GuildAsked(request:),
+        message: character_message.GuildAsked(
+          request:,
+          own_realm: session.settings.realm_id,
+        ),
       )
     intent_character.Friendship(asked:) ->
       connection_character.taken(

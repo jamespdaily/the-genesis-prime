@@ -1046,11 +1046,13 @@ pub fn entry_answered(
                 |> result.unwrap(#(session, []))
               let unguilded =
                 world_entry.guild_held(entry:)
-                |> result.map(connection_character.guild_left(
-                  session:,
-                  held: _,
-                  character_id: store.character_id(character_id),
-                ))
+                |> result.map(fn(held) {
+                  connection_character.guild_left(
+                    session:,
+                    held: held.0,
+                    character_id: held.1,
+                  )
+                })
                 |> result.unwrap([])
               // No map takes the player, so it is in the world no more.
               let unlisted =

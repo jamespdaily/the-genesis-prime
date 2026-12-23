@@ -19,8 +19,10 @@ import genesis_prime/platform/store/worker
 import genesis_prime/shared/text_rule
 import gleam/dynamic/decode
 import gleam/erlang/process
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/string
 import platform/store/account_store_support.{type Store}
 import pog
@@ -62,7 +64,7 @@ fn founder(
   let #(epoch, _) =
     account_store_support.login(store:, account:, character_id: character)
   let assert Ok(epoch) = store.session_epoch(epoch)
-  let _ =
+  let _saved =
     account_store_support.ask(
       store:,
       request: store.Items(store.SetCurrency(
@@ -100,7 +102,7 @@ fn held_credits(store store: Store, number number: Int) -> Int {
   count(
     store:,
     query: "select coalesce(sum(amount), 0)::bigint from character_currency where currency_type_id = 1 and character_id = "
-      <> string.inspect(number),
+      <> int.to_string(number),
   )
 }
 
@@ -234,7 +236,7 @@ pub fn guild_store_settle_fences_a_write_with_the_old_epoch_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 4)
   let #(first, _) = two_founders(store:)
-  let _ = founded(store:, founder: first, name: "Iron Oak")
+  let _guild = founded(store:, founder: first, name: "Iron Oak")
   let #(epoch, _) = settle(store:, characters: [])
   let #(raised, _) = settle(store:, characters: [])
   assert raised == epoch + 1 as "each settle raises the epoch"
@@ -251,7 +253,10 @@ pub fn guild_store_settle_fences_a_write_with_the_old_epoch_test() -> Nil {
             pog.query("select epoch from guild_writer for share")
             |> pog.execute(connection)
           process.send(held, release)
-          let assert Ok(Nil) = process.receive(release, 30_000)
+          open_wait.selected(
+            selector: process.new_selector() |> process.select(release),
+            what: "the test to let the write go on",
+          )
           pog.query("update guild set message_of_the_day = 'written'")
           |> pog.execute(connection)
         })
@@ -296,17 +301,14 @@ pub fn guild_store_settle_fences_a_write_with_the_old_epoch_test() -> Nil {
 
 /// Whether the database takes the statement.
 fn takes(store store: Store, statement statement: String) -> Bool {
-  case pog.query(statement) |> pog.execute(store.pool) {
-    Ok(_) -> True
-    Error(_) -> False
-  }
+  pog.query(statement) |> pog.execute(store.pool) |> result.is_ok
 }
 
 pub fn guild_store_no_commit_leaves_a_guild_without_a_leader_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(first, _) = two_founders(store:)
-  let _ = founded(store:, founder: first, name: "Iron Oak")
+  let _guild = founded(store:, founder: first, name: "Iron Oak")
   assert !takes(
     store:,
     statement: "delete from guild_member where rank_index = 0",
@@ -415,7 +417,7 @@ pub fn guild_store_checks_refuse_what_the_client_refuses_test() -> Nil {
   )
   assert held_credits(store:, number: first.number) == credits
 
-  let _ = founded(store:, founder: first, name: "Iron Oak 2")
+  let _guild = founded(store:, founder: first, name: "Iron Oak 2")
   let rank = fn(column, value) {
     takes(
       store:,
@@ -481,9 +483,9 @@ pub fn guild_store_delete_refuses_the_leader_and_removes_a_member_test() -> Nil 
   assert takes(
     store:,
     statement: "insert into guild_member (character_id, guild_type, guild_id, rank_index) values ("
-      <> string.inspect(second.number)
+      <> int.to_string(second.number)
       <> ", 1, "
-      <> string.inspect(number)
+      <> int.to_string(number)
       <> ", 9)",
   )
   let delete = fn(founder: Founder) {
