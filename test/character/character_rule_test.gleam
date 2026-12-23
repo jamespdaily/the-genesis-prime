@@ -154,7 +154,16 @@ pub fn a_copy_is_applied_only_above_the_held_revision_for_each_copy_kind_test() 
   // The held revisions of the six kinds, the copy's revision and change, then what the unit
   // holds after: Ok(copies) when applied, Error(held revision of the kind) when not.
   let held_at = fn(bars, level, quests, items, gear) {
-    Revisions(bars:, level:, quests:, items:, gear:, path: 0, title: 0)
+    Revisions(
+      bars:,
+      level:,
+      quests:,
+      items:,
+      gear:,
+      path: 0,
+      title: 0,
+      guild: 0,
+    )
   }
   let path_at = fn(path) { Revisions(..held_at(0, 0, 0, 0, 0), path:) }
   let rows = [
@@ -323,6 +332,7 @@ pub fn a_copy_of_any_kind_is_applied_over_unconfirmed_spends_and_keeps_them_test
         gear: 0,
         path: 0,
         title: 0,
+        guild: 0,
       )),
       unconfirmed: [spend],
     )
@@ -413,6 +423,7 @@ fn fresh() -> Barrier {
     gear: 0,
     path: 0,
     title: 0,
+    guild: 0,
   ))
 }
 
@@ -507,6 +518,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           gear: 0,
           path: 0,
           title: 0,
+          guild: 0,
         )),
       ],
       [
@@ -525,6 +537,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           gear: 0,
           path: 0,
           title: 0,
+          guild: 0,
         )),
         Apply(BarsKind, 1),
       ],
@@ -562,6 +575,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           gear: 0,
           path: 1,
           title: 0,
+          guild: 0,
         )),
       ],
       [nothing, settled(1, [frame(0x1)])],
@@ -603,6 +617,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
           gear: 1,
           path: 0,
           title: 0,
+          guild: 0,
         )),
       ],
       [
@@ -632,6 +647,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       gear: 1,
       path: 0,
       title: 0,
+      guild: 0,
     )
     as "the other kinds' revisions do not move"
   assert sent.level_wait == None
@@ -651,6 +667,7 @@ pub fn a_client_intent_is_settled_only_after_the_unit_applied_each_copy_it_chang
       gear: 0,
       path: 1,
       title: 0,
+      guild: 0,
     )
     as "the other kinds' revisions do not move"
   assert sent.level_wait == None

@@ -9,6 +9,7 @@
 //// A standard that passes is dropped: a guild has none yet.
 
 import genesis_prime/data/ascii
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/table/game_formula
@@ -62,7 +63,7 @@ pub fn checked(
 ) -> Result(Founding, GuildResult) {
   let cost = formula(tables, cost_formula)
   use Nil <- result.try(refused(
-    request.guild_type != 1,
+    request.guild_type != guild_kind.guild,
     guild_result.UnableToProcess,
   ))
   use Nil <- result.try(refused(

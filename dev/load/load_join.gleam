@@ -70,6 +70,7 @@ pub fn start(
       gear: 0,
       path: 0,
       title: 0,
+      guild: 0,
     ),
     move_seq: 0,
     report_seq: 0,

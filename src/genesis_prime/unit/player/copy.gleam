@@ -19,6 +19,8 @@
 ////   ─▶ `before` only (the path's own frames are the character's): `copies` holds the path
 //// Copy(revision, TitleChanged(id), before)
 ////   ─▶ `before`, 0x189 for the player, the news `TitleChanged` to each viewer; the unit's record holds id
+//// Copy(revision, GuildChanged(nameplate), before)
+////   ─▶ `before`, 0x4ae and 0x4d4 for the player, the news `GuildChanged` to each viewer; the record holds them
 //// ```
 ////
 //// - **The standing spells follow the unit's frames**: a copy that changes them says so
@@ -34,6 +36,7 @@
 ////   new level, and a change of the worn items is a copy of its own, written as the look, the
 ////   properties, the warnings and the standing spells, in that order.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now}
@@ -41,8 +44,8 @@ import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/copy.{
-  type Bars, type Change, BarsChanged, GearChanged, ItemsChanged, LevelChanged,
-  PathChanged, QuestsChanged, TitleChanged,
+  type Bars, type Change, BarsChanged, GearChanged, GuildChanged, ItemsChanged,
+  LevelChanged, PathChanged, QuestsChanged, TitleChanged,
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -58,7 +61,7 @@ import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{type Option, None, Some}
 
 /// What the unit made of a copy: the unit it leaves, what it does in order, and whether the
 /// standing spells follow, which the host starts and ends after those outs (the held AMPs or
@@ -113,6 +116,7 @@ pub fn applied(
         // The title is the unit's record's own: the player's client is told 0x189, each viewer
         // is told by the news, and a viewer or ghost made later reads the record.
         TitleChanged(title_id:) -> Ok(titled(held:, title_id:, written:))
+        GuildChanged(nameplate:) -> Ok(guilded(held:, nameplate:, written:))
         // The unit writes nothing for the items: `copies` holds them, and what it reads (the
         // item a press names, the checks of a prerequisite) is read from there.
         ItemsChanged(..) ->
@@ -162,6 +166,44 @@ fn titled(
         unit_tell.broadcast(
           entered: state,
           news: unit_news.TitleChanged(title_id:),
+        ),
+      ],
+    ]),
+    standing: False,
+  )
+}
+
+/// A copy of the guild applied: as `titled`, with 0x4ae and 0x4d4 for the name and the ids.
+fn guilded(
+  held held: unit_state.State,
+  nameplate nameplate: Option(copy.Nameplate),
+  written written: List(Out),
+) -> Copied {
+  let #(guild_name, guild_type, guild_ids) = case nameplate {
+    Some(nameplate) -> #(nameplate.name, guild_kind.guild, [nameplate.guild_id])
+    None -> #("", 0, [])
+  }
+  let state =
+    unit_state.State(
+      ..held,
+      unit: UnitCreatePlayer(..held.unit, guild_name:, guild_type:, guild_ids:),
+    )
+  let frames =
+    connection_frames.unit_guild_frames(
+      unit_id: held.unit_id,
+      guild_name:,
+      guild_type:,
+      guild_ids:,
+    )
+  Copied(
+    state:,
+    outs: list.flatten([
+      written,
+      list.map(frames, out.Write),
+      [
+        unit_tell.broadcast(
+          entered: state,
+          news: unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:),
         ),
       ],
     ]),

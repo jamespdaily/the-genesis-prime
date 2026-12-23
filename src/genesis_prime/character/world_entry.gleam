@@ -169,7 +169,6 @@
 ////   0x010E gives the recall frame's House entry (`housing_sent`); a home a housing quest gives
 ////   in play is sent the same message then (`character_rule`).
 
-import genesis_prime/character/who_list
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
@@ -209,6 +208,7 @@ import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
+import genesis_prime/character/who_list
 import genesis_prime/data/gap
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/bit_stream
@@ -2917,6 +2917,7 @@ fn attachment(
         gear: 0,
         path: 0,
         title: 0,
+        guild: 0,
       )),
     )
   }

@@ -18,6 +18,8 @@
 //// - **`TitleKind` carries the title the player shows** (the character window's pick, 0x78E):
 ////   the unit holds it as `state.unit.title_id`, writes 0x189 for its own unit and tells its
 ////   viewers, and a viewer that comes later is created with it in the 0x262.
+//// - **`GuildKind` carries the guild the nameplate shows**, which the unit holds, writes and
+////   relays as it does the title. A new unit starts with none, so the character copies it again.
 //// - **`QuestsKind` carries the quest view and the spell buttons the client holds** (7a2): what
 ////   the unit reads of the log (`state.quests_of`, the departures a use opens) and the spells a
 ////   press may cast for an open objective (`cast.shortcut`).
@@ -48,6 +50,7 @@ pub type Kind {
   GearKind
   PathKind
   TitleKind
+  GuildKind
 }
 
 /// What one copy holds.
@@ -79,6 +82,10 @@ pub type Change {
   /// holds the title as `state.unit.title_id`, which its 0x262 for a later viewer carries, and
   /// tells its viewers `unit_news.TitleChanged`.
   TitleChanged(title_id: Int)
+  /// The guild the player's nameplate shows, `None` for none: the unit writes 0x4ae and 0x4d4
+  /// for its own unit to the player's client, holds both on the record its 0x262 for a later
+  /// viewer carries, and tells its viewers `unit_news.GuildChanged`.
+  GuildChanged(nameplate: Option(Nameplate))
   /// The player reached `level`: the unit sets stat 10 and its properties, writes 0x938, then
   /// `after_stat` (the points 0x169, the abilities 0x111 and 0x1a0, and the frames the kill that
   /// rose the level made for its objectives, which must follow 0x938: part 0 row C), tells its
@@ -91,6 +98,11 @@ pub type Change {
     gear_revision: Int,
     after_stat: List(Frame),
   )
+}
+
+/// The guild a player's nameplate shows.
+pub type Nameplate {
+  Nameplate(guild_id: Int, name: String)
 }
 
 /// The tiers above 1, the AMPs and the bar the player holds in the active set: what a press reads
@@ -128,6 +140,7 @@ pub type Revisions {
     gear: Int,
     path: Int,
     title: Int,
+    guild: Int,
   )
 }
 
@@ -141,6 +154,7 @@ pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
     GearKind -> revisions.gear
     PathKind -> revisions.path
     TitleKind -> revisions.title
+    GuildKind -> revisions.guild
   }
 }
 
@@ -158,6 +172,7 @@ pub fn with_revision(
     GearKind -> Revisions(..revisions, gear: revision)
     PathKind -> Revisions(..revisions, path: revision)
     TitleKind -> Revisions(..revisions, title: revision)
+    GuildKind -> Revisions(..revisions, guild: revision)
   }
 }
 
@@ -171,5 +186,6 @@ pub fn kind_of(change change: Change) -> Kind {
     GearChanged(..) -> GearKind
     PathChanged(..) -> PathKind
     TitleChanged(..) -> TitleKind
+    GuildChanged(..) -> GuildKind
   }
 }

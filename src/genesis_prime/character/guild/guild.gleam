@@ -30,6 +30,7 @@
 ////   guild with 0x493.
 
 import genesis_prime/data/gap
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/guild_bank_state.{GuildBankState}
@@ -73,9 +74,6 @@ pub const service_watch = WatchId(60)
 
 /// How long after the service is lost the connection watches it again, a guess the server makes.
 const retry_ms = 5000
-
-/// The client's guild type of a guild (`GuildLib.GuildType_Guild`).
-pub const guild_type = 1
 
 /// The permission word of a rank slot no rank holds: bit 0, the rank is not valid
 /// (`permission.bits`).
@@ -582,7 +580,7 @@ fn data(
     guild_id: number(guild.guild_id),
     name: guild.name,
     flags: 0,
-    guild_type:,
+    guild_type: guild_kind.guild,
     rank_1: slot(0),
     rank_2: slot(1),
     rank_3: slot(2),
