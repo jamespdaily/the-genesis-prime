@@ -223,6 +223,10 @@ fn to_character(
     | character_message.Friended(..)
     | character_message.Mailed(..)
     | character_message.MailEntered(..)
+    | character_message.GroupEntered(..)
+    | character_message.GroupAsked(..)
+    | character_message.GroupTold(..)
+    | character_message.GroupDelivered(..)
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
     | character_message.Presence(..) ->

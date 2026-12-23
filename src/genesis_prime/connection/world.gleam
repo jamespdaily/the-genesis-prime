@@ -130,6 +130,7 @@ import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/start as unit_start
 import gleam/list
 import gleam/option.{type Option}
+import gleam/result
 
 /// A save, quest reset or quest deadline timer fired while the player is not in the
 /// world. The three run only while the player is in the world, and the shell takes no timer
@@ -951,6 +952,7 @@ pub fn entry_answered(
           visibility: session.settings.visibility,
           spawns: session.settings.loaded_spawns,
           invite_numbers: session.invite_numbers,
+          next_group_watch: session.next_group_watch,
           origin: origin_of(session:, now:),
           now:,
         )
@@ -1028,10 +1030,19 @@ pub fn entry_answered(
         Ok(world_entry.NotInTheWorld(character_id:, warning:)) ->
           case from {
             FromCharacterSelect -> refused(session:, character_id:, warning:)
-            FromInWorld ->
+            FromInWorld -> {
+              let #(session, left) =
+                world_entry.group_held(entry:)
+                |> result.map(connection_character.groups_left(
+                  session:,
+                  held: _,
+                ))
+                |> result.unwrap(#(session, []))
               in_character_select(session:, written: [
                 connection_state.log(session:, level: LogWarning, text: warning),
+                ..left
               ])
+            }
           }
         Error(Nil) -> entry_unasked(session, now)
       }
@@ -1249,6 +1260,12 @@ fn in_the_world(
   |> reset_decided(now:)
   |> daily_login_decided(now:)
   |> then_carried(now:, decided: stay_timers_started(character:, now:))
+  |> decided_by_character(
+    now:,
+    message: character_message.GroupEntered(
+      own_realm: session.settings.realm_id,
+    ),
+  )
   |> mail_entered_decided(now:)
 }
 

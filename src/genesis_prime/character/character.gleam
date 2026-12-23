@@ -24,6 +24,7 @@ import genesis_prime/character/challenge/challenge.{type Book}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/friend_invite.{type Invites}
+import genesis_prime/character/group/group
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Corpse, type Holder}
@@ -133,6 +134,9 @@ pub type State {
     /// The friend invites the character holds and has sent, as a map change keeps them and a
     /// camp closes them (genesis_prime/character/friendship/friend_invite).
     invites: Invites,
+    /// The group the client shows and the watch on the groups service, as a map change keeps
+    /// them and a camp clears them (genesis_prime/character/group/group).
+    group: group.State,
     /// The reward track rows the character holds that the tables allow, as the store held them at
     /// login and as a claim saved them since: the claim of a milestone judges against them
     /// (genesis_prime/character/reward/contract_track).

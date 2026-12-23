@@ -486,6 +486,7 @@ fn start_signalling(
         | step.RealmChannel(..)
         | step.WhoIndex
         | step.WhoTable
+        | step.Groups
         | step.Connection(..) -> Error(Nil)
       }
     },

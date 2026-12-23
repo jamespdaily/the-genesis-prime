@@ -440,9 +440,11 @@ pub fn released(
     state:,
     at_ms:,
     event: OwnEvent(
-      Told(message: map_message.Tells(
-        map_message.FromCharacter(map_message.Released(unit_id:)),
-      )),
+      Told(
+        message: map_message.Tells(
+          map_message.FromCharacter(map_message.Released(unit_id:)),
+        ),
+      ),
     ),
   )
 }
@@ -625,7 +627,8 @@ pub fn creatures_told(
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
       | step.WhoIndex
-      | step.WhoTable -> Error(Nil)
+      | step.WhoTable
+      | step.Groups -> Error(Nil)
     }
   })
 }

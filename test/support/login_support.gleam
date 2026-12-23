@@ -161,6 +161,8 @@ pub fn settings_over(
       writer_answer_ms: 600_000,
       sessions: process.new_name("sessions"),
       sessions_shutdown_ms: 1500,
+      groups: process.new_name("groups"),
+      groups_shutdown_ms: 1500,
       registry: registry.new(),
       service_time:,
       who: server.Who(

@@ -493,11 +493,19 @@ fn a_camp_and_a_watch_that_ends_answer_each_pending_whisper() -> Nil {
       ))
   }
   let assert Ok(#(ended, outs)) =
-    character_rule.watch_ended(state: one, watch: step.WatchId(101))
+    character_rule.watch_ended(
+      state: one,
+      watch: step.WatchId(101),
+      end: step.Crashed,
+    )
     as "101 is the first whisper's watch"
   let assert [frame] = written(outs) as "one 0x1D9"
   failed(frame, "Cd Ef")
-  assert character_rule.watch_ended(state: ended, watch: step.WatchId(101))
+  assert character_rule.watch_ended(
+      state: ended,
+      watch: step.WatchId(101),
+      end: step.Crashed,
+    )
     == Error(Nil)
     as "the whisper is forgotten, so its watch's end is taken once"
   let #(_, camp) =

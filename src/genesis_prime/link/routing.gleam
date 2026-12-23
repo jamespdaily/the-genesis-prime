@@ -311,6 +311,9 @@ pub type Feature {
   /// The client's flight purchase or shuttle request, 0x00FF
   /// (genesis_prime/character/flight_purchase).
   FlightPurchase
+  /// The client's seven group requests, 0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446 and
+  /// 0x0453 (genesis_prime/character/group/group).
+  Group
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -1193,38 +1196,59 @@ const table = [
     [],
     [AtWorld],
   ),
-  Row(group_invite.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(
+    group_invite.message_id,
+    InsideWorldMessage,
+    Group,
+    Character,
+    [],
+    [AtWorld],
+  ),
   Row(
     group_request_join.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Group,
+    Character,
     [],
     [AtWorld],
   ),
   Row(
     group_invite_response.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Group,
+    Character,
     [],
     [AtWorld],
   ),
-  Row(group_leave.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
-  Row(group_kick.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(
+    group_leave.message_id,
+    InsideWorldMessage,
+    Group,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    group_kick.message_id,
+    InsideWorldMessage,
+    Group,
+    Character,
+    [],
+    [AtWorld],
+  ),
   Row(
     group_promote.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Group,
+    Character,
     [],
     [AtWorld],
   ),
   Row(
     group_request_answer.message_id,
     InsideWorldMessage,
-    Dropped,
-    Link,
+    Group,
+    Character,
     [],
     [AtWorld],
   ),
