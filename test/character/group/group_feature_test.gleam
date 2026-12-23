@@ -388,7 +388,14 @@ pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
   }
   list.each(tells("ann"), fn(tell) {
     let #(_, effects) = group.told(group: state, player: holder, tell:)
-    assert effects == [] as "a tell for the character it played before"
+    let assert [
+      Shell(TellConnection(
+        to: ConnectionId(3),
+        tell: group_tell.NotDelivered(sender:, ..),
+      )),
+    ] = effects
+      as "a tell for the character it played before is answered, and does nothing else"
+    assert sender == groups.id(3)
   })
   list.each(tells("bo"), fn(tell) {
     let #(_, effects) = group.told(group: state, player: holder, tell:)
@@ -501,6 +508,9 @@ pub fn group_feature_service_crash_expires_what_the_player_asked_to_join_test() 
   let other = given(waiting, result("Cy", group_result.GroupNotFound))
   assert lost_with(other) == [#("Bo", group_result.ExpiredInviter, 1)]
     as "another name's result ends nothing"
+  let again = given(waiting, result("Bo", group_result.Pending))
+  assert lost_with(again) == [#("Bo", group_result.ExpiredInviter, 1)]
+    as "a second request is refused and the first waits on"
   let declined = given(waiting, result("Bo", group_result.Declined))
   assert lost_with(declined) == [] as "the request was answered"
 }

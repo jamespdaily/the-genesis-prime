@@ -16,8 +16,8 @@
 ////   player holds the name (0x41d or 0x456, PlayerNotFound).
 //// - The client shows one invite; its 0x41a answers it and 0x453's last bit is 1 for a join
 ////   request, 0 for a referral, which the server never sends (`opcode.0x453`).
-//// - A tell or a delivery for a character the connection no longer plays is dropped. A tell
-////   to a connection that does not watch the service is answered NotDelivered.
+//// - A delivery for a character the connection no longer plays is dropped. A tell for one, or
+////   to a connection that does not watch the service, is answered NotDelivered.
 //// - A lost service also expires the join request the player waits on and the one shown.
 
 import genesis_prime/character/character_name
@@ -614,9 +614,9 @@ fn to_service(
   }
 }
 
-/// An invite or a join request for the character `named` from `sender`'s connection: dropped
-/// for another character, else told to the service. The sender is answered NotDelivered if it
-/// is ignored or the service is not watched.
+/// An invite or a join request for the character `named` from `sender`'s connection, told to
+/// the service. The sender is answered NotDelivered if the connection plays another character
+/// now, the sender is ignored or the service is not watched.
 fn offered(
   group group: State,
   player player: Player,
@@ -636,10 +636,9 @@ fn offered(
       to: from,
       tell: group_tell.NotDelivered(watch:, sender: sender.identity),
     ))
-  case named == own, ignored {
-    False, _ -> #(group, [])
-    True, True -> #(group, [not_delivered])
-    True, False -> {
+  case named == own && !ignored {
+    False -> #(group, [not_delivered])
+    True -> {
       let #(group, told) =
         to_service(group:, player:, command: fn(_me) { command(player.card) })
       case group.service {
@@ -877,15 +876,17 @@ fn deliver(
 }
 
 /// The join requests still waiting after the service's `result` about `name`: the player's
-/// own waits from SentToLeader to the next result for that name, and ExpiredInvitee closes
-/// the one shown.
+/// own waits from SentToLeader to the next result for that name but Pending, which refuses a
+/// second request while the first waits. ExpiredInvitee closes the one shown.
 fn waiting_after(
   group group: State,
   name name: String,
   result result: GroupResult,
 ) -> State {
   let sent = result == group_result.SentToLeader
-  let asked_to_join = case sent, group.asked_to_join == Some(name) {
+  let ended =
+    group.asked_to_join == Some(name) && result != group_result.Pending
+  let asked_to_join = case sent, ended {
     True, _ -> Some(name)
     False, True -> None
     False, False -> group.asked_to_join
