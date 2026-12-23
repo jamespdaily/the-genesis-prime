@@ -1,0 +1,355 @@
+//// A dungeon's run of the map's event rule (`genesis_prime/map/public_event`): inputs and a
+//// time in, what each player is told out. The event is the client's PublicEvent 161 (Kel
+//// Voreth, World 1336) as its rows give it. Expected values come from these places.
+////
+//// - Objective 445 (the Blood Pit) needs 3 kills. Its row's TargetGroup 3972 is any unit
+////   of UnitRace 184 or 278, which Grond (Creature2 32534, race 278), Drokk (32536) and
+////   Trogun (32531, 32533, race 184) are too, so the server counts bezgelor's four pit
+////   creatures instead: Creature2 51068, 51069, 50991 and 50992, the gladiator and the
+////   necromancer, normal and veteran, all of race 184. No boss's death counts there.
+//// - Objectives 444 and 446 need one kill of Grond or of Drokk, and 449, a script objective,
+////   the death of Trogun. Objective 3202 is "within 40 minutes": 2,400,000 ms.
+//// - The order 445, 444, 446, 449 is retail guides' and bezgelor's: no row gives it.
+
+import genesis_prime/data/message/public_event_objective_status.{
+  Active, Failed, Succeeded,
+}
+import genesis_prime/data/table/id.{PublicEventId, PublicEventObjectiveId}
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/target_group
+import genesis_prime/map/public_event.{
+  type Input, type State, Camped, Dead, Due, Ended, Loaded, Moved, Removed,
+} as events
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/shared/public_event/news.{
+  type News, End, Ended as EventEnded, ObjectiveChanged,
+}
+import gleam/list
+import gleam/option.{None, Some}
+import support/place_support
+import support/public_event_support as news_of
+import tools/owned_test
+
+/// The time the first player is ready.
+const start = 1000
+
+/// Forty minutes.
+const limit = 2_400_000
+
+fn address(number: Int) -> UnitAddress {
+  unit_address.issue(
+    map: MapId(world_id: 1336, instance: 7),
+    incarnation: 1,
+    number:,
+    rank: number,
+  )
+}
+
+fn place(x: Float) -> Place {
+  place_support.at(world_id: 1336, world_zone_id: 1660, x:, y: 0.0, z: 0.0)
+}
+
+/// A gladiator of the Blood Pit.
+fn osun() -> target_group.Unit {
+  news_of.kel_voreth_unit(51_068, race: 184)
+}
+
+fn grond() -> target_group.Unit {
+  news_of.kel_voreth_unit(32_534, race: 278)
+}
+
+fn drokk() -> target_group.Unit {
+  news_of.kel_voreth_unit(32_536, race: 184)
+}
+
+fn trogun() -> target_group.Unit {
+  news_of.kel_voreth_unit(32_531, race: 184)
+}
+
+fn veteran_trogun() -> target_group.Unit {
+  news_of.kel_voreth_unit(32_533, race: 184)
+}
+
+/// A slave of the pit, of a race the Blood Pit does not count.
+fn slave() -> target_group.Unit {
+  news_of.kel_voreth_unit(37_119, race: 78)
+}
+
+/// The dead after which only Trogun's step is left.
+fn all_but_trogun() -> List(target_group.Unit) {
+  [osun(), osun(), osun(), grond(), drokk()]
+}
+
+fn dungeon() -> State {
+  events.new(
+    events: [news_of.kel_voreth()],
+    stored: news_of.stored([trogun(), slave(), ..all_but_trogun()]),
+  )
+}
+
+fn told(news: List(#(UnitAddress, News)), number: Int) -> List(News) {
+  list.key_filter(news, address(number))
+}
+
+fn loaded(number: Int) -> Input {
+  Loaded(player: address(number), place: place(0.0))
+}
+
+/// A dungeon whose first player is ready.
+fn started() -> State {
+  news_of.run(dungeon(), [#(start, loaded(1))]).0
+}
+
+fn changed(
+  id id: Int,
+  status status: public_event_objective_status.PublicEventObjectiveStatus,
+  count count: Int,
+  elapsed_ms elapsed_ms: Int,
+) -> News {
+  ObjectiveChanged(news_of.kel_voreth_news(id:, status:, count:, elapsed_ms:))
+}
+
+/// The end of a run in which every step succeeded.
+fn ended(
+  elapsed_ms elapsed_ms: Int,
+  timer timer: public_event_objective_status.PublicEventObjectiveStatus,
+) -> News {
+  EventEnded(
+    End(event_id: PublicEventId(161), elapsed_ms:, objectives: [
+      #(PublicEventObjectiveId(445), Succeeded),
+      #(PublicEventObjectiveId(444), Succeeded),
+      #(PublicEventObjectiveId(446), Succeeded),
+      #(PublicEventObjectiveId(449), Succeeded),
+      #(PublicEventObjectiveId(3202), timer),
+    ]),
+  )
+}
+
+pub fn a_dungeon_event_starts_at_the_first_ready_player_and_takes_in_everyone_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // No radius: the first player stands far from the event's place.
+  let #(state, news) =
+    news_of.run(dungeon(), [
+      #(start, Loaded(player: address(1), place: place(50_000.0))),
+    ])
+  assert told(news, 1) == news_of.fresh_kel_voreth_join(0)
+  let #(state, news) = news_of.run(state, [#(6000, loaded(2))])
+  assert told(news, 2) == news_of.fresh_kel_voreth_join(5000)
+  assert told(news, 1) == []
+  // Nobody leaves it by walking away.
+  let #(_, news) =
+    news_of.run(state, [
+      #(7000, Moved(player: address(1), place: place(90_000.0))),
+    ])
+  assert news == []
+}
+
+pub fn a_dungeon_objective_opens_when_the_one_before_it_succeeds_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, news) = news_of.run(started(), [#(2000, Dead([osun()]))])
+  assert told(news, 1) == [changed(445, Active, 1, 1000)]
+  let #(state, news) =
+    news_of.run(state, [#(4000, Dead([osun(), osun(), osun()]))])
+  assert told(news, 1)
+    == [changed(445, Succeeded, 3, 3000), changed(444, Active, 0, 0)]
+  let #(state, news) =
+    news_of.run(state, [#(5000, Dead([osun(), osun(), osun(), grond()]))])
+  assert told(news, 1)
+    == [changed(444, Succeeded, 1, 1000), changed(446, Active, 0, 0)]
+  let #(_, news) = news_of.run(state, [#(6000, Dead(all_but_trogun()))])
+  assert told(news, 1)
+    == [changed(446, Succeeded, 1, 1000), changed(449, Active, 0, 0)]
+}
+
+pub fn a_kill_made_before_its_objective_opens_counts_when_it_opens_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(
+    [
+      #("Grond, then the pit", [
+        #([grond()], []),
+        #([grond(), osun()], [changed(445, Active, 1, 2000)]),
+        #([grond(), osun(), osun()], [changed(445, Active, 2, 3000)]),
+        #([grond(), osun(), osun(), osun()], [
+          changed(445, Succeeded, 3, 4000),
+          changed(444, Succeeded, 1, 0),
+          changed(446, Active, 0, 0),
+        ]),
+      ]),
+      #("the bosses in reverse order, then the pit", [
+        #([trogun()], []),
+        #([trogun(), drokk()], []),
+        #([trogun(), drokk(), grond()], []),
+        #([trogun(), drokk(), grond(), osun()], [changed(445, Active, 1, 4000)]),
+        #([trogun(), drokk(), grond(), osun(), osun()], [
+          changed(445, Active, 2, 5000),
+        ]),
+        #([trogun(), drokk(), grond(), osun(), osun(), osun()], [
+          changed(445, Succeeded, 3, 6000),
+          changed(444, Succeeded, 1, 0),
+          changed(446, Succeeded, 1, 0),
+          changed(449, Succeeded, 1, 0),
+          changed(3202, Succeeded, 1, 6000),
+          ended(6000, Succeeded),
+        ]),
+        #([trogun(), drokk(), grond(), osun(), osun(), osun(), osun()], []),
+      ]),
+    ],
+    fn(row) {
+      let #(reason, kills) = row
+      list.index_fold(kills, started(), fn(state, kill, index) {
+        let #(dead, expected) = kill
+        let #(state, news) =
+          news_of.run(state, [#(start + { index + 1 } * 1000, Dead(dead))])
+        assert told(news, 1) == expected as reason
+        state
+      })
+    },
+  )
+}
+
+pub fn only_the_pits_own_creatures_count_for_the_blood_pit_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let counted = [changed(445, Active, 1, 1000)]
+  list.each(
+    [
+      #("the gladiator", 51_068, counted),
+      #("the veteran gladiator", 51_069, counted),
+      #("the necromancer", 50_991, counted),
+      #("the veteran necromancer", 50_992, counted),
+      #("a gladiator elsewhere in the dungeon, of race 184", 51_453, []),
+    ],
+    fn(row) {
+      let #(reason, creature_id, expected) = row
+      let unit = news_of.kel_voreth_unit(creature_id, race: 184)
+      let #(_, news) = news_of.run(started(), [#(2000, Dead([unit]))])
+      assert told(news, 1) == expected as reason
+    },
+  )
+}
+
+pub fn the_named_creatures_death_completes_a_scripted_objective_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, _) = news_of.run(started(), [#(2000, Dead(all_but_trogun()))])
+  let completed = [
+    changed(449, Succeeded, 1, 1000),
+    changed(3202, Succeeded, 1, 2000),
+    ended(2000, Succeeded),
+  ]
+  list.each(
+    [
+      #("Trogun", trogun(), completed),
+      #("the veteran Trogun", veteran_trogun(), completed),
+      #("another creature", osun(), []),
+    ],
+    fn(row) {
+      let #(reason, unit, expected) = row
+      let #(_, news) =
+        news_of.run(state, [#(3000, Dead([unit, ..all_but_trogun()]))])
+      assert told(news, 1) == expected as reason
+    },
+  )
+}
+
+pub fn a_dungeon_event_ends_once_when_its_last_step_succeeds_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let everyone = [trogun(), ..all_but_trogun()]
+  let #(state, _) =
+    news_of.run(started(), [#(1500, loaded(2)), #(2000, Dead(all_but_trogun()))])
+  let #(state, news) = news_of.run(state, [#(3000, Dead(everyone))])
+  // 1695, whose count is -1, is not among the objectives that had to succeed.
+  let end = [
+    changed(449, Succeeded, 1, 1000),
+    changed(3202, Succeeded, 1, 2000),
+    ended(2000, Succeeded),
+  ]
+  assert told(news, 1) == end
+  assert told(news, 2) == end
+  assert events.next_deadline(state) == None as "nothing is due after the end"
+  list.each(
+    [
+      #("a kill after the end", Dead([osun(), ..everyone])),
+      #("a due timer long after", Due([])),
+    ],
+    fn(row) {
+      let #(reason, input) = row
+      let #(_, news) = news_of.run(state, [#(limit * 2, input)])
+      assert news == [] as reason
+    },
+  )
+}
+
+pub fn the_timer_bonus_is_settled_before_the_end_is_told_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, _) = news_of.run(started(), [#(2000, Dead(all_but_trogun()))])
+  assert events.next_deadline(state) == Some(start + limit)
+  let due = start + limit
+  let failed = changed(3202, Failed, 0, limit)
+  list.each(
+    [
+      #("1 ms before the limit", due - 1, [
+        changed(449, Succeeded, 1, limit - 1001),
+        changed(3202, Succeeded, 1, limit - 1),
+        ended(limit - 1, Succeeded),
+      ]),
+      #("at the limit", due, [
+        failed,
+        changed(449, Succeeded, 1, limit - 1000),
+        ended(limit, Failed),
+      ]),
+      #("1 ms after it", due + 1, [
+        failed,
+        changed(449, Succeeded, 1, limit - 999),
+        ended(limit + 1, Failed),
+      ]),
+    ],
+    fn(row) {
+      let #(reason, at_ms, expected) = row
+      let #(_, news) =
+        news_of.run(state, [#(at_ms, Dead([trogun(), ..all_but_trogun()]))])
+      assert told(news, 1) == expected as reason
+    },
+  )
+}
+
+pub fn a_dungeon_run_with_nobody_inside_goes_on_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(camped, news) =
+    news_of.run(started(), [#(1500, Removed(player: address(1), why: Camped))])
+  assert told(news, 1) == [news_of.kel_voreth_leave()]
+    as "a player who goes elsewhere"
+  let #(state, news) =
+    news_of.run(started(), [#(1500, Removed(player: address(1), why: Ended))])
+  assert news == [] as "a player whose client is gone"
+  assert events.next_deadline(state) == events.next_deadline(camped)
+  // Past the 180 s after which an open-world run is dropped.
+  let #(state, news) =
+    news_of.run(state, [#(200_000, Due([])), #(200_001, Dead([osun()]))])
+  assert news == []
+  let #(back, news) = news_of.run(state, [#(201_000, loaded(1))])
+  assert told(news, 1)
+    == news_of.kel_voreth_join(200_000, [
+      news_of.kel_voreth_news(445, Active, 1, 200_000),
+      news_of.kel_voreth_news(3202, Active, 0, 200_000),
+    ])
+  // The last boss dies with nobody inside: the run ends and nobody is told.
+  let #(state, news) =
+    news_of.run(back, [
+      #(202_000, Removed(player: address(1), why: Ended)),
+      #(203_000, Dead([trogun(), ..all_but_trogun()])),
+    ])
+  assert news == []
+  let #(_, news) = news_of.run(state, [#(204_000, loaded(1))])
+  assert told(news, 1) == [news_of.kel_voreth_leave()]
+}
+
+pub fn a_finished_dungeon_event_is_not_told_to_a_later_join_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, _) =
+    news_of.run(started(), [#(2000, Dead([trogun(), ..all_but_trogun()]))])
+  let #(state, news) = news_of.run(state, [#(3000, loaded(2))])
+  assert news == [#(address(2), news_of.kel_voreth_leave())]
+  // Long after: an open-world event would rest and then start again.
+  let #(_, news) = news_of.run(state, [#(limit * 2, loaded(3))])
+  assert news == [#(address(3), news_of.kel_voreth_leave())]
+}

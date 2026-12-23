@@ -3149,3 +3149,29 @@ Item2	74331	(weapon, rune instance 2: two slots, the first typed 7)	sent_words_t
 Item2	84804	(armor, rune instance 139: one slot typed 12, level 5)	sent_words_test
 Item2	6167	item held in the bag	quest_reputation_test
 GameFormula	1024	lowest item power level with rune slots	sent_words_test
+PublicEvent	161	Ruins of Kel Voreth	dungeon_event_test
+PublicEventObjective	444	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	445	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	446	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	447	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	448	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	449	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	450	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	451	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	453	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	456	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	457	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	459	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	461	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	845	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	846	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	847	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	869	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	975	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	976	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	977	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	1695	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	3202	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	5178	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	5344	Kel Voreth objective	dungeon_event_test
+Creature2	32533	Forgemaster Trogun, veteran	dungeon_event_test
