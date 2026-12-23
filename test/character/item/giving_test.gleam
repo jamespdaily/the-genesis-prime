@@ -56,9 +56,9 @@ fn asks() -> List(Asked) {
 }
 
 pub fn what_may_be_given_away_matches_the_clients_test_for_every_item_row_test() -> Nil {
+  use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
-  use <- owned_test.run(60_000)
   let tables = client_tables.shared()
   let rows =
     list.map(item2.all(tables), fn(row) {

@@ -472,7 +472,7 @@ pub const rewrap_pairs_path = "test/code_rule/rewrap_pairs.txt"
 
 /// The length of the list of mirrored pairs: a step that cuts a relay lowers it with the row it
 /// removes, and a new feature's tells raise it.
-pub const rewrap_pairs_length = 56
+pub const rewrap_pairs_length = 64
 
 const tell_route_path = "src/genesis_prime/connection/tell_route.gleam"
 
@@ -638,6 +638,7 @@ pub const unit_fact_features = [
   #("character/challenge/challenge", [0x00C5]),
   #("character/account_inventory", [0x0839]),
   #("character/who_list", [0x0959]),
+  #("character/trade/trade", [0x0192, 0x018C, 0x0191, 0x018F]),
 ]
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it

@@ -71,6 +71,10 @@ const material = 3908
 
 const account_bound = 49_969
 
+/// Item2 1139 binds on equip (bindFlags 16), so it may be given away while its own flag is clear;
+/// the shield binds on pickup, which the realm bank refuses (`0x14056a3f0`).
+const tradable = 1139
+
 fn item(
   item2_id item2_id: Int,
   guid guid: Int,
@@ -154,7 +158,7 @@ pub fn bag_item_to_bank_moves_the_item_to_the_first_free_bank_slot_test() -> Nil
   use <- owned_test.run(10_000)
   let open = Some(bank.CharacterBank)
   let items = [
-    item(item2_id: shield, guid: 1, at: #(bags, 3)),
+    item(item2_id: tradable, guid: 1, at: #(bags, 3)),
     item(item2_id: shield, guid: 2, at: #(banked, 0)),
     item(item2_id: shield, guid: 3, at: #(banked, 2)),
   ]
@@ -255,7 +259,7 @@ fn dragged_with_banker(
     67 -> realm_banker
     _ -> banker
   }
-  let held = item(item2_id: shield, guid: 50, at: #(bags, 0))
+  let held = item(item2_id: tradable, guid: 50, at: #(bags, 0))
   let state =
     character.State(
       ..entered.character,
@@ -411,7 +415,7 @@ pub fn a_bank_bag_holding_items_cannot_be_taken_out_test() -> Nil {
 
 pub fn a_realm_bank_slot_past_the_accounts_slots_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
-  let items = [item(item2_id: shield, guid: 1, at: #(bags, 0))]
+  let items = [item(item2_id: tradable, guid: 1, at: #(bags, 0))]
   let into = fn(index) {
     with_open(items, Some(bank.RealmBank), dragged(#(bags, 0), #(realm, index)))
   }
@@ -446,7 +450,7 @@ pub fn the_realm_bank_refuses_a_bind_on_pickup_item_whose_own_flag_is_clear_test
       dragged(#(bags, 0), #(realm, 0)),
     )
   }
-  assert moves(into_the_realm_bank(1139)) == [#(1, realm, 0)]
+  assert moves(into_the_realm_bank(tradable)) == [#(1, realm, 0)]
   assert into_the_realm_bank(shield) == refused(1, 32)
 }
 
@@ -455,10 +459,10 @@ pub fn a_soulbound_item_is_refused_by_the_realm_bank_test() -> Nil {
   let sent = bank_support.allowed(bag_slots: 0)
   let no_trading = reward_property.ItemAllowances(..sent, trading: False)
   let materials = reward_property.ItemAllowances(..sent, material_trading: True)
-  let shield_held = item(item2_id: shield, guid: 1, at: #(bags, 0))
+  let plain = item(item2_id: tradable, guid: 1, at: #(bags, 0))
   let bound = item(item2_id: account_bound, guid: 1, at: #(bags, 0))
   let cases = [
-    #("soulbound", flagged(shield_held, 1), sent, 0, Some(32)),
+    #("soulbound", flagged(plain, 1), sent, 0, Some(32)),
     #(
       "a worn bag",
       item(item2_id: bag, guid: 1, at: #(0, 17)),
@@ -466,8 +470,8 @@ pub fn a_soulbound_item_is_refused_by_the_realm_bank_test() -> Nil {
       0,
       Some(32),
     ),
-    #("flag bit 7", flagged(shield_held, 128), sent, 0, Some(32)),
-    #("no property 14", shield_held, no_trading, 0, Some(32)),
+    #("flag bit 7", flagged(plain, 128), sent, 0, Some(32)),
+    #("no property 14", plain, no_trading, 0, Some(32)),
     #(
       "a material without property 12",
       item(item2_id: material, guid: 1, at: #(bags, 0)),
@@ -475,10 +479,10 @@ pub fn a_soulbound_item_is_refused_by_the_realm_bank_test() -> Nil {
       0,
       Some(32),
     ),
-    #("the index equal to the size", shield_held, sent, 20, Some(32)),
+    #("the index equal to the size", plain, sent, 20, Some(32)),
     #("account-bound by its row", flagged(bound, 1), sent, 0, None),
-    #("account-bound by flag bit 6", flagged(shield_held, 65), sent, 0, None),
-    #("unbound", shield_held, sent, 0, None),
+    #("account-bound by flag bit 6", flagged(plain, 65), sent, 0, None),
+    #("unbound", plain, sent, 0, None),
     #(
       "a material with property 12",
       item(item2_id: material, guid: 1, at: #(bags, 0)),

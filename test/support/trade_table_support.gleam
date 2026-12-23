@@ -10,7 +10,8 @@
 
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/bit_stream
-import genesis_prime/platform/socket/exchange.{AskGame} as _
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/socket/exchange.{AskGame, FromGame} as _
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/socket/registry
 import genesis_prime/platform/step/step.{
@@ -20,7 +21,9 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/root/server
-import genesis_prime/unit/exchange.{type Answer, type Message, type Request}
+import genesis_prime/unit/exchange.{
+  type Answer, type Message, type Request, FromMap,
+}
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/player_state
@@ -148,17 +151,58 @@ fn entered(table: Table, number: Int) -> Table {
     from: ready,
     what: "the stand-in connection to join the registry",
   )
-  let #(state, taken) =
-    support.entered_from(
-      in_character_select: selecting(number),
-      character: character_of(number),
-    )
+  let #(state, taken) = in_world(number)
   Table(
     ..table,
     players: dict.insert(table.players, number, Player(state:, written: [])),
     stand_ins: dict.insert(table.stand_ins, number, pid),
   )
   |> carry(number:, taken:)
+}
+
+/// The connection of this number in the world. The tests' map gives every connection's player
+/// the same unit address, so player 2's join is answered with one of its own.
+fn in_world(number: Int) -> #(game_connection.State, ConnectionStep(Request)) {
+  let character = character_of(number)
+  case number {
+    1 ->
+      support.entered_from(in_character_select: selecting(number), character:)
+    _ -> {
+      let #(state, taken) =
+        support.joining_from(in_character_select: selecting(number), character:)
+      let assert map_message.Joined(
+        unit:,
+        loadout:,
+        incarnation:,
+        clock_origin_ms:,
+        ..,
+      ) = support.map_answer(taken)
+        as "the map takes the player"
+      support.answer(
+        state:,
+        taken:,
+        outcome: step.Answer(
+          FromGame(
+            FromMap(map_message.Joined(
+              unit:,
+              loadout:,
+              address: map_support.address(number:),
+              incarnation:,
+              clock_origin_ms:,
+            )),
+          ),
+        ),
+      )
+    }
+  }
+}
+
+/// The unit beside the state of player `number`.
+fn unit_of(table: Table, number: Int) -> unit_state.State {
+  let assert Some(unit) =
+    unit_driver.unit_of(state: the_player(table, number).state)
+    as "the player has a unit"
+  unit
 }
 
 fn pass_on(
@@ -184,7 +228,8 @@ fn pass_on(
 /// picture and among its viewers, at the place it stands itself.
 fn sees(table: Table, number: Int, other other: Int) -> Table {
   let player = the_player(table, number)
-  let _ =
+  let address = unit_of(table, other).address
+  let state =
     unit_driver.with_unit(state: player.state, change: fn(unit) {
       let place = movement.place(state: unit.movement)
       unit_state.State(
@@ -200,7 +245,7 @@ fn sees(table: Table, number: Int, other other: Int) -> Table {
         ),
         viewers: dict.insert(
           unit.viewers,
-          map_support.address(number: other),
+          address,
           player_address.Viewer(
             unit_id: unit_id(other),
             generation: support.viewer_sight(other),
@@ -208,7 +253,10 @@ fn sees(table: Table, number: Int, other other: Int) -> Table {
         ),
       )
     })
-  table
+  Table(
+    ..table,
+    players: dict.insert(table.players, number, Player(..player, state:)),
+  )
 }
 
 fn at_place(state, place) {
@@ -281,17 +329,14 @@ fn tell_unit(table table: Table, address address, request request: Request) {
     as "a connection tells another player's unit a trade tell"
   let assert Ok(number) =
     list.find(dict.keys(table.players), fn(number) {
-      map_support.address(number:) == address
+      unit_of(table, number).address == address
     })
     as "the address is a player's"
-  let assert Some(unit) =
-    unit_driver.unit_of(state: the_player(table, number).state)
-    as "the player has a unit"
   feed(
     table:,
     number:,
     event: unit_driver.event(unit_driver.Sent(
-      address: unit.address,
+      address:,
       sent: exchange.SentByTrader(tell:),
     )),
   )

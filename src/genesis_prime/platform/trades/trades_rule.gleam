@@ -9,11 +9,11 @@
 //// invite:  inviter conn ── Inviting ─────────────────────────────▶ trades (the 30 s clock starts)
 ////          inviter conn ── trade_tell.Invite ──▶ invited unit ──▶ invited conn
 ////          invited conn ── Offer (checks passed) ───────────────▶ trades ── Show ──▶ invited ─▶ 0x193
-////                       ── Refuse (checks failed) ──────────────▶ trades ── Ended ─▶ inviter ─▶ 0x196
-//// accept:  invited ── Accept ──▶ trades ── Accepted ──▶ both ─▶ 0x196 (3)
-//// decline: invited ── Decline ─▶ trades ── Ended(4) ──▶ inviter, Ended(18) ──▶ invited
-//// cancel:  either ─── Cancel ──▶ trades ── Ended(2) ──▶ both
-//// leave:   camp, map change ─ Leave ─▶ trades ── Ended(1) ──▶ the partner
+////                       ── Refuse (checks failed) ──────────────▶ trades ── Resulted ─▶ inviter ─▶ 0x196
+//// accept:  invited ── Accept ──▶ trades ── Resulted(3) ──▶ both
+//// decline: invited ── Decline ─▶ trades ── Resulted(4) ──▶ inviter, Resulted(18) ──▶ invited
+//// cancel:  either ─── Cancel ──▶ trades ── Resulted(2) ──▶ both
+//// leave:   camp, map change ─ Leave ─▶ trades ── Resulted(1) ──▶ the partner
 //// ```
 ////
 //// One sender's tells arrive in the order sent, so a `Cancel` or a `Leave` of the inviter is
@@ -36,10 +36,53 @@
 
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{
-  type ConnectionId, type QuietServiceInput, type QuietServiceStep, Effects,
-  Rule,
+  type ConnectionId, type Effect, type QuietServiceInput, type QuietServiceStep,
+  type ServiceEffect, type TimerId, type WatchId, CancelServiceTimer, Connection,
+  Effects, OwnEffect, OwnEvent, Rule, Send, ServiceTimerFired, StartServiceTimer,
+  Stop, Stopping, TimerId, Told, Unwatch, Watch, WatchEnded, WatchId,
 }
-import genesis_prime/shared/trade/trade_tell.{type InviteRef, type TradeResult}
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/list
+import gleam/option.{type Option, None, Some}
+
+/// One invite: the unit of the player who sent it and that player's own number of it. A unit
+/// address is never issued twice on a node and a camp or a map change takes a new one, so no
+/// two invites share a name. Every refusal and ending carries it, and a connection writes it to
+/// its client only while it names the client's record.
+pub type InviteRef {
+  InviteRef(inviter: UnitAddress, number: Int)
+}
+
+/// The results of 0x196 an invite or an open trade uses (`P2PTrading.P2PTradeResultCode`).
+pub type TradeResult {
+  ErrorInitiating
+  PlayerLoggedOut
+  PlayerCanceled
+  PlayerAcceptedInvite
+  PlayerDeclinedInvite
+  MissingPlayer
+  DbFailed
+  TargetBusy
+  TargetNotAllowedToTrade
+  InviteFailedNoTrading
+}
+
+/// The result's number in 0x196 (`P2PTrading.P2PTradeResultCode`).
+pub fn code(result result: TradeResult) -> Int {
+  case result {
+    ErrorInitiating -> 0
+    PlayerLoggedOut -> 1
+    PlayerCanceled -> 2
+    PlayerAcceptedInvite -> 3
+    PlayerDeclinedInvite -> 4
+    MissingPlayer -> 5
+    DbFailed -> 13
+    TargetBusy -> 16
+    TargetNotAllowedToTrade -> 17
+    InviteFailedNoTrading -> 18
+  }
+}
 
 /// What a connection tells the service. A tell carries no sender, so the teller names its
 /// connection.
@@ -79,9 +122,28 @@ pub type Settings {
   Settings(invite_ms: Int)
 }
 
-/// Every invite that waits and every open trade.
+/// A side of an invite: its connection and the watch on it.
+type Side {
+  Side(connection: ConnectionId, watch: WatchId)
+}
+
+/// How far an invite has come. Until it is accepted its time runs.
+type Stage {
+  /// The inviter's: the invited player has not answered its checks.
+  Sent(timer: TimerId)
+  /// The invited player's client holds it.
+  Shown(invited: Side, timer: TimerId)
+  /// Accepted: the trade is open.
+  Open(invited: Side)
+}
+
+type Invite {
+  Invite(inviter: Side, stage: Stage)
+}
+
+/// Every invite that waits and every open trade, and the number of the next watch or timer.
 pub opaque type State {
-  State(settings: Settings)
+  State(settings: Settings, invites: Dict(InviteRef, Invite), next: Int)
 }
 
 /// The rule as its service shell runs it.
@@ -91,14 +153,266 @@ pub fn rule() -> step.QuietServiceRule(Settings, State, Message, Delivery) {
 
 /// No invite and no trade.
 pub fn new(settings: Settings) -> State {
-  State(settings:)
+  State(settings:, invites: dict.new(), next: 1)
 }
+
+type Done =
+  #(State, List(Effect(ServiceEffect(Delivery))))
 
 /// One input: a connection's tell, an invite's timer, the end of a watched connection or the
 /// server stopping.
 pub fn take(
   state state: State,
-  input _input: QuietServiceInput(Message),
+  input input: QuietServiceInput(Message),
 ) -> #(State, QuietServiceStep(Delivery)) {
-  #(state, Effects([]))
+  let #(state, effects) = case input.event {
+    OwnEvent(Told(message: Message(connection:, command:))) ->
+      told(state, connection, command)
+    OwnEvent(ServiceTimerFired(timer:)) -> timed_out(state, timer)
+    WatchEnded(watch:, ..) -> ended(state, watch)
+    Stopping(..) -> #(state, [Stop])
+    OwnEvent(step.Started)
+    | OwnEvent(step.Asked(..))
+    | OwnEvent(step.ServiceAnswered(..))
+    | OwnEvent(step.CreatureNotStarted(..))
+    | OwnEvent(step.UnitStarted(..))
+    | OwnEvent(step.UnitNotStarted(..)) -> #(state, [])
+  }
+  #(state, Effects(effects))
+}
+
+fn told(state: State, teller: ConnectionId, command: Command) -> Done {
+  case command {
+    Inviting(invite:) -> inviting(state, teller, invite)
+    Offer(invite:, invited:, inviter_unit_id:) ->
+      offered(state, teller, invite, invited, inviter_unit_id)
+    Refuse(invite:, result:) -> refused(state, invite, result)
+    Accept(invite:) -> accepted(state, teller, invite)
+    Decline(invite:) -> declined(state, teller, invite)
+    Cancel(invite:) -> cancelled(state, teller, invite)
+    Leave -> left(state, teller)
+  }
+}
+
+fn inviting(state: State, teller: ConnectionId, ref: InviteRef) -> Done {
+  use <- bool.guard(dict.has_key(state.invites, ref), #(state, []))
+  let #(watch, timer) = #(WatchId(state.next), TimerId(state.next))
+  let invite = Invite(inviter: Side(teller, watch), stage: Sent(timer))
+  #(
+    State(
+      ..state,
+      invites: dict.insert(state.invites, ref, invite),
+      next: state.next + 1,
+    ),
+    [
+      Watch(watch:, target: Connection(teller)),
+      OwnEffect(StartServiceTimer(timer:, after_ms: state.settings.invite_ms)),
+    ],
+  )
+}
+
+/// Whether the connection is a side of an invite a client holds or of an open trade.
+fn busy(state: State, connection: ConnectionId) -> Bool {
+  list.any(dict.values(state.invites), fn(invite) {
+    case invite.stage {
+      Sent(..) -> False
+      Shown(invited:, ..) | Open(invited:) ->
+        invited.connection == connection
+        || invite.inviter.connection == connection
+    }
+  })
+}
+
+fn offered(
+  state: State,
+  teller: ConnectionId,
+  ref: InviteRef,
+  invited: UnitAddress,
+  inviter_unit_id: Int,
+) -> Done {
+  case dict.get(state.invites, ref) {
+    Ok(Invite(inviter:, stage: Sent(timer:)) as invite) -> {
+      // A sender in a trade: its client's record is the trade's, which an end would free.
+      use <- bool.lazy_guard(busy(state, inviter.connection), fn() {
+        removed(state, ref, invite, [])
+      })
+      use <- bool.lazy_guard(busy(state, teller), fn() {
+        removed(state, ref, invite, [
+          resulted(inviter, ref, TargetBusy, True),
+        ])
+      })
+      let watch = WatchId(state.next)
+      let shown = Invite(..invite, stage: Shown(Side(teller, watch), timer))
+      #(
+        State(
+          ..state,
+          invites: dict.insert(state.invites, ref, shown),
+          next: state.next + 1,
+        ),
+        [
+          Watch(watch:, target: Connection(teller)),
+          send(teller, Show(invite: ref, to: invited, inviter_unit_id:)),
+        ],
+      )
+    }
+    Ok(Invite(stage: Shown(..), ..))
+    | Ok(Invite(stage: Open(..), ..))
+    | Error(Nil) -> #(state, [])
+  }
+}
+
+fn refused(state: State, ref: InviteRef, result: TradeResult) -> Done {
+  case dict.get(state.invites, ref) {
+    Ok(Invite(inviter:, stage: Sent(..)) as invite) ->
+      removed(state, ref, invite, [resulted(inviter, ref, result, True)])
+    Ok(Invite(stage: Shown(..), ..))
+    | Ok(Invite(stage: Open(..), ..))
+    | Error(Nil) -> #(state, [])
+  }
+}
+
+fn accepted(state: State, teller: ConnectionId, ref: InviteRef) -> Done {
+  case dict.get(state.invites, ref) {
+    Ok(Invite(inviter:, stage: Shown(invited:, timer:)) as invite)
+      if invited.connection == teller
+    -> {
+      let open = Invite(..invite, stage: Open(invited))
+      #(State(..state, invites: dict.insert(state.invites, ref, open)), [
+        OwnEffect(CancelServiceTimer(timer:)),
+        resulted(inviter, ref, PlayerAcceptedInvite, False),
+        resulted(invited, ref, PlayerAcceptedInvite, False),
+      ])
+    }
+    Ok(_) | Error(Nil) -> #(state, [])
+  }
+}
+
+fn declined(state: State, teller: ConnectionId, ref: InviteRef) -> Done {
+  case dict.get(state.invites, ref) {
+    Ok(Invite(inviter:, stage: Shown(invited:, ..)) as invite)
+      if invited.connection == teller
+    ->
+      removed(state, ref, invite, [
+        resulted(inviter, ref, PlayerDeclinedInvite, True),
+        resulted(invited, ref, InviteFailedNoTrading, True),
+      ])
+    Ok(_) | Error(Nil) -> #(state, [])
+  }
+}
+
+/// The sides the service knows: the inviter, and the invited once shown.
+fn sides(invite: Invite) -> List(Side) {
+  case invite.stage {
+    Sent(..) -> [invite.inviter]
+    Shown(invited:, ..) | Open(invited:) -> [invite.inviter, invited]
+  }
+}
+
+fn cancelled(state: State, teller: ConnectionId, ref: InviteRef) -> Done {
+  case dict.get(state.invites, ref) {
+    Ok(invite) -> {
+      let known = sides(invite)
+      use <- bool.guard(
+        !list.any(known, fn(side) { side.connection == teller }),
+        #(state, []),
+      )
+      ended_for_all(state, ref, invite, PlayerCanceled)
+    }
+    Error(Nil) -> #(state, [])
+  }
+}
+
+fn ended_for_all(
+  state: State,
+  ref: InviteRef,
+  invite: Invite,
+  result: TradeResult,
+) -> Done {
+  removed(
+    state,
+    ref,
+    invite,
+    list.map(sides(invite), resulted(_, ref, result, True)),
+  )
+}
+
+fn timed_out(state: State, timer: TimerId) -> Done {
+  let found =
+    list.find(dict.to_list(state.invites), fn(entry) {
+      timer_of(entry.1) == Some(timer)
+    })
+  case found {
+    Ok(#(ref, invite)) -> ended_for_all(state, ref, invite, PlayerCanceled)
+    Error(Nil) -> #(state, [])
+  }
+}
+
+fn timer_of(invite: Invite) -> Option(TimerId) {
+  case invite.stage {
+    Sent(timer:) | Shown(timer:, ..) -> Some(timer)
+    Open(..) -> None
+  }
+}
+
+/// The invites whose sides meet `is_gone`, each ended with PlayerLoggedOut for the side that
+/// stays.
+fn dropped_where(state: State, is_gone: fn(Side) -> Bool) -> Done {
+  list.fold(dict.to_list(state.invites), #(state, []), fn(done, entry) {
+    let #(ref, invite) = entry
+    let known = sides(invite)
+    use <- bool.guard(!list.any(known, is_gone), done)
+    let #(state, effects) =
+      removed(
+        done.0,
+        ref,
+        invite,
+        list.filter(known, fn(side) { !is_gone(side) })
+          |> list.map(resulted(_, ref, PlayerLoggedOut, True)),
+      )
+    #(state, list.append(done.1, effects))
+  })
+}
+
+fn left(state: State, teller: ConnectionId) -> Done {
+  dropped_where(state, fn(side) { side.connection == teller })
+}
+
+/// A watched connection ended: only the invite that watch was opened for ends with it, each
+/// other having its own watch.
+fn ended(state: State, watch: WatchId) -> Done {
+  dropped_where(state, fn(side) { side.watch == watch })
+}
+
+/// The invite forgotten: `effects` first, then its watches and timer closed.
+fn removed(
+  state: State,
+  ref: InviteRef,
+  invite: Invite,
+  effects: List(Effect(ServiceEffect(Delivery))),
+) -> Done {
+  let timer = case timer_of(invite) {
+    Some(timer) -> [OwnEffect(CancelServiceTimer(timer:))]
+    None -> []
+  }
+  let watches = list.map(sides(invite), fn(side) { Unwatch(watch: side.watch) })
+  #(
+    State(..state, invites: dict.delete(state.invites, ref)),
+    list.flatten([effects, timer, watches]),
+  )
+}
+
+fn send(
+  to: ConnectionId,
+  delivery: Delivery,
+) -> Effect(ServiceEffect(Delivery)) {
+  OwnEffect(Send(to: Connection(to), message: delivery))
+}
+
+fn resulted(
+  side: Side,
+  ref: InviteRef,
+  result: TradeResult,
+  ended: Bool,
+) -> Effect(ServiceEffect(Delivery)) {
+  send(side.connection, Resulted(invite: ref, result:, ended:))
 }

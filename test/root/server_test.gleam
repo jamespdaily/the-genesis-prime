@@ -207,18 +207,18 @@ pub fn the_tree_starts_the_pool_the_store_the_writers_the_hand_off_sessions_the_
       )
     })
   let children = supervisor_children.in_start_order(with_health.tree)
-  assert list.length(children) == 12
-    as "the status supervisor is one more child than the eleven the tree holds without it"
-  let assert [status, ..eleven] = children
-    as "the tree holds the status supervisor and the eleven"
-  assert list.take(eleven, 5) == the_first_five(with_health.settings)
+  assert list.length(children) == 13
+    as "the status supervisor is one more child than the twelve the tree holds without it"
+  let assert [status, ..twelve] = children
+    as "the tree holds the status supervisor and the twelve"
+  assert list.take(twelve, 5) == the_first_five(with_health.settings)
     as "the pool, the store, the writers, the hand-off and Sessions follow the status supervisor in the same order"
   assert supervisor_children.settings_in_start_order(with_health.tree)
     == [
       ChildSettings(restart: Temporary, shutdown_ms: None),
       ..the_twelve_children_settings()
     ]
-    as "the status supervisor is temporary and a supervisor; the eleven state what they state without it"
+    as "the status supervisor is temporary and a supervisor; the twelve state what they state without it"
   assert supervisor_flags.read(status)
     == Flags(static_supervisor.OneForOne, 3, 60)
     as "the status supervisor is one-for-one and allows 3 restarts in 60 seconds"

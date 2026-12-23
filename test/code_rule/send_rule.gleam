@@ -15,7 +15,7 @@
 ////   own in its kind function, and an `Inbound` arm's source check is its row's.
 //// - `Audience`: no file of `src` names an audience; the map's relation says who is told.
 //// - `ConnectionTells`: a `Tell` to a `step.Connection(...)` or `step.Unit(...)` address
-////   tells nothing but a move, a chat, friend or group tell between characters (the told
+////   tells nothing but a move, a chat, friend, group or trade tell between characters (the told
 ////   character's connection holds its ignore list, which no map does) or the host's tell to its
 ////   own player's unit (`TellUnit`).
 //// - `CreatureSends`, `CreatureWatch`: a creature's `Send` names a `Map(...)` and its one
@@ -49,8 +49,8 @@ pub type Rule {
   RelayTable(types: SourceFile)
   /// A line that says `audience`, in any case.
   Audience
-  /// A `Tell` to a connection or unit address of anything but a move, a chat, friend or group tell
-  /// or a `TellUnit`.
+  /// A `Tell` to a connection or unit address of anything but a move, a chat, friend, group or
+  /// trade tell or a `TellUnit`.
   ConnectionTells
   /// A creature's `Send` whose `to:` is no `Map(...)` address.
   CreatureSends
@@ -522,6 +522,7 @@ fn connection_tells(file file: SourceFile) -> List(#(Int, String)) {
     && told.1 != "TellChat"
     && told.1 != "TellFriend"
     && told.1 != "TellGroupPeer"
+    && told.1 != "TellTrader"
     && told.1 != "TellUnit"
   })
   |> list.map(fn(told) { #(told.0, "") })
@@ -909,6 +910,8 @@ pub const copy_readers = [
   #(viewers_module, "unit_departed"),
   #(viewers_module, "viewers_changed"),
   #("src/genesis_prime/unit/state.gleam", "sorted_viewers"),
+  // The address of each player in sight, which a trade's invite is told to.
+  #("src/genesis_prime/unit/state.gleam", "facts_of"),
   #("src/genesis_prime/unit/spell/casting.gleam", "caster_of"),
   #("src/genesis_prime/unit/spell/casting.gleam", "attacker_of"),
   #("src/genesis_prime/unit/life/landing.gleam", "changed"),

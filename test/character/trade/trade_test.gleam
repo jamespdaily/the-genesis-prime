@@ -31,10 +31,14 @@ import support/character_rule_driver_support as driver
 import support/facts_support
 import support/game_connection_support
 import support/place_support
-import support/trade_desk_support.{
-  type Desk, type Person, Person, Result, Shown, ann, bo, cy,
-} as desk
+import support/trade_desk_support.{type Desk, type Person, Person, Result, Shown} as desk
 import tools/owned_test
+
+const ann = desk.ann
+
+const bo = desk.bo
+
+const cy = desk.cy
 
 /// Ann's invite to Bo, shown to Bo, with what was written forgotten.
 fn shown() -> Desk {

@@ -298,15 +298,20 @@ pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
     player_address.in_sight(viewers: entered.viewers, picture: entered.shown)
   unit_facts.Facts(
     ..facts,
-    units: dict.map_values(facts.units, fn(unit_id, fact) {
-      case fact, dict.get(addresses, unit_id) {
-        unit_facts.AnotherPlayer(place:, hit_radius:, ..), Ok(found) ->
-          unit_facts.AnotherPlayer(
-            address: Some(found.address),
-            place:,
-            hit_radius:,
+    units: dict.fold(addresses, facts.units, fn(units, unit_id, found) {
+      case dict.get(units, unit_id) {
+        Ok(unit_facts.AnotherPlayer(place:, hit_radius:, ..)) ->
+          dict.insert(
+            units,
+            unit_id,
+            unit_facts.AnotherPlayer(
+              address: Some(found.address),
+              place:,
+              hit_radius:,
+            ),
           )
-        _, _ -> fact
+        Ok(unit_facts.Creature(..)) | Ok(unit_facts.Object(..)) | Error(Nil) ->
+          units
       }
     }),
   )

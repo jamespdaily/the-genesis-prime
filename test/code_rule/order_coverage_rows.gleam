@@ -124,6 +124,14 @@ fn stay_sent() -> List(Row) {
     Row(
       module: connection,
       type_name: "StaySent",
+      variants: ["SentByTrader"],
+      cover: Independent(
+        "the unit registry finds a process by the address alone and never reads the kind of send, so a send to an earlier address meets no unit whatever its kind (the lookup is checked in world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test)",
+      ),
+    ),
+    Row(
+      module: connection,
+      type_name: "StaySent",
       variants: ["SentByMap"],
       cover: Independent(
         "the unit registry finds a process by the address alone and never reads the kind of send, so a send to an earlier address meets no unit whatever its kind (the lookup is checked in world_map_registry_test.the_map_issues_each_address_once_and_the_unit_registry_holds_no_member_of_an_earlier_one_test)",
@@ -815,6 +823,14 @@ pub fn family_rows() -> List(Row) {
       variants: ["SentByGroups", "SentByGroupPeer"],
       cover: Independent(
         "what the groups service or an inviter's connection sends, each from its one sender in the order sent and outside the map",
+      ),
+    ),
+    Row(
+      module: connection,
+      type_name: "Message",
+      variants: ["SentByTrades"],
+      cover: Independent(
+        "what the trades service sends, from that one sender in the order sent and outside the map",
       ),
     ),
     Row(
