@@ -438,13 +438,10 @@ fn invite(
         return: fn() { refused("", guild_result.NotInThatGuild) },
       )
       let may =
-        list.find(guild.ranks, fn(rank) {
+        list.any(guild.ranks, fn(rank) {
           rank.rank_index == guild.member.rank_index
+          && guild_change.may_invite(permissions: rank.permissions)
         })
-        |> result.map(fn(rank) {
-          guild_change.may_invite(permissions: rank.permissions)
-        })
-        |> result.unwrap(False)
       case may, guild.member_count >= guild_change.member_cap, busy(state) {
         False, _, _ -> refused("", guild_result.RankLacksSufficientPermissions)
         True, True, _ -> refused(guild.name, guild_result.CannotInviteGuildFull)
@@ -885,17 +882,16 @@ pub fn invite_answered(
           #(State(..state, change_out: True), list.append(effects, [asked]))
         }
         Up(..), True | Down, _ | Unwatched, _ -> {
-          let #(state, unable) =
-            refusal(
-              state,
+          let unable =
+            notice(
               state.realm_id,
-              number(guild),
-              "",
-              guild_result.UnableToProcess,
+              guild_id: number(guild),
+              rank_index: 0,
+              name: "",
+              result: guild_result.UnableToProcess,
             )
-          let #(state, told) =
-            inviting(state, #(state.invites, [guild_invite.expired(held)]))
-          #(state, list.flatten([effects, unable, told]))
+          let expired = Shell(Inviting(guild_invite.expired(held)))
+          #(state, list.append(effects, [unable, expired]))
         }
       }
     }

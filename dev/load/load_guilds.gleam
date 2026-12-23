@@ -33,18 +33,20 @@ import bots/game_client.{type Game}
 import bots/guild_bot
 import bots/login_client.{type Ports}
 import genesis_prime
+import genesis_prime/character/guild/founding
 import genesis_prime/data/message/guild_invite
 import genesis_prime/data/message/guild_joined
 import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/message/guild_roster
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
+import genesis_prime/platform/store/sql
 import genesis_prime/root/server.{type Settings}
 import gleam/bool
 import gleam/dict.{type Dict}
-import gleam/dynamic/decode
 import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/io
@@ -231,7 +233,10 @@ pub fn main() -> Nil {
       load_run.start_server_with(change: load_run.on_free_ports)
     })
   let ports = load_run.in_peer(peer, fn() { load_run.ports_of(settings) })
-  let finder = load_run.in_peer(peer, fn() { service(settings) })
+  let finder =
+    load_run.in_peer(peer, fn() {
+      load_queue.registered(kind: "guilds service", name: settings.guilds)
+    })
   let events = process.new_subject()
   list.index_map(accounts, fn(account, player) {
     process.spawn(fn() { play(account:, player:, ports:, events:) })
@@ -239,7 +244,7 @@ pub fn main() -> Nil {
   })
   let entered = entries(events:, left: list.length(accounts), taken: dict.new())
   write_guilds(pool: started.data, entered:, first:)
-  let killed_ms = runtime.now().monotonic_ms
+  let killed_ms = runtime.monotonic_ms()
   load_run.in_peer(peer, fn() { kill_service(settings) })
   let #(members, standings_ms) =
     standings(events:, entered:, killed_ms:, members: dict.new(), taken: [])
@@ -258,7 +263,7 @@ pub fn main() -> Nil {
         load_run.in_peer(peer, fn() {
           load_queue.start_mailboxes(finder:, read_cap: 0)
         })
-      let sampled_from_ms = load_run.in_peer(peer, monotonic_ms)
+      let sampled_from_ms = load_run.in_peer(peer, runtime.monotonic_ms)
       let #(load, released_ms) =
         drive(
           load: Load(
@@ -274,16 +279,9 @@ pub fn main() -> Nil {
             answers: [],
           ),
           events:,
-          hold: case row {
-            Held -> fn(character_id) {
-              load_wait_lock.hold(pool: started.data, character_ids: [
-                character_id,
-              ])
-            }
-            Restart | Rate -> fn(_) { fn() { Nil } }
-          },
+          pool: started.data,
+          peer:,
           row:,
-          released: fn() { load_run.in_peer(peer, monotonic_ms) },
         )
       let sampled =
         load_run.in_peer(peer, fn() {
@@ -326,20 +324,6 @@ fn row_named(name: String) -> Row {
     "held" -> Held
     _ -> panic as { "the run is restart, rate or held, not " <> name }
   }
-}
-
-fn monotonic_ms() -> Int {
-  runtime.now().monotonic_ms
-}
-
-/// The finder of the guilds service, by the name its supervisor registers it under.
-fn service(settings: Settings) -> load_queue.Finder {
-  load_queue.Finder(kind: "guilds service", find: fn() {
-    case process.named(settings.guilds) {
-      Ok(pid) -> [pid]
-      Error(Nil) -> []
-    }
-  })
 }
 
 fn kill_service(settings: Settings) -> Nil {
@@ -386,7 +370,10 @@ fn listen(
   list.each(game_client.opened(game:, outers:), fn(frame) {
     case heard(frame) {
       Ok(heard) ->
-        process.send(events, Read(player:, at_ms: monotonic_ms(), heard:))
+        process.send(
+          events,
+          Read(player:, at_ms: runtime.monotonic_ms(), heard:),
+        )
       Error(Nil) -> Nil
     }
   })
@@ -452,46 +439,43 @@ fn entries(
 
 /// Writes the guilds with their ranks and members, as a founding and its joins would leave
 /// them: players `0` to `members_per_guild - 1` in the first, the first of each its leader.
-/// The permissions are the founding's.
 fn write_guilds(
   pool pool: pog.Connection,
   entered entered: Dict(Int, Entry),
   first first: Int,
 ) -> Nil {
+  let ranks =
+    founding.ranks(leader: "Leader", council: "Council", member: "Member")
   list.each(indices(guilds), fn(guild) {
     let inserted =
-      pog.query(
-        "insert into guild (guild_type, name) values (1, $1) returning guild_id",
-      )
-      |> pog.parameter(pog.text(
+      written(sql.insert_guild(
+        pool,
         "Load " <> int.to_string(first) <> " " <> int.to_string(guild),
       ))
-      |> pog.returning(decode.at([0], decode.int))
-      |> written(pool)
     let guild_id =
-      load_wait_lock.expect(list.first(inserted), "the guild has an id")
+      load_wait_lock.expect(list.first(inserted), "the guild has an id").guild_id
     let _ranks =
-      pog.query(
-        "insert into guild_rank (guild_id, rank_index, name, permissions) values ($1, 0, 'Leader', 671105020), ($1, 1, 'Council', 7104), ($1, 9, 'Member', 2048)",
-      )
-      |> pog.parameter(pog.int(guild_id))
-      |> written(pool)
+      written(sql.insert_guild_ranks(
+        pool,
+        guild_id,
+        list.map(ranks, fn(rank) { rank.rank_index }),
+        list.map(ranks, fn(rank) { rank.name }),
+        list.map(ranks, fn(rank) { rank.permissions }),
+      ))
     list.each(indices(members_per_guild), fn(place) {
       let character_id =
         ready(entered, guild * members_per_guild + place).character_id
+      let rank_index = case place {
+        0 -> 0
+        _ -> guild_change.joining_rank
+      }
       let _member =
-        pog.query(
-          "insert into guild_member (character_id, guild_type, guild_id, rank_index) values ($1, 1, $2, $3)",
-        )
-        |> pog.parameter(pog.int(character_id))
-        |> pog.parameter(pog.int(guild_id))
-        |> pog.parameter(
-          pog.int(case place {
-            0 -> 0
-            _ -> 9
-          }),
-        )
-        |> written(pool)
+        written(sql.insert_guild_member(
+          pool,
+          guild_id,
+          character_id,
+          rank_index,
+        ))
       Nil
     })
   })
@@ -510,9 +494,9 @@ fn indices(count: Int) -> List(Int) {
   int.range(from: count - 1, to: -1, with: [], run: list.prepend)
 }
 
-/// The rows the query gives; the run stops when the database refuses it.
-fn written(query: pog.Query(a), pool: pog.Connection) -> List(a) {
-  load_wait_lock.expect(pog.execute(query, pool), "the guilds were written").rows
+/// The rows a write gave; the run stops when the database refused it.
+fn written(result: Result(pog.Returned(row), pog.QueryError)) -> List(row) {
+  load_wait_lock.expect(result, "the guilds were written").rows
 }
 
 /// Waits for every player to be sent its guild, and gives the members and how long after the
@@ -559,16 +543,16 @@ fn standings(
 fn drive(
   load load: Load,
   events events: Subject(Event),
-  hold hold: fn(Int) -> fn() -> Nil,
+  pool pool: pog.Connection,
+  peer peer: load_run.Peer,
   row row: Row,
-  released released: fn() -> Int,
 ) -> #(Load, Int) {
-  let begin_ms = monotonic_ms()
+  let begin_ms = runtime.monotonic_ms()
   let run =
     Run(
       events:,
-      hold:,
-      released:,
+      pool:,
+      peer:,
       next_ms: begin_ms,
       hold_at_ms: case row {
         Held -> begin_ms + window_ms / 2
@@ -585,8 +569,8 @@ fn drive(
 type Run {
   Run(
     events: Subject(Event),
-    hold: fn(Int) -> fn() -> Nil,
-    released: fn() -> Int,
+    pool: pog.Connection,
+    peer: load_run.Peer,
     next_ms: Int,
     hold_at_ms: Int,
     release: fn() -> Nil,
@@ -597,7 +581,7 @@ type Run {
 }
 
 fn step(load load: Load, run run: Run) -> #(Load, Int) {
-  let now = monotonic_ms()
+  let now = runtime.monotonic_ms()
   let stop_ms = run.end_ms + drain_ms
   use <- bool.guard(when: now >= stop_ms, return: #(load, run.released_ms))
   case now {
@@ -605,13 +589,18 @@ fn step(load load: Load, run run: Run) -> #(Load, Int) {
       run.release()
       step(
         load:,
-        run: Run(..run, release_at_ms: stop_ms, released_ms: run.released()),
+        run: Run(
+          ..run,
+          release_at_ms: stop_ms,
+          released_ms: load_run.in_peer(run.peer, runtime.monotonic_ms),
+        ),
       )
     }
     _ if now >= run.hold_at_ms -> {
       let #(load, leaver) = next_leaver(load)
       let member = member_of(load, leaver)
-      let release = run.hold(member.character_id)
+      let release =
+        load_wait_lock.hold(pool: run.pool, character_ids: [member.character_id])
       // This leave is the ask the lock holds, so its answer is not judged.
       operate(member, guild_operation.Leave, "")
       step(

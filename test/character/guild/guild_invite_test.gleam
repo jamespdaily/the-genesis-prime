@@ -41,14 +41,13 @@ const exile = 167
 const dominion = 166
 
 fn player(number number: Int, name name: String) -> Player {
-  let assert Ok(session_epoch) = store.session_epoch(1) as "a login's epoch"
   Player(
     connection: ConnectionId(number),
     character_id: guilds.character(number),
     name:,
     faction_id: exile,
     account_id: store.AccountId(number),
-    session_epoch:,
+    session_epoch: guilds.session_epoch(),
     level: 12,
     path: 1,
   )
@@ -358,13 +357,7 @@ pub fn guild_character_invite_reaches_the_named_player_test() -> Nil {
 pub fn guild_character_invite_refusals_test() -> Nil {
   use <- owned_test.run(10_000)
   // What the inviter's own view refuses: nothing is told to anyone.
-  let other =
-    guild.delivered(
-      state: entered(inviter()),
-      player: inviter(),
-      addressed: Addressed(to: guilds.character(1), delivery: Unsettled),
-      now_unix_ms: guilds.start_unix_ms,
-    ).0
+  let other = given(entered(inviter()), inviter(), Unsettled).0
   list.each(
     [
       #(

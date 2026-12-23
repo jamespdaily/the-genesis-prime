@@ -514,8 +514,7 @@ fn answered(
         None -> None
         Some(_) -> Some(guild_result.UnableToProcess)
       }
-      let ended = send(state, actor, change_done(guild, name, result))
-      done(#(state, list.append(effects, ended)))
+      done(ending(#(state, effects), actor, guild, name, result))
     }
     Changing(actor:, change:, guild_name:), _ ->
       change_answered(state:, actor:, change:, guild_name:, outcome:, now:)
@@ -571,6 +570,19 @@ fn change_done(
   result: Option(GuildResult),
 ) -> Delivery {
   Done(ends: ChangeRequest, guild:, name:, result:)
+}
+
+/// `done`, and after it the end of the actor's change.
+fn ending(
+  done: Done,
+  actor: CharacterId,
+  guild: GuildId,
+  name: String,
+  result: Option(GuildResult),
+) -> Done {
+  let #(state, effects) = done
+  let ended = send(state, actor, change_done(guild, name, result))
+  #(state, list.append(effects, ended))
 }
 
 /// Asks the store the change under the epoch of the last settle. A join is refused here only
@@ -658,17 +670,12 @@ fn change_answered(
         store.MemberJoined(standing:) -> joined(state, actor, standing)
         store.MemberLeft(member:, member_count:) ->
           left(state, change.guild, name, member, member_count)
-        store.MemberKicked(member:, member_count:) -> {
-          let #(state, effects) =
-            kicked(state, change.guild, guild_name, member, member_count)
-          let ended = send(state, actor, change_done(change.guild, name, None))
-          #(state, list.append(effects, ended))
-        }
-        store.Disbanded -> {
-          let #(state, effects) = disbanded(state, change.guild, guild_name)
-          let ended = send(state, actor, change_done(change.guild, name, None))
-          #(state, list.append(effects, ended))
-        }
+        store.MemberKicked(member:, member_count:) ->
+          kicked(state, change.guild, guild_name, member, member_count)
+          |> ending(actor, change.guild, name, None)
+        store.Disbanded ->
+          disbanded(state, change.guild, guild_name)
+          |> ending(actor, change.guild, name, None)
       })
     step.Answer(store.ForGuilds(store.GuildChangeRefused(result:))) ->
       done(#(state, refused(result)))
@@ -769,12 +776,13 @@ fn joined(
   standing: store.GuildStanding,
 ) -> Done {
   let guild = standing.guild_id
-  let others = online_members(state, guild)
   let state =
     state
     |> held_as(actor, Some(#(guild, standing.member)))
     |> counted(guild, standing.member_count)
-  let online_count = list.length(online_members(state, guild))
+  let members = online_members(state, guild)
+  let others = list.filter(members, fn(member) { member != actor })
+  let online_count = list.length(members)
   let own =
     list.append(
       standing_sent(state, actor, Some(at_level(state, standing)), online_count),
@@ -1171,11 +1179,7 @@ fn removed(
   character character: CharacterId,
   member_count member_count: Int,
 ) -> Done {
-  let state =
-    State(
-      ..state,
-      member_counts: dict.insert(state.member_counts, guild, member_count),
-    )
+  let state = counted(state, guild, member_count)
   let members = online_members(state, guild)
   let gone =
     MemberGone(

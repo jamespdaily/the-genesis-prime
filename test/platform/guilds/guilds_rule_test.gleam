@@ -25,10 +25,6 @@ fn roster_done(result: Option(guild_result.GuildResult)) -> Delivery {
   Done(ends: RosterRequest, guild: GuildId(guild), name: "", result:)
 }
 
-fn refused_roster(result: guild_result.GuildResult) -> Delivery {
-  roster_done(Some(result))
-}
-
 /// The character `number` of the guild of these tests, of two members.
 fn of_the_guild(number: Int, rank rank: Int) -> store.CharacterStanding {
   support.in_guild(
@@ -385,7 +381,7 @@ pub fn guild_rule_failed_settle_keeps_them_owed_and_refuses_changes_test() -> Ni
       )
     assert roster.ask == None
     assert support.sent(roster)
-      == [#(1, 1, refused_roster(guild_result.UnableToProcess))]
+      == [#(1, 1, roster_done(Some(guild_result.UnableToProcess)))]
 
     let retried = support.fired(state: roster.state, ms: 5001, timer:)
     assert support.settling(retried) == [1, 2] as "both are still owed"
@@ -440,7 +436,7 @@ pub fn guild_rule_store_not_running_answers_unable_to_process_test() -> Nil {
         outcome: failure,
       )
     assert support.sent(failed)
-      == [#(1, 1, refused_roster(guild_result.UnableToProcess))]
+      == [#(1, 1, roster_done(Some(guild_result.UnableToProcess)))]
     assert support.timers(failed) == [] && failed.ask == None
       as "a read writes nothing, so nothing is settled"
   })
@@ -451,7 +447,7 @@ pub fn guild_rule_change_waiting_too_long_is_refused_without_a_store_ask_test() 
   let late = asking_roster(ms: 5001, sent_ms: 0)
   assert late.ask == None
   assert support.sent(late)
-    == [#(1, 1, refused_roster(guild_result.UnableToProcess))]
+    == [#(1, 1, roster_done(Some(guild_result.UnableToProcess)))]
   let in_time = asking_roster(ms: 5000, sent_ms: 0)
   let assert Some(step.Ask(request: store.Guilds(store.ReadGuildRoster(id)), ..)) =
     in_time.ask
@@ -777,11 +773,6 @@ fn two_and_one() -> guilds_rule.State {
   state
 }
 
-fn session_epoch() -> store.SessionEpoch {
-  let assert Ok(epoch) = store.session_epoch(1) as "a login's epoch"
-  epoch
-}
-
 /// The character `number` asks the change at `ms`, having sent it at `sent_ms`.
 fn asks(
   state state: guilds_rule.State,
@@ -800,7 +791,7 @@ fn asks(
         change:,
         guild_name: "Guild7",
         account_id: store.AccountId(number),
-        session_epoch: session_epoch(),
+        session_epoch: support.session_epoch(),
         sent_ms:,
       ),
     ),
@@ -949,7 +940,7 @@ pub fn guild_rule_notices_follow_the_committed_answer_test() -> Nil {
         epoch: 1,
         account_id: store.AccountId(actor),
         character_id: support.character(actor),
-        session_epoch: session_epoch(),
+        session_epoch: support.session_epoch(),
         change:,
       ))
       as name

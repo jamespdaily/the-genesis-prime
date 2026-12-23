@@ -81,14 +81,13 @@ const exile = 167
 const now_unix_ms = 1_700_000_000_000
 
 fn player_at(level level: Int) -> Player {
-  let assert Ok(session_epoch) = store.session_epoch(1) as "a login's epoch"
   Player(
     connection: ConnectionId(1),
     character_id: guilds.character(1),
     name: "Member One",
     faction_id: exile,
     account_id: store.AccountId(1),
-    session_epoch:,
+    session_epoch: guilds.session_epoch(),
     level:,
     path: 1,
   )

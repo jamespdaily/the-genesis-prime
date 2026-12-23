@@ -263,15 +263,15 @@ pub fn answered(
 }
 
 /// The inviter of a held invite is told it ran out.
-pub fn expired(held held: Holding) -> Effect {
-  Shell(Tell(
+pub fn expired(held held: Holding) -> ShellEffect {
+  Tell(
     to: held.invitation.from,
     tell: guild_tell.Expired(
       inviter: held.invitation.inviter,
       invitee: held.invitee,
       guild: held.invitation.guild,
     ),
-  ))
+  )
 }
 
 /// The timer of the invite `number` fired: the invite it still holds ends.
@@ -286,7 +286,7 @@ pub fn due(
         name: held.invitation.guild_name,
         result: guild_result.PendingInviteExpired,
       ),
-      expired(held),
+      Shell(expired(held)),
     ])
     Some(_) | None -> #(invites, [])
   }
@@ -297,7 +297,7 @@ pub fn left(invites invites: Invites) -> #(Invites, List(Effect)) {
   let held = case invites.held {
     Some(held) -> [
       Shell(CancelsTimer(invite: held.number)),
-      expired(held),
+      Shell(expired(held)),
     ]
     None -> []
   }

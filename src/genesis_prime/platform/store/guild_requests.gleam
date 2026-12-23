@@ -46,11 +46,7 @@ pub fn run(
           unit_of_work.in_transaction(pool, sql.count_guild_members(_, guild_id))
         }),
       )
-      case rows {
-        [sql.CountGuildMembersRow(member_count:)] ->
-          store.GuildMembersCounted(member_count:)
-        _ -> panic as "a count gives one row"
-      }
+      store.GuildMembersCounted(member_count: member_count(rows))
     }
     store.FoundGuild(
       account_id: AccountId(account_id),
@@ -88,6 +84,13 @@ pub fn run(
         session_epoch: store.session_epoch_number(session_epoch),
         change:,
       )
+  }
+}
+
+fn member_count(rows: List(sql.CountGuildMembersRow)) -> Int {
+  case rows {
+    [sql.CountGuildMembersRow(member_count:)] -> member_count
+    _ -> panic as "a count gives one row"
   }
 }
 
@@ -235,17 +238,18 @@ fn changed(
   use _guild <- result.try(sql.lock_guild(connection, guild_id))
   use own <- result.try(membership(connection, actor))
   use counted <- result.try(sql.count_guild_members(connection, guild_id))
-  let member_count = case counted.rows {
-    [sql.CountGuildMembersRow(member_count:)] -> member_count
-    _ -> panic as "a count gives one row"
-  }
   use other <- result.try(case change {
     store.Join(inviter:, ..) ->
       membership(connection, store.character_id_number(inviter))
     store.Kick(name:, ..) -> member_named(connection, guild_id, name)
     store.Leave(..) | store.Disband(..) -> Ok(option.None)
   })
-  let facts = guild_change.Facts(actor: own, member_count:, other:)
+  let facts =
+    guild_change.Facts(
+      actor: own,
+      member_count: member_count(counted.rows),
+      other:,
+    )
   case guild_change.decide(facts:, change:) {
     Error(refusal) -> Ok(store.GuildChangeRefused(refusal))
     Ok(write) ->
