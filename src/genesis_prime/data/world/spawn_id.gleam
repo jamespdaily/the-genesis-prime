@@ -28,9 +28,10 @@ pub fn is_placed(id id: SpawnId) -> Bool {
 }
 
 /// The ids of the spawns the content load found: every row of the spawn table, started or
-/// not, and every spawn the server placed for a quest objective.
+/// not, and every spawn the server placed for a quest objective, with the path missions whose
+/// beacon one of them is.
 pub type LoadedSpawns {
-  LoadedSpawns(ids: Set(SpawnId))
+  LoadedSpawns(ids: Set(SpawnId), beaconed: Set(Int))
 }
 
 /// What a spawn id is to the loaded world.

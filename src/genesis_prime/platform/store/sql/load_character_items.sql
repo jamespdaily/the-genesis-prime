@@ -1,4 +1,5 @@
--- The items a character holds in its equipped slots, inventory and bank, in
+-- The items a character holds in its equipped slots, inventory and bank, and in its account's
+-- realm bank while borrow_realm_bank_items.sql has it among them (location 10), in
 -- the order world entry sends them: by location, then bag index. A row saved before the
 -- charges column has no charges (null), which world entry fills. `item_flags` is the
 -- item's flags byte as the client reads it and `expires_at_unix_ms` the moment it runs out

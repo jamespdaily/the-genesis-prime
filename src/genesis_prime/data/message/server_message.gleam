@@ -138,6 +138,12 @@ import genesis_prime/data/message/housing_residences.{type HousingResidences}
 import genesis_prime/data/message/housing_result.{type HousingResult}
 import genesis_prime/data/message/innate_index_set.{type InnateIndexSet}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
+import genesis_prime/data/message/instance_settings_hide.{
+  type InstanceSettingsHide,
+}
+import genesis_prime/data/message/instance_settings_show.{
+  type InstanceSettingsShow,
+}
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
 import genesis_prime/data/message/item_charges_changed.{type ItemChargesChanged}
@@ -168,6 +174,7 @@ import genesis_prime/data/message/path_episode_progress.{
   type PathEpisodeProgress,
 }
 import genesis_prime/data/message/path_experience.{type PathExperience}
+import genesis_prime/data/message/path_mission_update.{type PathMissionUpdate}
 import genesis_prime/data/message/path_unlock_result.{type PathUnlockResult}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
@@ -319,6 +326,7 @@ pub type ServerMessage {
   PlayerPath(message: PlayerPath)
   PathClear(message: PathClear)
   PathEpisodeProgress(message: PathEpisodeProgress)
+  PathMissionUpdate(message: PathMissionUpdate)
   PathCurrentEpisode(message: PathCurrentEpisode)
   PathChangeResult(message: PathChangeResult)
   PathUnlockResult(message: PathUnlockResult)
@@ -483,6 +491,8 @@ pub type ServerMessage {
   RandomRollResult(message: RandomRollResult)
   UnitSeatSet(message: UnitSeatSet)
   UnitInUseSet(message: UnitInUseSet)
+  InstanceSettingsShow(message: InstanceSettingsShow)
+  InstanceSettingsHide(message: InstanceSettingsHide)
 }
 
 /// Why a body is not a message the server sends.
@@ -631,6 +641,8 @@ pub fn decode(
         path_episode_progress.decode,
         PathEpisodeProgress,
       )
+    0x06BB ->
+      decoded(body, message_id, path_mission_update.decode, PathMissionUpdate)
     0x06BF ->
       decoded(body, message_id, path_current_episode.decode, PathCurrentEpisode)
     0x06B3 ->
@@ -1024,6 +1036,20 @@ pub fn decode(
       decoded(body, message_id, random_roll_result.decode, RandomRollResult)
     0x08CF -> decoded(body, message_id, unit_seat_set.decode, UnitSeatSet)
     0x0755 -> decoded(body, message_id, unit_in_use_set.decode, UnitInUseSet)
+    0x0164 ->
+      decoded(
+        body,
+        message_id,
+        instance_settings_show.decode,
+        InstanceSettingsShow,
+      )
+    0x00D3 ->
+      decoded(
+        body,
+        message_id,
+        instance_settings_hide.decode,
+        InstanceSettingsHide,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1062,6 +1088,7 @@ pub fn name(message: ServerMessage) -> String {
     PlayerPath(..) -> "player_path"
     PathClear(..) -> "path_clear"
     PathEpisodeProgress(..) -> "path_episode_progress"
+    PathMissionUpdate(..) -> "path_mission_update"
     PathCurrentEpisode(..) -> "path_current_episode"
     PathChangeResult(..) -> "path_change_result"
     PathUnlockResult(..) -> "path_unlock_result"
@@ -1226,6 +1253,8 @@ pub fn name(message: ServerMessage) -> String {
     RandomRollResult(..) -> "random_roll_result"
     UnitSeatSet(..) -> "unit_seat_set"
     UnitInUseSet(..) -> "unit_in_use_set"
+    InstanceSettingsShow(..) -> "instance_settings_show"
+    InstanceSettingsHide(..) -> "instance_settings_hide"
   }
 }
 

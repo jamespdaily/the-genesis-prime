@@ -77,6 +77,7 @@ import genesis_prime/platform/store/store.{
   NeedsRename,
 }
 import genesis_prime/shared/item/appearance
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/worn_visual
 import genesis_prime/shared/player/character_creation
@@ -414,9 +415,11 @@ fn rename_result(
   Send(frame: Frame(message_id: rename_character_result.message_id, body:))
 }
 
-/// 0x097F with the premium tier and 0x0968 with the BaseCharacterSlots
+/// 0x097F with the premium tier and 0x0968 with the account's entitlements: the
+/// SharedRealmBankUnlock that every account is given, without which the client's realm bank has
+/// no slot (`player.realm_bank_capacity`), and the BaseCharacterSlots
 /// entitlement that raises the client's own 2 slots to `character_slots`. The
-/// entry is sent at 2 slots too, with a count of 0, which the client counts as
+/// latter entry is sent at 2 slots too, with a count of 0, which the client counts as
 /// absent (0x1404e4960): 0x0968 sets only the entries it lists, so a count
 /// the client still holds from an earlier list is overwritten
 /// (SetAccountEntitlement 0x1400062c0).
@@ -432,6 +435,10 @@ fn slot_effects(character_slots character_slots: Int) -> List(Effect) {
         HeldEntitlement(
           entitlement_id: base_character_slots_entitlement_id,
           count: character_slots - game_settings.client_base_character_slots,
+        ),
+        HeldEntitlement(
+          entitlement_id: bank_place.unlock_entitlement_id,
+          count: 1,
         ),
       ]),
       account_entitlements.encode,

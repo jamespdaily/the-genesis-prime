@@ -573,6 +573,7 @@ pub const unit_fact_features = [
     0x00FC,
     0x0635,
   ]),
+  #("unit/movement/portal", [0x0163, 0x00D2]),
   #("unit/player/camp", [0x00BF, 0x00C0]),
   #("unit/cast/cast", [
     0x009A,
@@ -602,7 +603,7 @@ pub const unit_fact_features = [
   #("character/quest/quest", [0x035B, 0x0365, 0x035A, 0x0360, 0x0364, 0x035E]),
   #("character/quest/quest_turn_in", [0x035D]),
   #("character/interaction", [0x07EA, 0x0356]),
-  #("character/item/inventory", [0x0182, 0x017D, 0x0149]),
+  #("character/item/inventory", [0x0182, 0x017D, 0x0149, 0x00B6]),
   #("character/item/satchel_move", [0x012A, 0x0184]),
   #("character/vendor/vendor_purchase", [0x00BE, 0x00BB]),
   #("character/vendor/vendor_sale", [0x0166, 0x0167]),

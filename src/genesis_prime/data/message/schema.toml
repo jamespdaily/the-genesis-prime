@@ -339,6 +339,17 @@ fields = [
 ]
 
 [[message]]
+id = 0x00B6
+name = "bag_item_to_bank"
+direction = "client_to_server"
+evidence = "opcode.0xb6"
+summary = "the client's right-click on a held item while a bank or realm bank window is open: the item's guid and whether it goes into the open bank or comes back to the bag; the client runs no move check and sets no wait for it"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0xb6", named_by = "opcode.0xb6" },
+  { name = "into_bank", kind = "unsigned", bits = 1, evidence = "opcode.0xb6", named_by = "opcode.0xb6" },
+]
+
+[[message]]
 id = 0x00DC
 name = "create_character_result"
 direction = "server_to_client"
@@ -765,8 +776,8 @@ summary = "one mission of the 0x06B5 list, as the entry form of reader 0x14008d7
 fields = [
   { name = "path_mission_id", kind = "unsigned", bits = 15, evidence = "0x14008d770", named_by = "opcode.0x6b5" },
   { name = "completed", kind = "unsigned", bits = 1, evidence = "0x14008d770", named_by = "opcode.0x6b5" },
-  { name = "field_3", kind = "unsigned", bits = 32, evidence = "0x14008d770", open = "What does the first 32-bit progress value hold for each mission type? The client keeps both values in the mission object and reads them through two slots that are not read, and its count of a mission's completion may count the set bits of a value for types 5, 6 and 17 (opcode.0x6b5)." },
-  { name = "field_4", kind = "unsigned", bits = 32, evidence = "0x14008d770", open = "What does the second 32-bit progress value hold for each mission type? The client keeps both values in the mission object and reads them through two slots that are not read, and its count of a mission's completion may count the set bits of a value for types 5, 6 and 17 (opcode.0x6b5)." },
+  { name = "objective_word", kind = "unsigned", bits = 32, evidence = "0x14008d770", named_by = "0x14056d0d0" },
+  { name = "state_word", kind = "unsigned", bits = 32, evidence = "0x14008d770", named_by = "0x14056b410" },
 ]
 
 [[message]]
@@ -786,6 +797,16 @@ summary = "gives the client one path episode and the progress of its missions; t
 fields = [
   { name = "path_episode_id", kind = "unsigned", bits = 14, evidence = "0x14008d770", named_by = "opcode.0x6b5" },
   { name = "missions", kind = "array", count_bits = 16, element = "path_mission_progress", evidence = "opcode.0x6b5", named_by = "opcode.0x6b5" },
+]
+
+[[message]]
+id = 0x06BB
+name = "path_mission_update"
+direction = "server_to_client"
+evidence = "opcode.0x6bb"
+summary = "gives the client the new progress of one path mission it holds, in the form of one mission of message 0x06B5; the client ignores a mission it does not hold and a mission whose progress did not change (0x14056ded0)"
+fields = [
+  { name = "mission", kind = "record", record = "path_mission_progress", evidence = "opcode.0x6bb", named_by = "opcode.0x6bb" },
 ]
 
 [[message]]
@@ -6093,4 +6114,57 @@ fields = [
   { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "0x140087270", named_by = "opcode.0x37e" },
   { name = "has_target", kind = "unsigned", bits = 1, evidence = "0x140087270", named_by = "opcode.0x37e" },
   { name = "silent", kind = "unsigned", bits = 1, evidence = "0x140087270", named_by = "opcode.0x37e" },
+]
+
+[[message]]
+id = 0x0164
+name = "instance_settings_show"
+direction = "server_to_client"
+evidence = "opcode.0x164"
+summary = "shows the instance settings dialog for a portal, whatever the portal's type; only for a type 1 portal does the client also start interaction 0x24"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x164", named_by = "opcode.0x164" },
+  { name = "allowed_difficulties", kind = "unsigned", bits = 2, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "flags", kind = "unsigned", bits = 11, evidence = "opcode.0x164", open = "What did the nine flag bits the client does not read mean? Bit 0 lets the player choose level scaling and bit 9 says the instance has prime levels (opcode.0x164)." },
+  { name = "existing_difficulty", kind = "unsigned", bits = 2, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "max_prime_level_world", kind = "unsigned", bits = 8, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "max_prime_level_group", kind = "unsigned", bits = 8, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "scaling_level", kind = "unsigned", bits = 8, evidence = "opcode.0x164", open = "What did retail put in the scaling level? The stock dialog does not use it (opcode.0x164)." },
+  { name = "existing_scaling", kind = "unsigned", bits = 1, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "existing_prime_level", kind = "unsigned", bits = 8, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "is_raid", kind = "unsigned", bits = 1, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+  { name = "prime_allowed", kind = "unsigned", bits = 1, evidence = "opcode.0x164", named_by = "0x1404259d0" },
+]
+
+[[message]]
+id = 0x0163
+name = "instance_settings_chosen"
+direction = "client_to_server"
+evidence = "opcode.0x163"
+summary = "the player pressed Enter in the instance settings dialog; the client checks only that the difficulty is 0 or 1, and can send a unit id of 0"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x163", named_by = "0x140701650" },
+  { name = "difficulty", kind = "unsigned", bits = 2, evidence = "opcode.0x163", named_by = "0x140701650" },
+  { name = "prime_level", kind = "unsigned", bits = 8, evidence = "opcode.0x163", named_by = "0x140701650" },
+  { name = "flags", kind = "unsigned", bits = 11, evidence = "opcode.0x163", named_by = "opcode.0x163" },
+]
+
+[[message]]
+id = 0x00D2
+name = "instance_settings_closed"
+direction = "client_to_server"
+evidence = "opcode.0xd2"
+summary = "the instance settings dialog was closed; after an Enter the client sends it too, with a unit id of 0"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0xd2", named_by = "opcode.0xd2" },
+]
+
+[[message]]
+id = 0x00D3
+name = "instance_settings_hide"
+direction = "server_to_client"
+evidence = "opcode.0xd3"
+summary = "hides the instance settings dialog; the client closes it by itself only for a type 1 portal"
+fields = [
+  { name = "unread_1", kind = "unsigned", bits = 32, evidence = "opcode.0xd3", named_by = "opcode.0xd3" },
 ]

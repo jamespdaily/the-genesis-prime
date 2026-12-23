@@ -166,7 +166,8 @@
 ////   (genesis_prime/character/residence/residence_map).
 //// - **The housing messages** end the client's loading screen of the Skyplot: it waits until the
 ////   residence list is non-empty and every residence is ready (`housing.entry_order`), and
-////   0x010E gives the recall frame's House entry (`housing_sent`).
+////   0x010E gives the recall frame's House entry (`housing_sent`); a home a housing quest gives
+////   in play is sent the same message then (`character_rule`).
 
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/character/ability/ability_points
@@ -188,6 +189,7 @@ import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Holder}
+import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -300,6 +302,7 @@ pub opaque type State {
     rest_experience: Int,
     path_experience: store.PathExperience,
     unlocked_paths: Int,
+    path_missions: List(store.HeldPathMission),
     path_changed_at: Option(Int),
     items: List(store.HeldItem),
     currencies: Currencies,
@@ -376,6 +379,7 @@ pub opaque type State {
     rest_experience: Int,
     path_experience: store.PathExperience,
     unlocked_paths: Int,
+    path_missions: List(store.HeldPathMission),
     path_changed_at: Option(Int),
     items: List(store.HeldItem),
     currencies: Currencies,
@@ -442,6 +446,7 @@ type Entry {
   InWorldEntry(
     completing: List(Int),
     titles_owed: List(Int),
+    home_asked: Bool,
     told: Option(String),
   )
 }
@@ -522,13 +527,11 @@ fn start_or_fault(
       action_sets:,
       schematics:,
       generic_unlocks:,
-      residence:,
       bind_point_id:,
       entry:,
       hidden:,
       ..,
     ) -> {
-      let house_item = option.is_some(residence)
       use loadout <- result.try(
         loadout.of(
           tables:,
@@ -539,13 +542,7 @@ fn start_or_fault(
           NoNoviceSet(character_id: character_number(character)),
         ),
       )
-      let book =
-        ability_book.book(
-          tables:,
-          loadout:,
-          level: character.level,
-          house_item:,
-        )
+      let book = ability_book.book(tables:, loadout:, level: character.level)
       use judged <- result.try(
         judged_bars(
           tables:,
@@ -569,7 +566,6 @@ fn start_or_fault(
         moving:,
         hidden:,
         bind_point_id:,
-        house_item:,
         bars: limited_action_set.held_bars(
           saved: judged.saved,
           class_bar: loadout.abilities,
@@ -626,7 +622,6 @@ fn unit_start_of(
   moving moving: Bool,
   hidden hidden: Set(PrerequisiteId),
   bind_point_id bind_point_id: Int,
-  house_item house_item: Bool,
   bars bars: copy.Bars,
   quests quests: copy.Quests,
   items items: List(store.HeldItem),
@@ -649,7 +644,6 @@ fn unit_start_of(
     moving:,
     hidden:,
     bind_held: bind_point_id != 0,
-    house_item:,
     bars:,
     quests:,
     items:,
@@ -816,6 +810,7 @@ pub fn loaded(
         account_currencies: held_account_currencies,
         tradeskills:,
         achievements:,
+        path_missions:,
         titles:,
         materials:,
         friendships:,
@@ -872,6 +867,7 @@ pub fn loaded(
                     rest_experience:,
                     path_experience:,
                     unlocked_paths:,
+                    path_missions:,
                     path_changed_at:,
                     items:,
                     currencies: currency.from_held(held: currencies),
@@ -911,6 +907,7 @@ pub fn loaded(
                     rest_experience:,
                     path_experience:,
                     unlocked_paths:,
+                    path_missions:,
                     path_changed_at:,
                     items:,
                     unset:,
@@ -949,6 +946,7 @@ pub fn loaded(
       rest_experience:,
       path_experience:,
       unlocked_paths:,
+      path_missions:,
       path_changed_at:,
       items:,
       currencies:,
@@ -984,6 +982,7 @@ pub fn loaded(
             rest_experience:,
             path_experience:,
             unlocked_paths:,
+            path_missions:,
             path_changed_at:,
             items:,
             currencies:,
@@ -1082,6 +1081,7 @@ fn charges_asked(
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
+  path_missions path_missions: List(store.HeldPathMission),
   path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   unset unset: List(store.UnsetItem),
@@ -1130,6 +1130,7 @@ fn charges_asked(
           rest_experience:,
           path_experience:,
           unlocked_paths:,
+          path_missions:,
           path_changed_at:,
           items: list.append(items, filled) |> in_sending_order,
           currencies:,
@@ -1215,6 +1216,7 @@ fn joining_a_play(
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
+  path_missions path_missions: List(store.HeldPathMission),
   path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
@@ -1316,6 +1318,7 @@ fn joining_a_play(
               rest_experience:,
               path_experience:,
               unlocked_paths:,
+              path_missions:,
               path_changed_at:,
               items:,
               currencies:,
@@ -1432,6 +1435,7 @@ pub fn joined(
       rest_experience:,
       path_experience:,
       unlocked_paths:,
+      path_missions:,
       path_changed_at:,
       items:,
       currencies:,
@@ -1486,16 +1490,8 @@ pub fn joined(
             worn:,
             level: character.level,
           )
-          // An owner's bag holds the House item, at every join: a play or a move sends the whole
-          // bag, so a residence settled in play gives it at the next join (`gaps`).
-          let house_item = option.is_some(residence)
           let book =
-            ability_book.book(
-              tables:,
-              loadout:,
-              level: character.level,
-              house_item:,
-            )
+            ability_book.book(tables:, loadout:, level: character.level)
           use judged <- with_saved_bars(
             tables:,
             character:,
@@ -1548,7 +1544,6 @@ pub fn joined(
               moving:,
               hidden:,
               bind_point_id:,
-              house_item:,
               bars:,
               quests: loaded_quests,
               items:,
@@ -1567,6 +1562,7 @@ pub fn joined(
               world_zone_id: start_place.world_zone_id(place),
               faction: character.faction_id,
               held: set.new(),
+              stored: path_missions,
             )
           // The Challenge log of the zone the character enters.
           let challenged =
@@ -1632,7 +1628,6 @@ pub fn joined(
                 character_number: character_id_number,
                 loadout:,
                 level: character.level,
-                house_item:,
                 action_sets:,
                 book:,
                 tiers: spell_tier.tiers(tables:),
@@ -1690,8 +1685,8 @@ pub fn joined(
               taxi_nodes:,
               daily_login_told: False,
               residence:,
+              home_asked: home_asked_at(entry:),
               bind_point_id:,
-              house_item:,
               buttons:,
               completing:,
               gear: worn,
@@ -1735,6 +1730,12 @@ pub fn joined(
               loot_owed: [],
               loot_holder:,
               achievements_owed: [],
+              path_book: path_mission.Book(
+                rows: path_missions,
+                held: paths.held,
+                current: path_log.current_episode(paths:),
+                owed: [],
+              ),
               titles_owed: titles_owed_at(
                 entry:,
                 tables:,
@@ -2217,6 +2218,15 @@ fn titles_owed_at(
   }
 }
 
+/// Whether the stay has asked for the home a housing quest owes: not at a play, and at a join
+/// from inside the world what the stay it leaves had done.
+fn home_asked_at(entry entry: Entry) -> Bool {
+  case entry {
+    PlayEntry(..) -> False
+    InWorldEntry(home_asked:, ..) -> home_asked
+  }
+}
+
 /// 0x0981 for a play, the entries of the account's generic unlocks (`opcode.0x981`): the client
 /// marks each as held, and an empty list changes nothing, so an account with none is sent none. A
 /// join from inside the world sends none.
@@ -2315,6 +2325,7 @@ pub fn rejoining(
     rest_experience: character.rest_experience,
     path_experience: character.path_experience,
     unlocked_paths: character.unlocked_paths,
+    path_missions: character.path_book.rows,
     path_changed_at: character.path_changed_at,
     items: character.items,
     currencies: character.currencies,
@@ -2341,6 +2352,7 @@ pub fn rejoining(
     entry: InWorldEntry(
       completing: character.completing,
       titles_owed: character.titles_owed,
+      home_asked: character.home_asked,
       told:,
     ),
     tables:,
@@ -2364,6 +2376,7 @@ fn joining(
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
+  path_missions path_missions: List(store.HeldPathMission),
   path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
@@ -2392,7 +2405,13 @@ fn joining(
   visibility visibility: Dict(Int, List(Prerequisite)),
   origin origin: Origin,
 ) -> Result(#(State, List(Effect)), StartFault) {
-  let map = residence_map.map_of(place:, residence:)
+  let map =
+    residence_map.map_of(
+      tables:,
+      place:,
+      residence:,
+      character_id: character.character_id,
+    )
   let hidden =
     visibility.hidden_at_entry(
       prerequisites: result.unwrap(dict.get(visibility, map.world_id), []),
@@ -2417,6 +2436,7 @@ fn joining(
       rest_experience:,
       path_experience:,
       unlocked_paths:,
+      path_missions:,
       path_changed_at:,
       items:,
       currencies:,
@@ -2478,13 +2498,25 @@ fn reward_properties_sent(tables tables: table_store.Tables) -> Effect {
   Send(Frame(message_id: reward_properties.message_id, body:))
 }
 
+/// 0x010E for a character that holds the residence: the residence id, 0 for the second id (the
+/// client stores it and reads it nowhere traced) and 0 for the privacy (`opcode.0x10e`). A
+/// residence id that is not 0 makes the client take the player as a homeowner.
+pub fn housing_basics_frame(held: store.HeldResidence) -> Frame {
+  Frame(
+    message_id: housing_basics.message_id,
+    body: bit_stream.must(
+      HousingBasics(residence_id: held.residence_id, field_2: 0, privacy: 0),
+      housing_basics.encode,
+    ),
+  )
+}
+
 /// The housing messages the client's loading screen waits for, for a character that holds a
 /// residence, and none for one that holds none: 0x010E at every entry, and for an entry into
 /// the Skyplot the 0x04DF list with the residence and the 0x04E1 list of its plots, in that
 /// order, after the 0x00AD that wipes the client's residences (`housing.entry_order`).
-/// - 0x010E carries the residence id, 0 for the second id (the client stores it and reads it
-///   nowhere traced) and 0 for the privacy. It is sent at every entry, not at a play only,
-///   because `!settle` gives the residence after the play (`opcode.0x10e`).
+/// - 0x010E (`housing_basics_frame`) is sent at every entry, not at a play only, because a
+///   residence can be settled after the play (`opcode.0x10e`).
 /// - The 0x04DF record names the player as the owner (the client's own residence is the one
 ///   whose owner id and realm are the player's, `0x1405b0f50`) of the held property, with the
 ///   realm the entry is configured with, remove flag 0 and the type `own_residence_type`. A
@@ -2505,18 +2537,7 @@ fn housing_sent(
   case residence {
     None -> []
     Some(held) -> {
-      let basics =
-        Send(Frame(
-          message_id: housing_basics.message_id,
-          body: bit_stream.must(
-            HousingBasics(
-              residence_id: held.residence_id,
-              field_2: 0,
-              privacy: 0,
-            ),
-            housing_basics.encode,
-          ),
-        ))
+      let basics = Send(housing_basics_frame(held))
       case start_place.world_id(place) == residence_map.skyplot_world_id {
         False -> [basics]
         True -> [
@@ -2631,22 +2652,14 @@ fn loadout_sent(
   character_number character_number: Int,
   loadout loadout: Loadout,
   level level: Int,
-  house_item house_item: Bool,
   action_sets action_sets: limited_action_set.Saved,
   book book: List(Spell4BaseId),
   tiers tiers: spell_tier.SpellTiers,
 ) -> List(Effect) {
   let abilities =
-    list.index_map(
-      ability_book.bag(loadout:, level:, house_item:),
-      fn(base, bag_index) {
-        Send(ability_book_frame.held_ability(
-          character_number:,
-          bag_index:,
-          base:,
-        ))
-      },
-    )
+    list.index_map(ability_book.bag(loadout:, level:), fn(base, bag_index) {
+      Send(ability_book_frame.held_ability(character_number:, bag_index:, base:))
+    })
   let innate = case loadout.innate {
     Some(_) -> [innate_index_frame()]
     None -> []
@@ -2757,15 +2770,23 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Housing entry",
-      missing: "the House item of a residence settled in play: the ability bag holds it from the next join, since the server sends the bag at each join and adds nothing to it in play, a marked guess; until then the recall bar's House button is not shown by the bag, and a press of it is refused as an unknown ability",
-    ),
-    gap.Entry(
-      area: "Housing entry",
       missing: "the cooldown group 169 that the recall bar's House press (Spell4 38408) shares with the Stuck window's House button (Spell4 49882): the server runs one cooldown for both, and how the client shows it on the bar's button is not read",
     ),
     gap.Entry(
       area: "Housing entry",
-      missing: "what the House recall does to a character that holds no residence: the server moves nobody and logs a warning, a marked guess, since the Stuck window offers the button to an owner only and the client's tables name no effect for a press without a residence",
+      missing: "the way off the plot by its exit pad and the Escape House button: until the server has them, a character that never bound at a Transmat Terminal leaves its plot only by rapid transport",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "what the House recall does to a character that holds no residence: the server moves nobody and logs a warning, and answers a use of the housing hologram (Creature2 26350) with the housing result 'not a homeowner', a marked guess, since every character's bag holds the House item and the client's tables name no effect without a residence",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "whether abandoning a housing quest (Quest2 9160 or 9159) takes the home it gave: the server keeps it, a marked guess, since no client row removes a residence",
+    ),
+    gap.Entry(
+      area: "Housing entry",
+      missing: "what a use of the housing hologram (Creature2 26350) by a dead player does: the server moves nobody, a marked guess",
     ),
   ]
 }

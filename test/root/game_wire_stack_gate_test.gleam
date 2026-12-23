@@ -40,7 +40,7 @@ fn health_news_of(frames frames: List(Frame), unit unit_id: Int) -> Int {
 }
 
 /// The blows that reached the creature at ring slot 0 from the first player's press of Fissure
-/// (bag index 5) and then from the second player's, when the damage row of Fissure's first go
+/// (bag index 6) and then from the second player's, when the damage row of Fissure's first go
 /// (Spell4Effects 94216) is gated by this condition on the creature's own casts, as (type,
 /// comparison, objectId, value). The creature holds up to six casts of Fissure's Debuff (Spell4
 /// 41886, of stack group 143, whose cap the test raises from 1), so each go's cast stays held
@@ -112,7 +112,7 @@ fn blows_of_two_presses(condition: #(Int, Int, Int, Int)) -> #(Int, Int) {
   game_client.press_ability(
     game: first,
     client_cast_id: 1,
-    bag_index: 5,
+    bag_index: 6,
     target: target.unit_id,
   )
   // The press is read back before the clock moves, as the stack test does: it is still in the
@@ -129,7 +129,7 @@ fn blows_of_two_presses(condition: #(Int, Int, Int, Int)) -> #(Int, Int) {
   game_client.press_ability(
     game: second,
     client_cast_id: 1,
-    bag_index: 5,
+    bag_index: 6,
     target: target.unit_id,
   )
   let #(second_pressed, second_have) =

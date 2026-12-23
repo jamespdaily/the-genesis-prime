@@ -13,6 +13,7 @@ import genesis_prime/data/message/action_set_switch_request.{
 }
 import genesis_prime/data/message/action_set_tier_change.{ActionSetTierChange}
 import genesis_prime/data/message/amp_reset_request.{AmpResetRequest}
+import genesis_prime/data/message/bag_item_to_bank.{BagItemToBank}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/bug_report.{BugReport}
 import genesis_prime/data/message/camp_finished.{CampFinished}
@@ -97,6 +98,12 @@ import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
+import genesis_prime/data/message/instance_settings_chosen.{
+  InstanceSettingsChosen,
+}
+import genesis_prime/data/message/instance_settings_closed.{
+  InstanceSettingsClosed,
+}
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_delete.{ItemDelete}
@@ -683,6 +690,21 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(
+      0x00D2,
+      client_message.InstanceSettingsClosed(message: InstanceSettingsClosed(
+        unit_id: 0,
+      )),
+    ),
+    #(
+      0x0163,
+      client_message.InstanceSettingsChosen(message: InstanceSettingsChosen(
+        unit_id: 9,
+        difficulty: 0,
+        prime_level: 0,
+        flags: 0,
+      )),
+    ),
+    #(
       0x00D5,
       client_message.WorldEntryOptions(message: WorldEntryOptions(
         input_flags: 1,
@@ -917,6 +939,13 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.ItemMove(message: ItemMove(
         from: ItemPlace(location: 1, bag_index: 3),
         to: ItemPlace(location: 0, bag_index: 7),
+      )),
+    ),
+    #(
+      0x00B6,
+      client_message.BagItemToBank(message: BagItemToBank(
+        item_guid: 0x1_0000_0002,
+        into_bank: 1,
       )),
     ),
     #(
