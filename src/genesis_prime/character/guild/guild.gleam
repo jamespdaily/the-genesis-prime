@@ -30,6 +30,7 @@
 ////   with a count of 0, so the client's guild window does not wait; a later standing adds the
 ////   guild with 0x493.
 
+import genesis_prime/character/guild/guild_invite
 import genesis_prime/data/gap
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/bit_stream
@@ -65,9 +66,10 @@ import genesis_prime/platform/step/step.{
   type ConnectionId, type EndKind, type LogLevel, type WatchId, LogInfo, WatchId,
 }
 import genesis_prime/platform/store/store.{
-  type CharacterId, type GuildId, type GuildMemberRow, type GuildStanding,
-  GuildId,
+  type AccountId, type CharacterId, type GuildId, type GuildMemberRow,
+  type GuildStanding, type SessionEpoch, GuildId,
 }
+import genesis_prime/shared/guild/guild_tell.{type Tell}
 import genesis_prime/shared/unit/copy.{type Nameplate, Nameplate}
 import gleam/bool
 import gleam/int
@@ -113,6 +115,10 @@ pub type State {
     path: Int,
     /// The number of the last Enter sent.
     enter_number: Int,
+    /// The invite sent and the one held.
+    invites: guild_invite.Invites,
+    /// A change asked of the service is out, ended by its `Done`.
+    change_out: Bool,
   )
 }
 
@@ -121,6 +127,10 @@ pub type Player {
   Player(
     connection: ConnectionId,
     character_id: CharacterId,
+    name: String,
+    faction_id: Int,
+    account_id: AccountId,
+    session_epoch: SessionEpoch,
     level: Int,
     path: Int,
   )
@@ -136,6 +146,7 @@ pub type ShellEffect {
   LeaveChannel(guild: GuildId)
   StartsRetry(after_ms: Int)
   CancelsRetry
+  Inviting(effect: guild_invite.ShellEffect)
 }
 
 /// What one step of the feature decided, in order.
@@ -147,8 +158,14 @@ pub type Effect {
   Shows(guild: Option(Nameplate))
 }
 
-/// A character that has not entered the world.
+/// A character that has not entered the world, on a connection that has had no invite.
 pub fn new() -> State {
+  starting(next_invite: guild_invite.first_number())
+}
+
+/// A character that has not entered the world, on a connection whose next guild invite takes
+/// the number `next_invite`.
+pub fn starting(next_invite next_invite: Int) -> State {
   State(
     service: Unwatched,
     guild: None,
@@ -159,7 +176,14 @@ pub fn new() -> State {
     level: 0,
     path: 0,
     enter_number: 0,
+    invites: guild_invite.starting(next_number: next_invite),
+    change_out: False,
   )
+}
+
+/// The number the connection's next guild invite takes.
+pub fn next_invite(state state: State) -> Int {
+  state.invites.next_number
 }
 
 /// The character entered the world: the service is watched and told, unless it was told before.
@@ -197,13 +221,17 @@ fn entering(state: State, player: Player, arrived: Bool) -> #(State, Effect) {
 }
 
 fn tell(player: Player, command: Command) -> Effect {
+  tell_as(player.connection, player.character_id, command)
+}
+
+fn tell_as(
+  connection: ConnectionId,
+  character: CharacterId,
+  command: Command,
+) -> Effect {
   Shell(TellGuilds(
     watch: service_watch,
-    message: FromCharacter(
-      connection: player.connection,
-      character: player.character_id,
-      command:,
-    ),
+    message: FromCharacter(connection:, character:, command:),
   ))
 }
 
@@ -225,11 +253,12 @@ pub fn changed(
 /// The character left the world for character select.
 pub fn left(
   state state: State,
-  player player: Player,
+  connection connection: ConnectionId,
+  character_id character_id: CharacterId,
 ) -> #(State, List(Effect)) {
   let service = case state.service {
     Up(..) -> [
-      tell(player, Absent),
+      tell_as(connection, character_id, Absent),
       Shell(Unwatch(watch: service_watch)),
     ]
     Down -> [Shell(CancelsRetry)]
@@ -596,6 +625,35 @@ pub fn retry_due(
     Down -> watching(state:, player:, again: True)
     Up(..) | Unwatched -> #(state, [])
   }
+}
+
+/// What another player's connection told this one about a guild invite. `ignores` are the
+/// characters the player ignores.
+pub fn told(
+  state state: State,
+  player _player: Player,
+  tell _tell: Tell,
+  ignores _ignores: List(Int),
+) -> #(State, List(Effect)) {
+  #(state, [])
+}
+
+/// The client's answer to the guild invite it was shown (0x0490).
+pub fn invite_answered(
+  state state: State,
+  player _player: Player,
+  accepted _accepted: Bool,
+  now_ms _now_ms: Int,
+) -> #(State, List(Effect)) {
+  #(state, [])
+}
+
+/// The timer of the held invite numbered `number` fired.
+pub fn invite_due(
+  state state: State,
+  number _number: Int,
+) -> #(State, List(Effect)) {
+  #(state, [])
 }
 
 /// The server's gaps in what a connection does about guilds, for the coverage measure.

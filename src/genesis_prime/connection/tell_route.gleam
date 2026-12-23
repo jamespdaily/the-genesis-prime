@@ -18,12 +18,14 @@ import genesis_prime/shared/chat/chat_tell.{type Tell as ChatTell}
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/friendship/friend_tell.{type Tell as FriendTell}
 import genesis_prime/shared/group/group_tell.{type Tell as GroupTell}
+import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/trade/trade_tell
 import genesis_prime/unit/exchange.{
   type Message, type PlayerTell, type Request, Answer, AskMap, AskMapRun,
   AskPresence, Change, Event, ReadWho, SentByChat, SentByFriend, SentByGroupPeer,
-  SentByTrader, Strike, TellChat, TellFriend, TellGroupPeer, TellGroups,
-  TellGuilds, TellMap, TellMove, TellTrader, TellTrades, TellUnit, TellWhoIndex,
+  SentByGuildPeer, SentByTrader, Strike, TellChat, TellFriend, TellGroupPeer,
+  TellGroups, TellGuildPeer, TellGuilds, TellMap, TellMove, TellTrader,
+  TellTrades, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/mail.{type Mail}
 import genesis_prime/unit/message.{type HostTold}
@@ -38,6 +40,7 @@ pub type RequestKind {
   GroupPeerTellKind(tell: GroupTell)
   GroupsTellKind(message: groups_rule.Message)
   GuildsTellKind(message: guilds_rule.Message)
+  GuildPeerTellKind(tell: guild_tell.Tell)
   TradesTellKind(message: trades_rule.Message)
   TraderTellKind(tell: trade_tell.Tell)
   UnitTellKind(told: HostTold, stamp: Now)
@@ -59,6 +62,7 @@ pub fn kind_of(request request: Request) -> RequestKind {
     AskGame(TellGroupPeer(tell:)) -> GroupPeerTellKind(tell:)
     AskGame(TellGroups(message:)) -> GroupsTellKind(message:)
     AskGame(TellGuilds(message:)) -> GuildsTellKind(message:)
+    AskGame(TellGuildPeer(tell:)) -> GuildPeerTellKind(tell:)
     AskGame(TellTrades(message:)) -> TradesTellKind(message:)
     AskGame(TellTrader(tell:)) -> TraderTellKind(tell:)
     AskGame(TellUnit(told:, stamp:, ..)) -> UnitTellKind(told:, stamp:)
@@ -90,6 +94,7 @@ pub fn told_to_a_connection(
     ChatTellKind(tell:) -> Ok(SentByChat(tell:))
     FriendTellKind(tell:) -> Ok(SentByFriend(tell:))
     GroupPeerTellKind(tell:) -> Ok(SentByGroupPeer(tell:))
+    GuildPeerTellKind(tell:) -> Ok(SentByGuildPeer(tell:))
     GroupsTellKind(..)
     | GuildsTellKind(..)
     | TradesTellKind(..)
@@ -114,6 +119,7 @@ pub fn told_to_a_unit(
     ChatTellKind(..)
     | FriendTellKind(..)
     | GroupPeerTellKind(..)
+    | GuildPeerTellKind(..)
     | GroupsTellKind(..)
     | GuildsTellKind(..)
     | TradesTellKind(..)

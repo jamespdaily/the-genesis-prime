@@ -192,9 +192,14 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
   connect(settings:, number: 1, deliveries:)
   connect(settings:, number: 2, deliveries:)
   let of = fn(number, character) {
+    let assert Ok(session_epoch) = store.session_epoch(1) as "a login's epoch"
     Player(
       connection: ConnectionId(number),
       character_id: character,
+      name: "Member",
+      faction_id: 167,
+      account_id: store.AccountId(number),
+      session_epoch:,
       level: 12,
       path: 0,
     )

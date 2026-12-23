@@ -957,6 +957,7 @@ pub fn entry_answered(
           spawns: session.settings.loaded_spawns,
           invite_numbers: session.invite_numbers,
           next_group_watch: session.next_group_watch,
+          next_guild_invite: session.next_guild_invite,
           origin: origin_of(session:, now:),
           now:,
         )

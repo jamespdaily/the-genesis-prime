@@ -229,6 +229,8 @@ fn to_character(
     | character_message.GroupDelivered(..)
     | character_message.GuildEntered(..)
     | character_message.GuildAsked(..)
+    | character_message.GuildTold(..)
+    | character_message.GuildInviteAnswered(..)
     | character_message.GuildDelivered(..)
     | character_message.TradeDelivered(..)
     | character_message.ReportAsked(..)

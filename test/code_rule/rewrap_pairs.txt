@@ -29,6 +29,8 @@ genesis_prime/connection/tell_route.RequestKind.FriendTellKind genesis_prime/uni
 genesis_prime/connection/tell_route.RequestKind.GroupPeerTellKind genesis_prime/unit/exchange.GameAsk.TellGroupPeer
 genesis_prime/connection/tell_route.RequestKind.GroupPeerTellKind genesis_prime/unit/exchange.Message.SentByGroupPeer
 genesis_prime/connection/tell_route.RequestKind.GroupsTellKind genesis_prime/unit/exchange.GameAsk.TellGroups
+genesis_prime/connection/tell_route.RequestKind.GuildPeerTellKind genesis_prime/unit/exchange.GameAsk.TellGuildPeer
+genesis_prime/connection/tell_route.RequestKind.GuildPeerTellKind genesis_prime/unit/exchange.Message.SentByGuildPeer
 genesis_prime/connection/tell_route.RequestKind.GuildsTellKind genesis_prime/unit/exchange.GameAsk.TellGuilds
 genesis_prime/connection/tell_route.RequestKind.TraderTellKind genesis_prime/unit/exchange.GameAsk.TellTrader
 genesis_prime/connection/tell_route.RequestKind.TraderTellKind genesis_prime/unit/exchange.StaySent.SentByTrader
@@ -54,6 +56,7 @@ genesis_prime/map/message.Payload.Struck genesis_prime/unit/exchange.StaySent.Se
 genesis_prime/unit/exchange.GameAsk.TellChat genesis_prime/unit/exchange.Message.SentByChat
 genesis_prime/unit/exchange.GameAsk.TellFriend genesis_prime/unit/exchange.Message.SentByFriend
 genesis_prime/unit/exchange.GameAsk.TellGroupPeer genesis_prime/unit/exchange.Message.SentByGroupPeer
+genesis_prime/unit/exchange.GameAsk.TellGuildPeer genesis_prime/unit/exchange.Message.SentByGuildPeer
 genesis_prime/unit/exchange.GameAsk.TellMap genesis_prime/unit/mail.Outgoing.ToMap
 genesis_prime/unit/exchange.GameAsk.TellMove genesis_prime/unit/exchange.StaySent.SentByMove
 genesis_prime/unit/exchange.GameAsk.TellMove genesis_prime/unit/mail.Outgoing.ToUnit

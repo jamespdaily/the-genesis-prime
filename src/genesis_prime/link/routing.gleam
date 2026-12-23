@@ -91,6 +91,7 @@ import genesis_prime/data/message/group_leave
 import genesis_prime/data/message/group_promote
 import genesis_prime/data/message/group_request_answer
 import genesis_prime/data/message/group_request_join
+import genesis_prime/data/message/guild_invite_response
 import genesis_prime/data/message/guild_operation_request
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/impact_severity
@@ -1248,6 +1249,14 @@ const table = [
     Guild,
     CharacterAfterUnit,
     [PictureFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    guild_invite_response.message_id,
+    InsideWorldMessage,
+    Guild,
+    Character,
+    [],
     [AtWorld],
   ),
   Row(

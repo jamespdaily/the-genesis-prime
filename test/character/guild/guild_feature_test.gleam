@@ -81,9 +81,14 @@ const exile = 167
 const now_unix_ms = 1_700_000_000_000
 
 fn player_at(level level: Int) -> Player {
+  let assert Ok(session_epoch) = store.session_epoch(1) as "a login's epoch"
   Player(
     connection: ConnectionId(1),
     character_id: guilds.character(1),
+    name: "Member One",
+    faction_id: exile,
+    account_id: store.AccountId(1),
+    session_epoch:,
     level:,
     path: 1,
   )
@@ -91,6 +96,14 @@ fn player_at(level level: Int) -> Player {
 
 fn player() -> Player {
   player_at(level: 12)
+}
+
+fn left(state: Feature) -> #(Feature, List(Effect)) {
+  guild.left(
+    state:,
+    connection: ConnectionId(1),
+    character_id: guilds.character(1),
+  )
 }
 
 fn frames(effects: List(Effect)) -> List(Frame) {
@@ -327,10 +340,10 @@ pub fn guild_character_service_end_unsettles_and_watches_again_test() -> Nil {
   let assert [Watch(..), TellGuilds(..)] = shell(effects)
 
   // A camp while it is down cancels the timer and tells nothing.
-  let #(_, effects) = guild.left(state: down, player: player())
+  let #(_, effects) = left(down)
   assert shell(effects) == [CancelsRetry, LeaveChannel(GuildId(7))]
   // A camp while it is up tells the service the character is gone from the world.
-  let #(_, effects) = guild.left(state: a_member(), player: player())
+  let #(_, effects) = left(a_member())
   assert told(effects) == [Absent]
   let assert [TellGuilds(..), Unwatch(..), LeaveChannel(..)] = shell(effects)
 
@@ -503,20 +516,6 @@ fn registered(
       facts: facts_support.at(picture:, now_ms: 0),
     ),
   )
-}
-
-/// The feature of the character of `state` as it came into the world.
-fn entered_as(state: State, rules: Rules) -> Feature {
-  guild.entered(
-    state: guild.new(),
-    player: Player(
-      connection: rules.connection,
-      character_id: state.character_id,
-      level: state.loaded.level,
-      path: state.loaded.path,
-    ),
-    realm_id: realm,
-  ).0
 }
 
 /// Every frame the outs write, whichever way.
@@ -735,7 +734,7 @@ pub fn guild_character_create_sends_data_result_currency_and_enters_test() -> Ni
   assert written(outs) == [] as "nothing is told before the store answers"
 
   // The character entered the world before it founded.
-  let state = State(..state, guild: given(entered_as(state, rules), of_none).0)
+  let state = State(..state, guild: given(entered(), of_none).0)
   let #(state, outs) =
     answered(
       state,
@@ -843,8 +842,8 @@ pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil
   list.each(
     [
       guild_operation.AddRank,
-      guild_operation.Invite,
-      guild_operation.Disband,
+      guild_operation.Promote,
+      guild_operation.SetMessageOfTheDay,
     ],
     fn(operation) {
       let #(_, effects) = operated(a_member(), operation)
@@ -936,7 +935,7 @@ pub fn guild_character_rule_tells_a_level_up_and_a_path_change_test() -> Nil {
       unlocked_paths: 0b1101,
       path_changed_at: None,
     )
-  let state = State(..held, guild: entered_as(held, rules))
+  let state = State(..held, guild: entered())
   let gain =
     Credited(
       progress: Progress(experience: 3000, level: 4, rest_experience: 0),

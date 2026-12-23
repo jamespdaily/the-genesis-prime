@@ -628,7 +628,7 @@ pub const unit_fact_features = [
   #("character/group/group", [
     0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446, 0x0453,
   ]),
-  #("character/guild/guild", [0x0481, 0x04B1]),
+  #("character/guild/guild", [0x0481, 0x0490, 0x04B1]),
   #("character/mail/mail", [0x0168, 0x0122, 0x011E]),
   #("character/support/report", [0x0830, 0x0833, 0x06C5]),
   #("character/keys/keys", [0x0570, 0x056F, 0x0571]),

@@ -412,7 +412,7 @@ pub fn routing_table_test() -> Nil {
         "group",
       ),
       // opcode.0x481 and opcode.0x4b1: the founding and the guild operations.
-      #([0x0481, 0x04B1], routing.Guild, "guild"),
+      #([0x0481, 0x0490, 0x04B1], routing.Guild, "guild"),
     ],
     fn(row) {
       let #(message_ids, taken_by, name) = row
@@ -794,6 +794,7 @@ const owners = [
   #(InsideWorldMessage, 0x0446, Character, []),
   #(InsideWorldMessage, 0x0453, Character, []),
   #(InsideWorldMessage, 0x0481, CharacterAfterUnit, [PictureFact, PlaceFact]),
+  #(InsideWorldMessage, 0x0490, Character, []),
   #(InsideWorldMessage, 0x04B1, Character, []),
   #(InsideWorldMessage, 0x06BD, CharacterAfterUnit, [LifeFact]),
   // The change of the active path, which reads the life for the combat flag and the place for the
