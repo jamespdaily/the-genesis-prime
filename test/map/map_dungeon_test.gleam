@@ -9,6 +9,8 @@
 //// - The server's test maps: a creature that crashed waits 60 s, and a creature no player
 ////   sees for 60 s is told to retire.
 
+import genesis_prime/data/message/public_event_objective_status.{Active}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
@@ -17,10 +19,16 @@ import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, OwnEvent, ServiceTimerFired, Started, TimerId, WatchId,
 }
+import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
+import genesis_prime/shared/public_event/news.{
+  type News, Ended, ObjectiveChanged,
+}
+import gleam/int
 import gleam/list
 import map/map_support
 import shared/creature/spawn_support
 import support/map_spawn_support as spawns
+import support/public_event_support as news_of
 import tools/owned_test
 
 /// One character's copy of the dungeon.
@@ -45,8 +53,7 @@ fn entered(map map: MapId) -> State {
 
 /// The state after the creature of spawn 1 told its map it was killed.
 fn kill(state state: State, at_ms at_ms: Int) -> State {
-  let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
-  spawns.slain(state:, at_ms:, unit_id:, life:).0
+  slay(state:, at_ms:, spawn: 1).0
 }
 
 /// The creature of spawn 1 ends, as its corpse timer's stop or a crash ends it.
@@ -208,4 +215,208 @@ pub fn a_copy_empty_for_ten_minutes_starts_its_slain_spawns_again_test() -> Nil 
   assert started(taken) == [] as "the spawn still waits for its timer"
   let #(_, taken) = restart_due(state: fresh, at_ms: 10_001 + reset_ms)
   assert started(taken) == [first]
+}
+
+/// Three gladiators of the Blood Pit (spawns 1, 2 and 6), Grond, Drokk and Trogun (3, 4
+/// and 5).
+fn bosses() -> List(Spawn) {
+  list.index_map(
+    [51_068, 51_068, 32_534, 32_536, 32_531, 51_068],
+    fn(creature_id, i) {
+      Spawn(
+        ..spawn_support.battle_beast(number: i + 1, x: 100.0 +. int.to_float(i)),
+        creature_id: Creature2Id(creature_id),
+        faction_id: 691,
+      )
+    },
+  )
+}
+
+/// The copy with its bosses, started and with nobody in it.
+fn bosses_copy() -> State {
+  let state = map_support.in_map(map: copy, spawns: bosses())
+  spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started)).0
+}
+
+/// The copy with its bosses, and player 1 inside since 6000 and ready.
+fn in_kel_voreth() -> State {
+  arrive(state: bosses_copy(), at_ms: 6000, connection: 1).0
+}
+
+/// The connection joins beside the spawns and its client is ready.
+fn arrive(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(state, _) = spawns.join(state:, at_ms:, connection:, x: 95.0)
+  spawns.ready(state:, at_ms:, connection:)
+}
+
+/// What the connection is told when it arrives.
+fn told_on_arrival(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+) -> List(News) {
+  let #(state, taken) = arrive(state:, at_ms:, connection:)
+  news_of.noticed_to(taken, state, connection)
+}
+
+/// The creature of the spawn tells its map it was killed.
+fn slay(
+  state state: State,
+  at_ms at_ms: Int,
+  spawn spawn: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(unit_id, life) = spawns.creature_of(state:, spawn:)
+  spawns.slain(state:, at_ms:, unit_id:, life:)
+}
+
+/// The Blood Pit's step with one kill, 1000 ms after the run started.
+fn one_kill() -> List(News) {
+  [ObjectiveChanged(news_of.kel_voreth_news(445, Active, 1, 1000))]
+}
+
+/// What a player who becomes ready at `at_ms` is sent of the run that has that one kill.
+fn one_kill_join(at_ms: Int) -> List(News) {
+  news_of.kel_voreth_join(at_ms - 6000, [
+    news_of.kel_voreth_news(445, Active, 1, at_ms - 6000),
+    news_of.kel_voreth_news(3202, Active, 0, at_ms - 6000),
+  ])
+}
+
+pub fn a_slain_creature_stays_dead_and_counts_in_one_map_step_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let state = in_kel_voreth()
+
+  let #(state, taken) =
+    news_of.relay_kill(
+      state:,
+      at_ms: 6500,
+      spawn: 1,
+      connection: 1,
+      creature_id: 51_068,
+      faction_id: 691,
+    )
+  assert news_of.noticed(taken) == []
+    as "the killer's credit adds nothing to the event"
+
+  let #(state, taken) = slay(state:, at_ms: 7000, spawn: 1)
+  assert news_of.noticed_to(taken, state, 1) == one_kill()
+  let #(state, taken) = slay(state:, at_ms: 7000, spawn: 1)
+  assert news_of.noticed(taken) == [] as "the same kill told twice"
+  let #(dead, taken) = expire(state:, at_ms: 7000)
+  assert started(taken) == [] && dormant(dead) as "the spawn stays dead"
+
+  let #(state, taken) = slay(state:, at_ms: 7000, spawn: 2)
+  assert news_of.noticed_to(taken, state, 1)
+    == [ObjectiveChanged(news_of.kel_voreth_news(445, Active, 2, 1000))]
+    as "two spawns of one kind count as two"
+}
+
+pub fn a_fresh_dungeon_copy_has_a_fresh_event_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, _) = slay(state: in_kel_voreth(), at_ms: 7000, spawn: 1)
+  let #(state, _) = expire(state:, at_ms: 8000)
+  let #(empty, _) = spawns.leave(state:, at_ms: 10_000, connection: 1)
+
+  let at_ms = 10_000 + reset_ms - 1
+  let #(state, taken) =
+    spawns.join(state: empty, at_ms:, connection: 1, x: 95.0)
+  assert !list.contains(started(taken), first) as "still dead"
+  let #(state, taken) = spawns.ready(state:, at_ms:, connection: 1)
+  assert news_of.noticed_to(taken, state, 1) == one_kill_join(at_ms)
+    as "1 ms short of ten minutes: the run stands"
+
+  let at_ms = 10_000 + reset_ms
+  let #(state, taken) =
+    spawns.join(state: empty, at_ms:, connection: 1, x: 95.0)
+  assert list.contains(started(taken), first) as "the spawn lives again"
+  let #(state, taken) = spawns.ready(state:, at_ms:, connection: 1)
+  assert news_of.noticed_to(taken, state, 1) == news_of.fresh_kel_voreth_join(0)
+    as "and so does the run"
+}
+
+pub fn a_boss_that_failed_to_start_is_tried_again_after_the_reset_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let state = in_kel_voreth()
+  let #(_, life) = spawns.creature_of(state:, spawn: 5)
+  let #(state, _) =
+    spawns.creature_not_started(
+      state:,
+      at_ms: 6500,
+      watch: WatchId(life),
+      reason: "no memory",
+    )
+  let #(empty, _) = spawns.leave(state:, at_ms: 10_000, connection: 1)
+  let trogun = spawn_source.Stored(id: SpawnId(5))
+
+  let #(back, taken) = arrive(state: empty, at_ms: 11_000, connection: 1)
+  assert started(taken) == [] as "not while the copy stands"
+  let #(left, _) = spawns.leave(state: back, at_ms: 20_000, connection: 1)
+  let #(_, taken) =
+    spawns.join(state: left, at_ms: 20_000 + reset_ms, connection: 1, x: 95.0)
+  assert list.contains(started(taken), trogun)
+}
+
+pub fn a_wipe_and_a_relog_keep_the_dungeon_events_progress_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, _) = slay(state: in_kel_voreth(), at_ms: 7000, spawn: 1)
+  // The player dies, releases and comes back.
+  let #(state, _) =
+    spawns.life(state:, at_ms: 9000, connection: 1, alive: False)
+  let #(state, _) = spawns.leave(state:, at_ms: 9100, connection: 1)
+  assert told_on_arrival(state:, at_ms: 9200, connection: 1)
+    == one_kill_join(9200)
+  // Its client goes, and a new connection brings it back.
+  assert told_on_arrival(state:, at_ms: 60_000, connection: 2)
+    == one_kill_join(60_000)
+}
+
+pub fn a_kill_made_before_the_first_player_is_ready_counts_when_it_is_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, _) =
+    spawns.join(state: bosses_copy(), at_ms: 6000, connection: 1, x: 95.0)
+  let #(state, _) = slay(state:, at_ms: 6500, spawn: 1)
+  let #(state, taken) = spawns.ready(state:, at_ms: 7000, connection: 1)
+  assert news_of.noticed_to(taken, state, 1)
+    == list.append(news_of.fresh_kel_voreth_join(0), [
+      ObjectiveChanged(news_of.kel_voreth_news(445, Active, 1, 0)),
+    ])
+}
+
+/// How many times the step tells the connection that the event ended.
+fn ends_told(
+  taken: QuietServiceStep(map_message.Outgoing),
+  state: State,
+  connection: Int,
+) -> Int {
+  list.count(news_of.noticed_to(taken, state, connection), fn(item) {
+    case item {
+      Ended(..) -> True
+      _ -> False
+    }
+  })
+}
+
+pub fn the_end_reaches_each_player_in_the_dungeon_once_dead_or_alive_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, _) = arrive(state: in_kel_voreth(), at_ms: 6100, connection: 2)
+  let #(state, _) =
+    spawns.life(state:, at_ms: 6200, connection: 2, alive: False)
+
+  // Trogun, Drokk and Grond, then the three of the Blood Pit, then a kill told again.
+  list.fold(
+    [#(5, 0), #(4, 0), #(3, 0), #(1, 0), #(2, 0), #(6, 1), #(6, 0)],
+    state,
+    fn(state, kill) {
+      let #(spawn, ends) = kill
+      let #(state, taken) = slay(state:, at_ms: 7000, spawn:)
+      assert ends_told(taken, state, 1) == ends as int.to_string(spawn)
+      assert ends_told(taken, state, 2) == ends as int.to_string(spawn)
+      state
+    },
+  )
+  Nil
 }
