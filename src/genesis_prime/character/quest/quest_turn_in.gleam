@@ -1381,6 +1381,7 @@ pub fn answered(
       ])
     store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.Sold(..)
     | store.CurrencySet(..)
