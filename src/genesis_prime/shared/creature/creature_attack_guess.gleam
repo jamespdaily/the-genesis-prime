@@ -991,7 +991,9 @@ pub fn nonplayer_spawns(rows rows: List(Row)) -> List(#(Int, Int)) {
   list.filter_map(rows, fn(row) {
     case creature_unit_type.of_entity_type(entity_type: row.entity_type) {
       Ok(creature_unit_type.NonPlayer) -> Ok(#(row.creature_id, row.faction_id))
-      Ok(creature_unit_type.Turret) | Error(Nil) -> Error(Nil)
+      Ok(creature_unit_type.Turret)
+      | Ok(creature_unit_type.Harvest)
+      | Error(Nil) -> Error(Nil)
     }
   })
 }
@@ -1044,9 +1046,7 @@ pub fn untargetable_ui_report(
     list.filter(rows, fn(row) { set.contains(ids, row.creature_id) })
   let fighters =
     list.filter(spawned, fn(row) {
-      result.is_ok(creature_unit_type.of_entity_type(
-        entity_type: row.entity_type,
-      ))
+      creature_unit_type.is_fighting(entity_type: row.entity_type)
     })
   let creatures_of = fn(rows: List(Row)) {
     list.map(rows, fn(row) { row.creature_id })

@@ -157,6 +157,7 @@ fn usable_in_state(
     held: [],
     unit_states: [],
     withheld:,
+    barred: False,
   )
 }
 

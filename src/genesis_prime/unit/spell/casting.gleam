@@ -106,6 +106,7 @@ import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/cast/tool_press
 import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/heal_split
@@ -390,6 +391,7 @@ pub fn item_use_message(
       cast: entered.cast,
       press:,
       caster:,
+      tables:,
       // An item in a bank is not held for a use: the client uses none from there.
       held_at: fn(place) {
         use <- bool.guard(
@@ -540,6 +542,12 @@ fn world_cast(
         tables:,
         activations: unit_settings.activations(unit_settings:),
         state: entered.cast,
+        caster:,
+      ),
+      barred_of: tool_press.barred_of(
+        tables:,
+        activations: unit_settings.activations(unit_settings:),
+        cast: entered.cast,
         caster:,
       ),
     ),
@@ -762,6 +770,7 @@ fn activate_target(
   player player: interaction_player.Player,
   now_ms now_ms: Int,
   link_of link_of: fn(Int, creature2.Creature2, Int) -> activate.Link,
+  barred_of barred_of: fn(Int, creature2.Creature2, Int) -> Bool,
 ) -> fn(Int) -> activate.Target {
   fn(unit_id) {
     case dict.get(picture, unit_id) {
@@ -787,6 +796,7 @@ fn activate_target(
           unit_id:,
           checklist_index:,
           link_of:,
+          barred_of:,
           body: activate.Body(
             place: creature_path.place_at(path:, now_ms:),
             radius: hit_radius,
@@ -819,6 +829,7 @@ fn activate_target(
           unit_id:,
           checklist_index:,
           link_of:,
+          barred_of:,
           body: activate.Body(place:, radius: hit_radius),
           alive: True,
           in_combat: False,
@@ -839,6 +850,7 @@ fn usable(
   unit_id unit_id: Int,
   checklist_index checklist_index: Int,
   link_of link_of: fn(Int, creature2.Creature2, Int) -> activate.Link,
+  barred_of barred_of: fn(Int, creature2.Creature2, Int) -> Bool,
   body body: activate.Body,
   alive alive: Bool,
   in_combat in_combat: Bool,
@@ -867,6 +879,9 @@ fn usable(
         held:,
         unit_states:,
         withheld:,
+        barred: creature2.get(tables:, id: creature_id)
+          |> result.map(barred_of(unit_id, _, checklist_index))
+          |> result.unwrap(False),
       )
     Error(Nil) -> activate.Unseen
   }
@@ -1033,6 +1048,13 @@ pub fn persisted(
       cast: entered.cast,
       caster: caster_of(tables: unit_settings.tables, entered:),
       now:,
+      place_of: fn(unit_id) {
+        shown.place_of(
+          picture: entered.shown,
+          unit_id:,
+          now_ms: now.monotonic_ms,
+        )
+      },
     )
   cast_effects(
     entered: with_cast(entered:, cast: updated),
@@ -2551,6 +2573,7 @@ pub fn creature_news_frames(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.GuildChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> []
   }

@@ -280,7 +280,7 @@ pub fn an_area_picks_a_creature_that_fights_on_sight_for_either_faction_and_not_
   })
 }
 
-pub fn a_shown_static_object_is_never_a_candidate_nor_a_creatures_place_or_life_test() -> Nil {
+pub fn a_shown_static_object_has_a_place_and_is_never_a_candidate_or_a_life_test() -> Nil {
   use <- owned_test.run(5000)
   // A server choice of the static objects' design (the issue's "Design"
   // artifact): an object has no fight state, so no area strikes it.
@@ -292,9 +292,12 @@ pub fn a_shown_static_object_is_never_a_candidate_nor_a_creatures_place_or_life_
     )
       as "the object is no candidate for either faction"
   })
-  assert shown.place_of(picture:, unit_id: 6, now_ms: 0) == Error(Nil)
-    && shown.life_of(picture:, unit_id: 6) == Error(Nil)
-    as "an object is not a creature: no place for a child cast, no life to address"
+  let assert shown.ShownObject(place:, ..) = shown_creature_support.an_object()
+    as "the support builds an object"
+  assert shown.place_of(picture:, unit_id: 6, now_ms: 0) == Ok(place)
+    as "an object stands where its 0x262 put it, which the arc of a cast at it reads"
+  assert shown.life_of(picture:, unit_id: 6) == Error(Nil)
+    as "an object is not a creature: no life to address"
 }
 
 pub fn the_faction_level_read_is_the_casters_own_test() -> Nil {
@@ -1648,7 +1651,8 @@ pub fn facts_hold_the_talkable_creatures_and_objects_as_of_the_units_now_test() 
     as "a static object is held as an object"
   assert object.alive as "a static object is never created dead"
   assert object.hit_radius == 0.5 as "the radius is its display's"
-  assert dict.get(facts.units, 4) == Ok(unit_facts.AnotherPlayer)
+  let assert Ok(unit_facts.AnotherPlayer(address: option.None, ..)) =
+    dict.get(facts.units, 4)
     as "another player is held as no creature or object"
   let assert Ok(unit_facts.Creature(talkable: foe)) = dict.get(facts.units, 5)
     as "a hostile creature is held"

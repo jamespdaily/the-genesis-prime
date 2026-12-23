@@ -9,6 +9,7 @@ import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
+import genesis_prime/character/guild/guild
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/connection/connection as game_connection
@@ -86,6 +87,7 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/game_settings.{GameSettings}
 import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{Holder, NoHolder, Taken}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/random
@@ -126,6 +128,7 @@ import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/sprint as sprint_rule
+import genesis_prime/shared/tradeskill/harvest_yield
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_carried
@@ -188,6 +191,7 @@ pub fn settings() -> game_connection.Settings {
     vendors: vendor.none(),
     drops: creature_drop.none(),
     bag_contents: loot_bag_content.none(),
+    harvest: harvest_yield.none(),
     creature_sets: creature_set.none(),
     numbers: spawn_support.numbers,
     visibility: dict.new(),
@@ -703,6 +707,23 @@ pub fn groups_told(
     groups_watch,
     connection_exchange.AskGame(
       exchange.TellGroups(groups_rule.Message(ConnectionId(1), command)),
+    ),
+  ))
+}
+
+/// What the connection 1 tells the guilds service through the watch the character's guild
+/// feature opens at its world entry.
+pub fn guilds_told(
+  command command: guilds_rule.Command,
+) -> step.Effect(step.ConnectionEffect(Request)) {
+  OwnEffect(step.TellWatched(
+    guild.service_watch,
+    connection_exchange.AskGame(
+      exchange.TellGuilds(guilds_rule.FromCharacter(
+        ConnectionId(1),
+        store.character_id(42),
+        command,
+      )),
     ),
   ))
 }
@@ -2145,7 +2166,12 @@ pub fn mapped_logging(
     | AskGame(TellChat(..))
     | AskGame(exchange.TellFriend(..))
     | AskGame(exchange.TellGroups(..))
+    | AskGame(exchange.TellGuilds(..))
     | AskGame(exchange.TellGroupPeer(..))
+    | AskGame(exchange.TellTrades(..))
+    | AskGame(exchange.TellTrader(..))
+    | AskGame(exchange.TellWhoIndex(..))
+    | AskGame(exchange.ReadWho(..))
     | connection_exchange.AskGame(exchange.AskPresence(..)) ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, the registry's presence ask, or a tell, is none"
   }

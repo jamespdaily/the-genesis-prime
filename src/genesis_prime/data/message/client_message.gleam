@@ -195,7 +195,10 @@ import genesis_prime/data/message/take_me_home_request.{type TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
 import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
+import genesis_prime/data/message/trade_accept.{type TradeAccept}
 import genesis_prime/data/message/trade_cancel.{type TradeCancel}
+import genesis_prime/data/message/trade_decline.{type TradeDecline}
+import genesis_prime/data/message/trade_invite.{type TradeInvite}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
@@ -292,6 +295,9 @@ pub type ClientMessage {
   OwnCommodityOrdersRequest(message: OwnCommodityOrdersRequest)
   CreddExchangeRequest(message: CreddExchangeRequest)
   TradeCancel(message: TradeCancel)
+  TradeAccept(message: TradeAccept)
+  TradeDecline(message: TradeDecline)
+  TradeInvite(message: TradeInvite)
   InputKeySetRequest(message: InputKeySetRequest)
   InputKeySet(message: InputKeySet)
   InputKeySetSelect(message: InputKeySetSelect)
@@ -534,6 +540,9 @@ pub fn decode(
         CreddExchangeRequest,
       )
     0x018F -> decoded(body, message_id, trade_cancel.decode, TradeCancel)
+    0x018C -> decoded(body, message_id, trade_accept.decode, TradeAccept)
+    0x0191 -> decoded(body, message_id, trade_decline.decode, TradeDecline)
+    0x0192 -> decoded(body, message_id, trade_invite.decode, TradeInvite)
     0x0570 ->
       decoded(
         body,
@@ -823,6 +832,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       own_commodity_orders_request.encode(message)
     CreddExchangeRequest(message:) -> credd_exchange_request.encode(message)
     TradeCancel(message:) -> trade_cancel.encode(message)
+    TradeAccept(message:) -> trade_accept.encode(message)
+    TradeDecline(message:) -> trade_decline.encode(message)
+    TradeInvite(message:) -> trade_invite.encode(message)
     InputKeySetRequest(message:) -> input_key_set_request.encode(message)
     InputKeySet(message:) -> input_key_set.encode(message)
     InputKeySetSelect(message:) -> input_key_set_select.encode(message)
@@ -972,6 +984,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     OwnCommodityOrdersRequest(..) -> own_commodity_orders_request.message_id
     CreddExchangeRequest(..) -> credd_exchange_request.message_id
     TradeCancel(..) -> trade_cancel.message_id
+    TradeAccept(..) -> trade_accept.message_id
+    TradeDecline(..) -> trade_decline.message_id
+    TradeInvite(..) -> trade_invite.message_id
     InputKeySetRequest(..) -> input_key_set_request.message_id
     InputKeySet(..) -> input_key_set.message_id
     InputKeySetSelect(..) -> input_key_set_select.message_id
@@ -1113,6 +1128,9 @@ pub fn name(message: ClientMessage) -> String {
     OwnCommodityOrdersRequest(..) -> "own_commodity_orders_request"
     CreddExchangeRequest(..) -> "credd_exchange_request"
     TradeCancel(..) -> "trade_cancel"
+    TradeAccept(..) -> "trade_accept"
+    TradeDecline(..) -> "trade_decline"
+    TradeInvite(..) -> "trade_invite"
     InputKeySetRequest(..) -> "input_key_set_request"
     InputKeySet(..) -> "input_key_set"
     InputKeySetSelect(..) -> "input_key_set_select"

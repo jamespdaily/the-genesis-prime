@@ -91,6 +91,8 @@ import genesis_prime/data/message/group_leave
 import genesis_prime/data/message/group_promote
 import genesis_prime/data/message/group_request_answer
 import genesis_prime/data/message/group_request_join
+import genesis_prime/data/message/guild_operation_request
+import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/impact_severity
 import genesis_prime/data/message/innate_index_chosen
 import genesis_prime/data/message/input_key_set
@@ -144,7 +146,10 @@ import genesis_prime/data/message/take_loot
 import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/title_show_request
 import genesis_prime/data/message/toggle_weapons
+import genesis_prime/data/message/trade_accept
 import genesis_prime/data/message/trade_cancel
+import genesis_prime/data/message/trade_decline
+import genesis_prime/data/message/trade_invite
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/tradeskill_learn as tradeskill_learn_message
 import genesis_prime/data/message/vendor_buyback
@@ -152,6 +157,7 @@ import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/message/vendor_sale as vendor_sale_message
 import genesis_prime/data/message/vendor_sell_junk as vendor_sell_junk_message
 import genesis_prime/data/message/watchdog_report
+import genesis_prime/data/message/who_request
 import genesis_prime/data/message/world_entry_options
 import genesis_prime/data/message/world_message
 import genesis_prime/data/message/world_zone_changed
@@ -314,6 +320,14 @@ pub type Feature {
   /// The client's seven group requests, 0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446 and
   /// 0x0453 (genesis_prime/character/group/group).
   Group
+  /// The founding of a guild at a registrar, 0x0481, and the guild operations, 0x04B1
+  /// (genesis_prime/character/guild/guild).
+  Guild
+  /// The /who search.
+  Who
+  /// The player trade's invite, accept, decline and cancel, 0x192, 0x18C, 0x191 and 0x18F
+  /// (genesis_prime/character/trade/trade).
+  Trade
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -1171,7 +1185,38 @@ const table = [
     [],
     [AtWorld],
   ),
-  Row(trade_cancel.message_id, InsideWorldMessage, Dropped, Link, [], [AtWorld]),
+  Row(
+    trade_invite.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact, LifeFact],
+    [AtWorld],
+  ),
+  Row(
+    trade_accept.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    trade_decline.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    trade_cancel.message_id,
+    InsideWorldMessage,
+    Trade,
+    CharacterAfterUnit,
+    [],
+    [AtWorld],
+  ),
   Row(
     input_key_set_request.message_id,
     InsideWorldMessage,
@@ -1192,6 +1237,23 @@ const table = [
     input_key_set_select.message_id,
     InsideWorldMessage,
     Keys,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(who_request.message_id, InsideWorldMessage, Who, Character, [], [AtWorld]),
+  Row(
+    guild_register.message_id,
+    InsideWorldMessage,
+    Guild,
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    guild_operation_request.message_id,
+    InsideWorldMessage,
+    Guild,
     Character,
     [],
     [AtWorld],

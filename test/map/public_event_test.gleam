@@ -107,17 +107,10 @@ fn timed_objective() -> Objective {
 
 /// A map of World 51 that runs event 401 and stores its zombies.
 fn whitevale() -> State {
-  events.new(events: [zombie_invasion()], stored: [zombie(), bystander()])
-}
-
-/// The state after the inputs, each at its time, and what the last one told.
-fn run(
-  state: State,
-  inputs: List(#(Int, Input)),
-) -> #(State, List(#(UnitAddress, News))) {
-  list.fold(inputs, #(state, []), fn(taken, input) {
-    events.step(state: taken.0, input: input.1, now_ms: input.0)
-  })
+  events.new(
+    events: [zombie_invasion()],
+    stored: news_of.stored([zombie(), bystander()]),
+  )
 }
 
 /// What one player is told of a step's news, in order.
@@ -157,8 +150,8 @@ fn fresh_join(elapsed_ms: Int) -> List(News) {
 /// Whether the event starts in a map that stores these creatures: whether a player who is
 /// ready at its anchor is told anything.
 fn starts(event: Event, stored: List(target_group.Unit)) -> Bool {
-  let #(_, news) =
-    run(events.new(events: [event], stored:), [#(0, loaded(1, 0.0))])
+  let state = events.new(events: [event], stored: news_of.stored(stored))
+  let #(_, news) = news_of.run(state, [#(0, loaded(1, 0.0))])
   news != []
 }
 
@@ -188,8 +181,23 @@ pub fn only_an_event_the_server_can_finish_starts_test() -> Nil {
   use <- owned_test.run(5000)
   let event = zombie_invasion()
   let here = [zombie()]
+  // A dungeon's event (PublicEvent 161) starts only with as many creatures stored for each
+  // step as the step needs: the Blood Pit's (445) needs 3.
+  let dungeon = news_of.kel_voreth()
+  let boss = news_of.kel_voreth_unit
+  let pit = boss(51_068, 184)
+  let grond_and_drokk = [boss(32_534, 278), boss(32_536, 184)]
+  let without_trogun = [pit, pit, pit, ..grond_and_drokk]
   list.each(
     [
+      #("event 161", dungeon, [boss(32_531, 184), ..without_trogun], True),
+      #("event 161 with no Trogun stored", dungeon, without_trogun, False),
+      #(
+        "event 161 with only two pit creatures stored",
+        dungeon,
+        [boss(32_531, 184), pit, pit, ..grond_and_drokk],
+        False,
+      ),
       #("event 401", event, here, True),
       #("type 11", Event(..event, event_type: SubEvent), here, True),
       #(
@@ -283,7 +291,7 @@ pub fn only_an_event_the_server_can_finish_starts_test() -> Nil {
 
 pub fn a_loaded_player_at_the_anchor_starts_the_run_and_is_told_leave_then_join_test() -> Nil {
   use <- owned_test.run(5000)
-  let #(state, news) = run(whitevale(), [#(1000, loaded(1, 0.0))])
+  let #(state, news) = news_of.run(whitevale(), [#(1000, loaded(1, 0.0))])
   assert told(news, 1) == fresh_join(0)
   assert list.length(news) == 2
   // The run's first deadline is the timed win's.
@@ -298,10 +306,10 @@ pub fn a_player_outside_the_radius_joins_nothing_test() -> Nil {
     [#(376.0, [news_of.leave()]), #(468.0, [news_of.leave()]), #(487.5, [])],
     fn(row) {
       let #(east, expected) = row
-      let #(state, news) = run(whitevale(), [#(1000, loaded(1, east))])
+      let #(state, news) = news_of.run(whitevale(), [#(1000, loaded(1, east))])
       assert told(news, 1) == expected as int.to_string(list.length(expected))
       assert events.next_deadline(state) == None as "no run started"
-      let #(_, news) = run(state, [#(2000, moved(1, east))])
+      let #(_, news) = news_of.run(state, [#(2000, moved(1, east))])
       assert news == []
     },
   )
@@ -317,30 +325,30 @@ pub fn a_player_outside_the_radius_joins_nothing_test() -> Nil {
         z: centre_z,
       ),
     )
-  let #(_, news) = run(whitevale(), [#(1000, above)])
+  let #(_, news) = news_of.run(whitevale(), [#(1000, above)])
   assert told(news, 1) == fresh_join(0)
 }
 
 pub fn a_participant_leaves_only_beyond_a_quarter_past_the_radius_test() -> Nil {
   use <- owned_test.run(5000)
-  let #(state, _) = run(whitevale(), [#(0, loaded(1, 0.0))])
-  let #(state, news) = run(state, [#(100, moved(1, 412.5))])
+  let #(state, _) = news_of.run(whitevale(), [#(0, loaded(1, 0.0))])
+  let #(state, news) = news_of.run(state, [#(100, moved(1, 412.5))])
   assert news == []
-  let #(state, news) = run(state, [#(200, moved(1, 468.0))])
+  let #(state, news) = news_of.run(state, [#(200, moved(1, 468.0))])
   assert news == []
-  let #(state, news) = run(state, [#(300, moved(1, 469.0))])
+  let #(state, news) = news_of.run(state, [#(300, moved(1, 469.0))])
   assert told(news, 1) == [news_of.leave()]
   // Back in the ring is still outside the radius.
-  let #(state, news) = run(state, [#(400, moved(1, 412.5))])
+  let #(state, news) = news_of.run(state, [#(400, moved(1, 412.5))])
   assert news == []
-  let #(_, news) = run(state, [#(500, moved(1, 374.0))])
+  let #(_, news) = news_of.run(state, [#(500, moved(1, 374.0))])
   assert told(news, 1) == fresh_join(500)
 }
 
 pub fn a_late_joiner_is_told_the_progress_so_far_test() -> Nil {
   use <- owned_test.run(5000)
   let #(_, news) =
-    run(whitevale(), [
+    news_of.run(whitevale(), [
       #(1000, loaded(1, 0.0)),
       #(2000, kill(1)),
       #(6000, loaded(2, 100.0)),
@@ -356,7 +364,7 @@ pub fn a_late_joiner_is_told_the_progress_so_far_test() -> Nil {
 pub fn a_participants_kill_in_the_group_counts_for_every_participant_test() -> Nil {
   use <- owned_test.run(5000)
   let #(_, news) =
-    run(whitevale(), [
+    news_of.run(whitevale(), [
       #(0, loaded(1, 0.0)),
       #(0, loaded(2, 0.0)),
       #(1000, kill(1)),
@@ -369,25 +377,25 @@ pub fn a_participants_kill_in_the_group_counts_for_every_participant_test() -> N
 
 pub fn a_kill_outside_the_group_or_by_an_outsider_counts_nothing_test() -> Nil {
   use <- owned_test.run(5000)
-  let #(state, _) = run(whitevale(), [#(0, loaded(1, 0.0))])
+  let #(state, _) = news_of.run(whitevale(), [#(0, loaded(1, 0.0))])
   let #(state, news) =
-    run(state, [#(1000, Killed(by: address(1), unit: bystander()))])
+    news_of.run(state, [#(1000, Killed(by: address(1), unit: bystander()))])
   assert news == []
-  let #(state, news) = run(state, [#(1000, kill(3))])
+  let #(state, news) = news_of.run(state, [#(1000, kill(3))])
   assert news == []
-  let #(_, news) = run(state, [#(2000, kill(1))])
+  let #(_, news) = news_of.run(state, [#(2000, kill(1))])
   assert told(news, 1) == [ObjectiveChanged(kill_news(Active, 1, 2000))]
 }
 
 pub fn the_last_kill_ends_the_event_once_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) =
-    run(whitevale(), [
+    news_of.run(whitevale(), [
       #(0, loaded(1, 0.0)),
       #(0, loaded(2, 0.0)),
       ..kills(1, 24, 1000)
     ])
-  let #(state, news) = run(state, [#(5000, kill(2))])
+  let #(state, news) = news_of.run(state, [#(5000, kill(2))])
   let ended = [
     ObjectiveChanged(kill_news(Succeeded, 25, 5000)),
     EventEnded(
@@ -400,30 +408,30 @@ pub fn the_last_kill_ends_the_event_once_test() -> Nil {
   assert told(news, 1) == ended
   assert told(news, 2) == ended
   // No later input ends it again.
-  let #(state, news) = run(state, [#(5000, kill(1))])
+  let #(state, news) = news_of.run(state, [#(5000, kill(1))])
   assert news == []
-  let #(state, news) = run(state, [#(6000, moved(1, 900.0))])
+  let #(state, news) = news_of.run(state, [#(6000, moved(1, 900.0))])
   assert news == []
-  let #(state, news) = run(state, [#(31_000, Due(standing: []))])
+  let #(state, news) = news_of.run(state, [#(31_000, Due(standing: []))])
   assert news == []
-  let #(_, news) = run(state, [#(32_000, loaded(3, 0.0))])
+  let #(_, news) = news_of.run(state, [#(32_000, loaded(3, 0.0))])
   assert told(news, 3) == [news_of.leave()]
 }
 
 pub fn the_timed_objective_succeeds_at_30_seconds_and_the_event_goes_on_test() -> Nil {
   use <- owned_test.run(5000)
-  let #(state, _) = run(whitevale(), [#(1000, loaded(1, 0.0))])
+  let #(state, _) = news_of.run(whitevale(), [#(1000, loaded(1, 0.0))])
   // 29,999 ms after it opened the timed win is still active: a kill tells of itself alone.
-  let #(state, news) = run(state, [#(30_999, kill(1))])
+  let #(state, news) = news_of.run(state, [#(30_999, kill(1))])
   assert told(news, 1) == [ObjectiveChanged(kill_news(Active, 1, 29_999))]
-  let #(after, news) = run(state, [#(31_000, Due(standing: []))])
+  let #(after, news) = news_of.run(state, [#(31_000, Due(standing: []))])
   let timed = ObjectiveChanged(news_of.timed_news(Succeeded, 1, 30_000))
   assert told(news, 1) == [timed]
   assert events.next_deadline(after) == None
-  let #(_, news) = run(after, [#(32_000, kill(1))])
+  let #(_, news) = news_of.run(after, [#(32_000, kill(1))])
   assert told(news, 1) == [ObjectiveChanged(kill_news(Active, 2, 31_000))]
   // A deadline that has passed is settled before the input that finds it.
-  let #(_, news) = run(state, [#(31_000, kill(1))])
+  let #(_, news) = news_of.run(state, [#(31_000, kill(1))])
   assert told(news, 1)
     == [timed, ObjectiveChanged(kill_news(Active, 2, 30_000))]
 }
@@ -431,21 +439,21 @@ pub fn the_timed_objective_succeeds_at_30_seconds_and_the_event_goes_on_test() -
 pub fn an_empty_run_is_dropped_after_three_minutes_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) =
-    run(whitevale(), [
+    news_of.run(whitevale(), [
       #(0, loaded(1, 0.0)),
       #(1000, kill(1)),
       #(2000, Removed(player: address(1), why: Camped)),
     ])
-  let #(state, news) = run(state, [#(30_000, Due(standing: []))])
+  let #(state, news) = news_of.run(state, [#(30_000, Due(standing: []))])
   assert news == []
   assert events.next_deadline(state) == Some(182_000)
-  let #(_, news) = run(state, [#(181_999, loaded(1, 0.0))])
+  let #(_, news) = news_of.run(state, [#(181_999, loaded(1, 0.0))])
   assert told(news, 1)
     == news_of.leave_then_join(elapsed_ms: 181_999, objectives: [
       kill_news(Active, 1, 181_999),
       news_of.timed_news(Succeeded, 1, 181_999),
     ])
-  let #(_, news) = run(state, [#(182_000, loaded(1, 0.0))])
+  let #(_, news) = news_of.run(state, [#(182_000, loaded(1, 0.0))])
   assert told(news, 1) == fresh_join(0)
 }
 
@@ -453,7 +461,7 @@ pub fn a_rested_event_starts_again_for_players_standing_there_test() -> Nil {
   use <- owned_test.run(5000)
   // The event succeeds at 1000 and rests until 301,000.
   let #(state, _) =
-    run(whitevale(), [
+    news_of.run(whitevale(), [
       #(0, loaded(1, 0.0)),
       #(0, loaded(2, 0.0)),
       ..kills(1, 25, 1000)
@@ -461,24 +469,24 @@ pub fn a_rested_event_starts_again_for_players_standing_there_test() -> Nil {
   assert events.next_deadline(state) == Some(301_000)
   assert !events.standing_wanted(state:, now_ms: 300_999)
   assert events.standing_wanted(state:, now_ms: 301_000)
-  let #(_, news) = run(state, [#(300_999, loaded(3, 0.0))])
+  let #(_, news) = news_of.run(state, [#(300_999, loaded(3, 0.0))])
   assert told(news, 3) == [news_of.leave()]
-  let #(_, news) = run(state, [#(301_000, loaded(3, 0.0))])
+  let #(_, news) = news_of.run(state, [#(301_000, loaded(3, 0.0))])
   assert told(news, 3) == fresh_join(0)
   // The timer's `Due` joins each standing player inside the radius and tells no other.
   let standing = [#(address(1), at(0.0)), #(address(2), at(376.0))]
-  let #(after, news) = run(state, [#(301_000, Due(standing:))])
+  let #(after, news) = news_of.run(state, [#(301_000, Due(standing:))])
   assert told(news, 1) == fresh_join(0)
   assert told(news, 2) == []
   assert !events.standing_wanted(state: after, now_ms: 301_000)
   // A move that ends the rest first leaves the deadline due, and its `Due` joins the
   // others.
-  let #(state, news) = run(state, [#(301_000, moved(1, 0.0))])
+  let #(state, news) = news_of.run(state, [#(301_000, moved(1, 0.0))])
   assert told(news, 1) == fresh_join(0)
   assert events.next_deadline(state) == Some(301_000)
   assert events.standing_wanted(state:, now_ms: 301_000)
   let standing = [#(address(1), at(0.0)), #(address(2), at(0.0))]
-  let #(_, news) = run(state, [#(301_000, Due(standing:))])
+  let #(_, news) = news_of.run(state, [#(301_000, Due(standing:))])
   assert told(news, 2) == fresh_join(0)
   assert told(news, 1) == []
 }
@@ -486,17 +494,17 @@ pub fn a_rested_event_starts_again_for_players_standing_there_test() -> Nil {
 pub fn a_lost_connection_is_told_nothing_and_a_camp_is_told_the_leave_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) =
-    run(whitevale(), [#(0, loaded(1, 0.0)), #(0, loaded(2, 0.0))])
+    news_of.run(whitevale(), [#(0, loaded(1, 0.0)), #(0, loaded(2, 0.0))])
   let #(state, news) =
-    run(state, [#(1000, Removed(player: address(1), why: Camped))])
+    news_of.run(state, [#(1000, Removed(player: address(1), why: Camped))])
   assert news == [#(address(1), news_of.leave())]
   let #(state, news) =
-    run(state, [#(1000, Removed(player: address(2), why: Ended))])
+    news_of.run(state, [#(1000, Removed(player: address(2), why: Ended))])
   assert news == []
   // A player that never took part is told nothing, and one that left counts nothing.
   let #(state, news) =
-    run(state, [#(1000, Removed(player: address(3), why: Camped))])
+    news_of.run(state, [#(1000, Removed(player: address(3), why: Camped))])
   assert news == []
-  let #(_, news) = run(state, [#(2000, kill(1))])
+  let #(_, news) = news_of.run(state, [#(2000, kill(1))])
   assert news == []
 }

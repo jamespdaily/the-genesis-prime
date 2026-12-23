@@ -46,6 +46,7 @@ import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/server_proxy.{type ServerProxies}
+import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{type Request}
 import genesis_prime/unit/message as unit_message
@@ -100,6 +101,9 @@ pub type Settings {
     /// (genesis_prime/character/character_rule).
     drops: DropLists,
     bag_contents: BagContents,
+    /// What the harvest nodes give and the tools the quests hand out, from the content load
+    /// (genesis_prime/root/content/harvest).
+    harvest: Harvest,
     /// The creature-set value of each creature that has one, from the content load
     /// (genesis_prime/root/content/creature_set), which a kill's credit is tested against
     /// the objectives' type 9 groups with (genesis_prime/character/character_rule).
@@ -375,6 +379,12 @@ pub const challenge_timer = TimerId(21)
 /// The timer a connection waits on before it watches the groups service again.
 pub const group_retry_timer = TimerId(22)
 
+/// The timer that tells the who index the player's row again.
+pub const who_resend_timer = TimerId(23)
+
+/// The timer a connection waits on before it watches the guilds service again.
+pub const guild_retry_timer = TimerId(24)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -438,6 +448,7 @@ const stay_timers = [
   loot_holder_timer,
   challenge_timer,
   daily_login_timer,
+  who_resend_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -726,6 +737,7 @@ pub fn character_rules(
     ),
     drops: session.settings.drops,
     bag_contents: session.settings.bag_contents,
+    harvest: session.settings.harvest,
     bind_places: session.settings.bind_places,
     beaconed_missions: session.settings.loaded_spawns.beaconed,
     ending_by_ms: ending_by_ms(session:),
@@ -952,6 +964,9 @@ fn carried_save(
         | character_rule.StartsDailyLoginTimer(..)
         | character_rule.Invited(..)
         | character_rule.Grouped(..)
+        | character_rule.Guilded(..)
+        | character_rule.Traded(..)
+        | character_rule.Listed(..)
         | character_rule.MovesDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.Online(..)

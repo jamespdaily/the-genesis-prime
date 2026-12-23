@@ -187,6 +187,8 @@ pub type OpenWindow {
   Banker(unit_id: Int)
   /// The realm bank window is open on this unit.
   RealmBanker(unit_id: Int)
+  /// The guild registrar's window is open on this unit.
+  Registrar(unit_id: Int)
 }
 
 /// What a message does to the window the player has open.
@@ -207,6 +209,7 @@ pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
     | Some(Station(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
+    | Some(Registrar(..))
     | None -> None
   }
 }
@@ -221,6 +224,7 @@ pub fn trainer_of(
     | Some(Station(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
+    | Some(Registrar(..))
     | None -> None
   }
 }
@@ -274,6 +278,7 @@ type Declined {
   BelowTrainerLevel(unit_id: Int, level: Int)
   NotAStation(unit_id: Int, creature_id: Creature2Id)
   NotABanker(unit_id: Int, creature_id: Creature2Id, kind: bank.Kind)
+  NotARegistrar(unit_id: Int, creature_id: Creature2Id)
   BelowStationLevel(unit_id: Int, level: Int)
   NoStationTradeskill(unit_id: Int, creature_id: Creature2Id, station: Int)
   NotAFlightPath(unit_id: Int, creature_id: Creature2Id)
@@ -339,6 +344,13 @@ pub const bank_kind = 66
 
 /// The kind of a request to open the account's realm bank.
 pub const realm_bank_kind = 67
+
+/// The kind of a request to open the guild registrar's window (`0x1403a71f0`): the client
+/// opens the window itself and expects no answer.
+pub const registrar_kind = 70
+
+/// The Creature2 activationFlags bit of a guild registrar.
+const registrar_flag = 0x100
 
 /// The Creature2 activationFlags bit of a banker (`Creature2.activationFlags.bank`).
 const bank_flag = 0x1
@@ -504,6 +516,23 @@ pub fn take(
             Ok(effects) -> Taken(effects:, window: Closes, logged:)
             Error(declined) -> declined_with(declined:, logged:)
           }
+        kind, _ if kind == registrar_kind ->
+          case
+            registrar_checked(
+              unit_id: request.unit_id,
+              player:,
+              facts:,
+              tables:,
+            )
+          {
+            Ok(Nil) ->
+              Taken(
+                effects: [],
+                window: Opens(opened: Registrar(unit_id: request.unit_id)),
+                logged:,
+              )
+            Error(declined) -> declined_with(declined:, logged:)
+          }
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
         kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
       }
@@ -542,8 +571,52 @@ fn banker_checked(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Result(Nil, Declined) {
-  click_check(
+  flagged_checked(
     click: BankClick,
+    flag: case kind {
+      bank.CharacterBank -> bank_flag
+      bank.RealmBank -> realm_bank_flag
+    },
+    refusal: NotABanker(unit_id:, creature_id: _, kind:),
+    unit_id:,
+    player:,
+    facts:,
+    tables:,
+  )
+}
+
+/// Whether the unit is a guild registrar the player may use now: shown, alive, not Hostile to
+/// the player, with the registrar's activation flag and within reach.
+fn registrar_checked(
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(Nil, Declined) {
+  flagged_checked(
+    click: RegistrarClick,
+    flag: registrar_flag,
+    refusal: NotARegistrar(unit_id:, creature_id: _),
+    unit_id:,
+    player:,
+    facts:,
+    tables:,
+  )
+}
+
+/// The click's check with reach, then that the unit's Creature2 row has the activationFlags
+/// bit `flag`; `refusal` names a row without it.
+fn flagged_checked(
+  click click: Click,
+  flag flag: Int,
+  refusal refusal: fn(Creature2Id) -> Declined,
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(Nil, Declined) {
+  click_check(
+    click:,
     unit_id:,
     player:,
     facts:,
@@ -551,20 +624,29 @@ fn banker_checked(
     reach: CheckReach,
     own: fn(talkable) {
       let creature_id = talkable.creature_id
-      let flag = case kind {
-        bank.CharacterBank -> bank_flag
-        bank.RealmBank -> realm_bank_flag
-      }
       let flags = spawn.row_of_spawned(tables:, creature_id:).activation_flags
       use <- bool.guard(
         when: int.bitwise_and(flags, flag) == 0,
-        return: Error(NotABanker(unit_id:, creature_id:, kind:)),
+        return: Error(refusal(creature_id)),
       )
       Ok(Nil)
     },
   )
   |> result.map(fn(_) { Nil })
   |> result.map_error(declined_by(refused: _, unit_id:))
+}
+
+/// Whether the registrar's window is held on the unit and the unit still passes the click's
+/// check.
+pub fn registrar_held(
+  window window: Option(OpenWindow),
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
+  window == Some(Registrar(unit_id:))
+  && result.is_ok(registrar_checked(unit_id:, player:, facts:, tables:))
 }
 
 /// What a click on a flight path creature does: the node is saved when the client marked it as
@@ -731,6 +813,7 @@ pub type Click {
   ChairClick
   /// A banker or realm banker, a creature or a static object.
   BankClick
+  RegistrarClick
 }
 
 /// Why the shared check refuses a click, or the refusal of the kind's own row check.
@@ -749,9 +832,9 @@ pub type ClickRefused(own) {
 /// the order of the rest and in whether a static object may be clicked:
 /// - the vendor's order is the client's CheckInteractionTarget (`opcode.0x7ea`): a creature
 ///   only, then the row (`own`), alive, the reach, not Hostile;
-/// - the quest, trainer, station, chair and bank kinds, which the client sends only for a unit that passes each
-///   check (`0x1403e85d0.interaction_check`), are checked alive, not Hostile, the row, the
-///   reach, for a creature or a static object.
+/// - the quest, trainer, station, chair, bank and guild registrar kinds, which the client
+///   sends only for a unit that passes each check (`0x1403e85d0.interaction_check`), are
+///   checked alive, not Hostile, the row, the reach, for a creature or a static object.
 /// `reach` says whether the distance is checked: a trade with a range of its own skips it.
 pub fn click_check(
   click click: Click,
@@ -773,8 +856,9 @@ pub fn click_check(
     | unit_facts.Object(talkable:), TaxiClick
     | unit_facts.Object(talkable:), ChairClick
     | unit_facts.Object(talkable:), BankClick
+    | unit_facts.Object(talkable:), RegistrarClick
     -> Ok(talkable)
-    unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer, _ ->
+    unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer(..), _ ->
       Error(ClickNotACreature)
   })
   let alive = fn() {
@@ -818,7 +902,8 @@ pub fn click_check(
     | StationClick
     | TaxiClick
     | ChairClick
-    | BankClick -> {
+    | BankClick
+    | RegistrarClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())
       use found <- result.try(row())
@@ -956,6 +1041,7 @@ pub fn station_held(
     | Some(Trainer(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
+    | Some(Registrar(..))
     | None -> Error(NoStationWindow(unit_id:))
   }
 }
@@ -971,7 +1057,11 @@ pub fn bank_held(
   let held = case window {
     Some(Banker(unit_id:)) -> Some(#(unit_id, bank.CharacterBank))
     Some(RealmBanker(unit_id:)) -> Some(#(unit_id, bank.RealmBank))
-    Some(Vendor(..)) | Some(Trainer(..)) | Some(Station(..)) | None -> None
+    Some(Vendor(..))
+    | Some(Trainer(..))
+    | Some(Station(..))
+    | Some(Registrar(..))
+    | None -> None
   }
   use #(unit_id, kind) <- option.then(held)
   banker_checked(unit_id:, kind:, player:, facts:, tables:)
@@ -1210,6 +1300,7 @@ fn reason_of(declined declined: Declined) -> String {
     TooFar(..) -> "too far"
     NotATrainer(..) -> "not a trainer"
     NotABanker(..) -> "not a banker"
+    NotARegistrar(..) -> "not a guild registrar"
     BelowTrainerLevel(..) -> "below trainer level"
     NotAStation(..) -> "not a station"
     BelowStationLevel(..) -> "below station level"
@@ -1310,6 +1401,14 @@ fn describe(declined declined: Declined) -> String {
       <> " has station "
       <> int.to_string(station)
       <> ", but the player holds no active crafting tradeskill that fits it: the client marks no such unit with kind 44"
+    NotARegistrar(unit_id:, creature_id:) ->
+      "0x07EA kind "
+      <> int.to_string(registrar_kind)
+      <> " names unit "
+      <> int.to_string(unit_id)
+      <> ", whose Creature2 row "
+      <> int.to_string(creature_id.value)
+      <> " has no activationFlags bit 0x100"
     NotABanker(unit_id:, creature_id:, kind:) -> {
       let #(sent, flag) = case kind {
         bank.CharacterBank -> #(bank_kind, "0x1")

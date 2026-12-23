@@ -192,9 +192,12 @@ fn locate(scope: Registry(Nil), address: Address) -> Result(Pid, Nil) {
     | step.CharacterNamed(..)
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
+    | step.GuildChannel(..)
     | step.WhoIndex
     | step.WhoTable
-    | step.Groups -> Error(Nil)
+    | step.Groups
+    | step.Guilds
+    | step.Trades -> Error(Nil)
   }
 }
 
@@ -736,8 +739,9 @@ fn a_host_that_joined() -> #(game_connection.State, UnitLaunch, step.Address) {
   let assert Some(inbox) = unit_driver.inbox_answer(taken: hosted)
     as "the entry ends in the read of the inbox"
   let #(waiting, _) = game_connection.step(joined, Input(now:, event: inbox))
-  let assert [#(_, watched), #(_, step.Groups)] = support.watches(hosted)
-    as "the host's step opens a watch on its unit, then one on the groups service"
+  let assert [#(_, watched), #(_, step.Groups), #(_, step.Guilds)] =
+    support.watches(hosted)
+    as "the host's step opens a watch on its unit, then on the groups and guilds services"
   #(
     waiting,
     UnitLaunch(

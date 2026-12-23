@@ -772,9 +772,12 @@ fn deliver(
     | step.CharacterNamed(..)
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
+    | step.GuildChannel(..)
     | step.WhoIndex
     | step.WhoTable
-    | step.Groups -> Nil
+    | step.Groups
+    | step.Guilds
+    | step.Trades -> Nil
   }
   let _delivered = running.settings.reach.send(to, message)
   running

@@ -699,6 +699,10 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       | character_message.GroupAsked(..)
       | character_message.GroupTold(..)
       | character_message.GroupDelivered(..)
+      | character_message.GuildEntered(..)
+      | character_message.GuildAsked(..)
+      | character_message.GuildDelivered(..)
+      | character_message.TradeDelivered(..)
       | character_message.ReportAsked(..)
       | character_message.KeysAsked(..)
       | character_message.RotationAsked(..)
@@ -706,7 +710,10 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       | character_message.Emoted(..)
       | character_message.FlightPurchased(..)
       | character_message.TitleShowRequested(..)
-      | character_message.Presence(..) -> panic as "the last out is an end"
+      | character_message.Presence(..)
+      | character_message.WhoEntered
+      | character_message.WhoAsked(..)
+      | character_message.WhoFound(..) -> panic as "the last out is an end"
     }
     assert from == unit.address as name
     assert report == Some(expected) as name

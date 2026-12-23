@@ -467,6 +467,11 @@ pub fn settled_frames(outs outs: List(Out)) -> List(Frame) {
   })
 }
 
+/// Every frame the outs write to the link: those sent at once, then those that settle an intent.
+pub fn all_frames(outs outs: List(Out)) -> List(Frame) {
+  list.append(link_frames(outs:), settled_frames(outs:))
+}
+
 /// The ids of the frames the outs write to the link, in order.
 pub fn written_ids(outs outs: List(Out)) -> List(Int) {
   cast_support.ids(frames: link_frames(outs:))
@@ -547,6 +552,8 @@ pub fn a_chatter() -> #(State, Rules, copy.Revisions) {
       gear: 0,
       path: 0,
       title: 0,
+      guild: 0,
+      tradeskills: 0,
     ),
   )
 }

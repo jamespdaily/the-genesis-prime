@@ -298,7 +298,6 @@ pub fn interaction_messages_route_to_interaction_test() -> Nil {
 
 const dropped_world_ids = [
   0x023C, 0x0240, 0x023F, 0x023E, 0x023D, 0x012B, 0x0180, 0x03ED, 0x03EC, 0x0269,
-  0x018F,
 ]
 
 pub fn each_report_and_window_request_is_taken_at_its_stages_test() -> Nil {
@@ -400,6 +399,9 @@ pub fn routing_table_test() -> Nil {
         "friendship",
       ),
       #([0x0168, 0x0122, 0x011E], routing.Mail, "mail"),
+      // opcode.0x192, opcode.0x18c, opcode.0x191 and opcode.0x18f: the client sends each from
+      // inside 0x038C.
+      #([0x0192, 0x018C, 0x0191, 0x018F], routing.Trade, "trade"),
       #([0x0830, 0x0833, 0x06C5], routing.Report, "report"),
       #([0x0570, 0x056F, 0x0571], routing.Keys, "key bindings"),
       // opcode.0x416, opcode.0x422, opcode.0x41a, opcode.0x42b, opcode.0x428,
@@ -409,6 +411,8 @@ pub fn routing_table_test() -> Nil {
         routing.Group,
         "group",
       ),
+      // opcode.0x481 and opcode.0x4b1: the founding and the guild operations.
+      #([0x0481, 0x04B1], routing.Guild, "guild"),
     ],
     fn(row) {
       let #(message_ids, taken_by, name) = row
@@ -605,7 +609,6 @@ const owners = [
   #(InsideWorldMessage, 0x03ED, Link, []),
   #(InsideWorldMessage, 0x03EC, Link, []),
   #(InsideWorldMessage, 0x0269, Link, []),
-  #(InsideWorldMessage, 0x018F, Link, []),
   // The unit: movement, camp, casts, the dash, the way back from death and the innate.
   #(InsideWorldMessage, 0x0637, Unit, []),
   #(InsideWorldMessage, 0x063A, Unit, []),
@@ -683,6 +686,17 @@ const owners = [
   // The request for a random roll reads no unit fact: the character draws the number and writes
   // the answer under its own identity.
   #(InsideWorldMessage, 0x071B, Character, []),
+  // A trade invite reads the picture, the place and the life: the character judges the partner,
+  // the range and its own state. The accept, the decline and the cancel read no unit fact: the
+  // character's record of the invite answers them.
+  #(InsideWorldMessage, 0x0192, CharacterAfterUnit, [
+    PictureFact,
+    PlaceFact,
+    LifeFact,
+  ]),
+  #(InsideWorldMessage, 0x018C, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0191, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x018F, CharacterAfterUnit, []),
   // The AMP reset request reads the life: the character judges it against the dead and the fight.
   #(InsideWorldMessage, 0x0151, CharacterAfterUnit, [LifeFact]),
   #(InsideWorldMessage, 0x0174, CharacterAfterUnit, [LifeFact]),
@@ -779,6 +793,8 @@ const owners = [
   #(InsideWorldMessage, 0x0428, Character, []),
   #(InsideWorldMessage, 0x0446, Character, []),
   #(InsideWorldMessage, 0x0453, Character, []),
+  #(InsideWorldMessage, 0x0481, CharacterAfterUnit, [PictureFact, PlaceFact]),
+  #(InsideWorldMessage, 0x04B1, Character, []),
   #(InsideWorldMessage, 0x06BD, CharacterAfterUnit, [LifeFact]),
   // The change of the active path, which reads the life for the combat flag and the place for the
   // path log of the zone the player stands in.
@@ -786,6 +802,7 @@ const owners = [
   // The take of an account inventory entry, whose prerequisite reads whether the player is dead
   // and where the player stands.
   #(InsideWorldMessage, 0x0839, CharacterAfterUnit, [LifeFact, PlaceFact]),
+  #(InsideWorldMessage, 0x0959, Character, []),
 ]
 
 pub fn routing_rows_name_their_owner_test() -> Nil {

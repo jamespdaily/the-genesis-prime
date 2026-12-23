@@ -27,6 +27,7 @@ import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
+import genesis_prime/character/trade/trade
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
 import genesis_prime/data/message/account_item_take_request.{
@@ -75,6 +76,11 @@ import genesis_prime/data/message/group_leave.{GroupLeave}
 import genesis_prime/data/message/group_promote.{GroupPromote}
 import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
+import genesis_prime/data/message/guild_operation.{Leave}
+import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_register.{GuildRegister}
+import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/input_key_set.{InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{InputKeySetSelect}
@@ -115,6 +121,9 @@ import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{VendorSale} as vendor_sale_message
 import genesis_prime/data/message/vendor_sell_junk.{VendorSellJunk}
+import genesis_prime/data/message/who_request.{WhoRequest}
+import genesis_prime/data/message/who_term.{Race}
+import genesis_prime/data/message/who_term_race.{WhoTermRace}
 import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/link/intent/reader
 import genesis_prime/link/routing.{AtWorld, InsideWorldMessage}
@@ -249,6 +258,31 @@ fn rows() -> List(Row) {
       target_unit_id: 0,
       has_target: 0,
       silent: 0,
+    )
+  let part = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
+  let register =
+    GuildRegister(
+      unit_id: 40,
+      guild_type: 1,
+      name: "Moon",
+      master_rank_name: "Boss",
+      council_rank_name: "Mid",
+      member_rank_name: "Low",
+      standard: GuildStandard(
+        background_icon: part,
+        foreground_icon: part,
+        scan_lines: part,
+      ),
+      alternate_cost: 0,
+    )
+  let leave =
+    GuildOperationRequest(
+      realm_id: 1,
+      guild_id: 7,
+      rank: 0,
+      data: 0,
+      name: "Jo",
+      operation: Leave,
     )
   [
     Row(
@@ -724,6 +758,34 @@ fn rows() -> List(Row) {
       "0x014E, the request to sit in the chair of unit 7",
     ),
     Row(
+      0x0192,
+      <<7:32-little>>,
+      character.Trade(asked: trade.Invites(partner_unit_id: 7)),
+      Refused,
+      "0x0192, the invite of the player at unit 7",
+    ),
+    Row(
+      0x018C,
+      <<>>,
+      character.Trade(asked: trade.Accepts),
+      NothingToCut,
+      "0x018C, the accept of the invite",
+    ),
+    Row(
+      0x0191,
+      <<>>,
+      character.Trade(asked: trade.Declines),
+      NothingToCut,
+      "0x0191, the decline of the invite",
+    ),
+    Row(
+      0x018F,
+      <<>>,
+      character.Trade(asked: trade.Cancels),
+      NothingToCut,
+      "0x018F, the cancel of the trade",
+    ),
+    Row(
       0x0151,
       bit_stream.must(reset, amp_reset_request.encode),
       character.AmpReset(request: reset),
@@ -763,6 +825,21 @@ fn rows() -> List(Row) {
       character.AccountItemTake(request: AccountItemTakeRequest(entry_id: 41)),
       Refused,
       "0x0839, the take of the account inventory entry 41",
+    ),
+    Row(
+      0x0959,
+      bit_stream.must(
+        WhoRequest(terms: [Race(WhoTermRace(race_id: 1))], group_values: []),
+        who_request.encode,
+      ),
+      character.Who(
+        request: WhoRequest(
+          terms: [Race(WhoTermRace(race_id: 1))],
+          group_values: [],
+        ),
+      ),
+      Refused,
+      "0x0959, a who search for race 1",
     ),
     Row(
       0x0416,
@@ -847,6 +924,20 @@ fn rows() -> List(Row) {
       ),
       Refused,
       "the writer of opcode.0x453: a token, one bit, a name and one bit",
+    ),
+    Row(
+      0x0481,
+      bit_stream.must(register, guild_register.encode),
+      character.GuildRegister(register:),
+      Refused,
+      "0x0481, the founding of a guild at the registrar, unit 40",
+    ),
+    Row(
+      0x04B1,
+      bit_stream.must(leave, guild_operation_request.encode),
+      character.GuildOperation(request: leave),
+      Refused,
+      "0x04B1, the leaving of guild 7",
     ),
   ]
 }

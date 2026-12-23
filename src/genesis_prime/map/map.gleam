@@ -169,11 +169,14 @@
 ////                                 StartServiceTimer(the spawn's number, its kind's respawn time); u is given up
 //// the spawn's timer fires      ─▶ players see the spawn now: a new unit id, a creature as for a dormant spawn
 ////                                 none: dormant
-//// CreatureNotStarted(w)        ─▶ error line; the spawn stays empty for the run (after a respawn's
-////                                 removal too: the viewers saw it removed and see no new unit)
+//// CreatureNotStarted(w)        ─▶ error line; the spawn stays empty for the run, or until a dungeon's
+////                                 copy is fresh (after a respawn's removal too: the viewers saw it
+////                                 removed and see no new unit)
 //// Slain(u, w) of the creature that runs (a dungeon's copy only, genesis_prime/map/dungeon_copy)
 ////                              ─▶ no start above happens for the spawn until the copy has stood
-////                                 empty for its reset time
+////                                 empty for its reset time; the events are told the copy's dead
+////                                 A join into the fresh copy: new events, and a spawn that did
+////                                 not start is tried again
 //// ```
 ////
 //// A creature that lay dead until its corpse timer and the next life the map starts, in the
@@ -291,7 +294,8 @@
 ////   sent nothing (`tell_live`) and keeps the gate in `inside`. The start of a `Respawning` spawn sends
 ////   `RingAtStart` (`ring_of`), so no `Approached` follows it; the start of a `Retiring` or a waiting-for-restart
 ////   spawn (a retired or a crashed life) sends an empty ring and then one `Approached` to each ready player in the
-////   gate. `Failed` never restarts. The creature's own distance rule picks whom it aggroes.
+////   gate. `Failed` restarts only when a dungeon's copy is fresh. The creature's own distance rule picks whom
+////   it aggroes.
 //// - **A stale life**: `tell_creature` addresses the life the spawn holds, so an `Approached` for a creature
 ////   that died before it arrives is dropped (as for a point spawn, below) and never reaches the next life.
 //// - **A map that crashes** loses `inside` with its players: it restarts from storage and every unit in it
@@ -542,8 +546,9 @@
 ////   creature's address differs by its life: two members of one group would crash
 ////   the map's `find` (`group_registry`).
 //// - **A creature that does not start** (`CreatureNotStarted`) is an error line
-////   with the reason; its spawn stays empty for the rest of the run, with no
-////   later creature and no one told. The other spawns are not affected.
+////   with the reason; its spawn stays empty for the rest of the run, or until a
+////   dungeon's copy is fresh, with no later creature and no one told. The other
+////   spawns are not affected.
 //// - **A creature that ends** while live (its watch's `WatchEnded`, whatever the
 ////   reason) is removed, and every player in the map is sent `Gone` of its unit,
 ////   as for a player's end: the creature that ended sent nothing. Its spawn waits
@@ -570,6 +575,11 @@
 ////   is `ObjectsUnseen` to those who saw it, left out of every later join and
 ////   move (`released_objects`), and `ObjectsSeen` again at its timer under the
 ////   unit id it had. It is never `Gone` and has no spawn state.
+//// - **A dungeon's doors** are static objects. How each stands is worked out from the
+////   event's run (genesis_prime/map/public_event `doors`) and never stored: an object's
+////   0x262 is made with it, and a step of the events that changes it sends
+////   `DoorStands` to each player shown the door. A map that starts again has a fresh run,
+////   so its doors are closed, but those that stand open from the start.
 ////
 //// A development summon (genesis_prime/character/chat/dev_command), asked by a connection that
 //// has a player here:
@@ -657,7 +667,7 @@
 //// | the creature is killed after its `Removed` and before its `Expired` | `WatchEnded` of a `Live` spawn: the crash path, `Gone` to every player, the spawn waits the respawn time and the unit id is given up; the viewers wrote the 0x355 already (`a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_under_a_new_unit_id_if_seen_test`) |
 //// | the creature is killed after its `Expired` and before it stops | the same as the clean end: the spawn is `Respawning`, and the next life starts at once (`a_spawn_whose_creature_expired_is_respawning_and_each_later_event_has_one_result_for_each_state_test`) |
 //// | the next life is killed before its snapshot | `WatchEnded` of a `Live` spawn with an `AwaitingSnapshot` relation: the crash path; no viewer was shown a unit, and `Gone` is sent once (`a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_under_a_new_unit_id_if_seen_test`) |
-//// | the next life's start fails | `CreatureNotStarted`: the spawn is `Failed` for the run with one error line, and no player is told anything; the viewers saw `Removed` and no new unit (`a_respawn_that_does_not_start_leaves_the_spawn_failed_for_the_run_and_tells_no_player_anything_test`) |
+//// | the next life's start fails | `CreatureNotStarted`: the spawn is `Failed` for the run, or until a dungeon's copy is fresh, with one error line, and no player is told anything; the viewers saw `Removed` and no new unit (`a_respawn_that_does_not_start_leaves_the_spawn_failed_for_the_run_and_tells_no_player_anything_test`) |
 //// | a child starts and exits before the map's watch | `WatchEnded` as the step's next input: taken as a creature that ended while `Live` (`a_creature_that_exits_before_the_shell_watches_it_comes_back_as_watch_ended_test`, `a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_under_a_new_unit_id_if_seen_test`) |
 //// | `Expired` is taken twice, or of an earlier life or unit | the map ignores an `Expired` for a spawn that is not `Live` under that unit and life; the creature sends one and stops (`a_spawn_whose_creature_expired_is_respawning_and_each_later_event_has_one_result_for_each_state_test`) |
 //// | `Expired` is taken while the spawn is `Retiring` or `Releasing` | ignored: the creature's end restarts a retiring spawn, and a releasing one waits the release time (`a_spawn_whose_creature_expired_is_respawning_and_each_later_event_has_one_result_for_each_state_test`) |
@@ -814,8 +824,8 @@ import genesis_prime/map/message.{
   type CharacterTold, type Inbound, type Landing, type Message, type NotJoined,
   type Notice, type Outgoing, type Payload, type SpawnLookState, type Told,
   Approached, Broadcast, CasterGone, ChairInUse, ClaimChair, CreatureNotStarted,
-  CreatureRefused, Expired, ForCharacter, FromCharacter, Gone, Join, Joined,
-  Leave, Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout,
+  CreatureRefused, DoorStands, Expired, ForCharacter, FromCharacter, Gone, Join,
+  Joined, Leave, Left, LifeChanged, Look, Looked, MapLook, Moved, NoLoadout,
   NoPlayerHere, NotJoined, NotSummoned, Noticed, ObjectsSeen, ObjectsUnseen,
   PlayerBroadcast, PlayerDied, PlayerLook, PlayerSnapshot, PlayerUnseen, Ready,
   Relay, Relayed, ReleaseChair, Released, Retire, Say, Seen, SeenBy, Snapshot,
@@ -989,7 +999,8 @@ pub type SpawnState {
   /// The creature crashed: the unit was sent `Gone`, and the spawn's restart
   /// timer runs.
   WaitingForRestart
-  /// The creature did not start: the spawn stays empty for the run.
+  /// The creature did not start: the spawn stays empty for the run, or until a dungeon's
+  /// copy is fresh.
   Failed
 }
 
@@ -1304,7 +1315,8 @@ fn told_by(
     Relay(unit_id:, life:, to:, payload:) ->
       relayed(state:, unit_id:, life:, to:, payload:, now_ms:)
     Expired(unit_id:, life:) -> expired(state:, unit_id:, life:)
-    map_message.Slain(unit_id:, life:) -> killed(state:, unit_id:, life:)
+    map_message.Slain(unit_id:, life:) ->
+      killed(state:, unit_id:, life:, now_ms:)
     TellCreature(from:, unit_id:, life:, payload:) ->
       told_creature(state:, from:, unit_id:, life:, payload:)
     PlayerSnapshot(by:, viewer:, generation:, burst:) ->
@@ -1888,7 +1900,8 @@ fn relayed(
         }
         map_message.Struck(..)
         | map_message.Fight(..)
-        | map_message.PushedOff(..) -> #(state, [])
+        | map_message.PushedOff(..)
+        | map_message.Gathered(..) -> #(state, [])
       }
       #(state, Effects([sent, ..told]))
     }
@@ -1910,13 +1923,18 @@ fn target_unit(
   )
 }
 
-/// The units the world's stored spawns make, each once.
-fn stored_units(settings: Settings) -> List(target_group.Unit) {
+/// The units the world's stored spawns make, each kind once with how many spawns make it, so
+/// that a large world's events are checked against a short list.
+fn stored_units(settings: Settings) -> List(public_event.Stored) {
   dict.values(settings.spawns.by_id)
-  |> list.map(fn(spawn) { #(spawn.creature_id, Faction2Id(spawn.faction_id)) })
-  |> list.unique
-  |> list.map(fn(stored) {
-    target_unit(settings:, creature_id: stored.0, faction_id: stored.1)
+  |> list.group(fn(spawn) { #(spawn.creature_id, Faction2Id(spawn.faction_id)) })
+  |> dict.to_list
+  |> list.map(fn(kind) {
+    let #(#(creature_id, faction_id), spawns) = kind
+    public_event.Stored(
+      unit: target_unit(settings:, creature_id:, faction_id:),
+      spawns: list.length(spawns),
+    )
   })
 }
 
@@ -1927,6 +1945,7 @@ fn events_step(
   input input: public_event.Input,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let before = state.events
   let #(events, news) = public_event.step(state: state.events, input:, now_ms:)
   let #(state, timed) =
     event_timer_moved(state: State(..state, events:), now_ms:)
@@ -1934,7 +1953,30 @@ fn events_step(
     list.map(news, fn(item) {
       notice_to(address: item.0, notice: map_message.PublicEvent(news: item.1))
     })
-  #(state, list.append(sends, timed))
+  #(state, list.flatten([sends, doors_changed(state:, before:), timed]))
+}
+
+/// Tell each player of each door it was shown whose stand is no longer what it was
+/// with the events as they were `before`.
+fn doors_changed(
+  state state: State,
+  before before: public_event.State,
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  // Every move of a player steps the events, and most change nothing.
+  use <- bool.guard(when: state.events == before, return: [])
+  let stood = public_event.doors(before)
+  let changed =
+    public_event.doors(state.events)
+    |> dict.filter(fn(creature, stand) {
+      dict.get(stood, creature) != Ok(stand)
+    })
+  use <- bool.guard(when: dict.is_empty(changed), return: [])
+  use entry <- list.flat_map(players_in_order(state))
+  use spawn <- list.filter_map(in_order({ entry.1 }.objects))
+  use object <- result.try(dict.get(state.settings.spawns.objects, spawn))
+  use stand <- result.try(dict.get(changed, object.creature_id))
+  use unit_id <- result.map(dict.get(state.unit_of_spawn, spawn))
+  notify(to: entry, notice: DoorStands(unit_id:, stand:))
 }
 
 fn event_timer_moved(
@@ -2302,19 +2344,50 @@ fn expired(
 }
 
 /// A creature told it was killed: the spawn of that unit and life, in any state that runs
-/// one, is killed for a dungeon's copy. A `Slain` of another life changes nothing.
+/// one, is killed for a dungeon's copy, and the events are told the copy's dead in the same
+/// step. A `Slain` of another life changes nothing.
 fn killed(
   state state: State,
   unit_id unit_id: Int,
   life life: Int,
+  now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case running(state:, unit_id:, life:) {
-    Ok(#(spawn, _)) -> #(
-      State(..state, copy: dungeon_copy.killed(copy: state.copy, spawn:)),
-      Effects([]),
-    )
+    Ok(#(spawn, _)) -> {
+      let state =
+        State(..state, copy: dungeon_copy.killed(copy: state.copy, spawn:))
+      let #(state, told) = dead_told(state:, now_ms:)
+      #(state, Effects(told))
+    }
     Error(Nil) -> #(state, Effects([]))
   }
+}
+
+/// Tell the map's events the copy's dead, when it holds any and some event can run: each
+/// event's progress is worked out from them.
+fn dead_told(
+  state state: State,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  use <- bool.guard(
+    when: public_event.is_empty(state.events),
+    return: #(state, []),
+  )
+  let dead = dead_units(state)
+  use <- bool.guard(when: dead == [], return: #(state, []))
+  events_step(state:, input: public_event.Dead(units: dead), now_ms:)
+}
+
+/// The unit of each stored spawn the dungeon's copy holds as killed. A run-only spawn is
+/// no stored one, so it never counts.
+fn dead_units(state: State) -> List(target_group.Unit) {
+  use spawn <- list.filter_map(dungeon_copy.slain(state.copy))
+  use spawn <- result.map(dict.get(state.settings.spawns.by_id, spawn))
+  target_unit(
+    settings: state.settings,
+    creature_id: spawn.creature_id,
+    faction_id: Faction2Id(spawn.faction_id),
+  )
 }
 
 /// The unit of a join is running and watched under `watch`: the player enters the map
@@ -2382,7 +2455,8 @@ fn unit_not_started(
 }
 
 /// A creature that did not start: an error line, and its spawn stays empty for
-/// the rest of the run, with no later creature and no one told.
+/// the rest of the run, or until a dungeon's copy is fresh, with no later
+/// creature and no one told.
 fn creature_not_started(
   state state: State,
   watch watch: WatchId,
@@ -3300,6 +3374,7 @@ fn objects_decided(
   use <- bool.guard(when: was == now, return: #(state, []))
   let server_time_estimate_start =
     server_clock.server_time(origin_ms: state.started_ms, monotonic_ms: now_ms)
+  let doors = public_event.doors(state.events)
   let #(state, entered) =
     list.map_fold(in_order(set.difference(now, was)), state, fn(state, spawn) {
       let #(state, unit_id) = unit_of(state:, spawn:)
@@ -3309,7 +3384,12 @@ fn objects_decided(
         state,
         #(
           spawn,
-          static_object.create(object:, unit_id:, server_time_estimate_start:),
+          static_object.create(
+            object:,
+            unit_id:,
+            stand: option.from_result(dict.get(doors, object.creature_id)),
+            server_time_estimate_start:,
+          ),
         ),
       )
     })
@@ -3781,7 +3861,9 @@ fn ready(
           ),
           now_ms:,
         )
-      #(state, Effects(list.append(effects, told)))
+      // A run this player starts counts the kills made before it was ready.
+      let #(state, counted) = dead_told(state:, now_ms:)
+      #(state, Effects(list.flatten([effects, told, counted])))
     }
     Ok(Player(readiness: Loaded, ..)) | Error(Nil) -> #(state, Effects([]))
   }
@@ -4190,10 +4272,9 @@ fn joined(
       without(state:, address:, player:, why: Camped, now_ms:)
     Error(Nil) -> #(state, [])
   }
-  let state = case dict.is_empty(state.players) {
-    True ->
-      State(..state, copy: dungeon_copy.joined_empty(copy: state.copy, now_ms:))
-    False -> state
+  let #(state, reset) = case dict.is_empty(state.players) {
+    True -> joined_empty(state:, now_ms:)
+    False -> #(state, [])
   }
   let #(state, joining) =
     joined_new(
@@ -4209,7 +4290,24 @@ fn joined(
       stamp:,
       writer:,
     )
-  #(state, effects_after(removal:, joining:))
+  #(state, effects_after(removal: list.append(removal, reset), joining:))
+}
+
+/// A join that finds no player: when the dungeon's copy is fresh with it, the events are
+/// new and a spawn whose creature did not start is tried again.
+fn joined_empty(
+  state state: State,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let copy = dungeon_copy.joined_empty(copy: state.copy, now_ms:)
+  use <- bool.guard(when: copy == state.copy, return: #(state, []))
+  let spawns =
+    dict.filter(state.spawns, fn(_, spawn_state) { spawn_state != Failed })
+  events_step(
+    state: State(..state, copy:, spawns:),
+    input: public_event.Reset,
+    now_ms:,
+  )
 }
 
 /// The step with the effects of a removal carried out first.

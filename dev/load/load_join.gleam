@@ -25,6 +25,7 @@ import genesis_prime/unit/registry as unit_registry
 import genesis_prime/unit/start.{
   type UnitStart, ArrivesFromPlay, Identity, UnitStart,
 }
+import gleam/dict
 import gleam/option.{None}
 import gleam/result
 import gleam/set
@@ -59,6 +60,7 @@ pub fn start(
     quests: Quests(view: quest_view, held_buttons: set.new()),
     items: [],
     schematics: set.new(),
+    tradeskill_tiers: dict.new(),
     generic_unlocks: set.new(),
     gear: gear.of_items(tables:, items: [], level: 1),
     path: 0,
@@ -70,6 +72,8 @@ pub fn start(
       gear: 0,
       path: 0,
       title: 0,
+      guild: 0,
+      tradeskills: 0,
     ),
     move_seq: 0,
     report_seq: 0,

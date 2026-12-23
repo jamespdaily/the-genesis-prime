@@ -187,6 +187,7 @@ pub fn a_stop_that_passes_a_periodic_saves_bound_never_says_the_place_was_not_sa
   let _player =
     stop_save_support.in_the_world(started:, number: 1, name: "Zed Qu")
     |> stop_save_support.moved(time:)
+    |> stop_save_support.guild_listed(time:)
   let assert [connection] =
     ask_support.connections_of(started.settings.game.listener)
     as "the game listener holds the one connection"

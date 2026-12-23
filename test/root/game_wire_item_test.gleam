@@ -580,7 +580,17 @@ pub fn a_bought_item_is_refunded_inside_its_window_and_sold_plain_after_it_test(
     as "the entry sends the time left, about an hour, not the 2 h the stack was bought with"
   assert cost == #(2, stimpack_cost, 1)
     as "the price entry is the 67 credits one cost"
-  // 3: sold inside the window, the stack pays the 67 it cost.
+  // 3: sold inside the window, the stack pays the 67 it cost. The vendor's create may come
+  // after the entry's last frame, and a click on a unit out of sight is refused.
+  let vendor_in_sight = fn(frames) {
+    list.any(game_client.creatures_created_in(frames:), fn(unit) {
+      unit.creature_id == 28_739
+    })
+  }
+  let have = case vendor_in_sight(second_entry) {
+    True -> have
+    False -> game_client.read_until(game:, have:, found: vendor_in_sight).1
+  }
   let #(window, have) =
     item_bot.open_vendor(game:, have:, unit_id: vendor.unit_id)
   assert window.items != [] as "the vendor window opens again"

@@ -88,6 +88,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/who_list
 import genesis_prime/character/world_entry
 import genesis_prime/connection/character as connection_character
 import genesis_prime/connection/chat as connection_chat
@@ -169,6 +170,7 @@ fn outside_the_world(
         | option.Some(character_ask.UnlockingGeneric(..))
         | option.Some(character_ask.OpeningBag(..))
         | option.Some(character_ask.Crafting(..))
+        | option.Some(character_ask.Gathering(..))
         | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
         | option.Some(character_ask.SavingPathMissions(..))
@@ -176,6 +178,7 @@ fn outside_the_world(
         | option.Some(character_ask.SavingTaxiNode(..))
         | option.Some(character_ask.RevokingTitle(..))
         | option.Some(character_ask.SavingShownTitle(..))
+        | option.Some(character_ask.FoundingGuild(..))
         | option.Some(character_ask.ResettingAmps(..))
         | option.Some(character_ask.Binding(..))
         | option.Some(character_ask.Informing(..))
@@ -1042,9 +1045,26 @@ pub fn entry_answered(
                   held: _,
                 ))
                 |> result.unwrap(#(session, []))
+              let unguilded =
+                world_entry.guild_held(entry:)
+                |> result.map(fn(held) {
+                  connection_character.guild_left(
+                    session:,
+                    held: held.0,
+                    character_id: held.1,
+                  )
+                })
+                |> result.unwrap([])
+              // No map takes the player, so it is in the world no more.
+              let unlisted =
+                connection_character.who_effect(effect: who_list.exit(
+                  character_id:,
+                  connection: client_connection.connection(session.link),
+                ))
               in_character_select(session:, written: [
                 connection_state.log(session:, level: LogWarning, text: warning),
-                ..left
+                unlisted,
+                ..list.append(left, unguilded)
               ])
             }
           }
@@ -1070,6 +1090,7 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..)))
+    | step.Answer(FromStore(store.ForGuilds(..)))
     | step.Answer(FromHandOff(..))
     | step.Answer(FromSessions(..))
     | step.Answer(FromGame(FromPresence(..)))
@@ -1253,6 +1274,8 @@ fn in_the_world(
       [_, ..] -> [character_rule.ToLink(link_message.Frames(frames:))]
     })
   ])
+  // Before any other step of the character, which would tell the row as a change.
+  |> decided_by_character(now:, message: character_message.WhoEntered)
   |> then_carried(
     now:,
     decided: list.flatten([
@@ -1267,6 +1290,12 @@ fn in_the_world(
   |> decided_by_character(
     now:,
     message: character_message.GroupEntered(
+      own_realm: session.settings.realm_id,
+    ),
+  )
+  |> decided_by_character(
+    now:,
+    message: character_message.GuildEntered(
       own_realm: session.settings.realm_id,
     ),
   )

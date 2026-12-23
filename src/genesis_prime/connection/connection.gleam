@@ -79,8 +79,8 @@ import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
   type Answer, type GameAsk, type Message, type Request, SentByChat,
-  SentByFriend, SentByGroupPeer, SentByGroups, SentBySessions, SentToCharacter,
-  SentToLink,
+  SentByFriend, SentByGroupPeer, SentByGroups, SentByGuilds, SentBySessions,
+  SentByTrades, SentByWho, SentToCharacter, SentToLink,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/bool
@@ -232,6 +232,31 @@ fn connected(
           now:,
           addressed:,
         ),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByGuilds(addressed:))) ->
+      settled(
+        handled: connection_character.guild_delivered(
+          session:,
+          now:,
+          addressed:,
+        ),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByWho(asker:, request:, found:))) ->
+      settled(
+        handled: connection_character.who_found(
+          session:,
+          now:,
+          asker:,
+          request:,
+          found:,
+        ),
+        now:,
+      )
+    OwnEvent(Woken(message: SentByTrades(delivery:))) ->
+      settled(
+        handled: connection_character.trade_delivered(session:, now:, delivery:),
         now:,
       )
     OwnEvent(Woken(message: SentByGroupPeer(tell:))) ->
@@ -690,7 +715,9 @@ fn character_intent(
     | intent_character.PathUnlock(..)
     | intent_character.PathChange(..)
     | intent_character.AccountItemTake(..)
-    | intent_character.ChairSit(..) ->
+    | intent_character.ChairSit(..)
+    | intent_character.GuildRegister(..)
+    | intent_character.Trade(..) ->
       connection_link_host.taken(
         session:,
         now:,
@@ -717,6 +744,12 @@ fn character_intent(
           asked:,
           own_realm: session.settings.realm_id,
         ),
+      )
+    intent_character.Who(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.WhoAsked(request:),
       )
     intent_character.DailyLogin ->
       connection_character.taken(
@@ -790,6 +823,15 @@ fn character_intent(
         now:,
         message: character_message.GroupAsked(
           asked:,
+          own_realm: session.settings.realm_id,
+        ),
+      )
+    intent_character.GuildOperation(request:) ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.GuildAsked(
+          request:,
           own_realm: session.settings.realm_id,
         ),
       )
@@ -994,6 +1036,18 @@ fn timer_due(
         now:,
         message: character_message.Timer(character_message.GroupRetryTimer),
       )
+    _ if timer == connection_state.guild_retry_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.GuildRetryTimer),
+      )
+    _ if timer == connection_state.who_resend_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.WhoResendTimer),
+      )
     _ ->
       case connection_state.deadline_of(timer:) {
         Ok(deadline) -> connection_world.deadline_due(session:, now:, deadline:)
@@ -1061,7 +1115,7 @@ fn watch_ended(
   {
     True, InWorld(..) ->
       case
-        connection_character.whisper_watch_ended(session:, now:, watch:, end:)
+        connection_character.character_watch_ended(session:, now:, watch:, end:)
       {
         Ok(handled) -> handled
         Error(Nil) -> connection_world.unit_watch_ended(session:, now:, watch:)

@@ -44,20 +44,28 @@ import genesis_prime/data/message/flight_purchase_request.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/guild_operation_request.{
+  type GuildOperationRequest,
+}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
+import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/table/id.{type Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/groups/groups_rule
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
+import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/chat/chat_tell.{type Tell}
+import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/player/after_save.{type AfterSave}
@@ -65,6 +73,7 @@ import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/quest/objective_advance.{type Advance}
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/spell/rapid_transport
+import genesis_prime/shared/trade/trade_tell
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_carried.{type Carried}
 import genesis_prime/shared/unit/unit_facts
@@ -357,6 +366,17 @@ pub type Message {
   GroupTold(tell: group_tell.Tell, own_realm: Int)
   /// The groups service's delivery to this connection.
   GroupDelivered(addressed: groups_rule.Addressed)
+  /// The player entered the world: the guild feature watches the guilds service and tells it
+  /// the character is there. `own_realm` is the realm this server serves, which the guild
+  /// frames name.
+  GuildEntered(own_realm: Int)
+  /// The client's guild operation request (0x04B1), read. `own_realm` is the realm this server
+  /// serves, which the request must name.
+  GuildAsked(request: GuildOperationRequest, own_realm: Int)
+  /// The guilds service's delivery to this connection.
+  GuildDelivered(addressed: guilds_rule.Addressed)
+  /// The trades service's delivery to this connection.
+  TradeDelivered(delivery: trades_rule.Delivery)
   /// The client's bug report (0x0830) or suggestion (0x0833), read: the character checks it and
   /// has the store save it; the client expects no answer. `own_realm` is the realm this server
   /// serves, which a report about a player must name.
@@ -367,6 +387,19 @@ pub type Message {
   /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, realm: Int, online: Bool)
+  /// The player is in the world: the who index is told its row.
+  WhoEntered
+  /// The client's /who (0x959).
+  /// Not a re-wrap: the character takes an intent only as `Forwarded`, with the facts the unit
+  /// read, and this is the request the connection gives it without the unit.
+  WhoAsked(request: WhoRequest)
+  /// What the who table gave for the /who `request` of the row `asker`, or `Error(Nil)` when
+  /// there was no table.
+  WhoFound(
+    asker: WhoPlayer,
+    request: WhoRequest,
+    found: Result(List(WhoPlayer), Nil),
+  )
 }
 
 /// What the unit tells the character happened, in the order the unit made it.
@@ -374,6 +407,9 @@ pub type Event {
   /// A creature the player's blow killed gave `credit` (a kill's experience, and the
   /// objectives that count it).
   Killed(credit: Credit)
+  /// The player's blow broke a harvest node: the node's items and experience are owed
+  /// (genesis_prime/character/tradeskill/gather).
+  Gathered(gathered: harvest_node.Gathered)
   /// The player's use of a creature or object, or a cast at a unit, as the unit judged it from
   /// its picture (`objective_event.Event`): counted for the objectives that name it.
   Counted(event: objective_event.Event)
@@ -395,6 +431,8 @@ pub type Event {
   /// The map answered a tell the character made through its unit: the unit adds the facts and
   /// passes `answer` on as the map sent it.
   MapAnswered(answer: Answer)
+  /// The connection of another player told this one about a trade.
+  TradeTold(tell: trade_tell.Tell)
 }
 
 /// The timers the character owns.
@@ -414,6 +452,10 @@ pub type Timer {
   InviteTimer(invite: Int)
   /// The wait after the groups service was lost is over.
   GroupRetryTimer
+  /// The wait after the guilds service was lost is over.
+  GuildRetryTimer
+  /// The timer that tells the who index the row again fired.
+  WhoResendTimer
   /// The time limit of the challenge the player is playing.
   ChallengeTimer
 }

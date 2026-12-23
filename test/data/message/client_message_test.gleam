@@ -172,7 +172,10 @@ import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{TitleShowRequest}
 import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
+import genesis_prime/data/message/trade_accept.{TradeAccept}
 import genesis_prime/data/message/trade_cancel.{TradeCancel}
+import genesis_prime/data/message/trade_decline.{TradeDecline}
+import genesis_prime/data/message/trade_invite.{TradeInvite}
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
@@ -889,7 +892,7 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
             color_3: 9,
           ),
         ),
-        field_8: 0,
+        alternate_cost: 0,
       )),
     ),
     #(
@@ -903,8 +906,8 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.GuildOperationRequest(message: GuildOperationRequest(
         realm_id: 1,
         guild_id: 7,
-        field_3: 0,
-        field_4: 0,
+        rank: 0,
+        data: 0,
         name: "Ann",
         operation: guild_operation.Invite,
       )),
@@ -1136,6 +1139,14 @@ pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
       client_message.CreddExchangeRequest(message: CreddExchangeRequest),
     ),
     #(0x018F, client_message.TradeCancel(message: TradeCancel)),
+    #(0x018C, client_message.TradeAccept(message: TradeAccept)),
+    #(0x0191, client_message.TradeDecline(message: TradeDecline)),
+    #(
+      0x0192,
+      client_message.TradeInvite(message: TradeInvite(
+        partner_unit_id: 0x0102_0304,
+      )),
+    ),
     #(
       0x0570,
       client_message.InputKeySetRequest(message: InputKeySetRequest(

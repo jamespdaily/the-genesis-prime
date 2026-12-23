@@ -21,6 +21,7 @@ import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
@@ -52,6 +53,7 @@ import genesis_prime/shared/creature/static_object.{
 }
 import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/spell/telegraph_entries
+import genesis_prime/shared/tradeskill/harvest_yield
 import genesis_prime/shared/unit/unit_fields
 import gleam/dict
 import gleam/int
@@ -287,6 +289,21 @@ pub fn holoring(number number: Int, place place: Place) -> StaticObject {
   )
 }
 
+/// The door numbered `number`: a type 4 static object of Creature2 `creature_id`, claiming
+/// the world's prop `number`, standing at `place`.
+pub fn door(
+  number number: Int,
+  creature_id creature_id: Int,
+  place place: Place,
+) -> StaticObject {
+  StaticObject(
+    ..holoring(number:, place:),
+    unit_type: static_object.Door,
+    creature_id: Creature2Id(creature_id),
+    world_object_id: number,
+  )
+}
+
 /// The object as the map tells a player who sees it (`ObjectsSeen`): its spawn's id and
 /// its 0x262 under the unit id `unit_id`, stamped with the time 0.
 pub fn seen(
@@ -295,7 +312,12 @@ pub fn seen(
 ) -> #(SpawnId, static_object.Created) {
   #(
     object.id,
-    static_object.create(object:, unit_id:, server_time_estimate_start: 0),
+    static_object.create(
+      object:,
+      unit_id:,
+      stand: option.None,
+      server_time_estimate_start: 0,
+    ),
   )
 }
 
@@ -1044,6 +1066,7 @@ fn put_worlds(
   content_creature_drop.put(key:, lists: creature_drop.none())
   content_loot_bag_content.put(key:, contents: loot_bag_content.none())
   content_creature_set.put(key:, sets: creature_set.none())
+  content_harvest.put(key:, harvest: harvest_yield.none())
   content_creature_kind.put(
     key:,
     kinds: Kinds(..kinds(), default: Kind(..kinds().default, respawn_ms:)),

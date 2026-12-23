@@ -189,6 +189,7 @@ import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/group/group
+import genesis_prime/character/guild/guild
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/path_mission
@@ -206,8 +207,10 @@ import genesis_prime/character/reward/good_contract
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
+import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
+import genesis_prime/character/who_list
 import genesis_prime/data/gap
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/action_bar_shortcuts.{ActionBarShortcuts}
@@ -418,6 +421,11 @@ pub opaque type State {
     /// The group the client shows and the watch on the groups service; a map change keeps
     /// them, a play starts with none.
     group: group.State,
+    /// The guild the client shows and the watch on the guilds service, kept the same way.
+    guild: guild.State,
+    /// The count of /who requests and the row the who index was last told; a map change keeps
+    /// them, a play starts with none.
+    who: who_list.State,
     /// The reward track rows the character holds that the tables allow, as the store held them at
     /// login and as a claim saved them since (`contract_track.judged`): the claim judges against
     /// them.
@@ -540,6 +548,7 @@ fn start_or_fault(
       quests:,
       action_sets:,
       schematics:,
+      tradeskills:,
       generic_unlocks:,
       bind_point_id:,
       entry:,
@@ -589,6 +598,7 @@ fn start_or_fault(
         schematics:,
         generic_unlocks: set.from_list(generic_unlocks),
         worn: gear.of_items(tables:, items:, level: character.level),
+        tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
         origin:,
       ))
     }
@@ -642,6 +652,7 @@ fn unit_start_of(
   schematics schematics: Set(Int),
   generic_unlocks generic_unlocks: Set(Int),
   worn worn: gear.Gear,
+  tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
   origin origin: Origin,
 ) -> UnitStart {
   UnitStart(
@@ -665,6 +676,7 @@ fn unit_start_of(
     generic_unlocks:,
     gear: worn,
     path: character.path,
+    tradeskill_tiers:,
     revisions:,
     move_seq: origin.move_seq,
     report_seq: origin.report_seq,
@@ -766,6 +778,16 @@ pub fn take(
 pub fn group_held(entry entry: State) -> Result(group.State, Nil) {
   case entry {
     Joining(group:, ..) -> Ok(group)
+    Loading(..) | Filling(..) -> Error(Nil)
+  }
+}
+
+/// As `group_held`, for the guild feature, with the character it is of.
+pub fn guild_held(
+  entry entry: State,
+) -> Result(#(guild.State, store.CharacterId), Nil) {
+  case entry {
+    Joining(guild:, character:, ..) -> Ok(#(guild, character.character_id))
     Loading(..) | Filling(..) -> Error(Nil)
   }
 }
@@ -1395,6 +1417,8 @@ fn joining_a_play(
               friendships:,
               invites: friend_invite.starting(numbers: invite_numbers),
               group: group.starting(next_watch: next_group_watch),
+              guild: guild.new(),
+              who: who_list.new(),
               reward_tracks: reward_tracks.kept,
               daily_login:,
               generic_unlocks:,
@@ -1509,6 +1533,8 @@ pub fn joined(
       friendships:,
       invites:,
       group:,
+      guild:,
+      who:,
       reward_tracks:,
       daily_login:,
       generic_unlocks:,
@@ -1611,6 +1637,10 @@ pub fn joined(
               schematics:,
               generic_unlocks: set.from_list(generic_unlocks),
               worn:,
+              tradeskill_tiers: tradeskill_book.tiers(
+                book: tradeskills,
+                tables:,
+              ),
               origin:,
             )
           // The path episode of the zone the character enters. The 0x6B4 before it empties the
@@ -1753,6 +1783,9 @@ pub fn joined(
               friendships:,
               invites:,
               group:,
+              guild:,
+              trade: trade.new(),
+              who:,
               reward_tracks:,
               daily_login:,
               generic_unlocks:,
@@ -2438,6 +2471,8 @@ pub fn rejoining(
     friendships: character.friendships,
     invites: character.invites,
     group: character.group,
+    guild: character.guild,
+    who: character.who,
     reward_tracks: character.reward_tracks,
     daily_login: character.daily_login,
     generic_unlocks: character.generic_unlocks,
@@ -2492,6 +2527,8 @@ fn joining(
   friendships friendships: List(store.HeldFriendship),
   invites invites: Invites,
   group group: group.State,
+  guild guild: guild.State,
+  who who: who_list.State,
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
@@ -2555,6 +2592,8 @@ fn joining(
       friendships:,
       invites:,
       group:,
+      guild:,
+      who:,
       reward_tracks:,
       daily_login:,
       generic_unlocks:,
@@ -2948,6 +2987,8 @@ fn attachment(
         gear: 0,
         path: 0,
         title: 0,
+        guild: 0,
+        tradeskills: 0,
       )),
     )
   }

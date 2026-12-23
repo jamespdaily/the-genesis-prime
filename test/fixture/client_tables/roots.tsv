@@ -2987,6 +2987,10 @@ Spell4	55446	Reap tier 6, two health gates on the struck unit	spell_plan_apply_g
 Spell4	55447	Reap tier 7, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55448	Reap tier 8, two health gates on the struck unit	spell_plan_apply_gate_test
 Spell4	55449	Reap tier 9, two health gates on the struck unit	spell_plan_apply_gate_test
+Creature2	32778	Grond's Gate, a door migration 0107 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	32779	To Act 2 Gate, a door migration 0107 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	34155	Drokk - Door, a door migration 0107 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
+Creature2	54221	Post Drokk Forcefield, a door migration 0107 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
 Creature2	32534	Grond the Corpsemaker, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
 Creature2	32536	Slavemaster Drokk, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
 Creature2	32531	Forgemaster Trogun, which migration 0102 stands in the Ruins of Kel Voreth	kel_voreth_spawn_test, content_spawn_test, and every content load over a migrated database
@@ -3093,6 +3097,56 @@ Creature2	71447	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	75889	realm bank flag 0x10000000 (Account Depositron 90-Q)	interaction_bank_test
 Spell4	41323	Housing Escape, the spell of the housing bar Escape button (GameFormula 801, Spell4Base 25520, one effect of type 116)	activate_test, ability_book_test, game_wire_escape_test
 Creature2	6153	Generic Micro Exit Teleporter, the exit pad of the plot, activate spell 1817	game_connection_home_test
+Creature2	31736	Thayd - Guild Registrar Elwick (activationFlags 256)	guild_feature_test
+Creature2	18563	Iron Node	harvest_node_test (the harvest nodes and gathering tools)
+Creature2	24518	Iron Node	harvest_node_test (the harvest nodes and gathering tools)
+Creature2	24861	a tree of the Survivalist	harvest_node_test (the harvest nodes and gathering tools)
+Creature2	26369	a relic node	harvest_node_test (the harvest nodes and gathering tools)
+Item2	16051	Novice Chainsaw	harvest_node_test (the harvest nodes and gathering tools)
+Item2	17978	Novice Relic Blaster	harvest_node_test (the harvest nodes and gathering tools)
+Quest2	9031	a first mining quest	harvest_tool_grant_test
+Creature2	20408	Titanium Node (Mining tier 2, level 15)	tool_press_test
+Creature2	35612	harvest node the migrations give a health step	content_load_test
+Creature2	35673	harvest node the migrations give a health step	content_load_test
+Creature2	24582	harvest node the migrations give a health step	content_load_test
+Creature2	35674	harvest node the migrations give a health step	content_load_test
+Creature2	27968	harvest node the migrations give a health step	content_load_test
+Creature2	34032	harvest node the migrations give a health step	content_load_test
+Creature2	35675	harvest node the migrations give a health step	content_load_test
+Creature2	24681	harvest node the migrations give a health step	content_load_test
+Creature2	24682	harvest node the migrations give a health step	content_load_test
+Creature2	35676	harvest node the migrations give a health step	content_load_test
+Creature2	34065	harvest node the migrations give a health step	content_load_test
+Creature2	34066	harvest node the migrations give a health step	content_load_test
+Creature2	34067	harvest node the migrations give a health step	content_load_test
+Creature2	34068	harvest node the migrations give a health step	content_load_test
+Creature2	34069	harvest node the migrations give a health step	content_load_test
+Creature2	34071	harvest node the migrations give a health step	content_load_test
+Creature2	34072	harvest node the migrations give a health step	content_load_test
+Creature2	34073	harvest node the migrations give a health step	content_load_test
+Creature2	34074	harvest node the migrations give a health step	content_load_test
+Creature2	34076	harvest node the migrations give a health step	content_load_test
+Creature2	27265	harvest node the migrations give a health step	content_load_test
+Creature2	27267	harvest node the migrations give a health step	content_load_test
+Creature2	31811	harvest node the migrations give a health step	content_load_test
+Creature2	31816	harvest node the migrations give a health step	content_load_test
+QuestObjective	16237	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16310	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16313	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16316	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16234	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16330	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16333	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16384	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16247	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16375	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16378	talk objective the migrations give a gathering tool at	content_load_test
+QuestObjective	16381	talk objective the migrations give a gathering tool at	content_load_test
+Quest2	9030	quest whose talk objective gives a gathering tool	character_gather_rule_test
+Quest2	9037	quest whose talk objective gives a gathering tool	character_gather_rule_test
+Creature2	24105	person who hands out a gathering tool	character_gather_rule_test
+Creature2	32296	person who hands out a gathering tool	character_gather_rule_test
+Creature2	19964	person who hands out a gathering tool	character_gather_rule_test
 PublicEvent	401	Zombie Invasion	public_event_test
 PublicEventObjective	1665	Zombie Invasion kill objective	public_event_test
 PublicEventObjective	1666	Zombie Invasion timed objective	public_event_test
@@ -3102,3 +3156,29 @@ Item2	74331	(weapon, rune instance 2: two slots, the first typed 7)	sent_words_t
 Item2	84804	(armor, rune instance 139: one slot typed 12, level 5)	sent_words_test
 Item2	6167	item held in the bag	quest_reputation_test
 GameFormula	1024	lowest item power level with rune slots	sent_words_test
+PublicEvent	161	Ruins of Kel Voreth	dungeon_event_test
+PublicEventObjective	444	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	445	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	446	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	447	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	448	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	449	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	450	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	451	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	453	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	456	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	457	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	459	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	461	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	845	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	846	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	847	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	869	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	975	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	976	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	977	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	1695	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	3202	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	5178	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	5344	Kel Voreth objective	dungeon_event_test
+Creature2	32533	Forgemaster Trogun, veteran	dungeon_event_test

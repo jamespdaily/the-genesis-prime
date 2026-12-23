@@ -66,6 +66,7 @@ import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{
   type Item2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id, Spell4Id,
 }
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{
@@ -133,6 +134,7 @@ import genesis_prime/unit/cast/state.{
   UsedUnitDespawns, WindowEnd, WithCast, WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
+import genesis_prime/unit/cast/tool_press
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/item_use
@@ -864,6 +866,7 @@ pub fn use_item(
     Result(Nil, cast_result.CastResult),
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
+  tables tables: table_store.Tables,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   target_of target_of: fn(Int) -> activate.Target,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
@@ -880,6 +883,7 @@ pub fn use_item(
     late_check:,
     activations:,
     shortcuts:,
+    tables:,
     item_cast_of:,
     target_of:,
     in_cast_group:,
@@ -951,6 +955,7 @@ fn item_used(
     Result(Nil, cast_result.CastResult),
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
+  tables tables: table_store.Tables,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   target_of target_of: fn(Int) -> activate.Target,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
@@ -1012,7 +1017,9 @@ fn item_used(
             target:,
             activations:,
             shortcuts:,
+            tables:,
             item:,
+            place: press.item,
             item_cast_of:,
             in_cast_group:,
             spell4_id: item_checked.spell4_id.value,
@@ -1095,8 +1102,9 @@ fn activation_answered(
 
 /// The cast of an item's spell, which the item's checks let through (`item_used`): a spell
 /// that is refused by its rows is answered 285 (`shortcut_spell.item_spell_of`), a Caster-kind
-/// spell is cast on the user (`item_on_user`), and a spell of any other kind goes to the unit
-/// the press names (`item_on_a_unit`).
+/// spell is cast on the user (`item_on_user`), a gathering tool's at the node the press names
+/// (`tool_press.judged`), and a spell of any other kind goes to the unit the press names
+/// (`item_on_a_unit`).
 fn item_spell_cast(
   cast cast: State,
   caster caster: Caster,
@@ -1107,7 +1115,9 @@ fn item_spell_cast(
   target target: activate.Target,
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
+  tables tables: table_store.Tables,
   item item: Item2Id,
+  place place: ItemPlace,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
   spell4_id spell4_id: Int,
@@ -1146,6 +1156,8 @@ fn item_spell_cast(
         spell:,
         from: item_cast_of(item),
         level_refusal:,
+        primary_target: caster.unit_id,
+        target_subject: None,
       )
       |> after_the_spells_checks(late:, spell4_id:, refusal:)
       |> result.try(fn(checked) {
@@ -1159,6 +1171,46 @@ fn item_spell_cast(
         }
       })
       |> result.map(fn(checked) { #(checked, teaches, open_sets) })
+    shortcut_spell.PlayedAtAUnit(spell:) ->
+      case
+        tool_press.judged(
+          cast:,
+          caster:,
+          spell:,
+          place:,
+          unit_id:,
+          target:,
+          tables:,
+        )
+      {
+        Error(tool_press.NotInToolSlot) ->
+          Ok(
+            ActivationAnswered(
+              #(cast, [
+                Log(
+                  level: LogWarning,
+                  text: "a use of a gathering tool that is not in the tool slot is dropped: Spell4 "
+                    <> int.to_string(spell4_id),
+                ),
+              ]),
+            ),
+          )
+        Error(tool_press.Answered(result:)) -> refusal(spell4_id, result)
+        Ok(target_subject) ->
+          item_on_user(
+            cast:,
+            caster:,
+            now_ms:,
+            client_cast_id:,
+            spell:,
+            from: item_cast_of(item),
+            level_refusal:,
+            primary_target: unit_id,
+            target_subject: Some(target_subject),
+          )
+          |> after_the_spells_checks(late:, spell4_id:, refusal:)
+      }
+      |> teaching
     shortcut_spell.OnAUnit ->
       item_on_a_unit(
         cast:,
@@ -1214,9 +1266,10 @@ fn teaches_nothing_new(
   teaches != [] && list.all(teaches, set.contains(held, _))
 }
 
-/// The cast of an item's spell on the user, which the press's target does not enter (the
-/// client's picker gives the caster for a Caster kind, `0x14055bdc0`), as the caster's own
-/// cast under the verdict every cast meets.
+/// The cast of an item's spell as the caster's own cast under the verdict every cast meets:
+/// on the user, which the press's target does not enter (the client's picker gives the caster
+/// for a Caster kind, `0x14055bdc0`), or, for a gathering tool, on the node `primary_target`
+/// with its `target_subject`.
 fn item_on_user(
   cast cast: State,
   caster caster: Caster,
@@ -1225,6 +1278,8 @@ fn item_on_user(
   spell spell: Spell,
   from from: PressedFrom,
   level_refusal level_refusal: Option(cast_result.CastResult),
+  primary_target primary_target: Int,
+  target_subject target_subject: Option(prerequisite.Subject),
 ) -> Result(ActivationChecked, Refusal) {
   let spell = cast_press.shortcut_spell_of(spell:)
   let role =
@@ -1237,7 +1292,7 @@ fn item_on_user(
       client_cast_id:,
       spell:,
       role:,
-      target_subject: None,
+      target_subject:,
       level_refusal:,
     )
   {
@@ -1249,7 +1304,7 @@ fn item_on_user(
           caster:,
           spell:,
           role:,
-          primary_target: caster.unit_id,
+          primary_target:,
           dropped: activate.Dropped(
             signals: [],
             despawns: [],
@@ -1604,6 +1659,7 @@ fn aimed_shortcut(
         in_combat:,
         held:,
         unit_states:,
+        barred:,
         ..,
       )
     ->
@@ -1615,6 +1671,7 @@ fn aimed_shortcut(
         target_body: body,
         alive:,
         in_combat:,
+        barred:,
       )
   }
 }
@@ -1632,7 +1689,11 @@ fn aimed_at_a_creature(
   target_body target_body: activate.Body,
   alive alive: Bool,
   in_combat in_combat: Bool,
+  barred barred: Bool,
 ) -> Result(#(State, List(Effect)), Refusal) {
+  use <- bool.lazy_guard(when: barred, return: fn() {
+    cast_press.press_refused(press:, result: cast_result.TradeskillTier)
+  })
   use <- cast_press.unit_state_refusal(press:)
   case cast_press.life_and_combat_refusal(press:, alive:, in_combat:) {
     Some(result) -> cast_press.press_refused(press:, result:)
@@ -5012,7 +5073,8 @@ pub fn combat_left(
 /// for the current cast it cleared starts, and a held key repeats, as after any input;
 /// the casts they start are checked in turn. A condition
 /// of a type not read, a roll (none is drawn) and a creature target keep the cast, with
-/// one debug line for the spell.
+/// one debug line for the spell. `place_of` gives where a unit the player sees stands,
+/// which the arc of a caster persistence reads of the cast's primary target.
 ///
 /// The hoverboard's ride 85563 holds Ability Restriction under a persistence
 /// of "under 85562" (Prerequisite 41771), and 85562's SummonMount (type 36) is not read,
@@ -5023,10 +5085,12 @@ pub fn persisted(
   cast cast: State,
   caster caster: Caster,
   now now: Now,
+  place_of place_of: fn(Int) -> Result(Place, Nil),
 ) -> #(State, List(Effect)) {
   use <- settled(cast:, fired: False, own: [])
   let now_ms = now.monotonic_ms
-  let #(cast, ended) = persistence_ended(cast:, caster:, now_ms:, done: [])
+  let #(cast, ended) =
+    persistence_ended(cast:, caster:, now_ms:, place_of:, done: [])
   let #(cast, effects) =
     released(taken: #(cast, ended), caster:, now_ms:)
     |> continued(caster:, now_ms:)
@@ -5037,6 +5101,7 @@ pub fn persisted(
       cast:,
       caster: cast_cost.after_payments(caster:, effects:),
       now_ms:,
+      place_of:,
       done: [],
     )
   #(cast, list.append(effects, more))
@@ -5048,6 +5113,7 @@ fn persistence_ended(
   cast cast: State,
   caster caster: Caster,
   now_ms now_ms: Int,
+  place_of place_of: fn(Int) -> Result(Place, Nil),
   done done: List(Effect),
 ) -> #(State, List(Effect)) {
   let subject = cast_tick.subject_of(cast:, caster:)
@@ -5057,6 +5123,7 @@ fn persistence_ended(
       caster:,
       subject:,
       holders: cast_state.holders(cast:),
+      place_of:,
       logs: [],
     )
   case failing {
@@ -5068,6 +5135,7 @@ fn persistence_ended(
         cast:,
         caster:,
         now_ms:,
+        place_of:,
         done: list.flatten([done, logs, ended]),
       )
     }

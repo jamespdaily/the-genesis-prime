@@ -40,6 +40,7 @@ import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
 import genesis_prime/root/content/content
+import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/spawn as content_spawn
@@ -49,6 +50,7 @@ import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/creature/creature_registry
 import gleam/bool
@@ -1100,7 +1102,7 @@ pub fn world_over_content_with(
 
 /// The change of the server's settings `world_over_content_with` passes through: the game
 /// connections take the game numbers `numbers` and the game settings `game` makes of the
-/// tests' own, and the tables `tables`; with `tutorial`, also the content the load put under
+/// tests' own, the tables `tables` and the load's gathering content; with `tutorial`, also the content the load put under
 /// the settings' spawn key (the tutorial's chain, its landings and the objectives' scripts).
 pub fn game_adjusted(
   tables tables: table_store.Tables,
@@ -1109,13 +1111,14 @@ pub fn game_adjusted(
   game game: fn(GameSettings) -> GameSettings,
 ) -> fn(server.Settings) -> server.Settings {
   fn(settings: server.Settings) {
+    let key = settings.world.spawns
     let held =
       connection_state.Settings(
         ..settings.game.settings,
         numbers: numbers(settings.game.settings.numbers),
         game: game(settings.game.settings.game),
+        harvest: content_harvest.content(key:),
       )
-    let key = settings.world.spawns
     server.Settings(
       ..settings,
       game: server.Served(..settings.game, settings: case tutorial {
@@ -1583,6 +1586,25 @@ pub fn world_with_spawns_in(
   tables tables: table_store.Tables,
   time time: driven_time.Time,
 ) -> login_support.Started {
+  world_with_objects_in(
+    world_id:,
+    spawns:,
+    objects: [],
+    respawn_ms:,
+    tables:,
+    time:,
+  )
+}
+
+/// As `world_with_spawns_in`, with these static objects in that world too.
+pub fn world_with_objects_in(
+  world_id world_id: Int,
+  spawns spawns: List(creature_spawn.Spawn),
+  objects objects: List(static_object.StaticObject),
+  respawn_ms respawn_ms: Int,
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+) -> login_support.Started {
   login_support.start_with(time:, change: fn(settings) {
     server.Settings(
       ..settings,
@@ -1592,7 +1614,12 @@ pub fn world_with_spawns_in(
       ),
       world: server.World(
         ..settings.world,
-        spawns: spawn_support.key_in(world_id:, spawns:, respawn_ms:),
+        spawns: spawn_support.key_in_with_objects(
+          world_id:,
+          spawns:,
+          objects:,
+          respawn_ms:,
+        ),
       ),
     )
   })

@@ -1947,6 +1947,7 @@ pub fn a_cancel_keeps_ticks_and_an_interrupt_ends_them_test() -> Nil {
         cast: kept.state,
         caster: support.caster_in_combat(in_combat: False),
         now: support.at(ms: 3500),
+        place_of: fn(_) { Error(Nil) },
       ),
     )
   let assert Ok(#(_, effects)) = list.last(ended.steps)
@@ -2019,6 +2020,7 @@ pub fn a_cancel_keeps_ticks_and_an_interrupt_ends_them_test() -> Nil {
         cast: proxy_in_combat.state,
         caster: support.caster_in_combat(in_combat: False),
         now: support.at(ms: 3500),
+        place_of: fn(_) { Error(Nil) },
       ),
     )
   assert proxy_ended.pending == []
@@ -2089,6 +2091,7 @@ pub fn a_cancel_keeps_ticks_and_an_interrupt_ends_them_test() -> Nil {
         cast: open_in_combat.state,
         caster: support.caster_in_combat(in_combat: False),
         now: support.at(ms: 3500),
+        place_of: fn(_) { Error(Nil) },
       ),
     )
   assert open_ended.pending == []

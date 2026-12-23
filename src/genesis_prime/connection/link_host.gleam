@@ -228,9 +228,16 @@ fn to_character(
     | character_message.GroupAsked(..)
     | character_message.GroupTold(..)
     | character_message.GroupDelivered(..)
+    | character_message.GuildEntered(..)
+    | character_message.GuildAsked(..)
+    | character_message.GuildDelivered(..)
+    | character_message.TradeDelivered(..)
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
-    | character_message.Presence(..) ->
+    | character_message.Presence(..)
+    | character_message.WhoEntered
+    | character_message.WhoAsked(..)
+    | character_message.WhoFound(..) ->
       panic as "the link sends the character only Start, Stop, Pause and Resume"
   }
 }

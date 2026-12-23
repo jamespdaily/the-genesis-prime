@@ -472,7 +472,7 @@ pub const rewrap_pairs_path = "test/code_rule/rewrap_pairs.txt"
 
 /// The length of the list of mirrored pairs: a step that cuts a relay lowers it with the row it
 /// removes, and a new feature's tells raise it.
-pub const rewrap_pairs_length = 53
+pub const rewrap_pairs_length = 66
 
 const tell_route_path = "src/genesis_prime/connection/tell_route.gleam"
 
@@ -519,8 +519,10 @@ pub fn rule_name(rule rule: Rule) -> String {
   }
 }
 
-/// The modules, by path, whose service rule may ask. Empty: no service asks.
-const askers: List(String) = []
+/// The modules, by path, whose service rule may ask: the guilds service's asks the store.
+const askers: List(String) = [
+  "src/genesis_prime/platform/guilds/guilds_service.gleam",
+]
 
 /// The files that may make a character id, each with its reason.
 pub const character_id_makers = [
@@ -622,6 +624,7 @@ pub const unit_fact_features = [
   #("character/group/group", [
     0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446, 0x0453,
   ]),
+  #("character/guild/guild", [0x0481, 0x04B1]),
   #("character/mail/mail", [0x0168, 0x0122, 0x011E]),
   #("character/support/report", [0x0830, 0x0833, 0x06C5]),
   #("character/keys/keys", [0x0570, 0x056F, 0x0571]),
@@ -637,6 +640,8 @@ pub const unit_fact_features = [
   #("character/loot_bag", [0x015E]),
   #("character/challenge/challenge", [0x00C5]),
   #("character/account_inventory", [0x0839]),
+  #("character/who_list", [0x0959]),
+  #("character/trade/trade", [0x0192, 0x018C, 0x0191, 0x018F]),
 ]
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it

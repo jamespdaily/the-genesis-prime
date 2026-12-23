@@ -32,8 +32,10 @@
 ////   row lock inside its statement: three; a chat leave, kick, mute, moderator or password
 ////   change's channel row lock, then a member row another transaction holds: two; a pass's
 ////   channel row lock, the old owner's row and the target's row: three; a character's delete's
-////   character row lock, one wait for each of its channels' row locks, then the delete's own
-////   rows: the count of its channels and two); and a server stop shortens the asker's bound after the ask was made,
+////   character row lock, one wait for each of its channels' row locks, its guild's row lock,
+////   then the delete's own rows: the count of its channels and three; a founding's character
+////   row lock, then its guild's name behind another transaction's uncommitted insert of the
+////   same name: two); and a server stop shortens the asker's bound after the ask was made,
 ////   which the worker does not learn, so a worker behind a held row can be ended by the stop
 ////   before its limit, and its backend waits as before, on a node that is stopping.
 //// - **Failures.** `attempt` maps pog's `ConnectionUnavailable`,
@@ -125,28 +127,30 @@ import genesis_prime/platform/store/store.{
   AchievementsNotHeld, AchievementsRefused, AchievementsSaved, ActionSetRefused,
   ActionSlotRow, ActiveQuest, AddFriendship, Added, AlreadyStored, AmpRow, Bind,
   BindNotHeld, BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath,
-  Character, CharacterCreated, CharacterDeleted, CharacterFound, CharacterLoaded,
-  CharacterNotFound, CharacterRenamed, ChargesFilled, CreateCharacter,
-  CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter, DeleteItem,
-  Deleted, ExperienceRefused, FillCharges, FindAccount, FindCharacterByName,
-  ForAchievements, ForBind, ForFriendships, ForInfo, ForItems, ForLogin, ForMove,
-  ForPathMissions, ForSchematics, ForSelect, ForTradeskills, ForWorld, Friend,
-  FriendAndRival, FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
-  FriendshipRefused, FriendshipSaved, Friendships, HealthRefused, HeldCurrency,
-  HeldItem, Ignore, Info, InfoNotFound, ItemMade, ItemWords, Items,
-  ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters, Listed,
-  ListedCharacter, LoadCharacter, Login, MergeItems, Move, MoveFromSatchel,
-  MoveItems, MoveToSatchel, NameBreaksRule, NameStands, NameTaken, NeedsRename,
-  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
-  NotHeld, NotTheAccounts, NothingSaved, PathMissions, PathMissionsAlreadyStored,
-  PathMissionsNotHeld, PathMissionsRefused, PathMissionsSaved, PlaceRefused,
-  PlaceSaved, QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter,
-  Renamed, RetypeFriendship, Rival, SaveAchievements, SaveBindPoint,
-  SavePathMissions, SavePlace, SaveRefused, SaveTradeskills, SchematicRefused,
-  Schematics, Select, SellToVendor, SetAccountCurrency, SetCurrency,
-  SetFriendshipNote, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
-  TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
-  TurnedIn, Unavailable, UnlockPath, UnsetItem, UsedSpawn, World,
+  Character, CharacterCreated, CharacterDeleted, CharacterDeletedFromGuild,
+  CharacterFound, CharacterLoaded, CharacterNotFound, CharacterRenamed,
+  ChargesFilled, CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet,
+  DeleteCharacter, DeleteItem, Deleted, ExperienceRefused, FillCharges,
+  FindAccount, FindCharacterByName, ForAchievements, ForBind, ForFriendships,
+  ForInfo, ForItems, ForLogin, ForMove, ForPathMissions, ForSchematics,
+  ForSelect, ForTradeskills, ForWorld, Friend, FriendAndRival,
+  FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
+  FriendshipRefused, FriendshipSaved, Friendships, GuildLeaderRefused,
+  HealthRefused, HeldCurrency, HeldItem, Ignore, Info, InfoNotFound, ItemMade,
+  ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters,
+  Listed, ListedCharacter, LoadCharacter, Login, MergeItems, Move,
+  MoveFromSatchel, MoveItems, MoveToSatchel, NameBreaksRule, NameStands,
+  NameTaken, NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot,
+  NoSuchAccount, NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved,
+  PathMissions, PathMissionsAlreadyStored, PathMissionsNotHeld,
+  PathMissionsRefused, PathMissionsSaved, PlaceRefused, PlaceSaved,
+  QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
+  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePathMissions,
+  SavePlace, SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
+  SellToVendor, SetAccountCurrency, SetCurrency, SetFriendshipNote, SpendItem,
+  SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
+  TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
+  UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import gleam/bool
 import gleam/dynamic/decode
@@ -171,6 +175,12 @@ const character_name_unique = "character_name_unique"
 /// The table's check that a name is a full name by the client's text rule 0
 /// (migration 0014), which a create or a rename refused is a name that breaks it.
 const character_name_follows_rule_0 = "character_name_follows_rule_0"
+
+/// The unique index on a guild's type and folded name (migration 0106), which a founding
+/// refused is a name another guild holds.
+const guild_name_per_type = "guild_name_per_type"
+
+const guild_rank_name = "guild_rank_name"
 
 /// The table's check that a saved health is not below 0 (migration 0017).
 const character_health_is_not_negative = "character_health_is_not_negative"
@@ -409,6 +419,8 @@ pub fn mapped_constraints() -> List(String) {
     account_key_binding_action_id_fits_14_bits,
     character_key_binding_action_id_fits_14_bits,
     character_input_key_set_is_3_or_4,
+    guild_name_per_type,
+    guild_rank_name,
     ..list.append(quest_checks, action_set_checks)
   ]
 }
@@ -678,6 +690,8 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Residence(request:) ->
       residence(pool, request)
       |> result.map(store.ForResidence)
+    store.Guilds(request:) ->
+      guilds(pool, request) |> result.map(store.ForGuilds)
   }
   result.unwrap(answer, Unavailable)
 }
@@ -5676,10 +5690,12 @@ type CreateRow {
 
 /// Deletes the account's character with the id, which the statement names the account for too,
 /// after the character's row lock (lock_character_for_save.sql, so a join of the character
-/// that is in flight ends first) and the row locks of its custom chat channels
+/// that is in flight ends first), the row locks of its custom chat channels
 /// (lock_character_chat_channels.sql): the delete removes member rows, and the table's trigger
-/// that keeps a channel whole must decide on rows no leave, kick, pass or join is changing.
-/// `Error(Nil)` when the database is away.
+/// that keeps a channel whole must decide on rows no leave, kick, pass or join is changing,
+/// and the row lock of its guild (lock_guild_of_character.sql). The guild and the rank are
+/// read after that lock (find_guild_of_character.sql): the leader of a guild is not deleted,
+/// another member's row goes with the character. `Error(Nil)` when the database is away.
 fn delete_character(
   pool pool: Pool,
   account_id account_id: AccountId,
@@ -5687,7 +5703,7 @@ fn delete_character(
 ) -> Result(DeleteAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  use rows <- result.map(
+  use answers <- result.map(
     query(fn() {
       in_transaction(pool, fn(connection) {
         use _ <- result.try(sql.lock_character_for_save(
@@ -5700,14 +5716,283 @@ fn delete_character(
           character_id,
           account_id,
         ))
-        sql.delete_character(connection, character_id, account_id)
+        use _ <- result.try(sql.lock_guild_of_character(
+          connection,
+          character_id,
+          account_id,
+        ))
+        use guild <- result.try(sql.find_guild_of_character(
+          connection,
+          character_id,
+          account_id,
+        ))
+        case guild.rows {
+          [sql.FindGuildOfCharacterRow(rank_index: 0, ..)] ->
+            Ok(one(GuildLeaderRefused))
+          rows -> {
+            use deleted <- result.try(sql.delete_character(
+              connection,
+              character_id,
+              account_id,
+            ))
+            case deleted.rows, rows {
+              [], _ -> Ok(one(NoSuchCharacter))
+              [_], [] -> Ok(one(CharacterDeleted))
+              [_], [sql.FindGuildOfCharacterRow(guild_id:, ..)] ->
+                Ok(
+                  one(
+                    CharacterDeletedFromGuild(guild_id: store.GuildId(guild_id)),
+                  ),
+                )
+              _, _ ->
+                panic as "a character id is unique, and it is in one guild at most"
+            }
+          }
+        }
       })
     }),
   )
-  case rows {
-    [_] -> CharacterDeleted
-    [] -> NoSuchCharacter
-    _ -> panic as "a character id is unique, so a delete removes at most one"
+  case answers {
+    [answer] -> answer
+    _ -> panic as "a delete gives one answer"
+  }
+}
+
+/// One value as the rows of a statement that gave it.
+fn one(value: value) -> pog.Returned(value) {
+  pog.Returned(count: 1, rows: [value])
+}
+
+/// Runs one of the guild requests.
+fn guilds(
+  pool: Pool,
+  request: store.GuildsRequest,
+) -> Result(store.GuildsAnswer, Nil) {
+  case request {
+    store.SettleGuilds(characters:) -> settle_guilds(pool, characters)
+    store.ReadGuildRoster(guild_id: store.GuildId(guild_id)) -> {
+      use rows <- result.map(
+        query(fn() { in_transaction(pool, sql.load_guild_roster(_, guild_id)) }),
+      )
+      store.GuildRosterRead(list.map(rows, roster_row))
+    }
+    store.CountGuildMembers(guild_id: store.GuildId(guild_id)) -> {
+      use rows <- result.map(
+        query(fn() {
+          in_transaction(pool, sql.count_guild_members(_, guild_id))
+        }),
+      )
+      case rows {
+        [sql.CountGuildMembersRow(member_count:)] ->
+          store.GuildMembersCounted(member_count:)
+        _ -> panic as "a count gives one row"
+      }
+    }
+    store.FoundGuild(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      name:,
+      ranks:,
+      currency_type_id:,
+      held:,
+      cost:,
+    ) ->
+      found_guild(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        name:,
+        ranks:,
+        currency_type_id:,
+        held:,
+        cost:,
+      )
+  }
+}
+
+fn roster_row(row: sql.LoadGuildRosterRow) -> store.GuildMemberRow {
+  store.GuildMemberRow(
+    character_id: store.character_id(row.character_id),
+    rank_index: row.rank_index,
+    name: row.name,
+    gender: row.gender,
+    class_id: ClassId(row.class_id),
+    path: row.path,
+    level: row.level,
+    last_saved_ms: row.last_saved_ms,
+    note: row.note,
+  )
+}
+
+/// Raises the guild writer's epoch (raise_guild_writer_epoch.sql) and then reads each
+/// character's standing, in one transaction, so the standings are read after every write that
+/// named an older epoch has committed or will change nothing.
+fn settle_guilds(
+  pool: Pool,
+  characters: List(CharacterId),
+) -> Result(store.GuildsAnswer, Nil) {
+  let ids = list.map(characters, store.character_id_number)
+  use answers <- result.map(
+    query(fn() {
+      in_transaction(pool, fn(connection) {
+        use raised <- result.try(sql.raise_guild_writer_epoch(connection))
+        let epoch = case raised.rows {
+          [sql.RaiseGuildWriterEpochRow(epoch:)] -> epoch
+          _ -> panic as "the writer's table holds one row"
+        }
+        use standings <- result.try(sql.load_guild_standings(connection, ids))
+        use ranks <- result.map(sql.load_guild_ranks(
+          connection,
+          list.map(standings.rows, fn(row) { row.guild_id }) |> list.unique,
+        ))
+        one(#(epoch, standings.rows, ranks.rows))
+      })
+    }),
+  )
+  let #(epoch, standings, ranks) = case answers {
+    [answer] -> answer
+    _ -> panic as "a settle gives one answer"
+  }
+  store.GuildsSettled(
+    epoch:,
+    standings: list.map(characters, fn(character_id) {
+      let number = store.character_id_number(character_id)
+      let standing =
+        list.find(standings, fn(row) { row.character_id == number })
+        |> result.map(standing(_, ranks))
+        |> option.from_result
+      store.CharacterStanding(character_id:, standing:)
+    }),
+  )
+}
+
+fn standing(
+  row: sql.LoadGuildStandingsRow,
+  ranks: List(sql.LoadGuildRanksRow),
+) -> store.GuildStanding {
+  let ranks =
+    list.filter_map(ranks, fn(rank) {
+      case rank.guild_id == row.guild_id {
+        True ->
+          Ok(store.GuildRank(
+            rank_index: rank.rank_index,
+            name: rank.name,
+            permissions: rank.permissions,
+          ))
+        False -> Error(Nil)
+      }
+    })
+  store.GuildStanding(
+    guild_id: store.GuildId(row.guild_id),
+    name: row.guild_name,
+    message_of_the_day: row.message_of_the_day,
+    info_message: row.info_message,
+    created_ms: row.created_ms,
+    ranks:,
+    member_count: row.member_count,
+    member: store.GuildMemberRow(
+      character_id: store.character_id(row.character_id),
+      rank_index: row.rank_index,
+      name: row.name,
+      gender: row.gender,
+      class_id: ClassId(row.class_id),
+      path: row.path,
+      level: row.level,
+      last_saved_ms: row.last_saved_ms,
+      note: row.note,
+    ),
+  )
+}
+
+/// Why a founding changed nothing.
+type Unfounded {
+  FounderIsAMember
+  FounderMoved
+  FoundingFailed(error: pog.QueryError)
+}
+
+fn failed(result: Result(a, pog.QueryError)) -> Result(a, Unfounded) {
+  result.map_error(result, FoundingFailed)
+}
+
+/// Founds a guild in one transaction: the founder's row lock, then that it is in no guild, the
+/// debit (set_currency.sql, which changes nothing for another login or another total), the
+/// guild, its ranks and the founder as its member of rank 0.
+fn found_guild(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  name name: String,
+  ranks ranks: List(store.GuildRank),
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  cost cost: Int,
+) -> Result(store.GuildsAnswer, Nil) {
+  let character_id = store.character_id_number(character_id)
+  let founding = fn(connection) {
+    use _ <- result.try(
+      failed(sql.lock_character_for_save(connection, character_id, account_id)),
+    )
+    use member <- result.try(
+      failed(sql.find_guild_of_founder(connection, character_id)),
+    )
+    use <- bool.guard(member.rows != [], Error(FounderIsAMember))
+    use paid <- result.try(
+      failed(sql.set_currency(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        currency_type_id,
+        held,
+        held - cost,
+      )),
+    )
+    use <- bool.guard(paid.rows == [], Error(FounderMoved))
+    use made <- result.try(failed(sql.insert_guild(connection, name)))
+    let guild_id = case made.rows {
+      [sql.InsertGuildRow(guild_id:)] -> guild_id
+      _ -> panic as "an insert gives the row it made"
+    }
+    use _ <- result.try(
+      failed(sql.insert_guild_ranks(
+        connection,
+        guild_id,
+        list.map(ranks, fn(rank) { rank.rank_index }),
+        list.map(ranks, fn(rank) { rank.name }),
+        list.map(ranks, fn(rank) { rank.permissions }),
+      )),
+    )
+    use _ <- result.map(
+      failed(sql.insert_guild_member(connection, guild_id, character_id, 0)),
+    )
+    store.GuildFounded(guild_id: store.GuildId(guild_id))
+  }
+  let attempted =
+    attempt(fn() {
+      case in_unit(pool, founding) {
+        Ok(founded) -> Ok(one(founded))
+        Error(pog.TransactionRolledBack(FounderIsAMember)) ->
+          Ok(one(store.FounderInGuild))
+        Error(pog.TransactionRolledBack(FounderMoved)) ->
+          Ok(one(store.FounderNotHeld))
+        Error(pog.TransactionRolledBack(FoundingFailed(error:)))
+        | Error(pog.TransactionQueryError(error)) -> Error(error)
+      }
+    })
+  case attempted {
+    Ok([answer]) -> Ok(answer)
+    Ok(_) -> panic as "a founding gives one answer"
+    Error(Unreachable) -> Error(Nil)
+    Error(Refused(constraint:, ..)) if constraint == guild_name_per_type ->
+      Ok(store.GuildNameHeld)
+    Error(Refused(constraint:, ..)) if constraint == guild_rank_name ->
+      Ok(store.RankNamesAlike)
+    Error(Refused(constraint:, ..)) -> Ok(store.GuildRefused(constraint:))
+    Error(Unexpected(error:)) -> exit_with(error)
   }
 }
 

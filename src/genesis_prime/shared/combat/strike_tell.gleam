@@ -334,9 +334,12 @@ pub fn player_sender(tell tell: Tell) -> Result(UnitAddress, Nil) {
     | step.CharacterNamed(..)
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
+    | step.GuildChannel(..)
     | step.WhoIndex
     | step.WhoTable
-    | step.Groups -> Error(Nil)
+    | step.Groups
+    | step.Guilds
+    | step.Trades -> Error(Nil)
   }
 }
 
@@ -388,6 +391,22 @@ pub type Outcome {
   Deflected(gates_passed: List(Int))
   /// The creature took no strike.
   Refused(why: Refusal)
+}
+
+/// The outcome of a strike that landed, met the immunity or was deflected, naming the effect
+/// ids of the gates the creature passed. A refusal passes none.
+pub fn with_gates_passed(
+  outcome outcome: Outcome,
+  gates_passed gates_passed: List(Int),
+) -> Outcome {
+  case outcome {
+    Landed(descriptions:, controls:, armor_removed:, stack:, ..) ->
+      Landed(descriptions:, controls:, armor_removed:, gates_passed:, stack:)
+    Immune(controls:, armor_removed:, stack:, ..) ->
+      Immune(controls:, armor_removed:, gates_passed:, stack:)
+    Deflected(..) -> Deflected(gates_passed:)
+    Refused(..) -> outcome
+  }
 }
 
 /// The struck unit's answer to the strike of `key`.

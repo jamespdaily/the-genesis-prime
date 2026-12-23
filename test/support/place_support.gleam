@@ -42,6 +42,18 @@ pub fn at(
   place
 }
 
+/// `metres` east of the live character's place.
+pub fn east_of_live(metres: Float) -> Place {
+  let live = live_character_place()
+  at(
+    world_id: 3460,
+    world_zone_id: 6009,
+    x: start_place.x(live) +. metres,
+    y: start_place.y(live),
+    z: start_place.z(live),
+  )
+}
+
 /// The place is in the world and zone, at the point, or the test fails with `reason`.
 pub fn assert_place(
   place place: Place,

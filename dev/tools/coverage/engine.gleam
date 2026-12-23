@@ -731,9 +731,9 @@ fn messages() -> EngineDeclaration {
         fact_key: "opcode.0x180",
       ),
       Missing(
-        type_number: 0x018F,
-        reason: "the trade it cancels, begun by 0x192, is not built",
-        fact_key: "opcode.0x18f",
+        type_number: 0x0192,
+        reason: "the invite is answered, but its items and credits are not offered, committed or swapped (the client's 0x18d, an item offered, 0x190, the commit, 0x194, an item taken back, and 0x197, the credits, are not taken), and whether either side rides is not read, since no player of this server rides",
+        fact_key: "opcode.0x192",
       ),
       Missing(
         type_number: 0x0248,
@@ -872,11 +872,11 @@ fn public_event_objectives() -> EngineDeclaration {
     ),
     handled: Listed(ids: public_event.handled_types()),
     partial: list.map(public_event.handled_types(), fn(type_number) {
-      Missing(
-        type_number:,
-        reason: "only in an event the start rule starts",
-        fact_key:,
-      )
+      let reason = case type_number {
+        9 | 25 -> "only as a step or the timer bonus a dungeon's record names"
+        _ -> "only in an event the start rule starts"
+      }
+      Missing(type_number:, reason:, fact_key:)
     }),
     unread_rows: no_unread_rows,
     unreachable_rows: no_unreachable_rows,
@@ -906,7 +906,6 @@ const unrun_objective_kinds = [
   #(6, "ParticipantsInTriggerVolume"),
   #(7, "InteractDepot"),
   #(8, "KillEventObjectiveUnit"),
-  #(9, "ScriptWithoutCount"),
   #(10, "KillOtherTeam"),
   #(11, "ControlPointDefend"),
   #(12, "DefendObjectiveUnits"),
@@ -921,7 +920,6 @@ const unrun_objective_kinds = [
   #(22, "VirtualCollect"),
   #(23, "ContestedArea"),
   #(24, "State"),
-  #(25, "ScriptWithoutMax"),
   #(26, "GatherResource"),
   #(27, "CapturePointDefend"),
   #(28, "28, which has no registered name,"),

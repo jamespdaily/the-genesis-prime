@@ -41,6 +41,7 @@ import genesis_prime/platform/client_connection.{type Bucket}
 import genesis_prime/platform/digest
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/group_registry
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/health/health.{type Target, LookSettings, Target}
 import genesis_prime/platform/health/look
 import genesis_prime/platform/health/looker
@@ -62,6 +63,7 @@ import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
@@ -601,7 +603,12 @@ pub fn settings(
     sessions: process.new_name("sessions"),
     sessions_shutdown_ms: 5000,
     groups: process.new_name("groups"),
+    guilds: process.new_name("guilds"),
     groups_shutdown_ms: 5000,
+    guilds_shutdown_ms: 5000,
+    guilds_limits: guilds_rule.rule().settings,
+    trades: process.new_name("trades"),
+    trades_shutdown_ms: 5000,
     registry: registry.new(),
     service_time: service_shell.real_time(),
     who: who(),
@@ -911,6 +918,7 @@ fn game(
       vendors: content_vendor.vendors(key: spawns),
       drops: content_creature_drop.lists(key: spawns),
       bag_contents: content_loot_bag_content.contents(key: spawns),
+      harvest: content_harvest.content(key: spawns),
       creature_sets: content_creature_set.sets(key: spawns),
       numbers: content_game_number.numbers(key: spawns),
       visibility: content_spawn.visibility(key: spawns),

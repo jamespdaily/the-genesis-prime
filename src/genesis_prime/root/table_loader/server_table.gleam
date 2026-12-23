@@ -49,6 +49,7 @@ import genesis_prime/data/table/faction2_relationship
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/generic_unlock_entry
 import genesis_prime/data/table/generic_unlock_set
+import genesis_prime/data/table/guild_standard_part
 import genesis_prime/data/table/housing_build
 import genesis_prime/data/table/housing_map_info
 import genesis_prime/data/table/housing_neighborhood_info
@@ -127,6 +128,7 @@ import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/taxi_route
 import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/tradeskill
+import genesis_prime/data/table/tradeskill_harvesting_info
 import genesis_prime/data/table/tradeskill_material
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/tradeskill_tier
@@ -232,6 +234,8 @@ import genesis_prime/root/table_loader/requirement
 ///   experience and credits a quest gives (genesis_prime/character/quest/quest_turn_in).
 /// - TargetGroup: the units a kill objective counts (genesis_prime/data/world/target_group).
 /// - Tradeskill: the tradeskills a learn may name and which of them a trainer teaches, by the flags (genesis_prime/character/tradeskill/tradeskill_book).
+/// - TradeskillHarvestingInfo: the tier and prerequisite of each harvest node
+///   (genesis_prime/shared/creature/harvest_node).
 /// - TradeskillMaterial: the item each supply satchel slot counts (genesis_prime/character/item/supply_satchel).
 /// - TradeskillSchematic2: the item a type 33 objective counts (genesis_prime/character/quest/objective).
 /// - TradeskillTier: the tradeskill and tier a type 19 prerequisite compares (genesis_prime/shared/quest/prerequisite).
@@ -285,6 +289,7 @@ import genesis_prime/root/table_loader/requirement
 /// - WorldLocation2: the start places (genesis_prime/data/world/start_place).
 /// - InputAction: the actions a key set may bind (genesis_prime/character/keys/keys).
 /// - WorldZone: the top zone of each zone (genesis_prime/shared/player/top_zone).
+/// - GuildStandardPart: the parts a new guild's standard may name (genesis_prime/character/guild/founding).
 pub fn entries() -> List(store.Entry) {
   [
     account_currency_type.entry(),
@@ -330,6 +335,7 @@ pub fn entries() -> List(store.Entry) {
     game_formula.entry(),
     generic_unlock_entry.entry(),
     generic_unlock_set.entry(),
+    guild_standard_part.entry(),
     housing_build.entry(),
     housing_map_info.entry(),
     housing_neighborhood_info.entry(),
@@ -405,6 +411,7 @@ pub fn entries() -> List(store.Entry) {
     taxi_route.entry(),
     telegraph_damage.entry(),
     tradeskill.entry(),
+    tradeskill_harvesting_info.entry(),
     tradeskill_material.entry(),
     tradeskill_schematic2.entry(),
     tradeskill_tier.entry(),
