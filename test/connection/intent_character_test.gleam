@@ -28,6 +28,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
 import genesis_prime/character/trade/trade
+import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
 import genesis_prime/data/message/account_item_take_request.{
@@ -116,6 +117,11 @@ import genesis_prime/data/message/supply_satchel_move_in.{SupplySatchelMoveIn}
 import genesis_prime/data/message/supply_satchel_move_out.{SupplySatchelMoveOut}
 import genesis_prime/data/message/take_loot.{TakeLoot}
 import genesis_prime/data/message/title_show_request.{TitleShowRequest}
+import genesis_prime/data/message/tradeskill_additive_add.{TradeskillAdditiveAdd}
+import genesis_prime/data/message/tradeskill_craft_abandon.{
+  TradeskillCraftAbandon,
+}
+import genesis_prime/data/message/tradeskill_grid_craft.{TradeskillGridCraft}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
@@ -153,6 +159,20 @@ type Row {
 }
 
 fn rows() -> List(Row) {
+  let grid_start =
+    TradeskillGridCraft(
+      client_cast_id: 0,
+      station_unit_id: 0x12346,
+      schematic_id: 272,
+      count: 1,
+      catalyst_item2_id: 0,
+    )
+  let additive =
+    TradeskillAdditiveAdd(
+      station_unit_id: 0x12346,
+      additive_item2_id: 131_073,
+      catalyst_item2_id: 0,
+    )
   let place = ItemPlace(location: 1, bag_index: 4)
   let other = ItemPlace(location: 1, bag_index: 9)
   let line =
@@ -566,6 +586,27 @@ fn rows() -> List(Row) {
       ),
       Refused,
       "0x0857, learn tradeskill 13 and drop 12",
+    ),
+    Row(
+      0x0851,
+      bit_stream.must(grid_start, tradeskill_grid_craft.encode),
+      character.GridCraft(asked: grid_craft.Starts(press: grid_start)),
+      Refused,
+      "0x0851, the start of a grid craft at a station",
+    ),
+    Row(
+      0x084A,
+      bit_stream.must(additive, tradeskill_additive_add.encode),
+      character.GridCraft(asked: grid_craft.Adds(press: additive)),
+      Refused,
+      "0x084A, an additive to the grid craft held",
+    ),
+    Row(
+      0x084D,
+      bit_stream.must(TradeskillCraftAbandon, tradeskill_craft_abandon.encode),
+      character.GridCraft(asked: grid_craft.Abandons),
+      NothingToCut,
+      "0x084D, the abandon of the grid craft held: the body is empty",
     ),
     Row(
       0x0597,

@@ -1319,14 +1319,13 @@ fn work_order_with_schematics(
 
 /// TradeskillSchematic2 rows 272 and 273 (parent 272) make different items, 14840 and
 /// 14841; Jabbithole names the variant's own item for 27 of 27 variant schematics (the
-/// marked retail source). The fixture holds neither schematic, so two are added with the
-/// fixture's Item2 rows 21484 (the variant's output) and 3993 (the parent's).
+/// marked retail source). The fixture holds both schematics and both items, so none is added.
 pub fn settle_counts_a_variant_schematic_by_its_own_output_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- work_order_with_schematics(
     schematic_id: 273,
     count: 3,
-    added: [#(272, 3993, 0), #(273, 21_484, 272)],
+    added: [],
     items_added: [],
   )
   let log =
@@ -1336,7 +1335,7 @@ pub fn settle_counts_a_variant_schematic_by_its_own_output_test() -> Nil {
   assert settled(
       log:,
       tables:,
-      items: [held(item: 3993, at: 1, slot: 0, stack: 3)],
+      items: [held(item: 14_840, at: 1, slot: 0, stack: 3)],
       zones: [],
     )
     == Advanced(log:, effects: [])
@@ -1344,7 +1343,7 @@ pub fn settle_counts_a_variant_schematic_by_its_own_output_test() -> Nil {
   assert settled(
       log:,
       tables:,
-      items: [held(item: 21_484, at: 1, slot: 0, stack: 3)],
+      items: [held(item: 14_841, at: 1, slot: 0, stack: 3)],
       zones: [],
     ).effects
     == [
