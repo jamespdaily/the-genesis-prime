@@ -170,6 +170,7 @@ fn outside_the_world(
         | option.Some(character_ask.UnlockingGeneric(..))
         | option.Some(character_ask.OpeningBag(..))
         | option.Some(character_ask.Crafting(..))
+        | option.Some(character_ask.Gathering(..))
         | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
         | option.Some(character_ask.SavingPathMissions(..))

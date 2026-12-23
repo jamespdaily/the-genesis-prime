@@ -118,7 +118,8 @@ fn outcome_of(
     Error(Nil) -> Refused(reason: "no Spell4 row: the client sends nothing")
     Ok(_) ->
       case shortcut_spell.item_spell_of(shortcuts:, spell4_id:) {
-        shortcut_spell.PlayedOnUser(..) -> Played
+        shortcut_spell.PlayedOnUser(..) | shortcut_spell.PlayedAtAUnit(..) ->
+          Played
         shortcut_spell.NotBuilt(why:) -> Refused(reason: reason_of(why:))
         shortcut_spell.OnAUnit ->
           case activate.planned_of(activations:, spell4_id:) {

@@ -76,6 +76,12 @@ pub fn a_cast_agrees_unless_a_refusal_is_certain_and_no_answer_differs_test() ->
     )
     != Agrees
     as "no answer is not what the client's rows allow"
+  assert agreement(
+      item: 26_828,
+      answer: Used(cast: spell_answer.NoAnswer, item: Kept),
+    )
+    == Gap(agree.ToolOutOfSlot)
+    as "item 26828, a gathering tool with no equip slot, is used from a bag, which the server drops"
 }
 
 /// A 285 is the server's own not-built path. It is a gap of its own where the rows name no

@@ -53,6 +53,7 @@ import genesis_prime/shared/creature/creature_kind.{type Kinds, Kinds}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_unit_type.{Turret}
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn.{
   type Row, type Selection, Dead, FriendlyToBoth,
 }
@@ -162,9 +163,10 @@ fn left_out(
   found.1
 }
 
-pub fn only_nonplayer_rows_start_and_every_other_type_is_counted_for_the_coverage_test() -> Nil {
+pub fn only_creature_and_node_rows_start_and_every_other_type_is_counted_for_the_coverage_test() -> Nil {
   use <- owned_test.run(5000)
   // 0x140649e20: type 0 is NonPlayer, 2 Destructible, 5 Harvest (`world_data.entity_type`).
+  // The Battle Beast names no TradeskillHarvestingInfo row, so a Harvest row of it is no node.
   let selection =
     selected(rows: [
       spawn_support.beast_row(number: 1),
@@ -178,8 +180,14 @@ pub fn only_nonplayer_rows_start_and_every_other_type_is_counted_for_the_coverag
   assert list.sort(coverage.other_types, fn(first, second) {
       int.compare(first.0, second.0)
     })
-    == [#(2, 1), #(5, 2)]
-    as "each other type counted: one Destructible and two Harvest"
+    == [#(2, 1)]
+    as "each other type counted: one Destructible"
+  assert left_out(
+      selection:,
+      reason: spawn.UnservedNode(why: harvest_node.NoHarvestingInfo),
+    )
+    == 2
+    as "the two Harvest rows are counted as nodes the server does not serve"
 }
 
 // ------------------------------------------- static objects
@@ -533,8 +541,14 @@ pub fn other_unit_types_stay_out_and_the_coverage_counts_static_objects_by_type_
     as "only the static types load as objects"
   let assert [world_22, world_3460] = selection.coverage
     as "two worlds, in world order"
-  assert world_3460.other_types == list.map(others, fn(type_) { #(type_, 1) })
+  assert world_3460.other_types == [#(2, 1), #(9, 1)]
     as "each other type counted, by type"
+  assert list.key_find(
+      world_3460.left_out,
+      spawn.UnservedNode(why: harvest_node.NoHarvestingInfo),
+    )
+    == Ok(1)
+    as "the type 5 row of a creature that is no node is left out with its reason"
   assert world_3460.objects_sent
     == list.zip(spawn.object_types, [0, 0, 2, 1, 0, 0, 0, 1, 1])
     as "world 3460's objects sent, by type"
