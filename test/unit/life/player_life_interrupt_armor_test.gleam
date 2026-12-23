@@ -54,6 +54,7 @@ import gleam/option.{None}
 import root/unit_take_support
 import shared/creature/spawn_support
 import shared/spell/crowd_control_support
+import support/character_tables
 import support/properties_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -643,6 +644,7 @@ pub fn a_worn_armor_is_cut_to_the_maximum_when_a_grant_ends_test() -> Nil {
     == [
       connection_frames.own_unit_frame(
         entered: unit,
+        tables: character_tables.shared(),
         now:,
         written: OwnInterruptArmor(armor: 1),
       ),
