@@ -10,7 +10,7 @@ checked against its reader: a body is built from the schema (arrays of 0 and 2 e
 number 1, so that a count or flag the schema misses makes the client read on) and every read is compared. A message the
 client sends is checked against its writer: the writer runs on a zeroed record, then with single bytes of the record set
 to 1 or to a union's kind, with address 0 mapped so that a null array or text pointer reads as zeros; every run's output
-must read back under the schema, and every array and every union variant must be written by some run. `both` is
+must read back under the schema, and every array, whole frame and union variant must be written by some run. `both` is
 checked both ways. It prints a line for each message that differs (DIFFERS), that the machine could not run (FAULT)
 or that the search could not compare (NOT COMPARED), then a summary. Exit 1 for a DIFFERS or a FAULT, 2 for a
 missing client, venv or schema or an unknown id.
@@ -301,9 +301,10 @@ def unions_of(schema, fields):
 
 
 def parts_of(schema, fields):
-    """Every array and union variant a message can hold, as {key walk adds to covered: name}: what some write must
-    show."""
-    parts = {id(f): "array %s" % f["name"] for f in reached(schema, fields) if f["kind"] == "array"}
+    """Every array, whole frame and union variant a message can hold, as {key added to covered: name}: what some write
+    must show."""
+    kinds = {"array": "array", "whole_frame": "whole frame"}
+    parts = {id(f): "%s %s" % (kinds[f["kind"]], f["name"]) for f in reached(schema, fields) if f["kind"] in kinds}
     for union in unions_of(schema, fields):
         parts.update({(union["name"], v["tag"]): "%s kind %d" % (union["name"], v["tag"]) for v in union["variants"]})
     return parts
@@ -433,6 +434,8 @@ def read_back(schema, message, written):
 
     def take(path, kind, width, role, field):
         start, width = stream.take(path, kind, width)
+        if kind == "frame" and width:
+            covered.add(id(field))
         return bits(written.output >> start, width)
 
     def variant(union, path):

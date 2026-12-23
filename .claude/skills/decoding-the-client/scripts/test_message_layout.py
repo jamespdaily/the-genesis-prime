@@ -39,14 +39,24 @@ def check(*ids: int, schema: str | None = None) -> tuple[int, list[str], str]:
     return done.returncode, lines[:-1], summary
 
 
-def altered(message_id: int, change) -> str:
-    """The schema's text with the field rows of one message passed through `change`."""
-    text = SCHEMA.read_text(encoding="utf-8")
-    block = re.search(r"^id = 0x%04X\n.*?(?=^\[\[|\Z)" % message_id, text, re.M | re.S)
+def altered(key: int | str, change, text: str | None = None) -> str:
+    """The schema's text, or `text`, with the lines of one block passed through `change`: a message by its id, a record
+    or union by its name."""
+    text = SCHEMA.read_text(encoding="utf-8") if text is None else text
+    head = "id = 0x%04X" % key if isinstance(key, int) else 'name = "%s"' % key
+    block = re.search(r"^%s\n.*?(?=^\[\[|\Z)" % head, text, re.M | re.S)
     rows = block.group(0).splitlines(keepends=True)
     changed = "".join(change(rows))
     assert changed != block.group(0), "the alteration changed nothing"
     return text[: block.start()] + changed + text[block.end() :]
+
+
+def appended(name: str, spec: str):
+    """A change that adds one field after the last."""
+    def change(rows):
+        end = rows.index("]\n")
+        return rows[:end] + ['  { name = "%s", %s },\n' % (name, spec)] + rows[end:]
+    return change
 
 
 def widened(name: str, old: int, new: int):
@@ -174,6 +184,14 @@ class MessageLayoutTest(unittest.TestCase):
             text, rows = draft(0x050B)
             entries, flags = rows["fields"][-2:]
             self.assertEqual((entries["kind"], flags["counted_by"], flags["element_bits"]), ("array", entries["name"], 1), text)
+
+    def test_a_whole_frame_no_write_shows_is_not_a_match(self):
+        # opcode.0xc5 ends with its 32-bit value, so no write of the client has a frame after it
+        schema = altered(0x00C5, appended("planted_frame", 'kind = "whole_frame"'))
+        code, lines, summary = check(0x00C5, schema=schema)
+        self.assertEqual(len(lines), 1, summary)
+        self.assertIn("NOT COMPARED 0x00C5", lines[0])
+        self.assertIn("whole frame planted_frame", lines[0])
 
     def test_a_reader_that_faults_fails_the_check(self):
         planted = """
