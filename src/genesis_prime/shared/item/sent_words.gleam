@@ -73,8 +73,10 @@ pub fn of(
   item_guid item_guid: Int,
   random_stats random_stats: Int,
 ) -> SentWords {
-  let assert Ok(item) = item2.get(tables:, id: item2_id)
-    as "a held item's Item2 row is missing"
+  let item = case item2.get(tables:, id: item2_id) {
+    Ok(item) -> item
+    Error(Nil) -> panic as "a held item's Item2 row is missing"
+  }
   use <- bool.guard(
     when: !item_property.is_armor_or_weapon(family: item.item2_family_id),
     return: SentWords(random_stats:, rune_slots: 0),
@@ -90,13 +92,20 @@ fn rune_slots(
   item item: Item2,
   item_guid item_guid: Int,
 ) -> Int {
-  let assert Ok(level) =
+  let level = case
     game_formula.get(tables:, id: GameFormulaId(rune_level_formula))
-    as "the load requires the GameFormula row of the rune level"
+  {
+    Ok(level) -> level
+    Error(Nil) ->
+      panic as "the load requires the GameFormula row of the rune level"
+  }
   use <- bool.guard(when: item.power_level < level.dataint01, return: 0)
-  let assert Ok(quality) =
+  let quality = case
     item_quality.get(tables:, id: item2.item_quality_id(item))
-    as "a held armor or weapon's ItemQuality row is missing"
+  {
+    Ok(quality) -> quality
+    Error(Nil) -> panic as "a held armor or weapon's ItemQuality row is missing"
+  }
   let #(has, can_have, defined) = case
     item_rune_instance.get(tables:, id: item2.item_rune_instance_id(item))
   {
@@ -132,13 +141,16 @@ fn rune_slots(
         // This project's guess, after bezgelor's rule: the client rolls an element at random
         // and the server holds none, so one is derived from the item and the slot, which keeps
         // it for as long as the item keeps its id.
-        _ -> phash2(#(item_guid, item2.id(item).value, slot), elements) + 1
+        _ -> {
+          let seed = <<item_guid:64, item2.id(item).value:32, slot:8>>
+          crc32(seed) % elements + 1
+        }
       }
       int.bitwise_or(word, int.bitwise_shift_left(kind, 7 + 3 * slot))
     },
   )
 }
 
-/// A hash from 0 to `range` - 1 that is the same on every ERTS release and machine.
-@external(erlang, "erlang", "phash2")
-fn phash2(term: #(Int, Int, Int), range: Int) -> Int
+/// The CRC-32 of the bytes, the same on every ERTS release and machine.
+@external(erlang, "erlang", "crc32")
+fn crc32(data: BitArray) -> Int
