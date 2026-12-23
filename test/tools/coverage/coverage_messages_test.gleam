@@ -30,10 +30,10 @@ import tools/unhandled_ranking
 import tools/wire_replay_support as wire
 import unitest
 
-/// The thirteen ids the reports and window requests take.
+/// The twelve ids the reports and window requests take.
 const dropped_ids = [
   0x023C, 0x0240, 0x023F, 0x023E, 0x023D, 0x0241, 0x012B, 0x0180, 0x03ED, 0x03EC,
-  0x0269, 0x018F, 0x0570,
+  0x0269, 0x0570,
 ]
 
 /// Each id taken with a stated gap: its fact key and words its reason holds.
@@ -41,12 +41,11 @@ const partial_ids = [
   #(0x03ED, "opcode.0x3ed", "0x64D"),
   #(0x03EC, "opcode.0x3ec", "0x64C"),
   #(0x0269, "opcode.0x269", "0x26A"),
-  #(0x018F, "opcode.0x18f", "0x192"),
   #(0x0180, "opcode.0x180", "scanbot"),
   #(0x012B, "opcode.0x12b", "shared-challenge"),
 ]
 
-/// What the client sent, each recorded body of the thirteen ids, as it sends it:
+/// What the client sent, each recorded body of the twelve ids, as it sends it:
 /// 0x0241 on its own and the rest inside 0x038C.
 fn as_sent(recorded: Recorded) -> BitArray {
   let Recorded(message_id:, body:, ..) = recorded

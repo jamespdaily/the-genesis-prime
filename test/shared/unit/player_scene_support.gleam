@@ -690,6 +690,8 @@ pub fn request_name(request request: exchange.Request) -> String {
     connection_exchange.AskGame(exchange.TellMap(told:)) -> told_name(told:)
     connection_exchange.AskGame(exchange.TellMove(..)) -> "TellMove"
     connection_exchange.AskGame(exchange.TellChat(..)) -> "TellChat"
+    connection_exchange.AskGame(exchange.TellTrades(..)) -> "TellTrades"
+    connection_exchange.AskGame(exchange.TellTrader(..)) -> "TellTrader"
     connection_exchange.AskGame(exchange.TellWhoIndex(..)) -> "TellWhoIndex"
     connection_exchange.AskGame(exchange.ReadWho(..)) -> "ReadWho"
     connection_exchange.AskGame(exchange.TellFriend(..)) -> "TellFriend"

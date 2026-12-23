@@ -339,6 +339,15 @@ const undeletable_flag = 0x10000
 /// Item2.flags bit 18: bound to the account (`0x14056a2b0`).
 const account_bound_flag = 0x40000
 
+/// What `is_always_soulbound` reads (`0x14056a3f0`): Item2.bindFlags bit 3, Item2.flags bits 6
+/// and 7, and the joined flags' 0x80, without which no item of the row is bindable by its own
+/// flags.
+const bind_on_pickup_flag = 8
+
+const never_bindable_flags = 0xC0
+
+const bindable_flag = 0x80
+
 /// Item2.bindFlags bit 1: only one of the item may be equipped (0x1403ad100,
 /// `Item2.bindFlags`).
 const unique_equipped_flag = 2
@@ -651,6 +660,23 @@ pub fn is_account_bound(
 ) -> Result(Bool, ItemPropertyError) {
   use item <- result.map(item_row(tables:, item2_id:))
   int.bitwise_and(item.flags, account_bound_flag) != 0
+}
+
+/// Whether the client holds an item of this row soulbound whatever the item's own flags say
+/// (`0x14056a3f0`): bindFlags bit 3 (bind on pickup), Item2.flags bit 6 or 7, an expiry time, or
+/// joined type, category and family flags without 0x80. A proxy row is read as the row
+/// GameFormula 1214 names, which binds on pickup (`0x1404445d0.proxy`). Only a missing row is
+/// an error.
+pub fn is_always_soulbound(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+) -> Result(Bool, ItemPropertyError) {
+  use Rows(item:, joined_flags:, ..) <- result.map(rows(tables:, item2_id:))
+  is_proxy(item)
+  || int.bitwise_and(item.bind_flags, bind_on_pickup_flag) != 0
+  || int.bitwise_and(item.flags, never_bindable_flags) != 0
+  || item.expiration_time_minutes > 0
+  || int.bitwise_and(joined_flags, bindable_flag) == 0
 }
 
 /// What the client's equip check reads of an item (CheckEquipRequirements

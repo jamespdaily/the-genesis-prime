@@ -17,6 +17,7 @@ pub const own_unit_id = 4001
 pub fn at(picture picture: Picture, now_ms now_ms: Int) -> Facts {
   shown.facts(
     picture:,
+    addresses: dict.new(),
     life: player_life_support.alive(),
     control: free(),
     place: game_connection_support.entry_place(),

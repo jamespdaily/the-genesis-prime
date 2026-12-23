@@ -163,6 +163,8 @@ pub fn settings_over(
       sessions_shutdown_ms: 1500,
       groups: process.new_name("groups"),
       groups_shutdown_ms: 1500,
+      trades: process.new_name("trades"),
+      trades_shutdown_ms: 1500,
       registry: registry.new(),
       service_time:,
       who: server.Who(

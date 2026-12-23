@@ -286,8 +286,11 @@ pub fn stream_label(stay stay: Int) -> BitArray {
 /// What the character's rules read of the unit at `now`: its picture, its life and its place
 /// (genesis_prime/shared/unit/unit_facts `Facts`).
 pub fn facts_of(entered entered: State, now now: Now) -> unit_facts.Facts {
+  let in_sight =
+    player_address.in_sight(viewers: entered.viewers, picture: entered.shown)
   shown.facts(
     picture: entered.shown,
+    addresses: dict.map_values(in_sight, fn(_, found) { found.address }),
     life: entered.life,
     control: own_control(entered:),
     place: movement.place(state: entered.movement),

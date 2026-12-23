@@ -109,6 +109,7 @@ fn start_asking(
         | step.WhoIndex
         | step.WhoTable
         | step.Groups
+        | step.Trades
         | step.Connection(..) -> Error(Nil)
       }
     },
@@ -1107,6 +1108,7 @@ pub fn a_tell_to_a_connection_is_delivered_with_no_watch_and_one_that_is_gone_is
           | step.WhoIndex
           | step.WhoTable
           | step.Groups
+          | step.Trades
           | step.Unit(..)
           | step.Creature(..)
           | step.Map(..) -> Ok(Nil)
@@ -1444,6 +1446,7 @@ pub fn a_tell_through_a_watch_goes_through_that_watchs_target_only_and_one_throu
           | step.WhoIndex
           | step.WhoTable
           | step.Groups
+          | step.Trades
           | step.Connection(..) -> Error(Nil)
         }
       },
