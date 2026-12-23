@@ -5114,7 +5114,7 @@
 10538	unwalkable	it names Prerequisite row 43015
 10539	unwalkable	it names Prerequisite row 43015
 10540	completed	-
-10541	stopped	the bot's own check failed: a press facing the target strikes it or is shown missing it
+10541	accepted	set aside at slot 1: no unit of Creature2 73743 stands within sight of its spawn rows
 10544	unwalkable	no creature that gives it has a spawn in the data
 10545	unwalkable	no creature that gives it has a spawn in the data
 10546	unwalkable	no creature that gives it has a spawn in the data
