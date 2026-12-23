@@ -1,17 +1,33 @@
-//// The player's plain mail: the client's send (0x0168), open (0x0122) and delete (0x011E) are
-//// checked, then the store is asked to find the recipient, to save the mail and take its cost,
-//// to mark it read or to remove it, and the answers become the client's frames (0x05A3 the
-//// inbox, 0x05A7 a mail deleted, 0x05A2 a refusal, 0x0919 the credits held). A pure rule: the
-//// character's rule asks the store and carries the effects out.
+//// The player's mail, with credits and items: the client's send (0x0168), open (0x0122), delete
+//// (0x011E), take of an item (0x0126) and take of the credits (0x0127) are checked, then the store
+//// is asked, and its answers become the client's frames. A pure rule: the character's rule asks
+//// the store, ends every item change in its `items_left` and carries the effects out.
 ////
 //// ```
-//// 0x0168 ─▶ plan ─▶ Settled(effects)             a refusal or a log, no ask
-////                └▶ Find(draft) ─ the store finds the name ─▶ found ─▶ Refused(effects)
-////                                                                  └▶ Deliver ─ the store saves ─▶ sent
-//// 0x0122 ─▶ plan ─▶ MarkRead(ids) ─ the store marks the rows ─▶ no frame
-//// 0x011E ─▶ plan ─▶ Remove(ids)   ─ the store removes the rows ─▶ deleted
-//// play begins ─ the store lists the due rows ─▶ listed ─▶ 0x05A3 in frames of at most 20
+//// play begins, or a tell MailWaiting ─▶ SettleMail ─▶ listed ─▶ 0x05A3 of what the client lacks;
+////                                                    the mails listed are the ones held here
+//// 0x0168 ─▶ plan ─▶ Settled(effects)          a refusal, no ask
+////                └▶ Find(draft) ─ the name ─▶ found ─▶ Refused(effects)
+////                                                   └▶ Deliver(parcel) ─ SendMail ─▶ sent
+////                                    ─▶ 0x0919, a 0x0148 for each item, MailWaiting to the recipient
+//// 0x0126 ─▶ plan ─▶ TakeItem    ─ TakeMailItem    ─▶ taken ─▶ 0x0111, then 0x05A8
+//// 0x0127 ─▶ plan ─▶ TakeCredits ─ TakeMailCredits ─▶ taken ─▶ 0x0919, then 0x05A2
+//// 0x0122 ─▶ plan ─▶ MarkRead    ─ MarkMailRead    ─▶ no frame
+//// 0x011E ─▶ plan ─▶ Remove      ─ DeleteMail      ─▶ 0x05A7; a mail that holds goods is refused here
 //// ```
+////
+//// - **One owner at every moment.** An item or a credit is in the sender's rows, in the mail or in
+////   the receiver's rows, and each move is one transaction of the store. Nothing here is told to
+////   the client, or taken into the state, before the store's answer.
+//// - **An answer that never comes** (the store away, late or ended) ends the connection with reason
+////   8 and nothing is asked again: the write may have committed, and the next login reads the truth
+////   (genesis_prime/character/character_ask `Lost`).
+//// - **A lost MailWaiting loses no goods**: the recipient's next listing shows the mail.
+//// - **The mails held** are the ones the client was listed, with their goods in the client's order:
+////   a position the client names is the item there after the takes before it
+////   (`opcode.0x5a8`). They change only by an answer of the store.
+//// - **Every mail message comes through the unit**, so a delete never passes the take sent before it
+////   and each is judged against the mailboxes the player sees.
 
 import genesis_prime/character/character_name
 import genesis_prime/character/chat/chat
@@ -109,6 +125,19 @@ pub fn requirements() -> List(table_store.Requirement) {
   ]
 }
 
+/// What the character holds of its mail.
+pub type State {
+  /// The play has not begun: a tell asks nothing, because the entry's listing shows every mail.
+  NotListed
+  /// The mails the client was listed, on a server of the realm `own_realm`.
+  Listed(own_realm: Int, mails: List(Held))
+}
+
+/// A mail the client holds: its credits and its items, in the order the client shows them.
+pub type Held {
+  Held(mail_id: Int, gift_credits: Int, items: List(store.MailedItem))
+}
+
 /// What the client asked of its mail.
 pub type Asked {
   /// The client's 0x0168: send a mail.
@@ -117,11 +146,60 @@ pub type Asked {
   Opens(message: MailOpen)
   /// The client's 0x011E: delete the mails with these ids.
   Deletes(message: MailDelete)
+  /// The client's 0x0126: take the item at a position of a mail.
+  TakesItem(message: MailTakeItem)
+  /// The client's 0x0127: take the credits of a mail.
+  TakesCredits(message: MailTakeCredits)
 }
 
-/// A send the rule checked and the store is asked to carry out.
+/// What the rule reads of the player for one request.
+pub type Player {
+  Player(
+    character_id: store.CharacterId,
+    account_id: store.AccountId,
+    items: List(store.HeldItem),
+    credits: Int,
+    /// The usable slots of the bags.
+    bag_size: Int,
+    allowed: reward_property.ItemAllowances,
+    /// The mailboxes within reach that are not hostile, by unit id (`mailboxes_in_reach`).
+    mailboxes: List(Int),
+  )
+}
+
+/// A send the rule checked, before its recipient is known: `items` are the ones the message names,
+/// as they are held.
 pub type Draft {
-  Draft(recipient_name: String, subject: String, body: String, own_realm: Int)
+  Draft(
+    recipient_name: String,
+    subject: String,
+    body: String,
+    delivery_speed: Int,
+    gift_credits: Int,
+    items: List(store.HeldItem),
+  )
+}
+
+/// A send the store is asked for: the draft, whom it is for and what it costs.
+pub type Parcel {
+  Parcel(draft: Draft, recipient: store.CharacterId, cost: Int)
+}
+
+/// A take the store is asked for.
+pub type Take {
+  /// The item at `position` of the mail, into the free bag slot `bag_index`.
+  ItemTake(mail_id: Int, position: Int, item: store.MailedItem, bag_index: Int)
+  /// All the credits of the mail.
+  CreditsTake(mail_id: Int, gift_credits: Int)
+}
+
+/// Why the mail is listed: it says whether the 0x05A3 raises the client's new-mail event and which
+/// of the mails it carries.
+pub type Listing {
+  /// The play begins: every due mail is told, since the client ignores one it holds.
+  PlayBegins(own_realm: Int)
+  /// A mail was saved for the player: only what the client lacks is told, as new.
+  MailCame
 }
 
 /// The results of the client's mail result list (`GameLib.CodeEnumGenericError.mail_results`) the
@@ -189,6 +267,8 @@ pub type Plan {
   Settled(effects: List(Effect))
   /// The store is asked to find the recipient named in the draft.
   Find(draft: Draft)
+  /// The store is asked for the take.
+  Taking(take: Take)
   /// The store is asked to mark the mails read.
   MarkRead(mail_ids: List(Int))
   /// The store is asked to remove the mails.
@@ -198,15 +278,19 @@ pub type Plan {
 /// What the rule does with the answer to the find of the recipient.
 pub type Found {
   Refused(effects: List(Effect))
-  Deliver(recipient: store.CharacterId)
+  Deliver(parcel: Parcel)
 }
 
-/// What the answer to the save of a send leads to.
-pub type Delivered {
-  /// The mail is stored: the character holds `credits` after the cost.
-  Saved(credits: Int, effects: List(Effect))
-  /// Nothing was stored: the purse is as it was.
-  NotSaved(effects: List(Effect))
+/// What the answer to a write that moves goods leaves, which the character's rule puts in its
+/// state together: the items and the credits held, the mails held and the client's frames. A write
+/// that changed nothing leaves them as they were.
+pub type Moved {
+  Moved(
+    state: State,
+    items: List(store.HeldItem),
+    credits: Int,
+    effects: List(Effect),
+  )
 }
 
 /// The credits one send costs: GameFormula row 860 `dataint0` (`0x1403e0370`), the same at every

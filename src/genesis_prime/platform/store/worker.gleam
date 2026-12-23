@@ -1343,82 +1343,27 @@ fn friendship_changed(
   }
 }
 
-/// Runs one of the player's mail's requests. A send, a mark and a delete are one transaction each,
-/// the character's row lock (lock_character_for_save.sql) and then their statement, which names the
-/// account, the character and the epoch: a character another login holds, or a purse other than
-/// the request names, is `MailNotHeld`, and a refusal of a check or the foreign key on the
-/// recipient `MailRefused` (the transaction rolled back, so no credits are taken). A list is one
-/// read that takes no lock. `Error(Nil)` when the database is away.
+/// Runs one of the player's mail's requests, each one transaction that takes the character's row
+/// lock first (lock_character_for_save.sql). A step that finds what it names changed rolls all of
+/// it back (`Unchanged`) and answers `MailNotHeld`; a check or key that refuses a row rolls it back
+/// too and answers `MailRefused`. `Error(Nil)` when the database is away.
+///
+/// ```
+/// SendMail        ─▶ send_mail ─ not held: back ─▶ move_items_to_mail ─ fewer than named: back
+/// SettleMail      ─▶ bring_mail_home ─ not held: back ─▶ list_due_mail ─▶ list_due_mail_items
+/// TakeMailItem    ─▶ lock_mail ─▶ take_mail_item ─ no row: back
+/// TakeMailCredits ─▶ lock_mail ─▶ set_currency ─ no row: back ─▶ empty_mail_gift ─ no row: back
+/// MarkMailRead, DeleteMail ─▶ their one statement
+/// ```
 fn mail(
   pool: Pool,
   request: store.MailRequest,
 ) -> Result(store.MailAnswer, Nil) {
   case request {
-    store.SendMail(
-      account_id:,
-      character_id:,
-      session_epoch:,
-      recipient_id:,
-      credits_held:,
-      cost:,
-      subject:,
-      body:,
-      deliver_after_seconds:,
-    ) -> {
-      let AccountId(account_id) = account_id
-      let character_id = store.character_id_number(character_id)
-      locked(pool:, account_id:, character_id:, statement: fn(connection) {
-        sql.send_mail(
-          connection,
-          character_id,
-          account_id,
-          store.session_epoch_number(session_epoch),
-          currency_kind.credits_type,
-          credits_held,
-          cost,
-          store.character_id_number(recipient_id),
-          subject,
-          body,
-          deliver_after_seconds,
-        )
-      })
-      |> one_row_answer(
-        answer: fn(row) {
-          case row {
-            sql.SendMailRow(held: 0, ..) -> store.MailNotHeld
-            sql.SendMailRow(mail_id:, amount:, ..) ->
-              store.MailSent(mail_id:, credits: amount)
-          }
-        },
-        refused: store.MailRefused,
-      )
-    }
-    store.ListDueMail(character_id:) -> {
-      use rows <- result.map(
-        query(fn() {
-          sql.list_due_mail(
-            pool.connection,
-            store.character_id_number(character_id),
-          )
-        }),
-      )
-      store.DueMail(
-        mails: list.map(rows, fn(row) {
-          let sql.ListDueMailRow(mail_id:, sender_id:, subject:, body:, read:) =
-            row
-          store.StoredMail(
-            mail_id:,
-            sender_id: case sender_id {
-              0 -> None
-              sender_id -> Some(sender_id)
-            },
-            subject:,
-            body:,
-            read:,
-          )
-        }),
-      )
-    }
+    store.SendMail(..) -> todo as "SendMail"
+    store.SettleMail(..) -> todo as "SettleMail"
+    store.TakeMailItem(..) -> todo as "TakeMailItem"
+    store.TakeMailCredits(..) -> todo as "TakeMailCredits"
     store.MarkMailRead(account_id:, character_id:, session_epoch:, mail_ids:) -> {
       let AccountId(account_id) = account_id
       let character_id = store.character_id_number(character_id)
@@ -5653,7 +5598,10 @@ type CreateRow {
 /// that keeps a channel whole must decide on rows no leave, kick, pass or join is changing,
 /// and the row lock of its guild (lock_guild_of_character.sql). The guild and the rank are
 /// read after that lock (find_guild_of_character.sql): the leader of a guild is not deleted,
-/// another member's row goes with the character. `Error(Nil)` when the database is away.
+/// another member's row goes with the character. Then the row locks of the mail to and from it
+/// (lock_character_mail.sql), and the mail that ends with it (delete_character_mail.sql): mail that
+/// holds the goods of a sender who exists stays, and the sender's next listing brings it home.
+/// `Error(Nil)` when the database is away.
 fn delete_character(
   pool pool: Pool,
   account_id account_id: AccountId,
@@ -5688,6 +5636,14 @@ fn delete_character(
           [sql.FindGuildOfCharacterRow(rank_index: 0, ..)] ->
             Ok(one(GuildLeaderRefused))
           rows -> {
+            use _ <- result.try(sql.lock_character_mail(
+              connection,
+              character_id,
+            ))
+            use _ <- result.try(sql.delete_character_mail(
+              connection,
+              character_id,
+            ))
             use deleted <- result.try(sql.delete_character(
               connection,
               character_id,

@@ -1,9 +1,9 @@
 -- Each mail of the character `$1` of the account `$2` named in the list `$4` deleted. It changes
 -- only while the character is still held by the login that asks, that is while its
 -- `session_epoch` ($3) is still the one that login was told (load_character.sql). Another
--- character's mail, an id deleted already and a mail not yet due (`deliver_at` after now, as
--- mark_mail_read.sql and list_due_mail.sql take it) change nothing and are not returned: the
--- client was never shown a mail not due, so it cannot name one.
+-- character's mail, an id deleted already, a mail that holds credits or an item and a mail not yet
+-- due (`deliver_at` after now, as mark_mail_read.sql and list_due_mail.sql take it) change nothing
+-- and are not returned: the client was never shown a mail not due, so it cannot name one.
 -- The account's id is in the statement, as for a load.
 -- The row it returns says whether the statement found the character (`held`, 0 or 1) and the
 -- ids of the mail it deleted, ascending.
@@ -22,6 +22,8 @@ removed as (
   where character_mail.recipient_id in (select character_id from allowed)
     and character_mail.mail_id = any($4::bigint[])
     and character_mail.deliver_at <= now()
+    and character_mail.gift_credits = 0
+    and not exists (select 1 from mail_item as item where item.mail_id = character_mail.mail_id)
   returning character_mail.mail_id
 )
 select
