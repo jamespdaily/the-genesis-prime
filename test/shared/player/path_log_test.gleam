@@ -13,11 +13,13 @@
 //// - `0x14056e520`: the client deletes a held episode and raises its refresh while its map still
 ////   points at the deleted one, so a held episode is not sent again.
 //// - The rows: PathEpisode (all 115 rows: 16 name a zone with no WorldZone row, and 6 have no
-////   row in the client's PathMission), WorldZone, and the 25 of PathMission's 1,064 rows that the
+////   row in the client's PathMission), WorldZone, and the rows of PathMission's 1,064 that the
 ////   tests name, as `test/fixture/client_tables` holds them.
 ////
-//// Gaps stated where they are enforced: no mission's progress is counted (every mission goes out
-//// as not completed with both values 0), and the client's own checks of a mission's path and
+//// A mission goes out with the values stored for it, and one with no stored row as not
+//// completed with both values 0.
+////
+//// Gaps stated where they are enforced: the client's own checks of a mission's path and
 //// prerequisite are not applied.
 
 import genesis_prime/data/message/path_current_episode.{PathCurrentEpisode}
@@ -28,6 +30,7 @@ import genesis_prime/data/message/path_mission_progress.{
 import genesis_prime/data/table/id.{PathEpisodeId, WorldZoneId}
 import genesis_prime/data/table/path_episode
 import genesis_prime/data/table/world_zone
+import genesis_prime/platform/store/store.{type HeldPathMission, HeldPathMission}
 import genesis_prime/shared/player/path_log
 import genesis_prime/shared/player/top_zone
 import gleam/int
@@ -37,6 +40,7 @@ import gleam/set
 import gleam/string
 import support/fixture_tables
 import tools/owned_test
+import unitest
 
 /// The faction of a Dominion character (the client's check compares 0xA6).
 const dominion = 166
@@ -49,8 +53,8 @@ fn sent(mission_id mission_id: Int) -> PathMissionProgress {
   PathMissionProgress(
     path_mission_id: mission_id,
     completed: 0,
-    field_3: 0,
-    field_4: 0,
+    objective_word: 0,
+    state_word: 0,
   )
 }
 
@@ -115,6 +119,7 @@ fn entry_at(
     world_zone_id: zone,
     faction: dominion,
     held: set.from_list(held),
+    stored: [],
   )
 }
 
@@ -200,14 +205,14 @@ pub fn episode_missions_follow_the_clients_faction_check_test() -> Nil {
   // A faction that is neither compares equal to neither 166 nor 167: only the mission for both.
   assert mission_ids(episode_id: 288, faction: 0) == [2378]
     as "a player of another faction passes faction 0 alone"
-  // Each mission goes out as the rule's temporary guess: not completed, both values 0.
+  // A mission with no stored row goes out as not completed with both values 0.
   assert path_log.missions_of(
       tables: fixture_tables.shared(),
       path_episode_id: 288,
       faction: dominion,
     )
     == sent_all(mission_ids: [2376, 2378])
-    as "no progress is counted: completed 0 and both values 0"
+    as "with no stored row: completed 0 and both values 0"
   // A Dominion-only episode gives an Exile none of its missions.
   assert mission_ids(episode_id: 227, faction: dominion) == [1262, 1365, 1370]
     as "episode 227's three missions are all faction 2"
@@ -356,4 +361,86 @@ pub fn zone_with_no_episode_sends_no_path_episode_messages_test() -> Nil {
   assert log.held == set.from_list([28])
     as "the client keeps the episode it holds"
   assert log.episodes == [] && log.current == None as "and is sent nothing"
+}
+
+/// A mission's stored row.
+fn held_row(
+  mission mission: Int,
+  completed completed: Bool,
+  word word: Int,
+  state state: Int,
+) -> HeldPathMission {
+  HeldPathMission(
+    path_mission_id: mission,
+    completed:,
+    objective_word: word,
+    state_word: state,
+  )
+}
+
+pub fn the_path_log_carries_stored_progress_and_leaves_out_what_the_client_would_not_hold_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Episode 134 (World 1228, WorldZone 228, Scientist) lists the Dominion 184, 185, 186,
+  // 236, 253, 254, 876, 878 and 1360. The stored rows: 186 of that list, 258 (an Exile
+  // mission of the episode), 1262 (episode 227) and 9999 (no PathMission row).
+  let log =
+    path_log.entry(
+      tables: fixture_tables.shared(),
+      path: 2,
+      world_id: 1228,
+      world_zone_id: 228,
+      faction: dominion,
+      held: set.new(),
+      stored: [
+        held_row(mission: 186, completed: True, word: 3, state: 1),
+        held_row(mission: 258, completed: False, word: 1, state: 0),
+        held_row(mission: 1262, completed: False, word: 1, state: 0),
+        held_row(mission: 9999, completed: False, word: 1, state: 0),
+      ],
+    )
+  let listed = [184, 185, 186, 236, 253, 254, 876, 878, 1360]
+  let assert [PathEpisodeProgress(path_episode_id: 134, missions:)] =
+    log.episodes
+    as "the zone's episode is sent"
+  assert missions
+    == list.map(listed, fn(mission_id) {
+      case mission_id {
+        186 ->
+          PathMissionProgress(
+            path_mission_id: 186,
+            completed: 1,
+            objective_word: 3,
+            state_word: 1,
+          )
+        _ -> sent(mission_id:)
+      }
+    })
+    as "186 goes out with its stored values, and no mission the client would not hold"
+  let assert [warning] = log.warnings
+    as "only the row with no PathMission row is warned of"
+  assert string.contains(warning, "9999") as "the warning names the id"
+}
+
+pub fn the_path_log_gaps_are_listed_after_progress_is_stored_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use <- unitest.tag("gaps")
+  let missing = list.map(path_log.gaps(), fn(entry) { entry.missing })
+  assert !list.any(missing, string.contains(_, "stores none"))
+    as "the server stores progress, so that gap is gone"
+  assert list.any(missing, string.contains(_, "prerequisite"))
+    as "the client's path and prerequisite check stays listed"
+  assert list.any(missing, fn(text) {
+    string.contains(text, "type 21") && string.contains(text, "type 27")
+  })
+    as "the keys of types 21 and 27 stay listed"
+  assert list.any(missing, fn(text) {
+    string.contains(text, "645")
+    && string.contains(text, "835")
+    && string.contains(text, "3256")
+  })
+    as "the missions with no beacon creature or no target are listed"
+  assert list.any(missing, fn(text) {
+    string.contains(text, "types 5 and 6") && string.contains(text, "beacon")
+  })
+    as "the activate missions whose beacon has no spawn are listed"
 }

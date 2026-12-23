@@ -1,6 +1,7 @@
--- What session.sh does to the run's database before the server starts: the world content the
--- recording runs over is none. The committed recording replays with no spawns (a replay whose
--- game header holds no `content` stands none), so the run stands none either.
+-- What session.sh does to the run's database before the server starts: it holds no stored spawn. The
+-- committed recording replays with no spawns (a replay whose game header holds no `content` stands
+-- none), so the run stands none from the database either. The quest creatures the server stands from
+-- the client's tables are not stored; quiet_place.sql keeps the character away from those.
 --
 -- The spawn rows go, their stats with them (on delete cascade), and so does the import record of
 -- the spawn file: the load makes a content manifest only where that record exists, and a manifest

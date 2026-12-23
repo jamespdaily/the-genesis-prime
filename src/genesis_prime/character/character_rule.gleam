@@ -162,6 +162,7 @@ import genesis_prime/character/loot_take
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
+import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator_call
@@ -324,6 +325,9 @@ pub type Rules {
     /// Where a recall lands a player, by BindPoint id: the place beside the Transmat Terminal
     /// of that bind point (genesis_prime/shared/creature/bind_creature `landings`).
     bind_places: Dict(Int, Place),
+    /// The path missions whose beacon a spawn of the load is
+    /// (genesis_prime/shared/player/path_target `beaconed`).
+    beaconed_missions: Set(Int),
     quests: QuestRules,
     /// The time, on the monotonic clock, by which the end in progress gives up its save
     /// (genesis_prime/connection/state `end_with`); none while no end is in progress. What an
@@ -1305,6 +1309,19 @@ fn read_store(
       change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
       achievements_answered(state:, rules:, now:, changes:, answer:)
+    character_ask.ReadSavingPathMissions(
+      missions:,
+      path_experience:,
+      total:,
+      answer:,
+    ) ->
+      path_missions_answered(
+        state:,
+        missions:,
+        path_experience:,
+        total:,
+        answer:,
+      )
     character_ask.ReadBinding(bind_point_id:, answer:) ->
       bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
@@ -2136,6 +2153,7 @@ fn read_map(
     | character_ask.Crafting(..)
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
+    | character_ask.SavingPathMissions(..)
     | character_ask.SavingTitle(..)
     | character_ask.SavingTaxiNode(..)
     | character_ask.RevokingTitle(..)
@@ -3369,9 +3387,10 @@ fn event_taken(
       let assert Ok(row) =
         creature2.get(tables: rules.tables, id: credit.creature_id)
         as "the kill's creature row was read by the experience rule"
+      let slain = killed_unit(rules:, credit:, row:)
       let event =
         objective_event.Killed(
-          target: killed_unit(rules:, credit:, row:),
+          target: slain,
           checklist_index: killed_index(facts:, credit:),
           difficulty: creature2.creature2_difficulty_id(row),
           hostile: killed_hostile(state:, rules:, credit:),
@@ -3396,7 +3415,11 @@ fn event_taken(
       let state =
         achievements_owed_by(state:, rules:, subjects: [
           achievement_earn.Creature(credit.creature_id.value),
-          achievement_earn.KilledUnit(unit: killed_unit(rules:, credit:, row:)),
+          achievement_earn.KilledUnit(unit: slain),
+        ])
+      let state =
+        path_subjects_owed(state:, rules:, subjects: [
+          path_mission.Killed(unit: slain),
         ])
       // The kill counts for the challenge the player has started, whose frames go before the
       // experience's.
@@ -3410,7 +3433,7 @@ fn event_taken(
             book: state.challenges,
             owner: track_owner(state:),
             now_ms: now.monotonic_ms,
-            unit: killed_unit(rules:, credit:, row:),
+            unit: slain,
           ),
         )
       let #(state, outs) =
@@ -3450,6 +3473,8 @@ fn event_taken(
           rules:,
           subjects: used_creatures(event: counted),
         )
+      let state =
+        path_subjects_owed(state:, rules:, subjects: used_units(event: counted))
       event_outs(state:, told:)
     }
     character_message.Advanced(advances:, with:) -> {
@@ -3475,6 +3500,7 @@ fn event_taken(
         rules:,
         now:,
         world_zone_id:,
+        place: facts.place,
         chat_step: chat.world_zone_reported(
           chat: state.chat,
           world_zone_id:,
@@ -3504,6 +3530,7 @@ fn event_taken(
         rules:,
         now:,
         world_zone_id:,
+        place: facts.place,
         chat_step: chat.terrain_ready(
           chat: state.chat,
           world_zone_id:,
@@ -4182,8 +4209,8 @@ fn titles_reconciled(
 
 /// The achievements the kills of the input ticked, taken after the quests and before the drops:
 /// one batch for every creature owed, asked of the store as one save, so the answer sends one
-/// 0x00AF. A batch that changes nothing goes on to the drops in the same step, and the owed
-/// creatures are dropped from the queue either way, since the next kill owes its own.
+/// 0x00AF. A batch that changes nothing goes on to the path missions in the same step, and the
+/// owed creatures are dropped from the queue either way, since the next kill owes its own.
 fn achievements_started(
   state state: State,
   rules rules: Rules,
@@ -4191,7 +4218,7 @@ fn achievements_started(
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
   case state.achievements_owed {
-    [] -> loot_started(state:, rules:, now:, facts:)
+    [] -> path_missions_started(state:, rules:, now:, facts:)
     subjects -> {
       let earned =
         achievement_earn.earned_by(
@@ -4205,7 +4232,8 @@ fn achievements_started(
       let state = State(..state, achievements_owed: [], logged:)
       case earned.changes {
         [] -> {
-          let #(state, started) = loot_started(state:, rules:, now:, facts:)
+          let #(state, started) =
+            path_missions_started(state:, rules:, now:, facts:)
           #(state, list.append(logs, started))
         }
         changes -> {
@@ -4413,12 +4441,14 @@ fn achievements_owed_by(
 
 /// What a zone report (the 0x63a zone change or the 0xf2 terrain load) does after the chat has
 /// decided its part: the challenge entered, the zones owed, the chat's effects, then the
-/// communicator calls of the zone.
+/// communicator calls of the zone and the path episode of the zone, when the client does not
+/// hold it.
 fn zone_reported(
   state state: State,
   rules rules: Rules,
   now now: Now,
   world_zone_id world_zone_id: Int,
+  place place: start_place.Place,
   chat_step chat_step: #(chat.Chat, List(chat.Effect)),
 ) -> #(State, List(Out)) {
   let #(chat, effects) = chat_step
@@ -4432,7 +4462,67 @@ fn zone_reported(
     )
   let state = State(..state, reported_zone: world_zone_id)
   let #(state, rung) = writing(state:, frames: calls_due_in(state:, rules:))
-  #(state, list.flatten([challenged, outs, rung]))
+  let #(state, logged) =
+    path_episode_entered(state:, rules:, place:, world_zone_id:)
+  #(state, list.flatten([challenged, outs, rung, logged]))
+}
+
+/// The path episode of the zone the client reported, sent with its missions' stored progress
+/// when the client does not hold it, then named current (`path_log.zone_frames`).
+fn path_episode_entered(
+  state state: State,
+  rules rules: Rules,
+  place place: start_place.Place,
+  world_zone_id world_zone_id: Int,
+) -> #(State, List(Out)) {
+  let entered =
+    path_log.entry(
+      tables: rules.tables,
+      path: state.loaded.path,
+      world_id: start_place.world_id(place),
+      world_zone_id:,
+      faction: state.loaded.faction_id,
+      held: state.path_book.held,
+      stored: state.path_book.rows,
+    )
+  // The client is told which episode is current only when that changes. The entry's warnings
+  // are the ones its world entry has logged, so a zone report logs none.
+  let named = path_log.current_episode(paths: entered)
+  let told = case named == state.path_book.current {
+    True -> path_log.PathLog(..entered, current: None)
+    False -> entered
+  }
+  let book =
+    path_mission.Book(
+      ..state.path_book,
+      held: entered.held,
+      current: option.or(named, state.path_book.current),
+    )
+  writing(
+    state: State(..state, path_book: book),
+    frames: path_log.zone_frames(paths: told),
+  )
+}
+
+/// The kills and uses counted toward the path missions, their changed rows queued for the end
+/// of the input (`path_missions_started`). Kills and uses that move no mission queue nothing,
+/// so they fire no completion.
+fn path_subjects_owed(
+  state state: State,
+  rules rules: Rules,
+  subjects subjects: List(path_mission.Subject),
+) -> State {
+  use <- bool.guard(when: subjects == [], return: state)
+  let book =
+    path_mission.owing(
+      tables: rules.tables,
+      path: state.loaded.path,
+      faction: state.loaded.faction_id,
+      book: state.path_book,
+      beaconed: rules.beaconed_missions,
+      subjects:,
+    )
+  State(..state, path_book: book)
 }
 
 /// The communicator calls the server starts for a player in the zone the client last reported:
@@ -4563,14 +4653,141 @@ fn zones_owed_by(
 fn used_creatures(
   event event: objective_event.Event,
 ) -> List(achievement_earn.Subject) {
-  case event {
-    objective_event.Used(target:, by_item: False, ..) -> [
+  case own_use(event:) {
+    Ok(#(target, _)) -> [
       achievement_earn.UsedCreature(target.creature_id.value),
     ]
+    Error(Nil) -> []
+  }
+}
+
+/// The unit a use of the player's own counts for a path mission, as `used_creatures`.
+fn used_units(
+  event event: objective_event.Event,
+) -> List(path_mission.Subject) {
+  case own_use(event:) {
+    Ok(#(unit, checklist_index)) -> [
+      path_mission.Used(unit:, checklist_index:),
+    ]
+    Error(Nil) -> []
+  }
+}
+
+/// The unit and checklist index of a use of the player's own: none for a use by an item's
+/// spell.
+fn own_use(
+  event event: objective_event.Event,
+) -> Result(#(target_group.Unit, Int), Nil) {
+  case event {
+    objective_event.Used(target:, checklist_index:, by_item: False, ..) ->
+      Ok(#(target, checklist_index))
     objective_event.Used(by_item: True, ..)
     | objective_event.TalkedTo(..)
     | objective_event.Killed(..)
-    | objective_event.Cast(..) -> []
+    | objective_event.Cast(..) -> Error(Nil)
+  }
+}
+
+/// The path missions the kills and uses of the input move, taken after the achievements and
+/// before the drops: one save of their rows, with the path experience of those completed
+/// (`path_gain.add`). A batch that moves none goes on to the drops in the same step.
+fn path_missions_started(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let missions = state.path_book.owed
+  let state =
+    State(..state, path_book: path_mission.Book(..state.path_book, owed: []))
+  case missions {
+    [] -> loot_started(state:, rules:, now:, facts:)
+    _ -> {
+      let #(path_experience, total) = case
+        path_gain.add(
+          tables: rules.tables,
+          path: state.loaded.path,
+          held: state.path_experience,
+          amount: path_mission.completions(changes: missions)
+            * path_mission.experience(tables: rules.tables),
+        )
+      {
+        path_gain.Added(path_experience:, total:) -> #(
+          path_experience,
+          Some(total),
+        )
+        path_gain.AddedNothing(..) -> #(state.path_experience, None)
+      }
+      asks_store(
+        state:,
+        request: store.PathMissions(store.SavePathMissions(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          missions:,
+          path_experience:,
+        )),
+        kind: character_ask.SavingPathMissions(
+          missions:,
+          path_experience:,
+          total:,
+        ),
+      )
+    }
+  }
+}
+
+/// The store answered a save of path mission rows. A saved row, and one already stored (the
+/// client may not hold it), is held and told: a 0x6BB for each mission, by id, then the 0x1AA
+/// of the path's new total (their order is a marked guess). A save a later login holds the
+/// character against, and one the database refused, tell nothing and change nothing.
+fn path_missions_answered(
+  state state: State,
+  missions missions: List(store.HeldPathMission),
+  path_experience path_experience: store.PathExperience,
+  total total: Option(Int),
+  answer answer: store.PathMissionsAnswer,
+) -> #(State, List(Out)) {
+  let named = path_mission.save_named(missions:)
+  let told = fn(logs) {
+    let book = state.path_book
+    let #(state, written) =
+      writing(
+        state: State(
+          ..state,
+          path_book: path_mission.Book(
+            ..book,
+            rows: path_mission.applied(rows: book.rows, changes: missions),
+          ),
+          path_experience:,
+        ),
+        frames: list.append(
+          list.map(missions, fn(row) {
+            path_log.update_frame(progress: path_log.progress_of(row:))
+          }),
+          case total {
+            Some(total) -> [character_frame.path_experience_frame(total:)]
+            None -> []
+          },
+        ),
+      )
+    #(state, list.append(logs, written))
+  }
+  case answer {
+    store.PathMissionsSaved -> told([])
+    store.PathMissionsAlreadyStored ->
+      told([
+        already_stored_log(
+          named:,
+          earlier: "an earlier save whose answer was not seen wrote it",
+        ),
+      ])
+    store.PathMissionsNotHeld -> #(state, [
+      not_held_log(named:, holder: "a later login"),
+    ])
+    store.PathMissionsRefused(constraint:) -> #(state, [
+      refused_log(named:, constraint:, undone: "saved"),
+    ])
   }
 }
 
@@ -5738,8 +5955,8 @@ fn inventory_effects(
   )
 }
 
-/// The client's 0x0182, 0x017D or 0x0149: a refusal is answered at once, an accepted change asks
-/// the store, and the intent stays unsettled until the answer.
+/// The client's 0x0182, 0x017D, 0x0149 or 0x00B6: a refusal is answered at once, an accepted
+/// change asks the store, and the intent stays unsettled until the answer.
 fn moved(
   state state: State,
   rules rules: Rules,
@@ -5755,11 +5972,17 @@ fn moved(
       life: facts.life,
       tables:,
       wearer: wearer_of(state:, rules:, place: facts.place),
-      // The value world entry sent in 0x92C.
-      bag_slots: reward_property.bag_slots(
+      // The values world entry sent in 0x92C.
+      allowed: reward_property.item_allowances(
         tables:,
         system: reward_property.hybrid_system,
         tier: reward_property.signature_tier,
+      ),
+      bank: interaction.bank_held(
+        window: state.window,
+        player: standing_of(state:, place: facts.place),
+        facts:,
+        tables:,
       ),
       now_unix_ms: step.unix_milliseconds(now:),
       asked:,
@@ -7112,11 +7335,26 @@ fn change_answered(
 ) -> #(State, List(Out)) {
   let named = path_window.change_named(change:)
   let saved = fn(change: path_window.Change, account_currencies) {
+    let paths =
+      path_log.entry(
+        tables: rules.tables,
+        path: change.path_after,
+        world_id: start_place.world_id(place),
+        world_zone_id: start_place.world_zone_id(place),
+        faction: state.loaded.faction_id,
+        held: set.new(),
+        stored: state.path_book.rows,
+      )
     let #(copied, out, wait) =
       copy_sent(
         state: State(
           ..state,
           loaded: store.Character(..state.loaded, path: change.path_after),
+          path_book: path_mission.Book(
+            ..state.path_book,
+            held: paths.held,
+            current: path_log.current_episode(paths:),
+          ),
           path_changed_at: Some(change.changed_at_after),
           account_currencies:,
         ),
@@ -7130,14 +7368,7 @@ fn change_answered(
       frames: path_window.change_saved_frames(
         change:,
         experience: state.path_experience,
-        path_log: path_log.frames(paths: path_log.entry(
-          tables: rules.tables,
-          path: change.path_after,
-          world_id: start_place.world_id(place),
-          world_zone_id: start_place.world_zone_id(place),
-          faction: state.loaded.faction_id,
-          held: set.new(),
-        )),
+        path_log: path_log.frames(paths:),
       ),
       told: quiet,
       copied: [wait],

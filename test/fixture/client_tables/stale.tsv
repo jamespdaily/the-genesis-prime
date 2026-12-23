@@ -129,6 +129,11 @@ PathSoldierActivate	5	Creature2	18274
 PathSoldierActivate	7	Creature2	18875
 PathSoldierActivate	16	Creature2	19790
 PathSoldierActivate	17	Creature2	19789
+PathSoldierAssassinate	3	Creature2	18261
+PathSoldierAssassinate	41	Creature2	26463
+PathSoldierAssassinate	42	Creature2	26464
+PathSoldierSWAT	12	Creature2	5006
+PathSoldierSWAT	18	TargetGroup	2172
 Prerequisite	9358	Prerequisite	328
 Quest2	1177	WorldZone	1480
 Quest2	2018	WorldZone	1480
@@ -458,6 +463,7 @@ WorldLocation2	13240	WorldZone	1033
 WorldLocation2	14013	WorldZone	865
 WorldLocation2	14014	WorldZone	865
 WorldLocation2	17240	WorldZone	873
+WorldLocation2	17385	WorldZone	642
 WorldLocation2	20262	WorldZone	362
 WorldLocation2	25666	WorldZone	1429
 WorldLocation2	26125	WorldZone	1764
@@ -466,6 +472,7 @@ WorldLocation2	26129	WorldZone	1765
 WorldLocation2	26819	WorldZone	1429
 WorldLocation2	26820	WorldZone	1429
 WorldLocation2	26821	WorldZone	1429
+WorldLocation2	27221	WorldZone	642
 WorldLocation2	28104	WorldZone	1764
 WorldLocation2	31143	WorldZone	1764
 WorldLocation2	31144	WorldZone	1765

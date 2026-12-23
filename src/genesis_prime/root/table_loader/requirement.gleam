@@ -7,6 +7,7 @@ import genesis_prime/character/flight_purchase
 import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/path_gain
+import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/quest_start_item
@@ -61,6 +62,8 @@ import gleam/list
 /// - The AccountCurrencyType row of each RewardRotationEssence row, the currency a rotation
 ///   essence reward adds to (genesis_prime/character/quest/rotation_essence_reward).
 /// - The PathLevel row of each path's highest level (genesis_prime/character/path_gain).
+/// - GameFormula row 378, one completed path mission's experience
+///   (genesis_prime/character/path_mission).
 /// - GameFormula row 2365 and the AccountCurrencyType row of the Service Token, the cost and
 ///   the currency of a path unlock (genesis_prime/character/path_window).
 /// - The Creature2 row of each chest creature a LootPinataInfo row names
@@ -97,6 +100,7 @@ pub fn all() -> List(store.Requirement) {
     bind_creature.requirements(),
     rotation_essence_reward.requirements(),
     path_gain.requirements(),
+    path_mission.requirements(),
     path_window.requirements(),
     mail.requirements(),
     challenge.requirements(),

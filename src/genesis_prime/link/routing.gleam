@@ -38,6 +38,7 @@ import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/action_set_save
 import genesis_prime/data/message/action_set_switch_request
 import genesis_prime/data/message/amp_reset_request
+import genesis_prime/data/message/bag_item_to_bank
 import genesis_prime/data/message/bug_report
 import genesis_prime/data/message/camp_finished
 import genesis_prime/data/message/camp_request
@@ -812,7 +813,7 @@ const table = [
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,
-    [LifeFact],
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(
@@ -820,7 +821,7 @@ const table = [
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,
-    [LifeFact],
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(
@@ -828,7 +829,15 @@ const table = [
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,
-    [LifeFact],
+    [PictureFact, LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    bag_item_to_bank.message_id,
+    InsideWorldMessage,
+    Inventory,
+    CharacterAfterUnit,
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(

@@ -48,8 +48,11 @@ ItemStat
 LevelDifferentialAttribute
 LootPinataInfo
 PathEpisode
+PathExplorerActivate
 PathLevel
 PathSoldierActivate
+PathSoldierAssassinate
+PathSoldierSWAT
 PeriodicQuestGroup
 PeriodicQuestSet
 PeriodicQuestSetCategory

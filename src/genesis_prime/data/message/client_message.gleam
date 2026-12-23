@@ -13,6 +13,7 @@ import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
 }
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
+import genesis_prime/data/message/bag_item_to_bank.{type BagItemToBank}
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import genesis_prime/data/message/bug_report.{type BugReport}
 import genesis_prime/data/message/camp_finished.{type CampFinished}
@@ -217,6 +218,7 @@ pub type ClientMessage {
   WorldMessage(message: WorldMessage)
   CreateCharacter(message: CreateCharacter)
   CreateCharacterCarrier(message: CreateCharacterCarrier)
+  BagItemToBank(message: BagItemToBank)
   PlayCharacter(message: PlayCharacter)
   DeleteCharacter(message: DeleteCharacter)
   RenameCharacter(message: RenameCharacter)
@@ -381,6 +383,7 @@ pub fn decode(
         create_character_carrier.decode,
         CreateCharacterCarrier,
       )
+    0x00B6 -> decoded(body, message_id, bag_item_to_bank.decode, BagItemToBank)
     0x07DD -> decoded(body, message_id, play_character.decode, PlayCharacter)
     0x0352 ->
       decoded(body, message_id, delete_character.decode, DeleteCharacter)
@@ -735,6 +738,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     WorldMessage(message:) -> world_message.encode(message)
     CreateCharacter(message:) -> create_character.encode(message)
     CreateCharacterCarrier(message:) -> create_character_carrier.encode(message)
+    BagItemToBank(message:) -> bag_item_to_bank.encode(message)
     PlayCharacter(message:) -> play_character.encode(message)
     DeleteCharacter(message:) -> delete_character.encode(message)
     RenameCharacter(message:) -> rename_character.encode(message)
@@ -884,6 +888,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     WorldMessage(..) -> world_message.message_id
     CreateCharacter(..) -> create_character.message_id
     CreateCharacterCarrier(..) -> create_character_carrier.message_id
+    BagItemToBank(..) -> bag_item_to_bank.message_id
     PlayCharacter(..) -> play_character.message_id
     DeleteCharacter(..) -> delete_character.message_id
     RenameCharacter(..) -> rename_character.message_id
@@ -1023,6 +1028,7 @@ pub fn name(message: ClientMessage) -> String {
     WorldMessage(..) -> "world_message"
     CreateCharacter(..) -> "create_character"
     CreateCharacterCarrier(..) -> "create_character_carrier"
+    BagItemToBank(..) -> "bag_item_to_bank"
     PlayCharacter(..) -> "play_character"
     DeleteCharacter(..) -> "delete_character"
     RenameCharacter(..) -> "rename_character"
