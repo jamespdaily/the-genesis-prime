@@ -5160,6 +5160,7 @@ fn the_input_fields(
     quests:,
     action_sets:,
     daily_login:,
+    return_place: _,
   ) = one
   [
     #("place", place != other.place),

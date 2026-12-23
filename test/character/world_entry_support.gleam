@@ -647,6 +647,7 @@ fn loaded_after_rest(
         unlocked_paths: character_support.only_its_own_path(character:),
         path_changed_at: None,
         saved_at_unix_ms:,
+        return_place: None,
       ),
       connection: ConnectionId(1),
       tables:,

@@ -1464,6 +1464,7 @@ fn recall_asked(
     health: player_life.health(life: entered.life),
     alive: player_life.state(life: entered.life) == player_life.Alive,
     map: entered.map,
+    place: movement.place(state: entered.movement),
   ))
 }
 

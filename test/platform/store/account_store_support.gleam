@@ -353,6 +353,7 @@ pub fn save_at_a_spot(
     quests: [],
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     daily_login: store.no_daily_login,
+    return_place: None,
   ))
 }
 
@@ -405,6 +406,7 @@ pub fn turn_in_request(
       ),
       Facing(yaw: 0.0, pitch: 0.0, roll: 0.0),
     ),
+    return_place: None,
     health: None,
     experience: 300,
     rest_experience: 0,

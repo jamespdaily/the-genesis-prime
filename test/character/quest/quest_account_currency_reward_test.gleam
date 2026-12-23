@@ -153,6 +153,7 @@ pub fn the_turn_in_request_carries_each_account_currencys_amount_to_add_test() -
         save_sequence: 1,
         saved_at_unix_ms: 0,
         place: connection_support.entry_place(),
+        return_place: None,
         health: None,
         path_experience: character_support.no_path_experience,
         quests: [],

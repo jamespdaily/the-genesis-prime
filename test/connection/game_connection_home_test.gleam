@@ -9,24 +9,35 @@
 //// - HousingPropertyInfo 35, the client's one Skyplot property.
 //// - `opcode.0x35b`: the accept; `opcode.0x361`: an objective's progress; `opcode.0x10e`:
 ////   the residence the player holds; `opcode.0x7fe`: the finish of a cast.
+//// - Creature2 6153, "Generic Micro Exit Teleporter", and Spell4 1817, its activate spell:
+////   the plot's exit pad. What its use does is what Escape House does (a marked server guess).
 
 import bots/bot_frames
 import connection/game_connection_dev_command_store_support as store_support
+import genesis_prime/connection/connection as game_connection
+import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/quest_accept
 import genesis_prime/data/message/quest_objective_progress
-import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message.{Join, Leave, Left} as _
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/socket/exchange.{
+  AskGame, AskStore, FromGame, FromStore,
+} as _
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
 import genesis_prime/platform/store/store.{
   Character, CharacterLoaded, ForResidence, ForWorld, HeldResidence,
   LoadCharacter, ResidenceSettled, World,
 }
-import genesis_prime/unit/exchange.{type Request}
+import genesis_prime/unit/exchange.{type Request, AskMapRun, FromMap}
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import platform/store/account_store_support
+import root/game_connection_dev_command_support as dev_support
 import shared/player/departures_support
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
+import support/place_support
 import support/quest_request_support
 import support/quest_support
 import support/unit_driver
@@ -36,6 +47,9 @@ const dominion_quest = 9159
 
 /// Creature2 26350, the Protostar housing hologram.
 const hologram = 26_350
+
+/// Creature2 6153, the plot's exit pad.
+const exit_pad = 6153
 
 const frame_0x10e = 0x010E
 
@@ -186,4 +200,164 @@ pub fn a_hologram_use_while_the_settle_is_out_waits_and_then_visits_test() -> Ni
     as "opcode.0x7fe: then the cast that waited finishes"
   assert support.ask_request(answered) == support.leave_asked()
     as "and the use takes the player to their plot"
+}
+
+/// The place the tests' player left for its plot.
+fn the_place_left() -> Place {
+  place_support.at(
+    world_id: 51,
+    world_zone_id: 1,
+    x: 128.0,
+    y: -16.5,
+    z: 2048.0,
+  )
+}
+
+/// Where the player stands on its plot, 2.5 west of the pad `departures_support` puts in
+/// sight.
+fn the_plot_place() -> Place {
+  place_support.at(
+    world_id: 1229,
+    world_zone_id: 1136,
+    x: 29.128599166870117,
+    y: -853.87158203125,
+    z: -560.18798828125,
+  )
+}
+
+/// The player in the world on its plot, holding the place it left.
+fn on_the_plot() -> game_connection.State {
+  support.entered_returning(
+    character: Character(
+      ..support.world_character(),
+      place: Some(the_plot_place()),
+    ),
+    residence: home,
+    return_place: the_place_left(),
+  ).0
+}
+
+/// The use of the exit pad from the plot: the state and the step that asks the leave.
+fn pad_used(
+  state state: game_connection.State,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let state = departures_support.seeing(state:, creature_id: exit_pad)
+  let #(state, pressed) = departures_support.press_at(state:, ms: 0)
+  let #(state, _, steps) =
+    support.casts_left(
+      state:,
+      pending: support.cast_timers(steps: [pressed], ms: 0),
+      until_ms: 10_000,
+      steps: [pressed],
+    )
+  let assert [moving, ..] =
+    list.drop_while(steps, fn(taken) { rule_support.asked(taken) == None })
+    as "the use takes the player out of the map"
+  #(state, moving)
+}
+
+pub fn the_exit_pad_does_what_escape_house_does_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, moving) = pad_used(state: on_the_plot())
+  let assert AskGame(AskMapRun(map:, message: Leave(..), ..)) =
+    support.ask_request(moving)
+    as "the move starts with the leave of the map the player is in"
+  assert map == MapId(world_id: 1229, instance: 12) as "which is the plot's"
+  let #(_, joining) =
+    support.answer(
+      state:,
+      taken: moving,
+      outcome: step.Answer(FromGame(FromMap(Left))),
+    )
+  let assert AskGame(AskMapRun(message: Join(place:, ..), ..)) =
+    support.ask_request(joining)
+    as "once the player has left, a map is asked to take it"
+  assert place == the_place_left() as "at the place it came from"
+}
+
+/// The place and the return place the stored character's next login finds.
+fn stored_pair(
+  stored stored: account_store_support.Stored,
+) -> #(Option(Place), Option(Place)) {
+  let assert CharacterLoaded(character:, return_place:, ..) =
+    store_support.found(stored:)
+    as "the next login loads the character"
+  #(character.place, return_place)
+}
+
+/// The save the save timer asks, committed by the real store: the state, the step that asked
+/// it and the request.
+fn saved(
+  stored stored: account_store_support.Stored,
+  state state: game_connection.State,
+) -> #(game_connection.State, ConnectionStep(Request), store.Request) {
+  let #(state, asking) = dev_support.save_timer_fires(state:)
+  let assert AskStore(store.Move(store.SavePlace(..)) as request) =
+    support.ask_request(asking)
+    as "the save timer saves the place"
+  assert store_support.through_the_store(stored:, request:)
+    == store.ForMove(store.PlaceSaved)
+    as "the store commits it"
+  #(state, asking, request)
+}
+
+pub fn a_return_save_whose_answer_is_lost_is_asked_again_and_both_places_agree_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stored = account_store_support.stored_holding(worn: [], items: [])
+  let #(state, asking, request) = saved(stored:, state: on_the_plot())
+  let #(state, waiting) =
+    support.answer(state:, taken: asking, outcome: step.NoAnswerInTime)
+  assert rule_support.asked(waiting) == None as "the save waits before it asks"
+  let #(_, again) =
+    support.feed(
+      state:,
+      event: OwnEvent(step.TimerFired(connection_state.save_retry_timer)),
+    )
+  assert support.ask_request(again) == AskStore(request)
+    as "the same request is asked again, the return place in it"
+  let assert store.Move(store.SavePlace(return_place:, ..)) = request
+  assert return_place == Some(the_place_left())
+    as "which holds the place the player left"
+  let _answer = store_support.through_the_store(stored:, request:)
+  assert stored_pair(stored:)
+    == #(Some(the_plot_place()), Some(the_place_left()))
+    as "both places agree, as one save wrote them"
+  account_store_support.stop(stored.store)
+}
+
+pub fn a_character_lost_before_the_next_save_logs_in_at_the_last_saved_pair_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stored = account_store_support.stored_holding(worn: [], items: [])
+  // A save outside the plot: no return place.
+  let #(outside, _) =
+    support.entered_residing(
+      character: support.world_character(),
+      quests: [],
+      residence: home,
+    )
+  let _ = saved(stored:, state: outside)
+  let before = stored_pair(stored:)
+  assert before.1 == None as "a character that left for no plot keeps none"
+  // The player leaves its plot and is lost before the next save: the move asks the store
+  // nothing, so the pair saved last is what a login finds.
+  let escapes = fn(before) {
+    let #(state, moving) = pad_used(state: on_the_plot())
+    let #(_, joining) =
+      support.answer(
+        state:,
+        taken: moving,
+        outcome: step.Answer(FromGame(FromMap(Left))),
+      )
+    list.each([moving, joining], fn(taken) {
+      let assert AskGame(AskMapRun(..)) = support.ask_request(taken)
+        as "the move asks only maps"
+    })
+    assert stored_pair(stored:) == before as "the last saved pair loads"
+  }
+  escapes(before)
+  let _ = saved(stored:, state: on_the_plot())
+  let on_plot = #(Some(the_plot_place()), Some(the_place_left()))
+  assert stored_pair(stored:) == on_plot as "a save on the plot writes both"
+  escapes(on_plot)
+  account_store_support.stop(stored.store)
 }

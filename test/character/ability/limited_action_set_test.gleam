@@ -1074,6 +1074,58 @@ pub fn the_house_item_is_refused_in_the_action_set_slots_like_the_recall_item_te
     as "the sitting's own bar is accepted by an owner whose book holds the House item"
 }
 
+/// The Escape House item (Spell4Base 25520, the housing bar's Escape button, `0x14077faa0`) is in
+/// the bag of every class, right after the House item, and no action set takes it: it is
+/// refused in slots 0 to 7 as the recall and House items are (a marked guess, as 22919's is).
+pub fn every_character_holds_the_escape_item_and_no_action_set_takes_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let level = 10
+  list.each([1, 4, 7], fn(class_id) {
+    let held = ability_book_support.loadout_of(tables:, class_id:)
+    let bag =
+      list.map(ability_book.bag(loadout: held, level:), fn(base) { base.value })
+    assert list.take(list.drop(bag, 4), 3) == [7575, 22_919, 25_520]
+      as { "class " <> int.to_string(class_id) <> " holds the three items" }
+  })
+  let #(held, _) =
+    support.taken(
+      saved: limited_action_set.none(),
+      level:,
+      body: message_support.hex(support.save_a),
+    )
+  let owner =
+    Player(..support.player(tables:, level:), book: [
+      Spell4BaseId(25_520),
+      ..support.player(tables:, level:).book
+    ])
+  list.each([0, 3, 7], fn(slot) {
+    let why =
+      "the Escape House item in slot "
+      <> int.to_string(slot)
+      <> " of a book that holds it"
+    let #(after, effects) =
+      limited_action_set.take(
+        unlocks: limited_action_set.unlocks(tables:),
+        tiers: spell_tier.tiers(tables:),
+        amps: amp_spec.specs(tables:),
+        player: owner,
+        saved: held,
+        class_bar: support.class_abilities(tables:),
+        save: character_intent_support.action_set_save(body: support.body(
+          ids: a_with(slot:, id: 25_520),
+          set: 0,
+        )),
+      )
+    assert support.the_action_set(frames: support.frames_of(effects:)).result
+      == 18
+      as why
+    assert support.held_ids(tables:, saved: after)
+      == support.held_ids(tables:, saved: held)
+      as { why <> ": the set held is unchanged" }
+  })
+}
+
 /// The twelve shortcuts of a 0x019D for these ids, slot 0 first: type 4 at location 4 names an
 /// ability, type 0 empties its slot (`opcode.0x19d`).
 fn shortcuts(ids: List(Int)) -> List(action_shortcut.ActionShortcut) {
@@ -1313,6 +1365,7 @@ fn without_the_bag_items(book book: List(Spell4BaseId)) -> List(Spell4BaseId) {
   list.filter(book, fn(base) {
     base.value != recall_spells.recall_item_base
     && base.value != recall_spells.house_item_base
+    && base.value != recall_spells.escape_item_base
   })
 }
 

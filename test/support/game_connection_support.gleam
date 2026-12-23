@@ -854,6 +854,7 @@ pub fn joining_holding_account_totals(
     residence: None,
     rest_experience: 0,
     seconds_away: 0,
+    return_place: None,
   )
 }
 
@@ -875,6 +876,7 @@ pub fn joining_holding_rested(
   residence residence: Option(store.HeldResidence),
   rest_experience rest_experience: Int,
   seconds_away seconds_away: Int,
+  return_place return_place: Option(Place),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = playing_from(in_character_select:, character_id: 42)
   answer(
@@ -914,6 +916,7 @@ pub fn joining_holding_rested(
           saved_at_unix_ms: world_entry_support.saved_at_entry()
             - seconds_away
             * 1000,
+          return_place:,
         )),
       ),
     ),
@@ -1162,6 +1165,7 @@ fn entered_after_the_load(
       residence: None,
       rest_experience:,
       seconds_away:,
+      return_place: None,
     )
   let answer_of = mapped(map_state: map_with_four_players(), taken:).1
   answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(answer_of))))
@@ -1217,6 +1221,35 @@ pub fn entered_residing(
       residence: Some(residence),
       rest_experience: 0,
       seconds_away: 0,
+      return_place: None,
+    )
+  map_joined(state:, taken:)
+}
+
+/// `entered_residing` of no quests for a character whose store also holds the place it left
+/// for a plot.
+pub fn entered_returning(
+  character character: store.Character,
+  residence residence: store.HeldResidence,
+  return_place return_place: Place,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let #(state, taken) =
+    joining_holding_rested(
+      in_character_select: in_select(),
+      character:,
+      saved_health: None,
+      saved_experience: None,
+      quests: [],
+      items: world_entry_support.novice_items(character:),
+      currencies: [],
+      action_sets: no_action_sets(),
+      reputations: [],
+      friendships: [],
+      account_currencies: [],
+      residence: Some(residence),
+      rest_experience: 0,
+      seconds_away: 0,
+      return_place: Some(return_place),
     )
   map_joined(state:, taken:)
 }
@@ -1474,6 +1507,7 @@ pub fn entered_stocking_with_quests(
             unlocked_paths: character_support.only_its_own_path(character:),
             path_changed_at: None,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
+            return_place: None,
           )),
         ),
       ),
@@ -1680,6 +1714,7 @@ pub fn save_asked_keeping(
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: world_entry_support.daily_login_at_entry,
+      return_place: None,
     )),
   )
 }
@@ -2876,6 +2911,7 @@ pub fn entered_with_dev_commands(
             unlocked_paths: character_support.only_its_own_path(character:),
             path_changed_at: None,
             saved_at_unix_ms: world_entry_support.saved_at_entry(),
+            return_place: None,
           )),
         ),
       ),

@@ -294,6 +294,7 @@ pub opaque type State {
     account_id: AccountId,
     character: Character,
     place: Place,
+    return_place: Option(Place),
     session_epoch: store.SessionEpoch,
     saved_health: Option(Int),
     saved_experience: Option(Int),
@@ -823,6 +824,7 @@ pub fn loaded(
         unlocked_paths:,
         path_changed_at:,
         saved_at_unix_ms:,
+        return_place:,
       )
     -> {
       // The time away is counted on the recorded clock the caller holds: a saved time after
@@ -861,6 +863,7 @@ pub fn loaded(
                   joining_a_play(
                     character:,
                     place:,
+                    return_place:,
                     session_epoch:,
                     saved_health:,
                     saved_experience:,
@@ -901,6 +904,7 @@ pub fn loaded(
                     account_id:,
                     character:,
                     place:,
+                    return_place:,
                     session_epoch:,
                     saved_health:,
                     saved_experience:,
@@ -940,6 +944,7 @@ pub fn loaded(
     Filling(
       character:,
       place:,
+      return_place:,
       session_epoch:,
       saved_health:,
       saved_experience:,
@@ -976,6 +981,7 @@ pub fn loaded(
           joining_a_play(
             character:,
             place:,
+            return_place:,
             session_epoch:,
             saved_health:,
             saved_experience:,
@@ -1075,6 +1081,7 @@ fn charges_asked(
   account_id account_id: AccountId,
   character character: Character,
   place place: Place,
+  return_place return_place: Option(Place),
   session_epoch session_epoch: store.SessionEpoch,
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
@@ -1124,6 +1131,7 @@ fn charges_asked(
           account_id:,
           character:,
           place:,
+          return_place:,
           session_epoch:,
           saved_health:,
           saved_experience:,
@@ -1210,6 +1218,7 @@ fn lost_spawns_warned(
 fn joining_a_play(
   character character: Character,
   place saved_place: Place,
+  return_place return_place: Option(Place),
   session_epoch session_epoch: store.SessionEpoch,
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
@@ -1308,6 +1317,7 @@ fn joining_a_play(
               moving: False,
               saves: Saves(
                 session_epoch:,
+                return_place:,
                 save_sequence: 0,
                 asked: None,
                 acknowledged: None,

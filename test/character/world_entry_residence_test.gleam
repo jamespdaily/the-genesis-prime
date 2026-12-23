@@ -20,12 +20,16 @@
 //// - The residence id is the map's instance, from 1; a place outside the Skyplot, or a
 ////   character with no residence, joins instance 0 (marked guesses).
 //// - The open fields of 0x04DF are 0 and each is a marked guess in the code.
+//// - `opcode.0x16c`, `opcode.0x16c.value`, `ActionBarShortcutSet.1553`: 0x016C puts set 1553
+////   (the housing bar) on bar 7 with value 0. The 0x00AD that precedes every arrival empties
+////   the client's bars, so each arrival on a plot sends it again and leaving sends nothing.
 
 import character/world_entry_support as support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry.{AskMap, AskStore, Warn}
+import genesis_prime/data/message/action_bar_shortcuts.{ActionBarShortcuts}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/housing_basics.{HousingBasics}
 import genesis_prime/data/message/housing_plot.{type HousingPlot, HousingPlot}
@@ -72,6 +76,8 @@ const frame_0x4e1 = 0x04E1
 const frame_0xad = 0x00AD
 
 const frame_0x636 = 0x0636
+
+const frame_0x16c = 0x016C
 
 /// The residence the store holds, on the Skyplot property.
 fn held(residence_id residence_id: Int) -> Option(store.HeldResidence) {
@@ -655,6 +661,79 @@ pub fn an_entry_outside_the_skyplot_sends_no_0x4df_and_no_0x4e1_test() -> Nil {
   )
 }
 
+/// The bodies of the 0x016C frames, in order.
+fn bars(frames frames: List(Frame)) -> List(BitArray) {
+  list.filter_map(frames, fn(sent) {
+    case sent.message_id == frame_0x16c {
+      True -> Ok(sent.body)
+      False -> Error(Nil)
+    }
+  })
+}
+
+pub fn every_arrival_on_a_plot_sends_the_housing_bar_after_the_world_change_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(the_bar) =
+    action_bar_shortcuts.encode(ActionBarShortcuts(
+      bar: 7,
+      shortcut_set_id: 1553,
+      value: 0,
+    ))
+    as "the housing bar encodes"
+  let plot_to_plot = fn(residence) {
+    let #(_, played, unit) =
+      playing(place: support.skyplot_place(), residence:, realm_id: 1)
+    let #(_, _, effects) =
+      support.rejoined_at(
+        character: played,
+        entered: unit,
+        landing: support.skyplot_place(),
+      )
+    support.frames_of(effects:)
+  }
+  list.each([held(residence_id: 5), None], fn(residence) {
+    list.each(
+      [
+        #(
+          play_frames(place: support.skyplot_place(), residence:),
+          "a login on a plot",
+        ),
+        #(
+          move_frames(place: support.skyplot_place(), residence:),
+          "an entry onto a plot",
+        ),
+        #(plot_to_plot(residence), "a move from one plot to another"),
+      ],
+      fn(row) {
+        let #(frames, why) = row
+        assert bars(frames:) == [the_bar]
+          as { why <> ": the bar is sent once, an owner or not" }
+        let ids = cast_support.ids(frames:)
+        assert position(ids:, of: frame_0xad) < position(ids:, of: frame_0x16c)
+          as { why <> ": after the 0x00AD that empties the bars" }
+        assert position(ids:, of: frame_0x16c) < position(ids:, of: frame_0x636)
+          as { why <> ": within the entry's block" }
+      },
+    )
+    list.each(
+      [
+        #(
+          play_frames(place: support.join_place(), residence:),
+          "a login in another world",
+        ),
+        #(
+          move_frames(place: support.landing_place(), residence:),
+          "a move to another world",
+        ),
+      ],
+      fn(row) {
+        let #(frames, why) = row
+        assert bars(frames:) == [] as { why <> ": no housing bar" }
+      },
+    )
+  })
+}
+
 /// The abilities of the bag the frames send, at location 4: their Spell4Base ids.
 fn bag_bases(frames frames: List(Frame)) -> List(Int) {
   support.items_added(frames:)
@@ -688,14 +767,15 @@ pub fn every_character_holds_the_house_item_whether_or_not_it_owns_a_home_test()
   }
   let #(owner_bag, owner_cast_from, owner_rise) = entry(held(residence_id: 7))
   let #(bag, cast_from, rise) = entry(None)
-  assert list.last(bag) == Ok(house)
-    as "Spell4Base 22919: a character with no home is sent the House item too, as the last of its bag's items"
+  assert list.last(list.take(bag, list.length(bag) - 1)) == Ok(house)
+    && list.last(bag) == Ok(recall_spells.escape_item_base)
+    as "Spell4Base 22919: a character with no home is sent the House item too, before the Escape House item that ends its bag's items"
   assert bag == owner_bag as "and in the same slot as an owner"
   assert list.contains(cast_from, Spell4BaseId(house))
     as "the unit's copy of the book holds it: a press of its slot is known"
   assert cast_from == owner_cast_from
     as "and the unit's copy is the same for both"
-  assert rise == [#(6, 26_038)]
-    as "a level rise appends after the House item: SpellLevel 614, slot 6 after the bag of 6 items"
+  assert rise == [#(7, 26_038)]
+    as "a level rise appends after the Escape House item: SpellLevel 614, slot 7 after the bag of 7 items"
   assert rise == owner_rise as "for an owner too"
 }

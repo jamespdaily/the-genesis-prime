@@ -525,6 +525,7 @@ fn sent_by(
     | character_message.Learn(from:, ..)
     | character_message.Bind(from:, ..)
     | character_message.Recall(from:, ..)
+    | character_message.Escape(from:, ..)
     | character_message.RapidTransport(from:, ..)
     | character_message.Craft(from:, ..)
     | character_message.Applied(from:, ..)
@@ -647,12 +648,21 @@ fn taken(
         False -> dropped(state:, what: "a bind")
         True -> bind_taken(state:, rules:, bind_point_id:)
       }
-    character_message.Recall(from:, action:, source:, health:, alive:, map:) ->
+    character_message.Recall(
+      from:,
+      action:,
+      source:,
+      health:,
+      alive:,
+      map:,
+      place: _,
+    ) ->
       case from == state.unit {
         False -> dropped(state:, what: "a recall")
         True ->
           recall_taken(state:, rules:, action:, source:, health:, alive:, map:)
       }
+    character_message.Escape(..) -> #(state, [])
     character_message.RapidTransport(
       from:,
       ride:,
@@ -5657,6 +5667,7 @@ fn ask_turn_in(
       save_sequence:,
       saved_at_unix_ms: step.unix_milliseconds(now:),
       place: facts.place,
+      return_place: saves.return_place,
       health:,
       path_experience: state.path_experience,
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),

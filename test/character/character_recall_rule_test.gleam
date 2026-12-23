@@ -40,6 +40,7 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/step/step.{LogInfo, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/movement/movement
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
@@ -65,6 +66,12 @@ fn the_bind_place() -> Place {
     y: 64.5,
     z: -512.0,
   )
+}
+
+/// Where the medic's unit stands: the world's start, outside the Skyplot.
+fn the_start_place() -> Place {
+  let #(player, _) = driver.a_medic_at(level: 3)
+  movement.place(state: player.unit.movement)
 }
 
 /// A medic at the world's start, holding this bind point, with the bind place of BindPoint 6
@@ -143,6 +150,7 @@ fn asked_for(
       health: health_now,
       alive:,
       map:,
+      place: the_start_place(),
     ),
   )
 }
@@ -452,6 +460,7 @@ pub fn a_hologram_use_by_a_dead_player_or_from_a_replaced_unit_moves_nobody_test
           health: health_now,
           alive: True,
           map:,
+          place: the_start_place(),
         ),
       )
     assert after == state as "a replaced unit's use changes nothing"

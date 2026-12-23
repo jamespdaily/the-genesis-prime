@@ -51,10 +51,25 @@ pub const house_item_formula = 778
 /// bar's House button finds by walking the bag from index 0 (`0x1405c9900`).
 pub const house_item_base = 22_919
 
+/// The GameFormula row of Escape House's spell, the recall bar's Return to Teleporter button
+/// (GCBar entry 20, `0x14077faa0`).
+pub const escape_item_formula = 801
+
+/// The Spell4Base of the Escape item a character's ability bag holds: the item Escape House
+/// finds by walking the bag from index 0 (`0x140b775b0`, `0x1405c9900`).
+pub const escape_item_base = 25_520
+
 /// The Spell4 of each recall button, of the Recall Ability item the Recall frame casts, and of
 /// the House button on the recall bar, which a press of the House item casts.
 pub type Recalls {
-  Recalls(bind: Int, house: Int, death: Int, item: Int, house_item: Int)
+  Recalls(
+    bind: Int,
+    house: Int,
+    death: Int,
+    item: Int,
+    house_item: Int,
+    escape_item: Int,
+  )
 }
 
 /// The recall spells of the tables, or the id of the GameFormula row the tables lack.
@@ -64,7 +79,7 @@ pub fn recalls_of(tables tables: table_store.Tables) -> Result(Recalls, Int) {
   use death <- result.try(spell_of(tables:, formula: death_formula))
   use item <- result.try(spell_of(tables:, formula: item_formula))
   use house_item <- result.map(spell_of(tables:, formula: house_item_formula))
-  Recalls(bind:, house:, death:, item:, house_item:)
+  Recalls(bind:, house:, death:, item:, house_item:, escape_item: 0)
 }
 
 /// The spell of a button's action, or none for an action the client never sends.

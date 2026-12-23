@@ -3048,3 +3048,5 @@ Creature2	59471	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	71324	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	71447	bank flag 0x1 (a banker)	interaction_bank_test
 Creature2	75889	realm bank flag 0x10000000 (Account Depositron 90-Q)	interaction_bank_test
+Spell4	41323	Housing Escape, the spell of the housing bar Escape button (GameFormula 801, Spell4Base 25520, one effect of type 116)	activate_test, ability_book_test, game_wire_escape_test
+Creature2	6153	Generic Micro Exit Teleporter, the exit pad of the plot, activate spell 1817	game_connection_home_test
