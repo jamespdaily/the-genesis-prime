@@ -4,7 +4,7 @@
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/map/map.{type State}
-import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{type Character, Character}
@@ -19,6 +19,9 @@ import gleam/set
 import shared/creature/spawn_support
 import support/character_support
 import support/character_tables
+
+/// The open world's map the tests stand on.
+const ship = MapId(world_id: 3460, instance: 0)
 
 /// The map's realm: not 1, so a unit built with a fixed realm fails.
 pub const realm_id = 7
@@ -45,21 +48,22 @@ pub fn standing(
   incarnation incarnation: Int,
   spawns spawns: List(Spawn),
 ) -> State {
-  standing_with(
-    incarnation:,
-    spawns:,
-    kinds: Kinds(
-      default: Kind(
-        respawn_ms:,
-        attack_spell4_id: Spell4Id(5649),
-        alternate_spell4_ids: [],
-        attack_interval_ms: 1500,
-        guard: option.None,
-        specials: [],
-      ),
-      no_strike: set.new(),
-      by_creature: dict.new(),
+  standing_with(incarnation:, spawns:, kinds: default_kinds())
+}
+
+/// The server's 60 s respawn for every creature.
+fn default_kinds() -> Kinds {
+  Kinds(
+    default: Kind(
+      respawn_ms:,
+      attack_spell4_id: Spell4Id(5649),
+      alternate_spell4_ids: [],
+      attack_interval_ms: 1500,
+      guard: option.None,
+      specials: [],
     ),
+    no_strike: set.new(),
+    by_creature: dict.new(),
   )
 }
 
@@ -95,6 +99,7 @@ pub fn on_tables(
   kinds kinds: Kinds,
 ) -> State {
   built(
+    map: ship,
     incarnation: 1,
     tables:,
     spawns:,
@@ -113,6 +118,7 @@ pub fn with_summons(
   summons summons: spawn.SummonChecks,
 ) -> State {
   built(
+    map: ship,
     incarnation:,
     tables: character_tables.shared(),
     spawns:,
@@ -122,7 +128,21 @@ pub fn with_summons(
   )
 }
 
+/// The same map as `map`, a world and an instance of it, with these spawns.
+pub fn in_map(map map: MapId, spawns spawns: List(Spawn)) -> State {
+  built(
+    map:,
+    incarnation: 1,
+    tables: character_tables.shared(),
+    spawns:,
+    objects: [],
+    kinds: default_kinds(),
+    summons: spawn_support.summon_checks(),
+  )
+}
+
 fn built(
+  map map: MapId,
   incarnation incarnation: Int,
   tables tables: table_store.Tables,
   spawns spawns: List(Spawn),
@@ -131,7 +151,7 @@ fn built(
   summons summons: spawn.SummonChecks,
 ) -> State {
   map.new(map.Settings(
-    map: MapId(world_id: 3460, instance: 0),
+    map:,
     incarnation:,
     realm_id:,
     tables:,

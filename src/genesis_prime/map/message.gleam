@@ -201,6 +201,11 @@ pub type Told {
   /// `Respawning`; when the creature has ended the map starts its next life
   /// (`expired`).
   Expired(unit_id: Int, life: Int)
+  /// A player's blow killed the creature `unit_id` of life `life`: a despawn is no kill. A
+  /// tell, from a creature, sent as the first effect of the kill, so it is queued before
+  /// the creature's end is seen. A dungeon copy keeps the spawn killed
+  /// (genesis_prime/map/dungeon_copy); an open world's map changes nothing.
+  Slain(unit_id: Int, life: Int)
   /// A tell of the player of the unit `from` to the creature `unit_id` of life `life`: a
   /// strike, a move, an answer or an effect of its casts (`map_message.Inbound`). A tell,
   /// from a connection. The map admits it by the creature's state, the payload's kind and
