@@ -115,6 +115,7 @@ pub fn log_frames(
       world_zone_id: start_place.world_zone_id(place),
       faction: state.loaded.faction_id,
       held: set.new(),
+      stored: [],
     )
   list.flatten([
     [

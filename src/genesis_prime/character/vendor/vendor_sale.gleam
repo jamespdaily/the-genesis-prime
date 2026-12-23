@@ -117,6 +117,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type CharacterId, type HeldItem, type ItemsAnswer,
   type SessionEpoch, ItemsNotSaved, SaveRefused, Sold,
 }
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/buyback.{
   type Buyback, type BuybackEntry, Buyback, BuybackEntry,
 }
@@ -254,9 +255,8 @@ const worn_location = 0
 /// The usable slots of the inventory are in this location (`inventory`).
 const inventory_location = 1
 
-/// The bank's locations (`0x1403d6a10`: 2 and 3 are refused with 23).
-const bank_location = 2
-
+/// The bank's second location (`0x1403d6a10`: the bank and this one, 2 and 3, are refused
+/// with 23). A stack in the realm bank is refused as they are.
 const bank_vault_location = 3
 
 /// Item2Category Junk (`lua.Item.CodeEnumItem2Category`).
@@ -525,7 +525,9 @@ fn checked(
     Ok(stopped(code: stack_size, logged:)),
   )
   use <- bool.guard(
-    item.location == bank_location || item.location == bank_vault_location,
+    item.location == bank_place.bank_location
+      || item.location == bank_vault_location
+      || item.location == bank_place.realm_bank_location,
     Ok(stopped(code: wont_buy, logged:)),
   )
   use bag <- result.try(
@@ -866,6 +868,7 @@ pub fn answered_within(
     )
     store.ItemsSaved
     | store.ItemMade(..)
+    | store.StacksMade(..)
     | store.Bought(..)
     | store.TurnedIn(..)
     | store.CurrencySet(..)

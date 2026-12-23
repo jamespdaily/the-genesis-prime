@@ -38,6 +38,7 @@ import genesis_prime/data/message/ability_hold
 import genesis_prime/data/message/action_set_save
 import genesis_prime/data/message/action_set_switch_request
 import genesis_prime/data/message/amp_reset_request
+import genesis_prime/data/message/bag_item_to_bank
 import genesis_prime/data/message/bug_report
 import genesis_prime/data/message/camp_finished
 import genesis_prime/data/message/camp_request
@@ -94,6 +95,8 @@ import genesis_prime/data/message/innate_index_chosen
 import genesis_prime/data/message/input_key_set
 import genesis_prime/data/message/input_key_set_request
 import genesis_prime/data/message/input_key_set_select
+import genesis_prime/data/message/instance_settings_chosen
+import genesis_prime/data/message/instance_settings_closed
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/item_delete
 import genesis_prime/data/message/item_move
@@ -207,6 +210,9 @@ pub type Feature {
   Life
   /// The player's choice of an innate (genesis_prime/unit/player/innate_choice).
   Innate
+  /// The player's answer to the dialog a dungeon's entrance showed
+  /// (genesis_prime/unit/movement/portal).
+  Portal
   /// The client's request for the fanfare of a level, 0x07A5 (genesis_prime/unit/spell/level_up).
   LevelUp
   /// The player's dash out of a knockdown, 0x015C (genesis_prime/unit/movement/dash).
@@ -624,6 +630,22 @@ const table = [
     [AtWorld],
   ),
   Row(
+    instance_settings_chosen.message_id,
+    InsideWorldMessage,
+    Portal,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    instance_settings_closed.message_id,
+    InsideWorldMessage,
+    Portal,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
     innate_index_chosen.message_id,
     InsideWorldMessage,
     Innate,
@@ -791,7 +813,7 @@ const table = [
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,
-    [LifeFact],
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(
@@ -799,7 +821,7 @@ const table = [
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,
-    [LifeFact],
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(
@@ -807,7 +829,15 @@ const table = [
     InsideWorldMessage,
     Inventory,
     CharacterAfterUnit,
-    [LifeFact],
+    [PictureFact, LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    bag_item_to_bank.message_id,
+    InsideWorldMessage,
+    Inventory,
+    CharacterAfterUnit,
+    [PictureFact, LifeFact, PlaceFact],
     [AtWorld],
   ),
   Row(

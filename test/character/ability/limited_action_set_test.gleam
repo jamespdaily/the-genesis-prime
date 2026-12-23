@@ -1008,7 +1008,7 @@ type AmpRefused {
   )
 }
 
-/// The House item of an owner's bag (Spell4Base 22919, the recall bar's House button) is no
+/// The House item of every character's bag (Spell4Base 22919, the recall bar's House button) is no
 /// class ability, as the Recall Ability item (7575) is none: the client's own check
 /// (0x1404aacb0) refuses it in slots 0 to 7 (`recall_spells.house_item_base`). Marked guess:
 /// the check's refusal of 22919 is read from its type, as 7575's is, and no capture shows it.
@@ -1303,14 +1303,17 @@ pub fn amp_ids_in_a_save_are_judged_with_the_bar_and_the_tiers_as_one_answer_tes
     as "nothing is dropped, so nothing is logged"
 }
 
-/// The book without the Recall Ability item, which the client lists in the book but neither
-/// puts on the bar (its Spell4Base 7575 is Spell4SpellTypes 4, not 5) nor lets a player tier:
-/// the client sends a tier change only for an ability whose edited tier differs from the
-/// book's (opcode.0xb1), and 7575 has no tier above 1, so a stock client never names it.
-fn without_the_recall_item(
-  book book: List(Spell4BaseId),
-) -> List(Spell4BaseId) {
-  list.filter(book, fn(base) { base.value != recall_spells.recall_item_base })
+/// The book without its two bag items that are no class ability, the Recall Ability item
+/// (7575) and the House item (22919). The client lists them in the book but neither puts 7575
+/// on the bar (its Spell4Base is Spell4SpellTypes 4, not 5) nor lets a player tier it: the
+/// client sends a tier change only for an ability whose edited tier differs from the book's
+/// (opcode.0xb1), and 7575 has no tier above 1, so a stock client never names it. That the
+/// same holds for 22919 is the marked guess of `recall_spells.house_item_base`.
+fn without_the_bag_items(book book: List(Spell4BaseId)) -> List(Spell4BaseId) {
+  list.filter(book, fn(base) {
+    base.value != recall_spells.recall_item_base
+    && base.value != recall_spells.house_item_base
+  })
 }
 
 /// The points a level gives: 1 a level from level 10 (`XpPerLevel.abilityPointsPerLevel`).
@@ -1359,8 +1362,7 @@ pub fn any_accepted_tier_save_keeps_the_points_spent_within_the_levels_total_and
     )
   qcheck.given(qcheck.tuple2(qcheck.bounded_int(10, 50), saves), fn(drawn) {
     let #(level, saves) = drawn
-    let book =
-      without_the_recall_item(book: support.player(tables:, level:).book)
+    let book = without_the_bag_items(book: support.player(tables:, level:).book)
     let book_size = list.length(book)
     list.fold(saves, limited_action_set.none(), fn(saved, changes) {
       let named =
@@ -1532,12 +1534,7 @@ pub fn every_classs_entry_bar_fits_the_slots_open_at_level_1_and_is_accepted_at_
           level:,
           class_id: ClassId(class_id),
           points_total: ability_points.total(tables:, level:),
-          book: ability_book.book(
-            tables:,
-            loadout: held,
-            level:,
-            house_item: False,
-          ),
+          book: ability_book.book(tables:, loadout: held, level:),
           gates: ability_book.gates(loadout: held, level:),
           dead: False,
           in_combat: False,
@@ -1581,11 +1578,10 @@ pub fn every_ability_the_book_offers_the_bar_is_a_class_ability_of_its_own_class
   list.each(novice_loadouts(tables:), fn(found) {
     let #(class_id, faction_id, held) = found
     let book =
-      without_the_recall_item(book: ability_book.book(
+      without_the_bag_items(book: ability_book.book(
         tables:,
         loadout: held,
         level: 50,
-        house_item: False,
       ))
     let innate = case held.innate {
       Some(innate) -> [innate.active_base]
@@ -1643,11 +1639,10 @@ pub fn every_ability_the_book_offers_has_tier_data_for_every_class_and_faction_a
   list.each(novice_loadouts(tables:), fn(found) {
     let #(class_id, faction_id, held) = found
     let book =
-      without_the_recall_item(book: ability_book.book(
+      without_the_bag_items(book: ability_book.book(
         tables:,
         loadout: held,
         level: 50,
-        house_item: False,
       ))
     // An alternate shows the tier of the ability that names it, so no book may hold two
     // abilities that name one alternate: the client keeps one book entry for it. Five

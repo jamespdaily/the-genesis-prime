@@ -61,6 +61,7 @@ import support/character_tables
 import support/connection_rule_support as support
 import support/driven_time
 import support/event_wait
+import support/fixture_tables
 import support/game_connection_support
 import support/join_support
 import support/mailbox_support
@@ -340,11 +341,13 @@ pub fn concurrent_finds_for_one_map_start_it_once_test() -> Nil {
 /// The map a character holding residence `residence_id` of the Skyplot property joins.
 fn map_of_residence(residence residence_id: Int) -> MapId {
   residence_map.map_of(
+    tables: fixture_tables.shared(),
     place: world_entry_support.skyplot_place(),
     residence: Some(store.HeldResidence(
       residence_id:,
       housing_property_info_id: 35,
     )),
+    character_id: store.character_id(1),
   )
 }
 

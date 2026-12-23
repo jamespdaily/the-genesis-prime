@@ -259,7 +259,7 @@ pub fn a_client_activate_unit_on_a_unit_the_server_does_not_offer_is_refused_tes
     )
     |> refusal_text
   assert string.contains(text, "not offered")
-    as "a unit no open objective counts a use of, or whose bit is set, is not offered its interaction, so the client never sends the use"
+    as "a unit that neither an open objective with its bit clear nor a path mission counts a use of is not offered its interaction, so the client never sends the use"
 }
 
 pub fn a_client_activate_unit_on_a_dead_creature_is_refused_test() -> Nil {

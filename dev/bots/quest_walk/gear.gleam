@@ -65,7 +65,6 @@ pub fn chosen(
           world_id: 0,
           zone: 0,
           items: [],
-          house_item: False,
           tradeskills: [],
           achievements: [],
           loadout: held,

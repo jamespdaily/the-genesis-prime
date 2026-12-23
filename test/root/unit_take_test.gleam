@@ -44,7 +44,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/step/step.{type Now, LogDebug, TimerId}
+import genesis_prime/platform/step/step.{type Now, LogDebug, LogWarning, TimerId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Line, Said, Speaker}
 import genesis_prime/shared/combat/ability_charges
@@ -57,6 +57,7 @@ import genesis_prime/shared/player/character_address.{
   type CharacterAddress, CharacterAddress,
 }
 import genesis_prime/shared/player/departures
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/spell/sprint as sprint_rule
@@ -78,12 +79,14 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/camp
+import genesis_prime/unit/player/copies
 import genesis_prime/unit/player/copy as connection_copy
 import genesis_prime/unit/player/forward
 import genesis_prime/unit/player/innate_choice
 import genesis_prime/unit/player/leave as connection_leave
 import genesis_prime/unit/player/report
 import genesis_prime/unit/readiness
+import genesis_prime/unit/sight/shown.{ShownCreature}
 import genesis_prime/unit/sight/unit_sent
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/level_up_step
@@ -112,6 +115,7 @@ import support/route_walk_support as route_support
 import tools/owned_test
 import unit/cast/cast_support
 import unit/life/player_life_support
+import unit/spell/strike_support
 
 /// Another character: the unit is attached to none but `the_character`.
 fn another_character() -> CharacterAddress {
@@ -2047,4 +2051,56 @@ pub fn a_standing_spell_of_a_removed_amp_ends_when_the_bars_change_test() -> Nil
   assert after.copies.bars.held_amps == [] && !stands(after)
     as "the spell of the removed AMP stands no more"
   assert list.contains(ids(outs:), 0x07FE) as "and the client is told it ended"
+}
+
+/// Creature2 35434, the Exile Soldier beacon of PathMission 1965: its `pathMissionIdSoldier`
+/// is 1965 and it has no activate spell, so the client uses it with 0xb3.
+const a_soldier_beacon = 35_434
+
+/// A use is offered for a path mission of the character's path (`path_target.offers`) with no
+/// quest objective for the unit: the Soldier's use of a Soldier beacon is told to the
+/// character to count, and the Explorer's (path 3) is refused.
+pub fn a_soldier_beacon_no_objective_counts_is_used_by_a_soldier_only_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let unit = unit_take_support.entered()
+  let assert ShownCreature(..) as creature =
+    strike_support.foe_at(x: 0.0, z: 0.0)
+  let beacon =
+    ShownCreature(
+      ..creature,
+      creature_id: Creature2Id(a_soldier_beacon),
+      path: creature_path.Standing(at: movement.place(unit.movement)),
+    )
+  let used_by = fn(path) {
+    unit_take_support.take(
+      state: unit_state.State(
+        ..unit,
+        shown: dict.from_list([#(5000, beacon)]),
+        copies: copies.Copies(..unit.copies, path:),
+      ),
+      input: unit_input.Intended(
+        intent: intent_unit.UnitActivated(activation: ClientActivateUnit(
+          unit_id: 5000,
+        )),
+      ),
+    ).1
+  }
+  let counted =
+    list.filter_map(used_by(0), fn(sent) {
+      case sent {
+        out.ToCharacter(message: character_message.Event(
+          event: character_message.Counted(event: objective_event.Used(
+            target:,
+            ..,
+          )),
+          ..,
+        )) -> Ok(target.creature_id)
+        _ -> Error(Nil)
+      }
+    })
+  assert counted == [Creature2Id(a_soldier_beacon)]
+    as "the Soldier's use is told to the character"
+  let assert [out.Log(level: LogWarning, text:)] = used_by(3)
+    as "the Explorer's use is logged and nothing else"
+  assert string.contains(text, "not offered")
 }
