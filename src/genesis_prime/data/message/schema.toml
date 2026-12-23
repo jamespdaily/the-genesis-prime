@@ -4364,7 +4364,7 @@ fields = [
   { name = "marker_x", kind = "float32", evidence = "opcode.0x854", named_by = "opcode.0x854" },
   { name = "marker_y", kind = "float32", evidence = "opcode.0x854", named_by = "opcode.0x854" },
   { name = "radius_multiplier", kind = "float32", evidence = "opcode.0x854", named_by = "opcode.0x854.multipliers" },
-  { name = "unread_multiplier", kind = "float32", evidence = "opcode.0x854", open = "What is the fourth float for? No saved code of the client reads it (opcode.0x854.multipliers); the server writes 1.0.", safe_by = "opcode.0x854.multipliers" },
+  { name = "field_16", kind = "float32", evidence = "opcode.0x854", open = "What is the fourth float for? No saved code of the client reads it (opcode.0x854.multipliers); the server writes 1.0.", safe_by = "opcode.0x854.multipliers" },
   { name = "discovery_radius_multiplier", kind = "float32", evidence = "opcode.0x854", named_by = "opcode.0x854.multipliers" },
 ]
 

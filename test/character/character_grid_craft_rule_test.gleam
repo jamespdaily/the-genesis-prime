@@ -134,7 +134,7 @@ fn frames(outs outs: List(Out)) -> List(Told) {
       id if id == opcode_current_craft -> {
         let assert Ok(message) = tradeskill_current_craft.decode(frame.body)
         assert message.radius_multiplier == float32.to_bits(1.0)
-          && message.unread_multiplier == float32.to_bits(1.0)
+          && message.field_16 == float32.to_bits(1.0)
           && message.discovery_radius_multiplier == float32.to_bits(1.0)
           as "the three multipliers are 1.0"
         Ok(Current(

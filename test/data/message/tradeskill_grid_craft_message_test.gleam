@@ -178,7 +178,7 @@ pub fn each_grid_craft_message_reads_and_writes_as_the_client_does_test() -> Nil
       marker_x: float32.to_bits(0.5),
       marker_y: float32.to_bits(-0.25),
       radius_multiplier: float32.to_bits(1.0),
-      unread_multiplier: float32.to_bits(1.0),
+      field_16: float32.to_bits(1.0),
       discovery_radius_multiplier: float32.to_bits(1.0),
     ),
     encode: tradeskill_current_craft.encode,

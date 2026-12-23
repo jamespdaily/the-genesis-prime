@@ -542,7 +542,7 @@ pub fn frame(current current: Option(CurrentCraft)) -> Frame {
         marker_x: float32.to_bits(value: grid_point.x(marker)),
         marker_y: float32.to_bits(value: grid_point.y(marker)),
         radius_multiplier: one,
-        unread_multiplier: one,
+        field_16: one,
         discovery_radius_multiplier: one,
       ),
       tradeskill_current_craft.encode,

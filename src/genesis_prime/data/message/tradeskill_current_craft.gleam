@@ -38,7 +38,7 @@ pub type TradeskillCurrentCraft {
     /// (opcode.0x854.multipliers); the server writes 1.0.
     /// Safe by `opcode.0x854.multipliers`: the client's code gives this field
     /// no use the server needs, and that fact shows its value is safe.
-    unread_multiplier: Int,
+    field_16: Int,
     discovery_radius_multiplier: Int,
   )
 }
@@ -99,10 +99,7 @@ pub fn encode(
     "radius_multiplier",
     message.radius_multiplier,
   )
-  |> bit_stream.write_float32_bits(
-    "unread_multiplier",
-    message.unread_multiplier,
-  )
+  |> bit_stream.write_float32_bits("field_16", message.field_16)
   |> bit_stream.write_float32_bits(
     "discovery_radius_multiplier",
     message.discovery_radius_multiplier,
@@ -159,9 +156,7 @@ pub fn decode(body: BitArray) -> Result(TradeskillCurrentCraft, DecodeError) {
   use #(radius_multiplier, reader) <- result.try(bit_stream.read_float32_bits(
     reader,
   ))
-  use #(unread_multiplier, reader) <- result.try(bit_stream.read_float32_bits(
-    reader,
-  ))
+  use #(field_16, reader) <- result.try(bit_stream.read_float32_bits(reader))
   use #(discovery_radius_multiplier, reader) <- result.try(
     bit_stream.read_float32_bits(reader),
   )
@@ -182,7 +177,7 @@ pub fn decode(body: BitArray) -> Result(TradeskillCurrentCraft, DecodeError) {
     marker_x:,
     marker_y:,
     radius_multiplier:,
-    unread_multiplier:,
+    field_16:,
     discovery_radius_multiplier:,
   ))
 }
