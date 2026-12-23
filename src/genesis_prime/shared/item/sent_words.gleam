@@ -34,6 +34,7 @@ import genesis_prime/shared/item/random_stat_word
 import gleam/bool
 import gleam/int
 import gleam/list
+import gleam/result
 
 /// The GameFormula row whose dataint01 is the lowest power level with rune slots (0x14040efb0).
 const rune_level_formula = 1024
@@ -57,19 +58,35 @@ pub type SentWords {
   SentWords(random_stats: Int, rune_slots: Int)
 }
 
-/// The GameFormula row the words read.
+/// The load's checks that the rows the words read exist: the GameFormula row, and the
+/// ItemQuality row of each armor and weapon.
 pub fn requirements() -> List(table_store.Requirement) {
   [
     formula_requirement.row_present(
       from_table: "the lowest power level with rune slots",
       id: rune_level_formula,
     ),
+    table_store.Requirement(
+      from_table: "Item2",
+      column: "itemQualityId",
+      to_table: "ItemQuality",
+      missing: fn(tables) {
+        item2.all(tables)
+        |> list.filter(fn(item) {
+          item_property.is_armor_or_weapon(family: item.item2_family_id)
+          && result.is_error(item_quality.get(
+            tables:,
+            id: item2.item_quality_id(item),
+          ))
+        })
+        |> list.map(fn(item) { item.item_quality_id })
+      },
+    ),
   ]
 }
 
 /// The words the held item `item_guid` of the Item2 `item2_id` is sent with, its stored
-/// random-stat word being `random_stats`. A held item's Item2 row, and the quality row of
-/// armor or a weapon, are tables the load holds, so a missing one crashes.
+/// random-stat word being `random_stats`.
 pub fn of(
   tables tables: table_store.Tables,
   item2_id item2_id: Item2Id,
@@ -78,6 +95,8 @@ pub fn of(
 ) -> SentWords {
   let item = case item2.get(tables:, id: item2_id) {
     Ok(item) -> item
+    // The load cannot check this: the id comes from the character's saved items. One without
+    // a row is broken saved data, and it stops the player's process.
     Error(Nil) -> panic as "a held item's Item2 row is missing"
   }
   use <- bool.guard(
@@ -107,7 +126,8 @@ fn rune_slots(
     item_quality.get(tables:, id: item2.item_quality_id(item))
   {
     Ok(quality) -> quality
-    Error(Nil) -> panic as "a held armor or weapon's ItemQuality row is missing"
+    Error(Nil) ->
+      panic as "the load requires the ItemQuality row of each armor and weapon"
   }
   let #(has, can_have, defined) = case
     item_rune_instance.get(tables:, id: item2.item_rune_instance_id(item))

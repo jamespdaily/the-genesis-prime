@@ -79,8 +79,8 @@ import gleam/list
 /// - GameFormula row 952, the factor of a flight's fare (genesis_prime/character/flight_purchase).
 /// - GameFormula rows 1307, 1310 and 1323, the transport spells, the fare's constants and the
 ///   nearest distance of a rapid transport (genesis_prime/shared/spell/rapid_transport).
-/// - GameFormula row 1024, the lowest power level with rune slots
-///   (genesis_prime/shared/item/sent_words).
+/// - GameFormula row 1024, the lowest power level with rune slots, and the ItemQuality row of
+///   each armor and weapon (genesis_prime/shared/item/sent_words).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),
