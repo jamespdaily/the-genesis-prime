@@ -256,8 +256,8 @@
 #                  client's tables)
 #                                                       (after gleam-build)
 #   spawn-counts   not a part of the full check: the two tests that count the stored creatures the
-#                  load starts (spawn_count_tests), with the whole-data switch, as the nightly runs
-#                  them. A pull request's run and ./check ci-only run it for a change that can move
+#                  load starts (spawn_count_tests), each in a run of its own with the whole-data
+#                  switch, as the nightly has it. A pull request's run and ./check ci-only run it for a change that can move
 #                  the counts (ci_only_triggers); it fails unless both passed, and is skipped where
 #                  the world-data part is                (after gleam-build)
 #   world-data     the tests tagged world_data, in a VM of its own beside gleam-test
@@ -1719,21 +1719,23 @@ built_chain() {
   [ "${#pids[@]}" -eq 0 ] || wait "${pids[@]}"
 }
 
-# spawn_counts_run: the spawn count tests (spawn_count_tests) alone, by name, with the whole-data switch
-# the ground count needs and the world-data part's limit, since the first to run loads the whole world.
-# It fails unless every one of them passed: a skipped test counted nothing.
+# spawn_counts_run: each spawn count test (spawn_count_tests) in a run of its own, by name, with the
+# whole-data switch the ground count needs and the world-data part's limit, since a run's one test loads
+# the whole world. A run of its own, because on CI's runner the ground count's import, after the other
+# test in one VM, took 106 s (18 s in the nightly) and the load after it timed out. It fails unless every
+# test passed: a skipped test counted nothing.
 spawn_counts_run() {
-  local name chosen=() passed status=0
+  local name passed status=0 report
   for name in $spawn_count_tests; do
-    chosen+=(--test "$name")
+    report="$work/spawn-counts.${name##*.}.report.json"
+    rm -f "$report"
+    test_run spawn-counts GENESIS_WHOLE_DATA=1 -- --test "$name" $(part_limit_arguments world-data) --json-report "$report" --no-color || status=1
+    passed=$(report_passed "$report")
+    if [ "$passed" != 1 ]; then
+      echo "a spawn count test did not run and pass: $name"
+      status=1
+    fi
   done
-  test_run spawn-counts GENESIS_WHOLE_DATA=1 -- "${chosen[@]}" $(part_limit_arguments world-data) --no-color | tee "$work/spawn-counts.run"
-  [ "${PIPESTATUS[0]}" = 0 ] || status=1
-  passed=$(sed -n 's/^\([0-9][0-9]*\) passed.*/\1/p' "$work/spawn-counts.run" | tail -1)
-  if [ "${passed:-0}" != "$((${#chosen[@]} / 2))" ]; then
-    echo "not every spawn count test ran and passed: ${passed:-0} of $((${#chosen[@]} / 2))"
-    status=1
-  fi
   return $status
 }
 

@@ -3429,18 +3429,26 @@ class QuickCheckTest(unittest.TestCase):
             "data/table/world_data_counts_test.the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test",
             "root/creature_ground_path_real_test.the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_test",
         ]
-        command = "built test -- %s --no-color" % " ".join("--test " + name for name in counts)
+        commands = ["built test -- --test %s --json-report REPORT --no-color" % name for name in counts]
         migration = "priv/migrations/0999_planted_spawns.sql"
-        run = self.ci_only("ci-only-spawn-migration", migration, PLANT_PASSED_FIRST="2", **WORLD_DATA)
+
+        def change_migration(key, outcome):
+            def plant(case):
+                plant_ci_only(migration)(case)
+                plant_report(case, "workers", [(outcome, "m_test", "a_test", 100)])
+
+            return shared_run(key, "ci-only", "main", client=True, prepare=plant, **WORLD_DATA)
+
+        run = change_migration("ci-only-spawn-migration", "passed")
         self.assertEqual(run.done.returncode, 0, run.output)
         self.assertRegex(run.output, r"(?m)^ci-only: spawn-counts because %s$" % re.escape(migration))
-        self.assertIn(command, run.commands)
-        self.assertIn(command + " GENESIS_WHOLE_DATA=1", run.whole_data.splitlines(), "the ground count is a whole-data sweep")
-        self.assertIn(command + " limit=450000", run.limits.splitlines(), "the world-data part's limit: the first test loads the world")
+        self.assertEqual([c for c in run.commands if c.startswith("built test")], commands, "one run for each test, so neither loads over the other")
+        self.assertEqual(run.whole_data.splitlines(), [c + " GENESIS_WHOLE_DATA=1" for c in commands], "the ground count is a whole-data sweep")
+        self.assertEqual(run.limits.splitlines(), [c + " limit=450000" for c in commands], "the world-data part's limit: a test loads the world")
         # A test that skipped, or is gone, counted nothing: the part fails.
-        one = self.ci_only("ci-only-spawn-one", migration, PLANT_PASSED_FIRST="1", **WORLD_DATA)
-        self.assertNotEqual(one.done.returncode, 0, one.output)
-        self.assertRegex(failed_line(self, one.output), r"^check FAILED: spawn-counts$")
+        skipped = change_migration("ci-only-spawn-skipped", "skipped")
+        self.assertNotEqual(skipped.done.returncode, 0, skipped.output)
+        self.assertRegex(failed_line(self, skipped.output), r"^check FAILED: spawn-counts$")
         # CI's pull request run asks for the verdict alone: 0 when no changed file can move a count, so the leg stops.
         for path, status in [
             (migration, 1), ("src/genesis_prime/shared/creature/spawn.gleam", 1),
