@@ -142,11 +142,12 @@ fn real_shapes(spell4_id spell4_id: Int) -> List(#(area.Shape, Float, Float)) {
   })
 }
 
-/// Of the 4478 spells the load plans, the ones whose Spell4Base names an AoE TargetGroup
-/// (`targetGroupIdAoeGroup` not 0) are False Retreat's Return 39252 and its tiers, all of
-/// Spell4Base 23592 and TargetGroup 4324. Their area keeps only that group's units; a spell
-/// outside this list gaining a group would change who its area finds.
-pub fn only_the_returns_of_false_retreat_name_an_aoe_group_in_their_area_test() -> Nil {
+/// The spells with a built area whose Spell4Base names an AoE TargetGroup
+/// (`targetGroupIdAoeGroup` not 0): False Retreat's Return 39252 and its tiers, all of
+/// Spell4Base 23592 and TargetGroup 4324, and the item spells that are played, whose areas
+/// the load builds too. Their area keeps only that group's units; a spell outside this list
+/// gaining a group would change who its area finds.
+pub fn the_planned_spells_that_name_an_aoe_group_are_the_returns_and_item_spells_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
@@ -160,19 +161,34 @@ pub fn only_the_returns_of_false_retreat_name_an_aoe_group_in_their_area_test() 
       }
     })
     |> list.sort(by: fn(a, b) { int.compare(a.0, b.0) })
+  let returns =
+    list.map(
+      [39_252, 60_288, 60_289, 60_290, 60_291, 60_292, 60_293, 60_295, 60_296],
+      fn(spell4_id) { #(spell4_id, 4324) },
+    )
+  let item_spells = [
+    // One creature each (TargetGroup type 1).
+    #(1325, 137),
+    #(1765, 138),
+    #(5677, 689),
+    #(8143, 878),
+    #(8144, 879),
+    #(22_090, 984),
+    #(22_091, 984),
+    #(22_092, 984),
+    #(26_863, 1759),
+    #(30_518, 2508),
+    // Factions 166, 167 and 391 (type 3): see the "Player area target group" gap.
+    #(31_983, 1116),
+    #(31_986, 1116),
+    // UnitRace 306 (type 12).
+    #(82_378, 14_119),
+    #(83_903, 14_119),
+  ]
   assert named
-    == [
-      #(39_252, 4324),
-      #(60_288, 4324),
-      #(60_289, 4324),
-      #(60_290, 4324),
-      #(60_291, 4324),
-      #(60_292, 4324),
-      #(60_293, 4324),
-      #(60_295, 4324),
-      #(60_296, 4324),
-    ]
-    as "Spell4Base.targetGroupIdAoeGroup: the planned spells that name one are the Return of False Retreat (39252) and its tiers, all of Spell4Base 23592"
+    == list.append(returns, item_spells)
+    |> list.sort(by: fn(a, b) { int.compare(a.0, b.0) })
+    as "Spell4Base.targetGroupIdAoeGroup: the built areas that name one are the Return of False Retreat (39252) and its tiers, and 14 item spells"
 }
 
 pub fn gamma_rays_centre_spell_strikes_through_its_own_row_and_each_side_spell_through_its_own_test() -> Nil {
