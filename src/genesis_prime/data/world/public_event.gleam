@@ -22,6 +22,16 @@ import gleam/result
 /// is on.
 pub const public_team = 1
 
+/// What kind of event a row is, by its `publicEventTypeEnum`.
+pub type EventType {
+  /// Type 0: an event of the open world.
+  WorldEvent
+  /// Type 11: a sub-event, of the open world too.
+  SubEvent
+  /// Any other type, by its number.
+  OtherEventType(type_number: Int)
+}
+
 /// What an objective counts, by its `publicEventObjectiveTypeEnum`.
 pub type ObjectiveType {
   /// Type 0: the kills of the units a TargetGroup holds.
@@ -55,8 +65,8 @@ pub type Objective {
     needed: Int,
     /// `failureTimeMs`, 0 for none.
     failure_time_ms: Int,
-    /// `worldLocation2Id`, 0 for none.
-    world_location: WorldLocation2Id,
+    /// `worldLocation2Id`; `None` for a row that names none.
+    world_location: Option(WorldLocation2Id),
   )
 }
 
@@ -64,8 +74,7 @@ pub type Objective {
 pub type Event {
   Event(
     id: PublicEventId,
-    /// `publicEventTypeEnum`.
-    event_type: Int,
+    event_type: EventType,
     /// `publicEventIdParent`, 0 for none.
     parent: Int,
     /// `liveEventIdLifetime`, 0 for none.
@@ -87,19 +96,24 @@ pub fn of_world(
   tables tables: table_store.Tables,
   world_id world_id: Int,
 ) -> List(Event) {
-  let objectives =
-    list.group(objective_table.all(tables), fn(row) { row.public_event_id })
-  event_table.all(tables)
-  |> list.filter(fn(row) { row.world_id == world_id })
-  |> list.map(fn(row) {
-    event(
-      tables:,
-      row:,
-      objectives: dict.get(objectives, row.id)
-        |> result.unwrap([])
-        |> list.sort(fn(left, right) { int.compare(left.id, right.id) }),
-    )
-  })
+  case
+    list.filter(event_table.all(tables), fn(row) { row.world_id == world_id })
+  {
+    [] -> []
+    rows -> {
+      let objectives =
+        list.group(objective_table.all(tables), fn(row) { row.public_event_id })
+      list.map(rows, fn(row) {
+        event(
+          tables:,
+          row:,
+          objectives: dict.get(objectives, row.id)
+            |> result.unwrap([])
+            |> list.sort(fn(left, right) { int.compare(left.id, right.id) }),
+        )
+      })
+    }
+  }
 }
 
 fn event(
@@ -113,7 +127,7 @@ fn event(
   }
   Event(
     id: event_table.id(row),
-    event_type: row.public_event_type_enum,
+    event_type: event_type(row.public_event_type_enum),
     parent: row.public_event_id_parent,
     live_event: row.live_event_id_lifetime,
     min_level: row.min_player_level,
@@ -124,6 +138,14 @@ fn event(
     },
     objectives: list.map(objectives, fn(row) { objective(tables:, row:) }),
   )
+}
+
+fn event_type(number: Int) -> EventType {
+  case number {
+    0 -> WorldEvent
+    11 -> SubEvent
+    other -> OtherEventType(type_number: other)
+  }
 }
 
 /// position0 and position2 are the ground's two axes; position1 is the height.
@@ -156,7 +178,10 @@ fn objective(
     live_event: row.live_event_id_counter,
     needed: row.count,
     failure_time_ms: row.failure_time_ms,
-    world_location: WorldLocation2Id(row.world_location2_id),
+    world_location: case row.world_location2_id {
+      0 -> None
+      _ -> Some(objective_table.world_location2_id(row))
+    },
   )
 }
 

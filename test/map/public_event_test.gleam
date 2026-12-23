@@ -3,25 +3,22 @@
 //// PublicEvent 401 ("Zombie Invasion", World 51) as its rows give it: objective 1665 (a
 //// type 0 kill of TargetGroup 6490, 25 of them, flags 0x4010), objective 1666 (a type 13
 //// timed win of 30,000 ms, flags 0x05), both at WorldLocation2 18766 (radius 375, x 3733.8,
-//// z 225.8). The rows are written out here so that the rule runs without the client's
-//// tables; `data/world/public_event_test` reads the same values from them.
+//// z 225.8). The rows are read from the fixture's, so the rule runs without the client's
+//// tables; `data/world/public_event_test` checks what they hold.
 ////
 //// Three numbers are the server's guesses, and the tests fix them: a participant leaves
 //// beyond a quarter past the radius, a run with no participant is dropped after 180,000 ms,
 //// and an event that succeeded rests for 300,000 ms.
 
-import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
 import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus, Active, Succeeded,
 }
 import genesis_prime/data/table/id.{
   Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, UnitRaceId,
-  WorldLocation2Id,
 }
-import genesis_prime/data/table/target_group.{TargetGroup} as target_group_table
 import genesis_prime/data/world/public_event.{
-  type Event, type Objective, Anchor, Event, KillTargetGroup, Objective,
-  OtherObjective, TimedWin,
+  type Event, type Objective, Anchor, Event, Objective, OtherEventType,
+  OtherObjective, SubEvent,
 }
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -31,20 +28,21 @@ import genesis_prime/map/public_event.{
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/public_event/news.{
-  type News, type ObjectiveNews, End, Ended as EventEnded, Joined, Left,
-  ObjectiveChanged, ObjectiveNews, Snapshot,
+  type News, type ObjectiveNews, End, Ended as EventEnded, ObjectiveChanged,
 }
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import support/fixture_tables
 import support/place_support
+import support/public_event_support as news_of
 import tools/owned_test
 
-const centre_x = 3733.8
+const centre_x = 3733.80859375
 
 const centre_y = -1039.5
 
-const centre_z = 225.8
+const centre_z = 225.76815795898438
 
 fn address(number: Int) -> UnitAddress {
   unit_address.issue(
@@ -64,31 +62,6 @@ fn at(east: Float) -> Place {
     y: centre_y,
     z: centre_z,
   )
-}
-
-/// TargetGroup 6490: either of 6481 (the units of factions 874 and 875) and 6489
-/// (Creature2 24066).
-fn group_row(group: Int) -> Result(target_group_table.TargetGroup, Nil) {
-  let row = fn(type_, data0, data1) {
-    Ok(TargetGroup(
-      id: group,
-      localized_text_id_display_string: 0,
-      type_:,
-      data0:,
-      data1:,
-      data2: 0,
-      data3: 0,
-      data4: 0,
-      data5: 0,
-      data6: 0,
-    ))
-  }
-  case group {
-    6490 -> row(11, 6481, 6489)
-    6481 -> row(3, 874, 875)
-    6489 -> row(1, 24_066, 0)
-    _ -> Error(Nil)
-  }
 }
 
 /// A zombie of faction 874.
@@ -111,53 +84,25 @@ fn bystander() -> target_group.Unit {
   )
 }
 
+/// Event 401 as the fixture's rows give it.
+fn zombie_invasion() -> Event {
+  let assert Ok(event) =
+    public_event.of_world(tables: fixture_tables.shared(), world_id: 51)
+    |> list.find(fn(event) { event.id == PublicEventId(401) })
+    as "World 51 holds event 401"
+  event
+}
+
 fn kill_objective() -> Objective {
-  Objective(
-    id: PublicEventObjectiveId(1665),
-    objective_type: KillTargetGroup(targets: target_group.load(
-      group: 6490,
-      rows: group_row,
-    )),
-    flags: 0x4010,
-    team: 1,
-    parent: 0,
-    live_event: 0,
-    needed: 25,
-    failure_time_ms: 0,
-    world_location: WorldLocation2Id(18_766),
-  )
+  let assert [kill, _] = zombie_invasion().objectives
+    as "the kill is event 401's first objective"
+  kill
 }
 
 fn timed_objective() -> Objective {
-  Objective(
-    id: PublicEventObjectiveId(1666),
-    objective_type: TimedWin,
-    flags: 0x05,
-    team: 1,
-    parent: 0,
-    live_event: 0,
-    needed: 1,
-    failure_time_ms: 30_000,
-    world_location: WorldLocation2Id(18_766),
-  )
-}
-
-fn zombie_invasion() -> Event {
-  Event(
-    id: PublicEventId(401),
-    event_type: 0,
-    parent: 0,
-    live_event: 0,
-    min_level: 0,
-    failure_time_ms: 0,
-    anchor: Some(Anchor(
-      world_location: WorldLocation2Id(18_766),
-      x: centre_x,
-      z: centre_z,
-      radius: 375.0,
-    )),
-    objectives: [kill_objective(), timed_objective()],
-  )
+  let assert [_, timed] = zombie_invasion().objectives
+    as "the timed win is event 401's second objective"
+  timed
 }
 
 /// A map of World 51 that runs event 401 and stores its zombies.
@@ -177,12 +122,7 @@ fn run(
 
 /// What one player is told of a step's news, in order.
 fn told(news: List(#(UnitAddress, News)), number: Int) -> List(News) {
-  list.filter_map(news, fn(item) {
-    case item.0 == address(number) {
-      True -> Ok(item.1)
-      False -> Error(Nil)
-    }
-  })
+  list.key_filter(news, address(number))
 }
 
 fn loaded(number: Int, east: Float) -> Input {
@@ -207,52 +147,11 @@ fn kill_news(
   count: Int,
   elapsed_ms: Int,
 ) -> ObjectiveNews {
-  ObjectiveNews(
-    id: PublicEventObjectiveId(1665),
-    status:,
-    count:,
-    needed: 25,
-    elapsed_ms:,
-    place: WorldLocation2Id(18_766),
-  )
+  news_of.kill_news(status:, count:, needed: 25, elapsed_ms:)
 }
 
-fn timed_news(
-  status: PublicEventObjectiveStatus,
-  count: Int,
-  elapsed_ms: Int,
-) -> ObjectiveNews {
-  ObjectiveNews(
-    id: PublicEventObjectiveId(1666),
-    status:,
-    count:,
-    needed: 1,
-    elapsed_ms:,
-    place: WorldLocation2Id(18_766),
-  )
-}
-
-fn joined(elapsed_ms: Int, objectives: List(ObjectiveNews)) -> News {
-  Joined(
-    Snapshot(event_id: PublicEventId(401), elapsed_ms:, objectives:, places: [
-      WorldLocation2Id(18_766),
-    ]),
-  )
-}
-
-/// The join of a run that has not counted anything, `elapsed_ms` after it started.
 fn fresh_join(elapsed_ms: Int) -> List(News) {
-  [
-    leave(),
-    joined(elapsed_ms, [
-      kill_news(Active, 0, elapsed_ms),
-      timed_news(Active, 0, elapsed_ms),
-    ]),
-  ]
-}
-
-fn leave() -> News {
-  Left(event_id: PublicEventId(401), reason: LeftArea)
+  news_of.fresh_join(needed: 25, elapsed_ms:)
 }
 
 /// Whether the event starts in a map that stores these creatures: whether a player who is
@@ -278,14 +177,10 @@ fn with_timed(change: fn(Objective) -> Objective) -> Event {
 }
 
 fn with_radius(radius: Float) -> Event {
+  let event = zombie_invasion()
   Event(
-    ..zombie_invasion(),
-    anchor: Some(Anchor(
-      world_location: WorldLocation2Id(18_766),
-      x: centre_x,
-      z: centre_z,
-      radius:,
-    )),
+    ..event,
+    anchor: option.map(event.anchor, fn(anchor) { Anchor(..anchor, radius:) }),
   )
 }
 
@@ -296,14 +191,19 @@ pub fn only_an_event_the_server_can_finish_starts_test() -> Nil {
   list.each(
     [
       #("event 401", event, here, True),
-      #("type 11", Event(..event, event_type: 11), here, True),
+      #("type 11", Event(..event, event_type: SubEvent), here, True),
       #(
         "a kill with flag 0x01 beside a timed win with it",
         with_kill(fn(kill) { Objective(..kill, flags: 0x4011) }),
         here,
         True,
       ),
-      #("type 1, a dungeon", Event(..event, event_type: 1), here, False),
+      #(
+        "type 1, a dungeon",
+        Event(..event, event_type: OtherEventType(1)),
+        here,
+        False,
+      ),
       #("a parent event", Event(..event, parent: 400), here, False),
       #("a live event", Event(..event, live_event: 1), here, False),
       #("a minimum level", Event(..event, min_level: 10), here, False),
@@ -388,14 +288,17 @@ pub fn a_player_outside_the_radius_joins_nothing_test() -> Nil {
   use <- owned_test.run(5000)
   // In the ring between the radius and a quarter past it, only the leave of a tracker
   // entry the client may still hold; beyond it, nothing.
-  list.each([#(376.0, [leave()]), #(468.0, [leave()]), #(487.5, [])], fn(row) {
-    let #(east, expected) = row
-    let #(state, news) = run(whitevale(), [#(1000, loaded(1, east))])
-    assert told(news, 1) == expected as int.to_string(list.length(expected))
-    assert events.next_deadline(state) == None as "no run started"
-    let #(_, news) = run(state, [#(2000, moved(1, east))])
-    assert news == []
-  })
+  list.each(
+    [#(376.0, [news_of.leave()]), #(468.0, [news_of.leave()]), #(487.5, [])],
+    fn(row) {
+      let #(east, expected) = row
+      let #(state, news) = run(whitevale(), [#(1000, loaded(1, east))])
+      assert told(news, 1) == expected as int.to_string(list.length(expected))
+      assert events.next_deadline(state) == None as "no run started"
+      let #(_, news) = run(state, [#(2000, moved(1, east))])
+      assert news == []
+    },
+  )
   // The distance is on the ground: height does not count.
   let above =
     Loaded(
@@ -420,7 +323,7 @@ pub fn a_participant_leaves_only_beyond_a_quarter_past_the_radius_test() -> Nil 
   let #(state, news) = run(state, [#(200, moved(1, 468.0))])
   assert news == []
   let #(state, news) = run(state, [#(300, moved(1, 469.0))])
-  assert told(news, 1) == [leave()]
+  assert told(news, 1) == [news_of.leave()]
   // Back in the ring is still outside the radius.
   let #(state, news) = run(state, [#(400, moved(1, 412.5))])
   assert news == []
@@ -437,10 +340,10 @@ pub fn a_late_joiner_is_told_the_progress_so_far_test() -> Nil {
       #(6000, loaded(2, 100.0)),
     ])
   assert told(news, 2)
-    == [
-      leave(),
-      joined(5000, [kill_news(Active, 1, 5000), timed_news(Active, 0, 5000)]),
-    ]
+    == news_of.leave_then_join(elapsed_ms: 5000, objectives: [
+      kill_news(Active, 1, 5000),
+      news_of.timed_news(Active, 0, 5000),
+    ])
   assert told(news, 1) == []
 }
 
@@ -498,7 +401,7 @@ pub fn the_last_kill_ends_the_event_once_test() -> Nil {
   let #(state, news) = run(state, [#(31_000, Due(standing: []))])
   assert news == []
   let #(_, news) = run(state, [#(32_000, loaded(3, 0.0))])
-  assert told(news, 3) == [leave()]
+  assert told(news, 3) == [news_of.leave()]
 }
 
 pub fn the_timed_objective_succeeds_at_30_seconds_and_the_event_goes_on_test() -> Nil {
@@ -508,7 +411,7 @@ pub fn the_timed_objective_succeeds_at_30_seconds_and_the_event_goes_on_test() -
   let #(state, news) = run(state, [#(30_999, kill(1))])
   assert told(news, 1) == [ObjectiveChanged(kill_news(Active, 1, 29_999))]
   let #(after, news) = run(state, [#(31_000, Due(standing: []))])
-  let timed = ObjectiveChanged(timed_news(Succeeded, 1, 30_000))
+  let timed = ObjectiveChanged(news_of.timed_news(Succeeded, 1, 30_000))
   assert told(news, 1) == [timed]
   assert events.next_deadline(after) == None
   let #(_, news) = run(after, [#(32_000, kill(1))])
@@ -532,13 +435,10 @@ pub fn an_empty_run_is_dropped_after_three_minutes_test() -> Nil {
   assert events.next_deadline(state) == Some(182_000)
   let #(_, news) = run(state, [#(181_999, loaded(1, 0.0))])
   assert told(news, 1)
-    == [
-      leave(),
-      joined(181_999, [
-        kill_news(Active, 1, 181_999),
-        timed_news(Succeeded, 1, 181_999),
-      ]),
-    ]
+    == news_of.leave_then_join(elapsed_ms: 181_999, objectives: [
+      kill_news(Active, 1, 181_999),
+      news_of.timed_news(Succeeded, 1, 181_999),
+    ])
   let #(_, news) = run(state, [#(182_000, loaded(1, 0.0))])
   assert told(news, 1) == fresh_join(0)
 }
@@ -556,7 +456,7 @@ pub fn a_rested_event_starts_again_for_players_standing_there_test() -> Nil {
   assert !events.standing_wanted(state:, now_ms: 300_999)
   assert events.standing_wanted(state:, now_ms: 301_000)
   let #(_, news) = run(state, [#(300_999, loaded(3, 0.0))])
-  assert told(news, 3) == [leave()]
+  assert told(news, 3) == [news_of.leave()]
   let #(_, news) = run(state, [#(301_000, loaded(3, 0.0))])
   assert told(news, 3) == fresh_join(0)
   // The timer's `Due` joins each standing player inside the radius and tells no other.
@@ -583,7 +483,7 @@ pub fn a_lost_connection_is_told_nothing_and_a_camp_is_told_the_leave_test() -> 
     run(whitevale(), [#(0, loaded(1, 0.0)), #(0, loaded(2, 0.0))])
   let #(state, news) =
     run(state, [#(1000, Removed(player: address(1), why: Camped))])
-  assert news == [#(address(1), leave())]
+  assert news == [#(address(1), news_of.leave())]
   let #(state, news) =
     run(state, [#(1000, Removed(player: address(2), why: Ended))])
   assert news == []

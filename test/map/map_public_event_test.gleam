@@ -5,14 +5,10 @@
 //// player lets the event start. What the events themselves do with each input is
 //// `map/public_event_test`.
 
-import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
 import genesis_prime/data/message/public_event_objective_status.{
-  type PublicEventObjectiveStatus, Active, Succeeded,
+  Active, Succeeded,
 }
-import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId,
-  WorldLocation2Id,
-}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{
@@ -20,10 +16,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
 import genesis_prime/shared/creature/creature_spawn.{Spawn}
-import genesis_prime/shared/public_event/news.{
-  type News, type ObjectiveNews, Joined, Left, ObjectiveChanged, ObjectiveNews,
-  Snapshot,
-}
+import genesis_prime/shared/public_event/news.{type News, ObjectiveChanged}
 import gleam/int
 import gleam/list
 import map/map_support
@@ -32,6 +25,7 @@ import support/fixture_tables
 import support/map_spawn_support as spawns
 import support/place_support
 import support/planted_table
+import support/public_event_support as news_of
 import tools/owned_test
 
 /// Runs the body on a started map with the event, whose kill objective needs `needed`
@@ -95,70 +89,11 @@ fn told_to(
   state: State,
   connection: Int,
 ) -> List(News) {
-  let to = step.Unit(map_support.unit(state:, connection:))
-  list.filter_map(told(taken), fn(sent) {
-    case sent.0 == to {
-      True -> Ok(sent.1)
-      False -> Error(Nil)
-    }
-  })
-}
-
-fn kill_news(
-  status: PublicEventObjectiveStatus,
-  count: Int,
-  needed: Int,
-  elapsed_ms: Int,
-) -> ObjectiveNews {
-  ObjectiveNews(
-    id: PublicEventObjectiveId(1665),
-    status:,
-    count:,
-    needed:,
-    elapsed_ms:,
-    place: WorldLocation2Id(18_766),
-  )
-}
-
-fn timed_news(
-  status: PublicEventObjectiveStatus,
-  count: Int,
-  elapsed_ms: Int,
-) -> ObjectiveNews {
-  ObjectiveNews(
-    id: PublicEventObjectiveId(1666),
-    status:,
-    count:,
-    needed: 1,
-    elapsed_ms:,
-    place: WorldLocation2Id(18_766),
-  )
-}
-
-fn leave() -> News {
-  Left(event_id: PublicEventId(401), reason: LeftArea)
-}
-
-/// The leave and the join a player is sent, with the run's progress.
-fn leave_then_join(
-  elapsed_ms: Int,
-  objectives: List(ObjectiveNews),
-) -> List(News) {
-  [
-    leave(),
-    Joined(
-      Snapshot(event_id: PublicEventId(401), elapsed_ms:, objectives:, places: [
-        WorldLocation2Id(18_766),
-      ]),
-    ),
-  ]
+  list.key_filter(told(taken), step.Unit(map_support.unit(state:, connection:)))
 }
 
 fn fresh_join(needed: Int) -> List(News) {
-  leave_then_join(0, [
-    kill_news(Active, 0, needed, 0),
-    timed_news(Active, 0, 0),
-  ])
+  news_of.fresh_join(needed:, elapsed_ms: 0)
 }
 
 /// The credit the Squirg's creature tells its killer.
@@ -253,7 +188,7 @@ pub fn a_kill_credit_reaches_the_killer_and_the_event_test() -> Nil {
         to,
         map_message.Noticed(
           notice: map_message.PublicEvent(
-            news: ObjectiveChanged(kill_news(Active, 1, 25, 1000)),
+            news: ObjectiveChanged(news_of.kill_news(Active, 1, 25, 1000)),
           ),
         ),
       ),
@@ -276,7 +211,12 @@ pub fn a_leave_of_the_map_is_noticed_before_left_test() -> Nil {
     })
   assert sent
     == [
-      #(to, map_message.Noticed(notice: map_message.PublicEvent(news: leave()))),
+      #(
+        to,
+        map_message.Noticed(
+          notice: map_message.PublicEvent(news: news_of.leave()),
+        ),
+      ),
       #(to, map_message.Left),
     ]
 }
@@ -300,7 +240,7 @@ pub fn the_events_timer_is_not_read_as_a_summon_or_a_respawn_test() -> Nil {
         to,
         map_message.Noticed(
           notice: map_message.PublicEvent(
-            news: ObjectiveChanged(timed_news(Succeeded, 1, 30_000)),
+            news: ObjectiveChanged(news_of.timed_news(Succeeded, 1, 30_000)),
           ),
         ),
       ),
@@ -327,9 +267,9 @@ pub fn a_rest_that_ends_while_a_player_loads_joins_them_at_their_ready_test() ->
   let #(after, taken) =
     spawns.ready(state: after, at_ms: 308_000, connection: 2)
   assert told_to(taken, after, 2)
-    == leave_then_join(1000, [
-      kill_news(Active, 0, 1, 1000),
-      timed_news(Active, 0, 1000),
+    == news_of.leave_then_join(elapsed_ms: 1000, objectives: [
+      news_of.kill_news(Active, 0, 1, 1000),
+      news_of.timed_news(Active, 0, 1000),
     ])
   // Ready before the timer fires, player 2 starts the run itself and the timer joins
   // player 1.
@@ -349,7 +289,7 @@ pub fn a_dead_participant_stays_and_is_told_the_progress_test() -> Nil {
     spawns.life(state:, at_ms: 7000, connection: 1, alive: False)
   assert told(taken) == [] as "a death leaves no event"
   let #(_, taken) = kill(state, 8000, 2)
-  let changed = [ObjectiveChanged(kill_news(Active, 1, 25, 2000))]
+  let changed = [ObjectiveChanged(news_of.kill_news(Active, 1, 25, 2000))]
   list.each([1, 2], fn(connection) {
     assert told_to(taken, state, connection) == changed
       as int.to_string(connection)

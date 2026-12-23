@@ -11,6 +11,7 @@ import genesis_prime/data/message/public_event_objective_status.{
 import genesis_prime/data/table/id.{
   type PublicEventId, type PublicEventObjectiveId, type WorldLocation2Id,
 }
+import gleam/option.{type Option}
 
 /// One piece of news.
 pub type News {
@@ -46,8 +47,8 @@ pub type ObjectiveNews {
     needed: Int,
     /// How long it has been open.
     elapsed_ms: Int,
-    /// Where it is shown, `WorldLocation2Id(0)` for nowhere.
-    place: WorldLocation2Id,
+    /// Where it is shown, `None` for nowhere.
+    place: Option(WorldLocation2Id),
   )
 }
 

@@ -1223,10 +1223,8 @@ pub fn placement_ids_are_at_or_above_the_first_placed_id_whatever_the_stored_ids
 /// When the fixture took the Creature2 rows of the flight path creatures, one more kill rank came
 /// before the ranks below, and every rank moved up by 1 (615 to 616, 656 to 657); those numbers are
 /// the server's output for that fixture.
-/// When the fixture took the whole PublicEvent table and the rows it reaches, marker 9200 (the anchor
-/// of PublicEvent 154) let objective 4535 place Creature2 12526, one more kill rank before the ranks
-/// below, and every rank moved up by 1 (575 to 576, 616 to 617, 657 to 658); those numbers are the
-/// server's output for that fixture.
+/// Marker 9200 (the anchor of PublicEvent 154) lets objective 4535 place Creature2 12526, a kill rank
+/// before the ranks below; those numbers are the server's output for the fixture.
 fn ranked(ranks ranks: List(Int)) -> List(Int) {
   list.map(ranks, fn(rank) { first_placed_id + rank })
 }

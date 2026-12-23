@@ -10,8 +10,8 @@ import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus, Active, Succeeded,
 }
 import genesis_prime/data/world/public_event.{
-  type Anchor, type Event, type Objective, KillTargetGroup, OtherObjective,
-  TimedWin,
+  type Anchor, type Event, type EventType, type Objective, KillTargetGroup,
+  OtherEventType, OtherObjective, SubEvent, TimedWin, WorldEvent,
 }
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -20,17 +20,12 @@ import genesis_prime/shared/public_event/news.{
   type News, type ObjectiveNews, End, Ended as EventEnded, Joined, Left,
   ObjectiveChanged, ObjectiveNews, Snapshot,
 }
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/pair
 import gleam/result
-
-/// `publicEventTypeEnum` 0, a world event, and 11, a sub-event: the two kinds of the open
-/// world.
-const world_event = 0
-
-const sub_event = 11
 
 /// Flags of an objective, read as bezgelor reads them (guesses): it opens later (0x01), the
 /// event does not need it (0x04), its success ends the event (0x10).
@@ -142,7 +137,7 @@ fn can_run(
   stored stored: List(target_group.Unit),
 ) -> Bool {
   let later = list.filter(event.objectives, has(_, opens_later))
-  { event.event_type == world_event || event.event_type == sub_event }
+  open_world(event.event_type)
   && event.parent == 0
   && event.live_event == 0
   && event.min_level == 0
@@ -153,6 +148,13 @@ fn can_run(
   && {
     list.all(later, has(_, optional))
     || list.length(later) == list.length(event.objectives)
+  }
+}
+
+fn open_world(event_type: EventType) -> Bool {
+  case event_type {
+    WorldEvent | SubEvent -> True
+    OtherEventType(..) -> False
   }
 }
 
@@ -179,6 +181,11 @@ fn runs(objective: Objective, stored: List(target_group.Unit)) -> Bool {
     TimedWin -> True
     OtherObjective(..) -> False
   }
+}
+
+/// Whether no event of the map can run, so no input does anything.
+pub fn is_empty(state: State) -> Bool {
+  state.events == []
 }
 
 /// Apply one input at `now_ms`, after every deadline due by then, and answer what each player
@@ -281,8 +288,8 @@ fn change(
           advance(tracked, live, at_ms, fn(progress) {
             case succeeds_at(progress) {
               Some(due_ms) if due_ms <= at_ms ->
-                Ok(Progress(..progress, status: Succeeded, count: 1))
-              Some(_) | None -> Error(Nil)
+                Progress(..progress, status: Succeeded, count: 1)
+              Some(_) | None -> progress
             }
           })
       }
@@ -329,15 +336,15 @@ fn move(
   place: Place,
   now_ms: Int,
 ) -> #(Tracked, List(#(UnitAddress, News))) {
-  case takes_part(tracked, player) {
-    True ->
+  case run_with(tracked, player) {
+    Ok(live) ->
       case within(tracked.anchor, place, radii: leave_radii) {
         True -> #(tracked, [])
-        False -> #(without(tracked, player, now_ms), [
+        False -> #(without(tracked, live, player, now_ms), [
           #(player, leave(tracked)),
         ])
       }
-    False ->
+    Error(Nil) ->
       case within(tracked.anchor, place, radii: 1.0) {
         True -> join(tracked, player, now_ms) |> result.unwrap(#(tracked, []))
         False -> #(tracked, [])
@@ -351,15 +358,15 @@ fn remove(
   why: Removal,
   now_ms: Int,
 ) -> #(Tracked, List(#(UnitAddress, News))) {
-  case takes_part(tracked, player) {
-    True -> {
+  case run_with(tracked, player) {
+    Ok(live) -> {
       let news = case why {
         Camped -> [#(player, leave(tracked))]
         Ended -> []
       }
-      #(without(tracked, player, now_ms), news)
+      #(without(tracked, live, player, now_ms), news)
     }
-    False -> #(tracked, [])
+    Error(Nil) -> #(tracked, [])
   }
 }
 
@@ -370,20 +377,13 @@ fn kill(
   unit: target_group.Unit,
   now_ms: Int,
 ) -> #(Tracked, List(#(UnitAddress, News))) {
-  case tracked.run {
-    Running(live) ->
-      case list.contains(live.participants, by) {
-        True -> advance(tracked, live, now_ms, counted(_, unit))
-        False -> #(tracked, [])
-      }
-    Idle | Resting(..) -> #(tracked, [])
+  case run_with(tracked, by) {
+    Ok(live) -> advance(tracked, live, now_ms, counted(_, unit))
+    Error(Nil) -> #(tracked, [])
   }
 }
 
-fn counted(
-  progress: Progress,
-  unit: target_group.Unit,
-) -> Result(Progress, Nil) {
+fn counted(progress: Progress, unit: target_group.Unit) -> Progress {
   case progress.objective.objective_type {
     KillTargetGroup(targets:) ->
       case progress.status == Active && target_group.holds(targets, unit) {
@@ -394,11 +394,11 @@ fn counted(
             True -> Succeeded
             False -> Active
           }
-          Ok(Progress(..progress, status:, count:))
+          Progress(..progress, status:, count:)
         }
-        False -> Error(Nil)
+        False -> progress
       }
-    TimedWin | OtherObjective(..) -> Error(Nil)
+    TimedWin | OtherObjective(..) -> progress
   }
 }
 
@@ -408,19 +408,16 @@ fn gather(
   standing: List(#(UnitAddress, Place)),
   now_ms: Int,
 ) -> #(Tracked, List(#(UnitAddress, News))) {
-  case gathers(tracked, now_ms) {
-    True ->
-      list.fold(
-        standing,
-        #(Tracked(..tracked, gather_ms: None), []),
-        fn(taken, stands) {
-          let #(tracked, news) = taken
-          let #(tracked, told) = move(tracked, stands.0, stands.1, now_ms)
-          #(tracked, list.append(news, told))
-        },
-      )
-    False -> #(tracked, [])
-  }
+  use <- bool.guard(when: !gathers(tracked, now_ms), return: #(tracked, []))
+  list.fold(
+    standing,
+    #(Tracked(..tracked, gather_ms: None), []),
+    fn(taken, stands) {
+      let #(tracked, news) = taken
+      let #(tracked, told) = move(tracked, stands.0, stands.1, now_ms)
+      #(tracked, list.append(news, told))
+    },
+  )
 }
 
 /// Whether the place is within that many radii of the anchor on the ground: height does not
@@ -432,10 +429,15 @@ fn within(anchor: Anchor, place: Place, radii radii: Float) -> Bool {
   east *. east +. north *. north <=. limit *. limit
 }
 
-fn takes_part(tracked: Tracked, player: UnitAddress) -> Bool {
+/// The run the player takes part in.
+fn run_with(tracked: Tracked, player: UnitAddress) -> Result(Live, Nil) {
   case tracked.run {
-    Running(live) -> list.contains(live.participants, player)
-    Idle | Resting(..) -> False
+    Running(live) ->
+      case list.contains(live.participants, player) {
+        True -> Ok(live)
+        False -> Error(Nil)
+      }
+    Idle | Resting(..) -> Error(Nil)
   }
 }
 
@@ -485,36 +487,33 @@ fn join(
 }
 
 /// The run goes on without the player.
-fn without(tracked: Tracked, player: UnitAddress, now_ms: Int) -> Tracked {
-  case tracked.run {
-    Running(live) -> {
-      let participants =
-        list.filter(live.participants, fn(other) { other != player })
-      let empty_since = case participants {
-        [] -> Some(now_ms)
-        [_, ..] -> None
-      }
-      Tracked(
-        ..tracked,
-        run: Running(Live(..live, participants:, empty_since:)),
-      )
-    }
-    Idle | Resting(..) -> tracked
+fn without(
+  tracked: Tracked,
+  live: Live,
+  player: UnitAddress,
+  now_ms: Int,
+) -> Tracked {
+  let participants =
+    list.filter(live.participants, fn(other) { other != player })
+  let empty_since = case participants {
+    [] -> Some(now_ms)
+    [_, ..] -> None
   }
+  Tracked(..tracked, run: Running(Live(..live, participants:, empty_since:)))
 }
 
-/// Take the new progress `changed` answers for an objective, tell each participant of each
-/// one, and end the event when that succeeds it.
+/// Take each objective's progress as `changed` answers it, tell each participant of each
+/// one that differs, and end the event when that succeeds it.
 fn advance(
   tracked: Tracked,
   live: Live,
   at_ms: Int,
-  changed: fn(Progress) -> Result(Progress, Nil),
+  changed: fn(Progress) -> Progress,
 ) -> #(Tracked, List(#(UnitAddress, News))) {
-  let changes = list.filter_map(live.objectives, changed)
-  let objectives =
-    list.map(live.objectives, fn(progress) {
-      changed(progress) |> result.unwrap(progress)
+  let objectives = list.map(live.objectives, changed)
+  let changes =
+    list.filter(objectives, fn(progress) {
+      !list.contains(live.objectives, progress)
     })
   let live = Live(..live, objectives:)
   let told =

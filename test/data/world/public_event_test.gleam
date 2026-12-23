@@ -9,7 +9,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/public_event as public_event_table
 import genesis_prime/data/world/public_event.{
-  type Event, Anchor, KillTargetGroup, TimedWin,
+  type Event, Anchor, KillTargetGroup, TimedWin, WorldEvent,
 }
 import genesis_prime/data/world/target_group
 import gleam/int
@@ -44,7 +44,7 @@ pub fn the_client_rows_give_event_401_its_two_objectives_and_anchor_test() -> Ni
       tables: client_tables.shared(),
       world_id: 51,
     ))
-  assert event.event_type == 0
+  assert event.event_type == WorldEvent
   assert event.parent == 0
   assert event.live_event == 0
   assert event.min_level == 0
@@ -63,7 +63,7 @@ pub fn the_client_rows_give_event_401_its_two_objectives_and_anchor_test() -> Ni
   assert #(kill.flags, kill.team, kill.parent, kill.live_event)
     == #(0x4010, 1, 0, 0)
   assert #(kill.needed, kill.failure_time_ms, kill.world_location)
-    == #(25, 0, WorldLocation2Id(18_766))
+    == #(25, 0, option.Some(WorldLocation2Id(18_766)))
   let assert KillTargetGroup(targets:) = kill.objective_type
   // Factions 874 and 875 and Creature2 24066, and no other.
   list.each(

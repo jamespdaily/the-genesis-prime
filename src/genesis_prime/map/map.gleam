@@ -1858,7 +1858,11 @@ fn relayed(
           message: Relayed(delivered: map_message.Tell(payload:)),
         ))
       let #(state, told) = case payload {
-        map_message.KillCredit(credit:) ->
+        map_message.KillCredit(credit:) -> {
+          use <- bool.guard(
+            when: public_event.is_empty(state.events),
+            return: #(state, []),
+          )
           events_step(
             state:,
             input: public_event.Killed(
@@ -1871,6 +1875,7 @@ fn relayed(
             ),
             now_ms:,
           )
+        }
         map_message.Struck(..)
         | map_message.Fight(..)
         | map_message.PushedOff(..) -> #(state, [])
@@ -1898,14 +1903,11 @@ fn target_unit(
 /// The units the world's stored spawns make, each once.
 fn stored_units(settings: Settings) -> List(target_group.Unit) {
   dict.values(settings.spawns.by_id)
-  |> list.map(fn(spawn) {
-    target_unit(
-      settings:,
-      creature_id: spawn.creature_id,
-      faction_id: Faction2Id(spawn.faction_id),
-    )
-  })
+  |> list.map(fn(spawn) { #(spawn.creature_id, Faction2Id(spawn.faction_id)) })
   |> list.unique
+  |> list.map(fn(stored) {
+    target_unit(settings:, creature_id: stored.0, faction_id: stored.1)
+  })
 }
 
 /// Put `input` to the map's events: each player they name is sent its news, and their timer

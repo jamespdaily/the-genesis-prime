@@ -30,6 +30,7 @@ import genesis_prime/shared/public_event/news.{
   End, Ended, Joined, Left, ObjectiveChanged, ObjectiveNews, Snapshot,
 }
 import gleam/list
+import gleam/option.{None, Some}
 import tools/owned_test
 
 /// 1 of 25 as a 32-bit float's bits.
@@ -72,7 +73,7 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
       count:,
       needed:,
       elapsed_ms: 5000,
-      place: WorldLocation2Id(place),
+      place:,
     )
   }
   let sent =
@@ -81,9 +82,9 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
         event_id: PublicEventId(401),
         elapsed_ms: 5000,
         objectives: [
-          objective(1665, 1, 25, 18_766),
+          objective(1665, 1, 25, Some(WorldLocation2Id(18_766))),
           // An objective with no place names none.
-          objective(1666, 0, 1, 0),
+          objective(1666, 0, 1, None),
         ],
         places: [WorldLocation2Id(18_766)],
       )),
@@ -118,7 +119,7 @@ pub fn an_objective_update_carries_the_ratio_pool_three_and_no_dynamic_count_tes
         count: 25,
         needed: 25,
         elapsed_ms: 5000,
-        place: WorldLocation2Id(18_766),
+        place: Some(WorldLocation2Id(18_766)),
       )),
     )
   assert sent.message_id == public_event_objective.message_id

@@ -20,6 +20,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/public_event/news.{type News, type ObjectiveNews}
 import gleam/int
 import gleam/list
+import gleam/option
 
 /// The PublicEventObjective's resource pool 3: the objective shows none.
 const no_resource_pool = 3
@@ -48,7 +49,7 @@ pub fn of(news: News) -> Frame {
             elapsed_ms: snapshot.elapsed_ms,
             busy: 0,
             objectives: list.map(snapshot.objectives, update),
-            world_location_ids: places(snapshot.places),
+            world_location_ids: ids(snapshot.places),
             reward_type: 0,
             bronze_threshold: 0,
             silver_threshold: 0,
@@ -110,17 +111,11 @@ fn update(objective: ObjectiveNews) -> PublicEventObjectiveUpdate {
     busy: 0,
     elapsed_ms: objective.elapsed_ms,
     notification_mode: 0,
-    world_location_ids: places([objective.place]),
+    world_location_ids: ids(option.values([objective.place])),
     sockets: [],
   )
 }
 
-/// The ids of the places named: 0 names none.
-fn places(places: List(WorldLocation2Id)) -> List(Int) {
-  list.filter_map(places, fn(place) {
-    case place.value {
-      0 -> Error(Nil)
-      id -> Ok(id)
-    }
-  })
+fn ids(places: List(WorldLocation2Id)) -> List(Int) {
+  list.map(places, fn(place) { place.value })
 }

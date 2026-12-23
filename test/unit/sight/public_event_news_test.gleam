@@ -18,6 +18,7 @@ import genesis_prime/shared/public_event/news.{
 import genesis_prime/unit/out
 import genesis_prime/unit/sight/viewers
 import gleam/list
+import gleam/option.{Some}
 import tools/owned_test
 
 pub fn the_viewer_writes_public_event_news_to_its_own_connection_test() -> Nil {
@@ -33,7 +34,7 @@ pub fn the_viewer_writes_public_event_news_to_its_own_connection_test() -> Nil {
       count: 25,
       needed: 25,
       elapsed_ms: 5000,
-      place: WorldLocation2Id(18_766),
+      place: Some(WorldLocation2Id(18_766)),
     )
   [
     #("left", Left(event_id:, reason: LeftArea)),
