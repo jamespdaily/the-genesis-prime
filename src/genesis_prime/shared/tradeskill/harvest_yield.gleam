@@ -33,7 +33,6 @@ import genesis_prime/platform/random
 import genesis_prime/shared/creature/harvest_node.{
   type Gathering, Mining, RelicHunter, Survivalist,
 }
-import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -243,12 +242,6 @@ pub fn tool_of(
   dict.get(harvest.grants, quest_objective_id)
 }
 
-/// Every tool an objective gives, with the objective's id, in id order.
-pub fn grants(harvest harvest: Harvest) -> List(#(Int, Item2Id)) {
-  dict.to_list(harvest.grants)
-  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
-}
-
 /// The least and most of its primary item a node gives.
 pub fn primary_range(
   gathering gathering: Gathering,
@@ -256,30 +249,16 @@ pub fn primary_range(
   max_health max_health: Int,
 ) -> #(Int, Int) {
   let plain = #(2, 4)
-  case gathering {
-    Survivalist -> plain
-    Mining | RelicHunter -> {
-      use step <- with_step(health_step, plain)
-      use <- bool.guard(when: max_health % step != 0, return: plain)
-      case max_health / step {
-        2 -> #(2, 2)
-        3 -> #(3, 4)
-        4 -> #(4, 5)
-        5 -> #(5, 5)
-        _ -> plain
+  case gathering, health_step {
+    Mining, Ok(step) | RelicHunter, Ok(step) ->
+      case max_health % step, max_health / step {
+        0, 2 -> #(2, 2)
+        0, 3 -> #(3, 4)
+        0, 4 -> #(4, 5)
+        0, 5 -> #(5, 5)
+        _, _ -> plain
       }
-    }
-  }
-}
-
-fn with_step(
-  step: Result(Int, Nil),
-  otherwise: #(Int, Int),
-  then: fn(Int) -> #(Int, Int),
-) -> #(Int, Int) {
-  case step {
-    Ok(step) if step > 0 -> then(step)
-    Ok(_) | Error(Nil) -> otherwise
+    Survivalist, _ | Mining, Error(Nil) | RelicHunter, Error(Nil) -> plain
   }
 }
 
@@ -323,10 +302,5 @@ fn rolled(
         False -> Error(Nil)
       }
     })
-  list.fold(secondaries, [primary], fn(given, one) {
-    case list.key_find(given, one.0) {
-      Ok(count) -> list.key_set(given, one.0, count + one.1)
-      Error(Nil) -> list.append(given, [one])
-    }
-  })
+  [primary, ..secondaries]
 }

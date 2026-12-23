@@ -3157,3 +3157,29 @@ Creature2	55000	corrupted Snoglug, captured at 25115 and above it at 37673	spawn
 Creature2	13398	Trapped Miner Guard, captured at 873 and at 0	spawn_test
 Creature2	10399	Agent Lex, every capture above 0 and below the formula	spawn_test
 Creature2	13670	Unusual Rock, the static object creature (type 32) of lowest id with a spawn row	spawn_test, static_object_test
+PublicEvent	161	Ruins of Kel Voreth	dungeon_event_test
+PublicEventObjective	444	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	445	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	446	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	447	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	448	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	449	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	450	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	451	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	453	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	456	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	457	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	459	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	461	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	845	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	846	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	847	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	869	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	975	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	976	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	977	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	1695	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	3202	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	5178	Kel Voreth objective	dungeon_event_test
+PublicEventObjective	5344	Kel Voreth objective	dungeon_event_test
+Creature2	32533	Forgemaster Trogun, veteran	dungeon_event_test

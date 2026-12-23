@@ -88,15 +88,23 @@ fn after(
         False -> [item]
       }
     }),
-    list.map(make, fn(stack) {
-      store.HeldItem(
-        item_guid: 0,
-        item2_id:,
-        location: stack.location,
-        bag_index: stack.bag_index,
-        stack_count: stack.stack_count,
-        words: stack.words,
-      )
-    }),
+    made_held(item2_id:, make:),
   )
+}
+
+/// The stacks a placement makes, as held items (a made stack has no guid yet, 0).
+pub fn made_held(
+  item2_id item2_id: Item2Id,
+  make make: List(store.NewStack),
+) -> List(HeldItem) {
+  list.map(make, fn(stack) {
+    store.HeldItem(
+      item_guid: 0,
+      item2_id:,
+      location: stack.location,
+      bag_index: stack.bag_index,
+      stack_count: stack.stack_count,
+      words: stack.words,
+    )
+  })
 }

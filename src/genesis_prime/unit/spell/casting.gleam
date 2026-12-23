@@ -145,7 +145,6 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
-import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}
@@ -1049,7 +1048,13 @@ pub fn persisted(
       cast: entered.cast,
       caster: caster_of(tables: unit_settings.tables, entered:),
       now:,
-      place_of: creature_place(picture: entered.shown, now_ms: now.monotonic_ms),
+      place_of: fn(unit_id) {
+        shown.place_of(
+          picture: entered.shown,
+          unit_id:,
+          now_ms: now.monotonic_ms,
+        )
+      },
     )
   cast_effects(
     entered: with_cast(entered:, cast: updated),
@@ -1057,21 +1062,6 @@ pub fn persisted(
     now:,
     effects: ended,
   )
-}
-
-/// Where a creature of the picture stands at `now_ms`; no other unit has a place here.
-fn creature_place(
-  picture picture: shown.Picture,
-  now_ms now_ms: Int,
-) -> fn(Int) -> Result(Place, Nil) {
-  fn(unit_id) {
-    case dict.get(picture, unit_id) {
-      Ok(shown.ShownCreature(path:, ..)) ->
-        Ok(creature_path.place_at(path:, now_ms:))
-      Ok(shown.ShownPlayer(..)) | Ok(shown.ShownObject(..)) | Error(Nil) ->
-        Error(Nil)
-    }
-  }
 }
 
 /// The player's cast state compared against what the creatures were told

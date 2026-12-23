@@ -16,6 +16,7 @@ genesis_prime/character/message.Message.GroupDelivered genesis_prime/unit/exchan
 genesis_prime/character/message.Message.Told genesis_prime/connection/tell_route.RequestKind.ChatTellKind
 genesis_prime/character/message.Message.Told genesis_prime/unit/exchange.GameAsk.TellChat
 genesis_prime/character/message.Message.Told genesis_prime/unit/exchange.Message.SentByChat
+genesis_prime/character/message.Message.WhoFound genesis_prime/unit/exchange.Message.SentByWho
 genesis_prime/connection/tell_route.RequestKind.ChatTellKind genesis_prime/unit/exchange.GameAsk.TellChat
 genesis_prime/connection/tell_route.RequestKind.ChatTellKind genesis_prime/unit/exchange.Message.SentByChat
 genesis_prime/connection/tell_route.RequestKind.FriendTellKind genesis_prime/unit/exchange.GameAsk.TellFriend
@@ -23,6 +24,8 @@ genesis_prime/connection/tell_route.RequestKind.FriendTellKind genesis_prime/uni
 genesis_prime/connection/tell_route.RequestKind.GroupPeerTellKind genesis_prime/unit/exchange.GameAsk.TellGroupPeer
 genesis_prime/connection/tell_route.RequestKind.GroupPeerTellKind genesis_prime/unit/exchange.Message.SentByGroupPeer
 genesis_prime/connection/tell_route.RequestKind.GroupsTellKind genesis_prime/unit/exchange.GameAsk.TellGroups
+genesis_prime/connection/tell_route.RequestKind.WhoIndexTellKind genesis_prime/unit/exchange.GameAsk.TellWhoIndex
+genesis_prime/connection/tell_route.RequestKind.WhoReadKind genesis_prime/unit/exchange.GameAsk.ReadWho
 genesis_prime/map/message.Delivered.News genesis_prime/unit/exchange.StaySent.SentByPeer
 genesis_prime/map/message.Delivered.Said genesis_prime/unit/exchange.StaySent.SentByLine
 genesis_prime/map/message.Inbound.StrikeAnswered genesis_prime/map/message.Payload.Struck

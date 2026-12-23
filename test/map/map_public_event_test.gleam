@@ -8,13 +8,13 @@
 import genesis_prime/data/message/public_event_objective_status.{
   Active, Succeeded,
 }
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, OwnEvent, ServiceTimerFired, Started, TimerId, Told,
+  type QuietServiceStep, OwnEvent, ServiceTimerFired, Started, TimerId,
 }
-import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
+import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/creature/creature_spawn.{Spawn}
 import genesis_prime/shared/public_event/news.{type News, ObjectiveChanged}
 import gleam/int
@@ -23,7 +23,6 @@ import map/map_support
 import shared/creature/spawn_support
 import support/fixture_tables
 import support/map_spawn_support as spawns
-import support/place_support
 import support/planted_table
 import support/public_event_support as news_of
 import tools/owned_test
@@ -70,42 +69,13 @@ fn ready(state: State, at_ms: Int, connection: Int) -> State {
   spawns.ready(state: joined(state, at_ms, connection), at_ms:, connection:).0
 }
 
-/// The public event news a step sends, each with the address it is sent to, in order.
-fn told(
-  taken: QuietServiceStep(map_message.Outgoing),
-) -> List(#(step.Address, News)) {
-  list.filter_map(spawns.sends(taken), fn(sent) {
-    case sent {
-      #(to, map_message.Noticed(notice: map_message.PublicEvent(news:))) ->
-        Ok(#(to, news))
-      _ -> Error(Nil)
-    }
-  })
-}
-
-/// What one connection's unit is sent of the events in a step.
-fn told_to(
-  taken: QuietServiceStep(map_message.Outgoing),
-  state: State,
-  connection: Int,
-) -> List(News) {
-  list.key_filter(told(taken), step.Unit(map_support.unit(state:, connection:)))
-}
-
 fn fresh_join(needed: Int) -> List(News) {
   news_of.fresh_join(needed:, elapsed_ms: 0)
 }
 
 /// The credit the Squirg's creature tells its killer.
 fn credit(unit_id: Int) -> Credit {
-  Credit(
-    unit_id:,
-    creature_id: Creature2Id(24_039),
-    faction_id: Faction2Id(874),
-    level: 1,
-    place: place_support.live_character_place(),
-    corpse_for_ms: 60_000,
-  )
+  news_of.credit(unit_id:, creature_id: 24_039, faction_id: 874)
 }
 
 /// The Squirg tells the unit of connection `connection` that it made the kill, at `at_ms`.
@@ -114,20 +84,13 @@ fn kill(
   at_ms: Int,
   connection: Int,
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
-  spawns.feed(
+  news_of.relay_kill(
     state:,
     at_ms:,
-    event: OwnEvent(
-      Told(
-        message: map_message.Tells(map_message.Relay(
-          unit_id:,
-          life:,
-          to: map_support.unit(state:, connection:),
-          payload: map_message.KillCredit(credit: credit(unit_id)),
-        )),
-      ),
-    ),
+    spawn: 1,
+    connection:,
+    creature_id: 24_039,
+    faction_id: 874,
   )
 }
 
@@ -157,14 +120,15 @@ pub fn a_ready_player_at_the_anchor_is_noticed_the_event_test() -> Nil {
   use <- owned_test.run(60_000)
   use state <- on_the_woods(needed: 25, x: 5000.0)
   let #(state, taken) = spawns.join(state:, at_ms: 6000, connection: 1, x: 0.0)
-  assert told(taken) == [] as "a client that loads is told no event"
+  assert news_of.noticed(taken) == [] as "a client that loads is told no event"
   let #(state, taken) = spawns.ready(state:, at_ms: 6100, connection: 1)
   let to = step.Unit(map_support.unit(state:, connection: 1))
-  assert told(taken) == list.map(fresh_join(25), fn(news) { #(to, news) })
+  assert news_of.noticed(taken)
+    == list.map(fresh_join(25), fn(news) { #(to, news) })
   assert event_timer(taken).1 == 30_000 as "the timed win's end"
   // The client's later 0xF2s are not another arrival.
   let #(_, taken) = spawns.ready(state:, at_ms: 6200, connection: 1)
-  assert told(taken) == []
+  assert news_of.noticed(taken) == []
 }
 
 pub fn a_kill_credit_reaches_the_killer_and_the_event_test() -> Nil {
@@ -262,11 +226,11 @@ pub fn a_rest_that_ends_while_a_player_loads_joins_them_at_their_ready_test() ->
   // The rest ends before player 2 is ready: the timer joins player 1 alone, and player 2
   // joins as it is ready, late.
   let #(after, taken) = fire(state, 307_000, timer)
-  assert told_to(taken, after, 1) == fresh_join(1)
-  assert told_to(taken, after, 2) == []
+  assert news_of.noticed_to(taken, after, 1) == fresh_join(1)
+  assert news_of.noticed_to(taken, after, 2) == []
   let #(after, taken) =
     spawns.ready(state: after, at_ms: 308_000, connection: 2)
-  assert told_to(taken, after, 2)
+  assert news_of.noticed_to(taken, after, 2)
     == news_of.leave_then_join(elapsed_ms: 1000, objectives: [
       news_of.kill_news(Active, 0, 1, 1000),
       news_of.timed_news(Active, 0, 1000),
@@ -274,11 +238,11 @@ pub fn a_rest_that_ends_while_a_player_loads_joins_them_at_their_ready_test() ->
   // Ready before the timer fires, player 2 starts the run itself and the timer joins
   // player 1.
   let #(state, taken) = spawns.ready(state:, at_ms: 307_000, connection: 2)
-  assert told_to(taken, state, 2) == fresh_join(1)
-  assert told_to(taken, state, 1) == []
+  assert news_of.noticed_to(taken, state, 2) == fresh_join(1)
+  assert news_of.noticed_to(taken, state, 1) == []
   let #(state, taken) = fire(state, 307_000, timer)
-  assert told_to(taken, state, 1) == fresh_join(1)
-  assert told_to(taken, state, 2) == []
+  assert news_of.noticed_to(taken, state, 1) == fresh_join(1)
+  assert news_of.noticed_to(taken, state, 2) == []
 }
 
 pub fn a_dead_participant_stays_and_is_told_the_progress_test() -> Nil {
@@ -287,11 +251,11 @@ pub fn a_dead_participant_stays_and_is_told_the_progress_test() -> Nil {
   let state = ready(ready(state, 6000, 1), 6000, 2)
   let #(state, taken) =
     spawns.life(state:, at_ms: 7000, connection: 1, alive: False)
-  assert told(taken) == [] as "a death leaves no event"
+  assert news_of.noticed(taken) == [] as "a death leaves no event"
   let #(_, taken) = kill(state, 8000, 2)
   let changed = [ObjectiveChanged(news_of.kill_news(Active, 1, 25, 2000))]
   list.each([1, 2], fn(connection) {
-    assert told_to(taken, state, connection) == changed
+    assert news_of.noticed_to(taken, state, connection) == changed
       as int.to_string(connection)
   })
 }

@@ -15,6 +15,7 @@
 
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/inventory
+import genesis_prime/character/item/item_placement
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/vendor/vendor_purchase
@@ -166,28 +167,6 @@ pub fn decide(
   )
 }
 
-/// The items after a purchase's stacks grow and its new stacks are made (a made stack has no
-/// guid yet, 0).
-fn held_after(
-  items items: List(HeldItem),
-  item2_id item2_id: Item2Id,
-  purchase purchase: vendor_purchase.Purchase,
-) -> List(HeldItem) {
-  list.append(
-    inventory.grown(items:, grow: purchase.grow),
-    list.map(purchase.make, fn(stack) {
-      store.HeldItem(
-        item_guid: 0,
-        item2_id:,
-        location: stack.location,
-        bag_index: stack.bag_index,
-        stack_count: stack.stack_count,
-        words: stack.words,
-      )
-    }),
-  )
-}
-
 /// Each item placed by the loot rule against what the earlier ones left: the satchel first,
 /// the rest to the bags, and an item that does not fit left out whole with its line.
 fn placed_each(
@@ -244,7 +223,10 @@ fn placed_each(
               list.append(satchel, purchase.satchel),
               lines,
               supply_satchel.after(held: materials, changes: purchase.satchel),
-              held_after(items:, item2_id:, purchase:),
+              list.append(
+                inventory.grown(items:, grow: purchase.grow),
+                item_placement.made_held(item2_id:, make: purchase.make),
+              ),
               logged,
             )
           }
@@ -268,6 +250,7 @@ pub fn gaps() -> List(gap.Entry) {
       "a group's share of a gather: the player whose strike breaks the node gets every item",
       "the housing plot owner's rule for a node on a plot (GameFormula 869)",
       "the count of an ore or relic node with no health step row, which gives 2 to 4",
+      "quest objective type 21, which counts a harvested node by its Creature2 id and which no rule reads",
     ],
     gap.Entry(area: "Gathering", missing: _),
   )

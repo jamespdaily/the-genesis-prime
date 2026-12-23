@@ -173,7 +173,7 @@ pub fn plan(
 ) -> List(Outcome) {
   let spawns_of =
     list.filter(spawned, fn(row) {
-      result.is_ok(is_fighting(entity_type: row.entity_type))
+      creature_unit_type.is_fighting(entity_type: row.entity_type)
     })
     |> list.group(fn(row) { row.creature_id })
   let population =
@@ -209,14 +209,6 @@ pub fn plan(
         |> dict.from_list,
     )
   list.map(population, fn(creature) { outcome_of(context:, creature:) })
-}
-
-/// Whether an entity type is a unit type the server fights with (0 and 13).
-pub fn is_fighting(entity_type entity_type: Int) -> Result(Nil, Nil) {
-  case creature_unit_type.is_fighting(entity_type:) {
-    True -> Ok(Nil)
-    False -> Error(Nil)
-  }
 }
 
 /// The name a creature's text gives: the plural marks `{p:..}`, a ` <title>` suffix and the

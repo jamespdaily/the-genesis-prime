@@ -9,6 +9,8 @@
 ////   count (0x199) and the experience (0x860) once the store has saved them, before its 0x355.
 //// - Quest 9031's objective 16238, its third, counts 5 of Item2 81821, which the satchel
 ////   holds; a node of 3 steps of health gives 3 or 4 of it.
+//// - The satchel holds Item2 81821 as material 165. An iron node also gives Quartz (81823,
+////   material 167) with chance 22479 of 134000, told by a second 0x199.
 //// - A node is back within 5 minutes (a marked guess).
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
@@ -44,6 +46,10 @@ const iron_node = 18_563
 const pickaxe = 12_631
 
 const mining = 13
+
+const iron_material = 165
+
+const quartz_material = 167
 
 /// The node's place, the world database's spawn 1061.
 const node_place = #(4723.16, -1016.501, -3925.908)
@@ -269,20 +275,30 @@ pub fn a_player_with_a_pickaxe_gathers_an_iron_node_and_it_returns_test() -> Nil
   process.receive_forever(advanced)
   let #(gained, have) =
     game_client.read_until(game:, have:, found: removed(_, node))
+  let satchel =
+    list.filter_map(gained, fn(frame) {
+      case frame.message_id == satchel_told {
+        False -> Error(Nil)
+        True -> {
+          let assert Ok(message) = supply_satchel_update.decode(frame.body)
+            as "the 0x199 decodes"
+          Ok(#(message.material_id, message.stack_count))
+        }
+      }
+    })
   assert breaking(frames: gained, node:)
-    == [
-      health_told,
-      death_told,
-      satchel_told,
-      experience_told,
-      removed_told,
-    ]
+    == list.flatten([
+      [health_told, death_told],
+      list.repeat(satchel_told, list.length(satchel)),
+      [experience_told, removed_told],
+    ])
     as "the breaker is told the gain before the removal"
-  let assert Ok(satchel) =
-    list.find(gained, fn(frame) { frame.message_id == satchel_told })
-  let assert Ok(satchel) = supply_satchel_update.decode(satchel.body)
-  assert satchel.stack_count == 3 || satchel.stack_count == 4
-    as "3 steps of health give 3 or 4"
+  let assert Ok(iron) = list.key_find(satchel, iron_material)
+    as "the satchel is told the iron"
+  assert iron == 3 || iron == 4 as "3 steps of health give 3 or 4"
+  assert list.map(satchel, fn(told) { told.0 }) == [iron_material]
+    || satchel == [#(iron_material, iron), #(quartz_material, 1)]
+    as "the iron, then the quartz when it rolls"
   let #(after, have) = read_settled(time:, game:, have:)
   let assert [progress] =
     list.filter(list.append(gained, after), fn(frame) {
@@ -291,7 +307,7 @@ pub fn a_player_with_a_pickaxe_gathers_an_iron_node_and_it_returns_test() -> Nil
     as "the collect objective counts once"
   let assert Ok(progress) = quest_objective_progress.decode(progress.body)
   assert #(progress.quest_id, progress.objective_index, progress.progress)
-    == #(9031, 2, satchel.stack_count)
+    == #(9031, 2, iron)
   assert account_store_support.tradeskills_of(pool:, character_id: breaker)
     == [HeldTradeskill(tradeskill_id: mining, experience: 60, active: True)]
   // The node returns to both.

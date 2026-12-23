@@ -2,7 +2,8 @@
 //// map does not start again until the copy has stood empty for ten minutes. A map of any
 //// other world remembers nothing. The map (genesis_prime/map/map) tells it of each kill,
 //// of the last player's going and of a join that finds no player, and asks it before it
-//// starts a creature.
+//// starts a creature. The map's events (genesis_prime/map/public_event) work a dungeon's
+//// progress out from what it holds, and become new when it is fresh.
 ////
 //// ```
 //// kill of spawn s                 ─▶ s stays dead
@@ -58,6 +59,14 @@ pub fn killed(copy copy: Copy, spawn spawn: SpawnId) -> Copy {
   }
 }
 
+/// The spawns killed since the last reset, none for a map of no dungeon.
+pub fn slain(copy: Copy) -> List(SpawnId) {
+  case copy {
+    NoDungeon -> []
+    DungeonCopy(slain:, ..) -> set.to_list(slain)
+  }
+}
+
 /// Whether the map must not start a creature at the spawn.
 pub fn stays_dead(copy copy: Copy, spawn spawn: SpawnId) -> Bool {
   case copy {
@@ -91,7 +100,7 @@ pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
       "a dungeon's copy is not saved, so a server restart or a lost map brings back what was killed in it",
-      "a dungeon has no completion, and its loot and boss attacks are those of any creature",
+      "a dungeon has no rewards, and its loot and boss attacks are those of any creature",
       "a death in a dungeon does not offer Exit Instance",
       "a player who logs out in a dungeon and returns after its reset stands where it left, past creatures that live again",
     ],

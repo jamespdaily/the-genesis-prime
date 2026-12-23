@@ -579,12 +579,8 @@ fn anim_prerequisite_ids(tables tables: table_store.Tables) -> List(Int) {
 /// The prerequisites a gatherer must meet, one for each kind of harvest node that names one.
 fn harvest_prerequisite_ids(tables tables: table_store.Tables) -> List(Int) {
   tradeskill_harvesting_info.all(tables)
-  |> list.filter_map(fn(row) {
-    case row.prerequisite_id {
-      0 -> Error(Nil)
-      prerequisite_id -> Ok(prerequisite_id)
-    }
-  })
+  |> list.map(fn(row) { row.prerequisite_id })
+  |> list.filter(fn(prerequisite_id) { prerequisite_id != 0 })
 }
 
 /// The ids of the Prerequisite rows the items name (`Item2.prerequisiteId`), which UseItem

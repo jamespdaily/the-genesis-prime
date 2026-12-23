@@ -1266,9 +1266,10 @@ fn teaches_nothing_new(
   teaches != [] && list.all(teaches, set.contains(held, _))
 }
 
-/// The cast of an item's spell on the user, which the press's target does not enter (the
-/// client's picker gives the caster for a Caster kind, `0x14055bdc0`), as the caster's own
-/// cast under the verdict every cast meets.
+/// The cast of an item's spell as the caster's own cast under the verdict every cast meets:
+/// on the user, which the press's target does not enter (the client's picker gives the caster
+/// for a Caster kind, `0x14055bdc0`), or, for a gathering tool, on the node `primary_target`
+/// with its `target_subject`.
 fn item_on_user(
   cast cast: State,
   caster caster: Caster,

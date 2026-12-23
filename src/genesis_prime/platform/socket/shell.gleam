@@ -1141,11 +1141,13 @@ fn open_watch(
 /// Tells the process at the address the request. A connection is sent it
 /// through the settings' `deliver`, which finds it in the registry; one that
 /// has ended drops it, as a send to a gone process is dropped, with no line
-/// since a player's viewers end all the time. A creature is told by its map alone: a rule
-/// that tells one has a bug, logged as an error, and nothing is sent. Any other process
-/// is told through the way the open watch on that address found, so a move costs no
-/// lookup, and a tell to an address no open watch found a process for is dropped with a
-/// warning: the watch was dropped, the process ended, or it was never running.
+/// since a player's viewers end all the time. The who list's index and table go
+/// through `deliver` too, with no watch: a tell that finds neither is dropped. A creature
+/// is told by its map alone: a rule that tells one has a bug, logged as an error, and
+/// nothing is sent. Any other process is told through the way the open watch on that
+/// address found, so a move costs no lookup, and a tell to an address no open watch found
+/// a process for is dropped with a warning: the watch was dropped, the process ended, or it
+/// was never running.
 fn tell(
   connection connection: Connection(settings, state, message, answer, request),
   running running: Running(state, request),
@@ -1153,7 +1155,11 @@ fn tell(
   request request: request,
 ) -> Nil {
   case to {
-    step.Connection(..) | step.ZoneChannel(..) | step.RealmChannel(..) -> {
+    step.Connection(..)
+    | step.ZoneChannel(..)
+    | step.RealmChannel(..)
+    | step.WhoIndex
+    | step.WhoTable -> {
       let _delivered = connection.settings.deliver(to, request)
       Nil
     }
@@ -1179,12 +1185,6 @@ fn tell(
       runtime.log(
         LogError,
         "a rule told a creature directly, which a connection does not: a creature is told through its map",
-        step.no_one,
-      )
-    step.WhoIndex | step.WhoTable ->
-      runtime.log(
-        LogError,
-        "a rule told the who list, and a connection's tell to it has no route",
         step.no_one,
       )
     step.Sessions

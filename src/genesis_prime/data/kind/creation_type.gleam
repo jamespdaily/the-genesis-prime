@@ -21,6 +21,8 @@
 pub type Kind {
   /// Creation type 0: a creature that fights and moves.
   NonPlayer
+  /// Creation type 5: a harvest node.
+  Harvest
   /// Creation type 13: a turret.
   Turret
   /// Creation type 18: a bind point, unit type 19.
@@ -37,6 +39,7 @@ pub type Kind {
 pub fn kind_of(number: Int) -> Kind {
   case number {
     0 -> NonPlayer
+    5 -> Harvest
     13 -> Turret
     18 -> BindPoint
     20 -> SimpleCollidable
@@ -50,7 +53,8 @@ pub fn kind_of(number: Int) -> Kind {
 pub fn is_accepted(kind: Kind) -> Bool {
   case kind {
     Refused(..) -> False
-    NonPlayer | Turret | BindPoint | SimpleCollidable | Other(..) -> True
+    NonPlayer | Harvest | Turret | BindPoint | SimpleCollidable | Other(..) ->
+      True
   }
 }
 
@@ -60,6 +64,7 @@ pub fn is_accepted(kind: Kind) -> Bool {
 pub fn unit_type(kind: Kind) -> Int {
   case kind {
     NonPlayer -> 0
+    Harvest -> 5
     Turret -> 13
     BindPoint -> 19
     SimpleCollidable -> 32

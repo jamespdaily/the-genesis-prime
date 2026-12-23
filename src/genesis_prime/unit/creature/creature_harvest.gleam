@@ -47,13 +47,13 @@ pub fn struck(
       ),
     )
   let answer =
-    Answered(..reaction.answer, outcome: case reaction.answer.outcome {
-      strike_tell.Landed(..) as landed ->
-        strike_tell.Landed(..landed, gates_passed:)
-      strike_tell.Immune(..)
-      | strike_tell.Deflected(..)
-      | strike_tell.Refused(..) -> reaction.answer.outcome
-    })
+    Answered(
+      ..reaction.answer,
+      outcome: strike_tell.with_gates_passed(
+        outcome: reaction.answer.outcome,
+        gates_passed:,
+      ),
+    )
   // A strike whose rows all failed their gates changes nothing to show.
   let news = case
     creature_life.health(life: reaction.life) == creature_life.health(life:)

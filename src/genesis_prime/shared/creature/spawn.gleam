@@ -3500,19 +3500,21 @@ fn left_out_counts(ones ones: List(Judged)) -> List(#(LeftOut, Int)) {
     )
   }
   let nodes =
-    list.map(
-      [
-        harvest_node.NoHealth,
-        harvest_node.NoHarvestingInfo,
-        harvest_node.NoTradeskillTier,
-        harvest_node.Farming,
-        harvest_node.Fishing,
-        harvest_node.OtherTradeskill,
-      ],
-      fn(why) { counted(UnservedNode(why:)) },
-    )
-    |> list.filter(fn(entry) { entry.1 > 0 })
-  list.append(list.map([FriendlyToBoth, ServiceLink, Dead], counted), nodes)
+    list.filter_map(ones, fn(one) {
+      case one {
+        Excluded(reason: UnservedNode(..) as reason, ..) -> Ok(reason)
+        Excluded(reason: FriendlyToBoth, ..)
+        | Excluded(reason: ServiceLink, ..)
+        | Excluded(reason: Dead, ..)
+        | Other(..)
+        | Started(..)
+        | Refused(..)
+        | ObjectSent(..)
+        | ObjectDead(..) -> Error(Nil)
+      }
+    })
+    |> list.unique
+  list.map(list.append([FriendlyToBoth, ServiceLink, Dead], nodes), counted)
 }
 
 fn describe_left_out(reason: LeftOut) -> String {

@@ -137,9 +137,7 @@ pub fn judged(
 
 /// The factions of the named creature, which a tool spell's TargetCast reads to admit its
 /// tradeskill's nodes (a TargetGroup by faction). Current and base are both its
-/// Creature2.factionId: each of the 3,166 node spawns the server starts from the world database
-/// (41 creatures) has that faction, and `creature_faction` chooses another for none of them.
-/// A unit that stands with a different faction one day is still judged by its row's.
+/// Creature2.factionId: `creature_faction` chooses no other for a node.
 fn row_factions(
   tables tables: table_store.Tables,
   creature_id creature_id: Int,
