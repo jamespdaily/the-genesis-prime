@@ -605,10 +605,12 @@ pub fn delivered(
 /// The name the client's text of a request's end is about: the player that could not join for
 /// the two results that name it (LocalizedText rows 470405 and 470457), else `name`.
 fn subject(player: Player, result: GuildResult, name: String) -> String {
-  case result {
-    guild_result.CharacterCannotJoinMoreGuilds
-    | guild_result.CannotInviteGuildFull -> player.name
-    _ -> name
+  let of_player =
+    result == guild_result.CharacterCannotJoinMoreGuilds
+    || result == guild_result.CannotInviteGuildFull
+  case of_player {
+    True -> player.name
+    False -> name
   }
 }
 
