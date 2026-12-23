@@ -1,6 +1,7 @@
-//// Which shard of a split run owns a test module. `./check part gleam-test K/N` runs the
-//// tests of shard K of N: it sets `GENESIS_TEST_SHARD=K/N`, and every `owned_test.run`
-//// reports a test of another shard skipped before its body starts.
+//// Which shard of a split run owns a test module. `./check part gleam-test K/N` and
+//// `./check part world-data K/N` run the tests of shard K of N: they set
+//// `GENESIS_TEST_SHARD=K/N`, and every `owned_test.run` reports a test of another shard
+//// skipped before its body starts.
 ////
 //// The modules of `heavy_modules` are placed first, biggest first (equal seconds by
 //// name), each on the shard with the least seconds so far, counting the seconds
