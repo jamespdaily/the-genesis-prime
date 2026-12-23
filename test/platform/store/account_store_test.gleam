@@ -1213,6 +1213,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       unlocked_paths: character_support.only_its_own_path(character:),
       path_changed_at: None,
       saved_at_unix_ms: 0,
+      return_place: None,
     ))
     as "the load reads the same row the same way, and raises the epoch of a character made at 0 to 1"
   account_store_support.stop(store)
@@ -1342,6 +1343,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       unlocked_paths: 4,
       path_changed_at: None,
       saved_at_unix_ms: 0,
+      return_place: None,
     ))
     as "the row as character_support inserted it: the saved world, zone and position come with it, the epoch the load raised from 0 to 1, and no saved health: a character never saved enters at full health"
   assert account_store_support.ask(
@@ -1636,6 +1638,7 @@ fn save_progress(
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: store.no_daily_login,
+      return_place: None,
     )),
   )
 }
@@ -3333,6 +3336,7 @@ fn save_log(
       quests:,
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: store.no_daily_login,
+      return_place: None,
     )),
   )
 }
@@ -7990,6 +7994,7 @@ fn save_sets_and_quests(
       quests:,
       action_sets:,
       daily_login: store.no_daily_login,
+      return_place: None,
     )),
   )
 }

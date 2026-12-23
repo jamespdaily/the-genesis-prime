@@ -5008,6 +5008,18 @@ fields = [
   { name = "plots", kind = "array", count_bits = 32, element = "housing_plot", evidence = "opcode.0x4e1", named_by = "opcode.0x4e1" },
 ]
 
+[[message]]
+id = 0x016C
+name = "action_bar_shortcuts"
+direction = "server_to_client"
+evidence = "opcode.0x16c"
+summary = "put an ActionBarShortcutSet on an action bar: the client fills the bar's 12 slots from the set's row, and a set id of 0 empties them (opcode.0x16c)"
+fields = [
+  { name = "bar", kind = "unsigned", bits = 4, evidence = "opcode.0x16c", named_by = "opcode.0x16c" },
+  { name = "shortcut_set_id", kind = "unsigned", bits = 14, evidence = "opcode.0x16c", named_by = "opcode.0x16c" },
+  { name = "value", kind = "unsigned", bits = 32, evidence = "opcode.0x16c", named_by = "opcode.0x16c.value" },
+]
+
 [[record]]
 name = "housing_plot"
 evidence = "opcode.0x4e1"

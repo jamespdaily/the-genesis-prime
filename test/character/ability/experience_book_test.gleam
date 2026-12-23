@@ -41,16 +41,16 @@ fn rises() -> List(Rise) {
       3,
       4,
       [0x01AC, 0x0938, 0x0111, 0x01A0, 0x093A],
-      [#(6, 26_038)],
+      [#(7, 26_038)],
       [26_038],
-      "Medic: SpellLevel 614 is the level 4 row, slot 6 after the bag of 6 items (three abilities, the innate, the Recall Ability item, the House item)",
+      "Medic: SpellLevel 614 is the level 4 row, slot 7 after the bag of 7 items (three abilities, the innate, the Recall Ability item, the House item, the Escape House item)",
     ),
     Rise(
       7,
       3,
       4,
       [0x01AC, 0x0938, 0x0111, 0x01A0, 0x093A],
-      [#(6, 20_718)],
+      [#(7, 20_718)],
       [20_718, 54_909],
       "Spellslinger: 1012's base and the alternate Spell4 34756 names, base 54909, in the one 0x01A0",
     ),
@@ -59,18 +59,18 @@ fn rises() -> List(Rise) {
       5,
       6,
       [0x01AC, 0x0938, 0x0111, 0x0111, 0x0111, 0x01A0, 0x093A],
-      [#(8, 25_530), #(9, 25_579), #(10, 38_210)],
+      [#(9, 25_530), #(10, 25_579), #(11, 38_210)],
       [25_530, 25_579, 38_210],
-      "Medic 5 to 6: 1191, 1194 and 1221 by SpellLevel id, slots 8 to 10 after the 8 items of level 5",
+      "Medic 5 to 6: 1191, 1194 and 1221 by SpellLevel id, slots 9 to 11 after the 9 items of level 5",
     ),
     Rise(
       1,
       3,
       5,
       [0x01AC, 0x0938, 0x0111, 0x0111, 0x01A0, 0x093A],
-      [#(6, 18_359), #(7, 19_778)],
+      [#(7, 18_359), #(8, 19_778)],
       [18_359, 19_778],
-      "Warrior 3 to 5: two levels in one gain grant both, slots 6 and 7, one 0x01A0",
+      "Warrior 3 to 5: two levels in one gain grant both, slots 7 and 8, one 0x01A0",
     ),
     Rise(
       2,
@@ -131,7 +131,7 @@ fn rise_of_a_medic() -> #(List(#(Int, Int)), List(Int)) {
 pub fn a_level_rise_grants_from_the_bag_size_that_counts_the_house_item_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(added, book) = rise_of_a_medic()
-  assert added == [#(6, 26_038)]
-    as "Medic 3 to 4: SpellLevel 614, slot 6 after the bag of 6 items, the House item among them: the client's index is the one the server sent"
+  assert added == [#(7, 26_038)]
+    as "Medic 3 to 4: SpellLevel 614, slot 7 after the bag of 7 items, the House and Escape House items among them: the client's index is the one the server sent"
   assert book == [26_038] as "the book message names the granted ability only"
 }

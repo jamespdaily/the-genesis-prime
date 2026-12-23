@@ -8,7 +8,7 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered, SavingAchievements}
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Breaks, Ends, Log, ToLink, ToUnit,
+  type Out, type Rules, Ask, AskMap, Breaks, Ends, Log, ToLink, ToUnit,
 }
 import genesis_prime/character/chat/chat
 import genesis_prime/character/message as character_message
@@ -228,6 +228,16 @@ pub fn achievement_saves(outs outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {
     case out {
       Ask(kind: SavingAchievements(..), ..) -> True
+      _ -> False
+    }
+  })
+}
+
+/// The outs that ask the map to take the player out, or hand a move back to the unit.
+pub fn moves(outs outs: List(Out)) -> List(Out) {
+  list.filter(outs, fn(out) {
+    case out {
+      AskMap(..) | ToUnit(unit_message.DepartureHeld(..)) -> True
       _ -> False
     }
   })

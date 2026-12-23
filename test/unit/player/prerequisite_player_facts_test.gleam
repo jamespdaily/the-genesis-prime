@@ -197,8 +197,9 @@ pub fn the_checker_comes_from_the_entered_player_test() -> Nil {
       Spell4BaseId(2823),
       Spell4BaseId(7575),
       Spell4BaseId(22_919),
+      Spell4BaseId(25_520),
     ]
-    as "the ability book is the abilities in bar order (0x1403bb170), then the Recall Ability item and the House item every bag holds"
+    as "the ability book is the abilities in bar order (0x1403bb170), then the Recall Ability, House and Escape House items every bag holds"
   assert checker.world_difficulty == prerequisite.world_difficulty
     as "the world difficulty is the one 0xF1 tells the client"
 }
