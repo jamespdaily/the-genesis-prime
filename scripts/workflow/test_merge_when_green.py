@@ -79,6 +79,7 @@ shift
       *) cat "$PLANT_DIR/head" ;;
     esac ;;
   merge-base) [ "$(next_line ancestry ancestry_asked)" = yes ] ;;
+  rev-list) echo 1 ;;
   merge)
     [ "$1" = --abort ] && exit 0
     if [ -n "$PLANT_CONFLICT_FILES" ]; then echo "CONFLICT (content)"; exit 1; fi
@@ -676,6 +677,33 @@ class MergeWhenGreenOnRealGitTest(unittest.TestCase):
         self.assertEqual(listed, 2, "the run made a second worktree instead of reusing the first")
         self.assertEqual(list(self.caller.iterdir()), [])
         self.assertEqual(self.git("branch", "--show-current", cwd=self.clone), "main")
+
+    def test_a_branch_stacked_on_the_one_main_just_merged_is_not_merged_and_checked_again(self):
+        self.git("switch", "-q", "-c", "lower", "main", cwd=self.clone)
+        (self.clone / "lower.txt").write_text("lower\n")
+        self.commit("lower", "lower.txt")
+        self.git("switch", "-q", BRANCH, cwd=self.clone)
+        self.git("merge", "-q", "--no-edit", "lower", cwd=self.clone)
+        self.git("push", "-q", "origin", BRANCH, cwd=self.clone)
+        self.git("switch", "-q", "main", cwd=self.clone)
+        self.git("merge", "-q", "--no-ff", "--no-edit", "lower", cwd=self.clone)
+        self.git("push", "-q", "origin", "main", cwd=self.clone)
+        head = self.origin_branch()
+        done = self.run_script()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            [c for c in done.calls if c.startswith(KEPT_CALLS)],
+            ["pr_wait 7", f"gh pr merge 7 --merge --match-head-commit {head}"],
+        )
+        self.assertEqual(self.origin_branch(), head, "a merge of main was pushed although it changes nothing")
+
+    def test_a_main_that_took_a_change_back_is_merged_in_because_ci_may_have_tested_the_change(self):
+        self.move_main("shared.txt", "changed\n")
+        self.move_main("shared.txt", "base\n")
+        done = self.run_script()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assert_origin_branch_holds_main()
+        self.assertIn("check cold", done.calls)
 
     def test_a_conflict_with_main_pushes_nothing_and_leaves_the_worktree_clean(self):
         self.git("switch", "-q", BRANCH, cwd=self.clone)
