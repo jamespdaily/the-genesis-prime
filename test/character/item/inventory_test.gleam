@@ -77,6 +77,7 @@ import support/character_tables
 import support/fixture_tables
 import support/game_connection_support
 import support/item_builder
+import support/vendor_support
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -512,14 +513,7 @@ pub fn a_move_the_client_would_refuse_is_refused_with_its_code_test() -> Nil {
 /// The held items with one more in inventory slot 1: this Item2 row, guid 9.
 fn with_spare(item2_id: Int) -> List(HeldItem) {
   list.append(held(), [
-    HeldItem(
-      ..item_builder.held_item(),
-      item_guid: 9,
-      item2_id: Item2Id(item2_id),
-      location: 1,
-      bag_index: 1,
-      stack_count: 1,
-    ),
+    in_bag(guid: 9, item2_id:, index: 1, count: 1),
   ])
 }
 
@@ -672,14 +666,7 @@ fn in_bag(
   index index: Int,
   count count: Int,
 ) -> HeldItem {
-  HeldItem(
-    ..item_builder.held_item(),
-    item_guid: guid,
-    item2_id: Item2Id(item2_id),
-    location: 1,
-    bag_index: index,
-    stack_count: count,
-  )
+  vendor_support.in_bag(guid:, item2_id:, index:, count:)
 }
 
 fn body_of_delete(at at: #(Int, Int)) -> BitArray {
@@ -1281,14 +1268,7 @@ fn worn_with_slot_zero(item2_id: Int) -> List(HeldItem) {
   let assert [_, ..] as worn =
     list.filter(held(), fn(item) { item.location == 0 })
   list.append(worn, [
-    HeldItem(
-      ..item_builder.held_item(),
-      item_guid: 9,
-      item2_id: Item2Id(item2_id),
-      location: 1,
-      bag_index: 0,
-      stack_count: 1,
-    ),
+    in_bag(guid: 9, item2_id:, index: 0, count: 1),
   ])
 }
 
@@ -1479,14 +1459,7 @@ fn with_two_bags() -> List(HeldItem) {
       bag_index: 17,
       stack_count: 1,
     ),
-    HeldItem(
-      ..item_builder.held_item(),
-      item_guid: 21,
-      item2_id: Item2Id(17_814),
-      location: 1,
-      bag_index: 0,
-      stack_count: 1,
-    ),
+    in_bag(guid: 21, item2_id: 17_814, index: 0, count: 1),
   ])
 }
 

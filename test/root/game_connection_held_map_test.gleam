@@ -37,7 +37,7 @@ import genesis_prime/data/message/quest_state.{QuestState}
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, Item2Id, Spell4BaseId, Spell4Id,
+  Creature2Id, Faction2Id, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/map/message.{Left}
 import genesis_prime/platform/account_session.{Claimed}
@@ -48,7 +48,7 @@ import genesis_prime/platform/step/step.{
   type ConnectionEvent, type Event, OwnEvent, TimerFired, TimerId, WatchEnded,
   WatchId,
 }
-import genesis_prime/platform/store/store.{HeldItem}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/strike_tell
@@ -67,7 +67,6 @@ import support/client_tables
 import support/connection_rule_support as support
 import support/fixture_tables
 import support/game_connection_support as connection_support
-import support/item_builder
 import support/place_support
 import support/planted_table.{Integer}
 import support/quest_support
@@ -133,14 +132,7 @@ fn buy_saved() -> step.Outcome(Answer) {
     FromStore(
       store.ForItems(
         store.Bought(amount: 33, made: [
-          HeldItem(
-            ..item_builder.held_item(),
-            item_guid: 900,
-            item2_id: Item2Id(14_838),
-            location: 1,
-            bag_index: 0,
-            stack_count: 1,
-          ),
+          vendor_support.in_bag(guid: 900, item2_id: 14_838, index: 0, count: 1),
         ]),
       ),
     ),

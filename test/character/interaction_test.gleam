@@ -239,14 +239,7 @@ fn selling_state_holding(count count: Int) -> game_connection.State {
         vendors: vendor_support.stocking(creature_ids: [74_812]),
         credits: 100,
         items: [
-          store.HeldItem(
-            ..item_builder.held_item(),
-            item_guid: 500,
-            item2_id: id.Item2Id(20_791),
-            location: 1,
-            bag_index: 0,
-            stack_count: count,
-          ),
+          vendor_support.in_bag(guid: 500, item2_id: 20_791, index: 0, count:),
         ],
       ),
       event: walker_appears(
@@ -378,14 +371,7 @@ pub fn the_buyback_list_survives_a_world_change_and_is_empty_after_entering_the_
       in_character_select: camped,
       credits: 100,
       items: [
-        store.HeldItem(
-          ..item_builder.held_item(),
-          item_guid: 500,
-          item2_id: id.Item2Id(20_791),
-          location: 1,
-          bag_index: 0,
-          stack_count: 5,
-        ),
+        vendor_support.in_bag(guid: 500, item2_id: 20_791, index: 0, count: 5),
       ],
     )
   let #(entered, _) =
