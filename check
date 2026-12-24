@@ -330,7 +330,7 @@
 # one or the other, and that each cost is within three times its measured time). A row is
 # `NAME: N s, measured M s in run R, why`: N the seconds it costs, M the seconds the job took in
 # run R of the pull request run, the seconds of the whole job (checkout, restore and the part). Run
-# 49950808631 is the run of every row but spell-sweep's, which a later run measured with the tier passes, quest-walk's, which names its own run, and real-process's, which is an estimate. `./check ci-only BASE`
+# 49950808631 is the run of every row but spell-sweep's, which a later run measured with the tier passes, and quest-walk's and real-process's, which name their own runs. `./check ci-only BASE`
 # runs those the changed files select.
 #   tested: 0 s, measured 0 s in run 49950808631, plumbing: on a push to main it finds whether a passed run tested the tree
 #   scope: 11 s, measured 11 s in run 49950808631, plumbing: it chooses the legs from ./check scope
@@ -339,7 +339,7 @@
 #   tools: 420 s, measured 412 s in run 49950808631, the tests of the scripts in full, of which ./check fast runs the quick ones; test_check_script alone takes 527 s on a laptop; two more steps stay in CI: scripts/data/migration_base.py (a migration of the base changed, which needs the base commit of the pull request) and scripts/workflow/cited_things.py (guidance that cites a thing that does not exist, whose check of an open issue needs a GitHub token)
 #   repeat: 360 s, measured 360 s in run 49950808631, the added or changed test files run again to find a test that fails on some runs
 #   gleam-test: 710 s, measured 704 s in run 49950808631, the whole suite in three shards, of which ./check fast runs the three tags
-#   real-process: 250 s, measured 249 s in run 0, an estimate, not a CI measurement (run 0 names no run): the part alone on a laptop, without a job's setup; the tests that start a node, a script or a build, among them the real server's boot with a bot
+#   real-process: 240 s, measured 237 s in run 51503587432, the tests that start a node, a script or a build, two at once, among them the real server's boot with a bot
 #   bot-measure-exile: 400 s, measured 398 s in run 49950808631, six bots play the tutorial on a fresh server in real time (timers)
 #   bot-measure-dominion: 420 s, measured 415 s in run 49950808631, six bots play the tutorial on a fresh server in real time (timers)
 #   spell-sweep: 250 s, measured 250 s in run 50921849161, a bot casts every spell of each class on a fresh server and database, then buys tiers 2 to 9 and casts each (the part's own wall time was 199 s of it, the tiered run 121 s)
