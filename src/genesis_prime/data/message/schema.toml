@@ -4379,6 +4379,78 @@ fields = [
 ]
 
 [[message]]
+id = 0x084A
+name = "tradeskill_additive_add"
+direction = "client_to_server"
+evidence = "opcode.0x84a"
+summary = "the player adds one additive to the current grid craft: the station unit id, the additive's Item2 id and a catalyst's Item2 id, 0 for none; the additive is bought with credits as it is added"
+fields = [
+  { name = "station_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x84a", named_by = "opcode.0x84a" },
+  { name = "additive_item2_id", kind = "unsigned", bits = 18, evidence = "opcode.0x84a", named_by = "opcode.0x84a" },
+  { name = "catalyst_item2_id", kind = "unsigned", bits = 18, evidence = "opcode.0x84a", named_by = "opcode.0x84a" },
+]
+
+[[message]]
+id = 0x084D
+name = "tradeskill_craft_abandon"
+direction = "client_to_server"
+evidence = "opcode.0x84d"
+summary = "the player abandons the current craft, with an empty body; the client clears its craft only when the server answers"
+fields = []
+
+[[message]]
+id = 0x0850
+name = "tradeskill_grid_finish"
+direction = "client_to_server"
+evidence = "opcode.0x850"
+summary = "the player finishes the current grid craft: the client has started its own cast of the craft spell and names its id for the cast, the station unit id and the TradeskillSchematic2 id"
+fields = [
+  { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x850", named_by = "opcode.0x850" },
+  { name = "station_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x850", named_by = "opcode.0x850" },
+  { name = "schematic_id", kind = "unsigned", bits = 32, evidence = "opcode.0x850", named_by = "opcode.0x850" },
+]
+
+[[message]]
+id = 0x0851
+name = "tradeskill_grid_craft"
+direction = "client_to_server"
+evidence = "opcode.0x851"
+summary = "the player starts a craft of a recipe that uses the grid: the cast id 0, as no cast starts, the station unit id, the TradeskillSchematic2 id, the count and a catalyst's Item2 id, 0 for none"
+fields = [
+  { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x851", named_by = "opcode.0x851" },
+  { name = "station_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x851", named_by = "opcode.0x851" },
+  { name = "schematic_id", kind = "unsigned", bits = 32, evidence = "opcode.0x851", named_by = "opcode.0x851" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "opcode.0x851", named_by = "opcode.0x851" },
+  { name = "catalyst_item2_id", kind = "unsigned", bits = 18, evidence = "opcode.0x851", named_by = "opcode.0x851" },
+]
+
+[[message]]
+id = 0x0854
+name = "tradeskill_current_craft"
+direction = "server_to_client"
+evidence = "opcode.0x854"
+summary = "the player's current craft, which replaces every value the client holds of it: the recipe (0 for none), the circuit words, the counts, the catalysts, where the marker lies on the grid and the three multipliers"
+fields = [
+  { name = "schematic_id", kind = "unsigned", bits = 15, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "circuit_stat_word", kind = "unsigned", bits = 64, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "circuit_rune_word", kind = "unsigned", bits = 32, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "craft_count", kind = "unsigned", bits = 32, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "additive_count", kind = "unsigned", bits = 32, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "catalyst_count", kind = "unsigned", bits = 32, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "catalyst_item2_id_1", kind = "unsigned", bits = 32, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "catalyst_item2_id_2", kind = "unsigned", bits = 32, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "catalyst_item2_id_3", kind = "unsigned", bits = 32, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "catalyst_item2_id_4", kind = "unsigned", bits = 32, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "catalyst_item2_id_5", kind = "unsigned", bits = 32, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "global_catalyst_item2_id", kind = "unsigned", bits = 18, evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "marker_x", kind = "float32", evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "marker_y", kind = "float32", evidence = "opcode.0x854", named_by = "opcode.0x854" },
+  { name = "radius_multiplier", kind = "float32", evidence = "opcode.0x854", named_by = "opcode.0x854.multipliers" },
+  { name = "field_16", kind = "float32", evidence = "opcode.0x854", open = "What is the fourth float for? No saved code of the client reads it (opcode.0x854.multipliers); the server writes 1.0.", safe_by = "opcode.0x854.multipliers" },
+  { name = "discovery_radius_multiplier", kind = "float32", evidence = "opcode.0x854", named_by = "opcode.0x854.multipliers" },
+]
+
+[[message]]
 id = 0x0852
 name = "tradeskill_craft"
 direction = "client_to_server"

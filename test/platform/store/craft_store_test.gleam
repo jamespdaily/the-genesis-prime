@@ -16,14 +16,12 @@
 //// - Item2 14781 and 14982 are the materials 11 and 107 (the satchel's ids); Item2 14892 is a
 ////   recipe's output (maxStackCount 50), TradeskillSchematic2 1243 of tradeskill 16.
 
-import genesis_prime/character/item/currency
-import genesis_prime/character/vendor/vendor_purchase.{Asks}
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
-  type HeldItem, type HeldTradeskill, CharacterLoaded, ForItems, ForTradeskills,
-  HeldItem, HeldTradeskill, ItemsNotSaved, MaterialChange, Placed, SaveRefused,
-  SoldStack, StackGrowth, StacksMade, TradeskillsSaved,
+  type HeldItem, type HeldTradeskill, CharacterLoaded, ForItems, HeldItem,
+  HeldTradeskill, ItemsNotSaved, MaterialChange, Placed, SaveRefused, SoldStack,
+  StackGrowth, StacksMade,
 }
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/craft_spell
@@ -31,11 +29,10 @@ import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
 import gleam/int
 import gleam/list
-import gleam/set
 import platform/store/account_store_support.{type Stored}
+import platform/store/craft_store_support
 import shared/item/item_charge_support
 import support/character_support
-import support/character_tables
 import support/fixture_tables
 import tools/owned_test
 import unit/cast/cast_support
@@ -126,59 +123,16 @@ fn seeded() -> Stored {
       starting_credits: 0,
     )
   let epoch = held(stored:).epoch
-  let tables = character_tables.shared()
-  let assert Ok(Asks(purchase:, ..)) =
-    vendor_purchase.looted(
-      item2_id: Item2Id(1039),
-      count: 1,
-      materials: [],
-      items: [],
-      currencies: currency.from_held(held: []),
-      tables:,
-      now_unix_ms: 1_745_526_400_000,
-      logged: set.new(),
-    )
-    as "the bags have room for the drop"
-  let purchase =
-    vendor_purchase.Purchase(
-      ..vendor_purchase.rolled(purchase:, tables:, entropy: <<>>),
-      satchel: [
-        MaterialChange(material_id: metal_material, held: 0, after: 6),
-        MaterialChange(material_id: cloth_material, held: 0, after: 2),
-      ],
-      grow: [],
-      make: [],
-    )
-  let assert ForItems(store.Bought(..)) =
-    account_store_support.ask(
-      store: stored.store,
-      request: vendor_purchase.request(
-        purchase:,
-        account_id: stored.account,
-        character_id: stored.character_id,
-        session_epoch: epoch,
-      ),
-    )
-    as "the satchel is filled"
-  assert account_store_support.ask(
-      store: stored.store,
-      request: store.Tradeskills(
-        store.SaveTradeskills(
-          account_id: stored.account,
-          character_id: stored.character_id,
-          session_epoch: epoch,
-          changes: [
-            HeldTradeskill(
-              tradeskill_id: tradeskill,
-              experience: 0,
-              active: True,
-            ),
-          ],
-        ),
-      ),
-    )
-    == ForTradeskills(TradeskillsSaved)
-    as "the tradeskill is saved"
+  craft_store_support.with_materials(
+    stored:,
+    epoch:,
+    currencies: [],
+    satchel: [
+      MaterialChange(material_id: metal_material, held: 0, after: 6),
+      MaterialChange(material_id: cloth_material, held: 0, after: 2),
+    ],
+    tradeskill:,
+  )
   stored
 }
 

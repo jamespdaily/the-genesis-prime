@@ -12,6 +12,9 @@
 ////   playable classes are Class rows 1, 2, 3, 4, 5 and 7), and the plan's derivation
 ////   names the Spell4 row an ability's tree of casts names
 ////   (`spell_plan.describe`).
+//// - The client walks a table by record index (`0x1407c11b0`), so a table whose
+////   order matters keeps each row's place in its file, which the planted file
+////   gives by the order of its rows. An edit keeps that order true.
 //// - The literal area holds what the shared loads and the server's start put there
 ////   once. A stored value is held for the life of the VM, and erasing or replacing it
 ////   would copy the whole of it into every process that holds it, so the tests of
@@ -76,6 +79,41 @@ fn ids_derivation() -> store.Derivation {
   })
 }
 
+/// The LocalizedText entry, keeping its file's order.
+fn ordered() -> store.Entry {
+  store.keeping_file_order(localized_text.entry())
+}
+
+/// Runs the body on a value read from a planted file holding `rows` in this order, the entry
+/// keeping it.
+fn with_ordered(rows: List(#(Int, Int)), body: fn(store.Tables) -> a) -> a {
+  with_planted(entry: ordered(), rows:, derivations: [], body:)
+}
+
+/// Runs the body on a value read by `entry` from a planted file of `rows`.
+fn with_planted(
+  entry entry: store.Entry,
+  rows rows: List(#(Int, Int)),
+  derivations derivations: List(store.Derivation),
+  body body: fn(store.Tables) -> a,
+) -> a {
+  use folder <- planted_table.in_folder([
+    #("LocalizedText", localized_text_file(rows)),
+  ])
+  let assert Ok(tables) =
+    store.read(from: folder, entries: [entry], requirements: [], derivations:)
+    as "the planted rows load"
+  body(tables)
+}
+
+/// The place in its file of each of `ids`, in the order given.
+fn places(
+  tables tables: store.Tables,
+  ids ids: List(Int),
+) -> List(Result(Int, Nil)) {
+  list.map(ids, store.place(entry: ordered(), tables:, id: _))
+}
+
 /// The planted LocalizedText rows every test below starts from: ids 1, 3 and 5,
 /// with versions 7, 9 and 11.
 fn base_rows() -> List(#(Int, Int)) {
@@ -84,18 +122,12 @@ fn base_rows() -> List(#(Int, Int)) {
 
 /// Runs the body on the base value read from planted files, with the ids derived.
 fn with_base(body: fn(store.Tables) -> a) -> a {
-  use folder <- planted_table.in_folder([
-    #("LocalizedText", localized_text_file(base_rows())),
-  ])
-  let assert Ok(tables) =
-    store.read(
-      from: folder,
-      entries: [localized_text.entry()],
-      requirements: [],
-      derivations: [ids_derivation()],
-    )
-    as "the planted rows load"
-  body(tables)
+  with_planted(
+    entry: localized_text.entry(),
+    rows: base_rows(),
+    derivations: [ids_derivation()],
+    body:,
+  )
 }
 
 fn version_of(tables: store.Tables, row_id: Int) -> Result(Int, Nil) {
@@ -459,4 +491,48 @@ pub fn a_stored_value_equals_a_read_of_the_same_files_test() -> Nil {
   fresh_node.must_return_function(
     the_stored_value_equals_a_read_of_the_same_files,
   )
+}
+
+pub fn a_table_that_keeps_its_files_order_gives_each_ids_place_in_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- with_ordered([#(5, 11), #(1, 7), #(3, 9)])
+  assert places(tables:, ids: [5, 1, 3]) == [Ok(0), Ok(1), Ok(2)]
+    as "the places are the file's, whatever the ids"
+  assert places(tables:, ids: [2]) == [Error(Nil)]
+    as "an id with no row has no place"
+}
+
+pub fn an_edit_keeps_a_replaced_rows_place_and_puts_a_new_row_after_the_last_test() -> Nil {
+  use <- owned_test.run(5000)
+  use tables <- with_ordered([#(5, 11), #(1, 7), #(3, 9)])
+  let put =
+    edit(
+      tables:,
+      with: [
+        store.put_rows(
+          ordered(),
+          localized_text_file([#(9, 1), #(1, 70), #(2, 1)]),
+        ),
+      ],
+      derivations: [],
+    )
+  assert places(tables: put, ids: [5, 1, 3, 9, 2])
+    == [Ok(0), Ok(1), Ok(2), Ok(3), Ok(4)]
+    as "row 1 keeps its place, and 9 and 2 go after the last in the order the edit holds them"
+  let removed =
+    edit(
+      tables: put,
+      with: [store.remove_rows(ordered(), ids: [5])],
+      derivations: [],
+    )
+  assert places(tables: removed, ids: [5, 1]) == [Error(Nil), Ok(1)]
+    as "a removed row has no place, and the others keep theirs"
+  let returned =
+    edit(
+      tables: removed,
+      with: [store.put_rows(ordered(), localized_text_file([#(5, 11)]))],
+      derivations: [],
+    )
+  assert places(tables: returned, ids: [5]) == [Ok(5)]
+    as "a row removed and added again is a new one, after the last"
 }

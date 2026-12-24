@@ -288,6 +288,7 @@ pub fn loaded_unlocking(
     path_experience: character_support.no_path_experience,
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
+    current_craft: None,
   )
 }
 
@@ -602,6 +603,7 @@ fn loaded_answer(
     path_experience: character_support.no_path_experience,
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
+    current_craft: None,
   )
 }
 
@@ -638,6 +640,7 @@ fn loaded_after_rest(
   path_experience path_experience: store.PathExperience,
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
+  current_craft current_craft: Option(store.CurrentCraft),
 ) -> #(world_entry.State, world_entry.Loaded) {
   let state = asked_to_play()
   let assert Ok(loaded) =
@@ -659,6 +662,7 @@ fn loaded_after_rest(
         bind_point_id:,
         account_currencies:,
         tradeskills:,
+        current_craft:,
         achievements:,
         path_missions: [],
         titles:,
@@ -955,6 +959,7 @@ pub fn loaded_residing(
     path_experience: character_support.no_path_experience,
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
+    current_craft: None,
   )
 }
 
@@ -977,6 +982,62 @@ pub fn entry_residing(
       loaded:,
       place:,
       realm_id:,
+    ))
+  #(effects, played, unit)
+}
+
+/// The play of a character the store holds this grid craft for: the entry's effects, in order,
+/// the character the entry builds and the unit it starts (a rejoin of the stay takes both).
+pub fn entry_holding_a_craft(
+  tables tables: table_store.Tables,
+  character character: Character,
+  current_craft current_craft: Option(store.CurrentCraft),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  let #(_, loaded) =
+    loaded_after_rest(
+      tables:,
+      character:,
+      items: novice_items(character:),
+      currencies: [],
+      reputations: [],
+      unset: [],
+      saved_health: None,
+      saved_experience: None,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      schematics: [],
+      visibility: dict.new(),
+      spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
+      reward_tracks: [],
+      bind_point_id: 0,
+      account_currencies: [],
+      // The recipes of the crafts tested are of tradeskill 16, and a character that holds one
+      // holds that tradeskill, so the play sends its profession list.
+      tradeskills: [
+        store.HeldTradeskill(tradeskill_id: 16, experience: 0, active: True),
+      ],
+      achievements: [],
+      titles: [],
+      materials: [],
+      friendships: [],
+      taxi_nodes: [],
+      generic_unlocks: [],
+      account_items: [],
+      account_entitlements: [],
+      residence: None,
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+      current_craft:,
+    )
+  let Played(character: played, unit:, effects:, ..) =
+    played_in(joined_after_the_load_in_realm(
+      tables:,
+      character:,
+      loaded:,
+      place: join_place(),
+      realm_id: 1,
     ))
   #(effects, played, unit)
 }
@@ -1341,6 +1402,7 @@ fn loaded_after_pools(
     path_experience:,
     saved_at_unix_ms:,
     now:,
+    current_craft: None,
   )
 }
 

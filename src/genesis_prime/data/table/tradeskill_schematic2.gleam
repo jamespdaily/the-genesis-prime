@@ -136,6 +136,7 @@ const key: store.TableKey(TradeskillSchematic2) =
 /// The entry that loads the TradeskillSchematic2 table.
 pub fn entry() -> store.Entry {
   store.entry(key:, schema:, decode: decode_record, id: row_id)
+  |> store.keeping_file_order
 }
 
 /// The row of the TradeskillSchematic2 table with the id, or an error when it has none.

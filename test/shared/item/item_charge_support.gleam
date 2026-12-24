@@ -96,6 +96,24 @@ pub fn held(
   )
 }
 
+/// The bags' stacks `stacks`, an Item2 and a count each, from slot 0 with the guids from
+/// `first_guid`, each with no charges.
+pub fn bag_stacks(
+  stacks stacks: List(#(Int, Int)),
+  first_guid first_guid: Int,
+) -> List(HeldItem) {
+  list.index_map(stacks, fn(stack, index) {
+    held(
+      guid: first_guid + index,
+      item2: stack.0,
+      location: 1,
+      bag_index: index,
+      count: stack.1,
+      charges: 0,
+    )
+  })
+}
+
 /// An item the database holds with no charges recorded (a row saved before the column).
 pub fn unset(
   guid guid: Int,

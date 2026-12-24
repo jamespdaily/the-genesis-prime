@@ -20,7 +20,8 @@
 //// - **A proxy item** (Item2.flags 0x4000) takes its quality from the Item2 its row
 ////   names (GameFormula 1214) and keeps its own power level.
 //// - **Only a credit price is read.** An item whose row names another currency, or a
-////   trade skill additive, has no buy price here, and the error names the row. The
+////   trade skill additive, has no vendor buy price here, and the error names the row. What
+////   adding a trade skill additive to a grid craft costs is `additive`. The
 ////   computed sell price does not read those
 ////   columns (`0x14040bfb0` computes it from the computed buy price), so a row with no
 ////   SellToVendor currency type sells for that whatever they hold.
@@ -88,11 +89,7 @@ pub fn base(
     item2.get(tables:, id: item2_id)
     |> result.replace_error(MissingRow(table: "Item2", id: raw_id)),
   )
-  use <- bool.guard(
-    names_currency(number: item.currency_type_id0)
-      || names_currency(number: item.currency_type_id1),
-    Error(OtherCurrency(item2_id:)),
-  )
+  use _ <- result.try(credit_row(item:))
   use <- bool.guard(
     item.tradeskill_additive_id != 0,
     Error(TradeskillAdditive(
@@ -101,6 +98,26 @@ pub fn base(
     )),
   )
   computed_buy(tables:, item:)
+}
+
+/// What adding the additive of the row to a grid craft costs in credits: the price the client
+/// computes for the row. A row that names a currency has no price.
+pub fn additive(
+  tables tables: table_store.Tables,
+  item item: item2.Item2,
+) -> Result(Int, PriceError) {
+  use _ <- result.try(credit_row(item:))
+  computed_buy(tables:, item:)
+}
+
+/// A row whose buy columns name a currency has no buy price in credits.
+fn credit_row(item item: item2.Item2) -> Result(Nil, PriceError) {
+  bool.guard(
+    when: names_currency(number: item.currency_type_id0)
+      || names_currency(number: item.currency_type_id1),
+    return: Error(OtherCurrency(item2_id: Item2Id(item.id))),
+    otherwise: fn() { Ok(Nil) },
+  )
 }
 
 /// The price the client computes from the row's curve, quality and multipliers, whatever
@@ -315,7 +332,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Vendor prices",
-      missing: "the price bonus of a trade skill additive: the server gives an item with one no buy price",
+      missing: "a vendor's buy price of a trade skill additive: the server gives an item with one no buy price at a vendor",
     ),
   ]
 }
