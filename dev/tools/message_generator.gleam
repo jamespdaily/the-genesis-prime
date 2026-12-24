@@ -701,9 +701,7 @@ fn client_writing(sent: List(Message), type_name: String) -> List(String) {
 
 /// The message's field that holds a whole frame, when its schema entry has one.
 fn frame_field(message: Message) -> Result(Field, Nil) {
-  list.find(message.fields, fn(field) {
-    field.kind == message_schema.WholeFrame
-  })
+  list.find(message.fields, message_schema.is_whole_frame)
 }
 
 /// The client's `inner_frame`, which the recording tool uses: an arm for each
