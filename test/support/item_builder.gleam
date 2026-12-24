@@ -3,6 +3,7 @@
 //// built over `store.plain_words` the same way. A new field of the record gets its test default
 //// here.
 
+import genesis_prime/character/item/item_placement
 import genesis_prime/data/table/id.{type Item2Id, Item2Id}
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 
@@ -20,19 +21,14 @@ pub fn held_item() -> HeldItem {
 }
 
 /// The item the store holds for a stack it was asked to make: the stack's place, count and
-/// words, under the guid the store gave it. It states every field of the record, for a test
-/// whose item takes each one from elsewhere.
+/// words (`item_placement.made_held`), under the guid the store gave it. For a test whose item
+/// takes every field from elsewhere, where a record update would leave nothing to its default.
 pub fn made(
   item_guid item_guid: Int,
   item2_id item2_id: Item2Id,
   stack stack: store.NewStack,
 ) -> HeldItem {
-  HeldItem(
-    item_guid:,
-    item2_id:,
-    location: stack.location,
-    bag_index: stack.bag_index,
-    stack_count: stack.stack_count,
-    words: stack.words,
-  )
+  let assert [item] = item_placement.made_held(item2_id:, make: [stack])
+    as "one stack is one held item"
+  HeldItem(..item, item_guid:)
 }
