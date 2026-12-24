@@ -27,7 +27,7 @@ import genesis_prime/data/message/item_action_failed
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_removed
 import genesis_prime/data/message/trade_accept.{TradeAccept}
-import genesis_prime/data/message/trade_asked as asked
+import genesis_prime/data/message/trade_asked.{type TradeAsked} as asked
 import genesis_prime/data/message/trade_invite.{TradeInvite}
 import genesis_prime/data/message/trade_invited
 import genesis_prime/data/message/trade_item_added
@@ -300,11 +300,7 @@ fn trade_of(desk: Desk, number: Int) -> trade.State {
 }
 
 /// The player's client sends the trade message `asked`.
-pub fn ask(
-  desk: Desk,
-  number number: Int,
-  asked asked: asked.TradeAsked,
-) -> Desk {
+pub fn ask(desk: Desk, number number: Int, asked asked: TradeAsked) -> Desk {
   apply(
     desk,
     number,
@@ -818,7 +814,7 @@ pub fn opened() -> Desk {
 }
 
 /// The player's client sends `asked`, and every message is delivered.
-pub fn does(played: Desk, number: Int, asked: asked.TradeAsked) -> Desk {
+pub fn does(played: Desk, number: Int, asked: TradeAsked) -> Desk {
   played |> ask(number:, asked:) |> deliver
 }
 

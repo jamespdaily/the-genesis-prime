@@ -656,13 +656,6 @@ fn client_request_module(messages: List(Message)) -> String {
 /// and the unit facts it reads. `process` takes one word, so the messages are
 /// one list, of those the character takes after its unit.
 fn client_route_module(messages: List(Message)) -> String {
-  let routed =
-    list.filter_map(messages, fn(message) {
-      case message.route {
-        Some(route) -> Ok(#(message.id, route))
-        None -> Error(Nil)
-      }
-    })
   lines_to_text(
     list.flatten([
       header(wrap(
@@ -698,18 +691,23 @@ fn client_route_module(messages: List(Message)) -> String {
         "The messages the character takes after its unit, which arrive inside 0x038C with the player in the world, in the schema's order.",
       ),
       ["pub const after_unit = ["],
-      list.flat_map(routed, fn(entry) {
-        let #(id, route) = entry
-        call(
-          indent: 2,
-          head: "Route",
-          arguments: [
-            hex_id(id),
-            message_schema.type_name(route.feature),
-            "[" <> string.join(list.map(route.reads, fact_name), ", ") <> "]",
-          ],
-          tail: ",",
-        )
+      list.flat_map(messages, fn(message) {
+        case message.route {
+          Some(route) ->
+            call(
+              indent: 2,
+              head: "Route",
+              arguments: [
+                hex_id(message.id),
+                message_schema.type_name(route.feature),
+                "["
+                  <> string.join(list.map(route.reads, fact_name), ", ")
+                  <> "]",
+              ],
+              tail: ",",
+            )
+          None -> []
+        }
       }),
       ["]"],
     ]),

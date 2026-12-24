@@ -1408,12 +1408,20 @@ pub fn placed(
   result.map(find(arrival:, message_id:), placed_of)
 }
 
+/// The row of the message with this id, arriving this way. A row is made only for the message
+/// asked about, since every message of a client comes through here.
 fn find(
   arrival arrival: Arrival,
   message_id message_id: Int,
 ) -> Result(Row, Nil) {
-  list.find(rows(), fn(row) {
-    row.message_id == message_id && row.arrival == arrival
+  list.find(client_route.after_unit, fn(route) {
+    arrival == InsideWorldMessage && route.message_id == message_id
+  })
+  |> result.map(after_unit_row)
+  |> result.lazy_or(fn() {
+    list.find(table, fn(row) {
+      row.message_id == message_id && row.arrival == arrival
+    })
   })
 }
 

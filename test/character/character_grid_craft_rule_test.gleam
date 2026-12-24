@@ -42,7 +42,7 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_count_changed
 import genesis_prime/data/message/supply_satchel_update
-import genesis_prime/data/message/trade_asked as asked
+import genesis_prime/data/message/trade_asked.{type TradeAsked} as asked
 import genesis_prime/data/message/trade_invite.{TradeInvite}
 import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
 import genesis_prime/data/message/trade_money_set.{TradeMoneySet}
@@ -584,7 +584,7 @@ fn traded(outs outs: List(Out)) -> List(trades_rule.Command) {
 /// `asked` says, and the trade.
 fn offering(
   bench bench: Bench,
-  asked asked: asked.TradeAsked,
+  asked asked: TradeAsked,
 ) -> #(State, trades_rule.InviteRef) {
   let facts = facts_support.at(picture: bench.picture, now_ms: 500)
   let partner =
