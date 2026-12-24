@@ -44,7 +44,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, ConnectionId, Now}
 import genesis_prime/platform/store/store.{
   type Character, type HeldItem, type QuestRow, type UnsetItem, AccountId,
-  Character, HeldItem, NameStands,
+  Character, NameStands,
 }
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/creature/creature_drop
@@ -72,6 +72,7 @@ import shared/spell/server_proxy_support
 import support/character_support
 import support/character_tables
 import support/connection_rule_support
+import support/item_builder
 import support/novice_tables
 import support/place_support
 import support/quest_plan_support
@@ -744,18 +745,14 @@ pub fn novice_items(character character: Character) -> List(HeldItem) {
   {
     Ok(set) ->
       list.index_map(novice_tables.equipped_of(set:), fn(pair, index) {
-        HeldItem(
+        item_builder.made(
           item_guid: index + 1,
           item2_id: Item2Id(pair.0),
-          location: 0,
-          bag_index: pair.1,
-          stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
+          stack: store.NewStack(
+            location: 0,
+            bag_index: pair.1,
+            stack_count: 1,
+            words: store.plain_words,
           ),
         )
       })

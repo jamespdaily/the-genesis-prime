@@ -12,7 +12,7 @@ import exception
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{
-  type AccountId, AccountId, CharacterCreated, ForItems, ItemWords, Items,
+  type AccountId, AccountId, CharacterCreated, ForItems, Items,
 }
 import genesis_prime/platform/store/worker
 import gleam/erlang/process
@@ -166,13 +166,7 @@ fn ask_buy(
               location: 1,
               bag_index: 5,
               stack_count: 1,
-              words: ItemWords(
-                random_stats: 0,
-                charges: 0,
-                item_flags: 0,
-                expires_at_unix_ms: None,
-                refund: None,
-              ),
+              words: store.plain_words,
             ),
           ],
           item2_id: Item2Id(14_838),

@@ -103,6 +103,7 @@ import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support
+import support/item_builder
 import support/message_support
 import support/place_support
 import support/quest_support
@@ -700,18 +701,11 @@ pub fn level_rows_1_test() -> Nil {
       level: 3,
       items: [
         store.HeldItem(
+          ..item_builder.held_item(),
           item_guid: 9,
           item2_id: Item2Id(fixture_tables.root(table: "Item2", id: 27_106)),
           location: 0,
           bag_index: 0,
-          stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
         ),
         ..worn
       ],

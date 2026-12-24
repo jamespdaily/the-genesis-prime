@@ -4662,63 +4662,6 @@ pub fn item_change_saved(
   )
 }
 
-/// The store's answer to the turn-in the step asked: saved as asked, each stack
-/// the turn-in placed made with its own guid and each account currency total the amount
-/// added (the account held none before).
-pub fn turn_in_saved(taken taken: ConnectionStep(Request)) -> Outcome(Answer) {
-  let assert AskStore(store.Items(store.TurnInQuest(
-    credits_after:,
-    placed:,
-    account_currencies:,
-    ..,
-  ))) = ask_request(taken)
-    as "the step asks the store for a turn-in"
-  step.Answer(
-    FromStore(
-      store.ForItems(store.TurnedIn(
-        credits: credits_after,
-        made: list.index_map(placed, fn(one, index) {
-          let assert [
-            store.NewStack(
-              location:,
-              bag_index:,
-              stack_count:,
-              words: store.ItemWords(
-                random_stats: 0,
-                charges:,
-                item_flags: 0,
-                expires_at_unix_ms: None,
-                refund: None,
-              ),
-            ),
-          ] = one.make
-            as "one stack of each, the Item2s' counts being 1"
-          store.HeldItem(
-            item_guid: 900 + index,
-            item2_id: one.item2_id,
-            location:,
-            bag_index:,
-            stack_count:,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges:,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
-          )
-        }),
-        account_currencies: list.map(account_currencies, fn(change) {
-          store.HeldAccountCurrency(
-            account_currency_type_id: change.account_currency_type_id,
-            amount: change.amount,
-          )
-        }),
-      )),
-    ),
-  )
-}
-
 /// The handle of the unit the tests' map started for the tests' player, not yet entered.
 pub fn the_unit() -> unit_handle.Unit {
   unit_handle.started(

@@ -38,11 +38,11 @@ pub fn the_entry_sends_each_held_items_flags_test() -> Nil {
     world_entry_support.character(class: 4, faction: 167, level: 1)
   let novice =
     list.map(world_entry_support.novice_items(character:), fn(item) {
-      case item.item_guid {
-        1 ->
-          HeldItem(..item, words: store.ItemWords(..item.words, item_flags: 1))
-        _ -> item
+      let item_flags = case item.item_guid {
+        1 -> 1
+        _ -> 0
       }
+      HeldItem(..item, words: store.ItemWords(..item.words, item_flags:))
     })
   let bag_items = [
     item_flags_support.held_with(

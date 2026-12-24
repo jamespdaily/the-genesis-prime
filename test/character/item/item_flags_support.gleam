@@ -22,6 +22,7 @@ import gleam/option.{type Option, None, Some}
 import support/bank_support
 import support/fixture_tables
 import support/game_connection_support
+import support/item_builder
 import support/planted_table.{Integer}
 import unit/life/player_life_support
 
@@ -74,18 +75,14 @@ pub fn held_with(
   bag_index bag_index: Int,
   item_flags item_flags: Int,
 ) -> HeldItem {
-  HeldItem(
+  item_builder.made(
     item_guid: guid,
     item2_id: Item2Id(item2),
-    location:,
-    bag_index:,
-    stack_count: 1,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags:,
-      expires_at_unix_ms: None,
-      refund: None,
+    stack: store.NewStack(
+      location:,
+      bag_index:,
+      stack_count: 1,
+      words: store.ItemWords(..store.plain_words, item_flags:),
     ),
   )
 }

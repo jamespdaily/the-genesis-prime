@@ -16,6 +16,7 @@ import gleam/list
 import gleam/option.{type Option}
 import platform/store/account_store_support.{type Store}
 import pog
+import support/item_builder
 
 /// A row of the mail table as the tests read it: whom it is for, who sent it, the texts, whether
 /// it was read and whether it is due now.
@@ -324,13 +325,15 @@ pub fn give_item_in(
     |> pog.execute(pool)
     as "the item was stored"
   let assert [item_guid] = returned.rows as "one item was made"
-  store.HeldItem(
+  item_builder.made(
     item_guid:,
     item2_id: Item2Id(item2_id),
-    location: 1,
-    bag_index:,
-    stack_count:,
-    words: store.plain_words,
+    stack: store.NewStack(
+      location: 1,
+      bag_index:,
+      stack_count:,
+      words: store.plain_words,
+    ),
   )
 }
 

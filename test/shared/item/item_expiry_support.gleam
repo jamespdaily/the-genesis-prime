@@ -14,13 +14,14 @@ import genesis_prime/platform/step/step.{
   type ConnectionStep, type Outcome, CancelTimer, Input, Now, OwnEffect,
   OwnEvent, StartTimer, TimerId,
 }
-import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import support/connection_rule_support as support
 import support/fixture_tables
 import support/game_connection_support
+import support/item_builder
 import support/planted_table.{Integer}
 
 /// The Item2 row of a single item: a stack of 1, no charges.
@@ -59,13 +60,15 @@ pub fn held(
   count count: Int,
   expires_at_unix_ms expires_at_unix_ms: Option(Int),
 ) -> HeldItem {
-  HeldItem(
+  item_builder.made(
     item_guid: guid,
     item2_id: Item2Id(item2),
-    location:,
-    bag_index:,
-    stack_count: count,
-    words: store.ItemWords(..store.plain_words, expires_at_unix_ms:),
+    stack: store.NewStack(
+      location:,
+      bag_index:,
+      stack_count: count,
+      words: store.ItemWords(..store.plain_words, expires_at_unix_ms:),
+    ),
   )
 }
 

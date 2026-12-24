@@ -20,10 +20,11 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/spell/ability_book
 import gleam/dict
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import qcheck
 import shared/spell/ability_book_support
 import support/fixture_tables
+import support/item_builder
 import tools/owned_test
 
 /// The wearer of a Human at a faction, world and zone, holding nothing, with the loadout of
@@ -135,18 +136,12 @@ pub fn the_checker_holds_what_the_character_holds_test() -> Nil {
   }
   let held =
     store.HeldItem(
+      ..item_builder.held_item(),
       item_guid: 41,
       item2_id: Item2Id(84_957),
       location: 1,
       bag_index: 3,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     )
   assert checker([held], [], []).items == [held]
     as "the items the character holds are the checker's items"

@@ -32,6 +32,7 @@ import gleam/string
 import support/character_tables
 import support/client_tables
 import support/fact_file
+import support/item_builder
 import tools/owned_test
 import unitest
 
@@ -237,13 +238,12 @@ pub fn the_remaining_window_is_clamped_to_one_through_two_to_the_31_minus_one_te
   })
 }
 
-/// A stack of 5 of Item2 14838 held in the first inventory slot.
+/// A stack of 5 of Item2 14838.
 fn stack_with(words words: store.ItemWords) -> store.HeldItem {
   HeldItem(
+    ..item_builder.held_item(),
     item_guid: 20,
     item2_id: Item2Id(14_838),
-    location: 1,
-    bag_index: 0,
     stack_count: 5,
     words:,
   )

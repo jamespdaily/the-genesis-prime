@@ -37,6 +37,7 @@ import support/character_rule_driver_support as driver
 import support/database_support
 import support/event_wait
 import support/facts_support
+import support/item_builder
 import support/mail_store_support as db
 import support/mail_support
 import support/table_lock_support
@@ -449,13 +450,15 @@ fn held(
     |> pog.execute(store.pool)
     as "the item was read"
   let assert [#(item2_id, stack_count)] = returned.rows
-  store.HeldItem(
+  item_builder.made(
     item_guid:,
     item2_id: id.Item2Id(item2_id),
-    location: 1,
-    bag_index:,
-    stack_count:,
-    words: store.plain_words,
+    stack: store.NewStack(
+      location: 1,
+      bag_index:,
+      stack_count:,
+      words: store.plain_words,
+    ),
   )
 }
 

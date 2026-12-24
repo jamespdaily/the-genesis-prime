@@ -39,6 +39,7 @@ import support/character_support
 import support/connection_rule_support as rule_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
+import support/item_builder
 import support/place_support
 import support/planted_table.{Integer}
 import support/quest_support
@@ -80,18 +81,14 @@ pub fn held(
   count count: Int,
   charges charges: Int,
 ) -> HeldItem {
-  HeldItem(
+  item_builder.made(
     item_guid: guid,
     item2_id: Item2Id(item2),
-    location:,
-    bag_index:,
-    stack_count: count,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges:,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
+    stack: store.NewStack(
+      location:,
+      bag_index:,
+      stack_count: count,
+      words: store.ItemWords(..store.plain_words, charges:),
     ),
   )
 }
