@@ -59,6 +59,7 @@ fn builds() -> List(Build) {
     Build(family: "\"message_codec_test.generated\"", measure: Open),
     Build(family: "\"message_codec_test.schema\"", measure: Open),
     Build(family: "\"parsed:\" <> file.path", measure: Open),
+    Build(family: "\"planted_codec_test.run\"", measure: Measured(1037)),
     Build(family: "\"prerequisite_refusals\"", measure: Open),
     Build(family: "\"quest_plan_scripts\"", measure: Measured(9376)),
     Build(
