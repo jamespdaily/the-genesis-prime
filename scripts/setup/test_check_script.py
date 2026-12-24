@@ -132,7 +132,7 @@ for argument in "$@"; do
 done
 [ -z "$limit" ] || echo "$as $args limit=$limit" >>"$PLANT_LOG.limit"
 echo "$as $args" >>"$PLANT_LOG"
-echo "$as $args GENESIS_TEST_SKIP_SERIAL=$GENESIS_TEST_SKIP_SERIAL GENESIS_TEST_SKIP_WORLD_DATA=$GENESIS_TEST_SKIP_WORLD_DATA GENESIS_TEST_SKIP_REAL_START=$GENESIS_TEST_SKIP_REAL_START GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=$GENESIS_TEST_SKIP_BOT_MEASURE_EXILE GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=$GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION GENESIS_TEST_SKIP_CLIENT_ROWS=$GENESIS_TEST_SKIP_CLIENT_ROWS GENESIS_TEST_SKIP_REAL_TABLES=$GENESIS_TEST_SKIP_REAL_TABLES GENESIS_TEST_SKIP_SPELL_SWEEP=$GENESIS_TEST_SKIP_SPELL_SWEEP GENESIS_TEST_SKIP_VENDOR_SWEEP=$GENESIS_TEST_SKIP_VENDOR_SWEEP GENESIS_TEST_SKIP_ITEM_SWEEP=$GENESIS_TEST_SKIP_ITEM_SWEEP GENESIS_TEST_SKIP_QUEST_WALK=$GENESIS_TEST_SKIP_QUEST_WALK" >>"$PLANT_LOG.environment"
+echo "$as $args GENESIS_TEST_SKIP_SERIAL=$GENESIS_TEST_SKIP_SERIAL GENESIS_TEST_SKIP_WORLD_DATA=$GENESIS_TEST_SKIP_WORLD_DATA GENESIS_TEST_SKIP_REAL_PROCESS=$GENESIS_TEST_SKIP_REAL_PROCESS GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=$GENESIS_TEST_SKIP_BOT_MEASURE_EXILE GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=$GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION GENESIS_TEST_SKIP_CLIENT_ROWS=$GENESIS_TEST_SKIP_CLIENT_ROWS GENESIS_TEST_SKIP_REAL_TABLES=$GENESIS_TEST_SKIP_REAL_TABLES GENESIS_TEST_SKIP_SPELL_SWEEP=$GENESIS_TEST_SKIP_SPELL_SWEEP GENESIS_TEST_SKIP_VENDOR_SWEEP=$GENESIS_TEST_SKIP_VENDOR_SWEEP GENESIS_TEST_SKIP_ITEM_SWEEP=$GENESIS_TEST_SKIP_ITEM_SWEEP GENESIS_TEST_SKIP_QUEST_WALK=$GENESIS_TEST_SKIP_QUEST_WALK" >>"$PLANT_LOG.environment"
 echo "$as $args shard=$GENESIS_TEST_SHARD" >>"$PLANT_LOG.shard"
 [ -z "$DATABASE_URL" ] || echo "$as $args url=$DATABASE_URL" >>"$PLANT_LOG.url"
 [ -z "$GENESIS_WHOLE_DATA" ] || echo "$as $args GENESIS_WHOLE_DATA=$GENESIS_WHOLE_DATA" >>"$PLANT_LOG.whole_data"
@@ -157,13 +157,13 @@ if [ -n "$PLANT_RENDEZVOUS" ]; then
     "run -m tools/table_generator check") touch "$rendezvous/table_generator" ;;
     "run -m squirrel check") touch "$rendezvous/squirrel" ;;
     "test -- --tag world_data") touch "$rendezvous/world_data" ;;
-    "test -- --tag real_start") touch "$rendezvous/real_start" ;;
+    "test -- --tag real_process "*) touch "$rendezvous/real_process" ;;
     "test -- --tag real_tables") touch "$rendezvous/real_tables" ;;
     "test -- --tag spell_sweep") touch "$rendezvous/spell_sweep" ;;
     "test -- --tag vendor_sweep") touch "$rendezvous/vendor_sweep" ;;
     "test -- --tag item_sweep") touch "$rendezvous/item_sweep" ;;
     "test -- --tag quest_walk") touch "$rendezvous/quest_walk" ;;
-    "test -- --workers "*) await glinter table_generator squirrel world_data real_start real_tables spell_sweep vendor_sweep item_sweep quest_walk ;;
+    "test -- --workers "*) await glinter table_generator squirrel world_data real_process real_tables spell_sweep vendor_sweep item_sweep quest_walk ;;
   esac
 fi
 case "$1" in
@@ -230,6 +230,7 @@ if [ "$1" = test ]; then
     *"--tag code_rule"*) passed=${PLANT_PASSED_CODE_RULE:-1} ;;
     *"--tag registry"*) passed=${PLANT_PASSED_REGISTRY:-1} ;;
     *"--tag bot_measure"*) passed=${PLANT_PASSED_BOT_MEASURE:-1} ;;
+    *"--tag real_process"*) passed=${PLANT_PASSED_REAL_PROCESS:-1} ;;
     *"--tag"*) passed=1 ;;
     *) passed=${PLANT_PASSED_FIRST:-12} ;;
   esac
@@ -1053,7 +1054,7 @@ class ClientSuiteTest(unittest.TestCase):
         run = shared_run("tokens-on", client=True)
         self.assertEqual(run.done.returncode, 0, run.output)
         runs = [line for line in run.environment.splitlines() if line.startswith("built test")]
-        self.assertIn("built test -- --tag client_rows --json-report REPORT GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_START= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP= GENESIS_TEST_SKIP_QUEST_WALK=", runs)
+        self.assertIn("built test -- --tag client_rows --json-report REPORT GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_PROCESS= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP= GENESIS_TEST_SKIP_QUEST_WALK=", runs)
         self.assertIn("GENESIS_TEST_SKIP_CLIENT_ROWS=1", next(line for line in runs if "--workers" in line))
 
     def test_without_the_client_the_client_rows_test_never_starts(self):
@@ -1421,7 +1422,7 @@ def scope_line(output: str) -> str:
 
 # The full check's parts, in the order ./check prints them after branch-current.
 EVERY_PART = [
-    "format", "gleam-build", "glinter", "generated-tables", "gleam-test", "real-start", "bot-measure-exile", "bot-measure-dominion", "spell-sweep", "vendor-sweep", "item-sweep", "quest-walk", "real-tables", "world-data", "literal-area",
+    "format", "gleam-build", "glinter", "generated-tables", "gleam-test", "real-process", "bot-measure-exile", "bot-measure-dominion", "spell-sweep", "vendor-sweep", "item-sweep", "quest-walk", "real-tables", "world-data", "literal-area",
     "migrations", "squirrel", "client-suite", "fact-checker",
 ]
 QUICK_PARTS = ["format", "fact-checker", "gleam-build", "glinter"]
@@ -1896,8 +1897,8 @@ class SerialTestsTest(unittest.TestCase):
 
     def test_the_run_of_the_other_tests_skips_the_serial_ones(self):
         runs = [line for line in shared_run("full").environment.splitlines() if line.startswith("built test") and not any(run in line for run in BOT_MEASURE_RUNS)]
-        self.assertEqual(runs[0], "%s GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1 GENESIS_TEST_SKIP_QUEST_WALK=1" % FIRST_RUN)
-        self.assertEqual(runs[1], "%s GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_START= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP= GENESIS_TEST_SKIP_QUEST_WALK=" % SERIAL_RUN)
+        self.assertEqual(runs[0], "%s GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_PROCESS=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1 GENESIS_TEST_SKIP_QUEST_WALK=1" % FIRST_RUN)
+        self.assertEqual(runs[1], "%s GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_PROCESS= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP= GENESIS_TEST_SKIP_QUEST_WALK=" % SERIAL_RUN)
 
     def test_a_failure_in_the_serial_run_fails_the_gleam_test_part(self):
         def plant(case):
@@ -2133,8 +2134,14 @@ def test_run_report_paths(run):
 LIMITED_TAGS = ["bot_measure_exile", "bot_measure_dominion", "client_rows", "vendor_sweep", "quest_walk", "world_data"]
 
 
+# The real-process part's one run: its tag, two tests at once, with a report though it has no limit.
+REAL_PROCESS_RUN = "built test -- --tag real_process --workers 2 --json-report REPORT --no-color"
+
+
 def tag_run(tag):
-    """The command of the part that runs the tag alone, with its report when its part has a limit."""
+    """The command of the part that runs the tag alone, with its report when its part has one."""
+    if tag == "real_process":
+        return REAL_PROCESS_RUN
     return "built test -- --tag " + tag + (" --json-report REPORT" if tag in LIMITED_TAGS else "")
 
 
@@ -2190,7 +2197,7 @@ class ParallelPartsTest(unittest.TestCase):
 
         run = shared_run("build-fails-all", prepare=plant)
         self.assertNotIn("built run -m squirrel check", run.commands)
-        for part in ("glinter", "generated-tables", "gleam-test", "real-start", "bot-measure-exile", "bot-measure-dominion", "spell-sweep", "vendor-sweep", "item-sweep", "quest-walk", "real-tables", "world-data", "literal-area", "squirrel"):
+        for part in ("glinter", "generated-tables", "gleam-test", "real-process", "bot-measure-exile", "bot-measure-dominion", "spell-sweep", "vendor-sweep", "item-sweep", "quest-walk", "real-tables", "world-data", "literal-area", "squirrel"):
             with self.subTest(part=part):
                 self.assertRegex(run.output, r"(?m)^  %s +skipped \(a part it needs failed: gleam-build\)" % part)
 
@@ -2227,7 +2234,7 @@ class BuiltCodeTest(unittest.TestCase):
                 SERIAL_RUN,
                 *BOT_MEASURE_RUNS,
                 tag_run("client_rows"),
-                "built test -- --tag real_start",
+                tag_run("real_process"),
                 tag_run("real_tables"),
                 "built test -- --tag spell_sweep",
                 tag_run("vendor_sweep"),
@@ -2457,6 +2464,8 @@ class TaggedPartTest(unittest.TestCase):
     def test_without_the_client_a_tagged_part_is_skipped_and_its_run_never_starts(self):
         run = shared_run("full")
         for part, tag in tagged_parts():
+            if part == "real-process":
+                continue  # it runs without the client (RealProcessPartTest)
             with self.subTest(part=part):
                 self.assertRegex(run.output, r"(?m)^  %s +skipped \(" % part)
                 self.assertFalse([c for c in run.commands if "--tag " + tag in c], run.commands)
@@ -2477,7 +2486,7 @@ class TaggedPartTest(unittest.TestCase):
             with self.subTest(part=part):
                 def plant(case):
                     executable(case.root / "tools" / "gleam", GLEAM_STUB.replace(
-                        'if [ "$1" = test ] &&', 'if [ "$plain" = "test -- --tag %s" ]; then exit 1; fi\nif [ "$1" = test ] &&' % tag))
+                        'if [ "$1" = test ] &&', 'case "$plain " in "test -- --tag %s "*) exit 1 ;; esac\nif [ "$1" = test ] &&' % tag))
 
                 run = shared_run("%s-fails" % part, client=True, prepare=plant, **WORLD_DATA)
                 self.assertNotEqual(run.done.returncode, 0, run.output)
@@ -2721,7 +2730,8 @@ PART_RUNS = [
         [BUILD, "built run -m tools/table_generator check"], [], False,
     ),
     (("gleam-test", "1/3"), False, ["gleam-build", "gleam-test"], [BUILD, FIRST_RUN, SERIAL_RUN], [], False),
-    (("real-start",), True, ["gleam-build", "real-start"], [BUILD, "built test -- --tag real_start"], [], False),
+    (("real-process",), True, ["gleam-build", "real-process"], [BUILD, REAL_PROCESS_RUN], [], False),
+    (("real-process",), False, ["gleam-build", "real-process"], [BUILD, REAL_PROCESS_RUN], [], False),
     (("bot-measure-exile",), False, ["gleam-build", "bot-measure-exile"], [BUILD, BOT_MEASURE_EXILE_RUN], [], False),
     (("bot-measure-dominion",), False, ["gleam-build", "bot-measure-dominion"], [BUILD, BOT_MEASURE_DOMINION_RUN], [], False),
     (("spell-sweep",), True, ["gleam-build", "spell-sweep"], [BUILD, "built test -- --tag spell_sweep"], [], False),
@@ -2746,6 +2756,56 @@ def part_run_of(arguments: tuple[str, ...], client: bool) -> Run:
     settings = WORLD_DATA if arguments == ("world-data",) else {}
     key = "%s-%s" % ("-".join(arguments).replace("/", "of"), "client" if client else "none")
     return part_run(key, *arguments, client=client, **settings)
+
+
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class RealProcessPartTest(unittest.TestCase):
+    """The tests tagged `real_process` start a node, a script or a build. They run in a part of
+    their own, two at a time, which needs no client: the tests that need it skip themselves."""
+
+    def runs_of(self, run: Run) -> list[str]:
+        return [c for c in run.commands if c.startswith("built test")]
+
+    def test_the_real_process_part_runs_only_its_tag_at_two_workers(self):
+        for key, client, settings in (("default", True, {}), ("five-workers", True, {"GENESIS_TEST_WORKERS": "5"})):
+            with self.subTest(key=key):
+                run = part_run("real-process-" + key, "real-process", client=client, **settings)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                self.assertRegex(run.output, r"(?m)^  real-process +ok\b")
+                self.assertEqual(self.runs_of(run), [REAL_PROCESS_RUN])
+
+    def test_the_first_run_skips_the_real_process_tag(self):
+        run = shared_run("full")
+        lines = [line for line in run.environment.splitlines() if line.startswith("built test")]
+        first = next(line for line in lines if line.startswith(FIRST_RUN))
+        self.assertIn("GENESIS_TEST_SKIP_REAL_PROCESS=1 ", first + " ")
+        own = [line for line in lines if line.startswith(REAL_PROCESS_RUN)]
+        self.assertEqual(len(own), 1, run.environment)
+        self.assertNotIn("GENESIS_TEST_SKIP_REAL_PROCESS=1", own[0], "the part's own run does not skip its tag")
+
+    def test_the_real_start_tag_is_the_real_process_tag(self):
+        old = re.compile(r'GENESIS_TEST_SKIP_REAL_START|\breal-start\b|--tag real_start\b|"real_start"')
+        for path in ("check", ".github/workflows/check.yml", "scripts/workflow/repeat_tests.py", "test/genesis_prime_test.gleam", "test/root/real_start_test.gleam"):
+            with self.subTest(path=path):
+                self.assertEqual(old.findall((REPOSITORY / path).read_text()), [])
+        self.assertIn('unitest.tag("real_process")', (REPOSITORY / "test" / "root" / "real_start_test.gleam").read_text())
+        refused = part_run("refused-real-start", "real-start")
+        self.assertEqual(refused.done.returncode, 2, refused.output)
+        self.assertEqual(refused.commands, [])
+
+    def test_a_real_process_part_that_ran_no_test_fails(self):
+        run = part_run("real-process-ran-nothing", "real-process", client=True, PLANT_PASSED_REAL_PROCESS="0")
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertEqual(failed_line(self, run.output), "check FAILED: real-process")
+        self.assertIn("no test tagged real_process ran", run.output)
+
+    def test_the_real_process_part_does_not_skip_without_the_client(self):
+        run = part_run_of(("real-process",), False)
+        self.assertEqual(run.done.returncode, 0, run.output)
+        self.assertRegex(run.output, r"(?m)^  real-process +ok\b")
+        self.assertEqual(self.runs_of(run), [REAL_PROCESS_RUN])
+        full = shared_run("full")
+        self.assertIn(REAL_PROCESS_RUN, full.commands, "the full check without the client runs it too")
 
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
@@ -2885,7 +2945,7 @@ class PartRunTest(unittest.TestCase):
         self.assertEqual(failed_line(self, run.output), "check FAILED: real-tables")
 
     def test_a_part_run_without_the_client_skips_the_part_the_way_the_full_check_does(self):
-        for part in ("generated-tables", "real-start", "spell-sweep", "vendor-sweep", "item-sweep", "quest-walk", "real-tables", "world-data"):
+        for part in ("generated-tables", "spell-sweep", "vendor-sweep", "item-sweep", "quest-walk", "real-tables", "world-data"):
             with self.subTest(part=part):
                 run = part_run("no-client-" + part, part)
                 self.assertEqual(run.done.returncode, 0, run.output)
@@ -2926,7 +2986,7 @@ class PartRunTest(unittest.TestCase):
             ("real-tables",): ["literal area of the real-tables run: peak"],
             ("world-data",): ["literal area of the world-data run: peak"],
             ("glinter",): [],
-            ("real-start",): [],
+            ("real-process",): [],
         }
         for arguments, lines in expected.items():
             with self.subTest(part=arguments):
@@ -3084,12 +3144,12 @@ class ShardTest(unittest.TestCase):
         self.assertEqual(self.shard_given(run), {FIRST_RUN: "2/3", SERIAL_RUN: "2/3"})
         skips = {line.split(" GENESIS_TEST_SKIP_SERIAL")[0]: line for line in run.environment.splitlines() if line.startswith("built test")}
         self.assertIn(
-            "GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1 GENESIS_TEST_SKIP_QUEST_WALK=1",
+            "GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_PROCESS=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1 GENESIS_TEST_SKIP_QUEST_WALK=1",
             skips[FIRST_RUN])
         self.assertIn(
-            "GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_START= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP= GENESIS_TEST_SKIP_QUEST_WALK=",
+            "GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_PROCESS= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP= GENESIS_TEST_SKIP_QUEST_WALK=",
             skips[SERIAL_RUN])
-        for arguments in (("real-start",), ("spell-sweep",), ("vendor-sweep",), ("item-sweep",), ("quest-walk",), ("real-tables",), ("world-data",), ("client-suite",)):
+        for arguments in (("real-process",), ("spell-sweep",), ("vendor-sweep",), ("item-sweep",), ("quest-walk",), ("real-tables",), ("world-data",), ("client-suite",)):
             with self.subTest(part=arguments):
                 other = part_run_of(arguments, True)
                 self.assertEqual(other.done.returncode, 0, other.output)

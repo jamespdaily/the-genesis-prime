@@ -383,6 +383,15 @@ pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_
     assert skipped_tags(get: zero, arguments: []) == ["planted_hang"]
       as "a setting that is not 1 skips nothing"
   })
+  let only_real_process = fn(variable) {
+    case variable {
+      "GENESIS_TEST_SKIP_REAL_PROCESS" -> Ok("1")
+      _ -> Error(Nil)
+    }
+  }
+  assert skipped_tags(get: only_real_process, arguments: [])
+    == ["real_process", "planted_hang"]
+    as "GENESIS_TEST_SKIP_REAL_PROCESS set to 1 skips real_process, the tag of the tests that start a real process"
   assert skipped_tags(get: all_set, arguments: ["--tag", "serial"]) == []
     as "a run of a tag runs it whatever its setting, which is how each part of ./check runs its tag"
   assert skipped_tags(get: all_set, arguments: ["--tag", "planted_hang"]) == []
