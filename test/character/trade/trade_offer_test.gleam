@@ -12,7 +12,13 @@
 ////   change by the partner is not taken (a marked guess); no trade between factions (a marked
 ////   guess). [repo]
 
-import genesis_prime/character/trade/trade
+import genesis_prime/data/message/trade_asked as asked
+import genesis_prime/data/message/trade_cancel.{TradeCancel}
+import genesis_prime/data/message/trade_commit.{TradeCommit}
+import genesis_prime/data/message/trade_invite.{TradeInvite}
+import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
+import genesis_prime/data/message/trade_item_remove.{TradeItemRemove}
+import genesis_prime/data/message/trade_money_set.{TradeMoneySet}
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
 import gleam/list
 import gleam/set
@@ -34,7 +40,7 @@ const account_bound = 49_969
 /// was written forgotten.
 fn offered() -> Desk {
   desk.opened()
-  |> desk.does(ann, trade.AddsItem(11))
+  |> desk.does(ann, asked.TradeItemAdd(TradeItemAdd(11)))
   |> desk.after(ms: 1000)
   |> desk.forget
 }
@@ -74,8 +80,8 @@ pub fn an_offered_item_is_shown_to_both_sides_with_its_own_words_test() -> Nil {
     })
   let played =
     holding(played, ann, items)
-    |> desk.does(ann, trade.AddsItem(11))
-    |> desk.does(ann, trade.AddsItem(12))
+    |> desk.does(ann, asked.TradeItemAdd(TradeItemAdd(11)))
+    |> desk.does(ann, asked.TradeItemAdd(TradeItemAdd(12)))
   let assert [
     Added(entry_id: first, ..) as stack,
     Added(entry_id: second, ..) as other,
@@ -111,10 +117,14 @@ pub fn an_item_the_client_would_not_offer_is_refused_and_the_trade_stays_open_te
     let played = desk.opened()
     let items = [item, ..desk.person(played, number: ann).items]
     let played =
-      holding(played, ann, items) |> desk.does(ann, trade.AddsItem(asked))
+      holding(played, ann, items)
+      |> desk.does(ann, asked.TradeItemAdd(TradeItemAdd(asked)))
     assert desk.both(played) == #([Result(14, 0)], []) as what
     assert desk.offered(played, ann) == set.new() as what
-    let played = played |> desk.forget |> desk.does(ann, trade.AddsItem(11))
+    let played =
+      played
+      |> desk.forget
+      |> desk.does(ann, asked.TradeItemAdd(TradeItemAdd(11)))
     let assert [Added(item_guid: 11, ..)] = desk.written(played, bo) as what
   })
 }
@@ -135,11 +145,16 @@ pub fn a_ninth_item_or_a_second_offer_of_one_item_is_refused_test() -> Nil {
     list.fold(
       list.take(guids, 8),
       holding(desk.opened(), ann, items),
-      fn(played, guid) { desk.does(played, ann, trade.AddsItem(guid)) },
+      fn(played, guid) {
+        desk.does(played, ann, asked.TradeItemAdd(TradeItemAdd(guid)))
+      },
     )
   assert list.length(desk.written(played, bo)) == 8
   list.each([39, 31], fn(guid) {
-    let refused = played |> desk.forget |> desk.does(ann, trade.AddsItem(guid))
+    let refused =
+      played
+      |> desk.forget
+      |> desk.does(ann, asked.TradeItemAdd(TradeItemAdd(guid)))
     assert desk.both(refused) == #([Result(14, 0)], [])
     assert set.size(desk.offered(refused, ann)) == 8
   })
@@ -158,9 +173,9 @@ pub fn an_offer_or_a_commit_that_an_invite_would_be_refused_for_is_refused_test(
     #("riding", fn(person) { Person(..person, riding: True) }),
   ]
   let asks = [
-    #(trade.AddsItem(21), Result(14, 0)),
-    #(trade.SetsMoney(5), Result(14, 0)),
-    #(trade.Commits, Result(9, 0)),
+    #(asked.TradeItemAdd(TradeItemAdd(21)), Result(14, 0)),
+    #(asked.TradeMoneySet(TradeMoneySet(5)), Result(14, 0)),
+    #(asked.TradeCommit(TradeCommit), Result(9, 0)),
   ]
   list.each(states, fn(state) {
     let #(name, change) = state
@@ -173,22 +188,30 @@ pub fn an_offer_or_a_commit_that_an_invite_would_be_refused_for_is_refused_test(
 
 pub fn an_offer_above_the_purse_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
-  let above = desk.opened() |> desk.does(ann, trade.SetsMoney(1001))
+  let above =
+    desk.opened() |> desk.does(ann, asked.TradeMoneySet(TradeMoneySet(1001)))
   assert desk.both(above) == #([Result(14, 0)], [])
-  let whole = above |> desk.forget |> desk.does(ann, trade.SetsMoney(1000))
+  let whole =
+    above
+    |> desk.forget
+    |> desk.does(ann, asked.TradeMoneySet(TradeMoneySet(1000)))
   assert desk.both(whole) == #([Money(101, 1000)], [Money(101, 1000)])
 }
 
 pub fn any_change_takes_back_both_commits_before_it_is_shown_test() -> Nil {
   use <- owned_test.run(10_000)
   // Ann committed, then Bo changes its offer.
-  let committed = offered() |> desk.does(ann, trade.Commits) |> desk.forget
-  let changed = committed |> desk.does(bo, trade.SetsMoney(5))
+  let committed =
+    offered() |> desk.does(ann, asked.TradeCommit(TradeCommit)) |> desk.forget
+  let changed =
+    committed |> desk.does(bo, asked.TradeMoneySet(TradeMoneySet(5)))
   assert desk.both(changed)
     == #([Result(7, 0), Money(102, 5)], [Result(7, 0), Money(102, 5)])
   // Bo committed, then Ann takes its item back.
-  let committed = offered() |> desk.does(bo, trade.Commits) |> desk.forget
-  let changed = committed |> desk.does(ann, trade.RemovesItem(11))
+  let committed =
+    offered() |> desk.does(bo, asked.TradeCommit(TradeCommit)) |> desk.forget
+  let changed =
+    committed |> desk.does(ann, asked.TradeItemRemove(TradeItemRemove(11)))
   assert desk.both(changed)
     == #([Result(9, 0), Removed(11)], [Result(9, 0), Removed(11)])
   assert desk.offered(changed, ann) == set.new()
@@ -196,14 +219,17 @@ pub fn any_change_takes_back_both_commits_before_it_is_shown_test() -> Nil {
   let again =
     changed
     |> desk.after(ms: 1000)
-    |> desk.does(ann, trade.AddsItem(11))
+    |> desk.does(ann, asked.TradeItemAdd(TradeItemAdd(11)))
     |> desk.after(ms: 1000)
     |> desk.forget
-    |> desk.does(ann, trade.Commits)
+    |> desk.does(ann, asked.TradeCommit(TradeCommit))
   assert desk.both(again) == #([Result(6, 0)], [Result(6, 0)])
   assert desk.store_ask(again, ann) == Error(Nil)
   // Taking back an item that is not offered changes nothing.
-  let nothing = again |> desk.forget |> desk.does(ann, trade.RemovesItem(12))
+  let nothing =
+    again
+    |> desk.forget
+    |> desk.does(ann, asked.TradeItemRemove(TradeItemRemove(12)))
   assert desk.both(nothing) == #([Result(15, 0)], [])
 }
 
@@ -211,9 +237,10 @@ pub fn a_second_commit_from_one_side_takes_its_commit_back_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each([#(ann, 6, 7), #(bo, 8, 9)], fn(row) {
     let #(number, committed, taken_back) = row
-    let once = offered() |> desk.does(number, trade.Commits)
+    let once = offered() |> desk.does(number, asked.TradeCommit(TradeCommit))
     assert desk.both(once) == #([Result(committed, 0)], [Result(committed, 0)])
-    let twice = once |> desk.forget |> desk.does(number, trade.Commits)
+    let twice =
+      once |> desk.forget |> desk.does(number, asked.TradeCommit(TradeCommit))
     assert desk.both(twice)
       == #([Result(taken_back, 0)], [Result(taken_back, 0)])
   })
@@ -221,15 +248,24 @@ pub fn a_second_commit_from_one_side_takes_its_commit_back_test() -> Nil {
 
 pub fn a_commit_right_after_the_partners_change_is_refused_test() -> Nil {
   use <- owned_test.run(10_000)
-  let changed = offered() |> desk.does(bo, trade.SetsMoney(5)) |> desk.forget
+  let changed =
+    offered()
+    |> desk.does(bo, asked.TradeMoneySet(TradeMoneySet(5)))
+    |> desk.forget
   // Ann's client is told its own commit does not stand, and nobody else is told anything.
-  let early = changed |> desk.after(ms: 999) |> desk.does(ann, trade.Commits)
+  let early =
+    changed
+    |> desk.after(ms: 999)
+    |> desk.does(ann, asked.TradeCommit(TradeCommit))
   assert desk.both(early) == #([Result(7, 0)], [])
   let in_time =
-    early |> desk.after(ms: 1) |> desk.forget |> desk.does(ann, trade.Commits)
+    early
+    |> desk.after(ms: 1)
+    |> desk.forget
+    |> desk.does(ann, asked.TradeCommit(TradeCommit))
   assert desk.both(in_time) == #([Result(6, 0)], [Result(6, 0)])
   // The side that made the change may commit at once.
-  let own = changed |> desk.does(bo, trade.Commits)
+  let own = changed |> desk.does(bo, asked.TradeCommit(TradeCommit))
   assert desk.both(own) == #([Result(8, 0)], [Result(8, 0)])
 }
 
@@ -237,18 +273,19 @@ pub fn the_windows_cancel_sequence_never_commits_test() -> Nil {
   use <- owned_test.run(10_000)
   // The window's cancel sends the money as 0, then the commit message, then the cancel. The
   // changed offer may reach Ann's connection before the commit message or after all three.
-  let committed = offered() |> desk.does(ann, trade.Commits) |> desk.forget
+  let committed =
+    offered() |> desk.does(ann, asked.TradeCommit(TradeCommit)) |> desk.forget
   let at_once =
     committed
-    |> desk.ask(number: ann, asked: trade.SetsMoney(0))
-    |> desk.ask(number: ann, asked: trade.Commits)
-    |> desk.ask(number: ann, asked: trade.Cancels)
+    |> desk.ask(number: ann, asked: asked.TradeMoneySet(TradeMoneySet(0)))
+    |> desk.ask(number: ann, asked: asked.TradeCommit(TradeCommit))
+    |> desk.ask(number: ann, asked: asked.TradeCancel(TradeCancel))
     |> desk.deliver
   let in_turn =
     committed
-    |> desk.does(ann, trade.SetsMoney(0))
-    |> desk.does(ann, trade.Commits)
-    |> desk.does(ann, trade.Cancels)
+    |> desk.does(ann, asked.TradeMoneySet(TradeMoneySet(0)))
+    |> desk.does(ann, asked.TradeCommit(TradeCommit))
+    |> desk.does(ann, asked.TradeCancel(TradeCancel))
   list.each([at_once, in_turn], fn(played) {
     assert desk.both(played)
       == #([Result(7, 0), Money(101, 0), Result(7, 0), Result(2, 1)], [
@@ -264,27 +301,29 @@ pub fn a_commit_on_an_offer_that_changed_since_is_not_taken_test() -> Nil {
   // Ann commits before the change Bo made has reached it.
   let played =
     offered()
-    |> desk.ask(number: bo, asked: trade.SetsMoney(5))
-    |> desk.ask(number: ann, asked: trade.Commits)
+    |> desk.ask(number: bo, asked: asked.TradeMoneySet(TradeMoneySet(5)))
+    |> desk.ask(number: ann, asked: asked.TradeCommit(TradeCommit))
     |> desk.deliver
   assert desk.both(played) == #([Money(102, 5), Result(7, 0)], [Money(102, 5)])
   // Bo's commit is then the only one.
-  let bos = played |> desk.forget |> desk.does(bo, trade.Commits)
+  let bos =
+    played |> desk.forget |> desk.does(bo, asked.TradeCommit(TradeCommit))
   assert desk.both(bos) == #([Result(8, 0)], [Result(8, 0)])
 }
 
 pub fn an_empty_trade_is_not_swapped_test() -> Nil {
   use <- owned_test.run(10_000)
   list.each([ann, bo], fn(number) {
-    let played = desk.opened() |> desk.does(number, trade.Commits)
+    let played =
+      desk.opened() |> desk.does(number, asked.TradeCommit(TradeCommit))
     assert desk.both(played) == #([Result(10, 0)], [Result(10, 0)])
     assert desk.timer_lengths(played) == []
   })
   // Neither side is left committed.
   let played =
     desk.opened()
-    |> desk.does(ann, trade.Commits)
-    |> desk.does(bo, trade.Commits)
+    |> desk.does(ann, asked.TradeCommit(TradeCommit))
+    |> desk.does(bo, asked.TradeCommit(TradeCommit))
   assert desk.both(played)
     == #([Result(10, 0), Result(10, 0)], [Result(10, 0), Result(10, 0)])
   assert desk.replies(played, ann) == []
@@ -295,9 +334,9 @@ pub fn an_offered_stack_that_changes_is_withdrawn_from_both_sides_test() -> Nil 
   use <- owned_test.run(10_000)
   let committed =
     offered()
-    |> desk.does(ann, trade.SetsMoney(500))
+    |> desk.does(ann, asked.TradeMoneySet(TradeMoneySet(500)))
     |> desk.after(ms: 1000)
-    |> desk.does(bo, trade.Commits)
+    |> desk.does(bo, asked.TradeCommit(TradeCommit))
     |> desk.forget
   let changes = fn(items, credits) {
     committed
@@ -336,9 +375,11 @@ pub fn an_invite_between_factions_is_refused_test() -> Nil {
     |> desk.with_person(number: bo, change: fn(person) {
       Person(..person, faction_id: 167)
     })
-    |> desk.does(ann, trade.Invites(desk.unit_id(bo)))
+    |> desk.does(ann, asked.TradeInvite(TradeInvite(desk.unit_id(bo))))
   assert desk.both(played) == #([Result(17, 1)], [])
   // Of one faction, the same invite is shown.
-  let shown = desk.desk() |> desk.does(ann, trade.Invites(desk.unit_id(bo)))
+  let shown =
+    desk.desk()
+    |> desk.does(ann, asked.TradeInvite(TradeInvite(desk.unit_id(bo))))
   assert desk.both(shown) == #([], [desk.Shown(101)])
 }

@@ -18,7 +18,6 @@ import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
-import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/account_item_take_request.{
@@ -51,6 +50,7 @@ import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
+import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/who_request.{type WhoRequest}
@@ -108,8 +108,8 @@ pub type Intent {
   GuildOperation(request: GuildOperationRequest)
   /// The client's answer to a guild invite (0x0490).
   GuildInviteResponse(response: guild_invite_response.GuildInviteResponse)
-  /// The trade invite (0x192), accept (0x18C), decline (0x191) and cancel (0x18F).
-  Trade(asked: trade.Asked)
+  /// One of the player trade's messages.
+  Trade(asked: TradeAsked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
   /// 0x0830, the bug report, 0x0833, the suggestion, and 0x06C5, the report of a player.

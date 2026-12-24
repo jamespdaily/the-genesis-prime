@@ -27,7 +27,6 @@ import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
-import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/connection/intent
@@ -120,6 +119,15 @@ import genesis_prime/data/message/supply_satchel_move_in.{SupplySatchelMoveIn}
 import genesis_prime/data/message/supply_satchel_move_out.{SupplySatchelMoveOut}
 import genesis_prime/data/message/take_loot.{TakeLoot}
 import genesis_prime/data/message/title_show_request.{TitleShowRequest}
+import genesis_prime/data/message/trade_accept.{TradeAccept}
+import genesis_prime/data/message/trade_asked as asked
+import genesis_prime/data/message/trade_cancel.{TradeCancel}
+import genesis_prime/data/message/trade_commit.{TradeCommit}
+import genesis_prime/data/message/trade_decline.{TradeDecline}
+import genesis_prime/data/message/trade_invite.{TradeInvite}
+import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
+import genesis_prime/data/message/trade_item_remove.{TradeItemRemove}
+import genesis_prime/data/message/trade_money_set.{TradeMoneySet}
 import genesis_prime/data/message/tradeskill_additive_add.{TradeskillAdditiveAdd}
 import genesis_prime/data/message/tradeskill_craft_abandon.{
   TradeskillCraftAbandon,
@@ -141,6 +149,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import support/message_support
+import support/routed_message
 import tools/owned_test
 
 /// What the body cut one byte short gives.
@@ -836,56 +845,58 @@ fn rows() -> List(Row) {
     Row(
       0x0192,
       <<7:32-little>>,
-      character.Trade(asked: trade.Invites(partner_unit_id: 7)),
+      character.Trade(asked: asked.TradeInvite(TradeInvite(partner_unit_id: 7))),
       Refused,
       "0x0192, the invite of the player at unit 7",
     ),
     Row(
       0x018C,
       <<>>,
-      character.Trade(asked: trade.Accepts),
+      character.Trade(asked: asked.TradeAccept(TradeAccept)),
       NothingToCut,
       "0x018C, the accept of the invite",
     ),
     Row(
       0x0191,
       <<>>,
-      character.Trade(asked: trade.Declines),
+      character.Trade(asked: asked.TradeDecline(TradeDecline)),
       NothingToCut,
       "0x0191, the decline of the invite",
     ),
     Row(
       0x018F,
       <<>>,
-      character.Trade(asked: trade.Cancels),
+      character.Trade(asked: asked.TradeCancel(TradeCancel)),
       NothingToCut,
       "0x018F, the cancel of the trade",
     ),
     Row(
       0x018D,
       <<7:64-little>>,
-      character.Trade(asked: trade.AddsItem(item_guid: 7)),
+      character.Trade(asked: asked.TradeItemAdd(TradeItemAdd(item_guid: 7))),
       Refused,
       "0x018D, the offer of the item 7",
     ),
     Row(
       0x0190,
       <<>>,
-      character.Trade(asked: trade.Commits),
+      character.Trade(asked: asked.TradeCommit(TradeCommit)),
       NothingToCut,
       "0x0190, the commit",
     ),
     Row(
       0x0194,
       <<7:64-little>>,
-      character.Trade(asked: trade.RemovesItem(item_guid: 7)),
+      character.Trade(
+        asked: asked.TradeItemRemove(TradeItemRemove(item_guid: 7)),
+      ),
       Refused,
       "0x0194, the item 7 taken back",
     ),
     Row(
       0x0197,
       <<500:64-little>>,
-      character.Trade(asked: trade.SetsMoney(amount: 500)),
+      character.Trade(asked: asked.TradeMoneySet(TradeMoneySet(amount: 500))),
       Refused,
       "0x0197, the offer of 500 credits",
     ),
@@ -1123,8 +1134,16 @@ pub fn every_row_of_the_routing_table_the_character_owns_decodes_to_its_intent_o
       == Ok(routing.CharacterAfterUnit)
     })
     |> list.sort(int.compare)
-  assert owned
-    == list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
+  // A message whose entry in the schema names its feature needs no row here:
+  // `client_request_test` reads each.
+  let written =
+    list.map(rows(), fn(row) { row.message_id }) |> list.sort(int.compare)
+  assert routed_message.needing_an_entry(
+      required: owned,
+      written:,
+      message_id: fn(id) { id },
+    )
+    == written
     as "the character's rows of the routing table are the rows of this test"
 }
 

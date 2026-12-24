@@ -98,7 +98,14 @@ fn named_paths(schema: message_schema.Schema) -> List(String) {
     list.map(schema.messages, fn(message) { message.name }),
     list.map(schema.records, fn(record) { record.name }),
     list.map(schema.unions, fn(union) { union.name }),
-    ["client_message", "server_message"],
+    list.filter_map(schema.messages, fn(message) {
+      case message.route {
+        Some(route) -> Ok(route.feature <> "_asked")
+        None -> Error(Nil)
+      }
+    })
+      |> list.unique,
+    ["client_message", "server_message", "client_request", "client_route"],
   ])
   |> list.map(fn(name) { folder <> name <> ".gleam" })
 }

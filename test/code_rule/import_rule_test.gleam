@@ -1268,7 +1268,7 @@ pub fn the_rows_of_the_build_rule_read_what_they_name_test() -> Nil {
   )
   // The feature modules cover the table's rows that are not the link's.
   let listed =
-    list.flat_map(import_rule.unit_fact_features, fn(feature) { feature.1 })
+    list.flat_map(import_rule.feature_messages(), fn(feature) { feature.1 })
     |> list.sort(int.compare)
   assert listed == import_rule.messages_of_the_unit_and_the_character()
     as "the feature modules take every message of the unit and the character, and only those"

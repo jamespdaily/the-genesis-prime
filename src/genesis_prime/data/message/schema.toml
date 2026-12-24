@@ -1,3 +1,17 @@
+# Every message body, record and union, with its fields in wire order and each field's evidence.
+# `tools/message_schema` reads it and `gleam run -m tools/generate_messages` writes the codecs.
+#
+# A message the client sends joins a feature whose messages are named here (`trade`) by these
+# keys of its entry:
+#   feature = "trade"                  the feature that takes it
+#   process = "character_after_unit"   who takes it, the one word the key has: the character,
+#                                      with the player in the world, after the unit read its facts
+#   reads = ["picture", "life"]        the unit facts the feature reads for it, of picture, life,
+#                                      place and control; left out when it reads none
+# The generator writes its reader and its route. The feature's rule decides it, in the arm the
+# compiler asks for, and the rule's test holds one sample of the client's bytes written by hand,
+# which checks the layout a second time.
+
 [[message]]
 id = 0x0003
 name = "server_hello"
@@ -3903,6 +3917,8 @@ fields = []
 id = 0x018D
 name = "trade_item_add"
 direction = "client_to_server"
+feature = "trade"
+process = "character_after_unit"
 evidence = "opcode.0x18d"
 summary = "the client offers a held item in the open trade"
 fields = [
@@ -3936,6 +3952,8 @@ fields = [
 id = 0x0190
 name = "trade_commit"
 direction = "client_to_server"
+feature = "trade"
+process = "character_after_unit"
 evidence = "opcode.0x190"
 summary = "the client commits its side of the open trade, or takes the commit back, with an empty body"
 fields = []
@@ -3944,6 +3962,8 @@ fields = []
 id = 0x0194
 name = "trade_item_remove"
 direction = "client_to_server"
+feature = "trade"
+process = "character_after_unit"
 evidence = "opcode.0x194"
 summary = "the client takes an item it offered back out of the open trade"
 fields = [
@@ -3964,6 +3984,8 @@ fields = [
 id = 0x0197
 name = "trade_money_set"
 direction = "client_to_server"
+feature = "trade"
+process = "character_after_unit"
 evidence = "opcode.0x197"
 summary = "the client sets how many credits its side offers in the open trade"
 fields = [
@@ -3985,6 +4007,8 @@ fields = [
 id = 0x018F
 name = "trade_cancel"
 direction = "client_to_server"
+feature = "trade"
+process = "character_after_unit"
 evidence = "opcode.0x18f"
 summary = "the client cancels the trade it began, with an empty body"
 fields = []
@@ -3993,6 +4017,8 @@ fields = []
 id = 0x018C
 name = "trade_accept"
 direction = "client_to_server"
+feature = "trade"
+process = "character_after_unit"
 evidence = "opcode.0x18c"
 summary = "the client accepts the trade invite it holds, with an empty body"
 fields = []
@@ -4001,6 +4027,8 @@ fields = []
 id = 0x0191
 name = "trade_decline"
 direction = "client_to_server"
+feature = "trade"
+process = "character_after_unit"
 evidence = "opcode.0x191"
 summary = "the client declines the trade invite it holds, with an empty body"
 fields = []
@@ -4009,6 +4037,9 @@ fields = []
 id = 0x0192
 name = "trade_invite"
 direction = "client_to_server"
+feature = "trade"
+process = "character_after_unit"
+reads = ["picture", "place", "life"]
 evidence = "opcode.0x192"
 summary = "the client invites the player at a unit to trade, and holds its own trade record from then on"
 fields = [

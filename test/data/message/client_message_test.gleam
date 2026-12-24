@@ -205,6 +205,7 @@ import gleam/int
 import gleam/list
 import simplifile
 import support/message_support
+import support/routed_message
 import tools/message_schema
 import tools/owned_test
 import unitest
@@ -285,8 +286,18 @@ pub fn a_number_no_client_message_has_is_unknown_and_a_refused_body_is_malformed
 }
 
 /// One message of each kind the client sends, with its number, each field
-/// within its width in the schema.
+/// within its width in the schema: written by hand, or made from the schema for a message whose
+/// entry names its feature and that has none here.
 pub fn client_samples() -> List(#(Int, client_message.ClientMessage)) {
+  let by_hand = hand_samples()
+  let made =
+    list.filter(routed_message.samples(), fn(sample) {
+      list.key_find(by_hand, sample.0) == Error(Nil)
+    })
+  list.append(by_hand, made)
+}
+
+fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
   [
     #(0x0000, client_message.Ping(message: Ping(sequence_number: 19))),
     #(0x0001, client_message.Pong(message: Pong(sequence_number: 200))),

@@ -613,6 +613,7 @@ fn parse_message(
   })
   use evidence <- result.try(string_of(table:, owner: name, key: "evidence"))
   use summary <- result.try(string_of(table:, owner: name, key: "summary"))
+  use route <- result.try(parse_route(table:, message: name, direction:))
   use gaps <- result.try(parse_gaps(table:, owner: name))
   use fields <- result.try(parse_fields(
     owner: table,
@@ -629,10 +630,70 @@ fn parse_message(
     direction:,
     evidence:,
     summary:,
-    route: None,
+    route:,
     gaps:,
     fields:,
   ))
+}
+
+/// The route of a message, none when its entry holds no key of one. An entry
+/// that names a `feature` names its `process` too.
+fn parse_route(
+  table table: Dict(String, Toml),
+  message message: String,
+  direction direction: Direction,
+) -> Result(Option(Route), SchemaError) {
+  use feature <- result.try(optional_text(
+    table:,
+    owner: message,
+    key: "feature",
+  ))
+  case feature, list.any(["process", "reads"], dict.has_key(table, _)) {
+    None, False -> Ok(None)
+    None, True -> Error(MissingKey(table: message, key: "feature"))
+    Some(feature), _ -> {
+      use Nil <- result.try(case direction {
+        ClientToServer | Both -> Ok(Nil)
+        ServerToClient -> Error(RouteOfServerMessage(message:))
+      })
+      use process <- result.try(string_of(
+        table:,
+        owner: message,
+        key: "process",
+      ))
+      use Nil <- result.try(case process {
+        "character_after_unit" -> Ok(Nil)
+        word -> Error(UnknownRouteWord(message:, key: "process", word:))
+      })
+      use reads <- result.map(parse_reads(table:, message:))
+      Some(Route(feature:, reads:))
+    }
+  }
+}
+
+/// The unit facts of a message's `reads`, none when the key is absent.
+fn parse_reads(
+  table table: Dict(String, Toml),
+  message message: String,
+) -> Result(List(Fact), SchemaError) {
+  let wrong_type = WrongTypeOfKey(message, "reads")
+  case tom.get_array(table, ["reads"]) {
+    Error(tom.NotFound(_)) -> Ok([])
+    Error(tom.WrongType(..)) -> Error(wrong_type)
+    Ok(items) ->
+      list.try_map(items, fn(item) {
+        use word <- result.try(
+          tom.as_string(item) |> result.replace_error(wrong_type),
+        )
+        case word {
+          "picture" -> Ok(PictureFact)
+          "life" -> Ok(LifeFact)
+          "place" -> Ok(PlaceFact)
+          "control" -> Ok(ControlFact)
+          _ -> Error(UnknownRouteWord(message:, key: "reads", word:))
+        }
+      })
+  }
 }
 
 fn parse_record(

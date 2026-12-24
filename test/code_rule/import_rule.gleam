@@ -64,6 +64,7 @@ import code_rule/list_file
 import code_rule/repository
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
 import code_rule/syntax
+import genesis_prime/data/message/client_route
 import genesis_prime/link/routing
 import glance
 import gleam/dict
@@ -647,10 +648,18 @@ pub const unit_fact_features = [
   #("character/challenge/challenge", [0x00C5]),
   #("character/account_inventory", [0x0839]),
   #("character/who_list", [0x0959]),
-  #("character/trade/trade", [
-    0x0192, 0x018C, 0x0191, 0x018F, 0x018D, 0x0190, 0x0194, 0x0197,
-  ]),
 ]
+
+/// `unit_fact_features` and the features whose messages name them in the message schema, each
+/// with the ids of its messages.
+pub fn feature_messages() -> List(#(String, List(Int))) {
+  let trade =
+    list.filter(client_route.after_unit, fn(route) {
+      route.feature == client_route.Trade
+    })
+    |> list.map(fn(route) { route.message_id })
+  list.append(unit_fact_features, [#("character/trade/trade", trade)])
+}
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it
 /// answers and sends (`Outgoing`, `Notice`, `NotJoined`, `NotSummoned`) and the payloads a
@@ -722,7 +731,7 @@ pub fn rules() -> List(Rule) {
       ),
     ],
     [rewrap_rule()],
-    list.map(unit_fact_features, fn(feature) {
+    list.map(feature_messages(), fn(feature) {
       UnitFacts(
         feature: feature.0,
         rows: list.map(feature.1, fn(message_id) {
