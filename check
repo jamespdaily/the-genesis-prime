@@ -1391,6 +1391,8 @@ run_test_vm() {
   local name=$1 report=$2 status
   shift 2
   (
+    # A VM that died left its tests in the list as running; the next one starts a list of its own.
+    rm -f "$work/$name.running"
     export GENESIS_TEST_PROGRESS_FILE="$work/$name.running"
     if [ -n "$report" ]; then
       rm -f "$report.times"

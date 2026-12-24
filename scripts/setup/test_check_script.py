@@ -3298,6 +3298,14 @@ class SlowAloneTest(unittest.TestCase):
                 self.assertEqual(failed_line(self, run.output), "check FAILED: gleam-test")
                 self.assertIn("too slow: m01_test a_slow_test took 25000 ms in the run, and the rerun did not run it", run.output)
 
+    def test_a_rerun_that_dies_names_only_the_tests_of_its_own_vm(self):
+        slow = [("passed", "m01_test", "a_slow_test", 25000), ("passed", "m02_test", "another_test", 25000)]
+        run = planted_run("dies", "gleam-test", "2/3", report=slow, PLANT_LISTED_TESTS="1", PLANT_GLEAM_TEST_ABORTS="KILL")
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertEqual(len(reruns(run)), 2, run.commands)
+        named = [line for line in run.output.splitlines() if re.match(r" *alone\| .*still running: ", line)]
+        self.assertEqual(len(named), 2, "each of the two VMs had one test running: %s" % named)
+
     def test_a_report_or_times_that_cannot_be_read_fail_the_part(self):
         report = [("passed", "m01_test", "a_test", 100)]
         cases = [
