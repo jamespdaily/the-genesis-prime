@@ -3,7 +3,6 @@
 //// 0 ms is passed by any body, so each result is the same on any machine.
 
 import genesis_prime/platform/socket/script
-import genesis_prime_test
 import gleam/erlang/process
 import gleam/int
 import gleam/list
@@ -168,9 +167,7 @@ pub fn a_test_the_runner_killed_is_listed_as_ended_test() -> Nil {
 
 /// `./check` judges a test by its own time, which `owned_test` writes to the file
 /// `GENESIS_TEST_TIME_FILE` names: a line `module function milliseconds`. A shared build is no
-/// part of it, so a rerun of a test alone is not charged for one. The runner's limit does count a
-/// build, so a run that names a test of a module whose builds no part's phase makes, makes them
-/// before the runner starts.
+/// part of it, so a rerun of a test alone is not charged for one.
 pub fn the_own_time_of_a_test_leaves_out_a_shared_build_test() -> Nil {
   // Deadline: a planted build of 3 s and 100 ms of the body's own work.
   use <- owned_test.run(60_000)
@@ -208,18 +205,6 @@ pub fn the_own_time_of_a_test_leaves_out_a_shared_build_test() -> Nil {
   )
   assert list.length(progress_lines(file)) == 1
     as "without the variable nothing is written"
-  assert genesis_prime_test.ahead_phases([
-      "--tag", "world_data", "--test", "root/spell_sweep_wire_test.a_test",
-      "--test", "root/spell_sweep_wire_test.another_test", "--test",
-      "tools/import_retail_giver_test.a_test",
-    ])
-    == ["world_data", "spell_sweep_wire", "retail_giver_real"]
-    as "a run that names a test of a module with shared builds of its own makes each of them once, after its tag's"
-  assert genesis_prime_test.ahead_phases([
-      "--test", "tools/import_retail_record_test.a_test",
-    ])
-    == []
-    as "and none for a module without them"
 }
 
 /// The scripts of a driven clock, which a listener's seeded scripts wrap.

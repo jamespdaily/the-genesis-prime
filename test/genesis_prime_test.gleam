@@ -1,7 +1,6 @@
 import argv
 import code_rule/repository
 import envoy
-import genesis_prime/shared/unit/faction_level
 import gleam/bool
 import gleam/int
 import gleam/io
@@ -19,7 +18,6 @@ import support/item_sweep_support
 import support/literal_area
 import support/module_preload
 import support/quest_walk_support
-import support/retail_giver_support
 import support/spell_sweep_support
 import support/spell_tables
 import support/world_content_support
@@ -163,40 +161,20 @@ pub fn main() -> Nil {
 /// items of every spell, 56 s alone), the spell sweep's run (every class's abilities and the
 /// tiers it buys), the quest walk's (the fixture world's quests, about two minutes alone) and the
 /// world content of the world-data part (210 s on a CI run, which the part's first test paid for)
-/// are such builds. A run that names tests (`--test`, as `./check` does for the tests it runs
-/// again alone) also makes the builds of their modules that no tag's phase makes (`module_builds`).
+/// are such builds.
 pub fn ahead_phases(arguments arguments: List(String)) -> List(String) {
-  let tags = values_after(arguments, flag: "--tag")
-  let modules =
-    values_after(arguments, flag: "--test")
-    |> list.filter_map(string.split_once(_, "."))
-    |> list.map(fn(test_name) { test_name.0 })
-  list.append(
-    list.filter(
-      ["item_sweep", "spell_sweep", "quest_walk", "world_data", "real_process"],
-      list.contains(tags, _),
-    ),
-    list.filter(module_builds, fn(row) { list.contains(modules, row.0) })
-      |> list.map(fn(row) { row.1 }),
+  let tags = tags_asked(arguments)
+  list.filter(
+    ["item_sweep", "spell_sweep", "quest_walk", "world_data", "real_process"],
+    list.contains(tags, _),
   )
 }
 
-/// The test modules whose tests share a build that no tag's phase makes, each with the phase that
-/// makes it. A test run alone pays for such a build inside the runner's limit unless it is made
-/// first.
-const module_builds = [
-  #("root/spell_sweep_wire_test", "spell_sweep_wire"),
-  #("tools/import_retail_giver_test", "retail_giver_real"),
-]
-
-/// The argument after each `flag` of a run.
-fn values_after(arguments: List(String), flag flag: String) -> List(String) {
+/// The tags a run asks for: the argument after each `--tag`.
+fn tags_asked(arguments: List(String)) -> List(String) {
   case arguments {
-    [first, value, ..rest] if first == flag -> [
-      value,
-      ..values_after(rest, flag:)
-    ]
-    [_, ..rest] -> values_after(rest, flag:)
+    ["--tag", tag, ..rest] -> [tag, ..tags_asked(rest)]
+    [_, ..rest] -> tags_asked(rest)
     [] -> []
   }
 }
@@ -241,32 +219,6 @@ fn run_ahead_phase(phase: String) -> Nil {
         Nil
       })
     "real_process" -> warm_up_phase(phase, build_the_real_process_tables)
-    "spell_sweep_wire" ->
-      warm_up_phase(phase, fn() {
-        use <- bool.guard(when: !client_tables.present(), return: Nil)
-        // As for the spell sweep's phase: the run takes its seeds under a fixed name of its
-        // own, which puts the calling body back.
-        enter_run_body("spell_sweep_wire_run")
-        list.each(
-          [faction_level.dominion_faction, spell_sweep_support.gate_faction],
-          fn(faction_id) {
-            let _run = spell_sweep_support.run_of(faction_id:)
-            Nil
-          },
-        )
-      })
-    "retail_giver_real" ->
-      warm_up_phase(phase, fn() {
-        use <- bool.guard(
-          when: !client_tables.present()
-            || !world_content_support.present()
-            || !retail_giver_support.jabbithole_present(),
-          return: Nil,
-        )
-        enter_run_body("retail_giver_real_run")
-        let _real = retail_giver_support.real()
-        Nil
-      })
     _ -> Nil
   }
 }
