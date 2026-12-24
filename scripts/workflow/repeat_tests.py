@@ -30,8 +30,8 @@ CPUs), so every run is under the load of the others. The seed orders the tests a
 the run's GENESIS_TEST_SEED_SALT (test/support/fixed_seed.gleam), so each run's whole-server tests
 roll other dice: without it all runs would roll the same ones, and a test that depends on a
 roll could not fail here. A VM takes the file as its one argument
-because unitest runs one file per start (its positional filter), each with --timeout 60000, unitest's limit of a test, so a test that hangs under load ends its run as a failure that names the test. The skip variables are the ones ./check's test run
-sets: the tests tagged serial (they share a machine-wide resource, so VMs side by side
+because unitest runs one file per start (its positional filter), each with --timeout 60000, unitest's limit of a test, so a test that hangs under load ends its run as a failure that names the test. The skip variables are the ones ./check's first test
+run sets, less real_process's: the tests tagged serial (they share a machine-wide resource, so VMs side by side
 would break them), world_data, bot_measure_exile, bot_measure_dominion, real_tables, spell_sweep, vendor_sweep, item_sweep, quest_walk and client_rows are not run.
 
 A run that does not end fails the run: a test that hangs only under load is the

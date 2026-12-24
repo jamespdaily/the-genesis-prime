@@ -92,9 +92,9 @@ pub fn keys(starters: List(Starter)) -> List(Key) {
   list.map(starters, fn(starter) { #(starter.module, starter.function) })
 }
 
-/// Each function of the files, by module and name, to the functions it refers to.
-/// A file's rows are read once for the run, so the rules that follow calls share
-/// them.
+/// Each function of the files, by module and name, to the functions it refers to,
+/// each once. A file's rows are read once for the run, so the rules that follow
+/// calls share them.
 pub fn call_graph(files: List(SourceFile)) -> Dict(Key, List(Key)) {
   list.fold(files, dict.new(), fn(graph, file) {
     let rows = syntax.kept(kind: "referred", file:, make: rows_of)
@@ -109,7 +109,8 @@ fn rows_of(file: SourceFile) -> List(#(Key, List(Key))) {
   list.map(module.functions, fn(definition) {
     #(
       #(name, definition.definition.name),
-      referred(name, module, definition.definition),
+      // Each once: the rows stay in memory for the run.
+      list.unique(referred(name, module, definition.definition)),
     )
   })
 }

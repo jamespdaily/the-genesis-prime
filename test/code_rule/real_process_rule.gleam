@@ -26,15 +26,15 @@
 //// and `sh`, so a test that starts a long program through it is not found.
 
 import code_rule/erlang_calls
+import code_rule/module_name
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
 import code_rule/whole_server_rule.{type Found, type Key, type Starter, Starter}
-import filepath
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option
 import gleam/set.{type Set}
-import gleam/string
 
 /// The functions that start a real process.
 pub const starters: List(Starter) = [
@@ -252,27 +252,19 @@ fn bindings_of(file: SourceFile) -> List(Binding) {
   })
 }
 
-/// The Erlang module a file holds.
-fn erlang_module(file: SourceFile) -> String {
-  filepath.base_name(file.path) |> string.remove_suffix(".erl")
-}
-
 /// Each function of the Erlang files, by module and name, to what it calls or
 /// refers to: a bare name of the file is the file's own function, any other bare
 /// name `erlang`'s. Arities share a row.
 fn erlang_graph(files: List(SourceFile)) -> Dict(Key, List(Key)) {
   use graph, file <- list.fold(files, dict.new())
-  let module = erlang_module(file)
+  let module = module_name.module_name(file.path)
   let functions = erlang_calls.functions(file.text)
   let own = functions |> list.map(fn(function) { function.0 }) |> set.from_list
   use graph, #(name, references) <- list.fold(functions, graph)
   let called =
     list.map(references, fn(reference) { erlang_key(module, own, reference) })
   dict.upsert(graph, #(module, name), fn(before) {
-    case before {
-      option.Some(others) -> list.append(others, called)
-      option.None -> called
-    }
+    list.append(option.unwrap(before, []), called)
   })
 }
 
@@ -300,7 +292,7 @@ fn unbound_breaches(
   let targets =
     bindings |> list.map(fn(binding) { binding.target }) |> set.from_list
   list.flat_map(erlang, fn(file) {
-    let module = erlang_module(file)
+    let module = module_name.module_name(file.path)
     use #(name, references) <- list.flat_map(erlang_calls.functions(file.text))
     let lines =
       list.filter_map(references, fn(reference) {
@@ -310,6 +302,7 @@ fn unbound_breaches(
           False -> Error(Nil)
         }
       })
+    use <- bool.guard(when: list.is_empty(lines), return: [])
     let holder = set.from_list([#(module, name)])
     let callers = whole_server_rule.reaching(graph: calls, seeds: holder)
     case set.is_disjoint(callers, targets) {
@@ -332,6 +325,8 @@ fn shellout_breaches(file: SourceFile) -> List(Breach) {
   let imported =
     syntax.import_offsets(file)
     |> list.filter(fn(found) { found.1 == shellout_command.0 })
+  // The file's call-graph rows are read only where there is an import to judge.
+  use <- bool.guard(when: list.is_empty(imported), return: [])
   let starts =
     whole_server_rule.call_graph([file])
     |> dict.values
