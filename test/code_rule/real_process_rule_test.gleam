@@ -74,6 +74,10 @@ fn database_helper() -> SourceFile {
     "}",
     "",
     "pub fn shared() {",
+    "  create_shared()",
+    "}",
+    "",
+    "fn create_shared() {",
     "  build_shared()",
     "}",
     "",
@@ -263,6 +267,11 @@ pub fn an_untagged_test_that_reaches_a_script_run_or_a_scratch_build_is_refused_
         "apply_migrations.sh through database_support.migrate_over",
         "import support/database_support",
         "  database_support.migrate_over(\"a\")",
+      ),
+      #(
+        "a template build of the test's own through database_support.build_shared",
+        "import support/database_support",
+        "  database_support.build_shared()",
       ),
     ],
     fn(row) {

@@ -16,6 +16,7 @@ import support/event_wait
 import tools/log_capture
 import tools/open_wait
 import tools/owned_test
+import unitest
 
 /// Eight waiters that arrive while the first caller loads wait on the key's
 /// lock, which wakes each when the load ends, and every caller returns the
@@ -323,6 +324,7 @@ pub fn the_sweep_drops_a_dead_runs_database_and_keeps_the_rest_test() -> Nil {
 /// is `the_sweep_drops_a_dead_runs_database_and_keeps_the_rest_test`.
 pub fn the_shared_build_returns_while_the_leftover_sweep_is_still_running_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let sweeps = process.new_subject()
   // The build runs in this process, so the probe's watcher, its pool and its databases end
   // with the test.
@@ -350,6 +352,7 @@ pub fn the_shared_build_returns_while_the_leftover_sweep_is_still_running_test()
 /// once the test has asked to wait.
 pub fn the_wait_for_the_runs_sweep_returns_only_after_the_sweep_has_ended_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let sweeps = process.new_subject()
   let probe =
     database_support.build_shared(

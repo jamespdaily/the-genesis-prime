@@ -72,8 +72,8 @@ pub const short_calls: List(ShortCall) = [
   ),
   ShortCall(
     "support/database_support",
-    "build_shared",
-    "the migrated template every database test of a run shares: one build a run, paid by whichever test asks first (two tests of it build a second)",
+    "create_shared",
+    "the migrated template every database test of a run shares: one build a run, paid by whichever test asks first",
   ),
   ShortCall("platform/step/database_support_test", "ended_pid", "sh, one echo"),
   ShortCall(
