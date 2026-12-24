@@ -32,6 +32,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import shared/quest/prerequisite_support
 import support/character_tables
+import support/item_builder
 import support/place_support
 import tools/owned_test
 
@@ -164,18 +165,12 @@ pub fn the_checker_comes_from_the_entered_player_test() -> Nil {
   use <- owned_test.run(60_000)
   let held =
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 41,
       item2_id: Item2Id(84_957),
       location: 1,
       bag_index: 3,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     )
   let entered =
     unit_state.State(

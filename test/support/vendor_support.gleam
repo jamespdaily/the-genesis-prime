@@ -9,18 +9,14 @@ import genesis_prime/character/vendor/vendor_trade.{
   type Effect, Log, Refuse, Send,
 }
 import genesis_prime/connection/connection as game_connection
-import genesis_prime/data/message/item_place
 import genesis_prime/data/table/id
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
-import genesis_prime/platform/socket/exchange.{FromStore} as _
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step
-import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/buyback
-import genesis_prime/unit/exchange.{type Answer, type Request}
 import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/list
@@ -28,6 +24,7 @@ import gleam/option
 import shared/creature/spawn_support
 import support/character_tables
 import support/game_connection_support as connection_support
+import support/item_builder
 import support/number_support
 import support/player_state_support
 
@@ -223,18 +220,14 @@ pub fn in_bag(
   index index: Int,
   count count: Int,
 ) -> HeldItem {
-  HeldItem(
+  item_builder.made(
     item_guid: guid,
     item2_id: id.Item2Id(item2_id),
-    location: 1,
-    bag_index: index,
-    stack_count: count,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: option.None,
-      refund: option.None,
+    stack: store.NewStack(
+      location: 1,
+      bag_index: index,
+      stack_count: count,
+      words: store.plain_words,
     ),
   )
 }
@@ -315,59 +308,6 @@ pub fn sale_of_stacks(
       words: list.map(sold, fn(stack) {
         store.SoldWord(item_guid: stack.item_guid, words: store.plain_words)
       }),
-    ),
-  )
-}
-
-/// The player holds 5 of Item2 20791 (guid 500) and 100 credits at Dorian Walker, and
-/// sells 2: the connection waits on the store.
-pub fn selling() -> #(game_connection.State, step.ConnectionStep(Request)) {
-  connection_support.sale_requested(
-    state: at_the_vendor(
-      state: connection_support.in_world_stocking_holding(
-        vendors: stocking(creature_ids: [74_812]),
-        credits: 100,
-        items: [
-          HeldItem(
-            item_guid: 500,
-            item2_id: id.Item2Id(20_791),
-            location: 1,
-            bag_index: 0,
-            stack_count: 5,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: option.None,
-              refund: option.None,
-            ),
-          ),
-        ],
-      ),
-    ),
-    place: item_place.ItemPlace(location: 1, bag_index: 0),
-    quantity: 2,
-  )
-}
-
-/// The store's answer to the sale: 102 credits are held, the 2 items sold.
-pub fn sale_saved() -> step.Outcome(Answer) {
-  step.Answer(
-    FromStore(
-      store.ForItems(
-        store.Sold(amount: 102, words: [
-          store.SoldWord(
-            item_guid: 500,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: option.None,
-              refund: option.None,
-            ),
-          ),
-        ]),
-      ),
     ),
   )
 }

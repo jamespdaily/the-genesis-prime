@@ -65,7 +65,7 @@ import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId, LogError, TimerId}
 import genesis_prime/platform/store/store.{
-  AccountId, ForItems, HeldItem, ItemMove, ItemWords, MoveItems,
+  AccountId, ForItems, ItemMove, MoveItems,
 }
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
@@ -388,14 +388,6 @@ pub fn inventory_rows_2_test() -> Nil {
       bag_index: 11,
     )
   let items = list.append(entry.items, [gadget])
-  let words =
-    ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    )
   let selling =
     character_ask.Selling(
       sale: vendor_sale.Sale(
@@ -429,7 +421,7 @@ pub fn inventory_rows_2_test() -> Nil {
         outcome: character_ask.Answered(
           answer: ForItems(
             answer: store.Sold(amount: 112, words: [
-              store.SoldWord(item_guid: 60, words:),
+              store.SoldWord(item_guid: 60, words: store.plain_words),
             ]),
           ),
         ),
@@ -881,19 +873,11 @@ pub fn inventory_rows_5_test() -> Nil {
     as "the gear after both moves: the chest's 150 and the boots' 90 off the 600, and their 62.5 and 37.5 off the armor 250"
   // A split of a stack of 10 of Item2 1039 in bag slot 1, 3 of it to slot 2.
   let stack =
-    HeldItem(
-      item_guid: 20,
-      item2_id: Item2Id(fixture_tables.root(table: "Item2", id: 1039)),
-      location: 1,
-      bag_index: 1,
-      stack_count: 10,
-      words: ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+    vendor_support.in_bag(
+      guid: 20,
+      item2_id: fixture_tables.root(table: "Item2", id: 1039),
+      index: 1,
+      count: 10,
     )
   let #(held, _, _) = an_engineer_with_unit_on(tables:)
   let held = State(..held, items: list.append(held.items, [stack]))
@@ -1557,19 +1541,11 @@ pub fn objective_rows_3_test() -> Nil {
 /// A held stack of Item2 14838 (quest 1854's objective 1959 once its data is changed to it,
 /// type 4, count 3), the guid differing between the stacks.
 fn stack_of_14838(slot slot: Int, count count: Int) -> store.HeldItem {
-  HeldItem(
-    item_guid: 3_993_000 + slot,
-    item2_id: Item2Id(14_838),
-    location: 1,
-    bag_index: slot,
-    stack_count: count,
-    words: ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    ),
+  vendor_support.in_bag(
+    guid: 3_993_000 + slot,
+    item2_id: 14_838,
+    index: slot,
+    count:,
   )
 }
 

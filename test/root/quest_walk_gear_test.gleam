@@ -9,11 +9,11 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/item/gear as item_gear
 import gleam/int
 import gleam/list
-import gleam/option.{None}
 import pog
 import support/driven_time
 import support/fixture_tables
 import support/game_wire_support
+import support/item_builder
 import support/login_support
 import support/novice_tables
 import support/quest_walk_support
@@ -43,18 +43,11 @@ fn equipped() -> List(store.HeldItem) {
   )
   |> list.map(fn(item) {
     store.HeldItem(
+      ..item_builder.held_item(),
       item_guid: item.0,
       item2_id: Item2Id(item.0),
       location: 0,
       bag_index: item.1,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     )
   })
 }

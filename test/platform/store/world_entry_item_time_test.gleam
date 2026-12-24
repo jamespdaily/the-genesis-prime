@@ -10,7 +10,7 @@
 ////   and the stackable row of `item_expiry_support`.
 
 import character/world_entry_support
-import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import gleam/list
 import gleam/option.{None, Some}
 import shared/item/item_charge_support
@@ -93,17 +93,23 @@ pub fn the_entry_sends_each_items_time_left_test() -> Nil {
       #(25, #(1, 3), 3, 0),
     ]
     as "each 0x111 carries the time to the item's moment, 1 for a moment that has come, 0 for an item that does not run out, with its guid, place and count as before"
+  let novice =
+    world_entry_support.novice_items(character: world_entry_support.character(
+      class: 4,
+      faction: 167,
+      level: 1,
+    ))
+    |> list.map(fn(item) {
+      HeldItem(
+        ..item,
+        words: store.ItemWords(..item.words, expires_at_unix_ms: None),
+      )
+    })
   assert list.all(
     world_entry_support.items_added(
       frames: item_charge_support.entry_of(
         tables: fixture_tables.shared(),
-        held: world_entry_support.novice_items(
-          character: world_entry_support.character(
-            class: 4,
-            faction: 167,
-            level: 1,
-          ),
-        ),
+        held: novice,
         unset: [],
       ).frames,
     ),

@@ -39,6 +39,7 @@ import gleam/list
 import support/character_rule_driver_support
 import support/character_tables
 import support/friendship_support
+import support/item_builder
 import tools/owned_test
 
 const pve_track = 5
@@ -170,12 +171,12 @@ pub fn a_claim_is_answered_with_the_tracks_new_state_test() -> Nil {
     as "the claim asks the store"
   let made = [
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 9001,
       item2_id: Item2Id(90_844),
       location: 1,
       bag_index: 7,
       stack_count: 1,
-      words: store.plain_words,
     ),
   ]
   // The answer, the frame ids written, the track the client is told, the row held after, the
@@ -309,12 +310,12 @@ pub fn a_second_claim_of_the_same_bit_in_one_stay_is_refused_test() -> Nil {
       answer: RewardTrackClaimed(
         made: [
           HeldItem(
+            ..item_builder.held_item(),
             item_guid: 9001,
             item2_id: Item2Id(90_844),
             location: 1,
             bag_index: 7,
             stack_count: 1,
-            words: store.plain_words,
           ),
         ],
         credits: 500_000,

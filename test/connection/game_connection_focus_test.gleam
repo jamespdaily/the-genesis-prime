@@ -47,6 +47,7 @@ import gleam/result
 import support/character_tables
 import support/fixture_tables
 import support/game_connection_support
+import support/item_builder
 import support/resource_frames_support as resources
 import support/unit_driver
 import tools/owned_test
@@ -176,18 +177,11 @@ fn ticked_until_full(
 /// flags 16), its guid 9.
 fn boots(location location: Int, bag_index bag_index: Int) -> HeldItem {
   HeldItem(
+    ..item_builder.held_item(),
     item_guid: 9,
     item2_id: Item2Id(fixture_tables.root(table: "Item2", id: 11_671)),
     location:,
     bag_index:,
-    stack_count: 1,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    ),
   )
 }
 

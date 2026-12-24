@@ -68,6 +68,7 @@ import gleam/string
 import shared/item/item_charge_support
 import support/character_tables
 import support/client_tables
+import support/item_builder
 import support/vendor_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -811,46 +812,28 @@ pub fn the_entry_sends_an_item_added_for_each_saved_item_with_its_saved_guid_and
     world_entry_support.character(class: 2, faction: 166, level: 1)
   let saved = [
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 12,
       item2_id: Item2Id(81_366),
       location: 1,
       bag_index: 3,
       stack_count: 5,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     ),
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 5_000_000_001,
       item2_id: Item2Id(81_353),
       location: 0,
       bag_index: 16,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     ),
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 7,
       item2_id: Item2Id(8535),
       location: 0,
       bag_index: 15,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     ),
   ]
   let #(effects, played, _) =
@@ -1049,18 +1032,12 @@ pub fn a_held_rolled_item_is_sent_with_its_word_at_world_entry_test() -> Nil {
   let word = 0x0100000004030201
   let rolled =
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 40,
       item2_id: Item2Id(48_170),
       location: 0,
       bag_index: 15,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: word,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+      words: store.ItemWords(..store.plain_words, random_stats: word),
     )
   let items = [
     rolled,
@@ -1262,7 +1239,10 @@ pub fn a_held_armor_with_no_stat_choice_is_sent_at_world_entry_as_version_1_with
   let character =
     world_entry_support.character(class: 2, faction: 166, level: 1)
   let armor =
-    vendor_support.in_bag(guid: 900, item2_id: 1139, index: 0, count: 1)
+    HeldItem(
+      ..vendor_support.in_bag(guid: 900, item2_id: 1139, index: 0, count: 1),
+      words: store.ItemWords(..store.plain_words, random_stats: 0),
+    )
   let #(effects, _) =
     world_entry_support.entry_holding(
       tables: character_tables.shared(),

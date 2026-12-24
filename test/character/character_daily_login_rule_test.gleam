@@ -36,6 +36,7 @@ import gleam/list
 import gleam/string
 import support/character_rule_driver_support
 import support/fixture_tables
+import support/item_builder
 import support/planted_table.{Integer}
 import tools/owned_test
 
@@ -296,12 +297,12 @@ pub fn claim_answers_with_items_then_update_then_result_test() -> Nil {
     as "the claim asks the store"
   let made = [
     store.HeldItem(
+      ..item_builder.held_item(),
       item_guid: 9001,
       item2_id: id_of(83_615),
       location: 1,
       bag_index: 7,
       stack_count: 1,
-      words: store.plain_words,
     ),
   ]
   let #(_, answered) =

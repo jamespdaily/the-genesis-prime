@@ -31,6 +31,7 @@ import gleam/option.{None}
 import shared/creature/spawn_support
 import support/connection_rule_support as support
 import support/game_connection_support as connection_support
+import support/item_builder
 import support/message_support
 import support/quest_support
 import tools/owned_test
@@ -52,12 +53,12 @@ fn seeing_a_chua_holding_the_railgun() -> game_connection.State {
     connection_support.entered_with_items_and_quests(
       items: [
         HeldItem(
+          ..item_builder.held_item(),
           item_guid: 4_000_001,
           item2_id: Item2Id(railgun),
           location: 1,
           bag_index: 0,
           stack_count: 1,
-          words: store.plain_words,
         ),
       ],
       quests: [quest_support.accepted(quest_id: 3769, progress: [0])],

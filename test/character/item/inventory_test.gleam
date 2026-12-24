@@ -76,6 +76,8 @@ import support/character_support
 import support/character_tables
 import support/fixture_tables
 import support/game_connection_support
+import support/item_builder
+import support/vendor_support
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -91,20 +93,7 @@ fn held() -> List(HeldItem) {
   assert chest.bag_index == 0
     as "the chest slot is bag index 0, the lowest bit of its slot flags"
   list.append(worn, [
-    HeldItem(
-      item_guid: 8,
-      item2_id: chest.item2_id,
-      location: 1,
-      bag_index: 0,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
-    ),
+    in_bag(guid: 8, item2_id: chest.item2_id.value, index: 0, count: 1),
   ])
 }
 
@@ -517,20 +506,7 @@ pub fn a_move_the_client_would_refuse_is_refused_with_its_code_test() -> Nil {
 /// The held items with one more in inventory slot 1: this Item2 row, guid 9.
 fn with_spare(item2_id: Int) -> List(HeldItem) {
   list.append(held(), [
-    HeldItem(
-      item_guid: 9,
-      item2_id: Item2Id(item2_id),
-      location: 1,
-      bag_index: 1,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
-    ),
+    in_bag(guid: 9, item2_id:, index: 1, count: 1),
   ])
 }
 
@@ -683,20 +659,7 @@ fn in_bag(
   index index: Int,
   count count: Int,
 ) -> HeldItem {
-  HeldItem(
-    item_guid: guid,
-    item2_id: Item2Id(item2_id),
-    location: 1,
-    bag_index: index,
-    stack_count: count,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    ),
-  )
+  vendor_support.in_bag(guid:, item2_id:, index:, count:)
 }
 
 fn body_of_delete(at at: #(Int, Int)) -> BitArray {
@@ -851,14 +814,15 @@ pub fn a_split_onto_an_empty_slot_is_saved_then_answered_with_the_new_stack_test
 pub fn a_split_stack_holds_all_the_words_of_its_source_test() -> Nil {
   use <- owned_test.run(10_000)
   // The new stack is the same item as the source, so it holds the source's random stats,
-  // charges, flags and moment; the store copies the same words from its own row.
+  // charges, flags and moment; the store copies the same words from its own row. The refund is
+  // checked in `a_split_copies_the_refund_to_both_stacks_test`.
   let words =
     store.ItemWords(
+      ..store.plain_words,
       random_stats: 6,
       charges: 4,
       item_flags: 2,
       expires_at_unix_ms: Some(48_000),
-      refund: None,
     )
   let source =
     HeldItem(
@@ -1298,20 +1262,7 @@ fn worn_with_slot_zero(item2_id: Int) -> List(HeldItem) {
   let assert [_, ..] as worn =
     list.filter(held(), fn(item) { item.location == 0 })
   list.append(worn, [
-    HeldItem(
-      item_guid: 9,
-      item2_id: Item2Id(item2_id),
-      location: 1,
-      bag_index: 0,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
-    ),
+    in_bag(guid: 9, item2_id:, index: 0, count: 1),
   ])
 }
 
@@ -1494,34 +1445,8 @@ fn with_two_bags() -> List(HeldItem) {
   let assert [_, ..] as worn =
     list.filter(held(), fn(item) { item.location == 0 })
   list.append(worn, [
-    HeldItem(
-      item_guid: 20,
-      item2_id: Item2Id(17_814),
-      location: 0,
-      bag_index: 17,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
-    ),
-    HeldItem(
-      item_guid: 21,
-      item2_id: Item2Id(17_814),
-      location: 1,
-      bag_index: 0,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
-    ),
+    worn_bag(guid: 20, item2_id: 17_814, slot: 17),
+    in_bag(guid: 21, item2_id: 17_814, index: 0, count: 1),
   ])
 }
 
@@ -1632,18 +1557,14 @@ fn worn_bag(
   item2_id item2_id: Int,
   slot slot: Int,
 ) -> HeldItem {
-  HeldItem(
+  item_builder.made(
     item_guid: guid,
     item2_id: Item2Id(item2_id),
-    location: 0,
-    bag_index: slot,
-    stack_count: 1,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
+    stack: store.NewStack(
+      location: 0,
+      bag_index: slot,
+      stack_count: 1,
+      words: store.plain_words,
     ),
   )
 }
@@ -2706,10 +2627,14 @@ pub fn a_merge_of_unequal_refunds_swaps_instead_of_merging_test() -> Nil {
 /// stack of the same Item2 stay two stacks, dragged either way, and each keeps its binding.
 pub fn a_bound_and_an_unbound_stack_never_merge_test() -> Nil {
   use <- owned_test.run(60_000)
-  let unbound = in_bag(guid: 1, item2_id: stackable(), index: 0, count: 3)
-  let loose = in_bag(guid: 2, item2_id: stackable(), index: 1, count: 4)
-  let bound =
-    HeldItem(..loose, words: store.ItemWords(..loose.words, item_flags: 1))
+  let flagged = fn(item, item_flags) {
+    HeldItem(..item, words: store.ItemWords(..store.plain_words, item_flags:))
+  }
+  let unbound =
+    in_bag(guid: 1, item2_id: stackable(), index: 0, count: 3) |> flagged(0)
+  let loose =
+    in_bag(guid: 2, item2_id: stackable(), index: 1, count: 4) |> flagged(0)
+  let bound = flagged(loose, 1)
   list.each([#(#(1, 0), #(1, 1)), #(#(1, 1), #(1, 0))], fn(drag) {
     let #(from, to) = drag
     // Two unbound stacks merge; a bound one takes the other's slot instead.
