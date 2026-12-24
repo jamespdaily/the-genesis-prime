@@ -13,6 +13,9 @@
 //// writes the end line after the body's process is gone, whatever ended it. A test
 //// the runner ends at its limit is killed with `run`'s own process, so the reaper
 //// `run` started writes its end line once it has ended the body.
+////
+//// The same way `owned_test.run` appends a test's own time to a file of its own, one
+//// line `module function milliseconds`, which `./check` judges a slow test by.
 
 /// Appends the start line of the test `name` (`module:function`) to `file` and gives
 /// the id its end line carries.
@@ -22,3 +25,13 @@ pub fn started(into file: String, test_name name: String) -> String
 /// Appends the end line of the test that `started` gave `id`.
 @external(erlang, "test_progress_ffi", "ended")
 pub fn ended(into file: String, id id: String) -> Nil
+
+/// Appends to `file` the time of its own that the test `function` of `module` took, as the
+/// runner's report names them.
+@external(erlang, "test_progress_ffi", "took")
+pub fn took(
+  into file: String,
+  module module: String,
+  function function: String,
+  milliseconds milliseconds: Int,
+) -> Nil

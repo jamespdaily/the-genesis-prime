@@ -1088,6 +1088,55 @@ pub fn long_tests() -> List(LongTest) {
       125_000,
       "samples the walk of every stored route: 124.9 s on CI (run 51032599666)",
     ),
+    LongTest(
+      "test/root/content/content_load_test.gleam",
+      "the_load_starts_the_written_rows_and_the_ids_grow_by_87_less_the_38_receiver_stands_they_serve_test",
+      "world-data",
+      53_200,
+      "loads the content with the real record's rows written: 53.2 s alone on the development Mac with the shared builds taken off; CI's time is not measured",
+    ),
+    LongTest(
+      "test/character/quest/quest_advance_tables_test.gleam",
+      "every_type_42_row_is_applied_dropped_or_left_out_by_a_named_reason_test",
+      "world-data",
+      30_800,
+      "a whole-table sweep of the type 42 rows: 30.8 s alone on the development Mac with the shared builds taken off; CI's time is not measured",
+    ),
+    LongTest(
+      "test/data/table/world_data_counts_test.gleam",
+      "the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test",
+      "world-data",
+      29_000,
+      "selects the spawns of the whole world database: 29.0 s alone on the development Mac with the shared builds taken off; CI's time is not measured",
+    ),
+    LongTest(
+      "test/root/terrain_real_test.gleam",
+      "a_ring_creature_of_a_surface_marker_stands_on_the_real_ground_within_the_ring_band_test",
+      "world-data",
+      24_200,
+      "reads the real ground under every ring of the surface markers: 24.2 s alone on the development Mac with the shared builds taken off; CI's time is not measured",
+    ),
+    LongTest(
+      "test/data/table/world_data_counts_test.gleam",
+      "the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test",
+      "spawn-counts",
+      29_000,
+      "the same test in a run of its own, which loads the world, so it keeps the world-data part's limit: 29.0 s alone on the development Mac with the shared builds taken off; CI's time is not measured",
+    ),
+    LongTest(
+      "test/root/real_start_test.gleam",
+      "the_real_server_boots_and_a_bot_plays_the_opening_test",
+      "real-process",
+      38_100,
+      "boots the whole server and plays the opening: 39.3 s alone on the development Mac, 38.1 s on CI",
+    ),
+    LongTest(
+      "test/root/real_start_test.gleam",
+      "the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test",
+      "real-process",
+      33_500,
+      "boots the whole server with a record directory: 36.6 s alone on the development Mac, 33.5 s on CI",
+    ),
   ]
 }
 
@@ -1183,10 +1232,12 @@ fn deadline_breaches(
 }
 
 /// The tag a part's tests carry (`check` runs a part's tag alone): the part's name with `_` for
-/// `-`, except client-suite, whose tests are tagged client_rows.
+/// `-`, except client-suite, whose tests are tagged client_rows, and spawn-counts, which runs
+/// tests of the world-data part by name.
 pub fn part_tag(part part: String) -> String {
   case part {
     "client-suite" -> "client_rows"
+    "spawn-counts" -> "world_data"
     _ -> string.replace(part, "-", "_")
   }
 }

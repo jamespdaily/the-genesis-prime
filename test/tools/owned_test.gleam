@@ -87,27 +87,33 @@ pub const runner_limit_ms = 60_000
 /// before its body starts until its process is gone (`test_progress`), which
 /// `./check` reads when it stops a hung run, to name the tests still running.
 ///
+/// While `GENESIS_TEST_TIME_FILE` names a file, the test's own time is written to it when its body
+/// has ended: the time the deadline counts, so a shared build is left out. `./check` judges how
+/// long a test takes by it.
+///
 /// The runner ends a test that passes its limit (`runner_limit_ms`) by killing the
 /// process the test function runs in, which the body's process does not follow. A
 /// reaper watches the caller: when the caller ends before the run has, it kills the
 /// body's process and erases its terms, so the tests after it do not pay for them.
 pub fn run(timeout_ms: Int, body: fn() -> a) -> a {
-  run_in_shard(
-    shard: envoy.get("GENESIS_TEST_SHARD")
+  run_from(get: envoy.get, timeout_ms:, body:)
+}
+
+/// `run` with the environment's variables (the shard, the progress file and the time file) read
+/// through `get`.
+pub fn run_from(
+  get get: fn(String) -> Result(String, Nil),
+  timeout_ms timeout_ms: Int,
+  body body: fn() -> a,
+) -> a {
+  run_placed(
+    get:,
+    shard: get("GENESIS_TEST_SHARD")
       |> result.map(test_shard.parse)
       |> result.unwrap(None),
     timeout_ms:,
     body:,
   )
-}
-
-/// `run` with the environment's variables read through `get`.
-pub fn run_from(
-  get _get: fn(String) -> Result(String, Nil),
-  timeout_ms timeout_ms: Int,
-  body body: fn() -> a,
-) -> a {
-  run(timeout_ms, body)
 }
 
 /// `run` for the shard given (`GENESIS_TEST_SHARD`, K of N), or none: a test of
@@ -118,13 +124,26 @@ pub fn run_in_shard(
   timeout_ms timeout_ms: Int,
   body body: fn() -> a,
 ) -> a {
+  run_placed(get: envoy.get, shard:, timeout_ms:, body:)
+}
+
+/// The run of a test of the shard given, with the files `get` names.
+fn run_placed(
+  get get: fn(String) -> Result(String, Nil),
+  shard shard: Option(#(Int, Int)),
+  timeout_ms timeout_ms: Int,
+  body body: fn() -> a,
+) -> a {
   use <- unitest.guard(case shard {
     Some(#(number, count)) ->
       test_shard.owns(module: module_of(body), shard: number, count:)
     None -> True
   })
-  run_listed_in(
-    progress_file: envoy.get("GENESIS_TEST_PROGRESS_FILE") |> option.from_result,
+  run_salted(
+    salt: fixed_seed.salt(),
+    warn: io.println_error,
+    progress_file: option.from_result(get("GENESIS_TEST_PROGRESS_FILE")),
+    time_file: option.from_result(get("GENESIS_TEST_TIME_FILE")),
     timeout_ms:,
     body:,
   )
@@ -134,6 +153,12 @@ pub fn run_in_shard(
 fn module_of(body: fn() -> a) -> String {
   let assert [module, ..] = string.split(body_name(body), ":")
   string.replace(module, "@", "/")
+}
+
+/// The function a body was written in.
+fn function_of(body: fn() -> a) -> String {
+  let assert [_module, function] = string.split(body_name(body), ":")
+  function
 }
 
 /// `run` with the file that lists the running tests given, or none.
@@ -155,7 +180,14 @@ pub fn run_warning_to(
   timeout_ms timeout_ms: Int,
   body body: fn() -> a,
 ) -> a {
-  run_salted(salt: fixed_seed.salt(), warn:, progress_file:, timeout_ms:, body:)
+  run_salted(
+    salt: fixed_seed.salt(),
+    warn:,
+    progress_file:,
+    time_file: None,
+    timeout_ms:,
+    body:,
+  )
 }
 
 /// `run` with the salt of the connections' seeds given in place of the one the
@@ -170,6 +202,7 @@ pub fn run_under_salt(
     salt:,
     warn: io.println_error,
     progress_file: None,
+    time_file: None,
     timeout_ms:,
     body:,
   )
@@ -182,6 +215,7 @@ fn run_salted(
   salt salt: String,
   warn warn: fn(String) -> Nil,
   progress_file progress_file: Option(String),
+  time_file time_file: Option(String),
   timeout_ms timeout_ms: Int,
   body body: fn() -> a,
 ) -> a {
@@ -234,6 +268,16 @@ fn run_salted(
       build_warned: False,
     )
   let used = timeout_ms - own_left
+  case time_file {
+    Some(file) ->
+      test_progress.took(
+        into: file,
+        module: module_of(body),
+        function: function_of(body),
+        milliseconds: used,
+      )
+    None -> Nil
+  }
   process.kill(reaper)
   // The body is ended first, so it puts nothing more, and then its terms are
   // counted and erased, whatever ended it: its return or a crash.
