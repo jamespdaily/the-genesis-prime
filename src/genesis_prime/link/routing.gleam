@@ -1425,12 +1425,13 @@ fn rows() -> List(Row) {
 /// The row of a message the schema gives to its feature after the unit: the client sends it
 /// inside 0x038C with the player in the world.
 fn after_unit_row(route: client_route.Route) -> Row {
+  // A second feature in the schema makes this pattern inexhaustive, so the compiler asks here
+  // for its own.
+  let client_route.Trade = route.feature
   Row(
     message_id: route.message_id,
     arrival: InsideWorldMessage,
-    feature: case route.feature {
-      client_route.Trade -> Trade
-    },
+    feature: Trade,
     owner: CharacterAfterUnit,
     reads: list.map(route.reads, fn(fact) {
       case fact {
