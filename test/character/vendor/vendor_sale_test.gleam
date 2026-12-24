@@ -1865,7 +1865,11 @@ pub fn the_sold_stack_goes_to_the_buyback_with_its_words_and_the_price_paid_test
 pub fn a_sold_armor_is_offered_for_buyback_with_the_words_it_had_in_the_bag_test() -> Nil {
   use <- owned_test.run(10_000)
   // Item2 1139: armor with one rune slot (`0x14040efb0`) and no stored word.
-  let armor = in_bag(guid: 11, item2_id: 1139, index: 2, count: 1)
+  let armor =
+    HeldItem(
+      ..in_bag(guid: 11, item2_id: 1139, index: 2, count: 1),
+      words: store.ItemWords(..store.plain_words, random_stats: 0),
+    )
   let in_the_bag =
     item_frame.held_item_frame(
       tables: character_tables.shared(),

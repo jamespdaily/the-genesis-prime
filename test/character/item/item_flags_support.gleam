@@ -75,13 +75,15 @@ pub fn held_with(
   bag_index bag_index: Int,
   item_flags item_flags: Int,
 ) -> HeldItem {
-  HeldItem(
-    ..item_builder.held_item(),
+  item_builder.made(
     item_guid: guid,
     item2_id: Item2Id(item2),
-    location:,
-    bag_index:,
-    words: store.ItemWords(..store.plain_words, item_flags:),
+    stack: store.NewStack(
+      location:,
+      bag_index:,
+      stack_count: 1,
+      words: store.ItemWords(..store.plain_words, item_flags:),
+    ),
   )
 }
 

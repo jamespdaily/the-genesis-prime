@@ -76,6 +76,7 @@ fn item(location location: Int) -> HeldItem {
     ..item_builder.held_item(),
     item2_id: Item2Id(4861),
     location:,
+    bag_index: 0,
     stack_count: 1,
   )
 }

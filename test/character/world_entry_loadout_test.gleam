@@ -1239,7 +1239,10 @@ pub fn a_held_armor_with_no_stat_choice_is_sent_at_world_entry_as_version_1_with
   let character =
     world_entry_support.character(class: 2, faction: 166, level: 1)
   let armor =
-    vendor_support.in_bag(guid: 900, item2_id: 1139, index: 0, count: 1)
+    HeldItem(
+      ..vendor_support.in_bag(guid: 900, item2_id: 1139, index: 0, count: 1),
+      words: store.ItemWords(..store.plain_words, random_stats: 0),
+    )
   let #(effects, _) =
     world_entry_support.entry_holding(
       tables: character_tables.shared(),

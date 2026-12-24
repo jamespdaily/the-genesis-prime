@@ -2638,10 +2638,14 @@ pub fn a_merge_of_unequal_refunds_swaps_instead_of_merging_test() -> Nil {
 /// stack of the same Item2 stay two stacks, dragged either way, and each keeps its binding.
 pub fn a_bound_and_an_unbound_stack_never_merge_test() -> Nil {
   use <- owned_test.run(60_000)
-  let unbound = in_bag(guid: 1, item2_id: stackable(), index: 0, count: 3)
-  let loose = in_bag(guid: 2, item2_id: stackable(), index: 1, count: 4)
-  let bound =
-    HeldItem(..loose, words: store.ItemWords(..loose.words, item_flags: 1))
+  let flagged = fn(item, item_flags) {
+    HeldItem(..item, words: store.ItemWords(..store.plain_words, item_flags:))
+  }
+  let unbound =
+    in_bag(guid: 1, item2_id: stackable(), index: 0, count: 3) |> flagged(0)
+  let loose =
+    in_bag(guid: 2, item2_id: stackable(), index: 1, count: 4) |> flagged(0)
+  let bound = flagged(loose, 1)
   list.each([#(#(1, 0), #(1, 1)), #(#(1, 1), #(1, 0))], fn(drag) {
     let #(from, to) = drag
     // Two unbound stacks merge; a bound one takes the other's slot instead.
