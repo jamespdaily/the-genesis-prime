@@ -8,7 +8,8 @@
 //// that the age was read in every sample, and that the store was slow in every hold (locked) or never
 //// (nowait), and the friendship run's adds answered, with its condition that the longest answer was
 //// read within the limit, and the groups run's groups formed, with its condition that the
-//// service was found in every sample.
+//// service was found in every sample, and the guilds run's standings held after a restart and
+//// its requests answered, with its condition that the service was found in every sample.
 //// Each must be judged through `load/load_judged` (a `Judged(event: ...)` naming
 //// it, inside the `judged:` of a `load_judged.judge` whose verdict is given to
 //// `load_judged.require`), a condition inside its `conditions:`, and no string of the tools
@@ -37,13 +38,16 @@ const friendship_path = "dev/load/load_friendship.gleam"
 
 const groups_path = "dev/load/load_groups.gleam"
 
+const guilds_path = "dev/load/load_guilds.gleam"
+
 /// Where each gate event is judged, by the variant's name, and which of `load_judged`'s
 /// conditions the file passes to the judge: the fight run's events and its conditions that no
 /// answer was lost and that the map keeps up, and the movement run's events and its
 /// conditions that the map keeps up, that the delay is within its guard and that no frame
 /// was read after its unit's removal, the store-wait run's events and its conditions, the
-/// friendship run's adds answered and its answers within the limit, and the groups run's groups
-/// formed and its service found.
+/// friendship run's adds answered and its answers within the limit, the groups run's groups
+/// formed and its service found, and the guilds run's standings and requests and its service
+/// found.
 const gates = [
   #(
     fight_path,
@@ -75,6 +79,9 @@ const gates = [
   ]),
   #(friendship_path, ["AddsAnswered"], ["answers_within_limit"]),
   #(groups_path, ["GroupsFormed"], ["processes_found_in_every_sample"]),
+  #(guilds_path, ["GuildStandingsHeld", "GuildRequestsAnswered"], [
+    "processes_found_in_every_sample",
+  ]),
 ]
 
 /// The printed name of each event, read from the shared function.

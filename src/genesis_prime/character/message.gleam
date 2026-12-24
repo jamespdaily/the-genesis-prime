@@ -67,6 +67,7 @@ import genesis_prime/shared/combat/kill_credit.{type Credit}
 import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
+import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/quest/objective_advance.{type Advance}
@@ -379,6 +380,11 @@ pub type Message {
   GuildAsked(request: GuildOperationRequest, own_realm: Int)
   /// The guilds service's delivery to this connection.
   GuildDelivered(addressed: guilds_rule.Addressed)
+  /// What another connection told this one about a guild invite: the invite itself, or a reply
+  /// to the invite this character sent (genesis_prime/shared/guild/guild_tell).
+  GuildTold(tell: guild_tell.Tell)
+  /// The client's answer to the guild invite it was shown (0x0490), read.
+  GuildInviteAnswered(accepted: Bool)
   /// The trades service's delivery to this connection.
   TradeDelivered(delivery: trades_rule.Delivery)
   /// The client's bug report (0x0830) or suggestion (0x0833), read: the character checks it and
@@ -458,6 +464,8 @@ pub type Timer {
   GroupRetryTimer
   /// The wait after the guilds service was lost is over.
   GuildRetryTimer
+  /// The held guild invite numbered `invite` has waited out its time.
+  GuildInviteTimer(invite: Int)
   /// The timer that tells the who index the row again fired.
   WhoResendTimer
   /// The time limit of the challenge the player is playing.

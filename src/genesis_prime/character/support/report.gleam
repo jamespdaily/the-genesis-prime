@@ -101,7 +101,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Reports about a player",
-      missing: "a report with the identity zero (realm 0, id 0), which the client sends when it names no character: from the name box (source 0) the character is the one the text names as a name, and from a friend invite (source 2) the character is the one that sent the invite the character holds under the context id, which is no unit, so it is saved as none; a name no character has, an invite not held, and a report from any other source with the identity zero are refused with a warning. The guild, circle, arena and warparty invite reports (source 6) and the account friend invite reports (source 9) are refused, since the server sends none of those invites, so it holds nothing that names the inviter",
+      missing: "a report with the identity zero (realm 0, id 0), which the client sends when it names no character: from the name box (source 0) the character is the one the text names as a name, and from a friend invite (source 2) the character is the one that sent the invite the character holds under the context id, which is no unit, so it is saved as none; a name no character has, an invite not held, and a report from any other source with the identity zero are refused with a warning. A guild invite report (source 6) is refused, since the invite's report id is sent as 0 (open in the schema), and so are the circle, arena and warparty invite reports (source 6) and the account friend invite reports (source 9), whose invites the server does not send",
     ),
     gap.Entry(
       area: "Reports about a player",
@@ -359,8 +359,8 @@ fn player_plan(
 /// The plan for a report with the identity zero: from the name box (source 0) the store finds
 /// the character the text names; from a friend invite (source 2) the character is the sender of
 /// the invite held under the context id, whose id is no unit; a report of any other source
-/// names nothing the server holds, since it sends no guild, circle, arena, warparty or account
-/// friend invite.
+/// names nothing the server holds: it keeps no guild invite's report id, and sends no circle,
+/// arena, warparty or account friend invite.
 fn named_by_context(
   facts facts: PlayerFacts,
   context_id context_id: Int,

@@ -961,6 +961,7 @@ pub fn entry_answered(
           spawns: session.settings.loaded_spawns,
           invite_numbers: session.invite_numbers,
           next_group_watch: session.next_group_watch,
+          next_guild_invite: session.next_guild_invite,
           origin: origin_of(session:, now:),
           now:,
         )
@@ -1049,7 +1050,7 @@ pub fn entry_answered(
                   held: _,
                 ))
                 |> result.unwrap(#(session, []))
-              let unguilded =
+              let #(session, unguilded) =
                 world_entry.guild_held(entry:)
                 |> result.map(fn(held) {
                   connection_character.guild_left(
@@ -1058,7 +1059,7 @@ pub fn entry_answered(
                     character_id: held.1,
                   )
                 })
-                |> result.unwrap([])
+                |> result.unwrap(#(session, []))
               // No map takes the player, so it is in the world no more.
               let unlisted =
                 connection_character.who_effect(effect: who_list.exit(

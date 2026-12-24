@@ -29,12 +29,11 @@ import genesis_prime/data/message/group_invited
 import genesis_prime/data/message/group_join
 import genesis_prime/data/message/group_left
 import genesis_prime/platform/step/runtime
-import genesis_prime/root/server.{type Settings}
 import gleam/erlang/process
 import gleam/int
 import gleam/io
 import gleam/list
-import load/load_judged.{type Condition, Condition, Judged}
+import load/load_judged.{type Condition, Judged}
 import load/load_player.{type Account}
 import load/load_queue
 import load/load_run
@@ -63,30 +62,7 @@ pub fn judged_mailbox(
   series series: List(#(Int, Int)),
   bound bound: Int,
 ) -> Condition {
-  case load_queue.peak(series:) {
-    Error(Nil) ->
-      Condition(
-        held: False,
-        said: "the groups service's mailbox was never sampled",
-      )
-    Ok(load_queue.Second(second:, longest:)) -> {
-      let held = longest <= bound
-      Condition(
-        held:,
-        said: "the groups service's mailbox is "
-          <> case held {
-          True -> "bounded"
-          False -> "unbounded"
-        }
-          <> ": longest "
-          <> int.to_string(longest)
-          <> " messages, in second "
-          <> int.to_string(second)
-          <> " of the run, against a bound of "
-          <> int.to_string(bound),
-      )
-    }
-  }
+  load_judged.mailbox_bounded(series:, bound:, service: "the groups service")
 }
 
 pub fn main() -> Nil {
@@ -105,7 +81,10 @@ pub fn main() -> Nil {
       load_run.start_server_with(change: load_run.on_free_ports)
     })
   let ports = load_run.in_peer(peer, fn() { load_run.ports_of(settings) })
-  let finder = load_run.in_peer(peer, fn() { service(settings) })
+  let finder =
+    load_run.in_peer(peer, fn() {
+      load_queue.registered(kind: "groups service", name: settings.groups)
+    })
   // Every pair is in the world before the first round, so the samples are of rounds alone.
   let ready = process.new_subject()
   let done = process.new_subject()
@@ -140,16 +119,6 @@ pub fn main() -> Nil {
     load_run.in_peer(peer, fn() { load_queue.stop_mailboxes(finder:, sampler:) })
   load_run.stop_peer(peer)
   report(rounds:, sampled:)
-}
-
-/// The finder of the groups service, by the name its supervisor registers it under.
-fn service(settings: Settings) -> load_queue.Finder {
-  load_queue.Finder(kind: "groups service", find: fn() {
-    case process.named(settings.groups) {
-      Ok(pid) -> [pid]
-      Error(Nil) -> []
-    }
-  })
 }
 
 /// One pair: both enter the world, wait for the start's time, and go round until the window
@@ -266,15 +235,7 @@ fn round(game game: Game, other other: Game, name name: String) -> Nil {
 }
 
 fn report(rounds rounds: Int, sampled sampled: load_queue.Mailboxes) -> Nil {
-  let series =
-    list.map(sampled.samples, fn(sample) {
-      #(
-        sample.at_ms,
-        list.fold(sample.mailboxes, 0, fn(queued, mailbox) {
-          queued + mailbox.queued
-        }),
-      )
-    })
+  let series = load_queue.queued_series(mailboxes: sampled)
   let ages = load_queue.ages(mailboxes: sampled)
   io.println(
     int.to_string(rounds)

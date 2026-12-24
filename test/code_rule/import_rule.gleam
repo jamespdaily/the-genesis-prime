@@ -472,7 +472,7 @@ pub const rewrap_pairs_path = "test/code_rule/rewrap_pairs.txt"
 
 /// The length of the list of mirrored pairs: a step that cuts a relay lowers it with the row it
 /// removes, and a new feature's tells raise it.
-pub const rewrap_pairs_length = 66
+pub const rewrap_pairs_length = 72
 
 const tell_route_path = "src/genesis_prime/connection/tell_route.gleam"
 
@@ -533,6 +533,10 @@ pub const character_id_makers = [
   #(
     "src/genesis_prime/platform/store/worker.gleam",
     "reads the character table's rows",
+  ),
+  #(
+    "src/genesis_prime/platform/store/guild_requests.gleam",
+    "reads a guild's member rows",
   ),
   #(
     "src/genesis_prime/link/character_select.gleam",
@@ -626,7 +630,7 @@ pub const unit_fact_features = [
   #("character/group/group", [
     0x0416, 0x0422, 0x041A, 0x042B, 0x0428, 0x0446, 0x0453,
   ]),
-  #("character/guild/guild", [0x0481, 0x04B1]),
+  #("character/guild/guild", [0x0481, 0x0490, 0x04B1]),
   #("character/mail/mail", [0x0168, 0x0122, 0x011E, 0x0126, 0x0127]),
   #("character/support/report", [0x0830, 0x0833, 0x06C5]),
   #("character/keys/keys", [0x0570, 0x056F, 0x0571]),

@@ -702,6 +702,8 @@ pub fn a_unit_that_ends_gives_exactly_one_terminal_message_last_and_none_before_
       | character_message.GuildEntered(..)
       | character_message.GuildAsked(..)
       | character_message.GuildDelivered(..)
+      | character_message.GuildTold(..)
+      | character_message.GuildInviteAnswered(..)
       | character_message.TradeDelivered(..)
       | character_message.ReportAsked(..)
       | character_message.KeysAsked(..)

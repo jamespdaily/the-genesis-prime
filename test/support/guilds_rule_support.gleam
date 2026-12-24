@@ -66,6 +66,12 @@ pub fn character(number: Int) -> store.CharacterId {
   store.character_id(number)
 }
 
+/// The session epoch of a character's first login.
+pub fn session_epoch() -> store.SessionEpoch {
+  let assert Ok(epoch) = store.session_epoch(1) as "a login's epoch"
+  epoch
+}
+
 pub fn connection(number: Int) -> ConnectionId {
   ConnectionId(number)
 }

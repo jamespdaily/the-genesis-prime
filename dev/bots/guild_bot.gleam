@@ -1,0 +1,66 @@
+//// The guild actions of a scripted client (found a guild at a registrar, invite, kick and the
+//// other operations, answer an invite): each encodes its message with the codec and sends it
+//// as a world message.
+
+import bots/game_client.{type Game}
+import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
+import genesis_prime/data/message/guild_operation.{type GuildOperation}
+import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
+import genesis_prime/data/message/guild_register.{GuildRegister}
+import genesis_prime/data/message/guild_standard.{GuildStandard}
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
+
+/// Asks the registrar `unit_id`, whose window the client has opened, to found the guild `name`
+/// with three ranks and no holomark.
+pub fn found(game game: Game, unit_id unit_id: Int, name name: String) -> Nil {
+  let none = GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
+  game_client.send_encoded(
+    game:,
+    message_id: guild_register.message_id,
+    encoded: guild_register.encode(GuildRegister(
+      unit_id:,
+      guild_type: 1,
+      name:,
+      master_rank_name: "Leader",
+      council_rank_name: "Council",
+      member_rank_name: "Member",
+      standard: GuildStandard(
+        background_icon: none,
+        foreground_icon: none,
+        scan_lines: none,
+      ),
+      alternate_cost: 0,
+    )),
+  )
+}
+
+/// The operation on the guild `guild_id`, about the player `name` where it names one.
+pub fn operate(
+  game game: Game,
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  operation operation: GuildOperation,
+  name name: String,
+) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: guild_operation_request.message_id,
+    encoded: guild_operation_request.encode(GuildOperationRequest(
+      realm_id:,
+      guild_id:,
+      rank: 0,
+      data: 0,
+      name:,
+      operation:,
+    )),
+  )
+}
+
+/// Accepts the guild invite the client was shown.
+pub fn accept(game game: Game) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: guild_invite_response.message_id,
+    encoded: guild_invite_response.encode(GuildInviteResponse(accepted: 1)),
+  )
+}

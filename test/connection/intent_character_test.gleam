@@ -77,6 +77,7 @@ import genesis_prime/data/message/group_leave.{GroupLeave}
 import genesis_prime/data/message/group_promote.{GroupPromote}
 import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
+import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
 import genesis_prime/data/message/guild_operation.{Leave}
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
 import genesis_prime/data/message/guild_register.{GuildRegister}
@@ -297,6 +298,7 @@ fn rows() -> List(Row) {
       ),
       alternate_cost: 0,
     )
+  let accept = GuildInviteResponse(accepted: 1)
   let leave =
     GuildOperationRequest(
       realm_id: 1,
@@ -1040,6 +1042,13 @@ fn rows() -> List(Row) {
       character.GuildOperation(request: leave),
       Refused,
       "0x04B1, the leaving of guild 7",
+    ),
+    Row(
+      0x0490,
+      bit_stream.must(accept, guild_invite_response.encode),
+      character.GuildInviteResponse(response: accept),
+      Refused,
+      "0x0490, the accept of a guild invite",
     ),
   ]
 }

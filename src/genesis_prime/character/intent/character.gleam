@@ -40,6 +40,7 @@ import genesis_prime/data/message/flight_purchase_request.{
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/guild_invite_response
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }
@@ -105,6 +106,8 @@ pub type Intent {
   GuildRegister(register: guild_register.GuildRegister)
   /// The client's guild operation request (0x04B1).
   GuildOperation(request: GuildOperationRequest)
+  /// The client's answer to a guild invite (0x0490).
+  GuildInviteResponse(response: guild_invite_response.GuildInviteResponse)
   /// The trade invite (0x192), accept (0x18C), decline (0x191) and cancel (0x18F).
   Trade(asked: trade.Asked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
