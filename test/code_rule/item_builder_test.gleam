@@ -5,13 +5,16 @@
 //// The list is exact: a file on it that no longer writes one fails as well. A pattern is not a
 //// call, and the client's `data/message/held_item.HeldItem` is another record.
 
+import code_rule/list_file
 import code_rule/planted
+import code_rule/repository
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
 import glance
 import gleam/int
 import gleam/list
 import gleam/option.{None}
+import gleam/string
 import tools/owned_test
 import unitest
 
@@ -25,10 +28,6 @@ const full_writers = [
   #(
     "test/platform/store/mail_goods_store_test.gleam",
     "save and load: the item read back from its row is named field by field",
-  ),
-  #(
-    "test/platform/store/satchel_move_store_test.gleam",
-    "a store test file: the items its satchel moves start from name every field",
   ),
   #(
     "test/support/mail_store_support.gleam",
@@ -47,16 +46,19 @@ fn breaches(file: SourceFile) -> List(Breach) {
       named: ["HeldItem", "ItemWords"],
     )
     |> list.map(syntax.location_of)
-  syntax.calls(module)
-  |> list.filter(fn(call) { list.contains(constructors, call.function) })
-  |> list.map(fn(call) {
+  let starts =
+    syntax.calls(module)
+    |> list.filter(fn(call) { list.contains(constructors, call.function) })
+    |> list.map(fn(call) { call.function.start })
+    |> list.sort(int.compare)
+  syntax.lines_of(text: file.text, byte_offsets: starts)
+  |> list.map(fn(line) {
     Breach(
       path: file.path,
-      line: syntax.line_of(file.text, call.function.start),
+      line:,
       rule: "a held item or its words written in full",
     )
   })
-  |> list.sort(fn(first, second) { int.compare(first.line, second.line) })
 }
 
 /// The module with each constant's value as the body of a function too, because the walk of
@@ -84,20 +86,28 @@ pub fn no_test_writes_a_held_item_or_its_words_in_full_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("code_rule")
   let found =
-    list.append(source.files(under: "test"), source.files(under: "dev"))
+    repository.sources(under: ["test", "dev"])
+    // A file that calls either constructor names it, at the call or in its import.
+    |> list.filter(fn(file) {
+      string.contains(file.text, "HeldItem")
+      || string.contains(file.text, "ItemWords")
+    })
     |> list.flat_map(breaches)
-  let unlisted =
-    list.filter(found, fn(breach) {
-      !list.any(full_writers, fn(row) { row.0 == breach.path })
-    })
-  assert unlisted == []
-    as "write `..item_builder.held_item()` or `..store.plain_words` and name the fields the test is about, or add the file to the list with its reason"
-  let unused =
-    list.filter(full_writers, fn(row) {
-      !list.any(found, fn(breach) { breach.path == row.0 })
-    })
-  assert unused == []
-    as "a listed file writes neither record in full: remove it from the list"
+  assert list_file.against_found(
+      found:,
+      rows: full_writers,
+      matches: fn(row, breach) { row.0 == breach.path },
+      unlisted: fn(breach) { breach },
+      gone: fn(row) {
+        Breach(
+          path: row.0,
+          line: 1,
+          rule: "listed, but writes neither record in full",
+        )
+      },
+    )
+    == []
+    as "write `..item_builder.held_item()` or `..store.plain_words` and name the fields the test is about, or add the file to the list with its reason; a listed file that writes neither record in full leaves the list"
 }
 
 pub fn a_planted_full_item_is_reported_test() -> Nil {

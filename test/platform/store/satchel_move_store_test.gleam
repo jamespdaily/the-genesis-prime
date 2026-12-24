@@ -27,6 +27,7 @@ import gleam/list
 import platform/store/account_store_support.{type Store}
 import support/character_support
 import support/character_tables
+import support/item_builder
 import tools/owned_test
 
 const omni_plasm = 14_781
@@ -294,29 +295,22 @@ pub fn a_move_with_a_stale_session_epoch_or_a_changed_held_count_changes_nothing
 
 pub fn a_failed_save_keeps_items_and_counts_and_sends_no_0x199_test() -> Nil {
   use <- owned_test.run(10_000)
-  let items = [
+  let held =
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 1,
       item2_id: Item2Id(omni_plasm),
       location: 1,
       bag_index: 0,
       stack_count: 100,
-      words: store.plain_words,
-    ),
-  ]
+    )
+  let items = [held]
   let materials = [HeldMaterial(material_id: 11, count: 20)]
   let moves = [
     Moving(
       guid: 1,
       change: In(
-        item: HeldItem(
-          item_guid: 1,
-          item2_id: Item2Id(omni_plasm),
-          location: 1,
-          bag_index: 0,
-          stack_count: 100,
-          words: store.plain_words,
-        ),
+        item: held,
         count: 40,
         material: MaterialChange(material_id: 11, held: 20, after: 60),
       ),
