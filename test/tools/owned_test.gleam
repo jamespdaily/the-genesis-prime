@@ -101,6 +101,15 @@ pub fn run(timeout_ms: Int, body: fn() -> a) -> a {
   )
 }
 
+/// `run` with the environment's variables read through `get`.
+pub fn run_from(
+  get _get: fn(String) -> Result(String, Nil),
+  timeout_ms timeout_ms: Int,
+  body body: fn() -> a,
+) -> a {
+  run(timeout_ms, body)
+}
+
 /// `run` for the shard given (`GENESIS_TEST_SHARD`, K of N), or none: a test of
 /// another shard is skipped before its body starts, as unitest's skip, which the
 /// runner reports. The test's module is the one its body was written in.

@@ -31,8 +31,10 @@ the real toolchain, the real database or the real client:
   `gleam ...` only for what compiles; a test run given `--json-report PATH` is logged with the
   path as `REPORT` (the real path is in $PLANT_LOG.report_path), and the stub copies to it the report
   planted for it in $PLANT_LOG.report.workers (the run with workers), $PLANT_LOG.report.serial (the
-  run of the tag serial) or $PLANT_LOG.report.TAG (any other tag), in unitest's own layout, and writes
-  none when no file is planted; PLANT_DIES_BEFORE_REPORT makes such a run exit 1 after it listed its
+  run of the tag serial), $PLANT_LOG.report.TAG (any other tag) or $PLANT_LOG.report.rerun (a run of
+  tests named again with one worker), in unitest's own layout, and writes
+  none when no file is planted; a run given GENESIS_TEST_TIME_FILE appends to it what is planted in
+  $PLANT_LOG.times.NAME, NAME as the report's; PLANT_DIES_BEFORE_REPORT makes such a run exit 1 after it listed its
   tests, with no report; every test run prints unitest's `N passed` line
   (N is PLANT_PASSED_FIRST for the run with no tag, PLANT_PASSED_SERIAL for the serial run,
   PLANT_PASSED_GAPS for the run of the tag gaps, PLANT_PASSED_CODE_RULE for the tag code_rule,
@@ -132,6 +134,17 @@ for argument in "$@"; do
 done
 [ -z "$limit" ] || echo "$as $args limit=$limit" >>"$PLANT_LOG.limit"
 echo "$as $args" >>"$PLANT_LOG"
+# The run's name, which is the suffix of what is planted for it: "rerun" for a run of tests named
+# again with one worker, else "serial", its tag, or "workers" for the run with no tag.
+case "$*" in
+  *"--workers 1 "*"--test "*) name=rerun ;;
+  *"--tag serial"*) name=serial ;;
+  *"--tag "*)
+    name="$*"
+    name=$(echo "${name##*--tag }" | cut -d' ' -f1)
+    ;;
+  *) name=workers ;;
+esac
 echo "$as $args GENESIS_TEST_SKIP_SERIAL=$GENESIS_TEST_SKIP_SERIAL GENESIS_TEST_SKIP_WORLD_DATA=$GENESIS_TEST_SKIP_WORLD_DATA GENESIS_TEST_SKIP_REAL_PROCESS=$GENESIS_TEST_SKIP_REAL_PROCESS GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=$GENESIS_TEST_SKIP_BOT_MEASURE_EXILE GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=$GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION GENESIS_TEST_SKIP_CLIENT_ROWS=$GENESIS_TEST_SKIP_CLIENT_ROWS GENESIS_TEST_SKIP_REAL_TABLES=$GENESIS_TEST_SKIP_REAL_TABLES GENESIS_TEST_SKIP_SPELL_SWEEP=$GENESIS_TEST_SKIP_SPELL_SWEEP GENESIS_TEST_SKIP_VENDOR_SWEEP=$GENESIS_TEST_SKIP_VENDOR_SWEEP GENESIS_TEST_SKIP_ITEM_SWEEP=$GENESIS_TEST_SKIP_ITEM_SWEEP GENESIS_TEST_SKIP_QUEST_WALK=$GENESIS_TEST_SKIP_QUEST_WALK" >>"$PLANT_LOG.environment"
 echo "$as $args shard=$GENESIS_TEST_SHARD" >>"$PLANT_LOG.shard"
 [ -z "$DATABASE_URL" ] || echo "$as $args url=$DATABASE_URL" >>"$PLANT_LOG.url"
@@ -225,6 +238,7 @@ if [ "$1" = test ]; then
   # unitest's last line: the count of the tests that passed (PLANT_PASSED_FIRST for the run
   # with no tag, PLANT_PASSED_SERIAL for the serial run), and the skipped ones.
   case "$*" in
+    *"--workers 1 "*"--test "*) passed=${PLANT_PASSED_RERUN:-1} ;;
     *"--tag serial"*) passed=${PLANT_PASSED_SERIAL:-3} ;;
     *"--tag gaps"*) passed=${PLANT_PASSED_GAPS:-1} ;;
     *"--tag code_rule"*) passed=${PLANT_PASSED_CODE_RULE:-1} ;;
@@ -252,6 +266,7 @@ if [ "$1" = test ]; then
       peak=$(printenv "PLANT_${tag}_LITERAL_PEAK" || echo "$peak")
       ;;
   esac
+  [ "$name" != rerun ] || peak="${PLANT_RERUN_LITERAL_PEAK:-$peak}"
   if [ -n "$GENESIS_LITERAL_PEAK_FILE" ] && [ "$peak" != none ]; then
     echo "$peak" >"$GENESIS_LITERAL_PEAK_FILE"
   fi
@@ -268,18 +283,16 @@ if [ "$1" = test ] && [ -n "$PLANT_LISTED_TESTS" ] && [ -n "$GENESIS_TEST_PROGRE
   printf 'start 1.1 %%s planted_test:one_that_ended_test\nend 1.1\n' $((now - 7)) >>"$GENESIS_TEST_PROGRESS_FILE"
   [ "$PLANT_LISTED_TESTS" = ended ] || printf 'start 1.2 %%s planted_test:one_that_hung_test\n' $((now - 5)) >>"$GENESIS_TEST_PROGRESS_FILE"
 fi
+# The own times planted for a run go to the file it is given (GENESIS_TEST_TIME_FILE), as
+# test/tools/owned_test.gleam writes them.
+if [ "$1" = test ] && [ -n "$GENESIS_TEST_TIME_FILE" ] && [ -f "$PLANT_LOG.times.$name" ]; then
+  cat "$PLANT_LOG.times.$name" >>"$GENESIS_TEST_TIME_FILE"
+fi
 # A run given --json-report PATH writes the report planted for it, as unitest writes its report
 # when the run ends; PLANT_DIES_BEFORE_REPORT: the run ends with status 1 and writes none.
 if [ "$1" = test ] && [ -n "$report" ]; then
   [ -n "$PLANT_DIES_BEFORE_REPORT" ] && exit 1
-  case "$*" in
-    *"--tag serial"*) planted="$PLANT_LOG.report.serial" ;;
-    *"--tag "*)
-      arguments="$*"
-      planted="$PLANT_LOG.report.$(echo "${arguments##*--tag }" | cut -d' ' -f1)"
-      ;;
-    *) planted="$PLANT_LOG.report.workers" ;;
-  esac
+  planted="$PLANT_LOG.report.$name"
   [ -f "$planted" ] && cp "$planted" "$report"
 fi
 # PLANT_GLEAM_TEST_ABORTS: the run dies by that signal (ABRT, as the VM does when it aborts; KILL, as the kernel does
@@ -704,6 +717,25 @@ class BudgetTest(unittest.TestCase):
             with self.subTest(check=name):
                 run = shared_run(name, *args)
                 self.assertRegex(run.output, r"(?m)^check passed.*, budget %ds$" % budget)
+
+    def test_the_budget_numbers_of_the_header_are_the_ones_the_script_sets(self):
+        header = header_text().replace("\n#", "")
+        script = CHECK.read_text()
+        assigned = {}
+        for name in ("budget", "fast_budget"):
+            found = re.findall(r"(?m)^%s=\$\{GENESIS_CHECK_\w+:-(\d+)\}$" % name, script)
+            self.assertEqual(len(found), 1, name)
+            assigned[name] = int(found[0])
+        caps = re.findall(r"(?m)^wall_cap=\$\{GENESIS_CHECK_WALL_CAP_SECONDS:-\$\(\((\d+) \* budget\)\)\}$", script)
+        self.assertEqual(len(caps), 1)
+        times = int(caps[0])
+        self.assertEqual(re.findall(r"GENESIS_CHECK_BUDGET_SECONDS \(default (\d+);", header), [str(assigned["budget"])])
+        self.assertEqual(re.findall(r"so the budget (\d+) s", header), [str(assigned["fast_budget"])])
+        self.assertEqual(
+            re.findall(r"cap is (\d+) times the budget, (\d+) s for the full check and (\d+) s for \./check fast", header),
+            [(str(times), str(times * assigned["budget"]), str(times * assigned["fast_budget"]))],
+        )
+        self.assertEqual((self.FULL_BUDGET, self.FAST_BUDGET), (assigned["budget"], assigned["fast_budget"]))
 
     def assert_passed_with_the_warning(self, run: Run, budget: int) -> None:
         output = run.output
@@ -2135,7 +2167,7 @@ LIMITED_TAGS = ["bot_measure_exile", "bot_measure_dominion", "client_rows", "ven
 
 
 # The real-process part's one run: its tag, two tests at once, with a report though it has no limit.
-REAL_PROCESS_RUN = "built test -- --tag real_process --workers 2 --json-report REPORT --no-color"
+REAL_PROCESS_RUN = "built test -- --tag real_process --workers 2 --json-report REPORT --no-color --timeout 60000"
 
 
 def tag_run(tag):
@@ -2749,7 +2781,7 @@ PART_RUNS = [
 
 def part_run_of(arguments: tuple[str, ...], client: bool) -> Run:
     """The shared planted run of one part, with the world database where the part reads it."""
-    settings = WORLD_DATA if arguments == ("world-data",) else {}
+    settings = WORLD_DATA if arguments in (("world-data",), ("spawn-counts",)) else {}
     key = "%s-%s" % ("-".join(arguments).replace("/", "of"), "client" if client else "none")
     return part_run(key, *arguments, client=client, **settings)
 
@@ -3017,8 +3049,8 @@ class PartRunTest(unittest.TestCase):
 
 
 def part_limits() -> list[tuple[str, int, list[str], str]]:
-    """The parts that run long tests, as (part, limit in ms, the tests allowed over 60 s, reason),
-    from the check's table."""
+    """The rows of the check's table of part limits, as (part, the ms the row's tests may take,
+    the tests, reason). A part may have two rows."""
     found = re.findall(r"(?ms)^part_limits='([^']*)'", CHECK.read_text())
     assert len(found) == 1, found
     return [
@@ -3027,36 +3059,52 @@ def part_limits() -> list[tuple[str, int, list[str], str]]:
     ]
 
 
+def highest_limits() -> dict[str, int]:
+    """The --timeout of each part with a row: the highest number of its rows."""
+    highest: dict[str, int] = {}
+    for part, limit, *_ in part_limits():
+        highest[part] = max(limit, highest.get(part, 0))
+    return highest
+
+
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
 class PartLimitTest(unittest.TestCase):
     """A part whose whole job is one long measure ends its tests at a limit of its own."""
 
     def test_a_part_that_runs_a_whole_measure_ends_its_tests_at_its_own_named_limit(self):
         rows = part_limits()
-        self.assertEqual([part for part, *_ in rows], ["bot-measure-exile", "bot-measure-dominion", "vendor-sweep", "quest-walk", "client-suite", "world-data"])
+        self.assertEqual(
+            [part for part, *_ in rows],
+            ["bot-measure-exile", "bot-measure-dominion", "vendor-sweep", "quest-walk", "client-suite",
+             "world-data", "world-data", "spawn-counts", "real-process"],
+        )
         for part, limit, tests, reason in rows:
-            self.assertGreater(limit, 60000, part)
+            self.assertGreaterEqual(limit, 60000, part)
             self.assertGreater(len(reason), 20, "%s names its reason" % part)
             self.assertTrue(tests and all(test.endswith("_test") for test in tests), "%s names its tests: %s" % (part, tests))
-        limits = {part: limit for part, limit, *_ in rows}
+        limits = highest_limits()
         ran = set()
-        for arguments, client, *_ in PART_RUNS:
+        for arguments, client, *_ in [*PART_RUNS, (("spawn-counts",), True)]:
             part = arguments[0]
             run = part_run_of(arguments, client)
             tests = [c for c in run.commands if c.startswith("built test")]
             ran.update([part] if tests else [])
-            for command in tests:
-                self.assertTrue("--timeout" not in command or "--timeout 60000" in command, command)
-            if part in limits and tests:
-                self.assertEqual(
-                    [line.rsplit(" limit=", 1)[1] for line in run.limits.splitlines()], [str(limits[part])], run.limits
-                )
+            logged = [line.rsplit(" limit=", 1)[1] for line in run.limits.splitlines()]
+            if limits.get(part, 60000) == 60000:
+                self.assertEqual(logged, [], "%s keeps the runner's 60 s" % part)
+                for command in tests:
+                    if part in limits:
+                        self.assertEqual(command.count("--timeout 60000"), 1, command)
+                    else:
+                        self.assertTrue("--timeout" not in command or "--timeout 60000" in command, command)
             else:
-                self.assertEqual(run.limits, "", "%s keeps the runner's 60 s" % part)
+                self.assertEqual(logged, [str(limits[part])] * len(tests), run.limits)
         self.assertTrue(set(limits) <= ran, "each limited part ran: %s" % sorted(ran))
 
 
-# The parts with a limit of their own: the part, its tag, whether the run needs the client, its settings.
+# The parts with a row in part_limits: the part, the name its planted report and times go by (its
+# tag, or "workers" for spawn-counts, whose runs name a test each), whether the run needs the
+# client, its settings.
 LIMITED_PARTS = [
     ("bot-measure-exile", "bot_measure_exile", False, {}),
     ("bot-measure-dominion", "bot_measure_dominion", False, {}),
@@ -3064,51 +3112,219 @@ LIMITED_PARTS = [
     ("quest-walk", "quest_walk", True, {}),
     ("client-suite", "client_rows", True, {}),
     ("world-data", "world_data", True, WORLD_DATA),
+    ("spawn-counts", "workers", True, WORLD_DATA),
+    ("real-process", "real_process", False, {}),
 ]
 
 
-def limited_part_run(part: str, key: str, tests: list[tuple]) -> Run:
-    """A planted run of a part with a limit of its own whose report lists `tests`."""
-    tag, client, settings = next((tag, client, settings) for name, tag, client, settings in LIMITED_PARTS if name == part)
-    return part_run("slow-%s-%s" % (part, key), part, client=client, prepare=lambda case: plant_report(case, tag, tests), **settings)
+def plant_times(case: PlantedCheckCase, run: str, times: list[tuple]) -> None:
+    """Plants the own times the test run `run` writes, each (module, function, ms), as
+    test/tools/owned_test.gleam writes them."""
+    Path(str(case.log) + ".times." + run).write_text("".join("%s %s %d\n" % time for time in times))
+
+
+def planted_run(
+    key: str, *arguments: str, name: str = "workers", report=None, rerun=None, times=(), rerun_times=(),
+    client: bool = False, prepare=None, **settings: str,
+) -> Run:
+    """A planted `./check part ARGUMENTS` whose run `name` reports `report` with the own `times`, and
+    whose rerun, when one is made, reports `rerun` with `rerun_times`."""
+    def plant(case):
+        if report is not None:
+            plant_report(case, name, report)
+        if rerun is not None:
+            plant_report(case, "rerun", rerun)
+        plant_times(case, name, times)
+        plant_times(case, "rerun", rerun_times)
+        if prepare:
+            prepare(case)
+
+    return part_run("alone-" + key, *arguments, client=client, prepare=plant, **settings)
+
+
+def limited_part_run(part: str, key: str, tests: list[tuple], rerun: list[tuple] | None = None) -> Run:
+    """A planted run of a part with a row in part_limits whose report lists `tests`."""
+    name, client, settings = next((name, client, settings) for of, name, client, settings in LIMITED_PARTS if of == part)
+    return planted_run("slow-%s-%s" % (part, key), part, name=name, report=tests, rerun=rerun, client=client, **settings)
+
+
+def reruns(run: Run) -> list[str]:
+    """The commands of the run that name tests again with one worker."""
+    return [c for c in run.commands if c.startswith("built test") and "--workers 1 " in c and " --test " in c]
 
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
 class PartReportTest(unittest.TestCase):
-    """A part with a limit of its own writes the runner's JSON report and fails for a test that
-    ran over 60 s without being named for the part: the limit covers a whole part, so it must
-    not hide a test that slowed down."""
+    """A part with a limit of its own writes the runner's JSON report, and its limit covers a whole
+    part, so it must not hide a test that slowed down: a test no row names is held to 20 s."""
 
     def test_each_part_with_a_limit_of_its_own_is_given_a_report_file(self):
         for part, tag, client, settings in LIMITED_PARTS:
             with self.subTest(part=part):
                 run = part_run_of((part,), client)
-                tests = [c for c in run.commands if c.startswith("built test") and "--tag %s" % tag in c]
-                self.assertEqual(len(tests), 1, run.commands)
-                self.assertIn("--json-report REPORT", tests[0])
+                asked = " --test " if part == "spawn-counts" else "--tag %s" % tag
+                tests = [c for c in run.commands if c.startswith("built test") and asked in c]
+                self.assertEqual(len(tests), 2 if part == "spawn-counts" else 1, run.commands)
+                for command in tests:
+                    self.assertIn("--json-report REPORT", command)
 
     def test_a_test_over_60_seconds_that_its_part_does_not_name_fails_the_part_and_is_named(self):
+        slow = [("passed", "unnamed_test", "a_slow_test", 60001)]
         for part, *_ in LIMITED_PARTS:
             with self.subTest(part=part):
-                run = limited_part_run(part, "unnamed", [("passed", "unnamed_test", "a_slow_test", 60001)])
+                run = limited_part_run(part, "unnamed", slow, rerun=slow)
                 self.assertNotEqual(run.done.returncode, 0, run.output)
                 self.assertEqual(failed_line(self, run.output), "check FAILED: " + part)
                 self.assertIn("unnamed_test a_slow_test took 60001 ms", run.output)
 
     def test_a_test_at_60_seconds_or_one_the_part_names_passes_the_part(self):
-        rows = {part: tests for part, _, tests, _ in part_limits()}
         for part, *_ in LIMITED_PARTS:
             with self.subTest(part=part):
-                at = limited_part_run(part, "at", [("passed", "at_test", "a_test", 60000)])
+                at = limited_part_run(part, "at", [("passed", "at_test", "a_test", 60000)],
+                                      rerun=[("passed", "at_test", "a_test", 100)])
                 self.assertEqual(at.done.returncode, 0, at.output)
-                named = limited_part_run(part, "named", [("passed", "named_test", rows[part][0], 120000)])
+        for number, (part, limit, tests, _) in enumerate(part_limits()):
+            with self.subTest(part=part, limit=limit):
+                named = limited_part_run(part, "named-%d" % number, [("passed", "named_test", tests[0], limit)])
                 self.assertEqual(named.done.returncode, 0, named.output)
 
     def test_a_test_named_for_another_part_does_not_pass_in_this_one(self):
         rows = {part: tests for part, _, tests, _ in part_limits()}
-        run = limited_part_run("world-data", "of-another", [("passed", "named_test", rows["vendor-sweep"][0], 120000)])
+        slow = [("passed", "named_test", rows["vendor-sweep"][0], 120000)]
+        run = limited_part_run("world-data", "of-another", slow, rerun=slow)
         self.assertNotEqual(run.done.returncode, 0, run.output)
         self.assertIn(rows["vendor-sweep"][0] + " took 120000 ms", run.output)
+
+
+@unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")
+class SlowAloneTest(unittest.TestCase):
+    """A test over 20 s in a part's run is run again alone, and fails its part only when it is still
+    over 20 s alone."""
+
+    def test_a_test_over_20_s_in_the_report_is_run_again_alone_with_one_worker(self):
+        cases = [
+            # (case, the part, its run's name, client, settings, the report, the tests run again)
+            ("a shard's run", ("gleam-test", "2/3"), "workers", False, {},
+             [("passed", "m01_test", "a_test", 100), ("passed", "m02_test", "a_slow_test", 20001)],
+             ["m02_test.a_slow_test"]),
+            ("a tag part", ("real-process",), "real_process", False, {},
+             [("passed", "m01_test", "a_slow_test", 25000)], ["m01_test.a_slow_test"]),
+            ("93 s in a part whose limit is higher", ("world-data",), "world_data", True, WORLD_DATA,
+             [("passed", "m01_test", "a_slow_test", 93000)], ["m01_test.a_slow_test"]),
+            ("two slow tests of one run", ("gleam-test", "1/3"), "workers", False, {},
+             [("passed", "m01_test", "a_slow_test", 25000), ("passed", "m02_test", "another_test", 30000)],
+             ["m01_test.a_slow_test", "m02_test.another_test"]),
+        ]
+        for number, (case, part, name, client, settings, report, expected) in enumerate(cases):
+            with self.subTest(case):
+                passing = [("passed", *test.split("."), 100) for test in expected]
+                run = planted_run("again-%d" % number, *part, name=name, report=report, rerun=passing,
+                                  client=client, **settings)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                again = reruns(run)
+                self.assertEqual(len(again), 1, "one rerun for the run: %s" % run.commands)
+                self.assertEqual(sorted(re.findall(r" --test (\S+)", again[0])), expected)
+                self.assertEqual(re.findall(r"--workers (\S+)", again[0]), ["1"], again[0])
+                self.assertEqual(again[0].count("--json-report"), 1, again[0])
+                if name != "workers":
+                    self.assertIn("--tag " + name, again[0], "a tag part keeps its tag, and with it its loads")
+                given = [line for line in run.shard.splitlines() if line.startswith(again[0] + " shard=")]
+                self.assertEqual(given, [again[0] + " shard="], "the rerun is given no shard, so it skips none of its tests")
+        with self.subTest("20,000 ms"):
+            run = planted_run("again-at-20", "gleam-test", "2/3", report=[("passed", "m01_test", "a_test", 20000)])
+            self.assertEqual(run.done.returncode, 0, run.output)
+            self.assertEqual(reruns(run), [], run.commands)
+        with self.subTest("the rerun's report is kept beside the run's"):
+            with tempfile.TemporaryDirectory() as kept:
+                run = planted_run("again-kept", "gleam-test", "2/3",
+                                  report=[("passed", "m01_test", "a_slow_test", 25000)],
+                                  rerun=[("passed", "m01_test", "a_slow_test", 100)], CHECK_REPORT_DIR=kept)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                self.assertEqual(len(list(Path(kept).glob("*.json"))), 2, list(Path(kept).iterdir()))
+
+    def test_a_test_under_20_s_alone_passes_the_part_and_prints_both_times(self):
+        slow = [("passed", "m01_test", "a_slow_test", 25000)]
+        cases = [
+            ("judged by its report time", [("passed", "m01_test", "a_slow_test", 4000)], []),
+            ("judged by its own time alone", [("passed", "m01_test", "a_slow_test", 30000)],
+             [("m01_test", "a_slow_test", 4000)]),
+        ]
+        for number, (case, rerun, own) in enumerate(cases):
+            with self.subTest(case):
+                run = planted_run("under-%d" % number, "gleam-test", "2/3", report=slow, rerun=rerun, rerun_times=own)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                self.assertRegex(run.output, r"(?m)^rerun: gleam-test: m01_test a_slow_test took 25000 ms in the run and 4000 ms alone$")
+                self.assertRegex(run.output, r"(?m)^rerun: gleam-test: 1 test\(s\) run again alone in \d+ s, VM start and loads included$")
+        with self.subTest("68 s in the report and 0.2 s of its own"):
+            run = planted_run("under-own", "gleam-test", "2/3", report=[("passed", "m01_test", "a_test", 68000)],
+                              times=[("m01_test", "a_test", 200)])
+            self.assertEqual(run.done.returncode, 0, run.output)
+            self.assertEqual(reruns(run), [], run.commands)
+
+    def test_a_test_still_over_20_s_alone_fails_the_part_naming_both_times(self):
+        run = planted_run("still-slow", "gleam-test", "2/3", report=[("passed", "m01_test", "a_slow_test", 25000)],
+                          rerun=[("passed", "m01_test", "a_slow_test", 21000)])
+        self.assertNotEqual(run.done.returncode, 0, run.output)
+        self.assertEqual(failed_line(self, run.output), "check FAILED: gleam-test")
+        self.assertIn("too slow: m01_test a_slow_test took 25000 ms in the run and 21000 ms alone", run.output)
+
+    def test_a_test_that_part_limits_names_is_not_run_again(self):
+        self.assertEqual({part for part, *_ in part_limits()}, {part for part, *_ in LIMITED_PARTS}, "each part with a row is a case here")
+        for number, (part, limit, tests, _) in enumerate(part_limits()):
+            with self.subTest(part=part, limit=limit):
+                report = [("passed", "named_test", test, 25000) for test in tests]
+                # spawn-counts counts one passed test in each of its runs.
+                if part == "spawn-counts":
+                    report = report[:1]
+                run = limited_part_run(part, "not-again-%d" % number, report)
+                self.assertEqual(run.done.returncode, 0, run.output)
+                self.assertEqual(reruns(run), [], run.commands)
+
+    def test_a_rerun_that_finds_no_test_fails_the_part(self):
+        slow = [("passed", "m01_test", "a_slow_test", 25000)]
+        cases = [
+            ("no report", None),
+            ("a report without the test", [("passed", "m02_test", "another_test", 100)]),
+            ("the test skipped", [("skipped", "m01_test", "a_slow_test", 0)]),
+        ]
+        for number, (case, rerun) in enumerate(cases):
+            with self.subTest(case):
+                run = planted_run("finds-none-%d" % number, "gleam-test", "2/3", report=slow, rerun=rerun)
+                self.assertNotEqual(run.done.returncode, 0, run.output)
+                self.assertEqual(failed_line(self, run.output), "check FAILED: gleam-test")
+                self.assertIn("too slow: m01_test a_slow_test took 25000 ms in the run, and the rerun did not run it", run.output)
+
+    def test_the_rerun_leaves_the_literal_peak_of_the_run_it_follows(self):
+        peak = 200 * 1024 * 1024
+        run = planted_run("peak", "gleam-test", "1/3", report=[("passed", "m01_test", "a_slow_test", 25000)],
+                          rerun=[("passed", "m01_test", "a_slow_test", 100)],
+                          PLANT_LITERAL_PEAK=str(peak), PLANT_RERUN_LITERAL_PEAK="1048576")
+        self.assertEqual(run.done.returncode, 0, run.output)
+        again = reruns(run)
+        self.assertEqual(len(again), 1, run.commands)
+        self.assertIn(again[0] + " peak_file=", run.peak.splitlines(), "the rerun is given no peak file")
+        self.assertIn("literal area: peak 200 MiB", run.output)
+
+    def test_a_named_test_over_the_number_of_its_own_row_fails_the_part(self):
+        def plant_rows(case):
+            check = case.repository / "check"
+            rows = ("part_limits='world-data 450000 a_long_test a planted measure of the long row\n"
+                    "world-data 60000 a_short_test a planted measure of the short row'")
+            changed, count = re.subn(r"(?ms)^part_limits='[^']*'", lambda _: rows, check.read_text())
+            assert count == 1
+            check.write_text(changed)
+
+        for name, fails in (("a_short_test", True), ("a_long_test", False)):
+            with self.subTest(name):
+                run = planted_run("row-" + name, "world-data", name="world_data",
+                                  report=[("passed", "m01_test", name, 60001)], client=True, prepare=plant_rows, **WORLD_DATA)
+                self.assertEqual(reruns(run), [], run.commands)
+                self.assertEqual(run.limits.splitlines(), [tag_run("world_data") + " limit=450000"], "the highest number of the part's rows")
+                if fails:
+                    self.assertNotEqual(run.done.returncode, 0, run.output)
+                    self.assertIn("too slow: m01_test a_short_test took 60001 ms in the part world-data, over the 60000 ms of its row in part_limits", run.output)
+                else:
+                    self.assertEqual(run.done.returncode, 0, run.output)
 
 
 def planted_report_passing(case: PlantedCheckCase) -> None:
@@ -3517,7 +3733,7 @@ class QuickCheckTest(unittest.TestCase):
         self.assertRegex(run.output, r"(?m)^ci-only: spawn-counts because %s$" % re.escape(migration))
         self.assertEqual([c for c in run.commands if c.startswith("built test")], commands, "one run for each test, so neither loads over the other")
         self.assertEqual(run.whole_data.splitlines(), [c + " GENESIS_WHOLE_DATA=1" for c in commands], "the ground count is a whole-data sweep")
-        self.assertEqual(run.limits.splitlines(), [c + " limit=450000" for c in commands], "the world-data part's limit: a test loads the world")
+        self.assertEqual(run.limits.splitlines(), [c + " limit=450000" for c in commands], "the spawn-counts row's limit: a test loads the world")
         # A test that skipped, or is gone, counted nothing: the part fails.
         skipped = change_migration("ci-only-spawn-skipped", "skipped")
         self.assertNotEqual(skipped.done.returncode, 0, skipped.output)

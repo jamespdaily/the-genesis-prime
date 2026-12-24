@@ -692,7 +692,7 @@ pub type Rule {
   DeadlineLimit(
     limit_ms: Int,
     long: List(LongTest),
-    part_limits: List(#(String, Int)),
+    part_limits: List(PartLimit),
   )
   /// A pong read (`game_client.read_until_pong`, `read_through_pong`) in a function not on
   /// the list `listed`, a listed function that reads none, and a list that is not exactly
@@ -967,22 +967,27 @@ fn starts_inside_the_helper(body: List(glance.Statement)) -> Bool {
 
 // ── The deadline limit ──────────────────────────────────────────────────────
 
-/// A test whose deadline may be over the runner's limit: it is the whole job of its check
-/// part, which ends its tests at a limit of its own (`part_limits` in `check`).
+/// A test that may run over 20 s alone: a row of its part in `check`'s table of part limits
+/// names it, so it is not run again alone, and it may ask for a deadline up to that row's number.
 pub type LongTest {
   LongTest(
     path: String,
     function: String,
     part: String,
-    ci_ms: Int,
+    measured_ms: Int,
     reason: String,
   )
 }
 
-/// The tests that may ask for a deadline over the runner's limit, each with its longest time on
-/// CI, which `check`'s limit for its part is three times (`part_limits`). The world-data tests
-/// passed under the part's earlier limit of 150 s and their own time is not reported, so
-/// 150 s is their bound.
+/// One row of `check`'s table of part limits: the part, the milliseconds its tests may take and
+/// the tests it names.
+pub type PartLimit {
+  PartLimit(part: String, limit_ms: Int, tests: List(String))
+}
+
+/// The tests that may run over 20 s alone, each with its longest measured time (on CI where the
+/// reason names a run, else alone on the development Mac). The world-data tests that passed under
+/// the part's earlier limit of 150 s have no time of their own reported, so 150 s is their bound.
 pub fn long_tests() -> List(LongTest) {
   [
     LongTest(
@@ -1086,36 +1091,19 @@ pub fn long_tests() -> List(LongTest) {
   ]
 }
 
-/// The part limits `check` names (`part_limits`, one row of part, milliseconds, tests and reason each).
-pub fn part_limits(check_text check_text: String) -> List(#(String, Int)) {
-  list.map(limit_rows(check_text:), fn(row) {
-    let assert [part, milliseconds, ..] = row
-    let assert Ok(limit) = int.parse(milliseconds)
-      as "a part limit is a number of milliseconds"
-    #(part, limit)
-  })
-}
-
-/// The tests each part limit of `check` is for (the third column of its row, their names
-/// separated by commas), which `check` lets run over 60 s in that part.
-pub fn part_long_tests(
-  check_text check_text: String,
-) -> List(#(String, List(String))) {
-  limit_rows(check_text:)
-  |> list.map(fn(row) {
-    let assert [part, _, tests, ..] = row
-    #(part, string.split(tests, ","))
-  })
-}
-
-/// The rows of `check`'s table of part limits, each split at its spaces into part,
-/// milliseconds, tests and the reason as one text.
-fn limit_rows(check_text check_text: String) -> List(List(String)) {
+/// The rows of `check`'s table of part limits (`part_limits`: part, milliseconds, the tests'
+/// names separated by commas, and the reason).
+pub fn part_limits(check_text check_text: String) -> List(PartLimit) {
   let assert Ok(#(_, after)) = string.split_once(check_text, "\npart_limits='")
     as "check holds its table of part limits"
   let assert Ok(#(rows, _)) = string.split_once(after, "'")
     as "the table of part limits ends with a quote"
-  list.map(string.split(rows, "\n"), fn(row) { string.split(row, " ") })
+  list.map(string.split(rows, "\n"), fn(row) {
+    let assert [part, milliseconds, tests, ..] = string.split(row, " ")
+    let assert Ok(limit_ms) = int.parse(milliseconds)
+      as "a part limit is a number of milliseconds"
+    PartLimit(part:, limit_ms:, tests: string.split(tests, ","))
+  })
 }
 
 /// The row over the real tree: the runner's limit, the listed tests and `check`'s part limits.
@@ -1133,7 +1121,7 @@ fn deadline_breaches(
   file: SourceFile,
   limit_ms: Int,
   long: List(LongTest),
-  part_limits: List(#(String, Int)),
+  part_limits: List(PartLimit),
 ) -> List(Breach) {
   let module = syntax.parse(file)
   let functions = syntax.function_starts(module)
@@ -1159,8 +1147,12 @@ fn deadline_breaches(
                       row.path == file.path && row.function == function
                     })
                     |> result.try(fn(row) {
-                      list.key_find(part_limits, row.part)
+                      list.find(part_limits, fn(entry) {
+                        entry.part == row.part
+                        && list.contains(entry.tests, row.function)
+                      })
                     })
+                    |> result.map(fn(entry) { entry.limit_ms })
                     |> result.unwrap(limit_ms)
                   case deadline > allowed_up_to {
                     True ->
@@ -1171,7 +1163,7 @@ fn deadline_breaches(
                           <> int.to_string(deadline)
                           <> " ms, over its limit of "
                           <> int.to_string(allowed_up_to)
-                          <> " ms (the runner's, or its part's for a test in `long_tests`)",
+                          <> " ms (the runner's, or its part row's for a test in `long_tests`)",
                       ))
                     False -> Error(Nil)
                   }
