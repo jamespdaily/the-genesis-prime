@@ -244,6 +244,7 @@ import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
+import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/table/creature2
@@ -3718,7 +3719,7 @@ fn trade_asked(
   now now: Now,
   seq seq: Int,
   facts facts: unit_facts.Facts,
-  asked asked: trade.Asked,
+  asked asked: TradeAsked,
 ) -> #(State, List(Out)) {
   let #(trade, effects) =
     trade.asked(

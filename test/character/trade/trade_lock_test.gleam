@@ -27,6 +27,9 @@ import genesis_prime/data/message/item_split.{ItemSplit}
 import genesis_prime/data/message/mail_result
 import genesis_prime/data/message/mail_send.{MailSend}
 import genesis_prime/data/message/supply_satchel_move_in.{SupplySatchelMoveIn}
+import genesis_prime/data/message/trade_asked as asked
+import genesis_prime/data/message/trade_invite.{TradeInvite}
+import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
 import genesis_prime/data/message/vendor_sale.{VendorSale} as _vendor_sale_message
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{HeldItem}
@@ -109,7 +112,7 @@ fn offering(as_held: fn(store.HeldItem) -> store.HeldItem) {
   let state = character.State(..played, items:)
   let #(state, outs) =
     driver.steps(state:, rules:, messages: [
-      sends(intent_character.Trade(trade.Invites(102))),
+      sends(intent_character.Trade(asked.TradeInvite(TradeInvite(102)))),
     ])
   let assert [trades_rule.Inviting(invite:)] = traded(outs)
     as "the service is told of the invite"
@@ -121,7 +124,7 @@ fn offering(as_held: fn(store.HeldItem) -> store.HeldItem) {
     ])
   let #(state, outs) =
     driver.steps(state:, rules:, messages: [
-      sends(intent_character.Trade(trade.AddsItem(offered))),
+      sends(intent_character.Trade(asked.TradeItemAdd(TradeItemAdd(offered)))),
     ])
   let assert [trades_rule.OfferItem(item:, ..)] = traded(outs)
     as "the offer is told"

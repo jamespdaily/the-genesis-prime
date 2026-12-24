@@ -42,6 +42,10 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_count_changed
 import genesis_prime/data/message/supply_satchel_update
+import genesis_prime/data/message/trade_asked.{type TradeAsked} as asked
+import genesis_prime/data/message/trade_invite.{TradeInvite}
+import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
+import genesis_prime/data/message/trade_money_set.{TradeMoneySet}
 import genesis_prime/data/message/tradeskill_additive_add.{
   type TradeskillAdditiveAdd, TradeskillAdditiveAdd,
 }
@@ -580,7 +584,7 @@ fn traded(outs outs: List(Out)) -> List(trades_rule.Command) {
 /// `asked` says, and the trade.
 fn offering(
   bench bench: Bench,
-  asked asked: trade.Asked,
+  asked asked: TradeAsked,
 ) -> #(State, trades_rule.InviteRef) {
   let facts = facts_support.at(picture: bench.picture, now_ms: 500)
   let partner =
@@ -601,7 +605,11 @@ fn offering(
     )
   }
   let #(state, outs) =
-    step(state: bench.state, bench:, message: sends(trade.Invites(102)))
+    step(
+      state: bench.state,
+      bench:,
+      message: sends(asked.TradeInvite(TradeInvite(102))),
+    )
   let assert [trades_rule.Inviting(invite:)] = traded(outs:)
     as "the service is told of the invite"
   let #(state, _) =
@@ -632,7 +640,8 @@ pub fn a_grid_craft_start_that_takes_an_offered_stack_takes_it_back_from_the_tra
   // The start takes the four of the first stack (guid 9001) and none of the second.
   list.each([#(9001, True), #(9002, False)], fn(row) {
     let #(item_guid, taken_back) = row
-    let #(state, invite) = offering(bench:, asked: trade.AddsItem(item_guid:))
+    let #(state, invite) =
+      offering(bench:, asked: asked.TradeItemAdd(TradeItemAdd(item_guid:)))
     let #(asking, outs) =
       step(
         state:,
@@ -661,7 +670,8 @@ pub fn a_grid_craft_additive_that_takes_offered_credits_takes_them_back_from_the
   let bench = on_the_fixture(crafting_at(x: 0.0, y: 0.0))
   list.each([#(94, True), #(93, False)], fn(row) {
     let #(amount, taken_back) = row
-    let #(state, invite) = offering(bench:, asked: trade.SetsMoney(amount:))
+    let #(state, invite) =
+      offering(bench:, asked: asked.TradeMoneySet(TradeMoneySet(amount:)))
     let #(asking, outs) = added(state:, bench:, item2: east_additive)
     assert traded(outs:) == [] as "the offer stands while nothing is saved"
     let #(_, told) = saved(state: asking, bench:, answer: store.AdditiveAdded)

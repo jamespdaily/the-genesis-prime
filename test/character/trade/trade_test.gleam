@@ -17,6 +17,11 @@ import genesis_prime/character/character_rule
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
+import genesis_prime/data/message/trade_accept.{TradeAccept}
+import genesis_prime/data/message/trade_asked as asked
+import genesis_prime/data/message/trade_cancel.{TradeCancel}
+import genesis_prime/data/message/trade_decline.{TradeDecline}
+import genesis_prime/data/message/trade_invite.{TradeInvite}
 import genesis_prime/data/message/trade_result
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/trades/trades_rule
@@ -51,7 +56,7 @@ fn shown() -> Desk {
 /// Ann and Bo in a trade Bo accepted, with what was written forgotten.
 fn open() -> Desk {
   shown()
-  |> desk.ask(number: bo, asked: trade.Accepts)
+  |> desk.ask(number: bo, asked: asked.TradeAccept(TradeAccept))
   |> desk.deliver
   |> desk.forget
 }
@@ -62,7 +67,10 @@ pub fn an_invite_to_a_unit_that_is_no_player_in_sight_ends_with_missing_player_t
   list.each([999, desk.unit_id(ann)], fn(partner_unit_id) {
     let played =
       desk.desk()
-      |> desk.ask(number: ann, asked: trade.Invites(partner_unit_id:))
+      |> desk.ask(
+        number: ann,
+        asked: asked.TradeInvite(TradeInvite(partner_unit_id:)),
+      )
     assert desk.everyone(played) == #([Result(5, 1)], [], [])
     assert desk.quiet(played)
   })
@@ -131,7 +139,7 @@ pub fn an_invite_to_a_player_in_a_trade_is_busy_and_leaves_that_trade_alone_test
     let accepted =
       played
       |> desk.forget
-      |> desk.ask(number: bo, asked: trade.Accepts)
+      |> desk.ask(number: bo, asked: asked.TradeAccept(TradeAccept))
       |> desk.deliver
     assert desk.everyone(accepted) == #([Result(3, 0)], [Result(3, 0)], [])
   })
@@ -156,7 +164,7 @@ pub fn two_players_who_invite_each_other_at_once_get_one_trade_test() -> Nil {
     let accepted =
       played
       |> desk.forget
-      |> desk.ask(number: invited, asked: trade.Accepts)
+      |> desk.ask(number: invited, asked: asked.TradeAccept(TradeAccept))
       |> desk.deliver
     assert desk.everyone(accepted) == #([Result(3, 0)], [Result(3, 0)], [])
   })
@@ -180,7 +188,7 @@ pub fn a_late_refusal_of_an_older_invite_does_not_free_the_new_one_test() -> Nil
   let accepted =
     played
     |> desk.forget
-    |> desk.ask(number: bo, asked: trade.Accepts)
+    |> desk.ask(number: bo, asked: asked.TradeAccept(TradeAccept))
     |> desk.deliver
   assert desk.everyone(accepted) == #([Result(3, 0)], [Result(3, 0)], [])
 }
@@ -213,7 +221,7 @@ pub fn the_partner_is_told_of_an_invite_only_once_the_service_holds_it_test() ->
     let answered =
       played
       |> desk.forget
-      |> desk.ask(number: bo, asked: trade.Accepts)
+      |> desk.ask(number: bo, asked: asked.TradeAccept(TradeAccept))
       |> desk.deliver
     assert desk.everyone(answered) == accepted as name
   })
@@ -230,7 +238,7 @@ pub fn an_invite_that_ends_before_the_service_holds_it_is_never_told_test() -> N
       fn(invited) {
         invited
         |> desk.deliver_except(held: ann)
-        |> desk.ask(number: ann, asked: trade.Cancels)
+        |> desk.ask(number: ann, asked: asked.TradeCancel(TradeCancel))
       },
       2,
       stays,
@@ -295,7 +303,7 @@ pub fn an_accept_tells_both_sides_test() -> Nil {
     desk.desk()
     |> desk.invite(from: ann, to: bo)
     |> desk.deliver
-    |> desk.ask(number: bo, asked: trade.Accepts)
+    |> desk.ask(number: bo, asked: asked.TradeAccept(TradeAccept))
     |> desk.deliver
   assert desk.everyone(played)
     == #([Result(3, 0)], [Shown(desk.unit_id(ann)), Result(3, 0)], [])
@@ -305,7 +313,7 @@ pub fn a_decline_frees_both_clients_test() -> Nil {
   use <- owned_test.run(5000)
   let played =
     shown()
-    |> desk.ask(number: bo, asked: trade.Declines)
+    |> desk.ask(number: bo, asked: asked.TradeDecline(TradeDecline))
     |> desk.deliver
   assert desk.everyone(played) == #([Result(4, 1)], [Result(18, 1)], [])
 
@@ -347,7 +355,7 @@ pub fn a_cancel_from_either_side_frees_both_test() -> Nil {
     list.each([shown(), open()], fn(traded) {
       let played =
         traded
-        |> desk.ask(number: canceller, asked: trade.Cancels)
+        |> desk.ask(number: canceller, asked: asked.TradeCancel(TradeCancel))
         |> desk.deliver
       assert desk.everyone(played) == #([Result(2, 1)], [Result(2, 1)], [])
       assert desk.timer_lengths(played) == []
@@ -361,17 +369,24 @@ pub fn a_cancel_or_decline_with_no_trade_changes_nothing_test() -> Nil {
   // as the crafting window closes (trading.lua:135, 489-497).
   let cancelled =
     shown()
-    |> desk.ask(number: ann, asked: trade.Cancels)
+    |> desk.ask(number: ann, asked: asked.TradeCancel(TradeCancel))
     |> desk.deliver
   assert desk.everyone(cancelled) == #([Result(2, 1)], [Result(2, 1)], [])
     as "the trade that was there is over"
   let ended = desk.forget(cancelled)
   list.each([desk.desk(), ended], fn(idle) {
-    list.each([trade.Cancels, trade.Declines, trade.Accepts], fn(asked) {
-      let played = desk.ask(idle, number: ann, asked:)
-      assert desk.everyone(played) == #([], [], [])
-      assert desk.quiet(played)
-    })
+    list.each(
+      [
+        asked.TradeCancel(TradeCancel),
+        asked.TradeDecline(TradeDecline),
+        asked.TradeAccept(TradeAccept),
+      ],
+      fn(asked) {
+        let played = desk.ask(idle, number: ann, asked:)
+        assert desk.everyone(played) == #([], [], [])
+        assert desk.quiet(played)
+      },
+    )
   })
 }
 
@@ -415,7 +430,9 @@ fn facts_beside_bo() -> unit_facts.Facts {
 fn invites_bo() -> character_message.Message {
   character_message.Forwarded(
     seq: 1,
-    intent: intent_character.Trade(trade.Invites(desk.unit_id(bo))),
+    intent: intent_character.Trade(
+      asked.TradeInvite(TradeInvite(desk.unit_id(bo))),
+    ),
     facts: facts_beside_bo(),
   )
 }
@@ -577,7 +594,7 @@ pub fn an_invite_its_senders_client_no_longer_holds_is_never_shown_test() -> Nil
     |> desk.deliver_except(held: cy)
     |> desk.invite(from: bo, to: ann)
     |> desk.deliver_except(held: cy)
-    |> desk.ask(number: ann, asked: trade.Declines)
+    |> desk.ask(number: ann, asked: asked.TradeDecline(TradeDecline))
     |> desk.deliver_except(held: cy)
   assert desk.timer_lengths(played) == []
   let reached =
@@ -588,7 +605,7 @@ pub fn an_invite_its_senders_client_no_longer_holds_is_never_shown_test() -> Nil
 
   let again =
     reached
-    |> desk.ask(number: cy, asked: trade.Accepts)
+    |> desk.ask(number: cy, asked: asked.TradeAccept(TradeAccept))
     |> desk.deliver
     |> desk.forget
     |> desk.invite(from: ann, to: bo)
@@ -597,7 +614,7 @@ pub fn an_invite_its_senders_client_no_longer_holds_is_never_shown_test() -> Nil
   let cancelled =
     again
     |> desk.forget
-    |> desk.ask(number: ann, asked: trade.Cancels)
+    |> desk.ask(number: ann, asked: asked.TradeCancel(TradeCancel))
     |> desk.deliver
   assert desk.everyone(cancelled) == #([Result(2, 1)], [Result(2, 1)], [])
 }
@@ -612,7 +629,7 @@ pub fn an_invite_sent_while_a_record_is_held_leaves_that_trade_alone_test() -> N
 
   let accepted =
     played
-    |> desk.ask(number: bo, asked: trade.Accepts)
+    |> desk.ask(number: bo, asked: asked.TradeAccept(TradeAccept))
     |> desk.deliver
   assert desk.everyone(accepted) == #([Result(3, 0)], [Result(3, 0)], [])
 }

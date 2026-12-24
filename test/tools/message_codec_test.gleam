@@ -51,7 +51,7 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import qcheck
-import simplifile
+import support/committed_schema
 import support/database_support
 import support/fact_file
 import support/game_connection_support
@@ -83,16 +83,6 @@ fn committed() -> List(GeneratedFile) {
   })
 }
 
-fn the_schema() -> message_schema.Schema {
-  database_support.once("message_codec_test.schema", fn() {
-    let assert Ok(text) = simplifile.read(message_generator.schema_path)
-      as "the schema file reads"
-    let assert Ok(schema) = message_schema.parse(text)
-      as "the schema file is a schema"
-    schema
-  })
-}
-
 fn file_named(files: List(GeneratedFile), name: String) -> GeneratedFile {
   let assert Ok(file) =
     list.find(files, fn(file) { string.ends_with(file.path, "/" <> name) })
@@ -108,7 +98,14 @@ fn named_paths(schema: message_schema.Schema) -> List(String) {
     list.map(schema.messages, fn(message) { message.name }),
     list.map(schema.records, fn(record) { record.name }),
     list.map(schema.unions, fn(union) { union.name }),
-    ["client_message", "server_message"],
+    list.filter_map(schema.messages, fn(message) {
+      case message.route {
+        Some(route) -> Ok(route.feature <> "_asked")
+        None -> Error(Nil)
+      }
+    })
+      |> list.unique,
+    ["client_message", "server_message", "client_request", "client_route"],
   ])
   |> list.map(fn(name) { folder <> name <> ".gleam" })
 }
@@ -116,7 +113,7 @@ fn named_paths(schema: message_schema.Schema) -> List(String) {
 pub fn the_generated_file_set_equals_the_schemas_messages_without_a_literal_path_list_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("registry")
-  let schema = the_schema()
+  let schema = committed_schema.read()
   let named = named_paths(schema)
   let generated_paths = list.map(generated(), fn(file) { file.path })
   let values_files =
@@ -166,7 +163,7 @@ pub fn the_generated_file_set_equals_the_schemas_messages_without_a_literal_path
 pub fn every_client_message_with_a_whole_frame_field_gives_its_frame_test() -> Nil {
   use <- owned_test.run(30_000)
   let framed =
-    the_schema().messages
+    committed_schema.read().messages
     |> list.filter(fn(message) {
       message.direction != message_schema.ServerToClient
       && list.any(message.fields, fn(field) {
@@ -307,7 +304,7 @@ pub fn every_refund_field_of_the_item_record_is_named_and_traced_test() -> Nil {
   assert file_named(committed(), "shared_item.gleam")
     == file_named(generated(), "shared_item.gleam")
     as "the committed item record codec is the generator's output"
-  let schema = the_schema()
+  let schema = committed_schema.read()
   let assert Ok(record) =
     list.find(schema.records, fn(record) { record.name == "shared_item" })
     as "the schema holds the item record"
@@ -360,7 +357,7 @@ pub fn generated_codecs_are_current_and_every_path_field_is_named_test() -> Nil 
   ])
   // Every field of the four is traced by a record: none is open, and each is the one the client's
   // writer or reader gives, in its order.
-  let schema = the_schema()
+  let schema = committed_schema.read()
   list.each(
     [
       #(0x06B2, ["path", "pays_to_skip_cooldown"]),
@@ -410,7 +407,7 @@ fn assert_codecs_current_and_facts_named_with(
 ) -> Nil {
   assert message_generator.mismatches(generated(), committed()) == []
     as "CLAUDE.md: the codec is generated and never edited by hand; run `gleam run -m tools/generate_messages`"
-  let schema = the_schema()
+  let schema = committed_schema.read()
   list.each(expected, fn(expected) {
     let #(id, name, direction) = expected
     let label = name <> " (0x" <> int.to_base16(id) <> ")"
@@ -474,7 +471,7 @@ fn assert_field_names_facts(
 
 /// Checks that a record of the schema has its evidence key and each field's keys in the fact file.
 fn assert_record_names_facts(name name: String) -> Nil {
-  let schema = the_schema()
+  let schema = committed_schema.read()
   let label = "record " <> name
   let assert Ok(record) =
     list.find(schema.records, fn(record) { record.name == name })
@@ -777,7 +774,7 @@ pub fn the_committed_message_modules_equal_the_generator_output_and_hold_each_sc
   use <- unitest.tag("gaps")
   assert message_generator.mismatches(generated(), committed()) == []
     as "regeneration of the real schema reproduces every committed module"
-  let schema = the_schema()
+  let schema = committed_schema.read()
   let schema_gaps =
     list.append(
       list.map(schema.messages, fn(message) { #(message.name, message.gaps) }),

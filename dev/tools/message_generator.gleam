@@ -2,7 +2,10 @@
 //// one module for each under `src/genesis_prime/data/message/`, with its type, and
 //// for a message `encode` and `decode`, for a record or a union `write` and
 //// `read`; and the `client_message` and `server_message` modules, which decode
-//// a message the client or the server sends by its number. A message or record
+//// a message the client or the server sends by its number. For the messages
+//// that name their feature it writes a union of each feature's (`trade_asked`),
+//// the `client_request` module, which gives a client's message as its feature's,
+//// and the `client_route` module, which lists who takes each. A message or record
 //// whose schema entry has a `gaps` list also gets `pub fn gaps() -> List(gap.Entry)`,
 //// which the coverage measure's registry calls. The text is
 //// already in `gleam format`'s layout, so a regenerated file equals the
@@ -17,8 +20,8 @@ import gleam/result
 import gleam/string
 import simplifile
 import tools/message_schema.{
-  type Field, type Gap, type Kind, type Message, type NamedValues, type Record,
-  type Schema, type Union, type Variant,
+  type Fact, type Field, type Gap, type Kind, type Message, type NamedValues,
+  type Record, type Schema, type Union, type Variant,
 }
 import tools/table_rows
 
@@ -100,7 +103,8 @@ pub fn describe_failure(failure: ReadFailure) -> String {
 
 /// The files the schema generates: a module for each message, then each
 /// record, then each union, then each type of named values, then the modules
-/// that read the client's and the server's messages by number.
+/// that read the client's and the server's messages by number, then those that
+/// give the client's messages to their features.
 pub fn generate(schema: Schema) -> List(GeneratedFile) {
   list.flatten([
     list.map(schema.messages, fn(message) {
@@ -136,7 +140,21 @@ pub fn generate(schema: Schema) -> List(GeneratedFile) {
         path: directory <> "/server_message.gleam",
         text: dispatch_module(schema.messages, ServerSends),
       ),
+      GeneratedFile(
+        path: directory <> "/client_request.gleam",
+        text: client_request_module(schema.messages),
+      ),
+      GeneratedFile(
+        path: directory <> "/client_route.gleam",
+        text: client_route_module(schema.messages),
+      ),
     ],
+    list.map(features(schema.messages), fn(feature) {
+      GeneratedFile(
+        path: directory <> "/" <> asked_module_name(feature.0) <> ".gleam",
+        text: asked_module(feature.0, feature.1),
+      )
+    }),
   ])
 }
 
@@ -512,6 +530,205 @@ fn read_arm(variant: Variant) -> List(String) {
   }
 }
 
+/// Each feature the schema's messages name, with its messages, both in the
+/// schema's order.
+fn features(messages: List(Message)) -> List(#(String, List(Message))) {
+  let named =
+    list.filter_map(messages, fn(message) {
+      case message.route {
+        Some(route) -> Ok(#(route.feature, message))
+        None -> Error(Nil)
+      }
+    })
+  list.map(named, fn(entry) { entry.0 })
+  |> list.unique
+  |> list.map(fn(feature) { #(feature, list.key_filter(named, feature)) })
+}
+
+fn asked_module_name(feature: String) -> String {
+  feature <> "_asked"
+}
+
+/// The union of what the client asks of a feature: a variant for each of its
+/// messages, so a feature's rule that lacks one does not compile.
+fn asked_module(feature: String, messages: List(Message)) -> String {
+  let type_name = message_schema.type_name(asked_module_name(feature))
+  lines_to_text(
+    list.flatten([
+      header(wrap(
+        "////",
+        "What the client asks of the feature `"
+          <> feature
+          <> "`: one variant for each message whose entry in `schema.toml` names the feature.",
+      )),
+      sorted_message_imports(
+        bit_stream: [],
+        messages: list.map(messages, message_import),
+      ),
+      [""],
+      ["/// A message the feature takes, with what it says."],
+      ["pub type " <> type_name <> " {"],
+      list.flat_map(messages, fn(message) {
+        list.append(
+          wrap("  ///", hex_id(message.id) <> ": " <> message.summary <> "."),
+          [holding_variant(message)],
+        )
+      }),
+      ["}"],
+    ]),
+  )
+}
+
+/// The module that gives a decoded message of the client as its feature's: a
+/// variant for each feature, and one for each message that names none, so a
+/// message that joins a feature adds no arm to the server's list of who takes
+/// what.
+fn client_request_module(messages: List(Message)) -> String {
+  let sent = sent_by(messages, ClientSends)
+  let features = features(sent)
+  let bare = list.filter(sent, fn(message) { message.route == None })
+  lines_to_text(
+    list.flatten([
+      header(wrap(
+        "////",
+        "A message of the client as the feature that takes it has it: one variant for each feature that messages of `schema.toml` name, and one for each message whose entry names none.",
+      )),
+      sorted_message_imports(
+        bit_stream: [],
+        messages: list.flatten([
+          [
+            #(
+              "client_message",
+              type_import(module: "client_message", type_name: "ClientMessage"),
+            ),
+          ],
+          list.map(features, fn(feature) {
+            let module = asked_module_name(feature.0)
+            #(
+              module,
+              type_import(module:, type_name: message_schema.type_name(module)),
+            )
+          }),
+          list.map(bare, message_import),
+        ]),
+      ),
+      [""],
+      ["/// A message of the client, given to its feature."],
+      ["pub type ClientRequest {"],
+      list.map(features, fn(feature) {
+        "  "
+        <> message_schema.type_name(feature.0)
+        <> "(asked: "
+        <> message_schema.type_name(asked_module_name(feature.0))
+        <> ")"
+      }),
+      list.map(bare, holding_variant),
+      ["}", ""],
+      ["/// The message as its feature's."],
+      ["pub fn of(message: ClientMessage) -> ClientRequest {"],
+      ["  case message {"],
+      list.flat_map(features, fn(feature) {
+        list.flat_map(feature.1, fn(message) {
+          let name = message_schema.type_name(message.name)
+          case_arm(
+            pattern: "client_message." <> name <> "(message:)",
+            head: message_schema.type_name(feature.0),
+            arguments: [
+              asked_module_name(feature.0) <> "." <> name <> "(message:)",
+            ],
+          )
+        })
+      }),
+      list.flat_map(bare, fn(message) {
+        let name = message_schema.type_name(message.name)
+        case_arm(
+          pattern: "client_message." <> name <> "(message:)",
+          head: name,
+          arguments: ["message:"],
+        )
+      }),
+      ["  }", "}"],
+    ]),
+  )
+}
+
+/// The module that lists, for each message that names its feature, the feature
+/// and the unit facts it reads. `process` takes one word, so the messages are
+/// one list, of those the character takes after its unit.
+fn client_route_module(messages: List(Message)) -> String {
+  lines_to_text(
+    list.flatten([
+      header(wrap(
+        "////",
+        "Who takes each message of the client whose entry in `schema.toml` names its feature.",
+      )),
+      ["/// A feature that takes messages.", "pub type Feature {"],
+      list.map(features(messages), fn(feature) {
+        "  " <> message_schema.type_name(feature.0)
+      }),
+      ["}", ""],
+      ["/// A fact about the unit that a rule of the character reads."],
+      ["pub type Fact {"],
+      list.flat_map(facts, fn(fact) {
+        list.append(wrap("  ///", fact.1), ["  " <> fact_name(fact.0)])
+      }),
+      ["}", ""],
+      [
+        "/// One message, the feature that takes it and the unit facts it reads.",
+        "pub type Route {",
+        "  Route(message_id: Int, feature: Feature, reads: List(Fact))",
+        "}",
+        "",
+      ],
+      wrap(
+        "///",
+        "The messages the character takes after its unit, which arrive inside 0x038C with the player in the world, in the schema's order.",
+      ),
+      ["pub const after_unit = ["],
+      list.flat_map(messages, fn(message) {
+        case message.route {
+          Some(route) ->
+            call(
+              indent: 2,
+              head: "Route",
+              arguments: [
+                hex_id(message.id),
+                message_schema.type_name(route.feature),
+                "["
+                  <> string.join(list.map(route.reads, fact_name), ", ")
+                  <> "]",
+              ],
+              tail: ",",
+            )
+          None -> []
+        }
+      }),
+      ["]"],
+    ]),
+  )
+}
+
+/// The unit facts, each with what its variant says of it.
+const facts = [
+  #(message_schema.PictureFact, "The units the player has in view."),
+  #(message_schema.LifeFact, "Whether the player is alive, and how."),
+  #(message_schema.PlaceFact, "Where the player is."),
+  #(
+    message_schema.ControlFact,
+    "What controls the player's own unit: whether the client moves it, and the crowd control states it is held in.",
+  ),
+]
+
+/// The generated name of a unit fact.
+fn fact_name(fact: Fact) -> String {
+  case fact {
+    message_schema.PictureFact -> "PictureFact"
+    message_schema.LifeFact -> "LifeFact"
+    message_schema.PlaceFact -> "PlaceFact"
+    message_schema.ControlFact -> "ControlFact"
+  }
+}
+
 /// The side whose messages a dispatch module reads by number.
 type Side {
   /// What the client sends: the messages that travel client to server or
@@ -558,8 +775,7 @@ fn side_text(side: Side) -> SideText {
 /// gives its number, which the server's rules use.
 fn dispatch_module(messages: List(Message), side: Side) -> String {
   let text = side_text(side)
-  let sent =
-    list.filter(messages, fn(message) { message.direction != text.left_out })
+  let sent = sent_by(messages, side)
   let by_number = numbered_groups(sent)
   let shares_a_number =
     list.any(by_number, fn(group) { list.length(group.1) > 1 })
@@ -574,15 +790,7 @@ fn dispatch_module(messages: List(Message), side: Side) -> String {
   let module_imports =
     sorted_message_imports(
       bit_stream: bit_stream_import(bit_stream_types),
-      messages: list.map(sent, fn(message) {
-        #(
-          message.name,
-          type_import(
-            module: message.name,
-            type_name: message_schema.type_name(message.name),
-          ),
-        )
-      }),
+      messages: list.map(sent, message_import),
     )
   let error_type = text.type_name <> "Error"
   let writing = case side {
@@ -611,10 +819,7 @@ fn dispatch_module(messages: List(Message), side: Side) -> String {
           <> " sends, decoded: one variant for each message.",
       ),
       ["pub type " <> text.type_name <> " {"],
-      list.map(sent, fn(message) {
-        let name = message_schema.type_name(message.name)
-        "  " <> name <> "(message: " <> name <> ")"
-      }),
+      list.map(sent, holding_variant),
       ["}", ""],
       ["/// Why a body is not a message " <> text.sender <> " sends."],
       ["pub type " <> error_type <> " {"],
@@ -662,6 +867,30 @@ fn dispatch_module(messages: List(Message), side: Side) -> String {
       ],
     ]),
   )
+}
+
+/// The messages that travel from the side or either way, in the schema's order.
+fn sent_by(messages: List(Message), side: Side) -> List(Message) {
+  let left_out = side_text(side).left_out
+  list.filter(messages, fn(message) { message.direction != left_out })
+}
+
+/// The import of a message's type, keyed by its module for
+/// `sorted_message_imports`.
+fn message_import(message: Message) -> #(String, List(String)) {
+  #(
+    message.name,
+    type_import(
+      module: message.name,
+      type_name: message_schema.type_name(message.name),
+    ),
+  )
+}
+
+/// A variant named as the message it holds.
+fn holding_variant(message: Message) -> String {
+  let name = message_schema.type_name(message.name)
+  "  " <> name <> "(message: " <> name <> ")"
 }
 
 /// The client's `encode` and `message_id`, which the server's rules use.

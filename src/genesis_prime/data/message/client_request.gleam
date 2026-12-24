@@ -1,0 +1,564 @@
+//// Generated from `schema.toml` by `tools/generate_messages`;
+//// never edited by hand.
+////
+//// A message of the client as the feature that takes it has it: one variant
+//// for each feature that messages of `schema.toml` name, and one for each
+//// message whose entry names none.
+
+import genesis_prime/data/message/ability_hold.{type AbilityHold}
+import genesis_prime/data/message/account_item_take_request.{
+  type AccountItemTakeRequest,
+}
+import genesis_prime/data/message/action_set_save.{type ActionSetSave}
+import genesis_prime/data/message/action_set_switch_request.{
+  type ActionSetSwitchRequest,
+}
+import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
+import genesis_prime/data/message/bag_item_to_bank.{type BagItemToBank}
+import genesis_prime/data/message/bug_report.{type BugReport}
+import genesis_prime/data/message/camp_finished.{type CampFinished}
+import genesis_prime/data/message/camp_request.{type CampRequest}
+import genesis_prime/data/message/cancel_buff.{type CancelBuff}
+import genesis_prime/data/message/cancel_cast.{type CancelCast}
+import genesis_prime/data/message/cast_ability.{type CastAbility}
+import genesis_prime/data/message/cast_ability_at_point.{type CastAbilityAtPoint}
+import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
+import genesis_prime/data/message/cast_objective_ability.{
+  type CastObjectiveAbility,
+}
+import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
+import genesis_prime/data/message/challenge_choice.{type ChallengeChoice}
+import genesis_prime/data/message/character_info_request.{
+  type CharacterInfoRequest,
+}
+import genesis_prime/data/message/character_select_start.{
+  type CharacterSelectStart,
+}
+import genesis_prime/data/message/choose_realm.{type ChooseRealm}
+import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
+import genesis_prime/data/message/client_activate_unit.{type ClientActivateUnit}
+import genesis_prime/data/message/client_control_echoed.{
+  type ClientControlEchoed,
+}
+import genesis_prime/data/message/client_default_attack.{
+  type ClientDefaultAttack,
+}
+import genesis_prime/data/message/client_message.{type ClientMessage}
+import genesis_prime/data/message/client_option.{type ClientOption}
+import genesis_prime/data/message/client_set_target.{type ClientSetTarget}
+import genesis_prime/data/message/client_side_interaction_result.{
+  type ClientSideInteractionResult,
+}
+import genesis_prime/data/message/client_wrapper.{type ClientWrapper}
+import genesis_prime/data/message/close_notice.{type CloseNotice}
+import genesis_prime/data/message/combat_log_flag.{type CombatLogFlag}
+import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
+import genesis_prime/data/message/create_character.{type CreateCharacter}
+import genesis_prime/data/message/create_character_carrier.{
+  type CreateCharacterCarrier,
+}
+import genesis_prime/data/message/credd_exchange_request.{
+  type CreddExchangeRequest,
+}
+import genesis_prime/data/message/daily_login_rewards_request.{
+  type DailyLoginRewardsRequest,
+}
+import genesis_prime/data/message/dash.{type Dash}
+import genesis_prime/data/message/dash_press.{type DashPress}
+import genesis_prime/data/message/delete_character.{type DeleteCharacter}
+import genesis_prime/data/message/dialog_responses_shown.{
+  type DialogResponsesShown,
+}
+import genesis_prime/data/message/emote_request.{type EmoteRequest}
+import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/flight_purchase_request.{
+  type FlightPurchaseRequest,
+}
+import genesis_prime/data/message/frame_time_report.{type FrameTimeReport}
+import genesis_prime/data/message/friendship_add_by_identity.{
+  type FriendshipAddByIdentity,
+}
+import genesis_prime/data/message/friendship_add_request.{
+  type FriendshipAddRequest,
+}
+import genesis_prime/data/message/friendship_invite_response.{
+  type FriendshipInviteResponse,
+}
+import genesis_prime/data/message/friendship_invites_seen.{
+  type FriendshipInvitesSeen,
+}
+import genesis_prime/data/message/friendship_remove_by_identity.{
+  type FriendshipRemoveByIdentity,
+}
+import genesis_prime/data/message/friendship_remove_by_name.{
+  type FriendshipRemoveByName,
+}
+import genesis_prime/data/message/friendship_set_note.{type FriendshipSetNote}
+import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
+import genesis_prime/data/message/generic_unlock_request.{
+  type GenericUnlockRequest,
+}
+import genesis_prime/data/message/graphics_report.{type GraphicsReport}
+import genesis_prime/data/message/group_invite.{type GroupInvite}
+import genesis_prime/data/message/group_invite_response.{
+  type GroupInviteResponse,
+}
+import genesis_prime/data/message/group_kick.{type GroupKick}
+import genesis_prime/data/message/group_leave.{type GroupLeave}
+import genesis_prime/data/message/group_promote.{type GroupPromote}
+import genesis_prime/data/message/group_request_answer.{type GroupRequestAnswer}
+import genesis_prime/data/message/group_request_join.{type GroupRequestJoin}
+import genesis_prime/data/message/guild_invite_response.{
+  type GuildInviteResponse,
+}
+import genesis_prime/data/message/guild_operation_request.{
+  type GuildOperationRequest,
+}
+import genesis_prime/data/message/guild_register.{type GuildRegister}
+import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
+import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
+import genesis_prime/data/message/input_key_set.{type InputKeySet}
+import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest}
+import genesis_prime/data/message/input_key_set_select.{type InputKeySetSelect}
+import genesis_prime/data/message/instance_settings_chosen.{
+  type InstanceSettingsChosen,
+}
+import genesis_prime/data/message/instance_settings_closed.{
+  type InstanceSettingsClosed,
+}
+import genesis_prime/data/message/interaction_request.{type InteractionRequest}
+import genesis_prime/data/message/item_delete.{type ItemDelete}
+import genesis_prime/data/message/item_move.{type ItemMove}
+import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
+import genesis_prime/data/message/item_split.{type ItemSplit}
+import genesis_prime/data/message/item_use.{type ItemUse}
+import genesis_prime/data/message/login_request.{type LoginRequest}
+import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
+import genesis_prime/data/message/mail_delete.{type MailDelete}
+import genesis_prime/data/message/mail_open.{type MailOpen}
+import genesis_prime/data/message/mail_send.{type MailSend}
+import genesis_prime/data/message/mail_take_credits.{type MailTakeCredits}
+import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
+import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
+import genesis_prime/data/message/network_report.{type NetworkReport}
+import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
+import genesis_prime/data/message/own_commodity_orders_request.{
+  type OwnCommodityOrdersRequest,
+}
+import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
+import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
+import genesis_prime/data/message/ping.{type Ping}
+import genesis_prime/data/message/play_character.{type PlayCharacter}
+import genesis_prime/data/message/player_movement.{type PlayerMovement}
+import genesis_prime/data/message/player_report.{type PlayerReport}
+import genesis_prime/data/message/pong.{type Pong}
+import genesis_prime/data/message/pre_game_activity.{type PreGameActivity}
+import genesis_prime/data/message/premium_lockbox_key_request.{
+  type PremiumLockboxKeyRequest,
+}
+import genesis_prime/data/message/quest_abandon.{type QuestAbandon}
+import genesis_prime/data/message/quest_accept.{type QuestAccept}
+import genesis_prime/data/message/quest_ignore.{type QuestIgnore}
+import genesis_prime/data/message/quest_mention.{type QuestMention}
+import genesis_prime/data/message/quest_retry.{type QuestRetry}
+import genesis_prime/data/message/quest_track.{type QuestTrack}
+import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
+import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
+import genesis_prime/data/message/rapid_transport_request.{
+  type RapidTransportRequest,
+}
+import genesis_prime/data/message/realm_select_start.{type RealmSelectStart}
+import genesis_prime/data/message/rename_character.{type RenameCharacter}
+import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
+import genesis_prime/data/message/reward_rotation_request.{
+  type RewardRotationRequest,
+}
+import genesis_prime/data/message/reward_track_claim_request.{
+  type RewardTrackClaimRequest,
+}
+import genesis_prime/data/message/scanbot_request.{type ScanbotRequest}
+import genesis_prime/data/message/send_chat_line.{type SendChatLine}
+import genesis_prime/data/message/send_whisper.{type SendWhisper}
+import genesis_prime/data/message/sprint.{type Sprint}
+import genesis_prime/data/message/statistic_event.{type StatisticEvent}
+import genesis_prime/data/message/stuck_recall.{type StuckRecall}
+import genesis_prime/data/message/suggestion.{type Suggestion}
+import genesis_prime/data/message/supply_satchel_move_in.{
+  type SupplySatchelMoveIn,
+}
+import genesis_prime/data/message/supply_satchel_move_out.{
+  type SupplySatchelMoveOut,
+}
+import genesis_prime/data/message/take_loot.{type TakeLoot}
+import genesis_prime/data/message/take_me_home_request.{type TakeMeHomeRequest}
+import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
+import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
+import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
+import genesis_prime/data/message/trade_asked.{type TradeAsked}
+import genesis_prime/data/message/tradeskill_additive_add.{
+  type TradeskillAdditiveAdd,
+}
+import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
+import genesis_prime/data/message/tradeskill_craft_abandon.{
+  type TradeskillCraftAbandon,
+}
+import genesis_prime/data/message/tradeskill_grid_craft.{
+  type TradeskillGridCraft,
+}
+import genesis_prime/data/message/tradeskill_grid_finish.{
+  type TradeskillGridFinish,
+}
+import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
+import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
+import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
+import genesis_prime/data/message/vendor_sale.{type VendorSale}
+import genesis_prime/data/message/vendor_sell_junk.{type VendorSellJunk}
+import genesis_prime/data/message/watchdog_report.{type WatchdogReport}
+import genesis_prime/data/message/who_request.{type WhoRequest}
+import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
+import genesis_prime/data/message/world_message.{type WorldMessage}
+import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
+
+/// A message of the client, given to its feature.
+pub type ClientRequest {
+  Trade(asked: TradeAsked)
+  Ping(message: Ping)
+  Pong(message: Pong)
+  CloseNotice(message: CloseNotice)
+  LoginRequest(message: LoginRequest)
+  GameHelloReply(message: GameHelloReply)
+  CharacterSelectStart(message: CharacterSelectStart)
+  RealmSelectStart(message: RealmSelectStart)
+  ClientWrapper(message: ClientWrapper)
+  WorldMessage(message: WorldMessage)
+  CreateCharacter(message: CreateCharacter)
+  CreateCharacterCarrier(message: CreateCharacterCarrier)
+  BagItemToBank(message: BagItemToBank)
+  PlayCharacter(message: PlayCharacter)
+  DeleteCharacter(message: DeleteCharacter)
+  RenameCharacter(message: RenameCharacter)
+  ChooseRealm(message: ChooseRealm)
+  CombatLogFlag(message: CombatLogFlag)
+  CombatLogKinds(message: CombatLogKinds)
+  QuestAccept(message: QuestAccept)
+  QuestTurnIn(message: QuestTurnIn)
+  QuestRetry(message: QuestRetry)
+  QuestAbandon(message: QuestAbandon)
+  QuestMention(message: QuestMention)
+  QuestIgnore(message: QuestIgnore)
+  QuestTrack(message: QuestTrack)
+  PathChangeRequest(message: PathChangeRequest)
+  PathUnlockRequest(message: PathUnlockRequest)
+  ClientControlEchoed(message: ClientControlEchoed)
+  TerrainLoaded(message: TerrainLoaded)
+  CampRequest(message: CampRequest)
+  CampFinished(message: CampFinished)
+  PlayerMovement(message: PlayerMovement)
+  WorldZoneChanged(message: WorldZoneChanged)
+  WorldEntryOptions(message: WorldEntryOptions)
+  MoveSpeedSetting(message: MoveSpeedSetting)
+  Sprint(message: Sprint)
+  ToggleWeapons(message: ToggleWeapons)
+  ImpactSeverity(message: ImpactSeverity)
+  FellBelowFloor(message: FellBelowFloor)
+  SendChatLine(message: SendChatLine)
+  SendWhisper(message: SendWhisper)
+  WhoRequest(message: WhoRequest)
+  CastAbility(message: CastAbility)
+  CastAbilityAtPoint(message: CastAbilityAtPoint)
+  CastActivate(message: CastActivate)
+  CastBindPoint(message: CastBindPoint)
+  ItemUse(message: ItemUse)
+  CastObjectiveAbility(message: CastObjectiveAbility)
+  ClientActivateUnit(message: ClientActivateUnit)
+  ClientSetTarget(message: ClientSetTarget)
+  AbilityHold(message: AbilityHold)
+  ClientDefaultAttack(message: ClientDefaultAttack)
+  ItemMove(message: ItemMove)
+  ItemSplit(message: ItemSplit)
+  ItemDelete(message: ItemDelete)
+  ItemSalvageRequest(message: ItemSalvageRequest)
+  SupplySatchelMoveIn(message: SupplySatchelMoveIn)
+  SupplySatchelMoveOut(message: SupplySatchelMoveOut)
+  AmpResetRequest(message: AmpResetRequest)
+  ActionSetSwitchRequest(message: ActionSetSwitchRequest)
+  ActionSetSave(message: ActionSetSave)
+  Dash(message: Dash)
+  DashPress(message: DashPress)
+  InnateIndexChosen(message: InnateIndexChosen)
+  ReplayLevelUp(message: ReplayLevelUp)
+  CancelCast(message: CancelCast)
+  CancelBuff(message: CancelBuff)
+  ClientSideInteractionResult(message: ClientSideInteractionResult)
+  StuckRecall(message: StuckRecall)
+  ChooseResurrection(message: ChooseResurrection)
+  WatchdogReport(message: WatchdogReport)
+  FrameTimeReport(message: FrameTimeReport)
+  NetworkReport(message: NetworkReport)
+  GraphicsReport(message: GraphicsReport)
+  StatisticEvent(message: StatisticEvent)
+  PreGameActivity(message: PreGameActivity)
+  ClientOption(message: ClientOption)
+  ScanbotRequest(message: ScanbotRequest)
+  OwnAuctionsRequest(message: OwnAuctionsRequest)
+  OwnCommodityOrdersRequest(message: OwnCommodityOrdersRequest)
+  CreddExchangeRequest(message: CreddExchangeRequest)
+  InputKeySetRequest(message: InputKeySetRequest)
+  InputKeySet(message: InputKeySet)
+  InputKeySetSelect(message: InputKeySetSelect)
+  InteractionRequest(message: InteractionRequest)
+  DialogResponsesShown(message: DialogResponsesShown)
+  VendorPurchase(message: VendorPurchase)
+  VendorSale(message: VendorSale)
+  VendorBuyback(message: VendorBuyback)
+  VendorSellJunk(message: VendorSellJunk)
+  TradeskillAdditiveAdd(message: TradeskillAdditiveAdd)
+  TradeskillCraftAbandon(message: TradeskillCraftAbandon)
+  TradeskillGridFinish(message: TradeskillGridFinish)
+  TradeskillGridCraft(message: TradeskillGridCraft)
+  TradeskillCraft(message: TradeskillCraft)
+  TradeskillLearn(message: TradeskillLearn)
+  ChallengeChoice(message: ChallengeChoice)
+  FriendshipAddRequest(message: FriendshipAddRequest)
+  FriendshipRemoveByIdentity(message: FriendshipRemoveByIdentity)
+  FriendshipRemoveByName(message: FriendshipRemoveByName)
+  FriendshipInviteResponse(message: FriendshipInviteResponse)
+  FriendshipInvitesSeen(message: FriendshipInvitesSeen)
+  FriendshipSetNote(message: FriendshipSetNote)
+  FriendshipAddByIdentity(message: FriendshipAddByIdentity)
+  TitleShowRequest(message: TitleShowRequest)
+  RewardTrackClaimRequest(message: RewardTrackClaimRequest)
+  RewardRotationRequest(message: RewardRotationRequest)
+  CharacterInfoRequest(message: CharacterInfoRequest)
+  TakeMeHomeRequest(message: TakeMeHomeRequest)
+  TakeLoot(message: TakeLoot)
+  LootVacuum(message: LootVacuum)
+  AccountItemTakeRequest(message: AccountItemTakeRequest)
+  DailyLoginRewardsRequest(message: DailyLoginRewardsRequest)
+  PremiumLockboxKeyRequest(message: PremiumLockboxKeyRequest)
+  GenericUnlockRequest(message: GenericUnlockRequest)
+  GroupInvite(message: GroupInvite)
+  GroupRequestJoin(message: GroupRequestJoin)
+  GroupInviteResponse(message: GroupInviteResponse)
+  GroupLeave(message: GroupLeave)
+  GroupKick(message: GroupKick)
+  GroupPromote(message: GroupPromote)
+  GroupRequestAnswer(message: GroupRequestAnswer)
+  GuildRegister(message: GuildRegister)
+  GuildInviteResponse(message: GuildInviteResponse)
+  GuildOperationRequest(message: GuildOperationRequest)
+  MailSend(message: MailSend)
+  MailOpen(message: MailOpen)
+  MailDelete(message: MailDelete)
+  MailTakeItem(message: MailTakeItem)
+  MailTakeCredits(message: MailTakeCredits)
+  BugReport(message: BugReport)
+  Suggestion(message: Suggestion)
+  PlayerReport(message: PlayerReport)
+  RandomRollRequest(message: RandomRollRequest)
+  FlightPurchaseRequest(message: FlightPurchaseRequest)
+  RapidTransportRequest(message: RapidTransportRequest)
+  ChairSitRequest(message: ChairSitRequest)
+  EmoteRequest(message: EmoteRequest)
+  InstanceSettingsChosen(message: InstanceSettingsChosen)
+  InstanceSettingsClosed(message: InstanceSettingsClosed)
+}
+
+/// The message as its feature's.
+pub fn of(message: ClientMessage) -> ClientRequest {
+  case message {
+    client_message.TradeItemAdd(message:) ->
+      Trade(trade_asked.TradeItemAdd(message:))
+    client_message.TradeCommit(message:) ->
+      Trade(trade_asked.TradeCommit(message:))
+    client_message.TradeItemRemove(message:) ->
+      Trade(trade_asked.TradeItemRemove(message:))
+    client_message.TradeMoneySet(message:) ->
+      Trade(trade_asked.TradeMoneySet(message:))
+    client_message.TradeCancel(message:) ->
+      Trade(trade_asked.TradeCancel(message:))
+    client_message.TradeAccept(message:) ->
+      Trade(trade_asked.TradeAccept(message:))
+    client_message.TradeDecline(message:) ->
+      Trade(trade_asked.TradeDecline(message:))
+    client_message.TradeInvite(message:) ->
+      Trade(trade_asked.TradeInvite(message:))
+    client_message.Ping(message:) -> Ping(message:)
+    client_message.Pong(message:) -> Pong(message:)
+    client_message.CloseNotice(message:) -> CloseNotice(message:)
+    client_message.LoginRequest(message:) -> LoginRequest(message:)
+    client_message.GameHelloReply(message:) -> GameHelloReply(message:)
+    client_message.CharacterSelectStart(message:) ->
+      CharacterSelectStart(message:)
+    client_message.RealmSelectStart(message:) -> RealmSelectStart(message:)
+    client_message.ClientWrapper(message:) -> ClientWrapper(message:)
+    client_message.WorldMessage(message:) -> WorldMessage(message:)
+    client_message.CreateCharacter(message:) -> CreateCharacter(message:)
+    client_message.CreateCharacterCarrier(message:) ->
+      CreateCharacterCarrier(message:)
+    client_message.BagItemToBank(message:) -> BagItemToBank(message:)
+    client_message.PlayCharacter(message:) -> PlayCharacter(message:)
+    client_message.DeleteCharacter(message:) -> DeleteCharacter(message:)
+    client_message.RenameCharacter(message:) -> RenameCharacter(message:)
+    client_message.ChooseRealm(message:) -> ChooseRealm(message:)
+    client_message.CombatLogFlag(message:) -> CombatLogFlag(message:)
+    client_message.CombatLogKinds(message:) -> CombatLogKinds(message:)
+    client_message.QuestAccept(message:) -> QuestAccept(message:)
+    client_message.QuestTurnIn(message:) -> QuestTurnIn(message:)
+    client_message.QuestRetry(message:) -> QuestRetry(message:)
+    client_message.QuestAbandon(message:) -> QuestAbandon(message:)
+    client_message.QuestMention(message:) -> QuestMention(message:)
+    client_message.QuestIgnore(message:) -> QuestIgnore(message:)
+    client_message.QuestTrack(message:) -> QuestTrack(message:)
+    client_message.PathChangeRequest(message:) -> PathChangeRequest(message:)
+    client_message.PathUnlockRequest(message:) -> PathUnlockRequest(message:)
+    client_message.ClientControlEchoed(message:) ->
+      ClientControlEchoed(message:)
+    client_message.TerrainLoaded(message:) -> TerrainLoaded(message:)
+    client_message.CampRequest(message:) -> CampRequest(message:)
+    client_message.CampFinished(message:) -> CampFinished(message:)
+    client_message.PlayerMovement(message:) -> PlayerMovement(message:)
+    client_message.WorldZoneChanged(message:) -> WorldZoneChanged(message:)
+    client_message.WorldEntryOptions(message:) -> WorldEntryOptions(message:)
+    client_message.MoveSpeedSetting(message:) -> MoveSpeedSetting(message:)
+    client_message.Sprint(message:) -> Sprint(message:)
+    client_message.ToggleWeapons(message:) -> ToggleWeapons(message:)
+    client_message.ImpactSeverity(message:) -> ImpactSeverity(message:)
+    client_message.FellBelowFloor(message:) -> FellBelowFloor(message:)
+    client_message.SendChatLine(message:) -> SendChatLine(message:)
+    client_message.SendWhisper(message:) -> SendWhisper(message:)
+    client_message.WhoRequest(message:) -> WhoRequest(message:)
+    client_message.CastAbility(message:) -> CastAbility(message:)
+    client_message.CastAbilityAtPoint(message:) -> CastAbilityAtPoint(message:)
+    client_message.CastActivate(message:) -> CastActivate(message:)
+    client_message.CastBindPoint(message:) -> CastBindPoint(message:)
+    client_message.ItemUse(message:) -> ItemUse(message:)
+    client_message.CastObjectiveAbility(message:) ->
+      CastObjectiveAbility(message:)
+    client_message.ClientActivateUnit(message:) -> ClientActivateUnit(message:)
+    client_message.ClientSetTarget(message:) -> ClientSetTarget(message:)
+    client_message.AbilityHold(message:) -> AbilityHold(message:)
+    client_message.ClientDefaultAttack(message:) ->
+      ClientDefaultAttack(message:)
+    client_message.ItemMove(message:) -> ItemMove(message:)
+    client_message.ItemSplit(message:) -> ItemSplit(message:)
+    client_message.ItemDelete(message:) -> ItemDelete(message:)
+    client_message.ItemSalvageRequest(message:) -> ItemSalvageRequest(message:)
+    client_message.SupplySatchelMoveIn(message:) ->
+      SupplySatchelMoveIn(message:)
+    client_message.SupplySatchelMoveOut(message:) ->
+      SupplySatchelMoveOut(message:)
+    client_message.AmpResetRequest(message:) -> AmpResetRequest(message:)
+    client_message.ActionSetSwitchRequest(message:) ->
+      ActionSetSwitchRequest(message:)
+    client_message.ActionSetSave(message:) -> ActionSetSave(message:)
+    client_message.Dash(message:) -> Dash(message:)
+    client_message.DashPress(message:) -> DashPress(message:)
+    client_message.InnateIndexChosen(message:) -> InnateIndexChosen(message:)
+    client_message.ReplayLevelUp(message:) -> ReplayLevelUp(message:)
+    client_message.CancelCast(message:) -> CancelCast(message:)
+    client_message.CancelBuff(message:) -> CancelBuff(message:)
+    client_message.ClientSideInteractionResult(message:) ->
+      ClientSideInteractionResult(message:)
+    client_message.StuckRecall(message:) -> StuckRecall(message:)
+    client_message.ChooseResurrection(message:) -> ChooseResurrection(message:)
+    client_message.WatchdogReport(message:) -> WatchdogReport(message:)
+    client_message.FrameTimeReport(message:) -> FrameTimeReport(message:)
+    client_message.NetworkReport(message:) -> NetworkReport(message:)
+    client_message.GraphicsReport(message:) -> GraphicsReport(message:)
+    client_message.StatisticEvent(message:) -> StatisticEvent(message:)
+    client_message.PreGameActivity(message:) -> PreGameActivity(message:)
+    client_message.ClientOption(message:) -> ClientOption(message:)
+    client_message.ScanbotRequest(message:) -> ScanbotRequest(message:)
+    client_message.OwnAuctionsRequest(message:) -> OwnAuctionsRequest(message:)
+    client_message.OwnCommodityOrdersRequest(message:) ->
+      OwnCommodityOrdersRequest(message:)
+    client_message.CreddExchangeRequest(message:) ->
+      CreddExchangeRequest(message:)
+    client_message.InputKeySetRequest(message:) -> InputKeySetRequest(message:)
+    client_message.InputKeySet(message:) -> InputKeySet(message:)
+    client_message.InputKeySetSelect(message:) -> InputKeySetSelect(message:)
+    client_message.InteractionRequest(message:) -> InteractionRequest(message:)
+    client_message.DialogResponsesShown(message:) ->
+      DialogResponsesShown(message:)
+    client_message.VendorPurchase(message:) -> VendorPurchase(message:)
+    client_message.VendorSale(message:) -> VendorSale(message:)
+    client_message.VendorBuyback(message:) -> VendorBuyback(message:)
+    client_message.VendorSellJunk(message:) -> VendorSellJunk(message:)
+    client_message.TradeskillAdditiveAdd(message:) ->
+      TradeskillAdditiveAdd(message:)
+    client_message.TradeskillCraftAbandon(message:) ->
+      TradeskillCraftAbandon(message:)
+    client_message.TradeskillGridFinish(message:) ->
+      TradeskillGridFinish(message:)
+    client_message.TradeskillGridCraft(message:) ->
+      TradeskillGridCraft(message:)
+    client_message.TradeskillCraft(message:) -> TradeskillCraft(message:)
+    client_message.TradeskillLearn(message:) -> TradeskillLearn(message:)
+    client_message.ChallengeChoice(message:) -> ChallengeChoice(message:)
+    client_message.FriendshipAddRequest(message:) ->
+      FriendshipAddRequest(message:)
+    client_message.FriendshipRemoveByIdentity(message:) ->
+      FriendshipRemoveByIdentity(message:)
+    client_message.FriendshipRemoveByName(message:) ->
+      FriendshipRemoveByName(message:)
+    client_message.FriendshipInviteResponse(message:) ->
+      FriendshipInviteResponse(message:)
+    client_message.FriendshipInvitesSeen(message:) ->
+      FriendshipInvitesSeen(message:)
+    client_message.FriendshipSetNote(message:) -> FriendshipSetNote(message:)
+    client_message.FriendshipAddByIdentity(message:) ->
+      FriendshipAddByIdentity(message:)
+    client_message.TitleShowRequest(message:) -> TitleShowRequest(message:)
+    client_message.RewardTrackClaimRequest(message:) ->
+      RewardTrackClaimRequest(message:)
+    client_message.RewardRotationRequest(message:) ->
+      RewardRotationRequest(message:)
+    client_message.CharacterInfoRequest(message:) ->
+      CharacterInfoRequest(message:)
+    client_message.TakeMeHomeRequest(message:) -> TakeMeHomeRequest(message:)
+    client_message.TakeLoot(message:) -> TakeLoot(message:)
+    client_message.LootVacuum(message:) -> LootVacuum(message:)
+    client_message.AccountItemTakeRequest(message:) ->
+      AccountItemTakeRequest(message:)
+    client_message.DailyLoginRewardsRequest(message:) ->
+      DailyLoginRewardsRequest(message:)
+    client_message.PremiumLockboxKeyRequest(message:) ->
+      PremiumLockboxKeyRequest(message:)
+    client_message.GenericUnlockRequest(message:) ->
+      GenericUnlockRequest(message:)
+    client_message.GroupInvite(message:) -> GroupInvite(message:)
+    client_message.GroupRequestJoin(message:) -> GroupRequestJoin(message:)
+    client_message.GroupInviteResponse(message:) ->
+      GroupInviteResponse(message:)
+    client_message.GroupLeave(message:) -> GroupLeave(message:)
+    client_message.GroupKick(message:) -> GroupKick(message:)
+    client_message.GroupPromote(message:) -> GroupPromote(message:)
+    client_message.GroupRequestAnswer(message:) -> GroupRequestAnswer(message:)
+    client_message.GuildRegister(message:) -> GuildRegister(message:)
+    client_message.GuildInviteResponse(message:) ->
+      GuildInviteResponse(message:)
+    client_message.GuildOperationRequest(message:) ->
+      GuildOperationRequest(message:)
+    client_message.MailSend(message:) -> MailSend(message:)
+    client_message.MailOpen(message:) -> MailOpen(message:)
+    client_message.MailDelete(message:) -> MailDelete(message:)
+    client_message.MailTakeItem(message:) -> MailTakeItem(message:)
+    client_message.MailTakeCredits(message:) -> MailTakeCredits(message:)
+    client_message.BugReport(message:) -> BugReport(message:)
+    client_message.Suggestion(message:) -> Suggestion(message:)
+    client_message.PlayerReport(message:) -> PlayerReport(message:)
+    client_message.RandomRollRequest(message:) -> RandomRollRequest(message:)
+    client_message.FlightPurchaseRequest(message:) ->
+      FlightPurchaseRequest(message:)
+    client_message.RapidTransportRequest(message:) ->
+      RapidTransportRequest(message:)
+    client_message.ChairSitRequest(message:) -> ChairSitRequest(message:)
+    client_message.EmoteRequest(message:) -> EmoteRequest(message:)
+    client_message.InstanceSettingsChosen(message:) ->
+      InstanceSettingsChosen(message:)
+    client_message.InstanceSettingsClosed(message:) ->
+      InstanceSettingsClosed(message:)
+  }
+}

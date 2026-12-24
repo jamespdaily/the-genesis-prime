@@ -64,6 +64,7 @@ import code_rule/list_file
 import code_rule/repository
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
 import code_rule/syntax
+import genesis_prime/data/message/client_route
 import genesis_prime/link/routing
 import glance
 import gleam/dict
@@ -430,7 +431,10 @@ pub type Rule {
   QuestViewBuilder
   /// A character feature's `take` reads a unit fact no row taken after the unit names;
   /// `rows` are the owner and `reads` of each routing row the feature's messages have.
-  UnitFacts(feature: String, rows: List(#(routing.Owner, List(routing.Fact))))
+  UnitFacts(
+    feature: String,
+    rows: List(#(routing.Owner, List(client_route.Fact))),
+  )
   /// The rule module of an owner decodes no client message and names no decode error.
   NoDecode(owner: routing.Owner, enforced: List(routing.Owner))
   /// A service started without `directory: service.no_asks,`, whose module is no asker.
@@ -647,10 +651,18 @@ pub const unit_fact_features = [
   #("character/challenge/challenge", [0x00C5]),
   #("character/account_inventory", [0x0839]),
   #("character/who_list", [0x0959]),
-  #("character/trade/trade", [
-    0x0192, 0x018C, 0x0191, 0x018F, 0x018D, 0x0190, 0x0194, 0x0197,
-  ]),
 ]
+
+/// `unit_fact_features` and the features whose messages name them in the message schema, each
+/// with the ids of its messages.
+pub fn feature_messages() -> List(#(String, List(Int))) {
+  let trade =
+    list.filter(client_route.after_unit, fn(route) {
+      route.feature == client_route.Trade
+    })
+    |> list.map(fn(route) { route.message_id })
+  list.append(unit_fact_features, [#("character/trade/trade", trade)])
+}
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it
 /// answers and sends (`Outgoing`, `Notice`, `NotJoined`, `NotSummoned`) and the payloads a
@@ -722,7 +734,7 @@ pub fn rules() -> List(Rule) {
       ),
     ],
     [rewrap_rule()],
-    list.map(unit_fact_features, fn(feature) {
+    list.map(feature_messages(), fn(feature) {
       UnitFacts(
         feature: feature.0,
         rows: list.map(feature.1, fn(message_id) {
@@ -1027,7 +1039,7 @@ fn view_builder_breaches(files files: List(SourceFile)) -> List(Breach) {
 /// breach.
 fn unit_facts_breaches(
   file file: SourceFile,
-  rows rows: List(#(routing.Owner, List(routing.Fact))),
+  rows rows: List(#(routing.Owner, List(client_route.Fact))),
 ) -> List(Breach) {
   case list.any(rows, fn(row) { is_the_characters(row.0) }) {
     False -> []
@@ -1080,28 +1092,28 @@ fn is_a_take(name: String) -> Bool {
 fn facts_taken(
   function: glance.Function,
   body body: String,
-) -> List(#(routing.Fact, String)) {
+) -> List(#(client_route.Fact, String)) {
   list.flat_map(function.parameters, fn(parameter) {
     case parameter.label {
-      Some("picture") -> [#(routing.PictureFact, "picture")]
+      Some("picture") -> [#(client_route.PictureFact, "picture")]
       Some("facts") ->
         list.flatten([
-          [#(routing.PictureFact, "facts")],
+          [#(client_route.PictureFact, "facts")],
           case string.contains(body, "facts.life") {
-            True -> [#(routing.LifeFact, "life of the facts")]
+            True -> [#(client_route.LifeFact, "life of the facts")]
             False -> []
           },
           case string.contains(body, "facts.place") {
-            True -> [#(routing.PlaceFact, "place of the facts")]
+            True -> [#(client_route.PlaceFact, "place of the facts")]
             False -> []
           },
           case string.contains(body, "facts.control") {
-            True -> [#(routing.ControlFact, "control of the facts")]
+            True -> [#(client_route.ControlFact, "control of the facts")]
             False -> []
           },
         ])
-      Some("life") -> [#(routing.LifeFact, "life")]
-      Some("place") -> [#(routing.PlaceFact, "place")]
+      Some("life") -> [#(client_route.LifeFact, "life")]
+      Some("place") -> [#(client_route.PlaceFact, "place")]
       _ -> []
     }
   })

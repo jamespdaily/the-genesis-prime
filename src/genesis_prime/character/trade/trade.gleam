@@ -65,6 +65,10 @@ import genesis_prime/character/item/giving
 import genesis_prime/character/item/inventory
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/trade_asked.{
+  type TradeAsked, TradeAccept, TradeCancel, TradeCommit, TradeDecline,
+  TradeInvite, TradeItemAdd, TradeItemRemove, TradeMoneySet,
+}
 import genesis_prime/data/message/trade_invited.{TradeInvited}
 import genesis_prime/data/message/trade_item_added.{TradeItemAdded}
 import genesis_prime/data/message/trade_item_removed.{TradeItemRemoved}
@@ -161,26 +165,6 @@ type Deal {
   )
 }
 
-/// What the client asked of a trade.
-pub type Asked {
-  /// 0x192.
-  Invites(partner_unit_id: Int)
-  /// 0x18c.
-  Accepts
-  /// 0x191.
-  Declines
-  /// 0x18f.
-  Cancels
-  /// 0x18d.
-  AddsItem(item_guid: Int)
-  /// 0x194.
-  RemovesItem(item_guid: Int)
-  /// 0x197: the credits this side offers in all.
-  SetsMoney(amount: Int)
-  /// 0x190, which commits or takes the commit back.
-  Commits
-}
-
 /// What the feature reads of the character, its connection and its unit: `facts` as the unit
 /// read them for the message, `riding` whether the player rides a taxi or a vehicle, and
 /// `ignored` the ids of the characters of this realm it ignores.
@@ -258,7 +242,7 @@ pub fn asked(
   trade state: State,
   player player: Player,
   holdings holdings: Holdings,
-  asked asked: Asked,
+  asked asked: TradeAsked,
   now now: Now,
 ) -> #(State, List(Effect)) {
   case state {
@@ -271,14 +255,14 @@ pub fn asked(
     Left ->
       case asked {
         // The client made a record as it sent this, and only the end flag frees it.
-        Invites(..) -> #(Left, [result_frame(PlayerLoggedOut)])
-        Accepts
-        | Declines
-        | Cancels
-        | AddsItem(..)
-        | RemovesItem(..)
-        | SetsMoney(..)
-        | Commits -> #(Left, [])
+        TradeInvite(..) -> #(Left, [result_frame(PlayerLoggedOut)])
+        TradeAccept(..)
+        | TradeDecline(..)
+        | TradeCancel(..)
+        | TradeItemAdd(..)
+        | TradeItemRemove(..)
+        | TradeMoneySet(..)
+        | TradeCommit(..) -> #(Left, [])
       }
   }
 }
@@ -301,43 +285,43 @@ fn asked_in_world(
   trade: Trade,
   player: Player,
   holdings: Holdings,
-  asked: Asked,
+  asked: TradeAsked,
   now: Now,
 ) -> #(Trade, List(Effect)) {
   let connection = player.connection
   case asked {
-    Invites(partner_unit_id:) -> invites(trade, player, partner_unit_id)
-    Accepts -> told_of_held(trade, player, Accept)
-    Declines -> told_of_held(trade, player, Decline)
-    Cancels -> {
+    TradeInvite(message:) -> invites(trade, player, message.partner_unit_id)
+    TradeAccept(..) -> told_of_held(trade, player, Accept)
+    TradeDecline(..) -> told_of_held(trade, player, Decline)
+    TradeCancel(..) -> {
       let #(trade, told) = told_of_held(trade, player, Cancel)
       let record =
         option.map(trade.record, fn(record) { Record(..record, waiting: None) })
       #(Trade(..trade, record:), told)
     }
-    AddsItem(item_guid:) ->
+    TradeItemAdd(message:) ->
       on_deal(trade, fn(_, invite, deal) {
         use <- bool.guard(
           !beside_partner(trade, player),
           #(deal, [result_frame(ErrorAddingItem)]),
         )
-        adds(connection, holdings, invite, deal, item_guid)
+        adds(connection, holdings, invite, deal, message.item_guid)
       })
-    RemovesItem(item_guid:) ->
+    TradeItemRemove(message:) ->
       on_deal(trade, fn(_, invite, deal) {
-        removes(connection, invite, deal, item_guid)
+        removes(connection, invite, deal, message.item_guid)
       })
-    SetsMoney(amount:) ->
+    TradeMoneySet(message:) ->
       on_deal(trade, fn(_, invite, deal) {
         use <- bool.guard(
-          amount > holdings.credits || !beside_partner(trade, player),
+          message.amount > holdings.credits || !beside_partner(trade, player),
           #(deal, [result_frame(ErrorAddingItem)]),
         )
-        #(Deal(..deal, credits: amount), [
-          tell_trades(connection, OfferCredits(invite:, amount:)),
+        #(Deal(..deal, credits: message.amount), [
+          tell_trades(connection, OfferCredits(invite:, amount: message.amount)),
         ])
       })
-    Commits ->
+    TradeCommit(..) ->
       on_deal(trade, fn(_, invite, deal) {
         let waits = case deal.changed_at_ms {
           Some(at) -> now.monotonic_ms - at < commit_wait_ms

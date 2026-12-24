@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ROUTING = "src/genesis_prime/link/routing.gleam"
 SCHEMA = "src/genesis_prime/data/message/schema.toml"
 CLIENT = "src/genesis_prime/data/message/client_message.gleam"
+REQUEST = "src/genesis_prime/data/message/client_request.gleam"
 SERVER = "src/genesis_prime/data/message/server_message.gleam"
 SQL = "src/genesis_prime/platform/store/sql.gleam"
 INTENT = "src/genesis_prime/connection/intent.gleam"
@@ -185,6 +186,10 @@ CLIENT_KINDS = {
     r"^    [A-Za-z0-9]+\(\.\.\) -> \w+\.message_id$": "    {V}(..) -> {v}.message_id",
     r'^    [A-Za-z0-9]+\(\.\.\) -> "\w+"$': '    {V}(..) -> "{v}"',
 }
+REQUEST_KINDS = {
+    r"^  [A-Z][A-Za-z0-9]*\(message: [A-Z][A-Za-z0-9]*\)$": "  {V}(message: {V})",
+    r"^    client_message\.\w+\(message:\) -> \w+\(message:\)$": "    client_message.{V}(message:) -> {V}(message:)",
+}
 SERVER_KINDS = {
     r"^  [A-Z][A-Za-z0-9]*\(message: [A-Z][A-Za-z0-9]*\)$": "  {V}(message: {V})",
     r"^    0x[0-9A-F]{4} -> decoded\(body, message_id, \w+\.decode, \w+\)$": (
@@ -230,6 +235,7 @@ def add_step(tree: Tree, step: str, where: str, first_id: int) -> None:
     tree.write(f"src/genesis_prime/data/message/{client}.gleam", message_module(client, ids[0]))
     tree.write(f"src/genesis_prime/data/message/{server}.gleam", message_module(server, ids[1]))
     tree.write(CLIENT, generated(tree.read(CLIENT), CLIENT_KINDS, client, client, ids[0], where))
+    tree.write(REQUEST, generated(tree.read(REQUEST), REQUEST_KINDS, client, client, ids[0], where))
     tree.write(SERVER, generated(tree.read(SERVER), SERVER_KINDS, server, server, ids[1], where))
 
     # The client message's own test: its import and its sample.
@@ -246,7 +252,7 @@ def add_step(tree: Tree, step: str, where: str, first_id: int) -> None:
 
     # The two exhaustive lists of client messages, the generated `inner_frame` and the hand-written
     # one of the intent module: the new one joins a group of alternatives.
-    for path, module, tail in ((CLIENT, "", "None"), (INTENT, "client_message.", "Outside")):
+    for path, module, tail in ((CLIENT, "", "None"), (INTENT, "client_request.", "Outside")):
         text = tree.read(path)
         arm = rf"^    \| {re.escape(module)}\w+\(\.\.\)"
         if where == MID:
@@ -342,7 +348,7 @@ def git(path: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
 
 
 EDITED = (
-    ROUTING, SCHEMA, CLIENT, SERVER, SQL, INTENT, CLIENT_TEST, ROUTING_TEST, IMPORT_RULE, NAMED_SCHEMAS, FACTS, WHOLE_SERVER,
+    ROUTING, SCHEMA, CLIENT, REQUEST, SERVER, SQL, INTENT, CLIENT_TEST, ROUTING_TEST, IMPORT_RULE, NAMED_SCHEMAS, FACTS, WHOLE_SERVER,
     ".gitattributes",
 )
 
@@ -447,6 +453,7 @@ class TwoStepsMergeTest(unittest.TestCase):
             for step, _, _ in STEPS:
                 self.assertIn(f'name = "{step}_request"', tree.read(SCHEMA))
                 self.assertIn(f"{camel(step)}Request(..)", tree.read(CLIENT))
+                self.assertIn(f"client_message.{camel(step)}Request(message:)", tree.read(REQUEST))
                 self.assertIn(f"{camel(step)}Reply(..)", tree.read(SERVER))
                 self.assertIn(f"Row({step}_request.message_id", tree.read(ROUTING))
                 self.assertIn(f'"character_{step}"', tree.read(NAMED_SCHEMAS))
