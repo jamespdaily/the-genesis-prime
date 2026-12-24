@@ -72,6 +72,7 @@ import shared/spell/server_proxy_support
 import support/character_support
 import support/character_tables
 import support/connection_rule_support
+import support/item_builder
 import support/novice_tables
 import support/place_support
 import support/quest_plan_support
@@ -745,18 +746,12 @@ pub fn novice_items(character character: Character) -> List(HeldItem) {
     Ok(set) ->
       list.index_map(novice_tables.equipped_of(set:), fn(pair, index) {
         HeldItem(
+          ..item_builder.held_item(),
           item_guid: index + 1,
           item2_id: Item2Id(pair.0),
           location: 0,
           bag_index: pair.1,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
         )
       })
     Error(Nil) -> []

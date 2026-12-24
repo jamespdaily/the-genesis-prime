@@ -64,6 +64,7 @@ import support/character_intent_support
 import support/character_tables
 import support/facts_support
 import support/fixture_tables
+import support/item_builder
 import support/planted_table.{Integer}
 import support/quest_entry_support
 import support/quest_request_support
@@ -133,18 +134,11 @@ fn item(
   bag_index bag_index: Int,
 ) -> HeldItem {
   HeldItem(
-    item_guid: 1,
+    ..item_builder.held_item(),
     item2_id: Item2Id(item2_id),
     location:,
     bag_index:,
     stack_count: 1,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    ),
   )
 }
 

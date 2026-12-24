@@ -47,7 +47,7 @@ import genesis_prime/shared/quest/quest_view
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import gleam/set
 import gleam/string
 import support/character_tables
@@ -55,6 +55,7 @@ import support/client_tables
 import support/content_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
+import support/item_builder
 import support/place_support
 import support/planted_table.{Integer}
 import support/quest_support
@@ -1025,18 +1026,10 @@ pub fn the_mining_expedition_equip_objective_completes_after_the_collects_test()
     as "before the collects the script waits"
   let five =
     HeldItem(
-      item_guid: 1,
+      ..item_builder.held_item(),
       item2_id: Item2Id(175),
       location: 1,
-      bag_index: 0,
       stack_count: 5,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: option.None,
-        refund: None,
-      ),
     )
   let done = settled_with(log:, tables:, items: [five], held: [])
   assert done.effects

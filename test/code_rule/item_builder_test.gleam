@@ -6,8 +6,12 @@
 //// call, and the client's `data/message/held_item.HeldItem` is another record.
 
 import code_rule/planted
-import code_rule/source.{type Breach, type SourceFile}
+import code_rule/source.{type Breach, type SourceFile, Breach}
+import code_rule/syntax
+import glance
+import gleam/int
 import gleam/list
+import gleam/option.{None}
 import tools/owned_test
 import unitest
 
@@ -16,7 +20,7 @@ const full_writers = [
   #("test/support/item_builder.gleam", "the builder"),
   #(
     "test/platform/store/account_store_test.gleam",
-    "save and load: every field it saves and reads back is named, so one the store does not save fails",
+    "save and load: each record it saves or reads back names every field",
   ),
   #(
     "test/platform/store/mail_goods_store_test.gleam",
@@ -24,17 +28,56 @@ const full_writers = [
   ),
   #(
     "test/platform/store/satchel_move_store_test.gleam",
-    "the store's satchel moves: the items a save answers are named field by field",
+    "a store test file: the items its satchel moves start from name every field",
   ),
   #(
     "test/support/mail_store_support.gleam",
-    "save and load: the record of the row its insert writes, which the mail tests read back",
+    "save and load: the record of the row its insert writes",
   ),
 ]
 
-/// Each call in the file of the store's `HeldItem` or `ItemWords` constructor.
-fn breaches(_file: SourceFile) -> List(Breach) {
-  []
+/// Each call in the file of the store's `HeldItem` or `ItemWords` constructor, in a function or
+/// in a constant. A call with `..` is a record update and no call.
+fn breaches(file: SourceFile) -> List(Breach) {
+  let module = with_constants_walked(syntax.parse(file))
+  let constructors =
+    syntax.references_to(
+      module:,
+      from: ["genesis_prime/platform/store/store"],
+      named: ["HeldItem", "ItemWords"],
+    )
+    |> list.map(syntax.location_of)
+  syntax.calls(module)
+  |> list.filter(fn(call) { list.contains(constructors, call.function) })
+  |> list.map(fn(call) {
+    Breach(
+      path: file.path,
+      line: syntax.line_of(file.text, call.function.start),
+      rule: "a held item or its words written in full",
+    )
+  })
+  |> list.sort(fn(first, second) { int.compare(first.line, second.line) })
+}
+
+/// The module with each constant's value as the body of a function too, because the walk of
+/// `syntax` reads functions only.
+fn with_constants_walked(module: glance.Module) -> glance.Module {
+  let walked =
+    list.map(module.constants, fn(constant) {
+      let glance.Definition(attributes:, definition:) = constant
+      glance.Definition(
+        attributes:,
+        definition: glance.Function(
+          location: definition.location,
+          name: definition.name,
+          publicity: definition.publicity,
+          parameters: [],
+          return: None,
+          body: [glance.Expression(definition.value)],
+        ),
+      )
+    })
+  glance.Module(..module, functions: list.append(module.functions, walked))
 }
 
 pub fn no_test_writes_a_held_item_or_its_words_in_full_test() -> Nil {

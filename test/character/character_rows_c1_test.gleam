@@ -974,11 +974,9 @@ pub fn dev_command_rows_2_test() -> Nil {
         bag_index: 0,
         stack_count: 1,
         words: store.ItemWords(
-          random_stats: 0,
+          ..store.plain_words,
           charges: 1,
-          item_flags: 0,
           expires_at_unix_ms: expires,
-          refund: None,
         ),
       ),
     ]

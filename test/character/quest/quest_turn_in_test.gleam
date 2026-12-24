@@ -55,6 +55,7 @@ import gleam/string
 import support/character_support
 import support/character_tables
 import support/game_connection_support as connection_support
+import support/item_builder
 import support/planted_table.{Float, Integer}
 import support/quest_support
 import support/quest_walker_support
@@ -951,37 +952,19 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
           location: 1,
           bag_index: 2,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.plain_words,
         ),
         NewStack(
           location: 1,
           bag_index: 3,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.plain_words,
         ),
         NewStack(
           location: 1,
           bag_index: 4,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.plain_words,
         ),
       ]),
       Placed(
@@ -992,25 +975,13 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
             location: 1,
             bag_index: 5,
             stack_count: 100,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
+            words: store.plain_words,
           ),
           NewStack(
             location: 1,
             bag_index: 6,
             stack_count: 40,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
+            words: store.plain_words,
           ),
         ],
       ),
@@ -1037,61 +1008,31 @@ pub fn reward_items_fill_stacks_then_lowest_free_slots_test() -> Nil {
           location: 1,
           bag_index: 0,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.plain_words,
         ),
         NewStack(
           location: 1,
           bag_index: 1,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.plain_words,
         ),
         NewStack(
           location: 1,
           bag_index: 2,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.plain_words,
         ),
         NewStack(
           location: 1,
           bag_index: 3,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.plain_words,
         ),
         NewStack(
           location: 1,
           bag_index: 4,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.plain_words,
         ),
       ]),
     ]
@@ -1213,30 +1154,18 @@ pub fn a_quest_reward_with_random_stats_is_made_rolled_test() -> Nil {
           location: 1,
           bag_index: 0,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: word,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.ItemWords(..store.plain_words, random_stats: word),
         ),
       ]),
     ]
     as "the reward is placed once, its stack carrying the rolled word"
   let made =
     HeldItem(
-      item_guid: 900,
-      item2_id: Item2Id(48_169),
-      location: 1,
-      bag_index: 0,
-      stack_count: 1,
+      ..support.in_bag(guid: 900, item2_id: 48_169, index: 0, count: 1),
       words: store.ItemWords(
+        ..store.plain_words,
         random_stats: word,
         charges: 3,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
       ),
     )
   let assert quest_turn_in.Saved(items:, rewards:, ..) =
@@ -1526,13 +1455,7 @@ pub fn a_server_completion_of_a_quest_with_a_reward_choice_gives_only_its_fixed_
           location: 1,
           bag_index: 0,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.plain_words,
         ),
       ]),
     ]
@@ -1548,18 +1471,12 @@ pub fn a_server_completion_of_a_quest_with_a_reward_choice_gives_only_its_fixed_
         credits: 0,
         made: [
           HeldItem(
+            ..item_builder.held_item(),
             item_guid: 900,
             item2_id: Item2Id(179),
             location: 1,
             bag_index: 0,
             stack_count: 1,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
           ),
         ],
         account_currencies: [],
@@ -1594,35 +1511,12 @@ pub fn a_server_completion_answered_saved_ends_with_0x35c_state_3_test() -> Nil 
     support.server_asked(scene: support.scene(quest_id: 5859), tables:)
   let made =
     list.index_map(turn_in.placed, fn(one, index) {
-      let assert [
-        NewStack(
-          location:,
-          bag_index:,
-          stack_count:,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges:,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
-        ),
-      ] = one.make
+      let assert [stack] = one.make
         as "one stack of each, the Item2s' counts being 1"
-      HeldItem(
-        item_guid: 900 + index,
-        item2_id: one.item2_id,
-        location:,
-        bag_index:,
-        stack_count:,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges:,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-          refund: None,
-        ),
-      )
+      assert stack.words
+        == store.ItemWords(..store.plain_words, charges: stack.words.charges)
+        as "the reward's stack holds its charges and no other word"
+      item_builder.made(item_guid: 900 + index, item2_id: one.item2_id, stack:)
     })
   let assert quest_turn_in.Saved(rewards:, then:, ..) =
     quest_turn_in.answered(

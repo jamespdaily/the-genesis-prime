@@ -30,6 +30,7 @@ import gleam/option.{type Option, None}
 import gleam/result
 import gleam/set
 import support/fixture_tables
+import support/item_builder
 import support/quest_support
 
 /// A Prerequisite row with these conditions, as (type, comparison, objectId,
@@ -742,18 +743,12 @@ pub fn with_achievements(
 
 fn held(item item: #(Int, Int), index index: Int) -> HeldItem {
   HeldItem(
+    ..item_builder.held_item(),
     item_guid: index + 1,
     item2_id: Item2Id(item.0),
     location: item.1,
     bag_index: index,
     stack_count: 1,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    ),
   )
 }
 

@@ -76,6 +76,7 @@ import support/character_support
 import support/character_tables
 import support/fixture_tables
 import support/game_connection_support
+import support/item_builder
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -92,18 +93,12 @@ fn held() -> List(HeldItem) {
     as "the chest slot is bag index 0, the lowest bit of its slot flags"
   list.append(worn, [
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 8,
       item2_id: chest.item2_id,
       location: 1,
       bag_index: 0,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     ),
   ])
 }
@@ -518,18 +513,12 @@ pub fn a_move_the_client_would_refuse_is_refused_with_its_code_test() -> Nil {
 fn with_spare(item2_id: Int) -> List(HeldItem) {
   list.append(held(), [
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 9,
       item2_id: Item2Id(item2_id),
       location: 1,
       bag_index: 1,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     ),
   ])
 }
@@ -684,18 +673,12 @@ fn in_bag(
   count count: Int,
 ) -> HeldItem {
   HeldItem(
+    ..item_builder.held_item(),
     item_guid: guid,
     item2_id: Item2Id(item2_id),
     location: 1,
     bag_index: index,
     stack_count: count,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    ),
   )
 }
 
@@ -854,11 +837,11 @@ pub fn a_split_stack_holds_all_the_words_of_its_source_test() -> Nil {
   // charges, flags and moment; the store copies the same words from its own row.
   let words =
     store.ItemWords(
+      ..store.plain_words,
       random_stats: 6,
       charges: 4,
       item_flags: 2,
       expires_at_unix_ms: Some(48_000),
-      refund: None,
     )
   let source =
     HeldItem(
@@ -1299,18 +1282,12 @@ fn worn_with_slot_zero(item2_id: Int) -> List(HeldItem) {
     list.filter(held(), fn(item) { item.location == 0 })
   list.append(worn, [
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 9,
       item2_id: Item2Id(item2_id),
       location: 1,
       bag_index: 0,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     ),
   ])
 }
@@ -1495,32 +1472,20 @@ fn with_two_bags() -> List(HeldItem) {
     list.filter(held(), fn(item) { item.location == 0 })
   list.append(worn, [
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 20,
       item2_id: Item2Id(17_814),
       location: 0,
       bag_index: 17,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     ),
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 21,
       item2_id: Item2Id(17_814),
       location: 1,
       bag_index: 0,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     ),
   ])
 }
@@ -1633,18 +1598,12 @@ fn worn_bag(
   slot slot: Int,
 ) -> HeldItem {
   HeldItem(
+    ..item_builder.held_item(),
     item_guid: guid,
     item2_id: Item2Id(item2_id),
     location: 0,
     bag_index: slot,
     stack_count: 1,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    ),
   )
 }
 

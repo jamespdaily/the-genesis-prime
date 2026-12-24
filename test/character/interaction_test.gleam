@@ -70,6 +70,7 @@ import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
+import support/item_builder
 import support/trainer_support as trainers
 import support/vendor_support
 import tools/owned_test
@@ -239,18 +240,12 @@ fn selling_state_holding(count count: Int) -> game_connection.State {
         credits: 100,
         items: [
           store.HeldItem(
+            ..item_builder.held_item(),
             item_guid: 500,
             item2_id: id.Item2Id(20_791),
             location: 1,
             bag_index: 0,
             stack_count: count,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
           ),
         ],
       ),
@@ -293,16 +288,7 @@ fn sold(
       FromStore(
         store.ForItems(
           store.Sold(amount: credits, words: [
-            store.SoldWord(
-              item_guid: 500,
-              words: store.ItemWords(
-                random_stats: 0,
-                charges: 0,
-                item_flags: 0,
-                expires_at_unix_ms: None,
-                refund: None,
-              ),
-            ),
+            store.SoldWord(item_guid: 500, words: store.plain_words),
           ]),
         ),
       ),
@@ -393,18 +379,12 @@ pub fn the_buyback_list_survives_a_world_change_and_is_empty_after_entering_the_
       credits: 100,
       items: [
         store.HeldItem(
+          ..item_builder.held_item(),
           item_guid: 500,
           item2_id: id.Item2Id(20_791),
           location: 1,
           bag_index: 0,
           stack_count: 5,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
         ),
       ],
     )
@@ -454,16 +434,7 @@ pub fn selling_a_worn_item_sends_0x148_then_0x933_and_0x93a_and_tells_each_viewe
         FromStore(
           store.ForItems(
             store.Sold(amount: 150, words: [
-              store.SoldWord(
-                item_guid: 1,
-                words: store.ItemWords(
-                  random_stats: 0,
-                  charges: 0,
-                  item_flags: 0,
-                  expires_at_unix_ms: None,
-                  refund: None,
-                ),
-              ),
+              store.SoldWord(item_guid: 1, words: store.plain_words),
             ]),
           ),
         ),
@@ -564,17 +535,14 @@ pub fn two_buys_of_a_random_stat_item_on_one_connection_make_different_words_tes
             store.ForItems(
               store.Bought(amount: 900_000, made: [
                 store.HeldItem(
-                  item_guid: guid,
-                  item2_id: id.Item2Id(48_169),
-                  location: stack.location,
-                  bag_index: stack.bag_index,
-                  stack_count: stack.stack_count,
+                  ..item_builder.made(
+                    item_guid: guid,
+                    item2_id: id.Item2Id(48_169),
+                    stack:,
+                  ),
                   words: store.ItemWords(
+                    ..store.plain_words,
                     random_stats: stack.words.random_stats,
-                    charges: 0,
-                    item_flags: 0,
-                    expires_at_unix_ms: None,
-                    refund: None,
                   ),
                 ),
               ]),

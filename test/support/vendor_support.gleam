@@ -28,6 +28,7 @@ import gleam/option
 import shared/creature/spawn_support
 import support/character_tables
 import support/game_connection_support as connection_support
+import support/item_builder
 import support/number_support
 import support/player_state_support
 
@@ -224,18 +225,12 @@ pub fn in_bag(
   count count: Int,
 ) -> HeldItem {
   HeldItem(
+    ..item_builder.held_item(),
     item_guid: guid,
     item2_id: id.Item2Id(item2_id),
     location: 1,
     bag_index: index,
     stack_count: count,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: option.None,
-      refund: option.None,
-    ),
   )
 }
 
@@ -329,18 +324,12 @@ pub fn selling() -> #(game_connection.State, step.ConnectionStep(Request)) {
         credits: 100,
         items: [
           HeldItem(
+            ..item_builder.held_item(),
             item_guid: 500,
             item2_id: id.Item2Id(20_791),
             location: 1,
             bag_index: 0,
             stack_count: 5,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: option.None,
-              refund: option.None,
-            ),
           ),
         ],
       ),
@@ -356,16 +345,7 @@ pub fn sale_saved() -> step.Outcome(Answer) {
     FromStore(
       store.ForItems(
         store.Sold(amount: 102, words: [
-          store.SoldWord(
-            item_guid: 500,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: option.None,
-              refund: option.None,
-            ),
-          ),
+          store.SoldWord(item_guid: 500, words: store.plain_words),
         ]),
       ),
     ),

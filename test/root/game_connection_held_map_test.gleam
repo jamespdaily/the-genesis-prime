@@ -67,6 +67,7 @@ import support/client_tables
 import support/connection_rule_support as support
 import support/fixture_tables
 import support/game_connection_support as connection_support
+import support/item_builder
 import support/place_support
 import support/planted_table.{Integer}
 import support/quest_support
@@ -133,18 +134,12 @@ fn buy_saved() -> step.Outcome(Answer) {
       store.ForItems(
         store.Bought(amount: 33, made: [
           HeldItem(
+            ..item_builder.held_item(),
             item_guid: 900,
             item2_id: Item2Id(14_838),
             location: 1,
             bag_index: 0,
             stack_count: 1,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
           ),
         ]),
       ),

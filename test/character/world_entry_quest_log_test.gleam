@@ -31,11 +31,11 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{HeldItem}
 import gleam/list
-import gleam/option
 import gleam/set
 import gleam/string
 import shared/item/item_charge_support
 import support/character_tables
+import support/item_builder
 import support/message_support
 import support/quest_support
 import tools/owned_test
@@ -91,18 +91,12 @@ pub fn the_play_entry_sends_the_quest_log_after_the_character_state_test() -> Ni
       character:,
       items: list.append(world_entry_support.novice_items(character:), [
         HeldItem(
+          ..item_builder.held_item(),
           item_guid: 6875,
           item2_id: Item2Id(6875),
           location: 1,
           bag_index: 7,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: option.None,
-            refund: option.None,
-          ),
         ),
       ]),
       quests: [
@@ -172,18 +166,12 @@ pub fn login_sends_the_log_with_the_held_count_test() -> Nil {
   // (location 1), so the player has lost seven since the save.
   let items = [
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 6053,
       item2_id: Item2Id(6053),
       location: 1,
       bag_index: 0,
       stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: option.None,
-        refund: option.None,
-      ),
     ),
   ]
   let saved =

@@ -56,6 +56,7 @@ import support/achievement_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
+import support/item_builder
 import support/path_unlock_support
 import support/planted_table.{Integer}
 import support/quest_support
@@ -341,14 +342,7 @@ fn stacks_made(request request: store.ItemsRequest) -> store.ItemsAnswer {
   let placed = the_placing(request:)
   store.StacksMade(
     made: list.map(placed.make, fn(stack) {
-      store.HeldItem(
-        item_guid: made_guid,
-        item2_id: placed.item2_id,
-        location: stack.location,
-        bag_index: stack.bag_index,
-        stack_count: stack.stack_count,
-        words: stack.words,
-      )
+      item_builder.made(item_guid: made_guid, item2_id: placed.item2_id, stack:)
     }),
   )
 }

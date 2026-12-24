@@ -63,6 +63,7 @@ import support/facts_support
 import support/fixture_tables
 import support/friendship_support
 import support/game_connection_support
+import support/item_builder
 import support/place_support
 import support/planted_table.{Integer}
 import tools/owned_test
@@ -446,13 +447,10 @@ pub fn a_take_of_an_item_removes_the_entry_and_answers_ok_before_the_item_test()
     assert frames(outs:) == [] && settled(outs:) == []
       as "nothing is told before the store answers"
     let made = [
-      store.HeldItem(
+      item_builder.made(
         item_guid: 9001,
         item2_id: Item2Id(item2_id),
-        location: new.location,
-        bag_index: new.bag_index,
-        stack_count: new.stack_count,
-        words: new.words,
+        stack: new,
       ),
     ]
     let #(after, outs) =
@@ -1061,10 +1059,10 @@ pub fn an_item_taken_from_the_account_inventory_is_soulbound_test() -> Nil {
   let #(state, rules) = holding(items: [item], currencies: [])
   let held = fn(item_flags) {
     store.HeldItem(
+      ..item_builder.held_item(),
       item_guid: 9002,
       item2_id: Item2Id(7964),
       location: 1,
-      bag_index: 0,
       stack_count: 1,
       words: store.ItemWords(..store.plain_words, item_flags:),
     )

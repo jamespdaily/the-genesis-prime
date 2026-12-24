@@ -158,6 +158,7 @@ import support/character_tables
 import support/client_tables
 import support/connection_rule_support as support
 import support/fixture_tables
+import support/item_builder
 import support/join_support
 import support/map_spawn_support as spawns
 import support/message_support
@@ -4678,34 +4679,18 @@ pub fn turn_in_saved(taken taken: ConnectionStep(Request)) -> Outcome(Answer) {
       store.ForItems(store.TurnedIn(
         credits: credits_after,
         made: list.index_map(placed, fn(one, index) {
-          let assert [
-            store.NewStack(
-              location:,
-              bag_index:,
-              stack_count:,
-              words: store.ItemWords(
-                random_stats: 0,
-                charges:,
-                item_flags: 0,
-                expires_at_unix_ms: None,
-                refund: None,
-              ),
-            ),
-          ] = one.make
+          let assert [stack] = one.make
             as "one stack of each, the Item2s' counts being 1"
-          store.HeldItem(
+          assert stack.words
+            == store.ItemWords(
+              ..store.plain_words,
+              charges: stack.words.charges,
+            )
+            as "the reward's stack holds its charges and no other word"
+          item_builder.made(
             item_guid: 900 + index,
             item2_id: one.item2_id,
-            location:,
-            bag_index:,
-            stack_count:,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges:,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
+            stack:,
           )
         }),
         account_currencies: list.map(account_currencies, fn(change) {

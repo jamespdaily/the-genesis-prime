@@ -129,6 +129,7 @@ import gleam/string
 import shared/creature/spawn_support
 import shared/quest/prerequisite_support
 import support/fixture_tables
+import support/item_builder
 import support/place_support
 import support/planted_table.{Integer}
 import support/quest_support
@@ -1075,18 +1076,12 @@ fn held(
   stack stack_count: Int,
 ) -> store.HeldItem {
   HeldItem(
+    ..item_builder.held_item(),
     item_guid: item * 1000 + location * 10 + bag_index,
     item2_id: Item2Id(item),
     location:,
     bag_index:,
     stack_count:,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    ),
   )
 }
 

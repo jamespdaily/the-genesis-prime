@@ -36,6 +36,7 @@ import gleam/result
 import gleam/set
 import support/character_tables
 import support/fixture_tables
+import support/item_builder
 import support/planted_table.{Integer}
 
 pub const one_time = 2347
@@ -644,18 +645,12 @@ pub fn held_for(
     }
     use item2_id <- result.map(item2_id)
     store.HeldItem(
+      ..item_builder.held_item(),
       item_guid: objective.objective_id,
       item2_id:,
       location: 1,
       bag_index: 0,
       stack_count: objective.count,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     )
   })
 }

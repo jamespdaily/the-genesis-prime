@@ -72,6 +72,7 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/fixture_tables
+import support/item_builder
 import support/path_unlock_support
 import support/place_support
 import support/planted_table.{Integer}
@@ -1021,14 +1022,7 @@ pub fn a_grid_finish_takes_no_materials_and_gives_the_tiers_experience_test() ->
       state: asking,
       bench:,
       answer: store.CraftFinished(made: [
-        store.HeldItem(
-          item_guid: 9100,
-          item2_id:,
-          location: stack.location,
-          bag_index: stack.bag_index,
-          stack_count: stack.stack_count,
-          words: stack.words,
-        ),
+        item_builder.made(item_guid: 9100, item2_id:, stack:),
       ]),
     )
   assert frames(outs: told)

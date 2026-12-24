@@ -49,6 +49,7 @@ import gleam/string
 import qcheck
 import support/character_support
 import support/fixture_tables
+import support/item_builder
 import support/novice_tables.{type Set}
 import support/place_support
 import support/planted_table.{Integer}
@@ -70,18 +71,11 @@ fn armor_of(class_id class_id: Int) -> Float {
 fn held_at(set set: Set, location location: Int) -> List(HeldItem) {
   list.index_map(novice_tables.equipped_of(set:), fn(pair, index) {
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: index + 1,
       item2_id: Item2Id(pair.0),
       location:,
       bag_index: pair.1,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     )
   })
 }
@@ -318,18 +312,10 @@ pub fn a_worn_item_with_an_unread_branch_warns_with_the_reason_and_no_issue_test
       let worn =
         gear.of_items(tables:, level: 1, items: [
           HeldItem(
-            item_guid: 1,
+            ..item_builder.held_item(),
             item2_id: Item2Id(99_001),
             location: 0,
             bag_index: 0,
-            stack_count: 1,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
           ),
         ])
       assert worn.properties == nothing as "a PvP item gives no properties"
@@ -365,18 +351,10 @@ pub fn a_worn_item_with_an_unread_branch_warns_with_the_reason_and_no_issue_test
       let worn =
         gear.of_items(tables:, level: 1, items: [
           HeldItem(
-            item_guid: 1,
+            ..item_builder.held_item(),
             item2_id: Item2Id(99_001),
             location: 0,
             bag_index: 0,
-            stack_count: 1,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
           ),
         ])
       assert worn.properties == nothing
@@ -477,18 +455,10 @@ pub fn an_item_whose_display_row_is_missing_is_not_drawn_and_gives_one_warning_t
       let worn =
         gear.of_items(tables:, level: 1, items: [
           HeldItem(
-            item_guid: 1,
+            ..item_builder.held_item(),
             item2_id: Item2Id(99_001),
             location: 0,
             bag_index: 0,
-            stack_count: 1,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
           ),
         ])
       assert worn.visuals == []
@@ -510,18 +480,10 @@ pub fn an_item_whose_display_row_is_missing_is_not_drawn_and_gives_one_warning_t
       let worn =
         gear.of_items(tables:, level: 1, items: [
           HeldItem(
-            item_guid: 1,
+            ..item_builder.held_item(),
             item2_id: Item2Id(99_001),
             location: 0,
             bag_index: 0,
-            stack_count: 1,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
           ),
         ])
       assert worn.visuals == [] as "an item with no display is not drawn"
@@ -602,18 +564,11 @@ pub fn a_budget_base_health_adds_to_the_maximum_health_test() -> Nil {
 fn one_rolled(random_stats random_stats: Int) -> List(HeldItem) {
   [
     HeldItem(
-      item_guid: 1,
+      ..item_builder.held_item(),
       item2_id: Item2Id(fixture_tables.root("Item2", 48_169)),
       location: 0,
       bag_index: 10,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats:,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+      words: store.ItemWords(..store.plain_words, random_stats:),
     ),
   ]
 }

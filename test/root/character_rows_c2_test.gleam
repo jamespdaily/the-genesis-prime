@@ -65,7 +65,7 @@ import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId, LogError, TimerId}
 import genesis_prime/platform/store/store.{
-  AccountId, ForItems, HeldItem, ItemMove, ItemWords, MoveItems,
+  AccountId, ForItems, HeldItem, ItemMove, MoveItems,
 }
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
@@ -110,6 +110,7 @@ import support/character_tables
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support
+import support/item_builder
 import support/place_support
 import support/planted_table
 import support/player_state_support
@@ -388,14 +389,7 @@ pub fn inventory_rows_2_test() -> Nil {
       bag_index: 11,
     )
   let items = list.append(entry.items, [gadget])
-  let words =
-    ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    )
+  let words = store.plain_words
   let selling =
     character_ask.Selling(
       sale: vendor_sale.Sale(
@@ -882,18 +876,12 @@ pub fn inventory_rows_5_test() -> Nil {
   // A split of a stack of 10 of Item2 1039 in bag slot 1, 3 of it to slot 2.
   let stack =
     HeldItem(
+      ..item_builder.held_item(),
       item_guid: 20,
       item2_id: Item2Id(fixture_tables.root(table: "Item2", id: 1039)),
       location: 1,
       bag_index: 1,
       stack_count: 10,
-      words: ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
     )
   let #(held, _, _) = an_engineer_with_unit_on(tables:)
   let held = State(..held, items: list.append(held.items, [stack]))
@@ -1558,18 +1546,12 @@ pub fn objective_rows_3_test() -> Nil {
 /// type 4, count 3), the guid differing between the stacks.
 fn stack_of_14838(slot slot: Int, count count: Int) -> store.HeldItem {
   HeldItem(
+    ..item_builder.held_item(),
     item_guid: 3_993_000 + slot,
     item2_id: Item2Id(14_838),
     location: 1,
     bag_index: slot,
     stack_count: count,
-    words: ItemWords(
-      random_stats: 0,
-      charges: 0,
-      item_flags: 0,
-      expires_at_unix_ms: None,
-      refund: None,
-    ),
   )
 }
 

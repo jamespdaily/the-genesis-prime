@@ -197,13 +197,7 @@ fn held_back() -> Buyback {
       quantity: 3,
       currency_type_id: 1,
       amount: 40,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+      words: store.plain_words,
     ),
     BuybackEntry(
       buyback_id: 3,
@@ -212,13 +206,7 @@ fn held_back() -> Buyback {
       quantity: 7,
       currency_type_id: 1,
       amount: 91,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+      words: store.plain_words,
     ),
   ])
 }
@@ -302,10 +290,8 @@ pub fn a_buy_at_the_shown_price_asks_the_store_to_take_the_price_and_add_the_ite
           bag_index: 0,
           stack_count: 1,
           words: store.ItemWords(
-            random_stats: 0,
+            ..store.plain_words,
             charges: 1,
-            item_flags: 0,
-            expires_at_unix_ms: None,
             refund: Some(store.Refund(
               until_unix_ms: two_hours_ms,
               unit_price: 67,
@@ -337,10 +323,8 @@ pub fn a_buy_at_the_shown_price_asks_the_store_to_take_the_price_and_add_the_ite
             bag_index: 0,
             stack_count: 1,
             words: store.ItemWords(
-              random_stats: 0,
+              ..store.plain_words,
               charges: 1,
-              item_flags: 0,
-              expires_at_unix_ms: None,
               refund: Some(store.Refund(
                 until_unix_ms: two_hours_ms,
                 unit_price: 67,
@@ -372,10 +356,8 @@ pub fn a_buy_of_several_lots_gives_stack_count_times_quantity_items_test() -> Ni
         bag_index: 0,
         stack_count: 15,
         words: store.ItemWords(
-          random_stats: 0,
+          ..store.plain_words,
           charges: 1,
-          item_flags: 0,
-          expires_at_unix_ms: None,
           refund: Some(store.Refund(
             until_unix_ms: two_hours_ms,
             unit_price: 13,
@@ -993,13 +975,7 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
           location: 1,
           bag_index: 0,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.plain_words,
         ),
       ],
     )
@@ -1024,13 +1000,7 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
             location: 1,
             bag_index: 0,
             stack_count: 1,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
+            words: store.plain_words,
           ),
         ],
         item2_id: Item2Id(14_838),
@@ -1077,13 +1047,7 @@ pub fn a_buy_back_takes_the_entry_price_and_returns_its_items_test() -> Nil {
         quantity: 7,
         currency_type_id: 1,
         amount: 91,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges: 0,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-          refund: None,
-        ),
+        words: store.plain_words,
       ),
     ])
     as "entry 2 leaves the list and nothing else changes, not even the next id"
@@ -1294,13 +1258,7 @@ pub fn a_bought_back_item_returns_with_the_charges_it_was_sold_with_test() -> Ni
       quantity:,
       currency_type_id: 1,
       amount: 10,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges:,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+      words: store.ItemWords(..store.plain_words, charges:),
     )
   }
   let buyback =
@@ -1365,13 +1323,7 @@ pub fn a_bought_back_item_returns_with_the_flags_it_was_sold_with_test() -> Nil 
       quantity: 1,
       currency_type_id: 1,
       amount: 10,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags:,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+      words: store.ItemWords(..store.plain_words, item_flags:),
     )
   }
   let buyback = Buyback(next_id: 3, entries: [entry(1, 1), entry(2, 0)])
@@ -1482,13 +1434,7 @@ fn sold_elsewhere() -> Buyback {
       quantity: 1,
       currency_type_id: 7,
       amount: 60,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+      words: store.plain_words,
     ),
     BuybackEntry(
       buyback_id: 6,
@@ -1497,13 +1443,7 @@ fn sold_elsewhere() -> Buyback {
       quantity: 1,
       currency_type_id: 1,
       amount: 78,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+      words: store.plain_words,
     ),
   ])
 }
@@ -1546,13 +1486,7 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
           location: 1,
           bag_index: 0,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.plain_words,
         ),
       ],
     )
@@ -1577,13 +1511,7 @@ pub fn a_buy_back_of_an_entry_sold_for_glory_takes_glory_and_sends_its_total_tes
             location: 1,
             bag_index: 0,
             stack_count: 1,
-            words: store.ItemWords(
-              random_stats: 0,
-              charges: 0,
-              item_flags: 0,
-              expires_at_unix_ms: None,
-              refund: None,
-            ),
+            words: store.plain_words,
           ),
         ],
         item2_id: Item2Id(16_053),
@@ -1682,13 +1610,7 @@ pub fn a_bought_back_worn_item_returns_to_the_bags_test() -> Nil {
         location: 1,
         bag_index: 1,
         stack_count: 1,
-        words: store.ItemWords(
-          random_stats: 0,
-          charges: 0,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-          refund: None,
-        ),
+        words: store.plain_words,
       ),
     ]
     as "a new stack in the bags: the entry holds no worn place"
@@ -1762,13 +1684,7 @@ pub fn buying_back_an_item_keeps_its_word_and_draws_nothing_test() -> Nil {
           quantity: 1,
           currency_type_id: 1,
           amount: 40,
-          words: store.ItemWords(
-            random_stats: word,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-          ),
+          words: store.ItemWords(..store.plain_words, random_stats: word),
         ),
       ]),
     )
@@ -1779,13 +1695,7 @@ pub fn buying_back_an_item_keeps_its_word_and_draws_nothing_test() -> Nil {
         location: 1,
         bag_index: 0,
         stack_count: 1,
-        words: store.ItemWords(
-          random_stats: word,
-          charges: 0,
-          item_flags: 0,
-          expires_at_unix_ms: None,
-          refund: None,
-        ),
+        words: store.ItemWords(..store.plain_words, random_stats: word),
       ),
     ]
     as "the stack is placed with the word the item was sold with"
@@ -1804,18 +1714,8 @@ pub fn buying_back_an_item_keeps_its_word_and_draws_nothing_test() -> Nil {
     as "and no roll replaces the word"
   let made =
     HeldItem(
-      item_guid: 500,
-      item2_id: Item2Id(item2_id),
-      location: 1,
-      bag_index: 0,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: word,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+      ..vendor_support.in_bag(guid: 500, item2_id:, index: 0, count: 1),
+      words: store.ItemWords(..store.plain_words, random_stats: word),
     )
   let vendor_purchase.Answered(effects:, ..) =
     vendor_purchase.answered(
@@ -1859,10 +1759,8 @@ pub fn buying_a_random_stat_item_rolls_it_and_sends_the_word_test() -> Nil {
         bag_index: 0,
         stack_count: 1,
         words: store.ItemWords(
+          ..store.plain_words,
           random_stats: 0x0100000000050401,
-          charges: 0,
-          item_flags: 0,
-          expires_at_unix_ms: None,
           refund: Some(store.Refund(
             until_unix_ms: two_hours_ms,
             unit_price: 45_000,
@@ -1874,17 +1772,10 @@ pub fn buying_a_random_stat_item_rolls_it_and_sends_the_word_test() -> Nil {
     as "the stack is made with the rolled word"
   let made =
     HeldItem(
-      item_guid: 500,
-      item2_id: Item2Id(item2_id),
-      location: 1,
-      bag_index: 0,
-      stack_count: 1,
+      ..vendor_support.in_bag(guid: 500, item2_id:, index: 0, count: 1),
       words: store.ItemWords(
+        ..store.plain_words,
         random_stats: 0x0100000000050401,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
       ),
     )
   let vendor_purchase.Answered(effects:, ..) =
@@ -1924,18 +1815,8 @@ pub fn buying_an_item_without_random_stats_draws_nothing_test() -> Nil {
   assert rolled == purchase as "nothing is rolled"
   let made =
     HeldItem(
-      item_guid: 500,
-      item2_id: Item2Id(item2_id),
-      location: 1,
-      bag_index: 0,
-      stack_count: 1,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+      ..vendor_support.in_bag(guid: 500, item2_id:, index: 0, count: 1),
+      words: store.ItemWords(..store.plain_words, random_stats: 0),
     )
   let vendor_purchase.Answered(effects:, ..) =
     vendor_purchase.answered(
@@ -2030,13 +1911,7 @@ fn made_stack(
     location: 1,
     bag_index:,
     stack_count: count,
-    words: store.ItemWords(
-      random_stats: 0,
-      charges:,
-      item_flags: 0,
-      expires_at_unix_ms:,
-      refund: None,
-    ),
+    words: store.ItemWords(..store.plain_words, charges:, expires_at_unix_ms:),
   )
 }
 
@@ -2515,13 +2390,7 @@ pub fn a_bought_or_bought_back_material_goes_to_the_bags_whole_whatever_the_satc
       quantity: 5,
       currency_type_id: 1,
       amount: 50,
-      words: store.ItemWords(
-        random_stats: 0,
-        charges: 0,
-        item_flags: 0,
-        expires_at_unix_ms: None,
-        refund: None,
-      ),
+      words: store.plain_words,
     )
   list.each(
     [
