@@ -30,6 +30,7 @@ import tools/dashboard/png_support
 import tools/dashboard/socket
 import tools/dashboard_support
 import tools/owned_test
+import unitest
 
 pub fn the_cache_makes_an_assets_picture_once_whichever_message_asks_first_and_answers_the_next_ask_from_memory_test() -> Nil {
   use <- owned_test.run(5000)
@@ -229,6 +230,7 @@ pub fn a_restarted_cache_answers_by_the_same_name_with_an_empty_memory_test() ->
 
 pub fn a_cache_restart_ends_the_map_runtimes_and_the_dashboard_starts_the_cache_first_test() -> Nil {
   use <- owned_test.run(30_000)
+  use <- unitest.tag("real_process")
   use home <- dashboard_support.with_home
   use folder <- terrain_support.planted_folder(files: [
     #(

@@ -330,6 +330,7 @@ pub fn load_planted_tables_for_the_server_and_read_them_again() -> Nil {
 
 pub fn the_servers_tables_are_one_value_held_for_the_life_of_the_vm_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   fresh_node.must_return_function(
     load_planted_tables_for_the_server_and_read_them_again,
   )
@@ -427,6 +428,7 @@ pub fn the_words_a_stored_load_takes_copied_whole_do_not_depend_on_its_tables() 
 
 pub fn a_stored_load_copied_whole_takes_the_same_words_whatever_its_tables_hold_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   fresh_node.must_return_function(
     the_words_a_stored_load_takes_copied_whole_do_not_depend_on_its_tables,
   )

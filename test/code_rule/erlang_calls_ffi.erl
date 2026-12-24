@@ -6,7 +6,8 @@
 %% (followed by `/`). Gives the line of each, or the line where the text stops
 %% scanning.
 -module(erlang_calls_ffi).
--export([lines/2, module_lines/2, atom_lines/2, timed_receive_lines/1, zero_receives/1]).
+-export([lines/2, module_lines/2, functions/1, atom_lines/2, timed_receive_lines/1,
+         zero_receives/1]).
 
 %% Reads Text with the scanner and gives Fun the tokens; text that does not
 %% scan gives the line where it stops.
@@ -100,8 +101,8 @@ function_name(Name) -> atom_to_binary(Name).
 lines(Text, Targets) ->
     Wanted = [{binary_to_atom(M), binary_to_atom(F)} || {target, M, F} <- Targets],
     scanned(Text, fun(Tokens) ->
-        walk(Tokens, none, none,
-             fun(Module, Name) -> lists:member({Module, Name}, Wanted) end, [])
+        [Line || {Module, Name, Line} <- references(Tokens, none, none, []),
+                 lists:member({bif(Module), Name}, Wanted)]
     end).
 
 %% The line of each call or fun reference of any function of the named modules,
@@ -109,29 +110,55 @@ lines(Text, Targets) ->
 module_lines(Text, Modules) ->
     Wanted = [binary_to_atom(M) || M <- Modules],
     scanned(Text, fun(Tokens) ->
-        walk(Tokens, none, none,
-             fun(Module, _Name) -> lists:member(Module, Wanted) end, [])
+        [Line || {Module, _Name, Line} <- references(Tokens, none, none, []),
+                 lists:member(bif(Module), Wanted)]
     end).
 
-%% Before is the token just before the current one, BeforeThat the one before;
-%% Wanted says for a module and a name whether the reference counts.
-walk([], _, _, _, Found) ->
-    lists:reverse(Found);
-walk([{atom, Anno, Name} = Token | Rest], Before, BeforeThat, Wanted, Found) ->
-    Counts = Wanted(module_of(Before, BeforeThat), Name)
-        andalso called_or_referred(Rest),
-    Next = case Counts of
-               true -> [erl_anno:line(Anno) | Found];
-               false -> Found
-           end,
-    walk(Rest, Token, Before, Wanted, Next);
-walk([Token | Rest], Before, _BeforeThat, Wanted, Found) ->
-    walk(Rest, Token, Before, Wanted, Found).
+%% Each function form of Text as {Name, [{reference, Module, Function, Line}]},
+%% the module <<>> for a bare name and <<"?">> for one a variable or a macro
+%% qualifies. An attribute form (it starts with `-`) is no function.
+functions(Text) ->
+    {ok, Tokens, _End} = erl_scan:string(unicode:characters_to_list(Text)),
+    [{atom_to_binary(Name),
+      [{reference, written(Module), atom_to_binary(Function), Line}
+       || {Module, Function, Line} <- references(Form, none, none, [])]}
+     || [{atom, _, Name} | _] = Form <- forms(Tokens, [], [])].
 
-%% The module a name is qualified by; an unqualified name is erlang's.
+%% The tokens of each form, its closing dot left out.
+forms([], _Form, Forms) ->
+    lists:reverse(Forms);
+forms([{dot, _} | Rest], Form, Forms) ->
+    forms(Rest, [], [lists:reverse(Form) | Forms]);
+forms([Token | Rest], Form, Forms) ->
+    forms(Rest, [Token | Form], Forms).
+
+written(unqualified) -> <<>>;
+written(none) -> <<"?">>;
+written(Module) -> atom_to_binary(Module).
+
+%% Every call or fun reference, as {Module, Name, Line}. Before is the token
+%% just before the current one, BeforeThat the one before.
+references([], _, _, Found) ->
+    lists:reverse(Found);
+references([{atom, Anno, Name} = Token | Rest], Before, BeforeThat, Found) ->
+    Next = case called_or_referred(Rest) of
+               true ->
+                   [{module_of(Before, BeforeThat), Name, erl_anno:line(Anno)} | Found];
+               false ->
+                   Found
+           end,
+    references(Rest, Token, Before, Next);
+references([Token | Rest], Before, _BeforeThat, Found) ->
+    references(Rest, Token, Before, Found).
+
+%% The module a name is qualified by.
 module_of({':', _}, {atom, _, Module}) -> Module;
 module_of({':', _}, _) -> none;
-module_of(_, _) -> erlang.
+module_of(_, _) -> unqualified.
+
+%% An unqualified name is erlang's, as an auto-imported BIF.
+bif(unqualified) -> erlang;
+bif(Module) -> Module.
 
 called_or_referred([{'(', _} | _]) -> true;
 called_or_referred([{'/', _} | _]) -> true;

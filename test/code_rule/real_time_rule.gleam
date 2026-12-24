@@ -583,10 +583,6 @@ pub fn genuine_real_time() -> List(Exception) {
       "starts the test program in a VM of its own to see the runner end a test that hangs at its limit, which only a real wait of the runner can show",
     ),
     Exception(
-      "test/root/table_loader/server_table_test.gleam",
-      "starts a node of its own, whose processes cannot take the test's clock",
-    ),
-    Exception(
       "test/root/table_loader/table_load_test.gleam",
       "starts a node of its own, whose processes cannot take the test's clock",
     ),

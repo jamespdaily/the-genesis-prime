@@ -136,11 +136,11 @@
 #                  game tables in $GENESIS_TABLE_DIR (scripts/setup/extract_tables.py
 #                  fills it) and compares; skipped where GENESIS_NO_CLIENT=1
 #                                                       (after gleam-build)
-#   gleam-test     the tests, started on the built code, with GENESIS_TEST_WORKERS module groups at
-#                  once (default 2; each group also runs its tests at once),
+#   gleam-test     the tests, started on the built code, with GENESIS_TEST_WORKERS tests at
+#                  once (default 2; a worker of the runner runs one test at a time),
 #                  then the tests tagged serial, one at a time; the test tagged
-#                  world_data is left to the world-data part, the test tagged
-#                  real_start to the real-start part, the test tagged
+#                  world_data is left to the world-data part, the tests tagged
+#                  real_process to the real-process part, the test tagged
 #                  bot_measure_exile to the bot-measure-exile part, the test tagged
 #                  bot_measure_dominion to the bot-measure-dominion part, the tests tagged
 #                  real_tables to the real-tables part, the tests tagged
@@ -151,10 +151,10 @@
 #                  client_rows to the client-suite part. A test that returns
 #                  after more than half its deadline prints a `check WARNING: test`
 #                  line (test/tools/owned_test.gleam), which the summary repeats from this
-#                  part's log and the world-data, real-start and real-tables parts';
+#                  part's log and the world-data, real-process and real-tables parts';
 #                  it never fails the part. Each test is also listed in
 #                  $work/gleam-test.running while it runs (GENESIS_TEST_PROGRESS_FILE,
-#                  test/tools/test_progress.gleam); the real-start, real-tables, world-data and
+#                  test/tools/test_progress.gleam); the real-process, real-tables, world-data and
 #                  client-suite parts' tests are in files of their own. When a hang
 #                  stops the check, the summary names under each hung part the tests
 #                  that had started and not ended, with the seconds each had run.
@@ -167,7 +167,7 @@
 #                  `. scripts/setup/environment.sh`, as CI's repeat step does;
 #                  scripts/workflow/repeat_tests.py refuses to start without the flag. The release
 #                  (release/vm.args) and the load runs' peer name `+hmqd off_heap` themselves.
-#                  No tag but serial, world_data, real_start, bot_measure_exile, bot_measure_dominion, real_tables, spell_sweep, vendor_sweep, item_sweep, quest_walk and client_rows is
+#                  No tag but serial, world_data, real_process, bot_measure_exile, bot_measure_dominion, real_tables, spell_sweep, vendor_sweep, item_sweep, quest_walk and client_rows is
 #                  skipped, so the first run also runs the tests tagged code_rule
 #                  (the tests of test/code_rule) and registry (each one comparing a
 #                  hand-kept list with a registry of the whole server: the tables
@@ -192,10 +192,12 @@
 #                  rule, owned_test.run applies it; the full check gives no shard). A shard
 #                  whose first run counts no passed test in its report fails the part.
 #                                                       (after gleam-build)
-#   real-start     the test tagged real_start, the real server's boot with a bot
-#                  playing the opening of the tutorial (most of a minute alone), in a
-#                  VM of its own beside gleam-test; skipped where its node cannot run:
-#                  GENESIS_NO_CLIENT=1 (the test needs the client's tables)
+#   real-process   the tests tagged real_process, each of which starts a process of its own (a
+#                  node, a script run or a scratch `gleam build`;
+#                  test/code_rule/real_process_rule.gleam refuses an untagged one), in a VM of its
+#                  own beside gleam-test with 2 workers, so 2 tests at once, with unitest's JSON
+#                  report. It runs on a machine without the client too, since most of its tests need
+#                  none and those that do skip themselves; it fails when no test passed
 #                                                       (after gleam-build)
 #   bot-measure-exile, bot-measure-dominion
 #                  the test tagged bot_measure_exile or bot_measure_dominion: a bot of each of the
@@ -328,7 +330,7 @@
 # one or the other, and that each cost is within three times its measured time). A row is
 # `NAME: N s, measured M s in run R, why`: N the seconds it costs, M the seconds the job took in
 # run R of the pull request run, the seconds of the whole job (checkout, restore and the part). Run
-# 49950808631 is the run of every row but spell-sweep's, which a later run measured with the tier passes, and quest-walk's, which names its own run. `./check ci-only BASE`
+# 49950808631 is the run of every row but spell-sweep's, which a later run measured with the tier passes, and quest-walk's and real-process's, which name their own runs. `./check ci-only BASE`
 # runs those the changed files select.
 #   tested: 0 s, measured 0 s in run 49950808631, plumbing: on a push to main it finds whether a passed run tested the tree
 #   scope: 11 s, measured 11 s in run 49950808631, plumbing: it chooses the legs from ./check scope
@@ -337,7 +339,7 @@
 #   tools: 420 s, measured 412 s in run 49950808631, the tests of the scripts in full, of which ./check fast runs the quick ones; test_check_script alone takes 527 s on a laptop; two more steps stay in CI: scripts/data/migration_base.py (a migration of the base changed, which needs the base commit of the pull request) and scripts/workflow/cited_things.py (guidance that cites a thing that does not exist, whose check of an open issue needs a GitHub token)
 #   repeat: 360 s, measured 360 s in run 49950808631, the added or changed test files run again to find a test that fails on some runs
 #   gleam-test: 710 s, measured 704 s in run 49950808631, the whole suite in three shards, of which ./check fast runs the three tags
-#   real-start: 160 s, measured 152 s in run 49950808631, the real server's boot with a bot: a minute of wall time that no loop can wait for
+#   real-process: 240 s, measured 237 s in run 51503587432, the tests that start a node, a script or a build, two at once, among them the real server's boot with a bot
 #   bot-measure-exile: 400 s, measured 398 s in run 49950808631, six bots play the tutorial on a fresh server in real time (timers)
 #   bot-measure-dominion: 420 s, measured 415 s in run 49950808631, six bots play the tutorial on a fresh server in real time (timers)
 #   spell-sweep: 250 s, measured 250 s in run 50921849161, a bot casts every spell of each class on a fresh server and database, then buys tiers 2 to 9 and casts each (the part's own wall time was 199 s of it, the tiered run 121 s)
@@ -364,7 +366,7 @@
 # gleam compiles reads an empty .app file and dies at start (the first gleam-test run
 # of CI run 42349388041). So after gleam-build the parts start the built code
 # themselves (run_built: the same erl command gleam starts, without the compile) and
-# run beside each other: glinter, generated-tables, gleam-test, real-start, real-tables,
+# run beside each other: glinter, generated-tables, gleam-test, real-process, real-tables,
 # world-data and squirrel, and literal-area follows the two test runs. Every other part runs beside
 # the chain.
 #
@@ -379,10 +381,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 started=$(date +%s)
 
 # The parts of the full check, in the order it lists them.
-full_parts="format gleam-build glinter generated-tables gleam-test real-start bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep quest-walk real-tables world-data literal-area migrations squirrel client-suite fact-checker"
+full_parts="format gleam-build glinter generated-tables gleam-test real-process bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep quest-walk real-tables world-data literal-area migrations squirrel client-suite fact-checker"
 
 # The parts that start the code gleam-build built (run_built), in the order the chain starts them.
-built_parts="glinter gap-tests code-rule-tests registry-tests changed-tests generated-tables squirrel real-start bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep quest-walk real-tables world-data spawn-counts gleam-test"
+built_parts="glinter gap-tests code-rule-tests registry-tests changed-tests generated-tables squirrel real-process bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep quest-walk real-tables world-data spawn-counts gleam-test"
 
 # The parts a pull request runs for the files it changes (ci_only_triggers) and the full check does
 # not: `./check part` takes their names as it takes a part of the full check's.
@@ -495,14 +497,18 @@ fi
 client_scripts=.claude/skills/decoding-the-client/scripts
 live_scripts=.claude/skills/playing-live/scripts
 
-# How many module groups `gleam test` runs at once; each also runs up to one test
-# per scheduler at once. 2 is the default: with the parts beside each other the
+# How many tests `gleam test` runs at once: a worker of the runner runs one test at a
+# time. 2 is the default: with the parts beside each other the
 # full check took 146, 145 and 146 s with 1 and 119, 123 and 125 s with 2 on the
 # idle development Mac (12 schedulers), and the first test run's literal area peaked
 # at 80.4% with 1 and 76.2% with 2, under the 85% limit below (the world-data run,
 # a VM of its own, 60.4% in every run). More than 2 would not shorten the check: the
 # client suite, 118 to 123 s, is then its longest part.
 test_workers=${GENESIS_TEST_WORKERS:-2}
+
+# How many tests of the real-process part run at once: unitest's worker runs one test at a
+# time, and each of these starts a process of its own.
+real_process_workers=2
 
 # The literal region of the test VM, in bytes: literal_alloc's super carrier, which
 # scripts/setup/environment.sh sets to 2048 MiB (+MIscs 2048; the VM's default is 1024
@@ -548,10 +554,11 @@ fast_tag_parts="gap-tests code-rule-tests registry-tests"
 # runs by that name (quick_python_set).
 fast_other_parts="generated-tables quick-python"
 
-# The parts of the full check that run the tests of one tag the way the fast tag parts do (the
-# files that name the tag, in a folder of their own; a run that counts no passed test fails),
-# and need no client: their tests run on the committed fixtures.
-full_tag_parts="bot-measure-exile bot-measure-dominion"
+# The parts of the full check that run the tests of one tag the way the fast tag parts do (a
+# run that counts no passed test fails) and run without the client too: the bot-measure parts'
+# tests run on the committed fixtures, and the real-process part's tests that need the client
+# skip themselves.
+full_tag_parts="real-process bot-measure-exile bot-measure-dominion"
 
 # tag_of_fast_part PART: the tag whose tests the fast part PART runs.
 tag_of_fast_part() {
@@ -561,6 +568,7 @@ tag_of_fast_part() {
     registry-tests) echo registry ;;
     bot-measure-exile) echo bot_measure_exile ;;
     bot-measure-dominion) echo bot_measure_dominion ;;
+    real-process) echo real_process ;;
   esac
 }
 
@@ -1281,8 +1289,8 @@ wait_for_status() {
 # part's (GENESIS_TEST_SKIP_VENDOR_SWEEP), so are the tests tagged item_sweep, the item-sweep part's
 # (GENESIS_TEST_SKIP_ITEM_SWEEP), so are the tests tagged quest_walk, the quest-walk part's
 # (GENESIS_TEST_SKIP_QUEST_WALK), and so are the tests tagged bot_measure_exile and bot_measure_dominion, the bot-measure parts'
-# (GENESIS_TEST_SKIP_BOT_MEASURE_EXILE and GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION), and the test tagged real_start, which boots the real server in a
-# node of its own and takes most of a minute, the real-start part's (GENESIS_TEST_SKIP_REAL_START);
+# (GENESIS_TEST_SKIP_BOT_MEASURE_EXILE and GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION), and the tests tagged real_process, each of which starts a node,
+# a script or a build of its own, the real-process part's (GENESIS_TEST_SKIP_REAL_PROCESS);
 # the tests tagged real_tables, which read the client's whole tables and take minutes together, are
 # the real-tables part's (GENESIS_TEST_SKIP_REAL_TABLES); and the test tagged client_rows, which reads
 # the client's committed rows against the client's tables, is the client-suite part's
@@ -1447,7 +1455,7 @@ shard_ran_nothing() {
 gleam_test() {
   local status=0 workers=() shard=${part_shard:-}
   local first_report="$work/gleam-test.first.json" serial_report="$work/gleam-test.serial.json"
-  local first_settings=(GENESIS_LITERAL_PEAK_FILE="$work/literal-peak" GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_START=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1 GENESIS_TEST_SKIP_QUEST_WALK=1)
+  local first_settings=(GENESIS_LITERAL_PEAK_FILE="$work/literal-peak" GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_PROCESS=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1 GENESIS_TEST_SKIP_QUEST_WALK=1)
   [ -z "$test_workers" ] || workers=(--workers "$test_workers")
   rm -f "$first_report" "$serial_report"
   test_run gleam-test "${first_settings[@]}" GENESIS_TEST_SHARD="$shard" -- "${workers[@]}" --timeout 60000 --json-report "$first_report" --no-color || status=1
@@ -1457,14 +1465,14 @@ gleam_test() {
 }
 
 # The parts that run the tests of one tag alone, in a VM of their own beside the first
-# test run: a part's tag is its name with `_` for `-` (real-start runs real_start). Each
+# test run: a part's tag is its name with `_` for `-` (real-tables runs real_tables). Each
 # is skipped where it cannot run (tagged_part_wanted), and gleam-test's runs skip its tag
 # (GENESIS_TEST_SKIP_ plus the tag in capitals). A VM has a literal region of its own that
 # the first run's peak does not include, so the parts in tagged_parts_with_a_peak keep
 # the allocator's highest carriers size in $work/literal-peak-PART for literal-area to
-# compare; the real-start VM holds the few terms of one test (the server runs in a node
-# of its own), so it keeps none.
-tagged_parts="real-start spell-sweep vendor-sweep item-sweep quest-walk real-tables world-data"
+# compare. The real-process part (full_tag_parts) keeps none: its VM holds the fixtures and
+# the client's tables, which the first run's VM holds too beside more, so its peak is lower.
+tagged_parts="spell-sweep vendor-sweep item-sweep quest-walk real-tables world-data"
 tagged_parts_with_a_peak="real-tables world-data"
 
 # tagged_part_needs PART: what the part needs to run, as the reason a skip states.
@@ -1499,17 +1507,19 @@ tagged_part_test() {
 
 # fast_tag_test_run PART: the tests of the tag tag_of_fast_part names alone, in a run of their
 # own beside glinter (the bot-measure parts, parts of the full check, run the same way). A fast
-# tag part's run has test_workers module groups at once, as the gleam-test part's does: without
-# the flag unitest runs its modules one after another. The bot-measure parts keep the sequential
-# run. A run that counts no passed test fails, as a shard's does: a tag no test carries must not
+# tag part's run has test_workers tests at once, as the gleam-test part's does: without
+# the flag unitest runs its tests one after another. The bot-measure parts keep the sequential
+# run. The real-process part runs the same way, with real_process_workers tests at once and a JSON
+# report. A run that counts no passed test fails, as a shard's does: a tag no test carries must not
 # pass.
 fast_tag_test_run() {
-  local part=$1 tag status=0 workers=()
+  local part=$1 tag status=0 options=()
   tag=$(tag_of_fast_part "$part")
   case " $fast_tag_parts " in
-    *" $part "*) workers=(--workers "$test_workers") ;;
+    *" $part "*) options=(--workers "$test_workers") ;;
+    *) [ "$part" != real-process ] || options=(--workers "$real_process_workers" --json-report "$work/$part.report.json") ;;
   esac
-  test_run "$part" -- --tag "$tag" "${workers[@]}" --no-color | tee "$work/$part.run"
+  test_run "$part" -- --tag "$tag" "${options[@]}" --no-color | tee "$work/$part.run"
   [ "${PIPESTATUS[0]}" = 0 ] || status=1
   if ! ran_a_test "$work/$part.run"; then
     echo "no test tagged $tag ran: the run counted no passed test"
@@ -1668,7 +1678,7 @@ squirrel_after_migrations() {
 start_built_part() {
   case "$1" in
     glinter) ( step glinter glinter_part ) & ;;
-    gap-tests | code-rule-tests | registry-tests | bot-measure-exile | bot-measure-dominion) ( step "$1" fast_tag_test_run "$1" ) & ;;
+    gap-tests | code-rule-tests | registry-tests | bot-measure-exile | bot-measure-dominion | real-process) ( step "$1" fast_tag_test_run "$1" ) & ;;
     changed-tests) ( step changed-tests changed_tests_run ) & ;;
     spawn-counts)
       # What the tests read is what the world-data part's read.
@@ -1686,7 +1696,7 @@ start_built_part() {
       ( step generated-tables run_built tools/table_generator check ) &
       ;;
     squirrel) ( squirrel_after_migrations ) & ;;
-    real-start | spell-sweep | vendor-sweep | item-sweep | quest-walk | real-tables | world-data)
+    spell-sweep | vendor-sweep | item-sweep | quest-walk | real-tables | world-data)
       if ! tagged_part_wanted "$1"; then
         skip "$1" "the tests tagged ${1//-/_} need $(tagged_part_needs "$1")"
         return
@@ -1961,7 +1971,7 @@ done
 # wall time, and the spell-sweep part also `failure`, a row that fails it, and `unplanned`, a line
 # of the plans' unplanned list), shown whether the part passed or not. The line follows the dots unitest
 # printed, so it is cut out of the line as the warnings above are.
-for part in $full_tag_parts spell-sweep vendor-sweep item-sweep quest-walk; do
+for part in bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep quest-walk; do
   if [ -f "$work/$part.log" ]; then
     grep -ho "${part//-/_} .*" "$work/$part.log"
   fi

@@ -20,6 +20,7 @@ import support/character_support
 import support/number_support
 import support/recording_support
 import tools/owned_test
+import unitest
 
 /// One row of the table: a failure-table row and the scene it runs in.
 type Row {
@@ -77,6 +78,7 @@ fn every_process_ended(pids pids: List(Int), row row: String) -> Nil {
 
 pub fn the_soak_launcher_decides_each_start_and_stop_case_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let alive = support.os_pid()
   let dead = support.ended_pid()
   each_row([
@@ -348,6 +350,7 @@ fn run_to_the_copy(
 
 pub fn the_soak_launcher_copies_the_database_only_from_the_host_scratch_source_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   each_row([
     Row(
       "the copy is createdb -T the source on the host Postgres, the old copy dropped first, the source's database settings go onto it, and the migrations run on the copy",
@@ -486,6 +489,7 @@ pub fn the_soak_launcher_copies_the_database_only_from_the_host_scratch_source_t
 
 pub fn the_soak_launcher_deletes_recordings_older_than_three_days_and_keeps_newer_ones_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- soak.with_soak_scene
   let runs = soak.soak_folder(scene) <> "/runs"
   let recordings = runs <> "/earlier/recordings"
@@ -554,6 +558,7 @@ fn alerts(scene: Scene) -> Int {
 
 pub fn the_soak_launcher_alerts_a_lasting_failure_once_until_it_clears_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- soak.with_soak_scene
   let broken = Answer(exits: [1], output: "", error: "error: unknown type\n")
   support.plant(scene:, key: "build", answer: broken)
@@ -588,6 +593,7 @@ pub fn the_soak_launcher_alerts_a_lasting_failure_once_until_it_clears_test() ->
 
 pub fn the_soak_launcher_refuses_to_start_when_a_tool_it_calls_is_not_on_the_path_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- soak.with_soak_scene
   let assert Ok(Nil) = simplifile.delete(scene.fakes <> "/erl")
   let ran = soak.run(scene:, extra: [])
@@ -632,6 +638,7 @@ fn the_table_says_of(names names: List(String)) -> List(String) {
 
 pub fn the_names_the_launcher_gives_its_bots_follow_the_character_name_rule_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- soak.with_soak_scene
   let ran = soak.run_bots(scene:, count: most_bots)
   exited(ran:, status: 0, row: "twenty bots run")
@@ -675,6 +682,7 @@ pub fn the_names_the_launcher_gives_its_bots_follow_the_character_name_rule_test
 
 pub fn both_calls_of_one_bot_use_the_same_name_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- soak.with_soak_scene
   let ran = soak.run_bots(scene:, count: 3)
   exited(ran:, status: 0, row: "three bots run")

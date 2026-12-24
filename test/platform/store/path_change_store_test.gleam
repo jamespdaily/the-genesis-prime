@@ -35,6 +35,7 @@ import support/account_race_support.{type Scene, type Seated}
 import support/character_support
 import support/database_support
 import tools/owned_test
+import unitest
 
 /// The fee a paying row pays: GameFormula 2366's `dataint01`.
 const fee = 10
@@ -768,6 +769,7 @@ fn a_replay_after_the_commit() -> Nil {
 
 pub fn a_migration_over_existing_characters_leaves_their_change_time_null_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let files = database_support.migration_files()

@@ -21,6 +21,7 @@ import gleam/string
 import simplifile
 import support/database_support.{type Shared}
 import tools/owned_test
+import unitest
 
 /// The migrations that ran on a database before the record existed.
 const first_four = [
@@ -85,6 +86,7 @@ fn files() -> List(Migration) {
 
 pub fn applying_again_applies_nothing_and_records_nothing_twice_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_support.new_database(on: shared)
   let before = recorded(shared, database)
@@ -97,6 +99,7 @@ pub fn applying_again_applies_nothing_and_records_nothing_twice_test() -> Nil {
 
 pub fn a_file_that_fails_is_neither_applied_nor_recorded_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let output =
@@ -124,6 +127,7 @@ pub fn a_file_that_fails_is_neither_applied_nor_recorded_test() -> Nil {
 
 pub fn migration_0014_refuses_a_database_that_is_not_utf8_and_leaves_it_at_0013_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database =
     database_support.new_empty_database(
@@ -147,6 +151,7 @@ pub fn migration_0014_refuses_a_database_that_is_not_utf8_and_leaves_it_at_0013_
 
 pub fn a_file_that_succeeds_whose_record_fails_leaves_nothing_behind_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   // The file makes a table and then a constraint that its own record breaks, so
@@ -184,6 +189,7 @@ pub fn a_file_that_succeeds_whose_record_fails_leaves_nothing_behind_test() -> N
 
 pub fn only_the_files_directly_in_the_folder_are_applied_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let assert Ok(_) =
@@ -205,6 +211,7 @@ pub fn only_the_files_directly_in_the_folder_are_applied_test() -> Nil {
 
 pub fn a_file_that_would_end_the_transaction_or_run_concurrently_is_refused_before_any_file_runs_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   list.each(
     [
@@ -247,6 +254,7 @@ pub fn a_file_that_would_end_the_transaction_or_run_concurrently_is_refused_befo
 
 pub fn a_comment_or_a_function_body_is_no_statement_that_ends_the_transaction_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let assert Ok(_) =
@@ -263,6 +271,7 @@ pub fn a_comment_or_a_function_body_is_no_statement_that_ends_the_transaction_te
 
 pub fn a_file_whose_name_is_not_letters_digits_and_underscores_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let output =
@@ -276,6 +285,7 @@ pub fn a_file_whose_name_is_not_letters_digits_and_underscores_is_refused_test()
 
 pub fn a_database_made_before_the_record_is_refused_until_it_is_adopted_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_made_before_the_record(shared)
   let output =
@@ -306,6 +316,7 @@ pub fn a_database_made_before_the_record_is_refused_until_it_is_adopted_test() -
 
 pub fn the_move_is_recorded_in_the_transaction_that_runs_it_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database =
     database_support.database_before_migration(
@@ -338,6 +349,7 @@ pub fn the_move_is_recorded_in_the_transaction_that_runs_it_test() -> Nil {
 
 pub fn a_copy_that_lost_its_settings_is_refused_not_migrated_again_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   // A copy made with CREATE DATABASE ... TEMPLATE does not take the template's settings.
   let copy =
@@ -367,6 +379,7 @@ pub fn a_copy_that_lost_its_settings_is_refused_not_migrated_again_test() -> Nil
 
 pub fn adopting_marks_the_first_four_migrations_applied_once_and_the_rest_apply_after_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_made_before_the_record(shared)
   let assert Ok(_) =
@@ -411,6 +424,7 @@ pub fn adopting_marks_the_first_four_migrations_applied_once_and_the_rest_apply_
 
 pub fn a_database_that_did_not_run_the_first_four_is_not_adopted_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let output =

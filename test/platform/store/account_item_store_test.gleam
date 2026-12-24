@@ -30,6 +30,7 @@ import support/database_support
 import support/event_wait
 import tools/open_wait
 import tools/owned_test
+import unitest
 
 const reward_item = 90_844
 
@@ -507,6 +508,7 @@ pub fn a_take_after_a_newer_login_of_the_character_is_not_saved_test() -> Nil {
 
 pub fn the_migration_moves_held_daily_login_rewards_into_the_account_items_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let #(before, from) =

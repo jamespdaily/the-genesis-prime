@@ -29,6 +29,7 @@ import tools/dashboard/coverage_runner
 import tools/dashboard/dashboard_coverage_support.{KeyCall, RunCall}
 import tools/dashboard_support
 import tools/owned_test
+import unitest
 
 // ---------------------------------------------------------------------------
 // Shared by the tests
@@ -80,6 +81,7 @@ fn tool_pids(scene scene: scene_support.Scene) -> List(Int) {
 
 pub fn a_joined_page_is_handed_the_kept_run_with_its_key_raw_status_and_end_time_and_a_password_in_the_text_is_hidden_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- scene_support.with_scene
   let checkout =
     dashboard_coverage_support.real_checkout(scene:, tool: failing_tool)
@@ -124,6 +126,7 @@ pub fn a_joined_page_is_handed_the_kept_run_with_its_key_raw_status_and_end_time
 
 pub fn ticks_queued_while_a_key_read_or_a_run_is_in_flight_start_nothing_and_publish_nothing_test() -> Nil {
   use <- owned_test.run(30_000)
+  use <- unitest.tag("real_process")
   use stand_in <- dashboard_coverage_support.with_stand_in
   dashboard_coverage_support.hold(stand_in:, call: KeyCall)
   dashboard_coverage_support.hold(stand_in:, call: RunCall)
@@ -195,6 +198,7 @@ pub fn ticks_queued_while_a_key_read_or_a_run_is_in_flight_start_nothing_and_pub
 
 pub fn a_page_that_leaves_during_a_key_read_starts_no_run_and_the_next_page_to_join_gets_the_run_test() -> Nil {
   use <- owned_test.run(30_000)
+  use <- unitest.tag("real_process")
   use stand_in <- dashboard_coverage_support.with_stand_in
   dashboard_coverage_support.hold(stand_in:, call: KeyCall)
   dashboard_coverage_support.hold(stand_in:, call: RunCall)
@@ -258,6 +262,7 @@ pub fn a_page_that_leaves_during_a_key_read_starts_no_run_and_the_next_page_to_j
 
 pub fn a_page_that_leaves_during_a_run_does_not_stop_it_and_the_next_page_is_handed_its_text_without_a_second_run_test() -> Nil {
   use <- owned_test.run(30_000)
+  use <- unitest.tag("real_process")
   use stand_in <- dashboard_coverage_support.with_stand_in
   dashboard_coverage_support.hold(stand_in:, call: RunCall)
   let rig =
@@ -340,6 +345,7 @@ pub fn a_page_that_leaves_during_a_run_does_not_stop_it_and_the_next_page_is_han
 
 pub fn a_worker_that_cannot_be_started_is_fed_back_as_a_start_failure_and_the_key_is_not_run_again_test() -> Nil {
   use <- owned_test.run(30_000)
+  use <- unitest.tag("real_process")
   use stand_in <- dashboard_coverage_support.with_stand_in
   dashboard_coverage_support.hold(stand_in:, call: KeyCall)
   dashboard_coverage_support.hold(stand_in:, call: RunCall)
@@ -416,6 +422,7 @@ pub fn a_worker_that_cannot_be_started_is_fed_back_as_a_start_failure_and_the_ke
 
 pub fn a_worker_killed_during_a_run_is_held_as_a_failure_for_its_key_and_the_key_is_not_run_again_test() -> Nil {
   use <- owned_test.run(30_000)
+  use <- unitest.tag("real_process")
   use stand_in <- dashboard_coverage_support.with_stand_in
   let rig =
     dashboard_coverage_support.started(
@@ -521,6 +528,7 @@ pub fn a_worker_killed_during_a_run_is_held_as_a_failure_for_its_key_and_the_key
 
 pub fn a_key_script_that_is_missing_or_fails_is_held_in_words_and_the_next_tick_reads_it_again_test() -> Nil {
   use <- owned_test.run(30_000)
+  use <- unitest.tag("real_process")
   use stand_in <- dashboard_coverage_support.with_stand_in
   dashboard_coverage_support.withdraw(stand_in:)
   let rig =
@@ -583,6 +591,7 @@ const measured_bytes = 184_191
 
 pub fn a_run_text_of_the_measured_size_is_handed_to_a_page_whole_and_one_over_the_cap_is_handed_cut_with_the_cut_said_test() -> Nil {
   use <- owned_test.run(30_000)
+  use <- unitest.tag("real_process")
   use stand_in <- dashboard_coverage_support.with_stand_in
   let text = string.repeat("a", measured_bytes)
   dashboard_coverage_support.plant(
@@ -656,6 +665,7 @@ pub fn a_run_text_of_the_measured_size_is_handed_to_a_page_whole_and_one_over_th
 
 pub fn a_runner_restart_ends_the_run_in_flight_before_the_replacement_starts_and_the_replacement_runs_again_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- scene_support.with_scene
   let checkout =
     dashboard_coverage_support.real_checkout(scene:, tool: waiting_tool)
@@ -724,6 +734,7 @@ pub fn a_runner_restart_ends_the_run_in_flight_before_the_replacement_starts_and
 
 pub fn a_death_of_the_run_factory_leaves_the_runner_and_its_kept_run_alone_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use home <- dashboard_support.with_home
   use stand_in <- dashboard_coverage_support.with_stand_in
   let running =
@@ -853,6 +864,7 @@ pub fn a_death_of_the_run_factory_leaves_the_runner_and_its_kept_run_alone_test(
 
 pub fn the_dashboard_starts_the_runner_and_its_factory_in_a_rest_for_one_subtree_of_their_own_with_the_other_subtrees_untouched_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use home <- dashboard_support.with_home
   let running =
     dashboard_coverage_support.dashboard_started(

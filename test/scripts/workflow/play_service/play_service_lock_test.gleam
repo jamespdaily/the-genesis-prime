@@ -14,6 +14,7 @@ import gleam/string
 import scripts/workflow/play_service/play_service_support.{type Scene, Answer} as support
 import simplifile
 import tools/owned_test
+import unitest
 
 /// Plants the folder a run makes while it takes a stale update lock over.
 fn plant_takeover(scene: Scene, old old: Bool) -> Nil {
@@ -43,6 +44,7 @@ type UpdateRow {
 
 pub fn update_sh_still_decides_by_the_moved_lock_check_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let alive = support.os_pid()
   let dead = support.ended_pid()
   let pid = fn(number) { int.to_string(number) }
@@ -186,6 +188,7 @@ pub fn update_sh_still_decides_by_the_moved_lock_check_test() -> Nil {
 
 pub fn machine_up_starts_the_machine_only_when_it_is_down_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let starts = fn(calls) {
     list.count(calls, fn(call) { call == "podman machine start" })
   }
@@ -240,6 +243,7 @@ pub fn machine_up_starts_the_machine_only_when_it_is_down_test() -> Nil {
 
 pub fn wait_for_postgres_asks_until_ready_or_the_asks_are_spent_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let asks = fn(calls) {
     list.count(calls, fn(call) { string.starts_with(call, "podman exec ") })
   }

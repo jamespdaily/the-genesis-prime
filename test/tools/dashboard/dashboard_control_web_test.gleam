@@ -20,6 +20,7 @@ import tools/dashboard/controls
 import tools/dashboard/dashboard_control_support as rigs
 import tools/dashboard_support.{type Connection, Closed, Text}
 import tools/owned_test
+import unitest
 
 const server_stop = Action(Stop, PlayServer)
 
@@ -115,6 +116,7 @@ fn click(
 
 pub fn the_command_rides_the_page_websocket_and_no_route_takes_a_post_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use d <- with_dashboard
   let page = open_page(d)
 
@@ -183,6 +185,7 @@ pub fn the_command_rides_the_page_websocket_and_no_route_takes_a_post_test() -> 
 
 pub fn a_commander_that_crashes_restarts_idle_with_its_worker_ended_and_the_tab_runtimes_subscribed_again_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use d <- with_dashboard
   let before = open_page(d)
   read_until(before, "Stop server")

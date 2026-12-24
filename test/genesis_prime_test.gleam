@@ -33,10 +33,10 @@ import unitest
 /// beside the other tests (`gleam test -- --tag world_data`). Those that also read a
 /// whole file of the world database or the ground are skipped there unless
 /// `GENESIS_WHOLE_DATA=1`, which the nightly workflow sets (`support/whole_data`).
-/// The test tagged `real_start` (the real server's boot with a bot playing the
-/// opening, most of a minute) is skipped the same way with
-/// `GENESIS_TEST_SKIP_REAL_START=1`, and `./check` runs it in a run of its own
-/// beside the other tests (`gleam test -- --tag real_start`).
+/// The tests tagged `real_process` (each starts a node, a script or a build) are
+/// skipped the same way with `GENESIS_TEST_SKIP_REAL_PROCESS=1`, and `./check` runs
+/// them in a run of their own beside the other tests, two at a time
+/// (`gleam test -- --tag real_process --workers 2`).
 /// The tests tagged `bot_measure_exile` and `bot_measure_dominion` (a bot of each of the six rows
 /// of that faction on a fresh server, the half-table held to its committed baseline rows) are
 /// skipped the same way with `GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1` and
@@ -165,7 +165,7 @@ pub fn main() -> Nil {
 pub fn ahead_phases(arguments arguments: List(String)) -> List(String) {
   let tags = tags_asked(arguments)
   list.filter(
-    ["item_sweep", "spell_sweep", "quest_walk", "world_data", "real_start"],
+    ["item_sweep", "spell_sweep", "quest_walk", "world_data", "real_process"],
     list.contains(tags, _),
   )
 }
@@ -234,19 +234,16 @@ fn run_ahead_phase(phase: String) -> Nil {
         let _selection = world_content_support.selection()
         Nil
       })
-    "real_start" ->
-      warm_up_phase(phase, fn() {
-        use <- bool.guard(when: !client_tables.present(), return: Nil)
-        build_the_real_start_tables()
-      })
+    "real_process" -> warm_up_phase(phase, build_the_real_process_tables)
     _ -> Nil
   }
 }
 
-/// The tables the real-start part's opening test opens: the run's database template and the
-/// client's server tables.
-pub fn build_the_real_start_tables() -> Nil {
+/// What the real-process part's tests open: the run's database template, and the client's
+/// server tables where the client's files are.
+pub fn build_the_real_process_tables() -> Nil {
   let _shared = database_support.shared()
+  use <- bool.guard(when: !client_tables.present(), return: Nil)
   let _tables = client_tables.shared()
   Nil
 }
@@ -327,7 +324,7 @@ pub fn skipped_tags(
 const skip_settings = [
   #("GENESIS_TEST_SKIP_SERIAL", "serial"),
   #("GENESIS_TEST_SKIP_WORLD_DATA", "world_data"),
-  #("GENESIS_TEST_SKIP_REAL_START", "real_start"),
+  #("GENESIS_TEST_SKIP_REAL_PROCESS", "real_process"),
   #("GENESIS_TEST_SKIP_BOT_MEASURE_EXILE", "bot_measure_exile"),
   #("GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION", "bot_measure_dominion"),
   #("GENESIS_TEST_SKIP_CLIENT_ROWS", "client_rows"),
@@ -354,10 +351,10 @@ pub fn a_run_of_the_item_sweep_tag_builds_its_sweep_before_the_runner_starts_tes
     as "the quest walk's run of the fixture world's quests takes more than the runner's limit, so it is made before the limit starts counting"
   assert ahead_phases(["--test", "a/b_test.c_test"]) == []
     as "a run of one test by name builds none"
-  assert ahead_phases(["--tag", "real_start"]) == ["real_start"]
-    as "the real-start part's tables are built before the runner's limit starts counting, because the opening test paid 22.7 s of builds inside its 60 s on the failed run"
+  assert ahead_phases(["--tag", "real_process"]) == ["real_process"]
+    as "the real-process part's tables are built before the runner's limit starts counting, because the opening test paid 22.7 s of builds inside its 60 s on the failed run"
   assert ahead_phases(["--tag", "bot_measure_exile"]) == []
-    as "the bot measure's run builds none of the real-start part's tables"
+    as "the bot measure's run builds none of the real-process part's tables"
 }
 
 pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_tag_run_test() -> Nil {
@@ -383,6 +380,15 @@ pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_
     assert skipped_tags(get: zero, arguments: []) == ["planted_hang"]
       as "a setting that is not 1 skips nothing"
   })
+  let only_real_process = fn(variable) {
+    case variable {
+      "GENESIS_TEST_SKIP_REAL_PROCESS" -> Ok("1")
+      _ -> Error(Nil)
+    }
+  }
+  assert skipped_tags(get: only_real_process, arguments: [])
+    == ["real_process", "planted_hang"]
+    as "GENESIS_TEST_SKIP_REAL_PROCESS set to 1 skips real_process, the tag of the tests that start a real process"
   assert skipped_tags(get: all_set, arguments: ["--tag", "serial"]) == []
     as "a run of a tag runs it whatever its setting, which is how each part of ./check runs its tag"
   assert skipped_tags(get: all_set, arguments: ["--tag", "planted_hang"]) == []
@@ -392,12 +398,12 @@ pub fn the_skip_settings_still_skip_their_tags_in_the_first_run_and_not_under_a_
     as "a run of a test by name skips no tag"
 }
 
-pub fn the_real_start_phase_builds_the_tables_the_opening_test_asks_for_test() -> Nil {
+pub fn the_real_process_phase_builds_the_tables_the_opening_test_asks_for_test() -> Nil {
   // Deadline: the phase builds the run's database template and the client's tables, 8.3 s and
   // 14.4 s on the failed CI run; the runner's own limit counts the build, this deadline does not.
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  build_the_real_start_tables()
+  build_the_real_process_tables()
   assert database_support.built("shared")
     as "the run's database template is built before the opening test opens it"
   assert database_support.built("client_tables")

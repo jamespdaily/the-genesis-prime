@@ -17,6 +17,7 @@ import scripts/workflow/soak/soak_support
 import shellout
 import simplifile
 import tools/owned_test
+import unitest
 
 /// The one event line the running rows plant.
 const started = "t=1796463236 server started"
@@ -126,6 +127,7 @@ fn plant_a_folder(scene: Scene) -> Nil {
 
 pub fn state_sh_prints_the_soak_run_the_way_its_folder_and_lock_say_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let ended = support.ended_pid()
   let rows = [
     Row("no soak folder", fn(_) { Nil }, [#("soak", "missing")]),
@@ -312,6 +314,7 @@ pub fn state_sh_prints_the_soak_run_the_way_its_folder_and_lock_say_test() -> Ni
 
 pub fn state_sh_ignores_a_last_line_with_no_newline_and_prints_the_whole_line_before_it_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let one = "rss t=1796463509 mib=1996"
   let two = "rss t=1796463569 mib=1999"
   let run = fn(name, events, rss, alarms, prints) {
@@ -411,6 +414,7 @@ pub fn state_sh_ignores_a_last_line_with_no_newline_and_prints_the_whole_line_be
 
 pub fn a_lock_owner_that_is_another_program_is_not_a_held_lock_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let planted = fn(scene: Scene, pid: Int) {
     plant_a_folder(scene)
     lock_owned_by(pid)(scene)
@@ -445,6 +449,7 @@ pub fn a_lock_owner_that_is_another_program_is_not_a_held_lock_test() -> Nil {
 
 pub fn state_sh_prints_the_age_inputs_on_one_clock_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   support.machine_down(scene)
   let before = support.epoch_seconds()

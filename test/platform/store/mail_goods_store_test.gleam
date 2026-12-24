@@ -43,6 +43,7 @@ import support/mail_support
 import support/table_lock_support
 import tools/open_wait
 import tools/owned_test
+import unitest
 
 /// Item2 14974 and 14975, stacks a player mails.
 const tonic = 14_974
@@ -1092,6 +1093,7 @@ pub fn another_accounts_deletion_leaves_the_mail_of_a_character_test() -> Nil {
 
 pub fn a_mail_with_goods_gets_its_end_date_when_it_is_made_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let cast = cast()
   let Cast(store:, mine:, ..) = cast
   let item =

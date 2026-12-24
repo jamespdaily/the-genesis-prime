@@ -22,6 +22,7 @@ import support/driven_time
 import support/fresh_node
 import support/login_support
 import tools/owned_test
+import unitest
 
 pub fn a_tree_that_ends_while_the_node_stops_ends_in_order_whatever_the_reason_test() -> Nil {
   use <- owned_test.run(5000)
@@ -120,6 +121,7 @@ pub fn a_tree_that_does_not_start_gives_the_reason_its_start_reported_test() -> 
 
 pub fn without_the_applications_root_no_tree_starts_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let returned =
     fresh_node.run(
       module: "root@application_test",

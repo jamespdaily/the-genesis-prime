@@ -521,7 +521,7 @@ class NightlyWorkflowTest(unittest.TestCase):
                 self.assertEqual(nightly_part(part), part)
                 self.assertNotIn("matrix", job(part, NIGHTLY))
         # Their tests run on the committed fixtures, so the jobs need no part of the client beyond the setup action every job uses.
-        self.assertEqual(script_variable("full_tag_parts"), ["bot-measure-exile", "bot-measure-dominion"])
+        self.assertEqual(script_variable("full_tag_parts"), ["real-process", "bot-measure-exile", "bot-measure-dominion"])
 
     def test_the_nightly_fails_where_the_client_data_secret_is_missing(self):
         guard = [step for step in steps(job("world-data", NIGHTLY)) if "CLIENT_DATA_KEY" in step and "exit 1" in step]

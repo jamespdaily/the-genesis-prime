@@ -20,6 +20,7 @@ import simplifile
 import support/recording_support
 import support/scratch_project
 import tools/owned_test
+import unitest
 
 /// The project's modules and Erlang files the two shells need, as paths under
 /// `src`.
@@ -73,6 +74,7 @@ const packages = [
 
 pub fn a_rule_that_answers_a_caller_does_not_compile_against_the_connection_shell_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use folder <- recording_support.in_folder
   let project = shells_project(folder)
   planted(project, "connection_writes")
@@ -89,6 +91,7 @@ pub fn a_rule_that_answers_a_caller_does_not_compile_against_the_connection_shel
 
 pub fn a_rule_that_writes_to_a_socket_does_not_compile_against_the_service_shell_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use folder <- recording_support.in_folder
   let project = shells_project(folder)
   planted(project, "service_replies")

@@ -24,6 +24,7 @@ import shellout
 import simplifile
 import tools/dashboard/script
 import tools/owned_test
+import unitest
 
 const script_folder = "scripts/workflow/play_service"
 
@@ -270,6 +271,7 @@ fn survivors_after(
 
 pub fn coverage_sh_key_prints_the_commit_and_changes_none_for_a_clean_checkout_and_a_hash_that_follows_the_tracked_changes_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   let checkout = plant_checkout(scene:, repository: True)
   let commit = head_of(scene:, checkout:)
@@ -302,6 +304,7 @@ pub fn coverage_sh_key_prints_the_commit_and_changes_none_for_a_clean_checkout_a
 
 pub fn coverage_sh_key_exits_non_zero_with_a_reason_in_words_when_its_folder_is_not_a_git_checkout_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   let checkout = plant_checkout(scene:, repository: False)
 
@@ -321,6 +324,7 @@ pub fn coverage_sh_key_exits_non_zero_with_a_reason_in_words_when_its_folder_is_
 
 pub fn coverage_sh_run_prints_what_the_tool_prints_standard_error_included_and_ends_with_the_tools_status_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   let checkout = plant_checkout(scene:, repository: True)
   plant_password(scene:)
@@ -345,6 +349,7 @@ pub fn coverage_sh_run_prints_what_the_tool_prints_standard_error_included_and_e
 
 pub fn coverage_sh_run_sets_the_five_database_variables_from_env_sh_and_prints_none_of_the_values_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   let checkout = plant_checkout(scene:, repository: True)
   plant_tool(scene:, text: recording_tool)
@@ -378,6 +383,7 @@ pub fn coverage_sh_run_sets_the_five_database_variables_from_env_sh_and_prints_n
 
 pub fn coverage_sh_run_refuses_with_a_reason_naming_env_sh_when_the_password_is_missing_and_starts_no_tool_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   let checkout = plant_checkout(scene:, repository: True)
   plant_tool(scene:, text: reporting_tool)
@@ -401,6 +407,7 @@ pub fn coverage_sh_run_refuses_with_a_reason_naming_env_sh_when_the_password_is_
 
 pub fn coverage_sh_run_ends_the_tool_and_everything_the_tool_started_when_the_script_is_signalled_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   let checkout = plant_checkout(scene:, repository: True)
 
@@ -416,6 +423,7 @@ pub fn coverage_sh_run_ends_the_tool_and_everything_the_tool_started_when_the_sc
 
 pub fn coverage_sh_run_ends_the_tool_when_its_standard_input_closes_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   let checkout = plant_checkout(scene:, repository: True)
 
@@ -433,6 +441,7 @@ pub fn coverage_sh_run_ends_the_tool_when_its_standard_input_closes_test() -> Ni
 
 pub fn coverage_sh_run_ends_the_tool_and_everything_the_tool_started_through_its_watcher_when_the_script_is_killed_and_its_standard_input_closes_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   let checkout = plant_checkout(scene:, repository: True)
 

@@ -12,6 +12,7 @@ import gleam/string
 import scripts/workflow/play_service/play_service_support.{type Scene} as support
 import simplifile
 import tools/owned_test
+import unitest
 
 /// The three values `load_environment` requires, as env.sh sets them.
 const environment_values = [
@@ -99,6 +100,7 @@ fn log_lines(scene: Scene) -> List(String) {
 
 pub fn a_missing_environment_value_ends_update_sh_non_zero_under_bash_3_2_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   list.each(missing_rows(), fn(row) {
     use scene <- support.with_scene
     let #(label, says) = plant_row(scene:, row:)
@@ -118,6 +120,7 @@ pub fn a_missing_environment_value_ends_update_sh_non_zero_under_bash_3_2_test()
 
 pub fn a_refusal_the_next_run_repeats_is_written_once_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   list.each(missing_rows(), fn(row) {
     use scene <- support.with_scene
     let #(label, _) = plant_row(scene:, row:)
@@ -144,6 +147,7 @@ pub fn a_refusal_the_next_run_repeats_is_written_once_test() -> Nil {
 
 pub fn a_stale_stand_with_an_incomplete_config_leaves_the_stand_line_written_once_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   list.each(config_values, fn(pair) {
     use scene <- support.with_scene
     plant_missing(scene:, missing: pair.0)
@@ -204,6 +208,7 @@ fn trapped_loading_scripts() -> List(#(String, Bool)) {
 
 pub fn every_play_script_with_an_exit_trap_ends_non_zero_when_a_required_value_is_missing_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let scripts = trapped_loading_scripts()
   assert scripts != [] as "the folder holds a script that traps EXIT and loads"
   list.each(scripts, fn(script) {

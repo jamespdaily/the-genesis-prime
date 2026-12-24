@@ -11,6 +11,7 @@ import gleam/string
 import scripts/workflow/play_service/play_service_support as support
 import scripts/workflow/play_service/play_service_update_support as update
 import tools/owned_test
+import unitest
 
 const scripts = "scripts/workflow/play_service"
 
@@ -18,6 +19,7 @@ const replace = "run -d --replace --name genesis-play"
 
 pub fn a_build_that_fails_starts_a_stopped_server_again_from_its_deployed_revision_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   // Each row: whether the server is stopped, whether a live session takes the
   // lock during the build, and whether the server is replaced.
   let rows = [
@@ -65,6 +67,7 @@ pub fn a_build_that_fails_starts_a_stopped_server_again_from_its_deployed_revisi
 
 pub fn a_commit_that_does_not_build_is_posted_to_the_channel_once_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   update.prepare(scene:, installed_edits: [], server: update.ComesUp)
   update.plant_failing_build(scene)
@@ -100,6 +103,7 @@ pub fn a_commit_that_does_not_build_is_posted_to_the_channel_once_test() -> Nil 
 
 pub fn an_image_gets_its_commits_name_only_after_its_check_passed_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   // Each row: whether the check of the image fails, and whether it is named.
   let rows = [#("the check refuses", True, False), #("it passes", False, True)]
   list.each(rows, fn(row) {
