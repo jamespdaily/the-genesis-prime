@@ -15,11 +15,6 @@ import gleam/string
 import tools/owned_test
 import unitest
 
-/// A planted test module `test/<name>.gleam` from its lines.
-fn module(name: String, lines: List(String)) -> SourceFile {
-  planted.file("test/" <> name <> ".gleam", lines)
-}
-
 /// The name and line of each whole-server test found.
 fn found(files: List(SourceFile)) -> List(#(String, Int)) {
   whole_server_rule.whole_server_tests(files:)
@@ -28,7 +23,7 @@ fn found(files: List(SourceFile)) -> List(#(String, Int)) {
 
 /// A module `support` whose public `start_it` starts the server.
 fn starting_support() -> SourceFile {
-  module("support", [
+  planted.test_module("support", [
     "import genesis_prime/root/server",
     "",
     "pub fn start_it() {",
@@ -62,7 +57,7 @@ pub fn a_function_that_refers_to_a_starter_is_whole_server_whichever_starter_it_
     fn(row) {
       let #(module_path, qualifier, function) = row
       let file =
-        module("a_test", [
+        planted.test_module("a_test", [
           "import " <> module_path,
           "",
           "pub fn a_test() {",
@@ -79,7 +74,7 @@ pub fn a_test_that_reaches_a_starter_through_helpers_and_support_modules_is_whol
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let deep =
-    module("sub/deep_support", [
+    planted.test_module("sub/deep_support", [
       "import support",
       "",
       "pub fn level_one() {",
@@ -135,7 +130,7 @@ pub fn a_test_that_reaches_a_starter_through_helpers_and_support_modules_is_whol
         "import support",
         "",
       ]
-      let file = module("a_test", list.append(imports, body))
+      let file = planted.test_module("a_test", list.append(imports, body))
       assert found([starting_support(), deep, file]) == [#("a_test", 5)]
         as reason
     },
@@ -161,7 +156,7 @@ pub fn a_test_that_reaches_a_starter_through_helpers_and_support_modules_is_whol
       "}",
     ])
   let through =
-    module("through_test", [
+    planted.test_module("through_test", [
       "import tools/dev_client",
       "import genesis_prime/runner",
       "",
@@ -182,7 +177,7 @@ pub fn a_starter_named_through_an_alias_or_an_unqualified_import_is_found_test()
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let replay =
-    module("tools/wire_replay_support", [
+    planted.test_module("tools/wire_replay_support", [
       "import genesis_prime/root/server",
       "",
       "pub fn run() {",
@@ -222,7 +217,8 @@ pub fn a_starter_named_through_an_alias_or_an_unqualified_import_is_found_test()
     ],
     fn(row) {
       let #(reason, lines) = row
-      assert found([replay, module("a_test", lines)]) == [#("a_test", 3)]
+      assert found([replay, planted.test_module("a_test", lines)])
+        == [#("a_test", 3)]
         as reason
     },
   )
@@ -231,7 +227,7 @@ pub fn a_starter_named_through_an_alias_or_an_unqualified_import_is_found_test()
 pub fn a_name_that_is_not_a_starter_is_not_whole_server_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
-  let other = module("other", ["pub fn start() {", "  Nil", "}"])
+  let other = planted.test_module("other", ["pub fn start() {", "  Nil", "}"])
   list.each(
     [
       #("another function of the module", [
@@ -308,7 +304,8 @@ pub fn a_name_that_is_not_a_starter_is_not_whole_server_test() -> Nil {
     ],
     fn(row) {
       let #(reason, lines) = row
-      assert found([other, module("a_test", lines)]) == [] as reason
+      assert found([other, planted.test_module("a_test", lines)]) == []
+        as reason
     },
   )
 }
@@ -317,7 +314,7 @@ pub fn only_a_public_function_ending_in_test_is_counted_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let file =
-    module("a_test", [
+    planted.test_module("a_test", [
       "import genesis_prime/root/server",
       "",
       "fn private_test() {",
@@ -344,7 +341,7 @@ pub fn support_functions_that_call_each_other_in_a_cycle_end_the_search_test() -
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let file =
-    module("a_test", [
+    planted.test_module("a_test", [
       "import genesis_prime/platform/socket/listener",
       "",
       "fn ping() {",
@@ -413,7 +410,7 @@ pub fn each_starter_is_a_public_function_of_its_module_test() -> Nil {
 
 /// A planted test module whose one whole-server test follows the `before` lines.
 fn marked_module(before: List(String)) -> SourceFile {
-  module(
+  planted.test_module(
     "a_test",
     list.flatten([
       ["import genesis_prime/root/server", ""],
@@ -459,7 +456,7 @@ pub fn a_marked_test_that_reaches_no_listener_is_a_breach_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let file =
-    module("a_test", [
+    planted.test_module("a_test", [
       "// Whole server: it was once a whole-server test",
       "pub fn pure_test() {",
       "  Nil",
@@ -483,7 +480,7 @@ pub fn a_marker_above_a_helper_that_starts_the_server_is_a_breach_test() -> Nil 
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let file =
-    module("a_test", [
+    planted.test_module("a_test", [
       "import genesis_prime/root/server",
       "",
       "// Whole server: the helper starts it",

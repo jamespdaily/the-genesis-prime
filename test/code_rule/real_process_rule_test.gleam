@@ -13,11 +13,6 @@ import gleam/string
 import tools/owned_test
 import unitest
 
-/// A planted file under `test/` from its lines.
-fn module(name: String, lines: List(String)) -> SourceFile {
-  planted.file("test/" <> name <> ".gleam", lines)
-}
-
 /// The line of each test the rule refuses in the files, with the rule's own list
 /// of short calls.
 fn refused(files: List(SourceFile)) -> List(Int) {
@@ -40,7 +35,7 @@ fn found(files: List(SourceFile)) -> List(String) {
 /// node's, each declared as the real module declares it.
 fn node_helpers() -> List(SourceFile) {
   [
-    module("root/serving_node", [
+    planted.test_module("root/serving_node", [
       "@external(erlang, \"serving_node_ffi\", \"start\")",
       "pub fn start_node(module: String, environment: List(a)) -> Nil",
       "",
@@ -48,7 +43,7 @@ fn node_helpers() -> List(SourceFile) {
       "  pool",
       "}",
     ]),
-    module("support/fresh_node", [
+    planted.test_module("support/fresh_node", [
       "@external(erlang, \"fresh_node_ffi\", \"run\")",
       "pub fn run(module module: String, function function: String) -> Nil",
       "",
@@ -67,7 +62,7 @@ fn a_test(
   body: String,
   helpers: List(String),
 ) -> SourceFile {
-  module(
+  planted.test_module(
     "a_test",
     list.flatten([
       imports,
@@ -87,7 +82,7 @@ pub fn an_untagged_test_that_reaches_a_node_start_is_refused_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let support =
-    module("starting_support", [
+    planted.test_module("starting_support", [
       "import root/serving_node",
       "",
       "pub fn boot() {",
@@ -177,21 +172,21 @@ pub fn an_untagged_test_that_reaches_a_script_run_or_a_scratch_build_is_refused_
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let support = [
-    module("scripts/workflow/play_service/play_service_support", [
+    planted.test_module("scripts/workflow/play_service/play_service_support", [
       "import shellout",
       "",
       "pub fn run_script(path: String) {",
       "  shellout.command(run: path, with: [], in: \".\", opt: [])",
       "}",
     ]),
-    module("scripts/workflow/soak/soak_support", [
+    planted.test_module("scripts/workflow/soak/soak_support", [
       "import scripts/workflow/play_service/play_service_support as support",
       "",
       "pub fn run() {",
       "  support.run_script(\"launcher\")",
       "}",
     ]),
-    module("support/scratch_project", [
+    planted.test_module("support/scratch_project", [
       "import shellout",
       "",
       "pub fn gleam(project: String) {",
@@ -240,7 +235,7 @@ pub fn a_short_call_the_rule_lists_starts_no_real_process_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let helpers = [
-    module("support/database_support", [
+    planted.test_module("support/database_support", [
       "@external(erlang, \"database_support_ffi\", \"run_command\")",
       "pub fn run_command(program: String) -> Nil",
       "",
@@ -248,7 +243,7 @@ pub fn a_short_call_the_rule_lists_starts_no_real_process_test() -> Nil {
       "  run_command(\"psql\")",
       "}",
     ]),
-    module("code_rule/repository", [
+    planted.test_module("code_rule/repository", [
       "@external(erlang, \"repository_ffi\", \"tracked_files\")",
       "fn tracked_files() -> String",
       "",
@@ -256,7 +251,7 @@ pub fn a_short_call_the_rule_lists_starts_no_real_process_test() -> Nil {
       "  tracked_files()",
       "}",
     ]),
-    module("support/slot_pipe", [
+    planted.test_module("support/slot_pipe", [
       "@external(erlang, \"slot_pipe_ffi\", \"swap\")",
       "fn swap_file(file: String) -> Nil",
       "",
@@ -275,7 +270,7 @@ pub fn a_short_call_the_rule_lists_starts_no_real_process_test() -> Nil {
       "  shellout.command(run: \"gleam\", with: [\"format\"], in: \".\", opt: [])",
       "}",
     ]),
-    module("code_rule/rule_report", [
+    planted.test_module("code_rule/rule_report", [
       "import shellout",
       "",
       "pub fn check() {",
@@ -323,7 +318,7 @@ pub fn a_short_call_the_rule_lists_starts_no_real_process_test() -> Nil {
   // The same test reaches a starter when the function that runs the program is
   // not the listed one, so the list, not the graph, is what lets it through.
   let unlisted =
-    module("code_rule/unlisted", [
+    planted.test_module("code_rule/unlisted", [
       "import shellout",
       "",
       "pub fn format() {",
