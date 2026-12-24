@@ -16,6 +16,7 @@ import genesis_prime/data/message/create_character_carrier.{
   CreateCharacterCarrier,
 }
 import genesis_prime/data/message/world_message.{WorldMessage}
+import genesis_prime/platform/socket/frame
 import gleam/list
 import gleam/option.{None}
 import tools/owned_test
@@ -24,7 +25,7 @@ import tools/wire_replay_support as support
 
 pub fn the_wrapper_stays_plain_and_the_two_carriers_are_read_inside_test() -> Nil {
   use <- owned_test.run(30_000)
-  let frame = <<6:little-size(32), 0xF2, 0x00>>
+  let frame = frame.must_encode(message_id: 0x00F2, body: <<>>)
   assert !recorded_message.carries_a_frame(
     client_message.ClientWrapper(ClientWrapper(inner_frame: frame)),
   )

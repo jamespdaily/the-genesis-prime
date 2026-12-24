@@ -18,6 +18,7 @@ import gleam/list
 import gleam/result
 import gleam/string
 import simplifile
+import support/database_support
 import support/recording_support
 import support/scratch_project
 import tools/message_generator.{type GeneratedFile, GeneratedFile}
@@ -30,9 +31,7 @@ const half_float_path = "src/genesis_prime/data/message/half_float.gleam"
 
 pub fn the_codec_generated_for_a_schema_with_a_field_of_every_kind_round_trips_test() -> Nil {
   use <- owned_test.run(60_000)
-  use folder <- recording_support.in_folder
-  let ran = build_and_run(folder:, files: planted_files())
-  let assert Ok(output) = ran
+  let assert Ok(output) = planted_run()
     as "the scratch project builds and the driver passes"
   list.each(
     [
@@ -50,15 +49,12 @@ pub fn the_codec_generated_for_a_schema_with_a_field_of_every_kind_round_trips_t
 
 pub fn the_planted_codec_with_an_open_field_and_a_union_of_never_and_open_tags_builds_and_refuses_those_tags_test() -> Nil {
   use <- owned_test.run(60_000)
-  use folder <- recording_support.in_folder
-  let files = planted_files()
-  assert list.any(files, fn(file) {
+  assert list.any(planted_files(), fn(file) {
     string.ends_with(file.path, "/planted_flag.gleam")
     && string.contains(file.text, "/// Open: what the client does with the")
   })
     as "the open field's question is a doc of the generated record"
-  let ran = build_and_run(folder:, files:)
-  let assert Ok(output) = ran
+  let assert Ok(output) = planted_run()
     as "the scratch project builds with the open field and the marked union, and the driver passes"
   assert string.contains(output, "the never and open kinds are refused")
     as {
@@ -119,9 +115,7 @@ pub fn a_generated_union_that_peeks_fewer_bits_than_its_kind_fails_the_round_tri
 
 pub fn the_inner_frame_of_a_message_is_its_whole_frame_field_test() -> Nil {
   use <- owned_test.run(60_000)
-  use folder <- recording_support.in_folder
-  let ran = build_and_run(folder:, files: planted_files())
-  let assert Ok(output) = ran
+  let assert Ok(output) = planted_run()
     as "the scratch project builds and the driver passes"
   assert string.contains(
     output,
@@ -142,6 +136,14 @@ fn planted_files() -> List(GeneratedFile) {
   let assert Ok(schema) = message_schema.parse(text)
     as "the planted schema is a schema"
   message_generator.generate(schema)
+}
+
+/// The driver's run over the planted schema's files as generated, built once
+/// for the tests that read what it printed.
+fn planted_run() -> Result(String, #(Int, String)) {
+  use <- database_support.once("planted_codec_test.run")
+  use folder <- recording_support.in_folder
+  build_and_run(folder:, files: planted_files())
 }
 
 /// Writes `files`, the bit stream module and the driver into a scratch

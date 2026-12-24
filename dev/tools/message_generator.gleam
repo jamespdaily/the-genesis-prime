@@ -594,7 +594,7 @@ fn dispatch_module(messages: List(Message), side: Side) -> String {
     ServerSends -> []
   }
   let option_import = case side {
-    ClientSends -> [option_import(sent)]
+    ClientSends -> ["import gleam/option.{type Option, None, Some}"]
     ServerSends -> []
   }
   lines_to_text(
@@ -706,25 +706,6 @@ fn frame_field(message: Message) -> Result(Field, Nil) {
   })
 }
 
-/// The import of `Option` with the constructors `inner_frame` uses: `Some`
-/// when a message has a whole frame, `None` when one has not.
-fn option_import(sent: List(Message)) -> String {
-  let #(framed, bare) =
-    list.partition(sent, fn(message) { result.is_ok(frame_field(message)) })
-  let used = fn(messages, constructor) {
-    case messages {
-      [] -> []
-      [_, ..] -> [constructor]
-    }
-  }
-  "import gleam/option.{"
-  <> string.join(
-    list.flatten([["type Option"], used(bare, "None"), used(framed, "Some")]),
-    ", ",
-  )
-  <> "}"
-}
-
 /// The client's `inner_frame`, which the recording tool uses: an arm for each
 /// message with a `whole_frame` field, which gives it, then one arm that names
 /// every other message, so no catch-all answers for a new one.
@@ -768,26 +749,13 @@ fn alternatives_arm(
   patterns patterns: List(String),
   body body: String,
 ) -> List(String) {
-  let one = "    " <> string.join(patterns, " | ") <> " -> " <> body
-  case patterns {
-    [] -> []
-    [first, ..others] ->
-      case string.length(one) <= width {
-        True -> [one]
-        False ->
-          list.index_map(
-            [
-              "    " <> first,
-              ..list.map(others, fn(other) { "    | " <> other })
-            ],
-            fn(line, index) {
-              case index == list.length(others) {
-                True -> line <> " -> " <> body
-                False -> line
-              }
-            },
-          )
-      }
+  let arm = fn(between) {
+    "    " <> string.join(patterns, between) <> " -> " <> body
+  }
+  case patterns, string.length(arm(" | ")) <= width {
+    [], _ -> []
+    _, True -> [arm(" | ")]
+    _, False -> [arm("\n    | ")]
   }
 }
 

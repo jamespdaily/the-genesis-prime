@@ -44,6 +44,7 @@ import genesis_prime/data/message/unit_create_cast.{
 import genesis_prime/data/message/unit_create_tail
 import genesis_prime/data/message/vendor_items
 import genesis_prime/data/message/world_message.{WorldMessage}
+import genesis_prime/platform/socket/frame
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -176,7 +177,7 @@ pub fn every_client_message_with_a_whole_frame_field_gives_its_frame_test() -> N
   assert framed
     == ["client_wrapper", "world_message", "create_character_carrier"]
     as "the schema's `whole_frame` fields, each with its reader's address"
-  let frame = <<6:little-size(32), 0xF2, 0x00>>
+  let frame = frame.must_encode(message_id: 0x00F2, body: <<>>)
   list.each(
     [
       client_message.ClientWrapper(ClientWrapper(inner_frame: frame)),
