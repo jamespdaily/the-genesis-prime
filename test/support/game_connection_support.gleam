@@ -158,7 +158,6 @@ import support/character_tables
 import support/client_tables
 import support/connection_rule_support as support
 import support/fixture_tables
-import support/item_builder
 import support/join_support
 import support/map_spawn_support as spawns
 import support/message_support
@@ -4660,47 +4659,6 @@ pub fn item_change_saved(
       ask: ask.ask,
       outcome: step.Answer(FromStore(store.ForItems(store.ItemsSaved))),
     )),
-  )
-}
-
-/// The store's answer to the turn-in the step asked: saved as asked, each stack
-/// the turn-in placed made with its own guid and each account currency total the amount
-/// added (the account held none before).
-pub fn turn_in_saved(taken taken: ConnectionStep(Request)) -> Outcome(Answer) {
-  let assert AskStore(store.Items(store.TurnInQuest(
-    credits_after:,
-    placed:,
-    account_currencies:,
-    ..,
-  ))) = ask_request(taken)
-    as "the step asks the store for a turn-in"
-  step.Answer(
-    FromStore(
-      store.ForItems(store.TurnedIn(
-        credits: credits_after,
-        made: list.index_map(placed, fn(one, index) {
-          let assert [stack] = one.make
-            as "one stack of each, the Item2s' counts being 1"
-          assert stack.words
-            == store.ItemWords(
-              ..store.plain_words,
-              charges: stack.words.charges,
-            )
-            as "the reward's stack holds its charges and no other word"
-          item_builder.made(
-            item_guid: 900 + index,
-            item2_id: one.item2_id,
-            stack:,
-          )
-        }),
-        account_currencies: list.map(account_currencies, fn(change) {
-          store.HeldAccountCurrency(
-            account_currency_type_id: change.account_currency_type_id,
-            amount: change.amount,
-          )
-        }),
-      )),
-    ),
   )
 }
 
