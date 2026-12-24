@@ -1,7 +1,9 @@
 //// The one table from a client message id to the feature of the game
 //// connection's rule (genesis_prime/connection/connection) that takes it, and the
 //// stage of the connection it is taken in. A new message of the player in the
-//// world is one row here and the feature's own code and tests.
+//// world is one row here and the feature's own code and tests, or, for a feature
+//// the message schema names, its entry's keys and no row here
+//// (genesis_prime/data/message/client_route, which the generator writes).
 ////
 //// ```
 //// whole frame in the client's wrapper 0x0244 ─▶ route(stage, OnItsOwn, id)
@@ -59,6 +61,9 @@ import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_default_attack
 import genesis_prime/data/message/client_option
+import genesis_prime/data/message/client_route.{
+  type Fact, ControlFact, LifeFact, PictureFact, PlaceFact,
+}
 import genesis_prime/data/message/client_set_target
 import genesis_prime/data/message/client_side_interaction_result
 import genesis_prime/data/message/combat_log_flag
@@ -149,14 +154,6 @@ import genesis_prime/data/message/take_loot
 import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/title_show_request
 import genesis_prime/data/message/toggle_weapons
-import genesis_prime/data/message/trade_accept
-import genesis_prime/data/message/trade_cancel
-import genesis_prime/data/message/trade_commit
-import genesis_prime/data/message/trade_decline
-import genesis_prime/data/message/trade_invite
-import genesis_prime/data/message/trade_item_add
-import genesis_prime/data/message/trade_item_remove
-import genesis_prime/data/message/trade_money_set
 import genesis_prime/data/message/tradeskill_additive_add
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/tradeskill_craft_abandon
@@ -340,8 +337,7 @@ pub type Feature {
   Guild
   /// The /who search.
   Who
-  /// The player trade's invite, accept, decline and cancel, 0x192, 0x18C, 0x191 and 0x18F,
-  /// and its offers and commit, 0x18D, 0x194, 0x197 and 0x190
+  /// The player trade's messages, which the message schema names
   /// (genesis_prime/character/trade/trade).
   Trade
   /// A report or request taken and dropped (genesis_prime/link/dropped).
@@ -382,19 +378,6 @@ pub type Owner {
   CharacterAfterUnit
 }
 
-/// A fact about the unit that a rule of the character reads.
-pub type Fact {
-  /// The units the player has in view.
-  PictureFact
-  /// Whether the player is alive, and how.
-  LifeFact
-  /// Where the player is.
-  PlaceFact
-  /// What controls the player's own unit: whether the client moves it, and the crowd control
-  /// states it is held in.
-  ControlFact
-}
-
 /// A message's feature with its owner and the unit facts its rule reads.
 pub type Routed {
   Routed(feature: Feature, owner: Owner, reads: List(Fact))
@@ -414,9 +397,9 @@ type Row {
   )
 }
 
-/// The table. A stage not listed for a row logs the message as unhandled, but
-/// for 0x058F and a message before the hello reply (the rule ends the
-/// connection for both).
+/// The rows of the messages whose entry in the message schema names no feature. A stage not
+/// listed for a row logs the message as unhandled, but for 0x058F and a message before the
+/// hello reply (the rule ends the connection for both).
 const table = [
   Row(
     game_hello_reply.message_id,
@@ -1264,70 +1247,6 @@ const table = [
     [AtWorld],
   ),
   Row(
-    trade_invite.message_id,
-    InsideWorldMessage,
-    Trade,
-    CharacterAfterUnit,
-    [PictureFact, PlaceFact, LifeFact],
-    [AtWorld],
-  ),
-  Row(
-    trade_accept.message_id,
-    InsideWorldMessage,
-    Trade,
-    CharacterAfterUnit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    trade_decline.message_id,
-    InsideWorldMessage,
-    Trade,
-    CharacterAfterUnit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    trade_cancel.message_id,
-    InsideWorldMessage,
-    Trade,
-    CharacterAfterUnit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    trade_item_add.message_id,
-    InsideWorldMessage,
-    Trade,
-    CharacterAfterUnit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    trade_commit.message_id,
-    InsideWorldMessage,
-    Trade,
-    CharacterAfterUnit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    trade_item_remove.message_id,
-    InsideWorldMessage,
-    Trade,
-    CharacterAfterUnit,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    trade_money_set.message_id,
-    InsideWorldMessage,
-    Trade,
-    CharacterAfterUnit,
-    [],
-    [AtWorld],
-  ),
-  Row(
     input_key_set_request.message_id,
     InsideWorldMessage,
     Keys,
@@ -1478,6 +1397,8 @@ pub fn placed(
   result.map(find(arrival:, message_id:), placed_of)
 }
 
+/// The row of the message with this id, arriving this way. The table comes first, since it holds
+/// the moves, which a client sends most.
 fn find(
   arrival arrival: Arrival,
   message_id message_id: Int,
@@ -1485,16 +1406,43 @@ fn find(
   list.find(table, fn(row) {
     row.message_id == message_id && row.arrival == arrival
   })
+  |> result.lazy_or(fn() {
+    list.find(client_route.after_unit, fn(route) {
+      arrival == InsideWorldMessage && route.message_id == message_id
+    })
+    |> result.map(after_unit_row)
+  })
+}
+
+/// Every row: the table's, then those of the messages that name their feature.
+fn rows() -> List(Row) {
+  list.append(table, list.map(client_route.after_unit, after_unit_row))
+}
+
+/// The row of a message the schema gives to its feature after the unit: the client sends it
+/// inside 0x038C with the player in the world.
+fn after_unit_row(route: client_route.Route) -> Row {
+  // A second feature in the schema makes this pattern inexhaustive, so the compiler asks here
+  // for its own.
+  let client_route.Trade = route.feature
+  Row(
+    message_id: route.message_id,
+    arrival: InsideWorldMessage,
+    feature: Trade,
+    owner: CharacterAfterUnit,
+    reads: route.reads,
+    taken_in: [AtWorld],
+  )
 }
 
 fn placed_of(row: Row) -> Routed {
   Routed(feature: row.feature, owner: row.owner, reads: row.reads)
 }
 
-/// The ids of the messages that arrive this way, in the table's order, whatever
+/// The ids of the messages that arrive this way, in the rows' order, whatever
 /// stage takes them.
 pub fn message_ids(arrival arrival: Arrival) -> List(Int) {
-  list.filter_map(table, fn(row) {
+  list.filter_map(rows(), fn(row) {
     case row.arrival == arrival {
       True -> Ok(row.message_id)
       False -> Error(Nil)

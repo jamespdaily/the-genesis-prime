@@ -12,6 +12,7 @@ import code_rule/planted
 import code_rule/repository
 import code_rule/rule_report
 import code_rule/source.{type SourceFile}
+import genesis_prime/data/message/client_route
 import genesis_prime/link/routing
 import gleam/int
 import gleam/list
@@ -437,7 +438,7 @@ fn calling_the_view(
 
 fn unit_facts_case(
   lines: List(String),
-  rows: List(#(routing.Owner, List(routing.Fact))),
+  rows: List(#(routing.Owner, List(client_route.Fact))),
   expected: List(#(Int, String)),
   reason: String,
 ) -> Case {
@@ -969,7 +970,7 @@ fn build_cases() -> List(Case) {
     ),
     unit_facts_case(
       a_take,
-      [#(routing.CharacterAfterUnit, [routing.LifeFact])],
+      [#(routing.CharacterAfterUnit, [client_route.LifeFact])],
       [],
       "a take with a life and a row after the unit that reads it passes",
     ),
@@ -978,13 +979,13 @@ fn build_cases() -> List(Case) {
         "pub fn take(", "  picture picture: Picture,", "  place place: Place,",
         ") -> Int {", "  1", "}",
       ],
-      [#(routing.CharacterAfterUnit, [routing.PictureFact])],
+      [#(routing.CharacterAfterUnit, [client_route.PictureFact])],
       [#(1, "take reads the place, and no row taken after the unit names it")],
       "a fact that no row names is found though another is named",
     ),
     unit_facts_case(
       facts_take("  facts.life"),
-      [#(routing.CharacterAfterUnit, [routing.PictureFact])],
+      [#(routing.CharacterAfterUnit, [client_route.PictureFact])],
       [
         #(
           1,
@@ -995,25 +996,30 @@ fn build_cases() -> List(Case) {
     ),
     unit_facts_case(
       facts_take("  facts.place"),
-      [#(routing.CharacterAfterUnit, [routing.PictureFact, routing.PlaceFact])],
+      [
+        #(routing.CharacterAfterUnit, [
+          client_route.PictureFact,
+          client_route.PlaceFact,
+        ]),
+      ],
       [],
       "a take that reads the place of the facts and a row that names it passes",
     ),
     unit_facts_case(
       facts_take("  1"),
-      [#(routing.Character, [routing.LifeFact])],
+      [#(routing.Character, [client_route.LifeFact])],
       [#(1, "take reads the facts, and no row taken after the unit names it")],
       "a take of the facts of the units and a row that reads only the life is found",
     ),
     unit_facts_case(
       facts_take("  1"),
-      [#(routing.CharacterAfterUnit, [routing.PictureFact])],
+      [#(routing.CharacterAfterUnit, [client_route.PictureFact])],
       [],
       "a take of the facts of the units and a row after the unit that reads the picture passes",
     ),
     unit_facts_case(
       ["pub fn take_back(picture picture: Picture) -> Int {", "  1", "}"],
-      [#(routing.CharacterAfterUnit, [routing.LifeFact])],
+      [#(routing.CharacterAfterUnit, [client_route.LifeFact])],
       [
         #(
           1,
@@ -1268,7 +1274,7 @@ pub fn the_rows_of_the_build_rule_read_what_they_name_test() -> Nil {
   )
   // The feature modules cover the table's rows that are not the link's.
   let listed =
-    list.flat_map(import_rule.unit_fact_features, fn(feature) { feature.1 })
+    list.flat_map(import_rule.feature_messages(), fn(feature) { feature.1 })
     |> list.sort(int.compare)
   assert listed == import_rule.messages_of_the_unit_and_the_character()
     as "the feature modules take every message of the unit and the character, and only those"

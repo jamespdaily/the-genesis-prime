@@ -10,7 +10,11 @@
 //// - The server's own design: a swap is asked of the store once, by the inviter's connection,
 ////   while the invited player's waits; no answer ends a connection (reason 8). [repo]
 
-import genesis_prime/character/trade/trade
+import genesis_prime/data/message/trade_asked as asked
+import genesis_prime/data/message/trade_cancel.{TradeCancel}
+import genesis_prime/data/message/trade_commit.{TradeCommit}
+import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
+import genesis_prime/data/message/trade_money_set.{TradeMoneySet}
 import genesis_prime/platform/store/store.{GivenStack, HeldItem}
 import genesis_prime/platform/trades/trades_rule.{
   NotSwapped, SwapNotSaved, SwapSaved, SwapUnknown, Swapped, Unknown,
@@ -32,23 +36,25 @@ const bo = desk.bo
 /// after it passed.
 fn offered() -> Desk {
   desk.opened()
-  |> desk.does(ann, trade.AddsItem(11))
-  |> desk.does(ann, trade.SetsMoney(100))
-  |> desk.does(bo, trade.AddsItem(21))
+  |> desk.does(ann, asked.TradeItemAdd(TradeItemAdd(11)))
+  |> desk.does(ann, asked.TradeMoneySet(TradeMoneySet(100)))
+  |> desk.does(bo, asked.TradeItemAdd(TradeItemAdd(21)))
   |> desk.after(ms: 1000)
   |> desk.forget
 }
 
 /// Both commit: the `Settle` of each is delivered, and whatever follows it.
 fn committed(played: Desk) -> Desk {
-  played |> desk.does(ann, trade.Commits) |> desk.does(bo, trade.Commits)
+  played
+  |> desk.does(ann, asked.TradeCommit(TradeCommit))
+  |> desk.does(bo, asked.TradeCommit(TradeCommit))
 }
 
 /// The messages of both commits delivered but those for `held`, whose `Settle` waits.
 fn committed_except(played: Desk, held: Int) -> Desk {
   played
-  |> desk.does(ann, trade.Commits)
-  |> desk.ask(number: bo, asked: trade.Commits)
+  |> desk.does(ann, asked.TradeCommit(TradeCommit))
+  |> desk.ask(number: bo, asked: asked.TradeCommit(TradeCommit))
   |> desk.deliver_except(held:)
 }
 
@@ -116,9 +122,9 @@ pub fn a_ready_that_differs_from_the_shown_offer_is_not_swapped_test() -> Nil {
     let #(what, number, change) = row
     let played =
       offered()
-      |> desk.does(ann, trade.Commits)
+      |> desk.does(ann, asked.TradeCommit(TradeCommit))
       |> desk.with_person(number:, change:)
-      |> desk.does(bo, trade.Commits)
+      |> desk.does(bo, asked.TradeCommit(TradeCommit))
     assert desk.both(played) == #(commits_and_their_end, commits_and_their_end)
       as what
     assert desk.replies(played, ann) == [NotSwapped] as what
@@ -185,7 +191,7 @@ pub fn a_swap_that_does_not_fit_leaves_the_trade_open_test() -> Nil {
   let full =
     desk.opened()
     |> with_full_bags
-    |> desk.does(ann, trade.AddsItem(11))
+    |> desk.does(ann, asked.TradeItemAdd(TradeItemAdd(11)))
     |> desk.after(ms: 1000)
     |> desk.forget
     |> committed
@@ -197,7 +203,8 @@ pub fn a_swap_that_does_not_fit_leaves_the_trade_open_test() -> Nil {
       !list.contains(commits_and_their_end, frame)
     })
   // The trade is open, and takes another offer.
-  let again = full |> desk.forget |> desk.does(bo, trade.AddsItem(21))
+  let again =
+    full |> desk.forget |> desk.does(bo, asked.TradeItemAdd(TradeItemAdd(21)))
   let assert [desk.Added(item_guid: 21, ..)] = desk.written(again, ann)
   // Item for item, full bags have room: the slot of the stack given is free.
   let swapped = again |> desk.after(ms: 1000) |> committed
@@ -276,7 +283,7 @@ pub fn every_ending_answers_each_waiting_connection_once_test() -> Nil {
     #(
       "a cancel",
       waiting()
-        |> desk.ask(number: bo, asked: trade.Cancels)
+        |> desk.ask(number: bo, asked: asked.TradeCancel(TradeCancel))
         |> desk.deliver_except(held: bo),
       [NotSwapped],
     ),
@@ -353,8 +360,12 @@ pub fn every_ending_answers_each_waiting_connection_once_test() -> Nil {
 pub fn every_ending_frees_the_offered_items_test() -> Nil {
   use <- owned_test.run(20_000)
   let cases = [
-    #("Ann cancels", fn(played) { desk.does(played, ann, trade.Cancels) }),
-    #("Bo cancels", fn(played) { desk.does(played, bo, trade.Cancels) }),
+    #("Ann cancels", fn(played) {
+      desk.does(played, ann, asked.TradeCancel(TradeCancel))
+    }),
+    #("Bo cancels", fn(played) {
+      desk.does(played, bo, asked.TradeCancel(TradeCancel))
+    }),
     #("Ann leaves the world", fn(played) {
       desk.leaves_world(played, number: ann) |> desk.deliver
     }),
@@ -430,7 +441,7 @@ pub fn a_stack_got_in_a_swap_has_no_refund_for_its_new_holder_test() -> Nil {
         }),
       )
     })
-    |> desk.does(ann, trade.AddsItem(11))
+    |> desk.does(ann, asked.TradeItemAdd(TradeItemAdd(11)))
     |> desk.after(ms: 1000)
   let assert Ok(before) = held(open, ann, 11)
   assert before.words.refund == Some(refund)

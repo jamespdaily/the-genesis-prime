@@ -26,6 +26,9 @@ import genesis_prime/data/message/currency_gained
 import genesis_prime/data/message/item_action_failed
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_removed
+import genesis_prime/data/message/trade_accept.{TradeAccept}
+import genesis_prime/data/message/trade_asked.{type TradeAsked} as asked
+import genesis_prime/data/message/trade_invite.{TradeInvite}
 import genesis_prime/data/message/trade_invited
 import genesis_prime/data/message/trade_item_added
 import genesis_prime/data/message/trade_item_removed
@@ -297,7 +300,7 @@ fn trade_of(desk: Desk, number: Int) -> trade.State {
 }
 
 /// The player's client sends the trade message `asked`.
-pub fn ask(desk: Desk, number number: Int, asked asked: trade.Asked) -> Desk {
+pub fn ask(desk: Desk, number number: Int, asked asked: TradeAsked) -> Desk {
   apply(
     desk,
     number,
@@ -395,7 +398,11 @@ pub fn replies(desk: Desk, number number: Int) -> List(ReadyAnswer) {
 
 /// The player `from` invites the player `to` (0x192).
 pub fn invite(desk: Desk, from from: Int, to to: Int) -> Desk {
-  ask(desk, number: from, asked: trade.Invites(partner_unit_id: unit_id(to)))
+  ask(
+    desk,
+    number: from,
+    asked: asked.TradeInvite(TradeInvite(partner_unit_id: unit_id(to))),
+  )
 }
 
 /// The character of player `number` leaves the world: a camp, a map change or a lost map.
@@ -801,13 +808,13 @@ pub fn opened() -> Desk {
   desk()
   |> invite(from: ann, to: bo)
   |> deliver
-  |> ask(number: bo, asked: trade.Accepts)
+  |> ask(number: bo, asked: asked.TradeAccept(TradeAccept))
   |> deliver
   |> forget
 }
 
 /// The player's client sends `asked`, and every message is delivered.
-pub fn does(played: Desk, number: Int, asked: trade.Asked) -> Desk {
+pub fn does(played: Desk, number: Int, asked: TradeAsked) -> Desk {
   played |> ask(number:, asked:) |> deliver
 }
 

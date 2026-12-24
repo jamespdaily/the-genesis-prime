@@ -1,0 +1,41 @@
+//// Generated from `schema.toml` by `tools/generate_messages`;
+//// never edited by hand.
+////
+//// Who takes each message of the client whose entry in `schema.toml` names its
+//// feature.
+
+/// A feature that takes messages.
+pub type Feature {
+  Trade
+}
+
+/// A fact about the unit that a rule of the character reads.
+pub type Fact {
+  /// The units the player has in view.
+  PictureFact
+  /// Whether the player is alive, and how.
+  LifeFact
+  /// Where the player is.
+  PlaceFact
+  /// What controls the player's own unit: whether the client moves it, and the
+  /// crowd control states it is held in.
+  ControlFact
+}
+
+/// One message, the feature that takes it and the unit facts it reads.
+pub type Route {
+  Route(message_id: Int, feature: Feature, reads: List(Fact))
+}
+
+/// The messages the character takes after its unit, which arrive inside 0x038C
+/// with the player in the world, in the schema's order.
+pub const after_unit = [
+  Route(0x018D, Trade, []),
+  Route(0x0190, Trade, []),
+  Route(0x0194, Trade, []),
+  Route(0x0197, Trade, []),
+  Route(0x018F, Trade, []),
+  Route(0x018C, Trade, []),
+  Route(0x0191, Trade, []),
+  Route(0x0192, Trade, [PictureFact, PlaceFact, LifeFact]),
+]

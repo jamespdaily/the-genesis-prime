@@ -25,15 +25,18 @@
 
 import data/message/client_message_test
 import genesis_prime/connection/intent
+import genesis_prime/data/message/client_route.{
+  ControlFact, LifeFact, PictureFact, PlaceFact,
+}
 import genesis_prime/link/intent/reader
 import genesis_prime/link/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, Character, CharacterAfterUnit,
-  ControlFact, InsideWorldMessage, LifeFact, Link, OnItsOwn, PictureFact,
-  PlaceFact, Unit,
+  InsideWorldMessage, Link, OnItsOwn, Unit,
 }
 import genesis_prime/platform/socket/client_refusal.{Unwritten}
 import gleam/int
 import gleam/list
+import support/routed_message
 import tools/owned_test
 
 const stages = [BeforeHelloReply, AtCharacterSelect, AtWorld]
@@ -845,7 +848,8 @@ pub fn routing_rows_name_their_owner_test() -> Nil {
       }
       as { named <> " has the same owner in the shared list" }
   })
-  // The rows here are the table's rows, no more and no fewer.
+  // The rows here are the table's rows, no more and no fewer; a message whose entry in the
+  // schema names its feature needs none.
   let listed =
     list.map(owners, fn(row) { #(row.0, row.1) })
     |> list.sort(fn(first, second) { int.compare(first.1, second.1) })
@@ -854,6 +858,11 @@ pub fn routing_rows_name_their_owner_test() -> Nil {
       list.map(routing.message_ids(arrival:), fn(id) { #(arrival, id) })
     })
     |> list.sort(fn(first, second) { int.compare(first.1, second.1) })
-  assert listed == in_table
+  assert listed
+    == routed_message.needing_an_entry(
+      required: in_table,
+      written: listed,
+      message_id: fn(row) { row.1 },
+    )
     as "every row of the routing table has its owner here, and the other way"
 }

@@ -28,8 +28,8 @@ pub type Direction {
 }
 
 /// One message: its number, its name, which way it travels, the fact-file key
-/// of its record, a sentence on what the client does with it and the `Gap`s of its
-/// codec.
+/// of its record, a sentence on what the client does with it, the `Route` of one
+/// that names its feature, and the `Gap`s of its codec.
 pub type Message {
   Message(
     id: Int,
@@ -37,9 +37,26 @@ pub type Message {
     direction: Direction,
     evidence: String,
     summary: String,
+    route: Option(Route),
     gaps: List(Gap),
     fields: List(Field),
   )
+}
+
+/// Who takes a message of the client: the feature it joins (`feature`, in snake
+/// case) and the facts of the unit the feature reads for it (`reads`, none when
+/// the key is absent). The entry's `process` is not held, since it takes one
+/// word, `character_after_unit`.
+pub type Route {
+  Route(feature: String, reads: List(Fact))
+}
+
+/// A fact of the unit that a feature reads for a message.
+pub type Fact {
+  PictureFact
+  LifeFact
+  PlaceFact
+  ControlFact
 }
 
 /// A part of a message body that has fields of its own and repeats in an
@@ -229,6 +246,12 @@ pub type SchemaError {
   /// A message's direction is none of `client_to_server`, `server_to_client`
   /// and `both`.
   UnknownDirection(message: String, direction: String)
+  /// A message's entry holds a key that is none of an entry's, such as a misspelt one.
+  UnknownKey(message: String, key: String)
+  /// A message that no client sends names a feature.
+  RouteOfServerMessage(message: String)
+  /// A key of a message's route holds a word that is none of its words.
+  UnknownRouteWord(message: String, key: String, word: String)
   /// An array field names a record the schema does not hold.
   UnknownRecord(field: String, record: String)
   /// A field is counted by a field that is not an array before it in the same
@@ -573,11 +596,25 @@ fn check_values_types(
   |> result.replace(Nil)
 }
 
+/// The keys a message's entry may hold.
+const message_keys = [
+  "id", "name", "direction", "feature", "process", "reads", "evidence",
+  "summary", "gaps", "fields",
+]
+
 fn parse_message(
   table: Dict(String, Toml),
   record_names: List(String),
 ) -> Result(Message, SchemaError) {
   use name <- result.try(string_of(table:, owner: "message", key: "name"))
+  use Nil <- result.try(
+    case
+      list.find(dict.keys(table), fn(key) { !list.contains(message_keys, key) })
+    {
+      Ok(key) -> Error(UnknownKey(message: name, key:))
+      Error(Nil) -> Ok(Nil)
+    },
+  )
   use id <- result.try(int_of(table:, owner: name, key: "id"))
   use direction_name <- result.try(string_of(
     table:,
@@ -592,6 +629,7 @@ fn parse_message(
   })
   use evidence <- result.try(string_of(table:, owner: name, key: "evidence"))
   use summary <- result.try(string_of(table:, owner: name, key: "summary"))
+  use route <- result.try(parse_route(table:, message: name, direction:))
   use gaps <- result.try(parse_gaps(table:, owner: name))
   use fields <- result.try(parse_fields(
     owner: table,
@@ -602,7 +640,76 @@ fn parse_message(
     True -> Error(WholeFramesInMessage(message: name))
     False -> Ok(Nil)
   })
-  Ok(Message(id:, name:, direction:, evidence:, summary:, gaps:, fields:))
+  Ok(Message(
+    id:,
+    name:,
+    direction:,
+    evidence:,
+    summary:,
+    route:,
+    gaps:,
+    fields:,
+  ))
+}
+
+/// The route of a message, none when its entry holds no key of one. An entry
+/// that names a `feature` names its `process` too.
+fn parse_route(
+  table table: Dict(String, Toml),
+  message message: String,
+  direction direction: Direction,
+) -> Result(Option(Route), SchemaError) {
+  use feature <- result.try(optional_text(
+    table:,
+    owner: message,
+    key: "feature",
+  ))
+  case feature, list.any(["process", "reads"], dict.has_key(table, _)) {
+    None, False -> Ok(None)
+    None, True -> Error(MissingKey(table: message, key: "feature"))
+    Some(feature), _ -> {
+      use Nil <- result.try(case direction {
+        ClientToServer | Both -> Ok(Nil)
+        ServerToClient -> Error(RouteOfServerMessage(message:))
+      })
+      use process <- result.try(string_of(
+        table:,
+        owner: message,
+        key: "process",
+      ))
+      use Nil <- result.try(case process {
+        "character_after_unit" -> Ok(Nil)
+        word -> Error(UnknownRouteWord(message:, key: "process", word:))
+      })
+      use reads <- result.map(parse_reads(table:, message:))
+      Some(Route(feature:, reads:))
+    }
+  }
+}
+
+/// The unit facts of a message's `reads`, none when the key is absent.
+fn parse_reads(
+  table table: Dict(String, Toml),
+  message message: String,
+) -> Result(List(Fact), SchemaError) {
+  let wrong_type = WrongTypeOfKey(message, "reads")
+  case tom.get_array(table, ["reads"]) {
+    Error(tom.NotFound(_)) -> Ok([])
+    Error(tom.WrongType(..)) -> Error(wrong_type)
+    Ok(items) ->
+      list.try_map(items, fn(item) {
+        use word <- result.try(
+          tom.as_string(item) |> result.replace_error(wrong_type),
+        )
+        case word {
+          "picture" -> Ok(PictureFact)
+          "life" -> Ok(LifeFact)
+          "place" -> Ok(PlaceFact)
+          "control" -> Ok(ControlFact)
+          _ -> Error(UnknownRouteWord(message:, key: "reads", word:))
+        }
+      })
+  }
 }
 
 fn parse_record(
@@ -1235,6 +1342,11 @@ pub fn describe(error: SchemaError) -> String {
     UnknownKind(field:, kind:) -> field <> " has the unknown kind " <> kind
     UnknownDirection(message:, direction:) ->
       message <> " has the unknown direction " <> direction
+    UnknownKey(message:, key:) -> message <> " has the unknown key " <> key
+    RouteOfServerMessage(message:) ->
+      message <> " names a feature, and no client sends it"
+    UnknownRouteWord(message:, key:, word:) ->
+      message <> " has the unknown " <> key <> " " <> word
     UnknownRecord(field:, record:) ->
       field <> " names the record " <> record <> ", which the schema lacks"
     UnknownCountField(field:, counted_by:) ->
