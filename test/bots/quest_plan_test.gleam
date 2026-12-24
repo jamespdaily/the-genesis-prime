@@ -1645,6 +1645,7 @@ pub fn an_unplayable_quest_is_passed_over_for_the_next_offered_one_and_none_left
       let #(passed, taken) = after_the_passes(sources:, log:, budget: 400)
       let assert Accept(quest_id: taken, ..) = taken
         as "the first offered quest whose slots all have actions is accepted"
+      let fixture_sources = zone_sources()
       let offered_in_order =
         quest2.all(tables)
         |> list.sort(fn(left, right) {
@@ -1653,7 +1654,10 @@ pub fn an_unplayable_quest_is_passed_over_for_the_next_offered_one_and_none_left
             other -> other
           }
         })
-        |> list.filter(fn(row) { offered(log:, quest: row.id) == Ok(Nil) })
+        |> list.filter(fn(row) {
+          quest_plan.offered(sources: fixture_sources, log:, quest_id: row.id)
+          == Ok(Nil)
+        })
         |> list.map(fn(row) { row.id })
       assert list.take_while(offered_in_order, fn(id) { id != taken })
         == list.map(passed, fn(aside) { aside.quest_id })
