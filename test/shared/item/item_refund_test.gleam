@@ -238,7 +238,7 @@ pub fn the_remaining_window_is_clamped_to_one_through_two_to_the_31_minus_one_te
   })
 }
 
-/// A stack of 5 of Item2 14838 held in the first inventory slot.
+/// A stack of 5 of Item2 14838.
 fn stack_with(words words: store.ItemWords) -> store.HeldItem {
   HeldItem(
     ..item_builder.held_item(),

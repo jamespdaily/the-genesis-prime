@@ -93,14 +93,7 @@ fn held() -> List(HeldItem) {
   assert chest.bag_index == 0
     as "the chest slot is bag index 0, the lowest bit of its slot flags"
   list.append(worn, [
-    HeldItem(
-      ..item_builder.held_item(),
-      item_guid: 8,
-      item2_id: chest.item2_id,
-      location: 1,
-      bag_index: 0,
-      stack_count: 1,
-    ),
+    in_bag(guid: 8, item2_id: chest.item2_id.value, index: 0, count: 1),
   ])
 }
 
@@ -821,7 +814,8 @@ pub fn a_split_onto_an_empty_slot_is_saved_then_answered_with_the_new_stack_test
 pub fn a_split_stack_holds_all_the_words_of_its_source_test() -> Nil {
   use <- owned_test.run(10_000)
   // The new stack is the same item as the source, so it holds the source's random stats,
-  // charges, flags and moment; the store copies the same words from its own row.
+  // charges, flags and moment; the store copies the same words from its own row. The refund is
+  // checked in `a_split_copies_the_refund_to_both_stacks_test`.
   let words =
     store.ItemWords(
       ..store.plain_words,
@@ -1451,14 +1445,7 @@ fn with_two_bags() -> List(HeldItem) {
   let assert [_, ..] as worn =
     list.filter(held(), fn(item) { item.location == 0 })
   list.append(worn, [
-    HeldItem(
-      ..item_builder.held_item(),
-      item_guid: 20,
-      item2_id: Item2Id(17_814),
-      location: 0,
-      bag_index: 17,
-      stack_count: 1,
-    ),
+    worn_bag(guid: 20, item2_id: 17_814, slot: 17),
     in_bag(guid: 21, item2_id: 17_814, index: 0, count: 1),
   ])
 }
@@ -1570,13 +1557,15 @@ fn worn_bag(
   item2_id item2_id: Int,
   slot slot: Int,
 ) -> HeldItem {
-  HeldItem(
-    ..item_builder.held_item(),
+  item_builder.made(
     item_guid: guid,
     item2_id: Item2Id(item2_id),
-    location: 0,
-    bag_index: slot,
-    stack_count: 1,
+    stack: store.NewStack(
+      location: 0,
+      bag_index: slot,
+      stack_count: 1,
+      words: store.plain_words,
+    ),
   )
 }
 

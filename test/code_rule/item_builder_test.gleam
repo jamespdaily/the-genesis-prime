@@ -23,15 +23,7 @@ const full_writers = [
   #("test/support/item_builder.gleam", "the builder"),
   #(
     "test/platform/store/account_store_test.gleam",
-    "save and load: each record it saves or reads back names every field",
-  ),
-  #(
-    "test/platform/store/mail_goods_store_test.gleam",
-    "save and load: the item read back from its row is named field by field",
-  ),
-  #(
-    "test/support/mail_store_support.gleam",
-    "save and load: the record of the row its insert writes",
+    "save and load: the words it saves are written out, so a new field is given a value there",
   ),
 ]
 

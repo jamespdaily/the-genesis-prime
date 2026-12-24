@@ -13,7 +13,7 @@ import genesis_prime/data/table/id
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/buyback
@@ -220,13 +220,15 @@ pub fn in_bag(
   index index: Int,
   count count: Int,
 ) -> HeldItem {
-  HeldItem(
-    ..item_builder.held_item(),
+  item_builder.made(
     item_guid: guid,
     item2_id: id.Item2Id(item2_id),
-    location: 1,
-    bag_index: index,
-    stack_count: count,
+    stack: store.NewStack(
+      location: 1,
+      bag_index: index,
+      stack_count: count,
+      words: store.plain_words,
+    ),
   )
 }
 

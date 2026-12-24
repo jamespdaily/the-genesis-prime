@@ -117,13 +117,15 @@ fn held(
   index index: Int,
   count count: Int,
 ) -> HeldItem {
-  HeldItem(
-    ..item_builder.held_item(),
+  item_builder.made(
     item_guid: guid,
     item2_id: Item2Id(item2_id),
-    location:,
-    bag_index: index,
-    stack_count: count,
+    stack: store.NewStack(
+      location:,
+      bag_index: index,
+      stack_count: count,
+      words: store.plain_words,
+    ),
   )
 }
 

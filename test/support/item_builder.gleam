@@ -21,8 +21,8 @@ pub fn held_item() -> HeldItem {
 }
 
 /// The item the store holds for a stack it was asked to make: the stack's place, count and
-/// words (`item_placement.made_held`), under the guid the store gave it. For a test whose item
-/// takes every field from elsewhere, where a record update would leave nothing to its default.
+/// words (`item_placement.made_held`), under the guid the store gave it. Also for an item whose
+/// fields are all named, where a record update would leave nothing to its default.
 pub fn made(
   item_guid item_guid: Int,
   item2_id item2_id: Item2Id,
