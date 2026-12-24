@@ -234,19 +234,16 @@ fn run_ahead_phase(phase: String) -> Nil {
         let _selection = world_content_support.selection()
         Nil
       })
-    "real_process" ->
-      warm_up_phase(phase, fn() {
-        use <- bool.guard(when: !client_tables.present(), return: Nil)
-        build_the_real_process_tables()
-      })
+    "real_process" -> warm_up_phase(phase, build_the_real_process_tables)
     _ -> Nil
   }
 }
 
-/// The tables the real-process part's opening test opens: the run's database template and the
-/// client's server tables.
+/// What the real-process part's tests open: the run's database template, and the client's
+/// server tables where the client's files are.
 pub fn build_the_real_process_tables() -> Nil {
   let _shared = database_support.shared()
+  use <- bool.guard(when: !client_tables.present(), return: Nil)
   let _tables = client_tables.shared()
   Nil
 }

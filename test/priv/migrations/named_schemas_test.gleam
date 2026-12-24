@@ -19,6 +19,7 @@ import gleam/result
 import gleam/string
 import support/database_support.{type Shared}
 import tools/owned_test
+import unitest
 
 /// Every table of ours and the schema it lives in.
 const table_schemas = [
@@ -171,6 +172,7 @@ fn constraints_and_indexes(
 
 pub fn a_moved_database_keeps_its_rows_keys_and_sequences_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database =
     database_support.database_before_migration(
@@ -259,6 +261,7 @@ fn layout_of(shared: Shared, database: String) -> List(String) {
 
 pub fn a_moved_database_and_a_fresh_one_have_the_same_layout_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let moved =
     database_support.database_before_migration(

@@ -2098,7 +2098,7 @@ class LiteralAreaTest(unittest.TestCase):
         run = shared_run("world-data-on", client=True, **WORLD_DATA)
         peak_log = sorted(line for line in run.peak.splitlines() if line.startswith("built test"))
         self.assertEqual(peak_log, sorted(
-            ["%s peak_file=given" % FIRST_RUN, "%s peak_file=" % SERIAL_RUN, *["%s peak_file=" % run for run in BOT_MEASURE_RUNS],
+            ["%s peak_file=given" % FIRST_RUN, "%s peak_file=" % SERIAL_RUN, *["%s peak_file=" % run for run in (REAL_PROCESS_RUN, *BOT_MEASURE_RUNS)],
              tag_run("client_rows") + " peak_file="]
             + ["%s peak_file=%s" % (tag_run(tag), "given" if part in parts_with_a_peak() else "")
                for part, tag in tagged_parts()]))
@@ -2140,8 +2140,6 @@ REAL_PROCESS_RUN = "built test -- --tag real_process --workers 2 --json-report R
 
 def tag_run(tag):
     """The command of the part that runs the tag alone, with its report when its part has one."""
-    if tag == "real_process":
-        return REAL_PROCESS_RUN
     return "built test -- --tag " + tag + (" --json-report REPORT" if tag in LIMITED_TAGS else "")
 
 
@@ -2234,7 +2232,7 @@ class BuiltCodeTest(unittest.TestCase):
                 SERIAL_RUN,
                 *BOT_MEASURE_RUNS,
                 tag_run("client_rows"),
-                tag_run("real_process"),
+                REAL_PROCESS_RUN,
                 tag_run("real_tables"),
                 "built test -- --tag spell_sweep",
                 tag_run("vendor_sweep"),
@@ -2374,7 +2372,7 @@ class TaggedPartTest(unittest.TestCase):
         run = shared_run("world-data-on", client=True, **WORLD_DATA)
         runs = [line.split(" GENESIS_TEST_SKIP_SERIAL")[0] for line in run.environment.splitlines() if line.startswith("built test")]
         self.assertEqual(sorted(runs), sorted(
-            [FIRST_RUN, SERIAL_RUN, *BOT_MEASURE_RUNS, tag_run("client_rows")] + [tag_run(tag) for _, tag in tagged_parts()]))
+            [FIRST_RUN, SERIAL_RUN, REAL_PROCESS_RUN, *BOT_MEASURE_RUNS, tag_run("client_rows")] + [tag_run(tag) for _, tag in tagged_parts()]))
         self.assertEqual(
             {line.rpartition(" shard=")[2] for line in run.shard.splitlines() if line.startswith("built test")}, {""},
             "no run of the full check is given a shard")
@@ -2464,8 +2462,6 @@ class TaggedPartTest(unittest.TestCase):
     def test_without_the_client_a_tagged_part_is_skipped_and_its_run_never_starts(self):
         run = shared_run("full")
         for part, tag in tagged_parts():
-            if part == "real-process":
-                continue  # it runs without the client (RealProcessPartTest)
             with self.subTest(part=part):
                 self.assertRegex(run.output, r"(?m)^  %s +skipped \(" % part)
                 self.assertFalse([c for c in run.commands if "--tag " + tag in c], run.commands)
@@ -2806,6 +2802,23 @@ class RealProcessPartTest(unittest.TestCase):
         self.assertEqual(self.runs_of(run), [REAL_PROCESS_RUN])
         full = shared_run("full")
         self.assertIn(REAL_PROCESS_RUN, full.commands, "the full check without the client runs it too")
+
+    def test_the_fast_check_does_not_run_the_real_process_part(self):
+        for name, run in (("fast", shared_run("fast", "fast")), ("light", scoped_run("light-only", plant_light_changes))):
+            with self.subTest(scope=name):
+                self.assertFalse([c for c in run.commands if "real_process" in c], run.commands)
+                self.assertNotIn("real-process", parts_reported(run.output))
+
+    def test_a_failing_real_process_run_fails_that_part_and_no_other_and_the_serial_run_does_not_fail_it(self):
+        for tag, failed in (("real_process", "real-process"), ("serial", "gleam-test")):
+            with self.subTest(tag=tag):
+                def plant(case):
+                    executable(case.root / "tools" / "gleam", GLEAM_STUB.replace(
+                        'if [ "$1" = test ] &&', 'case "$plain " in "test -- --tag %s "*) exit 1 ;; esac\nif [ "$1" = test ] &&' % tag))
+
+                run = shared_run("without-the-client-%s-fails" % tag, prepare=plant)
+                self.assertNotEqual(run.done.returncode, 0, run.output)
+                self.assertRegex(failed_line(self, run.output), r"^check FAILED: %s$" % failed)
 
 
 @unittest.skipUnless(RUNNABLE, "the check needs bash, python3.13 and ./check here")

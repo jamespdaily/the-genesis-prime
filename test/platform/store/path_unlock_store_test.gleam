@@ -31,6 +31,7 @@ import support/account_race_support.{type Scene, type Seated}
 import support/character_support
 import support/database_support
 import tools/owned_test
+import unitest
 
 /// The fee two requests race for: GameFormula 2365's `dataint0`.
 const fee = 60
@@ -568,6 +569,7 @@ pub fn a_created_character_holds_its_path_as_the_only_unlocked_path_test() -> Ni
 
 pub fn a_migration_over_existing_characters_gives_each_the_mask_of_its_own_path_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_support.new_empty_database(on: shared, options: "")
   let files = database_support.migration_files()

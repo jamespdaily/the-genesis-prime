@@ -136,8 +136,8 @@
 #                  game tables in $GENESIS_TABLE_DIR (scripts/setup/extract_tables.py
 #                  fills it) and compares; skipped where GENESIS_NO_CLIENT=1
 #                                                       (after gleam-build)
-#   gleam-test     the tests, started on the built code, with GENESIS_TEST_WORKERS module groups at
-#                  once (default 2; each group also runs its tests at once),
+#   gleam-test     the tests, started on the built code, with GENESIS_TEST_WORKERS tests at
+#                  once (default 2; a worker of the runner runs one test at a time),
 #                  then the tests tagged serial, one at a time; the test tagged
 #                  world_data is left to the world-data part, the tests tagged
 #                  real_process to the real-process part, the test tagged
@@ -497,8 +497,8 @@ fi
 client_scripts=.claude/skills/decoding-the-client/scripts
 live_scripts=.claude/skills/playing-live/scripts
 
-# How many module groups `gleam test` runs at once; each also runs up to one test
-# per scheduler at once. 2 is the default: with the parts beside each other the
+# How many tests `gleam test` runs at once: a worker of the runner runs one test at a
+# time. 2 is the default: with the parts beside each other the
 # full check took 146, 145 and 146 s with 1 and 119, 123 and 125 s with 2 on the
 # idle development Mac (12 schedulers), and the first test run's literal area peaked
 # at 80.4% with 1 and 76.2% with 2, under the 85% limit below (the world-data run,
@@ -554,10 +554,11 @@ fast_tag_parts="gap-tests code-rule-tests registry-tests"
 # runs by that name (quick_python_set).
 fast_other_parts="generated-tables quick-python"
 
-# The parts of the full check that run the tests of one tag the way the fast tag parts do (the
-# files that name the tag, in a folder of their own; a run that counts no passed test fails),
-# and need no client: their tests run on the committed fixtures.
-full_tag_parts="bot-measure-exile bot-measure-dominion"
+# The parts of the full check that run the tests of one tag the way the fast tag parts do (a
+# run that counts no passed test fails) and run without the client too: the bot-measure parts'
+# tests run on the committed fixtures, and the real-process part's tests that need the client
+# skip themselves.
+full_tag_parts="real-process bot-measure-exile bot-measure-dominion"
 
 # tag_of_fast_part PART: the tag whose tests the fast part PART runs.
 tag_of_fast_part() {
@@ -1464,15 +1465,14 @@ gleam_test() {
 }
 
 # The parts that run the tests of one tag alone, in a VM of their own beside the first
-# test run: a part's tag is its name with `_` for `-` (real-process runs real_process). Each
-# but real-process, which runs everywhere and as the fast tag parts do (fast_tag_test_run),
+# test run: a part's tag is its name with `_` for `-` (real-tables runs real_tables). Each
 # is skipped where it cannot run (tagged_part_wanted), and gleam-test's runs skip its tag
 # (GENESIS_TEST_SKIP_ plus the tag in capitals). A VM has a literal region of its own that
 # the first run's peak does not include, so the parts in tagged_parts_with_a_peak keep
 # the allocator's highest carriers size in $work/literal-peak-PART for literal-area to
-# compare; the real-process VM holds few terms (its servers run in nodes of their own),
-# so it keeps none.
-tagged_parts="real-process spell-sweep vendor-sweep item-sweep quest-walk real-tables world-data"
+# compare. The real-process part (full_tag_parts) keeps none: its VM holds the fixtures and
+# the client's tables, which the first run's VM holds too beside more, so its peak is lower.
+tagged_parts="spell-sweep vendor-sweep item-sweep quest-walk real-tables world-data"
 tagged_parts_with_a_peak="real-tables world-data"
 
 # tagged_part_needs PART: what the part needs to run, as the reason a skip states.
@@ -1507,8 +1507,8 @@ tagged_part_test() {
 
 # fast_tag_test_run PART: the tests of the tag tag_of_fast_part names alone, in a run of their
 # own beside glinter (the bot-measure parts, parts of the full check, run the same way). A fast
-# tag part's run has test_workers module groups at once, as the gleam-test part's does: without
-# the flag unitest runs its modules one after another. The bot-measure parts keep the sequential
+# tag part's run has test_workers tests at once, as the gleam-test part's does: without
+# the flag unitest runs its tests one after another. The bot-measure parts keep the sequential
 # run. The real-process part runs the same way, with real_process_workers tests at once and a JSON
 # report. A run that counts no passed test fails, as a shard's does: a tag no test carries must not
 # pass.
@@ -1517,8 +1517,8 @@ fast_tag_test_run() {
   tag=$(tag_of_fast_part "$part")
   case " $fast_tag_parts " in
     *" $part "*) options=(--workers "$test_workers") ;;
+    *) [ "$part" != real-process ] || options=(--workers "$real_process_workers" --json-report "$work/$part.report.json") ;;
   esac
-  [ "$part" != real-process ] || options=(--workers "$real_process_workers" --json-report "$work/$part.report.json")
   test_run "$part" -- --tag "$tag" "${options[@]}" --no-color | tee "$work/$part.run"
   [ "${PIPESTATUS[0]}" = 0 ] || status=1
   if ! ran_a_test "$work/$part.run"; then
@@ -1971,7 +1971,7 @@ done
 # wall time, and the spell-sweep part also `failure`, a row that fails it, and `unplanned`, a line
 # of the plans' unplanned list), shown whether the part passed or not. The line follows the dots unitest
 # printed, so it is cut out of the line as the warnings above are.
-for part in $full_tag_parts spell-sweep vendor-sweep item-sweep quest-walk; do
+for part in bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep quest-walk; do
   if [ -f "$work/$part.log" ]; then
     grep -ho "${part//-/_} .*" "$work/$part.log"
   fi

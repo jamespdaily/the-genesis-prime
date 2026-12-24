@@ -1,7 +1,8 @@
 //// The real-process rule: every test that starts a real process (a node, a
 //// script run, a scratch `gleam build`) carries the tag `real_process`, whose
 //// part of `./check` runs two at once and which the first test run skips, or
-//// the tag `client_rows`, whose part runs alone. Any other tag alone is a breach.
+//// the tag `client_rows`, whose part runs alone. Any other tag alone is a breach,
+//// and so is one of these beside a tag of another part, which would run the test twice.
 ////
 //// ```
 //// src, test, dev ──► the call graph, less the listed short calls
@@ -22,19 +23,20 @@
 ////
 //// The call graph is the whole-server rule's, with its limits: a function passed
 //// through a module constant or a record field built elsewhere is not followed.
-//// `database_support.run_command` runs any program and is listed for `psql`, `ps`
-//// and `sh`, so a test that starts a long program through it is not found.
+//// Neither is an Erlang start in the body of a macro or through `apply/3`.
 
 import code_rule/erlang_calls
 import code_rule/module_name
 import code_rule/source.{type Breach, type SourceFile, Breach}
 import code_rule/syntax
 import code_rule/whole_server_rule.{type Found, type Key, type Starter, Starter}
+import genesis_prime_test
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option
 import gleam/set.{type Set}
+import gleam/string
 
 /// The functions that start a real process.
 pub const starters: List(Starter) = [
@@ -47,6 +49,7 @@ pub const starters: List(Starter) = [
   Starter("tools/dashboard/script", "run_with"),
   Starter("tools/dashboard/script", "run_to_end"),
   Starter("shellout", "command"),
+  Starter("support/database_support", "run_command"),
 ]
 
 /// A function that runs a program the rule does not count, and why.
@@ -56,11 +59,23 @@ pub type ShortCall {
 
 /// The short calls tests reach.
 pub const short_calls: List(ShortCall) = [
+  ShortCall("support/database_support", "psql", "psql, one statement or file"),
   ShortCall(
     "support/database_support",
-    "run_command",
-    "psql against the run's server, ps and sh, each over at once",
+    "sweep",
+    "ps, once a run, before the databases of ended runs are dropped",
   ),
+  ShortCall(
+    "support/database_support",
+    "settings_statements",
+    "database_settings.sh, one psql query for each database a test makes",
+  ),
+  ShortCall(
+    "support/database_support",
+    "build_shared",
+    "the migrated template every database test of a run shares: one build a run, paid by whichever test asks first (two tests of it build a second)",
+  ),
+  ShortCall("platform/step/database_support_test", "ended_pid", "sh, one echo"),
   ShortCall(
     "support/database_support",
     "open_watcher",
@@ -136,32 +151,41 @@ pub fn real_process_tests(
   )
 }
 
-/// One breach for each test that reaches a starter and carries neither tag, at
-/// the line of its `pub fn`.
+/// One breach for each test that reaches a starter and carries neither tag, or
+/// one of them beside the tag of another part, at the line of its `pub fn`.
 pub fn untagged_breaches(
   files files: List(SourceFile),
   short_calls short_calls: List(ShortCall),
 ) -> List(Breach) {
-  real_process_tests(files:, short_calls:)
-  |> list.filter(fn(found) { !is_tagged(files, found) })
-  |> list.map(fn(found) {
-    Breach(
+  let part_tags =
+    genesis_prime_test.skipped_tags(get: fn(_) { Ok("1") }, arguments: [])
+  use found <- list.filter_map(real_process_tests(files:, short_calls:))
+  let breach = fn(why) {
+    Ok(Breach(
       path: found.path,
       line: found.line,
-      rule: found.name
-        <> " starts a real process and carries neither the tag real_process nor client_rows",
-    )
-  })
+      rule: found.name <> " starts a real process and " <> why,
+    ))
+  }
+  let carried = list.filter(tags_of(files, found), list.contains(part_tags, _))
+  case list.any(carried, list.contains(tags, _)), carried {
+    False, _ -> breach("carries neither the tag real_process nor client_rows")
+    True, [_, _, ..] ->
+      breach("runs in more than one part: " <> string.join(carried, ", "))
+    True, _ -> Error(Nil)
+  }
 }
 
-fn is_tagged(files: List(SourceFile), found: Found) -> Bool {
+/// The tags of a found test.
+fn tags_of(files: List(SourceFile), found: Found) -> List(String) {
   let assert Ok(file) = list.find(files, fn(file) { file.path == found.path })
     as "a found test's file is among the files read"
-  list.any(syntax.parse(file).functions, fn(definition) {
-    definition.definition.name == found.name
-    && list.flat_map(definition.definition.body, syntax.tags_of)
-    |> list.any(list.contains(tags, _))
-  })
+  let assert Ok(definition) =
+    list.find(syntax.parse(file).functions, fn(definition) {
+      definition.definition.name == found.name
+    })
+    as "a found test is a function of its file"
+  list.flat_map(definition.definition.body, syntax.tags_of)
 }
 
 /// One breach for each listed short call that no test reaches, so the list

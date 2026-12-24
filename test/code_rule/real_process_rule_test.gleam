@@ -54,6 +54,35 @@ fn node_helpers() -> List(SourceFile) {
   ]
 }
 
+/// The planted database helper: every program it runs goes through `run_command`, and the
+/// migration script's runs are its `migrate` and `migrate_over`.
+fn database_helper() -> SourceFile {
+  planted.test_module("support/database_support", [
+    "@external(erlang, \"database_support_ffi\", \"run_command\")",
+    "pub fn run_command(program: String) -> Nil",
+    "",
+    "pub fn psql() {",
+    "  run_command(\"psql\")",
+    "}",
+    "",
+    "pub fn migrate(database: String) {",
+    "  run_command(\"apply_migrations.sh\")",
+    "}",
+    "",
+    "pub fn migrate_over(database: String) {",
+    "  run_command(\"apply_migrations.sh\")",
+    "}",
+    "",
+    "pub fn shared() {",
+    "  build_shared()",
+    "}",
+    "",
+    "pub fn build_shared() {",
+    "  migrate(\"template\")",
+    "}",
+  ])
+}
+
 /// A test of one line in `body`, after the tag lines, in `test/a_test.gleam`,
 /// with the functions `helpers` below it.
 fn a_test(
@@ -150,6 +179,14 @@ pub fn an_untagged_test_that_reaches_a_node_start_is_refused_test() -> Nil {
         [],
         False,
       ),
+      #(
+        "with real_process and the tag of another part, which would run it twice",
+        node,
+        ["  use <- unitest.tags([\"serial\", \"real_process\"])"],
+        direct,
+        [],
+        True,
+      ),
     ],
     fn(row) {
       let #(reason, imports, tags, body, helpers, is_refused) = row
@@ -193,6 +230,7 @@ pub fn an_untagged_test_that_reaches_a_script_run_or_a_scratch_build_is_refused_
       "  shellout.command(run: \"gleam\", with: [], in: project, opt: [])",
       "}",
     ]),
+    database_helper(),
   ]
   list.each(
     [
@@ -216,6 +254,16 @@ pub fn an_untagged_test_that_reaches_a_script_run_or_a_scratch_build_is_refused_
         "import support/scratch_project",
         "  scratch_project.gleam(\"a\")",
       ),
+      #(
+        "apply_migrations.sh through database_support.migrate",
+        "import support/database_support",
+        "  database_support.migrate(\"a\")",
+      ),
+      #(
+        "apply_migrations.sh through database_support.migrate_over",
+        "import support/database_support",
+        "  database_support.migrate_over(\"a\")",
+      ),
     ],
     fn(row) {
       let #(reason, import_, body) = row
@@ -235,14 +283,7 @@ pub fn a_short_call_the_rule_lists_starts_no_real_process_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tag("code_rule")
   let helpers = [
-    planted.test_module("support/database_support", [
-      "@external(erlang, \"database_support_ffi\", \"run_command\")",
-      "pub fn run_command(program: String) -> Nil",
-      "",
-      "pub fn psql() {",
-      "  run_command(\"psql\")",
-      "}",
-    ]),
+    database_helper(),
     planted.test_module("code_rule/repository", [
       "@external(erlang, \"repository_ffi\", \"tracked_files\")",
       "fn tracked_files() -> String",
@@ -285,6 +326,11 @@ pub fn a_short_call_the_rule_lists_starts_no_real_process_test() -> Nil {
   list.each(
     [
       #("psql through database_support", "support/database_support", "psql()"),
+      #(
+        "the run's one template build, whichever test asks first",
+        "support/database_support",
+        "shared()",
+      ),
       #(
         "git ls-files through repository",
         "code_rule/repository",

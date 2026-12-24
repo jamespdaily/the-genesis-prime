@@ -13,6 +13,7 @@ import gleam/list
 import gleam/string
 import support/database_support
 import tools/owned_test
+import unitest
 
 /// One quest row of each state as migration 0052 left it, each as: the state, its two arrays as
 /// SQL, the arrays the migration must leave (`objectives:spawns`, NULL when none) and the rule
@@ -73,6 +74,7 @@ fn quest_insert(state: Int, arrays: String) -> String {
 
 pub fn a_migration_over_existing_quest_rows_nulls_the_used_arrays_of_a_row_not_active_and_keeps_every_row_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database =
     database_support.database_before_migration(
