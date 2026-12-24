@@ -5,6 +5,7 @@
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_message
+import genesis_prime/data/message/planted_bare_message.{PlantedBareMessage}
 import genesis_prime/data/message/planted_message.{type PlantedMessage, PlantedMessage}
 import genesis_prime/data/message/planted_mode.{First, Other}
 import genesis_prime/data/message/planted_flag.{PlantedFlag}
@@ -12,9 +13,11 @@ import genesis_prime/data/message/planted_pair.{PlantedPair}
 import genesis_prime/data/message/planted_record.{PlantedRecord}
 import genesis_prime/data/message/planted_union.{Flag, Pair}
 import gleam/bit_array
+import gleam/bool
 import gleam/int
 import gleam/io
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 
@@ -54,6 +57,7 @@ pub fn main() -> Nil {
   })
   refusals()
   io.println("the refusals hold")
+  inner_frames()
   list.each([3, 4], fn(kind) {
     assert planted_union.read(bit_stream.new_reader(<<kind, 0, 0, 0, 0>>))
       |> result.map(fn(read) { read.0 })
@@ -146,6 +150,20 @@ fn refusals() -> Nil {
 fn planted_mode_numbers() -> List(Int) {
   [First, planted_mode.Second, Other(3)]
   |> list.map(planted_mode.to_value)
+}
+
+fn inner_frames() -> Nil {
+  let assert [#(_, framed), ..] = messages() as "there are planted messages"
+  let given = client_message.inner_frame(client_message.PlantedMessage(framed))
+  io.println(
+    "the whole frame field is the inner frame: "
+    <> bool.to_string(given == Some(framed.frame)),
+  )
+  let bare = client_message.PlantedBareMessage(PlantedBareMessage(number: 1))
+  io.println(
+    "a message without the field has no inner frame: "
+    <> bool.to_string(client_message.inner_frame(bare) == None),
+  )
 }
 
 fn messages() -> List(#(String, PlantedMessage)) {

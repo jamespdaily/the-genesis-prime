@@ -228,6 +228,7 @@ import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
 import genesis_prime/data/message/world_message.{type WorldMessage}
 import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
+import gleam/option.{type Option, None}
 
 /// A message the client sends, decoded: one variant for each message.
 pub type ClientMessage {
@@ -1125,6 +1126,11 @@ pub fn message_id(message: ClientMessage) -> Int {
     InstanceSettingsChosen(..) -> instance_settings_chosen.message_id
     InstanceSettingsClosed(..) -> instance_settings_closed.message_id
   }
+}
+
+/// The whole frame a message carries in its body.
+pub fn inner_frame(_message: ClientMessage) -> Option(BitArray) {
+  None
 }
 
 /// The name of a message in the schema.

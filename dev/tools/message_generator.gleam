@@ -586,13 +586,22 @@ fn dispatch_module(messages: List(Message), side: Side) -> String {
     )
   let error_type = text.type_name <> "Error"
   let writing = case side {
-    ClientSends -> client_writing(sent, text.type_name)
+    ClientSends ->
+      list.append(
+        client_writing(sent, text.type_name),
+        client_frames(text.type_name),
+      )
+    ServerSends -> []
+  }
+  let option_import = case side {
+    ClientSends -> ["import gleam/option.{type Option, None}"]
     ServerSends -> []
   }
   lines_to_text(
     list.flatten([
       header(wrap("////", text.head)),
       module_imports,
+      option_import,
       result_import,
       [""],
       wrap(
@@ -688,6 +697,17 @@ fn client_writing(sent: List(Message), type_name: String) -> List(String) {
     }),
     ["  }", "}", ""],
   ])
+}
+
+/// The client's `inner_frame`, which the recording tool uses.
+fn client_frames(type_name: String) -> List(String) {
+  [
+    "/// The whole frame a message carries in its body.",
+    "pub fn inner_frame(_message: " <> type_name <> ") -> Option(BitArray) {",
+    "  None",
+    "}",
+    "",
+  ]
 }
 
 /// The messages by number, each number once, in the order the schema first

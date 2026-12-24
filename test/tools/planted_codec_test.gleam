@@ -117,6 +117,24 @@ pub fn a_generated_union_that_peeks_fewer_bits_than_its_kind_fails_the_round_tri
     as "a union that peeks 2 bits of a 3-bit kind picks the wrong layout or none, so the driver exits with an error"
 }
 
+pub fn the_inner_frame_of_a_message_is_its_whole_frame_field_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use folder <- recording_support.in_folder
+  let ran = build_and_run(folder:, files: planted_files())
+  let assert Ok(output) = ran
+    as "the scratch project builds and the driver passes"
+  assert string.contains(
+    output,
+    "the whole frame field is the inner frame: True",
+  )
+    as "the schema's `whole_frame` kind: the message that has the field gives its bytes"
+  assert string.contains(
+    output,
+    "a message without the field has no inner frame: True",
+  )
+    as "a message with no field of that kind gives none"
+}
+
 /// The files the planted schema generates.
 fn planted_files() -> List(GeneratedFile) {
   let assert Ok(text) = simplifile.read("test/tools/planted_codec/schema.toml")
