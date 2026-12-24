@@ -136,7 +136,7 @@ fn run_placed(
 ) -> a {
   use <- unitest.guard(case shard {
     Some(#(number, count)) ->
-      test_shard.owns(module: module_of(body), shard: number, count:)
+      test_shard.owns(module: written_in(body).0, shard: number, count:)
     None -> True
   })
   run_salted(
@@ -149,16 +149,11 @@ fn run_placed(
   )
 }
 
-/// The module a body was written in, as its path below `test/` without `.gleam`.
-fn module_of(body: fn() -> a) -> String {
-  let assert [module, ..] = string.split(body_name(body), ":")
-  string.replace(module, "@", "/")
-}
-
-/// The function a body was written in.
-fn function_of(body: fn() -> a) -> String {
-  let assert [_module, function] = string.split(body_name(body), ":")
-  function
+/// Where a body was written: its module, as the path below `test/` without `.gleam`, and its
+/// function.
+fn written_in(body: fn() -> a) -> #(String, String) {
+  let assert [module, function] = string.split(body_name(body), ":")
+  #(string.replace(module, "@", "/"), function)
 }
 
 /// `run` with the file that lists the running tests given, or none.
@@ -269,13 +264,10 @@ fn run_salted(
     )
   let used = timeout_ms - own_left
   case time_file {
-    Some(file) ->
-      test_progress.took(
-        into: file,
-        module: module_of(body),
-        function: function_of(body),
-        milliseconds: used,
-      )
+    Some(file) -> {
+      let #(module, function) = written_in(body)
+      test_progress.took(into: file, module:, function:, milliseconds: used)
+    }
     None -> Nil
   }
   process.kill(reaper)

@@ -1424,7 +1424,7 @@ run_test_vm() {
 # the run's. Fails for a named test over its row's number, for a test still over slow_milliseconds
 # alone and for one the rerun did not run and see pass. A rerun starts no rerun.
 hold_to_time() {
-  local name=$1 report=$2 judged again rerun module test_name in_run alone begin status=0
+  local name=$1 report=$2 judged again rerun rows module test_name in_run alone begin status=0
   local settings=() arguments=()
   shift 2
   while [ "$1" != -- ]; do
@@ -1457,9 +1457,10 @@ hold_to_time() {
   begin=$(date +%s)
   run_test_vm "$name" "$rerun" "${settings[@]}" GENESIS_TEST_SHARD= -- "${arguments[@]}" 2>&1 | sed 's/^/  alone| /'
   [ "${PIPESTATUS[0]}" = 0 ] || status=1
+  rows=$(report_rows "$rerun")
   echo "rerun: $name: $(grep -c . <<<"$again") test(s) run again alone in $(($(date +%s) - begin)) s, VM start and loads included"
   while read -r module test_name in_run; do
-    alone=$(report_rows "$rerun" | awk -F'\t' -v module="$module" -v wanted="$test_name" '$1 == "passed" && $2 == module && $3 == wanted { print $9 }')
+    alone=$(awk -F'\t' -v module="$module" -v wanted="$test_name" '$1 == "passed" && $2 == module && $3 == wanted { print $9 }' <<<"$rows")
     if [ -z "$alone" ]; then
       echo "too slow: $module $test_name took $in_run ms in the run, and the rerun did not run it and see it pass, in the part $name"
       status=1
