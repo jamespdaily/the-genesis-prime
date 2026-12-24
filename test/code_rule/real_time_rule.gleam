@@ -1127,15 +1127,15 @@ pub fn long_tests() -> List(LongTest) {
       "test/root/real_start_test.gleam",
       "the_real_server_boots_and_a_bot_plays_the_opening_test",
       "real-process",
-      38_100,
-      "boots the whole server and plays the opening: 39.3 s alone on the development Mac, 38.1 s on CI",
+      39_300,
+      "boots the whole server and plays the opening: 39.3 and 36.6 s on CI (runs 51516607036 and 51522619033), 34.0 s alone on the development Mac",
     ),
     LongTest(
       "test/root/real_start_test.gleam",
       "the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test",
       "real-process",
-      33_500,
-      "boots the whole server with a record directory: 36.6 s alone on the development Mac, 33.5 s on CI",
+      38_100,
+      "boots the whole server with a record directory: 38.1 and 33.5 s on CI (runs 51516607036 and 51522619033), 30.8 s alone on the development Mac",
     ),
   ]
 }

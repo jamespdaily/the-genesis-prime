@@ -94,7 +94,7 @@ pub fn a_place_save_refused_while_the_relay_is_down_is_stored_when_asked_again_a
     |> pog.host(through.host)
     |> pog.port(through.port)
     // A short queue: an ask with no connection to take is refused within a few hundred
-    // milliseconds, not after the pool's default wait.
+    // milliseconds, not after the test pools' usual 5 s target.
     |> pog.queue_target(50)
     |> pog.queue_interval(100)
   let store = account_store_support.start_store_on(config)

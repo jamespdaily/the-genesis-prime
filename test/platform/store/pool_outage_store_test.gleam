@@ -66,7 +66,7 @@ pub fn asks_answer_once_the_pool_reconnects_after_postgres_was_away_test() -> Ni
     |> pog.host(through.host)
     |> pog.port(through.port)
     // A short queue: an ask with no connection to take is refused within a few hundred
-    // milliseconds, not after the pool's default wait.
+    // milliseconds, not after the test pools' usual 5 s target.
     |> pog.queue_target(50)
     |> pog.queue_interval(100)
   let store = account_store_support.start_store_on(config)

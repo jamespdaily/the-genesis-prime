@@ -48,7 +48,7 @@ pub fn a_character_ending_while_the_store_is_unavailable_saves_when_the_driven_r
       server.Settings(
         ..settings,
         // A short queue: the end save asked with no connection to take is refused
-          // within a few hundred milliseconds, not after the pool's default wait.
+          // within a few hundred milliseconds, not after the test pools' usual 5 s target.
           pool: settings.pool
           |> pog.host(through.host)
           |> pog.port(through.port)
