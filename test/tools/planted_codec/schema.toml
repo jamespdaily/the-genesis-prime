@@ -73,3 +73,13 @@ fields = [
   { name = "mode", kind = "unsigned", bits = 3, values_type = "PlantedMode", values = [ { value = 1, name = "first" }, { value = 5, name = "second" } ] },
   { name = "frame", kind = "whole_frame" },
 ]
+
+[[message]]
+id = 0x7F02
+name = "planted_bare_message"
+direction = "client_to_server"
+evidence = "planted"
+summary = "a planted message the client sends with no whole frame"
+fields = [
+  { name = "number", kind = "unsigned", bits = 3 },
+]
