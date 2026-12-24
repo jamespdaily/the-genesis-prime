@@ -2459,6 +2459,69 @@ returning mail_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `delete_current_craft` query
+/// defined in `./src/genesis_prime/platform/store/sql/delete_current_craft.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type DeleteCurrentCraftRow {
+  DeleteCurrentCraftRow(craft_id: Int)
+}
+
+/// The end of the grid craft `$4` of the character `$1` of the account `$2`, by a finish or an
+/// abandon. It changes only while the character is still held by the login that asks, that is
+/// while its `session_epoch` ($3) is still the one that login was told (load_character.sql), and
+/// only while the character's craft is the one named and holds exactly `$5` additives; otherwise
+/// it changes nothing and returns no row. The row it returns names the craft.
+///
+/// The statement runs after lock_character_for_save.sql. A finish runs craft_item.sql after it in
+/// the same transaction, so the item and the experience come only when this craft's row goes.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn delete_current_craft(
+  db: pog.Connection,
+  craft_character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  craft_id: Int,
+  craft_additive_count: Int,
+) -> Result(pog.Returned(DeleteCurrentCraftRow), pog.QueryError) {
+  let decoder = {
+    use craft_id <- decode.field(0, decode.int)
+    decode.success(DeleteCurrentCraftRow(craft_id:))
+  }
+
+  "-- The end of the grid craft `$4` of the character `$1` of the account `$2`, by a finish or an
+-- abandon. It changes only while the character is still held by the login that asks, that is
+-- while its `session_epoch` ($3) is still the one that login was told (load_character.sql), and
+-- only while the character's craft is the one named and holds exactly `$5` additives; otherwise
+-- it changes nothing and returns no row. The row it returns names the craft.
+--
+-- The statement runs after lock_character_for_save.sql. A finish runs craft_item.sql after it in
+-- the same transaction, so the item and the experience come only when this craft's row goes.
+delete from character_current_craft as craft
+using character
+where craft.character_id = $1
+  and craft.craft_id = $4
+  and craft.additive_count = $5
+  and character.character_id = craft.character_id
+  and character.account_id = $2
+  and character.session_epoch = $3
+returning craft.craft_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(craft_character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(craft_id))
+  |> pog.parameter(pog.int(craft_additive_count))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `delete_expired_character_items` query
 /// defined in `./src/genesis_prime/platform/store/sql/delete_expired_character_items.sql`.
 ///
@@ -3013,6 +3076,70 @@ where character_id = $1 and guild_type = 1;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `insert_current_craft` query
+/// defined in `./src/genesis_prime/platform/store/sql/insert_current_craft.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type InsertCurrentCraftRow {
+  InsertCurrentCraftRow(craft_id: Int)
+}
+
+/// The grid craft a start stores: the character `$1` of the account `$2` holds the recipe `$4`,
+/// made `$5` times at its finish, with no additive and the marker at the origin. It changes only
+/// while the character is still held by the login that asks, that is while its `session_epoch`
+/// ($3) is still the one that login was told (load_character.sql); otherwise it returns no row.
+/// A character that holds a craft already breaks character_current_craft_pkey, which rolls the
+/// transaction back. The row it returns holds the craft's id, which no other start has.
+///
+/// The statement runs after lock_character_for_save.sql and craft_item.sql in one transaction,
+/// so the materials leave with it or not at all.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn insert_current_craft(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: Int,
+  arg_5: Int,
+) -> Result(pog.Returned(InsertCurrentCraftRow), pog.QueryError) {
+  let decoder = {
+    use craft_id <- decode.field(0, decode.int)
+    decode.success(InsertCurrentCraftRow(craft_id:))
+  }
+
+  "-- The grid craft a start stores: the character `$1` of the account `$2` holds the recipe `$4`,
+-- made `$5` times at its finish, with no additive and the marker at the origin. It changes only
+-- while the character is still held by the login that asks, that is while its `session_epoch`
+-- ($3) is still the one that login was told (load_character.sql); otherwise it returns no row.
+-- A character that holds a craft already breaks character_current_craft_pkey, which rolls the
+-- transaction back. The row it returns holds the craft's id, which no other start has.
+--
+-- The statement runs after lock_character_for_save.sql and craft_item.sql in one transaction,
+-- so the materials leave with it or not at all.
+insert into character_current_craft
+  (character_id, tradeskill_schematic2_id, craft_count, additive_count, marker_x, marker_y)
+select character.character_id, $4, $5, 0, 0, 0
+from character
+where character.character_id = $1
+  and character.account_id = $2
+  and character.session_epoch = $3
+returning craft_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.int(arg_5))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -5235,6 +5362,62 @@ order by member.character_id, member.joined_at, member.channel_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_current_craft` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_current_craft.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCurrentCraftRow {
+  LoadCurrentCraftRow(
+    craft_id: Int,
+    tradeskill_schematic2_id: Int,
+    craft_count: Int,
+    additive_count: Int,
+    marker_x: Float,
+    marker_y: Float,
+  )
+}
+
+/// The grid craft the character `$1` has started and not yet finished or abandoned: one row or
+/// none.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_current_craft(
+  db: pog.Connection,
+  arg_1: Int,
+) -> Result(pog.Returned(LoadCurrentCraftRow), pog.QueryError) {
+  let decoder = {
+    use craft_id <- decode.field(0, decode.int)
+    use tradeskill_schematic2_id <- decode.field(1, decode.int)
+    use craft_count <- decode.field(2, decode.int)
+    use additive_count <- decode.field(3, decode.int)
+    use marker_x <- decode.field(4, decode.float)
+    use marker_y <- decode.field(5, decode.float)
+    decode.success(LoadCurrentCraftRow(
+      craft_id:,
+      tradeskill_schematic2_id:,
+      craft_count:,
+      additive_count:,
+      marker_x:,
+      marker_y:,
+    ))
+  }
+
+  "-- The grid craft the character `$1` has started and not yet finished or abandoned: one row or
+-- none.
+select craft_id, tradeskill_schematic2_id, craft_count, additive_count, marker_x, marker_y
+from character_current_craft
+where character_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_guild_membership` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_guild_membership.sql`.
 ///
@@ -6595,6 +6778,78 @@ returning held.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_8))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `move_craft_marker` query
+/// defined in `./src/genesis_prime/platform/store/sql/move_craft_marker.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type MoveCraftMarkerRow {
+  MoveCraftMarkerRow(additive_count: Int)
+}
+
+/// One additive added to the grid craft `$4` of the character `$1` of the account `$2`: the
+/// marker lies at `$6`, `$7` and the additive count goes up by one. It changes only while the
+/// character is still held by the login that asks, that is while its `session_epoch` ($3) is
+/// still the one that login was told (load_character.sql), and only while the character's craft
+/// is the one named and holds exactly `$5` additives; otherwise it changes nothing and returns
+/// no row. The row it returns holds the additive count after.
+///
+/// The statement runs after lock_character_for_save.sql and set_currency.sql in one transaction,
+/// so the credits leave with it or not at all.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn move_craft_marker(
+  db: pog.Connection,
+  craft_character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  craft_id: Int,
+  craft_additive_count: Int,
+  arg_6: Float,
+  arg_7: Float,
+) -> Result(pog.Returned(MoveCraftMarkerRow), pog.QueryError) {
+  let decoder = {
+    use additive_count <- decode.field(0, decode.int)
+    decode.success(MoveCraftMarkerRow(additive_count:))
+  }
+
+  "-- One additive added to the grid craft `$4` of the character `$1` of the account `$2`: the
+-- marker lies at `$6`, `$7` and the additive count goes up by one. It changes only while the
+-- character is still held by the login that asks, that is while its `session_epoch` ($3) is
+-- still the one that login was told (load_character.sql), and only while the character's craft
+-- is the one named and holds exactly `$5` additives; otherwise it changes nothing and returns
+-- no row. The row it returns holds the additive count after.
+--
+-- The statement runs after lock_character_for_save.sql and set_currency.sql in one transaction,
+-- so the credits leave with it or not at all.
+update character_current_craft as craft
+set marker_x = $6,
+    marker_y = $7,
+    additive_count = craft.additive_count + 1
+from character
+where craft.character_id = $1
+  and craft.craft_id = $4
+  and craft.additive_count = $5
+  and character.character_id = craft.character_id
+  and character.account_id = $2
+  and character.session_epoch = $3
+returning craft.additive_count;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(craft_character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(craft_id))
+  |> pog.parameter(pog.int(craft_additive_count))
+  |> pog.parameter(pog.float(arg_6))
+  |> pog.parameter(pog.float(arg_7))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

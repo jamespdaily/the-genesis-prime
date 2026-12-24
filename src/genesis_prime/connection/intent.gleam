@@ -26,6 +26,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/quest/quest
 import genesis_prime/character/support/report
 import genesis_prime/character/trade/trade
+import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/client_message.{type ClientMessage}
 import genesis_prime/data/message/create_character_carrier.{
@@ -261,6 +262,14 @@ fn taken(message message: ClientMessage) -> Taken {
     client_message.StuckRecall(message: press) -> ByUnit(unit.Recalling(press:))
     client_message.RapidTransportRequest(message: press) ->
       ByUnit(unit.RapidTransporting(press:))
+    client_message.TradeskillGridCraft(message: press) ->
+      ByCharacter(character.GridCraft(grid_craft.Starts(press:)))
+    client_message.TradeskillAdditiveAdd(message: press) ->
+      ByCharacter(character.GridCraft(grid_craft.Adds(press:)))
+    client_message.TradeskillCraftAbandon(..) ->
+      ByCharacter(character.GridCraft(grid_craft.Abandons))
+    client_message.TradeskillGridFinish(message: press) ->
+      ByUnit(unit.GridFinishing(press:))
     client_message.TradeskillCraft(message: press) ->
       ByUnit(unit.Crafting(press:))
     client_message.SendChatLine(message: line) ->

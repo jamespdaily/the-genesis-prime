@@ -128,6 +128,7 @@ import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/taxi_route
 import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/tradeskill
+import genesis_prime/data/table/tradeskill_additive
 import genesis_prime/data/table/tradeskill_harvesting_info
 import genesis_prime/data/table/tradeskill_material
 import genesis_prime/data/table/tradeskill_schematic2
@@ -234,6 +235,7 @@ import genesis_prime/root/table_loader/requirement
 ///   experience and credits a quest gives (genesis_prime/character/quest/quest_turn_in).
 /// - TargetGroup: the units a kill objective counts (genesis_prime/data/world/target_group).
 /// - Tradeskill: the tradeskills a learn may name and which of them a trainer teaches, by the flags (genesis_prime/character/tradeskill/tradeskill_book).
+/// - TradeskillAdditive: the vector an additive moves a grid craft's marker by (genesis_prime/character/tradeskill/grid_craft).
 /// - TradeskillHarvestingInfo: the tier and prerequisite of each harvest node
 ///   (genesis_prime/shared/creature/harvest_node).
 /// - TradeskillMaterial: the item each supply satchel slot counts (genesis_prime/character/item/supply_satchel).
@@ -411,6 +413,7 @@ pub fn entries() -> List(store.Entry) {
     taxi_route.entry(),
     telegraph_damage.entry(),
     tradeskill.entry(),
+    tradeskill_additive.entry(),
     tradeskill_harvesting_info.entry(),
     tradeskill_material.entry(),
     tradeskill_schematic2.entry(),

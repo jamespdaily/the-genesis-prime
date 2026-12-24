@@ -39,6 +39,7 @@ const table_schemas = [
   #("character_chat_channel", "character"),
   #("character_chat_member", "character"),
   #("character_currency", "character"),
+  #("character_current_craft", "character"),
   #("character_friendship", "character"),
   #("character_item", "character"),
   #("character_key_binding", "character"),

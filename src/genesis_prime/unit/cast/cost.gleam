@@ -54,7 +54,7 @@ import genesis_prime/unit/cast/state.{
   type Caster, type CostRefusal, type Effect, type Paid, type State,
   type Verdict, Activated, Bound, Broadcast, CancelTimer, Caster,
   CasterChangeEnds, CasterChangeStarts, Completed, CreatureControlsEnd,
-  CreatureDespawns, CreatureHoldsUnitStates, FindProxyTickUnits,
+  CreatureDespawns, CreatureHoldsUnitStates, FindProxyTickUnits, FinishTold,
   ForcedMoveStarts, Gain, Log, NotBuilt, OtherPlayerCastWent,
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Paid, Pay, QuestAdvanced,
   Refuse, Send, SendLogged, ShortcutCast, StartTimer, StealthChanged, Strike,
@@ -402,6 +402,7 @@ pub fn after_payments(
         | Activated(..)
         | Bound(..)
         | Completed(..)
+        | FinishTold(..)
         | ShortcutCast(..)
         | QuestAdvanced(..) -> resources
       }

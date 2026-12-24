@@ -57,6 +57,9 @@ import gleam/option.{type Option}
 import gleam/result
 import gleam/set.{type Set}
 
+/// The count of a craft: the server builds no craft of more than one at once (`gaps`).
+pub const craft_count = 1
+
 /// What a craft the rule accepts asks the store for, and what the answer's frames and state
 /// follow from.
 pub type Crafted {
@@ -143,7 +146,8 @@ pub fn refusal_text(refusal: Refusal) -> String {
   }
 }
 
-fn named(schematic_id: Int) -> String {
+/// The log's name of a recipe.
+pub fn named(schematic_id: Int) -> String {
   "the schematic " <> int.to_string(schematic_id)
 }
 
@@ -164,58 +168,17 @@ pub fn decide(
   schematic_id schematic_id: Int,
   count count: Int,
 ) -> Result(Crafted, Refusal) {
-  use _ <- result.try(
-    interaction.station_held(
-      window:,
-      unit_id: station,
-      player:,
-      facts:,
-      tables:,
-    )
-    |> result.map_error(StationGone),
-  )
-  use schematic <- result.try(
-    tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(schematic_id))
-    |> result.replace_error(NoSchematicRow(schematic_id:)),
-  )
+  use _ <- result.try(station_held(window:, station:, player:, facts:, tables:))
+  use schematic <- result.try(schematic_row(tables:, schematic_id:))
   use <- require(craft_spell.is_plain(schematic:), NotPlain(schematic_id:))
-  use <- require(count == 1, CountNotOne(schematic_id:, count:))
+  use <- require(count == craft_count, CountNotOne(schematic_id:, count:))
   use <- require(
-    set.contains(known, schematic_id)
-      || set.contains(
-      tradeskill_book.auto_recipes(book:, tables:),
-      schematic_id,
-    ),
+    knows(known:, book:, tables:, schematic_id:),
     NotKnown(schematic_id:),
   )
-  let tier = int.max(1, schematic.tier)
-  // An entry that is not held active measures tier 0 (`tradeskill_book.tiers`), so the one tier
-  // check refuses it as it refuses a tier above the measure.
-  use entry <- result.try(
-    list.find(book, fn(held) {
-      held.tradeskill_id == schematic.trade_skill_id && held.active
-    })
-    |> result.replace_error(AboveMeasuredTier(schematic_id:, tier:, measured: 0)),
-  )
-  let measured =
-    dict.get(
-      tradeskill_book.tiers(book: [entry], tables:),
-      schematic.trade_skill_id,
-    )
-    |> result.unwrap(0)
-  use <- require(
-    tier <= measured,
-    AboveMeasuredTier(schematic_id:, tier:, measured:),
-  )
-  use award <- result.try(award_of(tables:, schematic:, tier:))
-  use paid <- result.try(paid(
-    tables:,
-    schematic:,
-    materials:,
-    items:,
-    count:,
-    schematic_id:,
-  ))
+  use entry <- result.try(usable_entry(book:, tables:, schematic:))
+  use award <- result.try(award_of(tables:, schematic:))
+  use paid <- result.try(paid(tables:, schematic:, materials:, items:, count:))
   use #(placed, satchel, logged) <- result.try(placed(
     tables:,
     schematic:,
@@ -226,7 +189,6 @@ pub fn decide(
     logged:,
     now_unix_ms:,
     count:,
-    schematic_id:,
   ))
   Ok(Crafted(
     schematic_id:,
@@ -245,12 +207,80 @@ pub fn decide(
   ))
 }
 
-/// The craftXp of the TradeskillTier row of the recipe's tradeskill and tier.
-fn award_of(
+/// Whether the window held is the station's and the station still stands
+/// (`interaction.station_held`).
+pub fn station_held(
+  window window: Option(interaction.OpenWindow),
+  station station: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(Nil, Refusal) {
+  interaction.station_held(window:, unit_id: station, player:, facts:, tables:)
+  |> result.map_error(StationGone)
+}
+
+/// The recipe's row of TradeskillSchematic2.
+pub fn schematic_row(
+  tables tables: table_store.Tables,
+  schematic_id schematic_id: Int,
+) -> Result(TradeskillSchematic2, Refusal) {
+  tradeskill_schematic2.get(tables:, id: TradeskillSchematic2Id(schematic_id))
+  |> result.replace_error(NoSchematicRow(schematic_id:))
+}
+
+/// Whether the character knows the recipe: it is in the set, or the client learns it for itself
+/// at the book's tiers.
+pub fn knows(
+  known known: Set(Int),
+  book book: List(HeldTradeskill),
+  tables tables: table_store.Tables,
+  schematic_id schematic_id: Int,
+) -> Bool {
+  set.contains(known, schematic_id)
+  || set.contains(tradeskill_book.auto_recipes(book:, tables:), schematic_id)
+}
+
+/// The tier a recipe is of: tier 0 takes tier 1.
+pub fn tier_of(schematic schematic: TradeskillSchematic2) -> Int {
+  int.max(1, schematic.tier)
+}
+
+/// The book's entry of the recipe's tradeskill, when its measure reaches the recipe's tier. An
+/// entry that is not held active measures tier 0 (`tradeskill_book.tiers`), so the one refusal
+/// covers it as it covers a tier above the measure.
+pub fn usable_entry(
+  book book: List(HeldTradeskill),
   tables tables: table_store.Tables,
   schematic schematic: TradeskillSchematic2,
-  tier tier: Int,
+) -> Result(HeldTradeskill, Refusal) {
+  let schematic_id = schematic.id
+  let tier = tier_of(schematic:)
+  use entry <- result.try(
+    list.find(book, fn(held) {
+      held.tradeskill_id == schematic.trade_skill_id && held.active
+    })
+    |> result.replace_error(AboveMeasuredTier(schematic_id:, tier:, measured: 0)),
+  )
+  let measured =
+    dict.get(
+      tradeskill_book.tiers(book: [entry], tables:),
+      schematic.trade_skill_id,
+    )
+    |> result.unwrap(0)
+  use <- require(
+    tier <= measured,
+    AboveMeasuredTier(schematic_id:, tier:, measured:),
+  )
+  Ok(entry)
+}
+
+/// The craftXp of the TradeskillTier row of the recipe's tradeskill and tier.
+pub fn award_of(
+  tables tables: table_store.Tables,
+  schematic schematic: TradeskillSchematic2,
 ) -> Result(Int, Refusal) {
+  let tier = tier_of(schematic:)
   tradeskill_tier.all(tables)
   |> list.find(fn(row) {
     row.trade_skill_id == schematic.trade_skill_id && row.tier == tier
@@ -280,7 +310,7 @@ pub fn experience_after(
 }
 
 /// What the materials cost: the bags' stacks and the satchel's changes.
-type Paid {
+pub type Paid {
   Paid(taken: List(store.SoldStack), satchel: List(store.MaterialChange))
 }
 
@@ -308,13 +338,12 @@ fn needs(
 
 /// Every material of the recipe taken from the satchel first and then the bags, or the material
 /// that is not held.
-fn paid(
+pub fn paid(
   tables tables: table_store.Tables,
   schematic schematic: TradeskillSchematic2,
   materials materials: List(HeldMaterial),
   items items: List(HeldItem),
   count count: Int,
-  schematic_id schematic_id: Int,
 ) -> Result(Paid, Refusal) {
   list.try_fold(
     needs(schematic:, count:),
@@ -340,7 +369,7 @@ fn paid(
         items:,
         item2_id:,
         wanted: wanted - from_satchel,
-        schematic_id:,
+        schematic_id: schematic.id,
       ))
       Ok(Paid(
         taken: list.append(paid.taken, stacks),
@@ -396,7 +425,7 @@ fn from_bags(
 
 /// The output placed over what the take left, with the satchel's changes of the materials and of
 /// the output merged, or why it has no place.
-fn placed(
+pub fn placed(
   tables tables: table_store.Tables,
   schematic schematic: TradeskillSchematic2,
   paid paid: Paid,
@@ -406,8 +435,8 @@ fn placed(
   logged logged: Set(String),
   now_unix_ms now_unix_ms: Int,
   count count: Int,
-  schematic_id schematic_id: Int,
 ) -> Result(#(store.Placed, List(store.MaterialChange), Set(String)), Refusal) {
+  let schematic_id = schematic.id
   use <- require(schematic.output_count > 0, MakesNothing(schematic_id:))
   let item2_id = Item2Id(schematic.item2_id_output)
   case
@@ -471,11 +500,11 @@ fn merged(
 }
 
 /// Continues when `holds`, and ends with `why` otherwise.
-fn require(
+pub fn require(
   holds holds: Bool,
-  why why: Refusal,
-  then then: fn() -> Result(a, Refusal),
-) -> Result(a, Refusal) {
+  why why: refusal,
+  then then: fn() -> Result(a, refusal),
+) -> Result(a, refusal) {
   bool.guard(when: !holds, return: Error(why), otherwise: then)
 }
 
@@ -484,7 +513,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Crafting",
-      missing: "the craft of a recipe that is no plain one: the grid, circuit, rune, additive and catalyst crafts and the press the client sends as 0x851, which the server answers with the cast's refusal and 0x853 pass 0 or logs as unhandled",
+      missing: "the circuit and rune crafts: a rune craft's press is answered with the cast's refusal and 0x853 pass 0, and a circuit craft's 0x852, which carries no cast, is only logged",
     ),
     gap.Entry(
       area: "Crafting",
