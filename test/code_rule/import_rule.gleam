@@ -645,7 +645,9 @@ pub const unit_fact_features = [
   #("character/challenge/challenge", [0x00C5]),
   #("character/account_inventory", [0x0839]),
   #("character/who_list", [0x0959]),
-  #("character/trade/trade", [0x0192, 0x018C, 0x0191, 0x018F]),
+  #("character/trade/trade", [
+    0x0192, 0x018C, 0x0191, 0x018F, 0x018D, 0x0190, 0x0194, 0x0197,
+  ]),
 ]
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it

@@ -107,6 +107,11 @@ pub fn held(
   result.unwrap(dict.get(currencies.amounts, currency_type_id), 0)
 }
 
+/// The most credits a character holds: they always have a cap.
+pub fn credits_cap(tables tables: table_store.Tables) -> Int {
+  formula_cap(tables:, formula: credit_cap_formula)
+}
+
 /// The most a character holds of a currency type (the client's GetCurrencyCap), or None
 /// when the type has no cap.
 pub fn cap(
@@ -114,8 +119,7 @@ pub fn cap(
   currency_type_id currency_type_id: Int,
 ) -> Option(Int) {
   case currency_kind.kind_of(number: currency_type_id) {
-    currency_kind.Credits ->
-      Some(formula_cap(tables:, formula: credit_cap_formula))
+    currency_kind.Credits -> Some(credits_cap(tables:))
     // Renown's cap is its own GameFormula row (`GetCurrencyCap.entitlement_14`).
     currency_kind.Renown ->
       Some(formula_cap(tables:, formula: renown_cap_formula))

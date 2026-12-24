@@ -10,9 +10,9 @@ import genesis_prime/platform/socket/exchange.{
 } as _
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{
-  type Request, AskMap, AskMapRun, AskPresence, ReadWho, TellChat, TellFriend,
-  TellGroupPeer, TellGroups, TellGuildPeer, TellGuilds, TellMap, TellMove,
-  TellTrader, TellTrades, TellUnit, TellWhoIndex,
+  type Request, AskMap, AskMapRun, AskPresence, AskTrades, ReadWho, TellChat,
+  TellFriend, TellGroupPeer, TellGroups, TellGuildPeer, TellGuilds, TellMap,
+  TellMove, TellTrader, TellTrades, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
@@ -89,6 +89,7 @@ pub fn told_to_the_map(
     | AskSessions(..)
     | AskGame(AskMap(..))
     | AskGame(AskMapRun(..))
-    | AskGame(AskPresence(..)) -> Error(Nil)
+    | AskGame(AskPresence(..))
+    | AskGame(AskTrades(..)) -> Error(Nil)
   }
 }

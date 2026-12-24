@@ -259,6 +259,9 @@ import genesis_prime/data/message/supply_satchel_update.{
 import genesis_prime/data/message/taxi_node_unlocked.{type TaxiNodeUnlocked}
 import genesis_prime/data/message/taxi_nodes_unlocked.{type TaxiNodesUnlocked}
 import genesis_prime/data/message/trade_invited.{type TradeInvited}
+import genesis_prime/data/message/trade_item_added.{type TradeItemAdded}
+import genesis_prime/data/message/trade_item_removed.{type TradeItemRemoved}
+import genesis_prime/data/message/trade_money_changed.{type TradeMoneyChanged}
 import genesis_prime/data/message/trade_result.{type TradeResult}
 import genesis_prime/data/message/tradeskill_craft_result.{
   type TradeskillCraftResult,
@@ -424,6 +427,9 @@ pub type ServerMessage {
   UnitItemVisualsChanged(message: UnitItemVisualsChanged)
   ResurrectionWindow(message: ResurrectionWindow)
   CombatLog(message: CombatLog)
+  TradeItemAdded(message: TradeItemAdded)
+  TradeItemRemoved(message: TradeItemRemoved)
+  TradeMoneyChanged(message: TradeMoneyChanged)
   TradeInvited(message: TradeInvited)
   TradeResult(message: TradeResult)
   InputKeySet(message: InputKeySet)
@@ -849,6 +855,11 @@ pub fn decode(
     0x01B3 ->
       decoded(body, message_id, resurrection_window.decode, ResurrectionWindow)
     0x0247 -> decoded(body, message_id, combat_log.decode, CombatLog)
+    0x018E -> decoded(body, message_id, trade_item_added.decode, TradeItemAdded)
+    0x0195 ->
+      decoded(body, message_id, trade_item_removed.decode, TradeItemRemoved)
+    0x0198 ->
+      decoded(body, message_id, trade_money_changed.decode, TradeMoneyChanged)
     0x0193 -> decoded(body, message_id, trade_invited.decode, TradeInvited)
     0x0196 -> decoded(body, message_id, trade_result.decode, TradeResult)
     0x056F -> decoded(body, message_id, input_key_set.decode, InputKeySet)
@@ -1236,6 +1247,9 @@ pub fn name(message: ServerMessage) -> String {
     UnitItemVisualsChanged(..) -> "unit_item_visuals_changed"
     ResurrectionWindow(..) -> "resurrection_window"
     CombatLog(..) -> "combat_log"
+    TradeItemAdded(..) -> "trade_item_added"
+    TradeItemRemoved(..) -> "trade_item_removed"
+    TradeMoneyChanged(..) -> "trade_money_changed"
     TradeInvited(..) -> "trade_invited"
     TradeResult(..) -> "trade_result"
     InputKeySet(..) -> "input_key_set"

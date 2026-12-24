@@ -399,9 +399,13 @@ pub fn routing_table_test() -> Nil {
         "friendship",
       ),
       #([0x0168, 0x0122, 0x011E, 0x0126, 0x0127], routing.Mail, "mail"),
-      // opcode.0x192, opcode.0x18c, opcode.0x191 and opcode.0x18f: the client sends each from
-      // inside 0x038C.
-      #([0x0192, 0x018C, 0x0191, 0x018F], routing.Trade, "trade"),
+      // opcode.0x192, opcode.0x18c, opcode.0x191, opcode.0x18f, opcode.0x18d, opcode.0x190,
+      // opcode.0x194 and opcode.0x197: the client sends each from inside 0x038C.
+      #(
+        [0x0192, 0x018C, 0x0191, 0x018F, 0x018D, 0x0190, 0x0194, 0x0197],
+        routing.Trade,
+        "trade",
+      ),
       #([0x0830, 0x0833, 0x06C5], routing.Report, "report"),
       #([0x0570, 0x056F, 0x0571], routing.Keys, "key bindings"),
       // opcode.0x416, opcode.0x422, opcode.0x41a, opcode.0x42b, opcode.0x428,
@@ -699,6 +703,11 @@ const owners = [
   #(InsideWorldMessage, 0x018C, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x0191, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x018F, CharacterAfterUnit, []),
+  // The offers and the commit read no unit fact: the character judges them from what it holds.
+  #(InsideWorldMessage, 0x018D, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0190, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0194, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0197, CharacterAfterUnit, []),
   // The AMP reset request reads the life: the character judges it against the dead and the fight.
   #(InsideWorldMessage, 0x0151, CharacterAfterUnit, [LifeFact]),
   #(InsideWorldMessage, 0x0174, CharacterAfterUnit, [LifeFact]),

@@ -859,6 +859,14 @@ pub fn family_rows() -> List(Row) {
     Row(
       module: connection,
       type_name: "GameAsk",
+      variants: ["AskTrades"],
+      cover: Owner(
+        "platform/trades/trades_service_test.a_connection_killed_at_each_step_of_the_swap_loses_nothing_test",
+      ),
+    ),
+    Row(
+      module: connection,
+      type_name: "GameAsk",
       variants: ["AskPresence"],
       cover: Independent(
         "the directory only reads whether a name is in the registry's group: it changes nothing and sends nothing to a unit, the connection holds every other input while the ask is out, and the answer is the registry as it is when the directory reads it",

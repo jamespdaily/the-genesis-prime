@@ -662,6 +662,15 @@ pub fn is_account_bound(
   int.bitwise_and(item.flags, account_bound_flag) != 0
 }
 
+/// Bit 0 of a held item's own flags byte: the item is bound to its owner
+/// (`opcode.0x111.shared_item_unnamed`).
+pub const soulbound_bit = 1
+
+/// Whether a held item's flags byte holds the soulbound bit.
+pub fn is_soulbound(item_flags item_flags: Int) -> Bool {
+  int.bitwise_and(item_flags, soulbound_bit) != 0
+}
+
 /// Whether the client holds an item of this row soulbound whatever the item's own flags say
 /// (`0x14056a3f0`): bindFlags bit 3 (bind on pickup), Item2.flags bit 6 or 7, an expiry time, or
 /// joined type, category and family flags without 0x80. A proxy row is read as the row

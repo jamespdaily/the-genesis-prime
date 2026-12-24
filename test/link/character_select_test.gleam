@@ -987,6 +987,7 @@ pub fn a_list_is_sent_after_the_premium_tier_and_the_entitlements_in_that_order_
 fn the_entitlements(extra_slots extra_slots: Int) -> List(HeldEntitlement) {
   [
     held_entitlement.HeldEntitlement(entitlement_id: 12, count: extra_slots),
+    held_entitlement.HeldEntitlement(entitlement_id: 15, count: 1),
     held_entitlement.HeldEntitlement(entitlement_id: 74, count: 1),
   ]
 }

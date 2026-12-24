@@ -3900,6 +3900,88 @@ summary = "the client asks for the CREDD exchange price, with an empty body"
 fields = []
 
 [[message]]
+id = 0x018D
+name = "trade_item_add"
+direction = "client_to_server"
+evidence = "opcode.0x18d"
+summary = "the client offers a held item in the open trade"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x18d", named_by = "opcode.0x18d" },
+]
+
+[[message]]
+id = 0x018E
+name = "trade_item_added"
+direction = "server_to_client"
+evidence = "opcode.0x18e"
+summary = "one item a side added to the open trade: the entry the client names to take it back, the unit of the side that offers it, the item as the other side is shown it, and five multipliers of its stats, each 1.0"
+fields = [
+  { name = "entry_id", kind = "unsigned", bits = 32, evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+  { name = "owner_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+  { name = "item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+  { name = "quantity", kind = "unsigned", bits = 32, evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+  { name = "random_stats", kind = "unsigned", bits = 64, evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+  { name = "rune_slots", kind = "unsigned", bits = 32, evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+  { name = "value", kind = "unsigned", bits = 64, evidence = "opcode.0x18e", open = "What does the offered item's 4+3x10-bit value hold? It is the item record's 64-bit rune value, whose unpacked parts have no found reader (opcode.0x111.shared_item_fields); the server sends what it sends in an item record." },
+  { name = "budget_item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+  { name = "stat_multiplier_1", kind = "float32", evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+  { name = "stat_multiplier_2", kind = "float32", evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+  { name = "stat_multiplier_3", kind = "float32", evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+  { name = "stat_multiplier_4", kind = "float32", evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+  { name = "stat_multiplier_5", kind = "float32", evidence = "opcode.0x18e", named_by = "opcode.0x18e" },
+]
+
+[[message]]
+id = 0x0190
+name = "trade_commit"
+direction = "client_to_server"
+evidence = "opcode.0x190"
+summary = "the client commits its side of the open trade, or takes the commit back, with an empty body"
+fields = []
+
+[[message]]
+id = 0x0194
+name = "trade_item_remove"
+direction = "client_to_server"
+evidence = "opcode.0x194"
+summary = "the client takes an item it offered back out of the open trade"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x194", named_by = "opcode.0x194" },
+]
+
+[[message]]
+id = 0x0195
+name = "trade_item_removed"
+direction = "server_to_client"
+evidence = "opcode.0x195"
+summary = "an item left the open trade; the client takes back both commits and removes the entry with this item"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x195", named_by = "opcode.0x195" },
+]
+
+[[message]]
+id = 0x0197
+name = "trade_money_set"
+direction = "client_to_server"
+evidence = "opcode.0x197"
+summary = "the client sets how many credits its side offers in the open trade"
+fields = [
+  { name = "amount", kind = "unsigned", bits = 64, evidence = "opcode.0x197", named_by = "opcode.0x197" },
+]
+
+[[message]]
+id = 0x0198
+name = "trade_money_changed"
+direction = "server_to_client"
+evidence = "opcode.0x198"
+summary = "a side changed the credits it offers; the client takes back both commits and shows the amount as the offer of the side whose unit this is"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x198", named_by = "opcode.0x198" },
+  { name = "amount", kind = "unsigned", bits = 64, evidence = "opcode.0x198", named_by = "opcode.0x198" },
+]
+
+[[message]]
 id = 0x018F
 name = "trade_cancel"
 direction = "client_to_server"

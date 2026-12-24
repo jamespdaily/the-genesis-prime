@@ -76,6 +76,7 @@ import genesis_prime/unit/exchange.{
   TellTrader, TellTrades, TellWhoIndex,
 }
 import genesis_prime/unit/message as unit_message
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -495,6 +496,8 @@ pub fn ask_outcome(
       character_ask.Answered(answer:)
     step.Answer(connection_exchange.FromGame(exchange.FromMap(answer))) ->
       character_ask.Mapped(answer:)
+    step.Answer(connection_exchange.FromGame(exchange.FromTrades(delivery:))) ->
+      character_ask.Readied(delivery:)
     step.Answer(connection_exchange.FromGame(exchange.FromPresence(..)))
     | step.Answer(connection_exchange.FromHandOff(..))
     | step.Answer(connection_exchange.FromSessions(..)) ->
@@ -570,6 +573,38 @@ fn held_player(
       entered,
     )
     _, _, _ -> panic as text
+  }
+}
+
+/// The character's ask of the store, waited for `within_ms`, which ends the step: nothing may
+/// follow it in `rest`.
+fn asked_store(
+  session session: Session,
+  now now: Now,
+  request request: store.Request,
+  rest rest: List(character_rule.Out),
+  written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
+  within_ms within_ms: Int,
+) -> connection_chat.Taken {
+  case rest {
+    [_, ..] -> panic as "the character decided outputs after its ask"
+    [] -> {
+      let #(holder, character, entered) =
+        held_player(
+          session:,
+          else_panic: "the character asks while the player is in the world",
+        )
+      connection_chat.Taken(connection_state.asking_character(
+        session:,
+        now:,
+        holder:,
+        character:,
+        entered:,
+        request:,
+        before: written,
+        within_ms:,
+      ))
+    }
   }
 }
 
@@ -694,6 +729,47 @@ fn carried_out(
         outs: rest,
         written: list.append(written, connection_state.stay_timers_cancelled()),
       )
+    [character_rule.AsksReady(connection:, invite:, attempt:, trader:), ..rest] ->
+      case rest {
+        [_, ..] -> panic as "the character decided outputs after its ask"
+        [] -> {
+          let #(holder, character, entered) =
+            held_player(
+              session:,
+              else_panic: "the character asks the trades service with the player held",
+            )
+          let within_ms = connection_state.ask_deadline_ms(session:, now:)
+          let ready =
+            trades_rule.Ready(
+              invite:,
+              attempt:,
+              trader:,
+              answer_by_ms: now.monotonic_ms + within_ms,
+            )
+          connection_chat.Taken(connection_state.asking_trades(
+            session:,
+            now:,
+            holder:,
+            character:,
+            entered:,
+            message: trades_rule.Message(connection:, command: ready),
+            before: written,
+            within_ms:,
+          ))
+        }
+      }
+    [character_rule.AskBy(request:, by_ms:, ..), ..rest] ->
+      asked_store(
+        session:,
+        now:,
+        request:,
+        rest:,
+        written:,
+        within_ms: int.min(
+          int.max(0, by_ms - now.monotonic_ms),
+          connection_state.ask_deadline_ms(session:, now:),
+        ),
+      )
     [character_rule.AskMap(message:, ..), ..rest] ->
       case rest {
         [_, ..] -> panic as "the character decided outputs after its ask"
@@ -772,26 +848,14 @@ fn carried_out(
         }
       }
     [Ask(request:, ..), ..rest] ->
-      case rest {
-        [_, ..] -> panic as "the character decided outputs after its ask"
-        [] -> {
-          let #(holder, character, entered) =
-            held_player(
-              session:,
-              else_panic: "the character asks while the player is in the world",
-            )
-          connection_chat.Taken(connection_state.asking_character(
-            session:,
-            now:,
-            holder:,
-            character:,
-            entered:,
-            request:,
-            before: written,
-            within_ms: connection_state.ask_deadline_ms(session:, now:),
-          ))
-        }
-      }
+      asked_store(
+        session:,
+        now:,
+        request:,
+        rest:,
+        written:,
+        within_ms: connection_state.ask_deadline_ms(session:, now:),
+      )
     [SaveDone(..), ..rest] ->
       // What follows a save is its caller's: the status says which ask ended.
       case rest {

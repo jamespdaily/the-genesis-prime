@@ -561,6 +561,7 @@ pub fn player_appeared(
     ),
     pvp_flagged: int.bitwise_and(unit.pvp_flags, 1) == 1,
     group_id: unit.group_id,
+    faction_id: unit.tail.faction_id,
   )
 }
 
