@@ -47,13 +47,10 @@ pub fn a_character_ending_while_the_store_is_unavailable_saves_when_the_driven_r
     login_support.start_on(time:, shared:, database:, change: fn(settings) {
       server.Settings(
         ..settings,
-        // A short queue: the end save asked with no connection to take is refused
-          // within a few hundred milliseconds, not after the test pools' usual 5 s target.
-          pool: settings.pool
+        pool: settings.pool
           |> pog.host(through.host)
           |> pog.port(through.port)
-          |> pog.queue_target(50)
-          |> pog.queue_interval(100),
+          |> database_support.refusing_soon,
       )
     })
   let player =

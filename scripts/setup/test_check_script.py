@@ -238,7 +238,6 @@ if [ "$1" = test ]; then
   # unitest's last line: the count of the tests that passed (PLANT_PASSED_FIRST for the run
   # with no tag, PLANT_PASSED_SERIAL for the serial run), and the skipped ones.
   case "$*" in
-    *"--workers 1 "*"--test "*) passed=${PLANT_PASSED_RERUN:-1} ;;
     *"--tag serial"*) passed=${PLANT_PASSED_SERIAL:-3} ;;
     *"--tag gaps"*) passed=${PLANT_PASSED_GAPS:-1} ;;
     *"--tag code_rule"*) passed=${PLANT_PASSED_CODE_RULE:-1} ;;
@@ -248,6 +247,7 @@ if [ "$1" = test ]; then
     *"--tag"*) passed=1 ;;
     *) passed=${PLANT_PASSED_FIRST:-12} ;;
   esac
+  [ "$name" != rerun ] || passed=1
   if [ "$passed" = 0 ]; then
     echo "0 passed, no failures, 4 skipped"
   else
