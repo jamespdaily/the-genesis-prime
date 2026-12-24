@@ -19,7 +19,8 @@ import tools/message_schema.{
   NamedValues, NeverTag, OneRecord, OpenAndNamed, OpenTag, TagBeyondRefused,
   Union, UnknownCountField, UnknownRecord, UnknownVariantRecord, Unsigned,
   UnsignedArrayCountedBy, UnsignedBelow, ValueNamedOther, ValuesOnOtherKind,
-  Variant, VariantKindDisagrees, WrongTypeOfKey,
+  Variant, VariantKindDisagrees, WholeFrameInRecord, WholeFramesInMessage,
+  WrongTypeOfKey,
 }
 import tools/owned_test
 
@@ -69,6 +70,28 @@ pub fn a_list_counted_by_a_field_that_is_not_an_earlier_array_is_refused_test() 
     ))
     == Error(UnknownCountField(field: "values", counted_by: "labels"))
     as "a plain value is a count, not a list the length of which another list may take"
+}
+
+pub fn a_whole_frame_that_inner_frame_could_not_give_is_refused_test() -> Nil {
+  use <- owned_test.run(5000)
+  let frame = fn(name) {
+    "  { name = \""
+    <> name
+    <> "\", kind = \"whole_frame\", evidence = \"x\" },\n"
+  }
+  assert field_kinds(schema_with(frame("first"))) == [message_schema.WholeFrame]
+    as "one field of the message itself is the frame it carries"
+  assert message_schema.parse(schema_with(frame("first") <> frame("second")))
+    == Error(WholeFramesInMessage(message: "planted"))
+    as "`inner_frame` gives one frame, so the second would be missed in silence"
+  let in_record =
+    schema_with("")
+    <> "\n[[record]]\nname = \"framed\"\nevidence = \"x\"\nsummary = \"a planted record\"\nfields = [\n"
+    <> frame("first")
+    <> "]\n"
+  assert message_schema.parse(in_record)
+    == Error(WholeFrameInRecord(record: "framed"))
+    as "`inner_frame` reads the message's own fields, so a record's frame would be missed in silence"
 }
 
 pub fn a_fixed_value_that_does_not_fit_its_bits_is_refused_test() -> Nil {

@@ -262,6 +262,11 @@ pub type SchemaError {
   /// A field names a value `other`, which is the case of the type's own
   /// fallback.
   ValueNamedOther(field: String)
+  /// A message has two whole frames, but the generated `inner_frame` gives one.
+  WholeFramesInMessage(message: String)
+  /// A record has a whole frame, but the generated `inner_frame` reads the
+  /// fields of the message itself.
+  WholeFrameInRecord(record: String)
   /// Two fields have one `values_type` and different lists of values, so the
   /// type is two things.
   ConflictingValues(type_name: String)
@@ -593,6 +598,10 @@ fn parse_message(
     owner_name: name,
     record_names:,
   ))
+  use Nil <- result.try(case list.count(fields, is_whole_frame) > 1 {
+    True -> Error(WholeFramesInMessage(message: name))
+    False -> Ok(Nil)
+  })
   Ok(Message(id:, name:, direction:, evidence:, summary:, gaps:, fields:))
 }
 
@@ -609,7 +618,17 @@ fn parse_record(
     owner_name: name,
     record_names:,
   ))
+  use Nil <- result.try(case list.any(fields, is_whole_frame) {
+    True -> Error(WholeFrameInRecord(record: name))
+    False -> Ok(Nil)
+  })
   Ok(Record(name:, evidence:, summary:, gaps:, fields:))
+}
+
+/// Whether the field holds a whole frame, which the generated `inner_frame`
+/// gives.
+pub fn is_whole_frame(field: Field) -> Bool {
+  field.kind == WholeFrame
 }
 
 /// The `gaps` of a message or record, none when the key is absent.
@@ -1264,6 +1283,11 @@ pub fn describe(error: SchemaError) -> String {
       field <> " gives the name " <> name <> " to two values"
     ValueNamedOther(field:) ->
       field <> " names a value other, which is its type's own fallback"
+    WholeFramesInMessage(message:) ->
+      message <> " has two whole frames, and a message carries one"
+    WholeFrameInRecord(record:) ->
+      record
+      <> " is a record with a whole frame, which only a message's own field can be"
     ConflictingValues(type_name:) ->
       type_name <> " is the values type of fields with different values"
   }
