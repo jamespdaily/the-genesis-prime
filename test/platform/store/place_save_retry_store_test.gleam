@@ -16,6 +16,7 @@ import genesis_prime/platform/store/store.{
 import gleam/erlang/process
 import gleam/int
 import gleam/list
+import platform/readiness_support
 import platform/store/account_store_support
 import platform/store/relay
 import pog
@@ -95,6 +96,8 @@ pub fn a_place_save_refused_while_the_relay_is_down_is_stored_when_asked_again_a
     |> pog.port(through.port)
     |> database_support.refusing_soon
   let store = account_store_support.start_store_on(config)
+  // The short queue refuses an ask made before the pool's first connection is open.
+  readiness_support.await(tree: store.tree, store: store.name)
   let account =
     account_store_support.insert_account(store:, login_name: "login-1")
   let id =

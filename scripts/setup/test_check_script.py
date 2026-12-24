@@ -3241,6 +3241,7 @@ class SlowAloneTest(unittest.TestCase):
                                   rerun=[("passed", "m01_test", "a_slow_test", 100)], CHECK_REPORT_DIR=kept)
                 self.assertEqual(run.done.returncode, 0, run.output)
                 self.assertEqual(len(list(Path(kept).glob("*.json"))), 2, list(Path(kept).iterdir()))
+                self.assertEqual(len(list(Path(kept).glob("*.json.times"))), 2, "and the own times of each beside it")
 
     def test_a_test_under_20_s_alone_passes_the_part_and_prints_both_times(self):
         slow = [("passed", "m01_test", "a_slow_test", 25000)]
@@ -3293,6 +3294,19 @@ class SlowAloneTest(unittest.TestCase):
                 self.assertNotEqual(run.done.returncode, 0, run.output)
                 self.assertEqual(failed_line(self, run.output), "check FAILED: gleam-test")
                 self.assertIn("too slow: m01_test a_slow_test took 25000 ms in the run, and the rerun did not run it", run.output)
+
+    def test_a_report_or_times_that_cannot_be_read_fail_the_part(self):
+        report = [("passed", "m01_test", "a_test", 100)]
+        cases = [
+            ("a report cut short", ".report.workers", '{"seed": 111, "tests": [{"module"'),
+            ("a line of the times cut short", ".times.workers", "m01_test a_test 100\nm01_test a_te"),
+        ]
+        for number, (case, file, text) in enumerate(cases):
+            with self.subTest(case):
+                run = planted_run("unread-%d" % number, "gleam-test", "2/3", report=report,
+                                  prepare=lambda planted: Path(str(planted.log) + file).write_text(text))
+                self.assertNotEqual(run.done.returncode, 0, run.output)
+                self.assertIn("unread: no test can be read from the report of the part gleam-test", run.output)
 
     def test_the_rerun_leaves_the_literal_peak_of_the_run_it_follows(self):
         peak = 200 * 1024 * 1024

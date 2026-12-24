@@ -304,7 +304,8 @@
 # runner starts). The part fails only for a test still over 20 s alone, or one the rerun did not
 # run and see pass. 20 s, 60 s and a row's number are a test's own time, which owned_test writes to
 # the file GENESIS_TEST_TIME_FILE names: a shared build (database_support.once) is left out of it,
-# and a test with no line there is judged by its time in the report. The summary prints, for each
+# and a test with no line there is judged by its time in the report. The runner's limit does count a
+# shared build that a rerun makes. A run whose report cannot be read fails. The summary prints, for each
 # test run again, its time in the run and its time alone, and for each rerun its seconds. Not held
 # to 20 s: spell-sweep, item-sweep, real-tables, changed-tests and the tag parts of ./check fast
 # write no report; the tests of those tag parts are held to it in gleam-test.
@@ -1371,7 +1372,8 @@ judged_tests() {
       if ($9 > limit[$3] + 0) printf "too slow: %s %s took %d ms in the part %s, over the %d ms of its row in part_limits\n", $2, $3, $9, part, limit[$3]
       next
     }
-    $1 == "passed" && $9 > slow + 0 { print "again", $2, $3, $9 }'
+    $1 == "passed" && $9 > slow + 0 { print "again", $2, $3, $9 }
+    END { if (!NR) printf "unread: no test can be read from the report of the part %s or from its times, so no time was judged\n", part }'
 }
 
 # run_test_vm NAME REPORT [VARIABLE=VALUE...] -- ARGUMENTS...: one VM of the built tests, in a shell
@@ -1382,8 +1384,8 @@ judged_tests() {
 # (`still running:` lines, as the hang report has them), and the run fails with the VM's status. A
 # run with a REPORT that ends with a status other than 0 and wrote no file prints its status and
 # those tests the same way: the report is written when a run ends, so a run that died before has
-# only its progress file. A report is copied to CHECK_REPORT_DIR when that is set (CI keeps it as
-# an artifact of the leg).
+# only its progress file. A report is copied to CHECK_REPORT_DIR, its own times beside it, when that
+# is set (CI keeps both as an artifact of the leg).
 run_test_vm() {
   local name=$1 report=$2 status
   shift 2
@@ -1410,6 +1412,7 @@ run_test_vm() {
   fi
   if [ -n "${CHECK_REPORT_DIR:-}" ] && [ -n "$report" ] && [ -f "$report" ]; then
     mkdir -p "$CHECK_REPORT_DIR" && cp "$report" "$CHECK_REPORT_DIR/"
+    [ ! -f "$report.times" ] || cp "$report.times" "$CHECK_REPORT_DIR/"
   fi
   return $status
 }
@@ -1436,7 +1439,7 @@ hold_to_time() {
   done
   shift
   judged=$(judged_tests "$name" "$report")
-  ! grep '^too slow:' <<<"$judged" || status=1
+  ! grep -E '^(too slow|unread):' <<<"$judged" || status=1
   again=$(sed -n 's/^again //p' <<<"$judged")
   [ -n "$again" ] || return $status
   while [ "$#" -gt 0 ]; do
@@ -2041,7 +2044,7 @@ if [ -n "$test_rows" ]; then
     echo "  slowest test modules (the sum of each module's test times, gleam-test part):"
     echo "$module_times"
     test_total_time "$test_rows"
-    echo "  slowest tests (each test's own time, gleam-test part):"
+    echo "  slowest tests (each test's time in the report, shared builds included, gleam-test part):"
     slowest_tests "$test_rows"
   fi
 fi

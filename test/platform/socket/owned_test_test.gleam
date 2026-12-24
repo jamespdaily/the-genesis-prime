@@ -174,6 +174,7 @@ pub fn the_own_time_of_a_test_leaves_out_a_shared_build_test() -> Nil {
   use folder <- recording_support.in_folder
   let file = folder <> "/times"
   let key = "owned_test_own_time " <> folder
+  let started = owned_test.monotonic_milliseconds()
   owned_test.run_from(
     get: fn(variable) {
       case variable {
@@ -187,6 +188,7 @@ pub fn the_own_time_of_a_test_leaves_out_a_shared_build_test() -> Nil {
       ask_support.let_pass(ms: 100)
     },
   )
+  let elapsed = owned_test.monotonic_milliseconds() - started
   let assert [[module, function, milliseconds]] = progress_lines(file)
     as "the test has one line"
   assert #(module, function)
@@ -196,8 +198,9 @@ pub fn the_own_time_of_a_test_leaves_out_a_shared_build_test() -> Nil {
     )
     as "named as the runner's report names it"
   let assert Ok(own) = int.parse(milliseconds) as "a number of milliseconds"
-  assert own >= 100 && own < 3000
-    as "the body's own work is counted and the build inside it is left out"
+  // Held to the time the call took and not to a number: a slow machine adds to both.
+  assert own >= 100 && own <= elapsed - 2000
+    as "the body's own work is counted and the build of 3 s inside it is left out"
   owned_test.run_from(
     get: fn(_variable) { Error(Nil) },
     timeout_ms: 30_000,
