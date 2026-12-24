@@ -33,6 +33,7 @@ import tools/dashboard/dashboard_page_support
 import tools/dashboard/page as dashboard_page
 import tools/dashboard_support
 import tools/owned_test
+import unitest
 
 // ---------------------------------------------------------------------------
 // What the page says, as the tests expect it
@@ -484,6 +485,7 @@ fn await_kept(seen: Subject(Held)) -> Held {
 
 pub fn a_coverage_runtime_joins_the_runner_is_handed_what_it_holds_at_once_and_leaves_it_when_the_tab_ends_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use stand_in <- rig.with_stand_in
   let started = rig.started(script: stand_in.script, cap_bytes: 1_000_000)
 
@@ -526,6 +528,7 @@ pub fn a_coverage_runtime_joins_the_runner_is_handed_what_it_holds_at_once_and_l
 
 pub fn a_coverage_runtime_shows_the_age_its_timer_read_from_the_clock_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use stand_in <- rig.with_stand_in
   let started = rig.started(script: stand_in.script, cap_bytes: 1_000_000)
 
@@ -560,6 +563,7 @@ pub fn a_coverage_runtime_shows_the_age_its_timer_read_from_the_clock_test() -> 
 
 pub fn the_timer_of_a_coverage_runtime_ends_with_the_runtime_when_the_tab_ends_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use stand_in <- rig.with_stand_in
   let started = rig.started(script: stand_in.script, cap_bytes: 1_000_000)
 
@@ -593,6 +597,7 @@ pub fn the_timer_of_a_coverage_runtime_ends_with_the_runtime_when_the_tab_ends_t
 
 pub fn the_coverage_page_is_listed_in_the_navigation_once_and_its_path_is_served_by_its_own_runtimes_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
 
   // The page list holds the Coverage page once, with its title and path, and
   // its runtime has a path of its own.

@@ -15,9 +15,11 @@ import scripts/workflow/play_service/play_service_support.{Answer} as support
 import scripts/workflow/play_service/play_service_update_support as update
 import simplifile
 import tools/owned_test
+import unitest
 
 pub fn the_agent_the_installer_writes_keeps_the_processes_a_run_started_alive_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   list.each(["launchctl", "git", "psql", "pg_dump"], support.plant_tool(
     scene:,

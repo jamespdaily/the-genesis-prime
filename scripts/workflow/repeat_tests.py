@@ -32,7 +32,7 @@ roll other dice: without it all runs would roll the same ones, and a test that d
 roll could not fail here. A VM takes the file as its one argument
 because unitest runs one file per start (its positional filter), each with --timeout 60000, unitest's limit of a test, so a test that hangs under load ends its run as a failure that names the test. The skip variables are the ones ./check's test run
 sets: the tests tagged serial (they share a machine-wide resource, so VMs side by side
-would break them), world_data, real_start, bot_measure_exile, bot_measure_dominion, real_tables, spell_sweep, vendor_sweep, item_sweep, quest_walk and client_rows are not run.
+would break them), world_data, bot_measure_exile, bot_measure_dominion, real_tables, spell_sweep, vendor_sweep, item_sweep, quest_walk and client_rows are not run.
 
 A run that does not end fails the run: a test that hangs only under load is the
 timing fault this tool looks for. GENESIS_REPEAT_SECONDS (default 450) is the budget for
@@ -106,11 +106,11 @@ BUDGET_QUERY = (
 PSQL_SECONDS = 20
 
 # The variables ./check's gleam_test sets for its first test run (test/genesis_prime_test.gleam
-# reads them), less the literal peak file.
+# reads them), less the literal peak file and the real_process tag's: a changed file's tests that
+# start a real process are repeated like its others.
 SKIP_VARIABLES = (
     "GENESIS_TEST_SKIP_SERIAL",
     "GENESIS_TEST_SKIP_WORLD_DATA",
-    "GENESIS_TEST_SKIP_REAL_START",
     "GENESIS_TEST_SKIP_BOT_MEASURE_EXILE",
     "GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION",
     "GENESIS_TEST_SKIP_CLIENT_ROWS",

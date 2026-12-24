@@ -913,7 +913,7 @@ class HungPartTest(unittest.TestCase):
         """The check failed, and the gleam-test part's line says it hung. (The summary
         line also names the literal-area part, which never started: it follows the tests.)"""
         self.assertNotEqual(run.done.returncode, 0, run.output)
-        self.assertRegex(failed_line(self, run.output), r"gleam-test, bot-measure-exile, bot-measure-dominion hung, still running at three times its budget of %ds" % self.BUDGET)
+        self.assertRegex(failed_line(self, run.output), r"gleam-test, real-process, bot-measure-exile, bot-measure-dominion hung, still running at three times its budget of %ds" % self.BUDGET)
         part_line = next(line for line in run.output.splitlines() if line.strip().startswith("gleam-test "))
         self.assertRegex(part_line, r"FAILED\s+hung")
         self.assertEqual(run.left_running, [], "the planted sleep is still running")
@@ -925,9 +925,9 @@ class HungPartTest(unittest.TestCase):
         run = self.hung_test_run("hung")
         self.assert_test_run_hung(run)
         lines = self.still_running_lines(run)
-        # Every run of tests hangs: the first run of gleam-test and each bot-measure part's run
-        # name the unfinished test, and only it.
-        self.assertEqual(len(lines), 3, "only the unfinished test is named, once for each hung part:\n" + run.output)
+        # Every run of tests hangs: the first run of gleam-test, the real-process part's run and
+        # each bot-measure part's run name the unfinished test, and only it.
+        self.assertEqual(len(lines), 4, "only the unfinished test is named, once for each hung part:\n" + run.output)
         for line in lines:
             # The planted test began 5 seconds before the run's own list was read, and the
             # check reads it when the hang stops it, 6 seconds into the run or later.
@@ -939,12 +939,12 @@ class HungPartTest(unittest.TestCase):
     def test_a_test_run_that_hangs_with_every_listed_test_ended_says_it_hung_outside_a_test(self):
         run = self.hung_test_run("ended")
         self.assert_test_run_hung(run)
-        self.assertEqual(self.still_running_lines(run), ["still running: no test was running: the run hung outside a test"] * 3)
+        self.assertEqual(self.still_running_lines(run), ["still running: no test was running: the run hung outside a test"] * 4)
 
     def test_a_test_run_that_hangs_before_listing_a_test_says_none_had_started(self):
         run = self.hung_test_run(None)
         self.assert_test_run_hung(run)
-        self.assertEqual(self.still_running_lines(run), ["still running: no test had started"] * 3)
+        self.assertEqual(self.still_running_lines(run), ["still running: no test had started"] * 4)
 
     def test_a_part_that_is_not_a_test_run_is_named_without_tests(self):
         self.assertEqual(self.still_running_lines(self.part_and_drop()), [])
@@ -1055,7 +1055,7 @@ class ClientSuiteTest(unittest.TestCase):
         self.assertEqual(run.done.returncode, 0, run.output)
         runs = [line for line in run.environment.splitlines() if line.startswith("built test")]
         self.assertIn("built test -- --tag client_rows --json-report REPORT GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_PROCESS= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP= GENESIS_TEST_SKIP_QUEST_WALK=", runs)
-        self.assertIn("GENESIS_TEST_SKIP_CLIENT_ROWS=1", next(line for line in runs if "--workers" in line))
+        self.assertIn("GENESIS_TEST_SKIP_CLIENT_ROWS=1", next(line for line in runs if line.startswith(FIRST_RUN)))
 
     def test_without_the_client_the_client_rows_test_never_starts(self):
         run = shared_run("full")
@@ -1892,11 +1892,11 @@ class SerialTestsTest(unittest.TestCase):
 
     def test_the_full_check_runs_the_serial_tests_in_a_second_run_one_at_a_time(self):
         suites = [c for c in shared_run("full").commands if c.startswith("built test")]
-        self.assertEqual(sorted(suites), sorted([FIRST_RUN, SERIAL_RUN, *BOT_MEASURE_RUNS]))
+        self.assertEqual(sorted(suites), sorted([FIRST_RUN, SERIAL_RUN, REAL_PROCESS_RUN, *BOT_MEASURE_RUNS]))
         self.assertLess(suites.index(FIRST_RUN), suites.index(SERIAL_RUN), "the serial run follows the first")
 
     def test_the_run_of_the_other_tests_skips_the_serial_ones(self):
-        runs = [line for line in shared_run("full").environment.splitlines() if line.startswith("built test") and not any(run in line for run in BOT_MEASURE_RUNS)]
+        runs = [line for line in shared_run("full").environment.splitlines() if line.startswith("built test") and not any(run in line for run in [REAL_PROCESS_RUN, *BOT_MEASURE_RUNS])]
         self.assertEqual(runs[0], "%s GENESIS_TEST_SKIP_SERIAL=1 GENESIS_TEST_SKIP_WORLD_DATA=1 GENESIS_TEST_SKIP_REAL_PROCESS=1 GENESIS_TEST_SKIP_BOT_MEASURE_EXILE=1 GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION=1 GENESIS_TEST_SKIP_CLIENT_ROWS=1 GENESIS_TEST_SKIP_REAL_TABLES=1 GENESIS_TEST_SKIP_SPELL_SWEEP=1 GENESIS_TEST_SKIP_VENDOR_SWEEP=1 GENESIS_TEST_SKIP_ITEM_SWEEP=1 GENESIS_TEST_SKIP_QUEST_WALK=1" % FIRST_RUN)
         self.assertEqual(runs[1], "%s GENESIS_TEST_SKIP_SERIAL= GENESIS_TEST_SKIP_WORLD_DATA= GENESIS_TEST_SKIP_REAL_PROCESS= GENESIS_TEST_SKIP_BOT_MEASURE_EXILE= GENESIS_TEST_SKIP_BOT_MEASURE_DOMINION= GENESIS_TEST_SKIP_CLIENT_ROWS= GENESIS_TEST_SKIP_REAL_TABLES= GENESIS_TEST_SKIP_SPELL_SWEEP= GENESIS_TEST_SKIP_VENDOR_SWEEP= GENESIS_TEST_SKIP_ITEM_SWEEP= GENESIS_TEST_SKIP_QUEST_WALK=" % SERIAL_RUN)
 
@@ -2047,7 +2047,7 @@ class LiteralAreaTest(unittest.TestCase):
         peak_log = [line for line in run.peak.splitlines() if line.startswith("built test")]
         self.assertEqual(
             sorted(peak_log),
-            sorted(["%s peak_file=given" % FIRST_RUN, "%s peak_file=" % SERIAL_RUN, *["%s peak_file=" % run for run in BOT_MEASURE_RUNS]]),
+            sorted(["%s peak_file=given" % FIRST_RUN, *["%s peak_file=" % run for run in (SERIAL_RUN, REAL_PROCESS_RUN, *BOT_MEASURE_RUNS)]]),
         )
 
     def part_at(self, part: str, test_run_peak: int, part_peak) -> Run:

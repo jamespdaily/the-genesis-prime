@@ -16,6 +16,7 @@ import gleam/string
 import scripts/workflow/play_service/play_service_support.{type Scene, Answer} as support
 import simplifile
 import tools/owned_test
+import unitest
 
 const server = support.server_container
 
@@ -111,6 +112,7 @@ type Row {
 
 pub fn control_sh_runs_each_actions_calls_in_order_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let stop_server = "podman stop --time 60 " <> server
   let start_server = "podman start " <> server
   let stop_database = "podman stop --time 60 " <> database
@@ -219,6 +221,7 @@ type Failure {
 
 pub fn control_sh_holds_the_update_lock_for_the_whole_plan_and_releases_it_after_success_or_a_failed_call_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let stop_server = "podman stop --time 60 " <> server
   let stop_database = "podman stop --time 60 " <> database
   let start_database = "podman start " <> database
@@ -306,6 +309,7 @@ pub fn control_sh_holds_the_update_lock_for_the_whole_plan_and_releases_it_after
 
 pub fn control_sh_refuses_while_an_update_holds_the_lock_and_runs_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   list.each(actions, fn(action) {
     use scene <- support.with_scene
     plant_plan(scene, server_runs: True, database_stopped: True)
@@ -344,6 +348,7 @@ pub fn control_sh_refuses_while_an_update_holds_the_lock_and_runs_nothing_test()
 /// it otherwise). Only the script's own `unset` of the value stands between the two here.
 pub fn control_sh_refuses_a_lock_its_caller_lent_it_and_leaves_it_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   list.each(actions, fn(action) {
     use scene <- support.with_scene
     plant_plan(scene, server_runs: True, database_stopped: True)
@@ -366,6 +371,7 @@ pub fn control_sh_refuses_a_lock_its_caller_lent_it_and_leaves_it_test() -> Nil 
 
 pub fn control_sh_refuses_while_a_live_session_holds_its_lock_and_runs_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   list.each(actions, fn(action) {
     use scene <- support.with_scene
     plant_plan(scene, server_runs: True, database_stopped: True)
@@ -397,6 +403,7 @@ pub fn control_sh_refuses_while_a_live_session_holds_its_lock_and_runs_nothing_t
 
 pub fn control_sh_takes_over_a_lock_whose_owner_is_gone_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   plant_plan(scene, server_runs: True, database_stopped: False)
   let gone = support.ended_pid()
@@ -425,6 +432,7 @@ pub fn control_sh_takes_over_a_lock_whose_owner_is_gone_test() -> Nil {
 /// are closed before the script starts, so the first line any call writes would fail.
 pub fn control_sh_runs_its_whole_plan_when_its_caller_has_closed_its_output_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   plant_plan(scene, server_runs: True, database_stopped: True)
   let ran =
@@ -450,6 +458,7 @@ pub fn control_sh_runs_its_whole_plan_when_its_caller_has_closed_its_output_test
 /// service's state folder. A plan that ends well prints nothing.
 pub fn control_sh_gives_its_caller_the_last_line_of_a_failed_call_and_keeps_the_rest_in_its_log_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   {
     use scene <- support.with_scene
     plant_plan(scene, server_runs: True, database_stopped: True)

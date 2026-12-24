@@ -23,6 +23,7 @@ import support/scratch_project
 import tools/message_generator.{type GeneratedFile, GeneratedFile}
 import tools/message_schema
 import tools/owned_test
+import unitest
 
 const bit_stream_path = "src/genesis_prime/data/message/bit_stream.gleam"
 
@@ -30,6 +31,7 @@ const half_float_path = "src/genesis_prime/data/message/half_float.gleam"
 
 pub fn the_codec_generated_for_a_schema_with_a_field_of_every_kind_round_trips_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use folder <- recording_support.in_folder
   let ran = build_and_run(folder:, files: planted_files())
   let assert Ok(output) = ran
@@ -50,6 +52,7 @@ pub fn the_codec_generated_for_a_schema_with_a_field_of_every_kind_round_trips_t
 
 pub fn the_planted_codec_with_an_open_field_and_a_union_of_never_and_open_tags_builds_and_refuses_those_tags_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use folder <- recording_support.in_folder
   let files = planted_files()
   assert list.any(files, fn(file) {
@@ -71,6 +74,7 @@ pub fn the_planted_codec_with_an_open_field_and_a_union_of_never_and_open_tags_b
 
 pub fn a_generated_codec_whose_decoder_reads_another_width_fails_the_round_trip_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use folder <- recording_support.in_folder
   let files =
     list.map(planted_files(), fn(file) {
@@ -95,6 +99,7 @@ pub fn a_generated_codec_whose_decoder_reads_another_width_fails_the_round_trip_
 
 pub fn a_generated_union_that_peeks_fewer_bits_than_its_kind_fails_the_round_trip_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use folder <- recording_support.in_folder
   let files =
     list.map(planted_files(), fn(file) {

@@ -154,7 +154,7 @@ jobs:
           - {name: gleam-test 1/3}
           - {name: gleam-test 2/3}
           - {name: gleam-test 3/3}
-          - {name: real-start}
+          - {name: real-process}
           - {name: bot-measure-exile, bots: true}
           - {name: bot-measure-dominion, bots: true}
           - {name: spawn-counts, spawns: true}

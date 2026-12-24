@@ -16,6 +16,7 @@ import scripts/workflow/play_service/play_service_support.{
 } as support
 import simplifile
 import tools/owned_test
+import unitest
 
 const server = support.server_container
 
@@ -253,6 +254,7 @@ fn server_rows() -> List(Row) {
 
 pub fn state_sh_reports_each_container_status_as_podman_gives_it_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   // The rows are in `server_rows`: the server's ready line read yes or no, unreadable when
   // the log or the start time cannot be read, and left out, with no log call, when the
   // container does not run.
@@ -261,6 +263,7 @@ pub fn state_sh_reports_each_container_status_as_podman_gives_it_test() -> Nil {
 
 pub fn state_sh_reads_the_ready_line_only_from_the_log_since_the_containers_last_start_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   healthy(scene)
   let ran = support.run_state(scene, [])
@@ -310,6 +313,7 @@ fn machine_rows() -> List(Row) {
 
 pub fn state_sh_reports_a_down_machine_and_asks_no_container_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   list.each(machine_rows(), check_row(_, healthy))
 }
 
@@ -360,6 +364,7 @@ fn connection_rows() -> List(Row) {
 
 pub fn state_sh_counts_game_connections_without_the_header_row_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   list.each(connection_rows(), check_row(_, healthy))
 }
 
@@ -377,6 +382,7 @@ fn allowed_call(call: String) -> Bool {
 
 pub fn state_sh_only_reads_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let rows = list.flatten([server_rows(), machine_rows(), connection_rows()])
   list.each(rows, fn(row) {
     let #(_, calls) = run_row(row, healthy)
@@ -618,11 +624,13 @@ fn locks_and_hold_rows() -> List(Row) {
 
 pub fn state_sh_reports_the_hold_and_the_two_locks_from_their_files_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   list.each(locks_and_hold_rows(), check_row(_, support.machine_down))
 }
 
 pub fn state_sh_reports_the_updaters_last_log_line_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let line =
     "2026-11-20 02:41:58 play-service: replacing genesis-play: abc, address a=b -> c=d, running false"
   let rows = [
@@ -766,6 +774,7 @@ fn health_rows() -> List(Row) {
 
 pub fn state_sh_prints_the_newest_play_sittings_health_file_whole_as_hex_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   list.each(health_rows(), check_row(_, support.machine_down))
 
   // A file the script cannot read is a fact that could not be read, not a failed
@@ -800,6 +809,7 @@ const every_key = [
 
 pub fn state_sh_needs_no_environment_file_and_prints_none_of_it_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let secret = "sentinel-6f1c9e-password"
   let environment_files = [
     #("no env.sh", None),
@@ -852,6 +862,7 @@ const bound = "timed out at its 0.2 s bound"
 
 pub fn a_hung_read_ends_within_its_bound_and_leaves_no_process_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let hangs = [
     Hang(
       name: "podman info blocks",
@@ -977,6 +988,7 @@ pub fn a_hung_read_ends_within_its_bound_and_leaves_no_process_test() -> Nil {
 
 pub fn a_read_that_used_its_budget_asks_nothing_more_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   healthy(scene)
   support.plant_block(scene:, key: support.status(server))
@@ -1009,6 +1021,7 @@ pub fn a_read_that_used_its_budget_asks_nothing_more_test() -> Nil {
 
 pub fn a_damaged_update_lock_owner_file_prints_one_line_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   support.machine_down(scene)
   let pid = int.to_string(support.os_pid())

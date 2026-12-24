@@ -20,6 +20,7 @@ import scripts/workflow/play_service/play_service_support.{type Scene} as suppor
 import scripts/workflow/play_service/play_service_update_support as update
 import simplifile
 import tools/owned_test
+import unitest
 
 /// The latest measured start, in seconds (see the module's evidence).
 const latest_start_seconds = 306
@@ -115,6 +116,7 @@ fn number(ran: support.Ran, key: String) -> Int {
 /// start, and after twice that, is waited for with the default limit.
 pub fn a_start_that_says_its_ready_line_within_the_stated_margin_is_waited_for_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let rows = [
     #("the latest measured start", latest_start_seconds),
     #("twice the latest measured start", 2 * latest_start_seconds),
@@ -154,6 +156,7 @@ pub fn the_poll_of_the_late_line_rows_divides_each_stated_start_test() -> Nil {
 /// count of asks moves with the load; this one does not.
 pub fn a_start_that_never_says_its_ready_line_fails_at_the_limit_whatever_an_ask_costs_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let rows = [
     #("asks that cost nothing but the sleep", 0),
     #("asks that cost 0.5 s each", 500),
@@ -183,6 +186,7 @@ pub fn a_start_that_never_says_its_ready_line_fails_at_the_limit_whatever_an_ask
 /// limit; the server restarted by its supervisor).
 pub fn a_container_that_crashed_fails_at_the_first_ask_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let rows = [
     #("exited with 137", "exited 137 0", "state exited, exit code 137"),
     #(
@@ -212,6 +216,7 @@ pub fn a_container_that_crashed_fails_at_the_first_ask_test() -> Nil {
 /// silently do nothing.
 pub fn the_asks_variable_no_longer_sets_the_limit_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- support.with_scene
   plant_server(scene, status: "running 0 0")
   let ran =
@@ -233,6 +238,7 @@ pub fn the_asks_variable_no_longer_sets_the_limit_test() -> Nil {
 /// the seconds waited, and the line of one that did not holds the limit in seconds.
 pub fn the_log_holds_the_seconds_waited_and_the_limit_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   // A start that never says its line: the library's log line holds the limit.
   {
     use scene <- support.with_scene

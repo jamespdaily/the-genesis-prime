@@ -9,6 +9,18 @@ pub type Target {
   Target(module: String, function: String)
 }
 
+/// A call or fun reference in a function: the module that qualifies the name,
+/// "" for a bare name, and the line.
+pub type Reference {
+  Reference(module: String, function: String, line: Int)
+}
+
+/// Each function form of the text, by name, with the calls and fun references
+/// it holds; a name with several arities has a form for each. Text that does
+/// not scan stops the caller.
+@external(erlang, "erlang_calls_ffi", "functions")
+pub fn functions(text: String) -> List(#(String, List(Reference)))
+
 /// The line of each call of a target (followed by `(`) and each reference to
 /// one as a fun (followed by `/`), in order; text that does not scan gives the
 /// line where it stops, so it is never passed unread.

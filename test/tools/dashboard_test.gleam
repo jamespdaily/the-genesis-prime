@@ -13,6 +13,7 @@ import tools/dashboard
 import tools/dashboard_support
 import tools/open_wait
 import tools/owned_test
+import unitest
 
 fn started(settings: dashboard.Settings) -> dashboard.Running {
   let assert Ok(running) = dashboard.start(settings)
@@ -48,6 +49,7 @@ pub fn the_start_report_prints_the_key_once_and_logs_it_never_test() -> Nil {
 
 pub fn the_dashboard_binds_the_loopback_address_only_test() -> Nil {
   use <- owned_test.run(5000)
+  use <- unitest.tag("real_process")
   use home <- dashboard_support.with_home
   let settings = dashboard_support.settings(home)
   let _running = started(settings)
@@ -59,6 +61,7 @@ pub fn the_dashboard_binds_the_loopback_address_only_test() -> Nil {
 
 pub fn a_handshake_with_no_key_is_answered_400_when_its_first_ask_is_answered_503_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use home <- dashboard_support.with_home
   plant_logs(home:, updater: "one\n", launchd: "alpha\n")
   let settings = dashboard_support.settings(home)
@@ -95,6 +98,7 @@ pub fn a_handshake_with_no_key_is_answered_400_when_its_first_ask_is_answered_50
 
 pub fn a_handshake_asked_while_the_factory_restarts_is_answered_not_crashed_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   // Each round is a dashboard of its own: a tree that has a factory ended three
   // times within its restart period ends itself, so one tree takes one kill.
   list.each(list.repeat(Nil, times: 20), fn(_round) {

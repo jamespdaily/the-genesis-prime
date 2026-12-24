@@ -18,13 +18,24 @@ import support/database_support
 /// for the same text, so the repository's files are parsed once however many
 /// rules read them.
 pub fn parse(file: SourceFile) -> glance.Module {
-  let #(text, module) =
-    database_support.once("parsed:" <> file.path, fn() {
-      #(file.text, parse_text(file))
+  kept(kind: "parsed", file:, make: parse_text)
+}
+
+/// What `make` gives of a file, kept for the run under `kind` and the file's path
+/// and given again to every caller with the same text; another text under the
+/// same path is made anew each time.
+pub fn kept(
+  kind kind: String,
+  file file: SourceFile,
+  make make: fn(SourceFile) -> a,
+) -> a {
+  let #(text, made) =
+    database_support.once(kind <> ":" <> file.path, fn() {
+      #(file.text, make(file))
     })
   case text == file.text {
-    True -> module
-    False -> parse_text(file)
+    True -> made
+    False -> make(file)
   }
 }
 

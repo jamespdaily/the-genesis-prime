@@ -43,6 +43,7 @@ import support/fresh_node
 import support/literal_area
 import support/planted_table.{Integer}
 import tools/owned_test
+import unitest
 
 fn localized_text_file(rows: List(#(Int, Int))) -> BitArray {
   planted_table.bytes(planted_table.table(
@@ -324,6 +325,7 @@ pub fn the_content_tables_are_read_beside_the_stored_tables() -> Nil {
 
 pub fn the_servers_start_reads_the_content_tables_without_a_put_or_an_erase_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   fresh_node.must_return_function(
     the_content_tables_are_read_beside_the_stored_tables,
   )
@@ -364,6 +366,7 @@ pub fn an_edit_is_built_beside_the_stored_tables() -> Nil {
 
 pub fn a_test_edit_leaves_the_literal_area_unchanged_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   fresh_node.must_return_function(an_edit_is_built_beside_the_stored_tables)
 }
 
@@ -402,6 +405,7 @@ pub fn an_edit_read_back_from_ets_keeps_its_edit_and_the_stored_rows() -> Nil {
 
 pub fn an_edit_copied_into_ets_still_reads_its_edit_and_the_stored_rows_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   fresh_node.must_return_function(
     an_edit_read_back_from_ets_keeps_its_edit_and_the_stored_rows,
   )
@@ -424,6 +428,7 @@ pub fn a_stored_value_is_refused_its_unload() -> Nil {
 
 pub fn the_unload_of_a_stored_value_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   fresh_node.must_return_function(a_stored_value_is_refused_its_unload)
 }
 
@@ -456,6 +461,7 @@ fn same_tables(first: store.Tables, second: store.Tables) -> Bool {
 
 pub fn a_stored_value_equals_a_read_of_the_same_files_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   fresh_node.must_return_function(
     the_stored_value_equals_a_read_of_the_same_files,
   )

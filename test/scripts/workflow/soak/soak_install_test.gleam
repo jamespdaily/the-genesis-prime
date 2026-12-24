@@ -12,6 +12,7 @@ import scripts/workflow/soak/soak_support as soak
 import shellout
 import simplifile
 import tools/owned_test
+import unitest
 
 fn plant_remote(scene: Scene) -> Nil {
   support.plant(
@@ -31,6 +32,7 @@ fn launchctl_calls(scene: Scene) -> List(String) {
 
 pub fn the_soak_install_writes_a_launchd_agent_that_runs_the_launcher_at_load_and_each_interval_and_loads_it_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- soak.with_soak_scene
   plant_remote(scene)
   let user = soak.user_home(scene)
@@ -106,6 +108,7 @@ pub fn the_soak_install_writes_a_launchd_agent_that_runs_the_launcher_at_load_an
 
 pub fn the_soak_install_gives_the_agent_the_folders_of_the_tools_the_launcher_calls_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- soak.with_soak_scene
   plant_remote(scene)
   let extra = [#("HOME", soak.user_home(scene))]
@@ -128,6 +131,7 @@ pub fn the_soak_install_gives_the_agent_the_folders_of_the_tools_the_launcher_ca
 
 pub fn the_soak_install_refuses_when_a_tool_the_launcher_calls_is_not_on_the_path_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- soak.with_soak_scene
   plant_remote(scene)
   let assert Ok(Nil) = simplifile.delete(scene.fakes <> "/erl")
@@ -153,6 +157,7 @@ pub fn the_soak_install_refuses_when_a_tool_the_launcher_calls_is_not_on_the_pat
 
 pub fn the_soak_install_remove_unloads_the_agent_and_deletes_its_plist_and_scripts_and_keeps_the_runs_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use scene <- soak.with_soak_scene
   plant_remote(scene)
   let user = soak.user_home(scene)

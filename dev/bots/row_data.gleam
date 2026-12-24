@@ -1,7 +1,7 @@
 //// The data the row bot plays by besides its connection and its clock: the rows it
 //// chooses its fighting abilities by, the creatures and places of the spawns a world
 //// loaded, and what the plan reads of the tables and the server's settings. It lives in
-//// `dev/` so the measure's test, the real-start node and the tutorial bot's tests build
+//// `dev/` so the measure's test, the boot test's node and the tutorial bot's tests build
 //// the same values from the same loaded settings instead of each writing its own.
 ////
 //// ```

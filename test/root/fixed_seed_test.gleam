@@ -28,6 +28,7 @@ import support/fresh_node
 import support/login_support
 import tools/open_wait
 import tools/owned_test
+import unitest
 
 /// The scripts a listener wraps in these tests: its own clock and timers (planted),
 /// the seed 9 repeated, and the ordinal it was given.
@@ -369,6 +370,7 @@ pub fn the_trees_settings_seed_the_sts_auth_and_game_listeners_each_on_its_own_t
 
 pub fn a_fresh_node_a_test_starts_holds_the_tests_name_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   fresh_node.must_return(
     module: "root@fixed_seed_test",
     function: "name_in_a_fresh_node",
@@ -384,6 +386,7 @@ pub fn name_in_a_fresh_node() -> Nil {
 
 pub fn a_fresh_node_gets_the_seeds_of_the_body_that_started_it_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let rows = [
     #("the body names no seed", "", "s"),
     #("the body names its seed", "x", "s"),
