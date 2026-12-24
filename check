@@ -1324,8 +1324,9 @@ wait_for_status() {
 # serial run may run none: a shard holds a serial test only by chance. A shard of world-data
 # (part world-data K/N) is given to its one run and fails the same way.
 
-# part_limits: the tests that may run over 20 s alone: a whole measure, a whole-table sweep, a boot
-# of the whole server. One row each: the part, the ms of its own time each of the row's tests may
+# part_limits: the tests that may run over 20 s alone, on CI or on the development Mac, since the
+# full check has to pass on both: a whole measure, a whole-table sweep, a boot of the whole server, a
+# script run for each of many cases. One row each: the part, the ms of its own time each of the row's tests may
 # take, the tests (function names, separated by commas), and the measured time as the reason. A part
 # may have two rows. A part with a row is given --timeout with the highest number of its rows, so a
 # hung test is still ended and named, and --json-report. A named test over its own row's number
@@ -1342,7 +1343,7 @@ client-suite 570000 the_committed_files_are_what_the_generator_makes_from_the_cl
 world-data 450000 no_started_trainer_fights_on_sight_test,the_coverage_run_lists_the_receiver_gaps_with_their_counts_test,the_coverage_measure_lists_what_the_placement_does_for_each_linked_collect_objective_test,the_coverage_run_states_no_service_link_leave_outs_and_names_the_portal_test,every_bind_place_names_a_world_row_test,every_creature2_row_summons_the_same_after_the_drop_test,over_retail_non_routed_spawns_55_unit_chords_at_six_angles_stay_within_two_test,every_spell_whose_target_row_masks_no_state_passes_the_target_check_test,the_bound_contains_the_sampled_walk_test load the world content or sweep whole data: the first two ended under 150 s on CI (run 49608692889), their own time not reported; the third took 73.9 s (run 49650860675); the fourth took 61.4 s (run 49659349226); the fifth took 61.4 s (run 49663773325); the sixth sweeps every Creature2 row and took 88 s (run 49593137589); the seventh, eighth and ninth took 70.2 s, 73.9 s and 124.9 s (run 51032599666)
 world-data 60000 the_load_starts_the_written_rows_and_the_ids_grow_by_87_less_the_38_receiver_stands_they_serve_test,every_type_42_row_is_applied_dropped_or_left_out_by_a_named_reason_test,the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test,a_ring_creature_of_a_surface_marker_stands_on_the_real_ground_within_the_ring_band_test each is over 20 s alone on the development Mac, shared builds taken off: 53.2, 30.8, 29.0 and 24.2 s
 spawn-counts 450000 the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test its run loads the world, so it keeps the limit of the world-data part: 29.0 s alone on the development Mac, shared builds taken off
-real-process 60000 the_real_server_boots_and_a_bot_plays_the_opening_test,the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test boot the whole server: 39.3 and 36.6 s, 38.1 and 33.5 s in two CI runs (51516607036 and 51522619033); 34.0 and 30.8 s alone on the development Mac'
+real-process 60000 the_real_server_boots_and_a_bot_plays_the_opening_test,the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test,state_sh_only_reads_test,the_soak_launcher_decides_each_start_and_stop_case_test the first two boot the whole server: 39.3 and 36.6 s, 38.1 and 33.5 s in two CI runs (51516607036 and 51522619033), 34.0 and 30.8 s alone on the development Mac; the other two run a script once for each of their cases: 20.3 and 20.2 s, and 20.1 s, alone on the development Mac (the part passes on CI)'
 
 # slow_milliseconds: the own time over which a passed test no row of part_limits names is run again
 # alone, and over which it fails its part when it is still there alone.

@@ -1137,6 +1137,20 @@ pub fn long_tests() -> List(LongTest) {
       38_100,
       "boots the whole server with a record directory: 38.1 and 33.5 s on CI (runs 51516607036 and 51522619033), 30.8 s alone on the development Mac",
     ),
+    LongTest(
+      "test/scripts/workflow/play_service/play_service_state_test.gleam",
+      "state_sh_only_reads_test",
+      "real-process",
+      20_300,
+      "runs the state script once for each case: 20.3 and 20.2 s alone on the development Mac; the part passes on CI",
+    ),
+    LongTest(
+      "test/scripts/workflow/soak/soak_launcher_test.gleam",
+      "the_soak_launcher_decides_each_start_and_stop_case_test",
+      "real-process",
+      20_100,
+      "runs the soak launcher once for each case: 20.1 s alone on the development Mac; the part passes on CI",
+    ),
   ]
 }
 

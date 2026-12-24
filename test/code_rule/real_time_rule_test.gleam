@@ -1958,6 +1958,12 @@ pub fn a_listed_test_is_named_with_its_part_its_measured_time_and_its_reason_tes
         "real-process",
         True,
       ),
+      #("state_sh_only_reads_test", "real-process", True),
+      #(
+        "the_soak_launcher_decides_each_start_and_stop_case_test",
+        "real-process",
+        True,
+      ),
     ]
     as "the tests that may run over 20 s alone are listed, each in its part, with a measured time over it"
   assert list.all(real, fn(row) { row.reason != "" })
