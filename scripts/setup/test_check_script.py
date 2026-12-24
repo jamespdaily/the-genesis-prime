@@ -3222,26 +3222,29 @@ class SlowAloneTest(unittest.TestCase):
                                   client=client, **settings)
                 self.assertEqual(run.done.returncode, 0, run.output)
                 again = reruns(run)
-                self.assertEqual(len(again), 1, "one rerun for the run: %s" % run.commands)
-                self.assertEqual(sorted(re.findall(r" --test (\S+)", again[0])), expected)
-                self.assertEqual(re.findall(r"--workers (\S+)", again[0]), ["1"], again[0])
-                self.assertEqual(again[0].count("--json-report"), 1, again[0])
-                if name != "workers":
-                    self.assertIn("--tag " + name, again[0], "a tag part keeps its tag, and with it its loads")
-                given = [line for line in run.shard.splitlines() if line.startswith(again[0] + " shard=")]
-                self.assertEqual(given, [again[0] + " shard="], "the rerun is given no shard, so it skips none of its tests")
+                self.assertEqual([re.findall(r" --test (\S+)", command) for command in again],
+                                 [[test] for test in expected], "one VM for each test, one after the other")
+                self.assertRegex(run.output, r"(?m)^rerun: %s: %d test\(s\) run again, each alone" % (part[0], len(expected)))
+                for command in again:
+                    self.assertEqual(re.findall(r"--workers (\S+)", command), ["1"], command)
+                    self.assertEqual(command.count("--json-report"), 1, command)
+                    if name != "workers":
+                        self.assertIn("--tag " + name, command, "a tag part keeps its tag, and with it its loads")
+                    given = [line for line in run.shard.splitlines() if line.startswith(command + " shard=")]
+                    self.assertEqual(given, [command + " shard="], "the rerun is given no shard, so it skips none of its tests")
         with self.subTest("20,000 ms"):
             run = planted_run("again-at-20", "gleam-test", "2/3", report=[("passed", "m01_test", "a_test", 20000)])
             self.assertEqual(run.done.returncode, 0, run.output)
             self.assertEqual(reruns(run), [], run.commands)
-        with self.subTest("the rerun's report is kept beside the run's"):
+        with self.subTest("the report of each rerun is kept beside the run's"):
             with tempfile.TemporaryDirectory() as kept:
                 run = planted_run("again-kept", "gleam-test", "2/3",
-                                  report=[("passed", "m01_test", "a_slow_test", 25000)],
-                                  rerun=[("passed", "m01_test", "a_slow_test", 100)], CHECK_REPORT_DIR=kept)
+                                  report=[("passed", "m01_test", "a_slow_test", 25000), ("passed", "m02_test", "another_test", 25000)],
+                                  rerun=[("passed", "m01_test", "a_slow_test", 100), ("passed", "m02_test", "another_test", 100)],
+                                  CHECK_REPORT_DIR=kept)
                 self.assertEqual(run.done.returncode, 0, run.output)
-                self.assertEqual(len(list(Path(kept).glob("*.json"))), 2, list(Path(kept).iterdir()))
-                self.assertEqual(len(list(Path(kept).glob("*.json.times"))), 2, "and the own times of each beside it")
+                self.assertEqual(len(list(Path(kept).glob("*.json"))), 3, list(Path(kept).iterdir()))
+                self.assertEqual(len(list(Path(kept).glob("*.json.times"))), 3, "and the own times of each beside it")
 
     def test_a_test_under_20_s_alone_passes_the_part_and_prints_both_times(self):
         slow = [("passed", "m01_test", "a_slow_test", 25000)]
@@ -3255,7 +3258,7 @@ class SlowAloneTest(unittest.TestCase):
                 run = planted_run("under-%d" % number, "gleam-test", "2/3", report=slow, rerun=rerun, rerun_times=own)
                 self.assertEqual(run.done.returncode, 0, run.output)
                 self.assertRegex(run.output, r"(?m)^rerun: gleam-test: m01_test a_slow_test took 25000 ms in the run and 4000 ms alone$")
-                self.assertRegex(run.output, r"(?m)^rerun: gleam-test: 1 test\(s\) run again alone in \d+ s, VM start and loads included$")
+                self.assertRegex(run.output, r"(?m)^rerun: gleam-test: 1 test\(s\) run again, each alone in its own VM, in \d+ s together, VM starts and loads included$")
         with self.subTest("68 s in the report and 0.2 s of its own"):
             run = planted_run("under-own", "gleam-test", "2/3", report=[("passed", "m01_test", "a_test", 68000)],
                               times=[("m01_test", "a_test", 200)])

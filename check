@@ -299,16 +299,17 @@
 #                  form (see its docstring) only warns here, and fails ./check fast
 #
 # Slow tests: a passed test of a run that writes a report, that takes over 20 s and that no row of
-# part_limits names for its part, is run again: all such tests of one run in one new VM, one at a
-# time, with the run's own arguments (so a tag run keeps its tag, and the builds made before its
+# part_limits names for its part, is run again: each such test in a new VM of its own, one VM after
+# another, with the run's own arguments (so a tag run keeps its tag, and the builds made before its
 # runner starts). The part fails only for a test still over 20 s alone, or one the rerun did not
 # run and see pass. 20 s, 60 s and a row's number are a test's own time, which owned_test writes to
 # the file GENESIS_TEST_TIME_FILE names: a shared build (database_support.once) is left out of it,
 # and a test with no line there is judged by its time in the report. The runner's limit does count a
-# shared build that a rerun makes. A run whose report cannot be read fails. The summary prints, for each
-# test run again, its time in the run and its time alone, and for each rerun its seconds. Not held
-# to 20 s: spell-sweep, item-sweep, real-tables, changed-tests and the tag parts of ./check fast
-# write no report; the tests of those tag parts are held to it in gleam-test.
+# shared build that a rerun makes. A run whose report cannot be read fails. The summary prints, for
+# each test run again, its time in the run and its time alone, and for each run the number of its
+# tests run again and the seconds they took together. Not held to 20 s: spell-sweep, item-sweep,
+# real-tables, changed-tests and the tag parts of ./check fast write no report; the tests of those
+# tag parts are held to it in gleam-test.
 #
 # A rule that only warns prints a `check WARNING: rule NAME` line in its part's log, which the
 # summary repeats, and the part passes: format, glinter's style group (glinter_style), the
@@ -1419,15 +1420,15 @@ run_test_vm() {
 
 # hold_to_time NAME REPORT [VARIABLE=VALUE...] -- ARGUMENTS...: holds the run of NAME that wrote
 # REPORT, given those settings and arguments, to the times of its tests (judged_tests). The passed
-# tests over slow_milliseconds that no row names are run again, together and one at a time: the
-# run's own arguments with --workers 1, a report of the rerun's own and a --test for each, so a tag
-# run keeps its tag and with it the builds made before its runner starts. The rerun is given the
+# tests over slow_milliseconds that no row names are run again, each in a VM of its own, one VM after
+# another: the run's own arguments with --workers 1, a report of the rerun's own and the one --test,
+# so a tag run keeps its tag and with it the builds made before its runner starts. A rerun is given the
 # run's settings but the literal peak file, whose lower peak would replace the run's, and the shard,
 # since it runs the tests it names. Its output is printed after `alone|`, so no line of it reads as
 # the run's. Fails for a named test over its row's number, for a test still over slow_milliseconds
 # alone and for one the rerun did not run and see pass. A rerun starts no rerun.
 hold_to_time() {
-  local name=$1 report=$2 judged again rerun rows module test_name in_run alone begin status=0
+  local name=$1 report=$2 judged again rerun module test_name in_run alone begin number=0 status=0
   local settings=() arguments=()
   shift 2
   while [ "$1" != -- ]; do
@@ -1451,19 +1452,16 @@ hold_to_time() {
         ;;
     esac
   done
-  rerun=${report%.json}.rerun.json
-  rm -f "$rerun"
-  arguments+=(--workers 1 --json-report "$rerun")
-  while read -r module test_name in_run; do
-    arguments+=(--test "$module.$test_name")
-  done <<<"$again"
   begin=$(date +%s)
-  run_test_vm "$name" "$rerun" "${settings[@]}" GENESIS_TEST_SHARD= -- "${arguments[@]}" 2>&1 | sed 's/^/  alone| /'
-  [ "${PIPESTATUS[0]}" = 0 ] || status=1
-  rows=$(report_rows "$rerun")
-  echo "rerun: $name: $(grep -c . <<<"$again") test(s) run again alone in $(($(date +%s) - begin)) s, VM start and loads included"
   while read -r module test_name in_run; do
-    alone=$(awk -F'\t' -v module="$module" -v wanted="$test_name" '$1 == "passed" && $2 == module && $3 == wanted { print $9 }' <<<"$rows")
+    number=$((number + 1))
+    rerun=${report%.json}.rerun.$number.json
+    rm -f "$rerun"
+    # Without an input of its own the VM could read the lines of the tests still to run.
+    run_test_vm "$name" "$rerun" "${settings[@]}" GENESIS_TEST_SHARD= -- \
+      "${arguments[@]}" --workers 1 --json-report "$rerun" --test "$module.$test_name" </dev/null 2>&1 | sed 's/^/  alone| /'
+    [ "${PIPESTATUS[0]}" = 0 ] || status=1
+    alone=$(report_rows "$rerun" | awk -F'\t' -v module="$module" -v wanted="$test_name" '$1 == "passed" && $2 == module && $3 == wanted { print $9 }')
     if [ -z "$alone" ]; then
       echo "too slow: $module $test_name took $in_run ms in the run, and the rerun did not run it and see it pass, in the part $name"
       status=1
@@ -1474,6 +1472,7 @@ hold_to_time() {
       echo "rerun: $name: $module $test_name took $in_run ms in the run and $alone ms alone"
     fi
   done <<<"$again"
+  echo "rerun: $name: $number test(s) run again, each alone in its own VM, in $(($(date +%s) - begin)) s together, VM starts and loads included"
   return $status
 }
 
