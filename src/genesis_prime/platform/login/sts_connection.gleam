@@ -89,9 +89,9 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store.{
   type Account, AccountFound, FindAccount, ForAccountItems, ForAchievements,
-  ForBind, ForFriendships, ForInfo, ForItems, ForLogin, ForMove, ForPathMissions,
-  ForResidence, ForSchematics, ForSelect, ForTaxiNodes, ForTitles,
-  ForTradeskills, ForWorld, Login, NoSuchAccount, Unavailable,
+  ForBind, ForFriendships, ForGridCraft, ForInfo, ForItems, ForLogin, ForMove,
+  ForPathMissions, ForResidence, ForSchematics, ForSelect, ForTaxiNodes,
+  ForTitles, ForTradeskills, ForWorld, Login, NoSuchAccount, Unavailable,
 }
 import gleam/int
 import gleam/option.{type Option, None, Some}
@@ -701,6 +701,11 @@ fn found(
       end_for(
         session,
         "the store answered the ask for the account with an answer for the player's flight path nodes",
+      )
+    step.Answer(FromStore(ForGridCraft(..))) ->
+      end_for(
+        session,
+        "the store answered the ask for the account with an answer for the player's grid craft",
       )
     step.Answer(FromStore(ForTradeskills(..))) ->
       end_for(

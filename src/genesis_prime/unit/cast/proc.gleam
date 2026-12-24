@@ -206,7 +206,7 @@ import genesis_prime/unit/cast/state.{
   CasterChangeEnding, CasterChangeEnds, CasterChangeStarts, ChargeLevel,
   ChargeStep, Completed, CooldownEnding, CooldownModifierEnds,
   CooldownModifierStarts, CreatureControlsEnd, CreatureDespawns,
-  CreatureHoldsUnitStates, Deflected, FindProxyTickUnits, Finish,
+  CreatureHoldsUnitStates, Deflected, FindProxyTickUnits, Finish, FinishTold,
   ForcedMoveStart, ForcedMoveStarts, Gain, Go, Heal, HeldChange, HeldProc, Hit,
   HitCaster, HitCreature, HitOtherPlayer, HitPlayer, Immune, Log, Look,
   ModifierEnd, ModifierStart, NodesEnd, OtherPlayerCastWent,
@@ -314,6 +314,7 @@ pub fn heals_landed(
       | Activated(..)
       | Bound(..)
       | Completed(..)
+      | FinishTold(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
       | StealthChanged(..) -> []
@@ -362,6 +363,7 @@ pub fn resources_spent(
       | Activated(..)
       | Bound(..)
       | Completed(..)
+      | FinishTold(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
       | StealthChanged(..) -> Error(Nil)

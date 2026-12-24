@@ -273,6 +273,7 @@ pub fn through_the_store(
       )
     store.Friendships(store.AcceptFriendship(..))
     | store.AccountItems(..)
+    | store.GridCraft(..)
     | store.Chat(..)
     | store.KeySets(..)
     | store.Login(..)

@@ -635,6 +635,7 @@ pub fn select_rows_3_test() -> Nil {
         bind_point_id: 0,
         account_currencies: [],
         tradeskills: [],
+        current_craft: None,
         achievements: [],
         path_missions: [],
         titles: [],

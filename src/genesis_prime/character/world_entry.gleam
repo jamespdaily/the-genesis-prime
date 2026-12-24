@@ -209,6 +209,7 @@ import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/trade/trade
+import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/who_list
@@ -352,6 +353,8 @@ pub opaque type State {
     taxi_nodes: List(Int),
     /// The residence the store holds, as it held it: the character keeps it whole.
     residence: Option(store.HeldResidence),
+    /// The grid craft the store holds, as it held it: the character keeps it.
+    current_craft: Option(store.CurrentCraft),
     /// The BindPoint id the store holds, as it held it: the join judges it once
     /// (genesis_prime/character/bind_point_held).
     bind_point_id: Int,
@@ -444,6 +447,9 @@ pub opaque type State {
     taxi_nodes: List(Int),
     /// The residence the character holds, as the store held it; a map change keeps the stay's own.
     residence: Option(store.HeldResidence),
+    /// The grid craft the character holds, as the store held it; a map change keeps
+    /// the stay's own.
+    current_craft: Option(store.CurrentCraft),
     /// The BindPoint id the character holds and 0x25E told the client, judged at the load
     /// (genesis_prime/character/bind_point_held); a map change keeps the stay's own.
     bind_point_id: Int,
@@ -857,6 +863,7 @@ pub fn loaded(
         bind_point_id:,
         account_currencies: held_account_currencies,
         tradeskills:,
+        current_craft:,
         achievements:,
         path_missions:,
         titles:,
@@ -945,6 +952,7 @@ pub fn loaded(
                     account_entitlements:,
                     taxi_nodes:,
                     residence:,
+                    current_craft:,
                     bind_point_id:,
                     connection:,
                     tables:,
@@ -991,6 +999,7 @@ pub fn loaded(
                     account_entitlements:,
                     taxi_nodes:,
                     residence:,
+                    current_craft:,
                     bind_point_id:,
                     tables:,
                   )
@@ -1029,6 +1038,7 @@ pub fn loaded(
       account_entitlements:,
       taxi_nodes:,
       residence:,
+      current_craft:,
       bind_point_id:,
       ..,
     ),
@@ -1069,6 +1079,7 @@ pub fn loaded(
             account_entitlements:,
             taxi_nodes:,
             residence:,
+            current_craft:,
             bind_point_id:,
             connection:,
             tables:,
@@ -1174,6 +1185,7 @@ fn charges_asked(
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
+  current_craft current_craft: Option(store.CurrentCraft),
   bind_point_id bind_point_id: Int,
   tables tables: table_store.Tables,
 ) -> Loaded {
@@ -1224,6 +1236,7 @@ fn charges_asked(
           account_entitlements:,
           taxi_nodes:,
           residence:,
+          current_craft:,
           bind_point_id:,
         ),
         effects: list.append(
@@ -1314,6 +1327,7 @@ fn joining_a_play(
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
+  current_craft current_craft: Option(store.CurrentCraft),
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
@@ -1431,6 +1445,7 @@ fn joining_a_play(
               account_entitlements:,
               taxi_nodes:,
               residence:,
+              current_craft:,
               bind_point_id: bind_point.held,
               buyback: Buyback(next_id: 1, entries: []),
               loot_holder: loot_holder.empty(),
@@ -1547,6 +1562,7 @@ pub fn joined(
       account_entitlements:,
       taxi_nodes:,
       residence:,
+      current_craft:,
       bind_point_id:,
       buyback:,
       loot_holder:,
@@ -1717,7 +1733,13 @@ pub fn joined(
                 stored: account_entitlements,
               ),
               login_lists_sent(entry:, friendships:, realm_id:),
-              professions_sent(entry:, tradeskills:, schematics:, tables:),
+              professions_sent(
+                entry:,
+                tradeskills:,
+                schematics:,
+                current_craft:,
+                tables:,
+              ),
               quest_effects,
               contracts_sent(
                 entry:,
@@ -1785,6 +1807,10 @@ pub fn joined(
               achievements:,
               titles:,
               materials:,
+              grid_craft: grid_craft.State(
+                current: current_craft,
+                finishing: None,
+              ),
               friendships:,
               invites:,
               group:,
@@ -2422,14 +2448,22 @@ fn titles_left_out_warned(
 /// (`0x1405e4980.profession_list_lifetime`). Its handler clears the list before it fills it
 /// (`0x1405e4aa0`) and reads only the tables and the game object (`0x1405e4cd0`), so the frame's
 /// place after the friendship lists and before the quest log is the server's.
+/// A character that holds a grid craft is told it with 0x854 after the list: the client holds
+/// none after a new login, and nothing else gives it one (`opcode.0x854.resume`).
 fn professions_sent(
   entry entry: Entry,
   tradeskills tradeskills: List(store.HeldTradeskill),
   schematics schematics: Set(Int),
+  current_craft current_craft: Option(store.CurrentCraft),
   tables tables: table_store.Tables,
 ) -> List(Effect) {
   use <- at_a_play(entry)
+  let resumed = case current_craft {
+    Some(_) -> [grid_craft.frame(current: current_craft)]
+    None -> []
+  }
   tradeskill_book.login_list(book: tradeskills, learned: schematics, tables:)
+  |> list.append(resumed)
   |> list.map(Send)
 }
 
@@ -2486,6 +2520,7 @@ pub fn rejoining(
     account_entitlements: character.account_entitlements,
     taxi_nodes: character.taxi_nodes,
     residence: character.residence,
+    current_craft: character.grid_craft.current,
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
     loot_holder: loot_holder.cleared(holder: character.loot_holder),
@@ -2542,6 +2577,7 @@ fn joining(
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
+  current_craft current_craft: Option(store.CurrentCraft),
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
   loot_holder loot_holder: Holder,
@@ -2607,6 +2643,7 @@ fn joining(
       account_entitlements:,
       taxi_nodes:,
       residence:,
+      current_craft:,
       bind_point_id:,
       buyback:,
       loot_holder:,

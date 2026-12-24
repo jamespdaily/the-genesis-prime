@@ -538,7 +538,7 @@ fn side_text(side: Side) -> SideText {
       SideText(
         type_name: "ClientMessage",
         sender: "the client",
-        head: "Every message the client sends, by its number: a variant for each message of the schema that travels client to server or either way, `decode` to read a body by its message's number, `encode` to write it back, `message_id` to give its number and `name` to give its name in the schema. A number no such message has is reported as unknown.",
+        head: "Every message the client sends, by its number: a variant for each message of the schema that travels client to server or either way, `decode` to read a body by its message's number, `encode` to write it back, `message_id` to give its number, `name` to give its name in the schema and `inner_frame` to give the whole frame it carries in its body, if any. A number no such message has is reported as unknown.",
         left_out: message_schema.ServerToClient,
       )
     ServerSends ->
@@ -586,13 +586,22 @@ fn dispatch_module(messages: List(Message), side: Side) -> String {
     )
   let error_type = text.type_name <> "Error"
   let writing = case side {
-    ClientSends -> client_writing(sent, text.type_name)
+    ClientSends ->
+      list.append(
+        client_writing(sent, text.type_name),
+        client_frames(sent, text.type_name),
+      )
+    ServerSends -> []
+  }
+  let option_import = case side {
+    ClientSends -> ["import gleam/option.{type Option, None, Some}"]
     ServerSends -> []
   }
   lines_to_text(
     list.flatten([
       header(wrap("////", text.head)),
       module_imports,
+      option_import,
       result_import,
       [""],
       wrap(
@@ -688,6 +697,64 @@ fn client_writing(sent: List(Message), type_name: String) -> List(String) {
     }),
     ["  }", "}", ""],
   ])
+}
+
+/// The message's field that holds a whole frame, when its schema entry has one.
+fn frame_field(message: Message) -> Result(Field, Nil) {
+  list.find(message.fields, message_schema.is_whole_frame)
+}
+
+/// The client's `inner_frame`, which the recording tool uses: an arm for each
+/// message with a `whole_frame` field, which gives it, then one arm that names
+/// every other message, so no catch-all answers for a new one.
+fn client_frames(sent: List(Message), type_name: String) -> List(String) {
+  let framed =
+    list.flat_map(sent, fn(message) {
+      case frame_field(message) {
+        Ok(field) ->
+          case_arm(
+            pattern: message_schema.type_name(message.name) <> "(message:)",
+            head: "Some",
+            arguments: ["message." <> field.name],
+          )
+        Error(Nil) -> []
+      }
+    })
+  let bare =
+    list.filter_map(sent, fn(message) {
+      case frame_field(message) {
+        Ok(_) -> Error(Nil)
+        Error(Nil) -> Ok(message_schema.type_name(message.name) <> "(..)")
+      }
+    })
+  list.flatten([
+    ["/// The whole frame a message carries in its body."],
+    function_head(
+      name: "inner_frame",
+      parameters: ["message: " <> type_name],
+      returns: "Option(BitArray)",
+    ),
+    ["  case message {"],
+    framed,
+    alternatives_arm(patterns: bare, body: "None"),
+    ["  }", "}", ""],
+  ])
+}
+
+/// A case arm over alternative patterns as `gleam format` lays it out: on one
+/// line when it fits, else a pattern to a line. No patterns make no arm.
+fn alternatives_arm(
+  patterns patterns: List(String),
+  body body: String,
+) -> List(String) {
+  let arm = fn(between) {
+    "    " <> string.join(patterns, between) <> " -> " <> body
+  }
+  case patterns, string.length(arm(" | ")) <= width {
+    [], _ -> []
+    _, True -> [arm(" | ")]
+    _, False -> [arm("\n    | ")]
+  }
 }
 
 /// The messages by number, each number once, in the order the schema first

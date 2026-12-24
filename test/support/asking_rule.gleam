@@ -299,6 +299,7 @@ fn coded(result: Outcome(Answer)) -> #(Int, Int) {
     | step.Answer(FromStore(store.ForAccountItems(..)))
     | step.Answer(FromStore(store.ForTaxiNodes(..)))
     | step.Answer(FromStore(store.ForTradeskills(..)))
+    | step.Answer(FromStore(store.ForGridCraft(..)))
     | step.Answer(FromStore(store.ForAchievements(..)))
     | step.Answer(FromStore(store.ForPathMissions(..)))
     | step.Answer(FromStore(store.ForTitles(..)))

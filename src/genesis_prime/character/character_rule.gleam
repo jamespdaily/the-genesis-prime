@@ -195,6 +195,7 @@ import genesis_prime/character/title_grant
 import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
+import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tool_grant
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -252,6 +253,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
+import genesis_prime/data/world/grid_point
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/link/message as link_message
@@ -694,6 +696,7 @@ fn sent_by(
     | character_message.LeavePlot(from:, ..)
     | character_message.RapidTransport(from:, ..)
     | character_message.Craft(from:, ..)
+    | character_message.GridFinish(from:, ..)
     | character_message.Applied(from:, ..)
     | character_message.Reported(from:, ..)
     | character_message.Camped(from:, ..)
@@ -898,6 +901,11 @@ fn taken(
             count:,
             facts:,
           )
+      }
+    character_message.GridFinish(from:, cast:, facts:) ->
+      case from == state.unit {
+        False -> dropped(state:, what: "a grid finish cast")
+        True -> grid_finish_told(state:, rules:, now:, cast:, facts:)
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, now:, credited:, told: None)
@@ -1815,6 +1823,8 @@ fn read_store(
       )
     character_ask.ReadCrafting(crafted:, facts:, answer:) ->
       craft_answered(state:, rules:, now:, crafted:, facts:, answer:)
+    character_ask.ReadGridCraft(save:, answer:) ->
+      grid_answered(state:, rules:, now:, save:, answer:)
     character_ask.ReadGathering(gain:, facts:, answer:) ->
       gather_answered(state:, rules:, now:, gain:, facts:, answer:)
     character_ask.ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:) ->
@@ -2884,6 +2894,7 @@ fn read_map(
     | character_ask.UnlockingGeneric(..)
     | character_ask.OpeningBag(..)
     | character_ask.Crafting(..)
+    | character_ask.GridCrafting(..)
     | character_ask.Gathering(..)
     | character_ask.Changing(..)
     | character_ask.SavingAchievements(..)
@@ -3986,6 +3997,8 @@ fn forwarded(
       sold(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.TradeskillLearn(learn:, replaced:) ->
       tradeskill_taken(state:, rules:, seq:, learn:, replaced:)
+    intent_character.GridCraft(asked:) ->
+      grid_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Chat(..) ->
       panic as "the chat is the character's own and is not forwarded by the unit"
     intent_character.Info(..) ->
@@ -6742,6 +6755,17 @@ fn drawn(
       )
     Some(character.Rolling(waiting: character.WaitingRoll(realm:, range:), ..)) ->
       roll_drawn(state: State(..state, rolling: None), realm:, range:, entropy:)
+    Some(character.Rolling(
+      waiting: character.WaitingAdditive(addition:, seq:),
+      ..,
+    )) ->
+      additive_drawn(
+        state: State(..state, rolling: None),
+        rules:,
+        addition:,
+        seq:,
+        entropy:,
+      )
     Some(character.Rolling(
       waiting: character.WaitingGather(gathered:, facts:),
       ..,
@@ -12242,6 +12266,456 @@ fn earned_left(
       ),
     )
   #(state, list.append(joined_copy, left))
+}
+
+/// 0x851, 0x84a or 0x84d: a start and an additive the rule refuses change nothing and the
+/// client is told the craft it holds; an accepted one waits for the store, and so does the
+/// intent. An additive draws where it lands first. An abandon with no craft held is answered at
+/// once.
+fn grid_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: grid_craft.Asked,
+) -> #(State, List(Out)) {
+  case asked {
+    grid_craft.Starts(press:) ->
+      case
+        grid_craft.start(
+          at: grid_at(state:, rules:, station: press.station_unit_id, facts:),
+          current: state.grid_craft.current,
+          press:,
+          book: state.tradeskills,
+          known: state.schematics,
+          materials: state.materials,
+          items: state.items,
+        )
+      {
+        Error(why) ->
+          grid_unchanged(
+            state:,
+            seq:,
+            what: "the start of a grid craft of the schematic "
+              <> int.to_string(press.schematic_id),
+            why: grid_craft.refusal_text(why),
+          )
+        Ok(start) ->
+          grid_saves(
+            state:,
+            save: grid_craft.SavingStart(start:, facts:, seq:),
+            request: store.StartCraft(
+              account_id: rules.account_id,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+              tradeskill_id: start.tradeskill_id,
+              experience: start.experience,
+              tradeskill_schematic2_id: start.schematic_id,
+              craft_count: start.count,
+              taken: start.taken,
+              satchel_out: start.satchel,
+            ),
+          )
+      }
+    grid_craft.Adds(press:) ->
+      case
+        grid_craft.addition(
+          at: grid_at(state:, rules:, station: press.station_unit_id, facts:),
+          state: state.grid_craft,
+          press:,
+          currencies: state.currencies,
+        )
+      {
+        Error(why) ->
+          grid_unchanged(
+            state:,
+            seq:,
+            what: "the additive item " <> int.to_string(press.additive_item2_id),
+            why: grid_craft.refusal_text(why),
+          )
+        Ok(addition) ->
+          draws_or(
+            state:,
+            count: grid_craft.landing_bytes,
+            waiting: character.WaitingAdditive(addition:, seq:),
+            otherwise: fn(_) { panic as "an additive's landing takes entropy" },
+          )
+      }
+    grid_craft.Abandons ->
+      case state.grid_craft.current {
+        None ->
+          grid_unchanged(
+            state:,
+            seq:,
+            what: "the abandon of a grid craft",
+            why: grid_craft.refusal_text(grid_craft.NoCraft),
+          )
+        Some(held) ->
+          grid_saves(
+            state:,
+            save: grid_craft.SavingAbandon(craft: held, seq:),
+            request: store.AbandonCraft(
+              account_id: rules.account_id,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+              craft_id: held.craft_id,
+              additive_count: held.additive_count,
+            ),
+          )
+      }
+  }
+}
+
+fn grid_at(
+  state state: State,
+  rules rules: Rules,
+  station station: Int,
+  facts facts: unit_facts.Facts,
+) -> grid_craft.At {
+  grid_craft.At(
+    window: state.window,
+    station:,
+    player: standing_of(state:, place: facts.place),
+    facts:,
+    tables: rules.tables,
+  )
+}
+
+fn grid_saves(
+  state state: State,
+  save save: grid_craft.Save,
+  request request: store.GridCraftRequest,
+) -> #(State, List(Out)) {
+  asks_store(
+    state:,
+    request: store.GridCraft(request:),
+    kind: character_ask.GridCrafting(save:),
+  )
+}
+
+/// A grid craft intent that changes nothing: the log says why and the client is told 0x854 with
+/// the craft it holds, never 0x853, which clears the client's craft.
+fn grid_unchanged(
+  state state: State,
+  seq seq: Int,
+  what what: String,
+  why why: String,
+) -> #(State, List(Out)) {
+  intent_settled(
+    state:,
+    seq:,
+    before: [grid_nothing_line(what:, why:)],
+    frames: [grid_craft.frame(current: state.grid_craft.current)],
+    told: quiet,
+    copied: [],
+  )
+}
+
+/// A grid finish that makes nothing: the craft stays, and the client is told of it as after
+/// any other refusal.
+fn grid_unfinished(
+  state state: State,
+  what what: String,
+  why why: String,
+) -> #(State, List(Out)) {
+  let #(state, written) =
+    writing(state:, frames: [
+      grid_craft.frame(current: state.grid_craft.current),
+    ])
+  #(state, [grid_nothing_line(what:, why:), ..written])
+}
+
+fn grid_nothing_line(what what: String, why why: String) -> Out {
+  Log(level: LogWarning, text: what <> " changed nothing: " <> why)
+}
+
+/// The host drew where the additive lands: the store is asked for the credits and the marker.
+fn additive_drawn(
+  state state: State,
+  rules rules: Rules,
+  addition addition: grid_craft.Addition,
+  seq seq: Int,
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  let held = addition.craft
+  let added =
+    store.CurrentCraft(
+      ..held,
+      additive_count: held.additive_count + 1,
+      marker: grid_craft.landed(
+        marker: held.marker,
+        additive: addition.additive,
+        entropy:,
+      ),
+    )
+  let credits = currency.credits(currencies: state.currencies)
+  let credits_after = credits - addition.price
+  grid_saves(
+    state:,
+    save: grid_craft.SavingAdditive(craft: added, credits_after:, seq:),
+    request: store.AddAdditive(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      craft_id: held.craft_id,
+      additive_count: held.additive_count,
+      credits_held: credits,
+      credits_after:,
+      marker: added.marker,
+    ),
+  )
+}
+
+/// What the unit tells of the grid finish cast: a cast that begins pins the craft held, one
+/// that breaks lets it go, and one that lands finishes the craft it is pinned to.
+fn grid_finish_told(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  cast cast: craft_spell.FinishCast,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let client_cast_id = cast.client_cast_id
+  let unpinned =
+    State(
+      ..state,
+      grid_craft: grid_craft.unpinned(state: state.grid_craft, client_cast_id:),
+    )
+  case cast.event {
+    craft_spell.Began(tradeskill_schematic2_id:) ->
+      case
+        grid_craft.began(
+          state: state.grid_craft,
+          client_cast_id:,
+          schematic_id: tradeskill_schematic2_id,
+        )
+      {
+        Ok(grid) -> #(State(..state, grid_craft: grid), [])
+        Error(Nil) ->
+          grid_unfinished(
+            state:,
+            what: "the finish cast of the schematic "
+              <> int.to_string(tradeskill_schematic2_id),
+            why: "the character holds no grid craft of it",
+          )
+      }
+    craft_spell.Broke -> #(unpinned, [])
+    craft_spell.Landed(station_unit_id:) ->
+      case grid_craft.pinned(state: state.grid_craft, client_cast_id:) {
+        Error(Nil) -> #(unpinned, [
+          grid_nothing_line(
+            what: "a grid finish cast that landed",
+            why: "no grid craft held is pinned to it",
+          ),
+        ])
+        Ok(held) ->
+          grid_finished(
+            state: unpinned,
+            rules:,
+            now:,
+            held:,
+            station: station_unit_id,
+            facts:,
+          )
+      }
+  }
+}
+
+/// The finish of the craft `held`: the store is asked once for the end of the craft, the item
+/// and the experience.
+fn grid_finished(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  held held: store.CurrentCraft,
+  station station: Int,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case
+    grid_craft.finish(
+      at: grid_at(state:, rules:, station:, facts:),
+      craft: held,
+      book: state.tradeskills,
+      known: state.schematics,
+      materials: state.materials,
+      items: state.items,
+      currencies: state.currencies,
+      logged: state.logged,
+      now_unix_ms: step.unix_milliseconds(now:),
+    )
+  {
+    Error(why) ->
+      grid_unfinished(
+        state:,
+        what: "the finish of the grid craft of the schematic "
+          <> int.to_string(held.tradeskill_schematic2_id),
+        why: grid_craft.refusal_text(why),
+      )
+    Ok(crafted) ->
+      grid_saves(
+        state: State(..state, logged: crafted.logged),
+        save: grid_craft.SavingFinish(crafted:, craft: held, facts:),
+        request: store.FinishCraft(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          craft_id: held.craft_id,
+          additive_count: held.additive_count,
+          tradeskill_id: crafted.tradeskill_id,
+          experience: crafted.entry.experience,
+          experience_after: crafted.experience_after,
+          satchel_in: crafted.satchel,
+          placed: [crafted.placed],
+        ),
+      )
+  }
+}
+
+/// The store answered a save of a grid craft. A save it did not make changes nothing, and the
+/// client is told the craft it holds.
+fn grid_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  save save: grid_craft.Save,
+  answer answer: store.GridCraftAnswer,
+) -> #(State, List(Out)) {
+  let ended =
+    State(..state, grid_craft: grid_craft.State(current: None, finishing: None))
+  case answer, save {
+    store.CraftNotSaved, _ ->
+      grid_not_saved(
+        state:,
+        save:,
+        why: "a later login holds the character, or a row is not as held",
+      )
+    store.CraftRefused(constraint:), _ ->
+      grid_not_saved(
+        state:,
+        save:,
+        why: "the store refused it by the constraint " <> constraint,
+      )
+    store.CraftStarted(craft_id:), grid_craft.SavingStart(start:, facts:, seq:)
+    -> grid_started(state:, rules:, now:, start:, facts:, seq:, craft_id:)
+    store.AdditiveAdded, grid_craft.SavingAdditive(craft:, credits_after:, seq:)
+    -> grid_added(state:, craft:, credits_after:, seq:)
+    store.CraftFinished(made:), grid_craft.SavingFinish(crafted:, facts:, ..) ->
+      craft_saved(state: ended, rules:, now:, crafted:, facts:, made:)
+    store.CraftAbandoned, grid_craft.SavingAbandon(seq:, ..) ->
+      intent_settled(
+        state: ended,
+        seq:,
+        before: [],
+        frames: [grid_craft.frame(current: None)],
+        told: quiet,
+        copied: [],
+      )
+    store.CraftStarted(..), _
+    | store.AdditiveAdded, _
+    | store.CraftFinished(..), _
+    | store.CraftAbandoned, _
+    -> panic as "the store answers a grid craft save with that save's end"
+  }
+}
+
+fn grid_not_saved(
+  state state: State,
+  save save: grid_craft.Save,
+  why why: String,
+) -> #(State, List(Out)) {
+  let what = grid_craft.save_text(save)
+  case save {
+    grid_craft.SavingStart(seq:, ..)
+    | grid_craft.SavingAdditive(seq:, ..)
+    | grid_craft.SavingAbandon(seq:, ..) ->
+      grid_unchanged(state:, seq:, what:, why:)
+    grid_craft.SavingFinish(..) -> grid_unfinished(state:, what:, why:)
+  }
+}
+
+/// The saved start: the materials leave the bags and the satchel and the craft is the
+/// character's, its marker in the middle.
+fn grid_started(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  start start: grid_craft.Start,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  craft_id craft_id: Int,
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let current =
+    Some(store.CurrentCraft(
+      craft_id:,
+      tradeskill_schematic2_id: start.schematic_id,
+      craft_count: start.count,
+      additive_count: 0,
+      marker: grid_point.origin,
+    ))
+  let state =
+    State(
+      ..state,
+      materials: supply_satchel.after(
+        held: state.materials,
+        changes: start.satchel,
+      ),
+      grid_craft: grid_craft.State(current:, finishing: None),
+    )
+  items_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    seq: Some(seq),
+    left: ItemsLeft(
+      logs: [],
+      frames: list.flatten([
+        list.map(start.taken, fn(stack) {
+          inventory.lowered_frame(stack:, reason: item_frame.crafting)
+        }),
+        character_frame.supply_satchel_frames(changes: start.satchel),
+        [grid_craft.frame(current:)],
+      ]),
+      items: inventory.lowered(items: held_before, taken: start.taken),
+      currencies: state.currencies,
+      buyback: state.buyback,
+      spend_answered: None,
+      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+    ),
+  )
+}
+
+/// The saved additive: the credits leave and the marker moves.
+fn grid_added(
+  state state: State,
+  craft craft: store.CurrentCraft,
+  credits_after credits_after: Int,
+  seq seq: Int,
+) -> #(State, List(Out)) {
+  let current = Some(craft)
+  intent_settled(
+    state: State(
+      ..state,
+      grid_craft: grid_craft.State(..state.grid_craft, current:),
+      currencies: currency.with_amount(
+        currencies: state.currencies,
+        currency_type_id: currency.credits_type,
+        total: credits_after,
+      ),
+    ),
+    seq:,
+    before: [],
+    frames: [
+      currency.changed_frame(
+        currency_type_id: currency.credits_type,
+        total: credits_after,
+      ),
+      grid_craft.frame(current:),
+    ],
+    told: quiet,
+    copied: [],
+  )
 }
 
 /// A harvest node the player broke (genesis_prime/character/tradeskill/gather): the host

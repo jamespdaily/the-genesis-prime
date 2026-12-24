@@ -157,7 +157,11 @@ import genesis_prime/data/message/trade_invite
 import genesis_prime/data/message/trade_item_add
 import genesis_prime/data/message/trade_item_remove
 import genesis_prime/data/message/trade_money_set
+import genesis_prime/data/message/tradeskill_additive_add
 import genesis_prime/data/message/tradeskill_craft
+import genesis_prime/data/message/tradeskill_craft_abandon
+import genesis_prime/data/message/tradeskill_grid_craft
+import genesis_prime/data/message/tradeskill_grid_finish
 import genesis_prime/data/message/tradeskill_learn as tradeskill_learn_message
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
@@ -209,6 +213,10 @@ pub type Feature {
   /// The press of Craft for a plain recipe at a station, the client's cast of the craft spell
   /// (genesis_prime/unit/cast/cast `craft`).
   Craft
+  /// A grid craft at a station: its start, 0x0851, an additive, 0x084A, its abandon, 0x084D
+  /// (genesis_prime/character/tradeskill/grid_craft), and its finish, 0x0850, the client's cast
+  /// of the craft spell (genesis_prime/unit/cast/cast `grid_finish`).
+  GridCraft
   /// The press of the button a cast-a-spell objective gave the player, the client's
   /// cast of the objective's spell (genesis_prime/unit/cast/cast `shortcut`).
   Shortcut
@@ -603,6 +611,38 @@ const table = [
     InsideWorldMessage,
     Craft,
     Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    tradeskill_grid_finish.message_id,
+    InsideWorldMessage,
+    GridCraft,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    tradeskill_grid_craft.message_id,
+    InsideWorldMessage,
+    GridCraft,
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    tradeskill_additive_add.message_id,
+    InsideWorldMessage,
+    GridCraft,
+    CharacterAfterUnit,
+    [PictureFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    tradeskill_craft_abandon.message_id,
+    InsideWorldMessage,
+    GridCraft,
+    CharacterAfterUnit,
     [],
     [AtWorld],
   ),

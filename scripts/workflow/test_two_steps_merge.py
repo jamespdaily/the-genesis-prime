@@ -39,7 +39,6 @@ CLIENT = "src/genesis_prime/data/message/client_message.gleam"
 SERVER = "src/genesis_prime/data/message/server_message.gleam"
 SQL = "src/genesis_prime/platform/store/sql.gleam"
 INTENT = "src/genesis_prime/connection/intent.gleam"
-RECORDED = "dev/tools/recorded_message.gleam"
 CLIENT_TEST = "test/data/message/client_message_test.gleam"
 ROUTING_TEST = "test/link/routing_test.gleam"
 IMPORT_RULE = "test/code_rule/import_rule.gleam"
@@ -245,14 +244,16 @@ def add_step(tree: Tree, step: str, where: str, first_id: int) -> None:
         text = add_at_list_end(text, "pub fn client_samples", "  ]\n", sample)
     tree.write(CLIENT_TEST, text)
 
-    # The two exhaustive lists of client messages: the new one joins a group of alternatives.
-    for path, tail in ((RECORDED, "Plain"), (INTENT, "Outside")):
+    # The two exhaustive lists of client messages, the generated `inner_frame` and the hand-written
+    # one of the intent module: the new one joins a group of alternatives.
+    for path, module, tail in ((CLIENT, "", "None"), (INTENT, "client_message.", "Outside")):
         text = tree.read(path)
+        arm = rf"^    \| {re.escape(module)}\w+\(\.\.\)"
         if where == MID:
-            text = add_after(text, r"^    \| client_message\.\w+\(\.\.\)$", MID, f"    | client_message.{c}(..)")
+            text = add_after(text, arm + "$", MID, f"    | {module}{c}(..)")
         else:
-            last = re.findall(rf"^    \| client_message\.\w+\(\.\.\) -> {tail}$", text, re.MULTILINE)[-1]
-            text = text.replace(last, last.replace(f" -> {tail}", "") + f"\n    | client_message.{c}(..) -> {tail}")
+            last = re.findall(arm + f" -> {tail}$", text, re.MULTILINE)[-1]
+            text = text.replace(last, last.replace(f" -> {tail}", "") + f"\n    | {module}{c}(..) -> {tail}")
         tree.write(path, text)
 
     # The routing table: import, Feature variant, the doc's list when it has one, and the row.
@@ -341,7 +342,7 @@ def git(path: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
 
 
 EDITED = (
-    ROUTING, SCHEMA, CLIENT, SERVER, SQL, INTENT, RECORDED, CLIENT_TEST, ROUTING_TEST, IMPORT_RULE, NAMED_SCHEMAS, FACTS, WHOLE_SERVER,
+    ROUTING, SCHEMA, CLIENT, SERVER, SQL, INTENT, CLIENT_TEST, ROUTING_TEST, IMPORT_RULE, NAMED_SCHEMAS, FACTS, WHOLE_SERVER,
     ".gitattributes",
 )
 

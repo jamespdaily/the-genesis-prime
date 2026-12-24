@@ -35,6 +35,12 @@ const prelude_types = [
   "UtfCodepoint",
 ]
 
+/// The tables whose entry keeps the order of the file's records
+/// (`store.keeping_file_order`), by the client's name: the client walks the table
+/// by record index where that order decides what it does (`0x1405bcf90` lists a
+/// recipe's variants so).
+const file_order_tables = ["TradeskillSchematic2"]
+
 /// A column with its Gleam field name and its place in the record.
 type NamedField {
   NamedField(position: Int, field: String, placed: tbl_file.Field)
@@ -320,6 +326,10 @@ fn schema(file: String, description: tbl_file.Description) -> String {
 }
 
 fn entry(type_name: String, table: String) -> String {
+  let order = case list.contains(file_order_tables, table) {
+    True -> "  |> store.keeping_file_order\n"
+    False -> ""
+  }
   string.join(
     [
       "/// The key of the " <> table <> " table's rows in the store.",
@@ -332,7 +342,7 @@ fn entry(type_name: String, table: String) -> String {
       "/// The entry that loads the " <> table <> " table.",
       "pub fn entry() -> store.Entry {",
       "  store.entry(key:, schema:, decode: decode_record, id: row_id)",
-      "}",
+      order <> "}",
       "",
     ],
     "\n",

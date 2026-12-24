@@ -12,7 +12,12 @@ import genesis_prime/data/message/ability_points.{AbilityPoints}
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/client_message
+import genesis_prime/data/message/client_wrapper.{ClientWrapper}
 import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/create_character_carrier.{
+  CreateCharacterCarrier,
+}
 import genesis_prime/data/message/item_charges_changed.{ItemChargesChanged}
 import genesis_prime/data/message/item_flags_changed.{ItemFlagsChanged}
 import genesis_prime/data/message/movement_kind_4
@@ -20,6 +25,7 @@ import genesis_prime/data/message/movement_path
 import genesis_prime/data/message/movement_timed_path
 import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/quest_log
+import genesis_prime/data/message/realm_select_start.{RealmSelectStart}
 import genesis_prime/data/message/replay_level_up.{ReplayLevelUp}
 import genesis_prime/data/message/reward_property_integer
 import genesis_prime/data/message/shared_item
@@ -37,6 +43,8 @@ import genesis_prime/data/message/unit_create_cast.{
 }
 import genesis_prime/data/message/unit_create_tail
 import genesis_prime/data/message/vendor_items
+import genesis_prime/data/message/world_message.{WorldMessage}
+import genesis_prime/platform/socket/frame
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -153,6 +161,54 @@ pub fn the_generated_file_set_equals_the_schemas_messages_without_a_literal_path
     )
     == list.sort(generated_paths, string.compare)
     as "the generated files in the folder are the ones the schema generates"
+}
+
+pub fn every_client_message_with_a_whole_frame_field_gives_its_frame_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let framed =
+    the_schema().messages
+    |> list.filter(fn(message) {
+      message.direction != message_schema.ServerToClient
+      && list.any(message.fields, fn(field) {
+        field.kind == message_schema.WholeFrame
+      })
+    })
+    |> list.map(fn(message) { message.name })
+  assert framed
+    == ["client_wrapper", "world_message", "create_character_carrier"]
+    as "the schema's `whole_frame` fields, each with its reader's address"
+  let frame = frame.must_encode(message_id: 0x00F2, body: <<>>)
+  list.each(
+    [
+      client_message.ClientWrapper(ClientWrapper(inner_frame: frame)),
+      client_message.WorldMessage(WorldMessage(send_kind: 3, inner_frame: frame)),
+      client_message.CreateCharacterCarrier(CreateCharacterCarrier(
+        inner_frame: frame,
+      )),
+    ],
+    fn(message) {
+      assert client_message.inner_frame(message) == Some(frame)
+        as { client_message.name(message) <> " gives the frame it carries" }
+    },
+  )
+  assert client_message.inner_frame(client_message.RealmSelectStart(
+      RealmSelectStart,
+    ))
+    == None
+    as "a message with no `whole_frame` field gives none"
+  // Each arm that gives a frame binds its message; the arm that gives none
+  // binds nothing.
+  let text = file_named(generated(), "client_message.gleam").text
+  let assert Ok(#(_, from)) = string.split_once(text, "\npub fn inner_frame(")
+    as "the client module has `inner_frame`"
+  let assert Ok(#(body, _)) = string.split_once(from, "\n}\n")
+    as "the function ends"
+  let chunks = string.split(body, "(message:)")
+  let given =
+    list.take(chunks, list.length(chunks) - 1)
+    |> list.filter_map(fn(chunk) { list.last(string.split(chunk, " ")) })
+  assert given == list.map(framed, message_schema.type_name)
+    as "no other message's arm gives a frame"
 }
 
 pub fn the_committed_codec_is_what_the_schema_generates_test() -> Nil {

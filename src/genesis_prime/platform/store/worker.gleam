@@ -102,6 +102,7 @@
 
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/table/id.{type Item2Id, ClassId, Item2Id, RaceId}
+import genesis_prime/data/world/grid_point
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/migration.{
@@ -617,6 +618,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Tradeskills(request:) ->
       tradeskills(pool, request)
       |> result.map(ForTradeskills)
+    store.GridCraft(request:) ->
+      grid_craft(pool, request)
+      |> result.map(store.ForGridCraft)
     Achievements(request:) ->
       achievements(pool, request)
       |> result.map(ForAchievements)
@@ -775,6 +779,215 @@ fn tradeskills(
     },
     refused: TradeskillsRefused,
   )
+}
+
+/// Runs one save of a grid craft: one transaction under the character's row lock, which rolls
+/// back whole when a statement returns no row (`CraftNotSaved`), and when the database refuses it
+/// for a constraint (`CraftRefused`); `Error(Nil)` when the database is away.
+fn grid_craft(
+  pool: Pool,
+  request: store.GridCraftRequest,
+) -> Result(store.GridCraftAnswer, Nil) {
+  case request {
+    store.StartCraft(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      tradeskill_id:,
+      experience:,
+      tradeskill_schematic2_id:,
+      craft_count:,
+      taken:,
+      satchel_out:,
+    ) -> {
+      let character_id = store.character_id_number(character_id)
+      locked_pair(
+        pool:,
+        account_id:,
+        character_id:,
+        first: fn(connection) {
+          craft_statement(
+            connection:,
+            account_id:,
+            character_id:,
+            session_epoch:,
+            tradeskill_id:,
+            experience:,
+            experience_after: experience,
+            taken:,
+            satchel: satchel_out,
+            placed: [],
+          )
+        },
+        then: fn(connection) {
+          sql.insert_current_craft(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            tradeskill_schematic2_id,
+            craft_count,
+          )
+        },
+      )
+      |> grid_craft_answer(saved: fn(row, _) {
+        store.CraftStarted(row.craft_id)
+      })
+    }
+    store.AddAdditive(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      craft_id:,
+      additive_count:,
+      credits_held:,
+      credits_after:,
+      marker:,
+    ) -> {
+      let character_id = store.character_id_number(character_id)
+      let epoch = store.session_epoch_number(session_epoch)
+      locked_pair(
+        pool:,
+        account_id:,
+        character_id:,
+        first: fn(connection) {
+          sql.set_currency(
+            connection,
+            character_id,
+            account_id,
+            epoch,
+            currency_kind.credits_type,
+            credits_held,
+            credits_after,
+          )
+        },
+        then: fn(connection) {
+          sql.move_craft_marker(
+            connection,
+            character_id,
+            account_id,
+            epoch,
+            craft_id,
+            additive_count,
+            grid_point.x(marker),
+            grid_point.y(marker),
+          )
+        },
+      )
+      |> grid_craft_answer(saved: fn(_, _) { store.AdditiveAdded })
+    }
+    store.FinishCraft(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      craft_id:,
+      additive_count:,
+      tradeskill_id:,
+      experience:,
+      experience_after:,
+      satchel_in:,
+      placed:,
+    ) -> {
+      let character_id = store.character_id_number(character_id)
+      use <- bool.lazy_guard(
+        when: !list.all(satchel_in, fn(change) { change.after > change.held }),
+        return: fn() {
+          panic as "a finish takes no material: the start took them"
+        },
+      )
+      locked_pair(
+        pool:,
+        account_id:,
+        character_id:,
+        first: fn(connection) {
+          sql.delete_current_craft(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            craft_id,
+            additive_count,
+          )
+        },
+        then: fn(connection) {
+          craft_statement(
+            connection:,
+            account_id:,
+            character_id:,
+            session_epoch:,
+            tradeskill_id:,
+            experience:,
+            experience_after:,
+            taken: [],
+            satchel: satchel_in,
+            placed:,
+          )
+        },
+      )
+      |> grid_craft_answer(saved: fn(first, rest) {
+        store.CraftFinished(made: made_items([first, ..rest]))
+      })
+    }
+    store.AbandonCraft(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      craft_id:,
+      additive_count:,
+    ) -> {
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.delete_current_craft(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          craft_id,
+          additive_count,
+        )
+      })
+      |> grid_craft_answer(saved: fn(_, _) { store.CraftAbandoned })
+    }
+  }
+}
+
+/// The answer to a grid craft's save from what its statements gave.
+fn grid_craft_answer(
+  attempted: Result(List(row), Failure),
+  saved saved: fn(row, List(row)) -> store.GridCraftAnswer,
+) -> Result(store.GridCraftAnswer, Nil) {
+  rows_answer(
+    attempted,
+    saved:,
+    not_saved: store.CraftNotSaved,
+    refused: store.CraftRefused,
+  )
+}
+
+/// Two statements on a character in one transaction under its row lock: the second runs only when
+/// the first returned a row, and both roll back unless each returns one. Gives the second's rows,
+/// none when they rolled back for returning none.
+fn locked_pair(
+  pool pool: Pool,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  first first: fn(pog.Connection) ->
+    Result(pog.Returned(before), pog.QueryError),
+  then then: fn(pog.Connection) -> Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
+  attempt_transaction(fn() {
+    unit_of_work.in_unit(pool, fn(connection) {
+      use _ <- result.try(
+        sql.lock_character_for_save(connection, character_id, account_id)
+        |> result.map_error(Failed),
+      )
+      use before <- result.try(first(connection) |> result.map_error(Failed))
+      use <- bool.guard(before.rows == [], Error(Unchanged))
+      use after <- result.try(then(connection) |> result.map_error(Failed))
+      use <- bool.guard(after.rows == [], Error(Unchanged))
+      Ok(after)
+    })
+  })
 }
 
 /// Runs the player's achievement save: one transaction, the character's row lock
@@ -3893,52 +4106,81 @@ fn craft_item(
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let columns = stack_columns(placed:)
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    sql.craft_item(
-      connection,
-      character_id,
-      account_id,
-      store.session_epoch_number(session_epoch),
-      tradeskill_id,
-      experience,
-      experience_after,
-      list.map(taken, fn(stack) { stack.item_guid }),
-      list.map(taken, fn(stack) { stack.location }),
-      list.map(taken, fn(stack) { stack.held_count }),
-      list.map(taken, fn(stack) { stack.sold_count }),
-      list.map(satchel, fn(change) { change.material_id }),
-      list.map(satchel, fn(change) { change.held }),
-      list.map(satchel, fn(change) { change.after }),
-      columns.grown_guids,
-      columns.grown_item2_ids,
-      columns.grown_held_counts,
-      columns.grown_new_counts,
-      columns.made_item2_ids,
-      columns.made_locations,
-      columns.made_bag_indexes,
-      columns.made_stack_counts,
-      columns.made_words.random_stats,
-      columns.made_words.charges,
-      columns.made_words.item_flags,
-      columns.made_words.expires_at_unix_ms,
+    craft_statement(
+      connection:,
+      account_id:,
+      character_id:,
+      session_epoch:,
+      tradeskill_id:,
+      experience:,
+      experience_after:,
+      taken:,
+      satchel:,
+      placed:,
     )
   })
-  |> items_answer(saved: fn(rows) {
-    store.StacksMade(
-      made: list.filter_map(rows, fn(row) {
-        made_item(
-          item_guid: row.item_guid,
-          item2_id: row.item2_id,
-          location: row.location,
-          bag_index: row.bag_index,
-          stack_count: row.stack_count,
-          random_stats: row.random_stats,
-          charges: row.charges,
-          item_flags: row.item_flags,
-          expires_at_unix_ms: row.expires_at_unix_ms,
-        )
-      }),
+  |> items_answer(saved: fn(rows) { store.StacksMade(made: made_items(rows)) })
+}
+
+/// craft_item.sql on a transaction's connection: the materials of `taken` and `satchel` and the
+/// items of `placed` and the experience.
+fn craft_statement(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  session_epoch session_epoch: store.SessionEpoch,
+  tradeskill_id tradeskill_id: Int,
+  experience experience: Int,
+  experience_after experience_after: Int,
+  taken taken: List(store.SoldStack),
+  satchel satchel: List(store.MaterialChange),
+  placed placed: List(store.Placed),
+) -> Result(pog.Returned(sql.CraftItemRow), pog.QueryError) {
+  let columns = stack_columns(placed:)
+  sql.craft_item(
+    connection,
+    character_id,
+    account_id,
+    store.session_epoch_number(session_epoch),
+    tradeskill_id,
+    experience,
+    experience_after,
+    list.map(taken, fn(stack) { stack.item_guid }),
+    list.map(taken, fn(stack) { stack.location }),
+    list.map(taken, fn(stack) { stack.held_count }),
+    list.map(taken, fn(stack) { stack.sold_count }),
+    list.map(satchel, fn(change) { change.material_id }),
+    list.map(satchel, fn(change) { change.held }),
+    list.map(satchel, fn(change) { change.after }),
+    columns.grown_guids,
+    columns.grown_item2_ids,
+    columns.grown_held_counts,
+    columns.grown_new_counts,
+    columns.made_item2_ids,
+    columns.made_locations,
+    columns.made_bag_indexes,
+    columns.made_stack_counts,
+    columns.made_words.random_stats,
+    columns.made_words.charges,
+    columns.made_words.item_flags,
+    columns.made_words.expires_at_unix_ms,
+  )
+}
+
+/// The stacks craft_item.sql made, as the rows it returned give them.
+fn made_items(rows: List(sql.CraftItemRow)) -> List(HeldItem) {
+  list.filter_map(rows, fn(row) {
+    made_item(
+      item_guid: row.item_guid,
+      item2_id: row.item2_id,
+      location: row.location,
+      bag_index: row.bag_index,
+      stack_count: row.stack_count,
+      random_stats: row.random_stats,
+      charges: row.charges,
+      item_flags: row.item_flags,
+      expires_at_unix_ms: row.expires_at_unix_ms,
     )
   })
 }
@@ -4483,11 +4725,28 @@ fn items_answer(
   attempted: Result(List(row), Failure),
   saved saved: fn(List(row)) -> ItemsAnswer,
 ) -> Result(ItemsAnswer, Nil) {
+  rows_answer(
+    attempted,
+    saved: fn(first, rest) { saved([first, ..rest]) },
+    not_saved: ItemsNotSaved,
+    refused: SaveRefused,
+  )
+}
+
+/// The answer to a request from what its statement gave: `not_saved` for no row, `saved` of the
+/// rows otherwise, `refused` of the constraint a check or a unique key broke, and `Error(Nil)`
+/// for the database being away.
+fn rows_answer(
+  attempted: Result(List(row), Failure),
+  saved saved: fn(row, List(row)) -> answer,
+  not_saved not_saved: answer,
+  refused refused: fn(String) -> answer,
+) -> Result(answer, Nil) {
   case attempted {
-    Ok([]) -> Ok(ItemsNotSaved)
-    Ok(rows) -> Ok(saved(rows))
+    Ok([]) -> Ok(not_saved)
+    Ok([first, ..rest]) -> Ok(saved(first, rest))
     Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) -> Ok(SaveRefused(constraint:))
+    Error(Refused(constraint:, ..)) -> Ok(refused(constraint))
     Error(Unexpected(error:)) -> unit_of_work.exit_with(error)
   }
 }
@@ -4978,6 +5237,11 @@ fn load_character(
           sql.load_character_tradeskills(connection, character_id)
         }),
       )
+      use current_craft_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_current_craft(connection, character_id)
+        }),
+      )
       use achievement_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_achievements(connection, character_id)
@@ -5050,6 +5314,7 @@ fn load_character(
             taxi_nodes: taxi_node_rows.rows,
             reward_tracks: reward_track_rows.rows,
             tradeskills: tradeskill_rows.rows,
+            current_crafts: current_craft_rows.rows,
             achievements: achievement_rows.rows,
             path_missions: path_mission_rows.rows,
             titles: title_rows.rows,
@@ -5083,6 +5348,7 @@ fn load_character(
         taxi_nodes: taxi_node_rows,
         reward_tracks: reward_track_rows,
         tradeskills: tradeskill_rows,
+        current_crafts: current_craft_rows,
         achievements: achievement_rows,
         path_missions: path_mission_rows,
         titles: title_rows,
@@ -5191,6 +5457,18 @@ fn load_character(
           account_currency_rows,
           held_account_currency,
         ),
+        current_craft: current_craft_rows
+          |> list.first
+          |> option.from_result
+          |> option.map(fn(row) {
+            store.CurrentCraft(
+              craft_id: row.craft_id,
+              tradeskill_schematic2_id: row.tradeskill_schematic2_id,
+              craft_count: row.craft_count,
+              additive_count: row.additive_count,
+              marker: grid_point.new(x: row.marker_x, y: row.marker_y),
+            )
+          }),
         tradeskills: list.map(tradeskill_rows, fn(row) {
           store.HeldTradeskill(
             tradeskill_id: row.tradeskill_id,
@@ -5276,6 +5554,7 @@ type LoadRow {
     taxi_nodes: List(sql.LoadCharacterTaxiNodesRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(sql.LoadCharacterTradeskillsRow),
+    current_crafts: List(sql.LoadCurrentCraftRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
     path_missions: List(sql.LoadCharacterPathMissionsRow),
     titles: List(sql.LoadCharacterTitlesRow),
