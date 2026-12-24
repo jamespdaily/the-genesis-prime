@@ -9,11 +9,16 @@ pub type Feature {
   Trade
 }
 
-/// A fact of the unit that a feature reads for a message.
+/// A fact about the unit that a rule of the character reads.
 pub type Fact {
+  /// The units the player has in view.
   PictureFact
+  /// Whether the player is alive, and how.
   LifeFact
+  /// Where the player is.
   PlaceFact
+  /// What controls the player's own unit: whether the client moves it, and the
+  /// crowd control states it is held in.
   ControlFact
 }
 

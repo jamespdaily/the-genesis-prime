@@ -25,11 +25,13 @@
 
 import data/message/client_message_test
 import genesis_prime/connection/intent
+import genesis_prime/data/message/client_route.{
+  ControlFact, LifeFact, PictureFact, PlaceFact,
+}
 import genesis_prime/link/intent/reader
 import genesis_prime/link/routing.{
   AtCharacterSelect, AtWorld, BeforeHelloReply, Character, CharacterAfterUnit,
-  ControlFact, InsideWorldMessage, LifeFact, Link, OnItsOwn, PictureFact,
-  PlaceFact, Unit,
+  InsideWorldMessage, Link, OnItsOwn, Unit,
 }
 import genesis_prime/platform/socket/client_refusal.{Unwritten}
 import gleam/int

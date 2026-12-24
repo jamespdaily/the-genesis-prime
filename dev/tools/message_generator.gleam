@@ -667,17 +667,11 @@ fn client_route_module(messages: List(Message)) -> String {
         "  " <> message_schema.type_name(feature.0)
       }),
       ["}", ""],
-      ["/// A fact of the unit that a feature reads for a message."],
+      ["/// A fact about the unit that a rule of the character reads."],
       ["pub type Fact {"],
-      list.map(
-        [
-          message_schema.PictureFact,
-          message_schema.LifeFact,
-          message_schema.PlaceFact,
-          message_schema.ControlFact,
-        ],
-        fn(fact) { "  " <> fact_name(fact) },
-      ),
+      list.flat_map(facts, fn(fact) {
+        list.append(wrap("  ///", fact.1), ["  " <> fact_name(fact.0)])
+      }),
       ["}", ""],
       [
         "/// One message, the feature that takes it and the unit facts it reads.",
@@ -713,6 +707,17 @@ fn client_route_module(messages: List(Message)) -> String {
     ]),
   )
 }
+
+/// The unit facts, each with what its variant says of it.
+const facts = [
+  #(message_schema.PictureFact, "The units the player has in view."),
+  #(message_schema.LifeFact, "Whether the player is alive, and how."),
+  #(message_schema.PlaceFact, "Where the player is."),
+  #(
+    message_schema.ControlFact,
+    "What controls the player's own unit: whether the client moves it, and the crowd control states it is held in.",
+  ),
+]
 
 /// The generated name of a unit fact.
 fn fact_name(fact: Fact) -> String {

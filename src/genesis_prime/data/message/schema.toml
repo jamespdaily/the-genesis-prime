@@ -10,7 +10,8 @@
 #                                      place and control; left out when it reads none
 # The generator writes its reader and its route. The feature's rule decides it, in the arm the
 # compiler asks for, and the rule's test holds one sample of the client's bytes written by hand,
-# which checks the layout a second time.
+# which checks the layout a second time. No check asks for that sample: without it, a wrong field
+# width here passes every test.
 
 [[message]]
 id = 0x0003

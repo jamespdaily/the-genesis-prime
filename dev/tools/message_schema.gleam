@@ -246,6 +246,8 @@ pub type SchemaError {
   /// A message's direction is none of `client_to_server`, `server_to_client`
   /// and `both`.
   UnknownDirection(message: String, direction: String)
+  /// A message's entry holds a key that is none of an entry's, such as a misspelt one.
+  UnknownKey(message: String, key: String)
   /// A message that no client sends names a feature.
   RouteOfServerMessage(message: String)
   /// A key of a message's route holds a word that is none of its words.
@@ -594,11 +596,25 @@ fn check_values_types(
   |> result.replace(Nil)
 }
 
+/// The keys a message's entry may hold.
+const message_keys = [
+  "id", "name", "direction", "feature", "process", "reads", "evidence",
+  "summary", "gaps", "fields",
+]
+
 fn parse_message(
   table: Dict(String, Toml),
   record_names: List(String),
 ) -> Result(Message, SchemaError) {
   use name <- result.try(string_of(table:, owner: "message", key: "name"))
+  use Nil <- result.try(
+    case
+      list.find(dict.keys(table), fn(key) { !list.contains(message_keys, key) })
+    {
+      Ok(key) -> Error(UnknownKey(message: name, key:))
+      Error(Nil) -> Ok(Nil)
+    },
+  )
   use id <- result.try(int_of(table:, owner: name, key: "id"))
   use direction_name <- result.try(string_of(
     table:,
@@ -1326,6 +1342,7 @@ pub fn describe(error: SchemaError) -> String {
     UnknownKind(field:, kind:) -> field <> " has the unknown kind " <> kind
     UnknownDirection(message:, direction:) ->
       message <> " has the unknown direction " <> direction
+    UnknownKey(message:, key:) -> message <> " has the unknown key " <> key
     RouteOfServerMessage(message:) ->
       message <> " names a feature, and no client sends it"
     UnknownRouteWord(message:, key:, word:) ->

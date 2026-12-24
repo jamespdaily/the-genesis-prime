@@ -431,7 +431,10 @@ pub type Rule {
   QuestViewBuilder
   /// A character feature's `take` reads a unit fact no row taken after the unit names;
   /// `rows` are the owner and `reads` of each routing row the feature's messages have.
-  UnitFacts(feature: String, rows: List(#(routing.Owner, List(routing.Fact))))
+  UnitFacts(
+    feature: String,
+    rows: List(#(routing.Owner, List(client_route.Fact))),
+  )
   /// The rule module of an owner decodes no client message and names no decode error.
   NoDecode(owner: routing.Owner, enforced: List(routing.Owner))
   /// A service started without `directory: service.no_asks,`, whose module is no asker.
@@ -1036,7 +1039,7 @@ fn view_builder_breaches(files files: List(SourceFile)) -> List(Breach) {
 /// breach.
 fn unit_facts_breaches(
   file file: SourceFile,
-  rows rows: List(#(routing.Owner, List(routing.Fact))),
+  rows rows: List(#(routing.Owner, List(client_route.Fact))),
 ) -> List(Breach) {
   case list.any(rows, fn(row) { is_the_characters(row.0) }) {
     False -> []
@@ -1089,28 +1092,28 @@ fn is_a_take(name: String) -> Bool {
 fn facts_taken(
   function: glance.Function,
   body body: String,
-) -> List(#(routing.Fact, String)) {
+) -> List(#(client_route.Fact, String)) {
   list.flat_map(function.parameters, fn(parameter) {
     case parameter.label {
-      Some("picture") -> [#(routing.PictureFact, "picture")]
+      Some("picture") -> [#(client_route.PictureFact, "picture")]
       Some("facts") ->
         list.flatten([
-          [#(routing.PictureFact, "facts")],
+          [#(client_route.PictureFact, "facts")],
           case string.contains(body, "facts.life") {
-            True -> [#(routing.LifeFact, "life of the facts")]
+            True -> [#(client_route.LifeFact, "life of the facts")]
             False -> []
           },
           case string.contains(body, "facts.place") {
-            True -> [#(routing.PlaceFact, "place of the facts")]
+            True -> [#(client_route.PlaceFact, "place of the facts")]
             False -> []
           },
           case string.contains(body, "facts.control") {
-            True -> [#(routing.ControlFact, "control of the facts")]
+            True -> [#(client_route.ControlFact, "control of the facts")]
             False -> []
           },
         ])
-      Some("life") -> [#(routing.LifeFact, "life")]
-      Some("place") -> [#(routing.PlaceFact, "place")]
+      Some("life") -> [#(client_route.LifeFact, "life")]
+      Some("place") -> [#(client_route.PlaceFact, "place")]
       _ -> []
     }
   })

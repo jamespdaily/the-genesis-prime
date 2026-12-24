@@ -61,7 +61,9 @@ import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_default_attack
 import genesis_prime/data/message/client_option
-import genesis_prime/data/message/client_route
+import genesis_prime/data/message/client_route.{
+  type Fact, ControlFact, LifeFact, PictureFact, PlaceFact,
+}
 import genesis_prime/data/message/client_set_target
 import genesis_prime/data/message/client_side_interaction_result
 import genesis_prime/data/message/combat_log_flag
@@ -374,19 +376,6 @@ pub type Owner {
   /// The character's rule for a message that reads the unit's facts: the unit takes it
   /// first, reads the facts at that moment and forwards it with them (`Forwarded`).
   CharacterAfterUnit
-}
-
-/// A fact about the unit that a rule of the character reads.
-pub type Fact {
-  /// The units the player has in view.
-  PictureFact
-  /// Whether the player is alive, and how.
-  LifeFact
-  /// Where the player is.
-  PlaceFact
-  /// What controls the player's own unit: whether the client moves it, and the crowd control
-  /// states it is held in.
-  ControlFact
 }
 
 /// A message's feature with its owner and the unit facts its rule reads.
@@ -1408,26 +1397,26 @@ pub fn placed(
   result.map(find(arrival:, message_id:), placed_of)
 }
 
-/// The row of the message with this id, arriving this way. A row is made only for the message
-/// asked about, since every message of a client comes through here.
+/// The row of the message with this id, arriving this way. The table comes first, since it holds
+/// the moves, which a client sends most.
 fn find(
   arrival arrival: Arrival,
   message_id message_id: Int,
 ) -> Result(Row, Nil) {
-  list.find(client_route.after_unit, fn(route) {
-    arrival == InsideWorldMessage && route.message_id == message_id
+  list.find(table, fn(row) {
+    row.message_id == message_id && row.arrival == arrival
   })
-  |> result.map(after_unit_row)
   |> result.lazy_or(fn() {
-    list.find(table, fn(row) {
-      row.message_id == message_id && row.arrival == arrival
+    list.find(client_route.after_unit, fn(route) {
+      arrival == InsideWorldMessage && route.message_id == message_id
     })
+    |> result.map(after_unit_row)
   })
 }
 
-/// Every row: those of the messages that name their feature, then the table's.
+/// Every row: the table's, then those of the messages that name their feature.
 fn rows() -> List(Row) {
-  list.append(list.map(client_route.after_unit, after_unit_row), table)
+  list.append(table, list.map(client_route.after_unit, after_unit_row))
 }
 
 /// The row of a message the schema gives to its feature after the unit: the client sends it
@@ -1441,14 +1430,7 @@ fn after_unit_row(route: client_route.Route) -> Row {
     arrival: InsideWorldMessage,
     feature: Trade,
     owner: CharacterAfterUnit,
-    reads: list.map(route.reads, fn(fact) {
-      case fact {
-        client_route.PictureFact -> PictureFact
-        client_route.LifeFact -> LifeFact
-        client_route.PlaceFact -> PlaceFact
-        client_route.ControlFact -> ControlFact
-      }
-    }),
+    reads: route.reads,
     taken_in: [AtWorld],
   )
 }

@@ -1261,11 +1261,8 @@ pub fn a_value_the_client_sends_and_the_server_writes_back_has_one_width_both_wa
 }
 
 fn routed_schema(keys: String, direction: String) -> String {
-  "[[message]]\nid = 0x0001\nname = \"planted\"\ndirection = \""
-  <> direction
-  <> "\"\n"
-  <> keys
-  <> "evidence = \"x\"\nsummary = \"a planted message\"\nfields = []\n\n[[record]]\nname = \"planted_record\"\nevidence = \"x\"\nsummary = \"a planted record\"\nfields = []\n"
+  schema_with_gaps(keys, "")
+  |> string.replace("client_to_server", direction)
 }
 
 pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Nil {
@@ -1305,4 +1302,6 @@ pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Ni
     == Error(message_schema.UnknownRouteWord("planted", "reads", "lfe"))
   assert read(feature <> process <> "reads = \"life\"\n", sent)
     == Error(WrongTypeOfKey("planted", "reads"))
+  assert read(feature <> process <> "read = [\"life\"]\n", sent)
+    == Error(message_schema.UnknownKey("planted", "read"))
 }

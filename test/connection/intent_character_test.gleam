@@ -46,6 +46,7 @@ import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
 import genesis_prime/data/message/challenge_choice.{ChallengeChoice}
 import genesis_prime/data/message/character_info_request.{CharacterInfoRequest}
 import genesis_prime/data/message/client_message
+import genesis_prime/data/message/client_route
 import genesis_prime/data/message/daily_login_rewards_request.{
   DailyLoginRewardsRequest,
 }
@@ -1266,8 +1267,8 @@ pub fn take_and_vacuum_routing_and_intent_rows_test() -> Nil {
         <> " is decided by the character after the unit read the facts"
       }
     assert list.length(routed.reads) == 2
-      && list.contains(routed.reads, routing.LifeFact)
-      && list.contains(routed.reads, routing.PlaceFact)
+      && list.contains(routed.reads, client_route.LifeFact)
+      && list.contains(routed.reads, client_route.PlaceFact)
       as {
         "0x"
         <> named
