@@ -28,8 +28,8 @@ pub type Direction {
 }
 
 /// One message: its number, its name, which way it travels, the fact-file key
-/// of its record, a sentence on what the client does with it and the `Gap`s of its
-/// codec.
+/// of its record, a sentence on what the client does with it, the `Route` of one
+/// that names its feature, and the `Gap`s of its codec.
 pub type Message {
   Message(
     id: Int,
@@ -37,9 +37,26 @@ pub type Message {
     direction: Direction,
     evidence: String,
     summary: String,
+    route: Option(Route),
     gaps: List(Gap),
     fields: List(Field),
   )
+}
+
+/// Who takes a message of the client: the feature it joins (`feature`, in snake
+/// case) and the facts of the unit the feature reads for it (`reads`, none when
+/// the key is absent). The entry's `process` is not held, since it takes one
+/// word, `character_after_unit`.
+pub type Route {
+  Route(feature: String, reads: List(Fact))
+}
+
+/// A fact of the unit that a feature reads for a message.
+pub type Fact {
+  PictureFact
+  LifeFact
+  PlaceFact
+  ControlFact
 }
 
 /// A part of a message body that has fields of its own and repeats in an
@@ -229,6 +246,10 @@ pub type SchemaError {
   /// A message's direction is none of `client_to_server`, `server_to_client`
   /// and `both`.
   UnknownDirection(message: String, direction: String)
+  /// A message that no client sends names a feature.
+  RouteOfServerMessage(message: String)
+  /// A key of a message's route holds a word that is none of its words.
+  UnknownRouteWord(message: String, key: String, word: String)
   /// An array field names a record the schema does not hold.
   UnknownRecord(field: String, record: String)
   /// A field is counted by a field that is not an array before it in the same
@@ -602,7 +623,16 @@ fn parse_message(
     True -> Error(WholeFramesInMessage(message: name))
     False -> Ok(Nil)
   })
-  Ok(Message(id:, name:, direction:, evidence:, summary:, gaps:, fields:))
+  Ok(Message(
+    id:,
+    name:,
+    direction:,
+    evidence:,
+    summary:,
+    route: None,
+    gaps:,
+    fields:,
+  ))
 }
 
 fn parse_record(
@@ -1235,6 +1265,10 @@ pub fn describe(error: SchemaError) -> String {
     UnknownKind(field:, kind:) -> field <> " has the unknown kind " <> kind
     UnknownDirection(message:, direction:) ->
       message <> " has the unknown direction " <> direction
+    RouteOfServerMessage(message:) ->
+      message <> " names a feature, and no client sends it"
+    UnknownRouteWord(message:, key:, word:) ->
+      message <> " has the unknown " <> key <> " " <> word
     UnknownRecord(field:, record:) ->
       field <> " names the record " <> record <> ", which the schema lacks"
     UnknownCountField(field:, counted_by:) ->

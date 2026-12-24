@@ -1247,3 +1247,50 @@ pub fn a_value_the_client_sends_and_the_server_writes_back_has_one_width_both_wa
       }
   })
 }
+
+fn routed_schema(keys: String, direction: String) -> String {
+  "[[message]]\nid = 0x0001\nname = \"planted\"\ndirection = \""
+  <> direction
+  <> "\"\n"
+  <> keys
+  <> "evidence = \"x\"\nsummary = \"a planted message\"\nfields = []\n\n[[record]]\nname = \"planted_record\"\nevidence = \"x\"\nsummary = \"a planted record\"\nfields = []\n"
+}
+
+pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  let read = fn(keys, direction) {
+    message_schema.parse(routed_schema(keys, direction))
+    |> result.map(fn(schema) {
+      list.map(schema.messages, fn(message) { message.route })
+    })
+  }
+  let feature = "feature = \"planted\"\n"
+  let process = "process = \"character_after_unit\"\n"
+  let reads = "reads = [\"picture\", \"life\", \"place\", \"control\"]\n"
+  let sent = "client_to_server"
+  assert read(feature <> process <> reads, sent)
+    == Ok([
+      Some(
+        message_schema.Route(feature: "planted", reads: [
+          message_schema.PictureFact,
+          message_schema.LifeFact,
+          message_schema.PlaceFact,
+          message_schema.ControlFact,
+        ]),
+      ),
+    ])
+  assert read(feature <> process, sent)
+    == Ok([Some(message_schema.Route(feature: "planted", reads: []))])
+  assert read("", sent) == Ok([None])
+  assert read(feature <> process, "server_to_client")
+    == Error(message_schema.RouteOfServerMessage("planted"))
+  assert read(process, sent) == Error(MissingKey("planted", "feature"))
+  assert read(reads, sent) == Error(MissingKey("planted", "feature"))
+  assert read(feature, sent) == Error(MissingKey("planted", "process"))
+  assert read(feature <> "process = \"character\"\n", sent)
+    == Error(message_schema.UnknownRouteWord("planted", "process", "character"))
+  assert read(feature <> process <> "reads = [\"lfe\"]\n", sent)
+    == Error(message_schema.UnknownRouteWord("planted", "reads", "lfe"))
+  assert read(feature <> process <> "reads = \"life\"\n", sent)
+    == Error(WrongTypeOfKey("planted", "reads"))
+}
