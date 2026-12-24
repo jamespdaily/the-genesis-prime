@@ -774,15 +774,19 @@ fn alternatives_arm(
     [first, ..others] ->
       case string.length(one) <= width {
         True -> [one]
-        False -> {
-          let lines = [
-            "    " <> first,
-            ..list.map(others, fn(p) { "    | " <> p })
-          ]
-          let assert [last, ..earlier] = list.reverse(lines)
-            as "the patterns have a first line"
-          list.reverse([last <> " -> " <> body, ..earlier])
-        }
+        False ->
+          list.index_map(
+            [
+              "    " <> first,
+              ..list.map(others, fn(other) { "    | " <> other })
+            ],
+            fn(line, index) {
+              case index == list.length(others) {
+                True -> line <> " -> " <> body
+                False -> line
+              }
+            },
+          )
       }
   }
 }
