@@ -28,6 +28,9 @@ import genesis_prime/platform/step/step.{ConnectionId, WatchId}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/unit/copy
+import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/player/copies
 import gleam/list
 import gleam/option.{Some}
 import support/character_rule_driver_support as driver
@@ -63,7 +66,8 @@ fn frames(effects: List(Effect)) -> List(Frame) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Send(frame:) -> Ok(frame)
-      group.Log(..) | Shell(..) | group.Chats(..) -> Error(Nil)
+      group.Log(..) | Shell(..) | group.Chats(..) | group.CopiesToUnit(..) ->
+        Error(Nil)
     }
   })
 }
@@ -72,7 +76,8 @@ fn shell(effects: List(Effect)) -> List(ShellEffect) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Shell(effect:) -> Ok(effect)
-      group.Log(..) | Send(..) | group.Chats(..) -> Error(Nil)
+      group.Log(..) | Send(..) | group.Chats(..) | group.CopiesToUnit(..) ->
+        Error(Nil)
     }
   })
 }
@@ -479,7 +484,8 @@ pub fn group_feature_tell_with_no_service_is_not_delivered_test() -> Nil {
       assert list.any(effects, fn(effect) {
         case effect {
           group.Log(..) -> True
-          Send(..) | Shell(..) | group.Chats(..) -> False
+          Send(..) | Shell(..) | group.Chats(..) | group.CopiesToUnit(..) ->
+            False
         }
       })
         as "and the request that was dropped is logged"
@@ -544,4 +550,116 @@ pub fn group_feature_service_crash_closes_the_join_request_shown_test() -> Nil {
       groups_rule.RequestResult(name: "Cy", result: group_result.ExpiredInvitee),
     )
   assert lost_with(expired) == [] as "it ran out"
+}
+
+/// The group ids the feature copies to the unit.
+fn copied(effects: List(Effect)) -> List(Int) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      group.CopiesToUnit(group_id:) -> Ok(group_id)
+      group.Log(..) | Send(..) | Shell(..) | group.Chats(..) -> Error(Nil)
+    }
+  })
+}
+
+/// The revision and group id of each group copy the outs send the unit.
+fn group_copies(outs: List(character_rule.Out)) -> List(#(Int, Int)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.ToUnit(unit_message.Copy(
+        revision:,
+        change: copy.GroupChanged(group_id:),
+        ..,
+      )) -> Ok(#(revision, group_id))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The group 3 of the players 1 and 2, which the player 1 leads.
+fn roster_of_three() -> groups_rule.Roster {
+  groups_rule.Roster(
+    group: groups_rule.GroupId(3),
+    leader: groups.id(1),
+    max_size: 5,
+    members: [groups.leader(1), groups.member(2)],
+  )
+}
+
+pub fn each_group_change_copies_the_group_to_the_unit_test() -> Nil {
+  use <- owned_test.run(5000)
+  let delivered = fn(state, delivery) {
+    group.delivered(
+      group: state,
+      addressed: Addressed(to: groups.id(1), delivery:),
+    )
+  }
+  let #(joined, effects) =
+    delivered(up(1), groups_rule.Joined(roster: roster_of_three()))
+  assert copied(effects) == [3] as "Joined copies the group id"
+  list.each(
+    [
+      group_remove_reason.Left,
+      group_remove_reason.Disband,
+      group_remove_reason.Kicked,
+      group_remove_reason.RemovedByServer,
+    ],
+    fn(reason) {
+      let #(_, effects) =
+        delivered(
+          joined,
+          groups_rule.Left(group: groups_rule.GroupId(3), reason:),
+        )
+      assert #(reason, copied(effects)) == #(reason, [0])
+    },
+  )
+  let grouped = group.State(..watched(77), group: Some(groups_rule.GroupId(3)))
+  let assert Ok(#(_, lost)) =
+    group.watch_ended(group: grouped, watch: WatchId(77), end: step.Crashed)
+    as "the service's watch is the feature's"
+  assert copied(lost) == [0] as "a lost service takes the player out too"
+}
+
+pub fn a_group_copy_older_than_the_unit_changes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(entry, rules) = driver.a_medic_at(level: 3)
+  let realm = friendship_support.realm()
+  let me =
+    Identity(
+      realm_id: realm,
+      character_id: store.character_id_number(
+        id: entry.character.loaded.character_id,
+      ),
+    )
+  let delivered = fn(delivery) {
+    character_message.GroupDelivered(Addressed(to: me, delivery:))
+  }
+  let #(state, joined) =
+    driver.steps(state: entry.character, rules:, messages: [
+      character_message.GroupEntered(own_realm: realm),
+      delivered(groups_rule.Joined(roster: roster_of_three())),
+    ])
+  assert group_copies(joined) == [#(1, 3)] as "the unit is copied the group"
+
+  // A map change: the next unit starts with the group and the revision of its copy, so a
+  // copy made before it is older than the unit and one made after it is newer.
+  let #(moved, unit, _) =
+    world_entry_support.rejoined(character: state, entered: entry.unit)
+  assert unit.unit.group_id == 3 && unit.copies.revisions.group == 1
+    as "the start carries the group and its revision"
+  assert copies.take(
+      copies: unit.copies,
+      revision: 1,
+      change: copy.GroupChanged(group_id: 0),
+    )
+    == copies.Stale(held: 1)
+  let #(_, left) =
+    driver.steps(state: moved, rules:, messages: [
+      delivered(groups_rule.Left(
+        group: groups_rule.GroupId(3),
+        reason: group_remove_reason.Left,
+      )),
+    ])
+  assert group_copies(left) == [#(2, 0)]
+    as "the next change is above what the new unit holds"
 }

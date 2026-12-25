@@ -694,6 +694,14 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Told",
+      variants: ["GroupChanged"],
+      cover: Owner(
+        "map/map_ring_test.the_map_takes_a_group_from_its_own_units_only_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
       variants: ["Ready"],
       cover: Owner(
         "map/map_ring_test.a_player_that_wakes_before_its_ready_is_only_marked_and_ready_sends_approached_to_each_ring_test",

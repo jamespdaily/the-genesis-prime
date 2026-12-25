@@ -256,6 +256,8 @@ pub type Attacker {
     /// Whether the unit is in the TargetGroup row of the id given (`shown.in_group` over the
     /// picture the strike selects from).
     in_group: fn(Int, Int) -> Bool,
+    /// The group the unit is in, 0 for none.
+    group_id: Int,
   )
 }
 

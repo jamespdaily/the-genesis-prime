@@ -8,6 +8,7 @@
 ////   answer carries back.
 //// - 0x42B with the disband bit 0 leaves and 1 disbands (`LeaveGroup` 0x140743070).
 
+import bots/bot_frames
 import bots/game_client.{type Game}
 import bots/group_bot
 import genesis_prime/data/message/create_result
@@ -17,10 +18,15 @@ import genesis_prime/data/message/group_join
 import genesis_prime/data/message/group_join_request
 import genesis_prime/data/message/group_left
 import genesis_prime/data/message/group_remove_reason.{Disband, Left}
+import genesis_prime/data/message/unit_group_changed
+import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/erlang/process
+import gleam/int
 import gleam/list
 import support/driven_time
 import support/game_wire_support.{
-  create_request, created_result, in_select, new_player, plays, start,
+  TwoEntered, create_request, created_result, in_select, new_player, plays,
+  read_settled, start, two_players_enter,
 }
 import support/login_support
 import tools/owned_test
@@ -129,5 +135,106 @@ pub fn whole_server_group_bots_invite_accept_leave_test() -> Nil {
   game_client.close(game: cy)
   game_client.close(game: zed)
   game_client.close(game: ab)
+  login_support.stop(started)
+}
+
+/// The unit id and group id of each 0x936 among the frames.
+fn groups_told(frames: List(Frame)) -> List(#(Int, Int)) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id == unit_group_changed.message_id {
+      True -> {
+        let assert Ok(message) = unit_group_changed.decode(frame.body)
+          as "0x936 decodes"
+        Ok(#(message.unit_id, message.group_id))
+      }
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// The group ids told of each unit, in the order read, the units in unit id order.
+fn by_unit(told: List(#(Int, Int))) -> List(List(Int)) {
+  list.map(
+    list.sort(list.unique(list.map(told, fn(one) { one.0 })), int.compare),
+    fn(unit_id) {
+      list.filter_map(told, fn(one) {
+        case one.0 == unit_id {
+          True -> Ok(one.1)
+          False -> Error(Nil)
+        }
+      })
+    },
+  )
+}
+
+/// Two players in sight form a group, the first inviting: the group's id, each client's
+/// connection with the bytes it has read, and the units each was told the group of.
+fn two_in_a_group(time time: driven_time.Time) {
+  let TwoEntered(started:, first:, second:, first_have:, second_have:, ..) =
+    two_players_enter(
+      started: login_support.start(time:),
+      first_class: 4,
+      level: 1,
+    )
+  group_bot.invite(game: first, name: "ann qu", realm_name: "")
+  let #(invite, second_have) = invited(game: second, have: second_have)
+  group_bot.accept(game: second, invite_id: invite.invite_id)
+  let #(first_frames, first_have) =
+    read_settled(time:, game: first, have: first_have)
+  let #(second_frames, second_have) =
+    read_settled(time:, game: second, have: second_have)
+  let assert [joined] =
+    bot_frames.decoded(first_frames, group_join.message_id, group_join.decode)
+    as "the inviter is told it is in a group"
+  #(
+    started,
+    joined.group.group_id,
+    #(first, first_have, groups_told(first_frames)),
+    #(second, second_have, groups_told(second_frames)),
+  )
+}
+
+// Whole server: the groups service dying reaches both connections, both units and the map's relay between them, which no layer below holds together
+pub fn a_dead_groups_service_leaves_both_units_with_no_group_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let #(started, group_id, #(first, first_have, _), #(second, second_have, _)) =
+    two_in_a_group(time:)
+  let assert Ok(service) = process.named(started.settings.groups)
+    as "the groups service runs"
+  process.kill(service)
+  let #(first_frames, _) = read_settled(time:, game: first, have: first_have)
+  let #(second_frames, _) = read_settled(time:, game: second, have: second_have)
+  assert group_id != 0
+  assert by_unit(groups_told(first_frames)) == [[0], [0]]
+    as "its own unit and the other's, to the first client"
+  assert by_unit(groups_told(second_frames)) == [[0], [0]]
+    as "its own unit and the other's, to the second client"
+  game_client.close(game: second)
+  game_client.close(game: first)
+  login_support.stop(started)
+}
+
+// Whole server: each player's connection, unit and the map's relay must agree with the groups service on the order of the two changes, over two real connections
+pub fn two_players_form_a_group_in_sight_and_one_leaves_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let #(
+    started,
+    group_id,
+    #(first, first_have, first_told),
+    #(second, second_have, second_told),
+  ) = two_in_a_group(time:)
+  group_bot.leave(game: first, group_id:, disband: 0)
+  let #(first_frames, _) = read_settled(time:, game: first, have: first_have)
+  let #(second_frames, _) = read_settled(time:, game: second, have: second_have)
+  let in_order = [[group_id, 0], [group_id, 0]]
+  assert by_unit(list.append(first_told, groups_told(first_frames))) == in_order
+    as "the first client is told both units' group, then that neither has one"
+  assert by_unit(list.append(second_told, groups_told(second_frames)))
+    == in_order
+    as "and so is the second"
+  game_client.close(game: second)
+  game_client.close(game: first)
   login_support.stop(started)
 }

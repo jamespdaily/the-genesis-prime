@@ -195,6 +195,8 @@ pub type Effect {
   Shell(effect: ShellEffect)
   /// Party chat for the client, which the chat writes as frames (`chat.party_frame`).
   Chats(news: chat.PartyNews)
+  /// The player's group changed, 0 for none: the unit is copied it.
+  CopiesToUnit(group_id: Int)
 }
 
 /// A character that has not entered the world: no group, no invite, nothing watched.

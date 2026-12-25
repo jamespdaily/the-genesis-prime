@@ -3358,6 +3358,7 @@ fn group_decided(
         group.Shell(effect:) -> AsCarried(Grouped(effect:))
         group.Chats(news:) ->
           AsFrame(frame: chat.party_frame(chat: state.chat, news:))
+        group.CopiesToUnit(..) -> AsNothing
       }
     })
   let #(state, written) = writing(state: State(..state, group:), frames:)

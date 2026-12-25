@@ -3102,3 +3102,99 @@ pub fn an_items_child_with_an_area_heals_its_hurt_user_and_a_hurt_ally_test() ->
     == [#(7, [Spell4EffectsId(211_195)])]
     as "the go lists the user as hit by the heal row 211195, which its own cast applies"
 }
+
+/// The player of the picture at (`x`, `z`), `missing` health of its maximum, in the group
+/// `group_id`.
+fn member_at(
+  x x: Float,
+  z z: Float,
+  missing missing: Int,
+  group_id group_id: Int,
+) -> shown.Shown {
+  let assert shown.ShownPlayer(state:) = hurt_at(x:, z:, missing:)
+    as "`hurt_at` is a shown player"
+  shown.ShownPlayer(state: player_state.PlayerState(..state, group_id:))
+}
+
+/// The same player dead.
+fn dead_member_at(x x: Float, z z: Float) -> shown.Shown {
+  let assert shown.ShownPlayer(state:) =
+    member_at(x:, z:, missing: 100, group_id: 7)
+    as "`member_at` is a shown player"
+  shown.ShownPlayer(state: player_state.PlayerState(..state, alive: False))
+}
+
+pub fn a_party_only_area_picks_group_players_in_range_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Emission's heal row aimed at the area alone, the caster a candidate, its valid targets
+  // made bit 16 (the caster's party only), ordered by missing health.
+  let areas = emission_by_health_at_the_area_alone(count: 10)
+  let assert Ok(emission) = dict.get(areas, 58_841)
+    as "Emission is in the areas"
+  let party_only =
+    dict.insert(
+      areas,
+      58_841,
+      spell_area.SpellArea(
+        ..emission,
+        spell: spell_plan.Spell(
+          ..emission.spell,
+          targeting: target_mechanic.Targeting(
+            ..emission.spell.targeting,
+            valid_targets: target_mechanic.valid_same_group_only,
+          ),
+        ),
+      ),
+    )
+  list.each(
+    [
+      #(
+        "in a group: the caster and the member in range",
+        7,
+        [
+          #(32, member_at(x: 0.0, z: -4.0, missing: 900, group_id: 7)),
+          #(33, member_at(x: 0.0, z: -5.0, missing: 4000, group_id: 8)),
+          #(34, member_at(x: 0.0, z: -6.0, missing: 4000, group_id: 0)),
+          #(35, dead_member_at(x: 0.0, z: -7.0)),
+          #(36, member_at(x: 0.0, z: 8.0, missing: 4000, group_id: 7)),
+        ],
+        [32, 7],
+      ),
+      #(
+        "in no group: the caster alone, a player in no group being no member",
+        0,
+        [
+          #(32, member_at(x: 0.0, z: -4.0, missing: 900, group_id: 7)),
+          #(34, member_at(x: 0.0, z: -6.0, missing: 4000, group_id: 0)),
+        ],
+        [7],
+      ),
+    ],
+    fn(row) {
+      let #(reason, group_id, picture, expected) = row
+      let attacker =
+        healer(sight: list.map(picture, fn(entry) { ally(unit_id: entry.0) }))
+      let selection =
+        strike.select(
+          asked: go(primary_target: 7, spell4_id: 58_841),
+          attacker: strike.Attacker(
+            ..attacker,
+            group_id:,
+            vitals: damage.Vitals(
+              health: player_state_support.full_health - 500,
+              max_health: player_state_support.full_health,
+              shield: 0,
+              max_shield: 0,
+            ),
+          ),
+          picture: dict.from_list(picture),
+          areas: party_only,
+          now_ms: 1000,
+        )
+      assert #(reason, selection.area) == #(reason, expected)
+      assert list.map(selection.players, fn(address) { address.unit_id })
+        == expected
+        as reason
+    },
+  )
+}

@@ -1306,6 +1306,7 @@ fn told_by(
     StealthChanged(unit:, stealthed:) ->
       stealth_changed(state:, unit:, stealthed:)
     LifeChanged(unit:, alive:) -> life_changed(state:, unit:, alive:)
+    map_message.GroupChanged(..) -> #(state, Effects([]))
     VisibilityChanged(unit:, hidden:) ->
       visibility_changed(state:, unit:, hidden:, now_ms:)
     Snapshot(unit_id:, life:, by:, generation:, burst:) ->

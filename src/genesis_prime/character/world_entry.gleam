@@ -684,6 +684,7 @@ fn unit_start_of(
     gear: worn,
     path: character.path,
     tradeskill_tiers:,
+    group_id: 0,
     revisions:,
     move_seq: origin.move_seq,
     report_seq: origin.report_seq,
@@ -3033,6 +3034,7 @@ fn attachment(
         title: 0,
         guild: 0,
         tradeskills: 0,
+        group: 0,
       )),
     )
   }

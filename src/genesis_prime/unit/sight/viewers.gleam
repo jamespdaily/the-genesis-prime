@@ -622,6 +622,7 @@ pub fn viewer_takes(
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
     | unit_news.GuildChanged(..)
+    | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> False
   }
@@ -1065,6 +1066,7 @@ pub fn viewer_takes(
         out.Write(connection_frames.unit_title_frame(unit_id:, title_id:)),
       ])
     }
+    unit_news.GroupChanged(..) -> #(entered, [])
     unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(
@@ -1555,6 +1557,7 @@ fn creature_news(
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
     | unit_news.GuildChanged(..)
+    | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> entered
   }
@@ -1649,6 +1652,7 @@ fn life_news(
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
     | unit_news.GuildChanged(..)
+    | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
     | unit_news.HeldCastStarted(..) -> #(entered, [])
   }

@@ -53,6 +53,7 @@ pub type Kind {
   TitleKind
   GuildKind
   TradeskillsKind
+  GroupKind
 }
 
 /// What one copy holds.
@@ -90,6 +91,8 @@ pub type Change {
   /// for its own unit to the player's client, holds both on the record its 0x262 for a later
   /// viewer carries, and tells its viewers `unit_news.GuildChanged`.
   GuildChanged(nameplate: Option(Nameplate))
+  /// The group the player is in (0 for none) after the groups service says so.
+  GroupChanged(group_id: Int)
   /// The tier the client measures for each active tradeskill of the player, by tradeskill id,
   /// whole: what a prerequisite of type 19 reads and what a gather needs. The unit writes
   /// nothing.
@@ -150,6 +153,7 @@ pub type Revisions {
     title: Int,
     guild: Int,
     tradeskills: Int,
+    group: Int,
   )
 }
 
@@ -165,6 +169,7 @@ pub fn revision_of(revisions revisions: Revisions, kind kind: Kind) -> Int {
     TitleKind -> revisions.title
     GuildKind -> revisions.guild
     TradeskillsKind -> revisions.tradeskills
+    GroupKind -> revisions.group
   }
 }
 
@@ -184,6 +189,7 @@ pub fn with_revision(
     TitleKind -> Revisions(..revisions, title: revision)
     GuildKind -> Revisions(..revisions, guild: revision)
     TradeskillsKind -> Revisions(..revisions, tradeskills: revision)
+    GroupKind -> Revisions(..revisions, group: revision)
   }
 }
 
@@ -199,5 +205,6 @@ pub fn kind_of(change change: Change) -> Kind {
     TitleChanged(..) -> TitleKind
     GuildChanged(..) -> GuildKind
     TradeskillsChanged(..) -> TradeskillsKind
+    GroupChanged(..) -> GroupKind
   }
 }

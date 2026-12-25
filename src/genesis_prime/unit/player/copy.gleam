@@ -46,8 +46,9 @@ import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/copy.{
-  type Bars, type Change, BarsChanged, GearChanged, GuildChanged, ItemsChanged,
-  LevelChanged, PathChanged, QuestsChanged, TitleChanged, TradeskillsChanged,
+  type Bars, type Change, BarsChanged, GearChanged, GroupChanged, GuildChanged,
+  ItemsChanged, LevelChanged, PathChanged, QuestsChanged, TitleChanged,
+  TradeskillsChanged,
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -113,7 +114,10 @@ pub fn applied(
         // follows every input (`take.settled`, `visibility_check.checked`) reads the path the
         // same way, so a creature a path gates is shown or hidden by the input that applied
         // the copy. The tradeskill tiers are read by the next press.
-        QuestsChanged(..) | PathChanged(..) | TradeskillsChanged(..) ->
+        QuestsChanged(..)
+        | PathChanged(..)
+        | TradeskillsChanged(..)
+        | GroupChanged(..) ->
           Ok(Copied(state: held, outs: written, standing: False))
         // The title is the unit's record's own: the player's client is told 0x189, each viewer
         // is told by the news, and a viewer or ghost made later reads the record.

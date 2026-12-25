@@ -4310,3 +4310,24 @@ pub fn a_row_at_the_held_position_beside_one_on_the_target_is_placed_apart_test(
   )
     as "the refusal names both rows"
 }
+
+pub fn each_party_only_spell_plans_with_its_party_area_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Defense Grid, Volatile Injection, Emergency Reserves and Empowering Probes hold
+  // Spell4ValidTargets row 3, bitmask 16 (`table_rows -- Spell4ValidTargets 3`): their
+  // caster's party only (`Spell4ValidTargets.targetBitmask`).
+  list.each([54_475, 41_756, 32_358, 41_533], fn(spell4_id) {
+    let area = spell_tables.area_alone(spell4_id:)
+    let valid_targets = area.spell.targeting.valid_targets
+    assert #(spell4_id, valid_targets)
+      == #(spell4_id, target_mechanic.valid_same_group_only)
+    assert #(spell4_id, area.finds_allies) == #(spell4_id, True)
+    assert #(spell4_id, spell_area.finds_players(valid_targets:))
+      == #(spell4_id, True)
+  })
+  assert !list.any(spell_area.gaps(), fn(entry) {
+    string.contains(entry.missing, "54475")
+    || string.contains(entry.missing, "group id 0")
+  })
+    as "no gap still says a party-only area reaches nobody"
+}
