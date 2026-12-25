@@ -4,7 +4,8 @@
 ////   (`genesis_prime/platform/store/store`).
 //// - The server's rules: a mail runs out 30 days after it is made and one with goods then goes
 ////   home to its sender; a paid mail, a payment and a returned mail never run out (Jim's
-////   decision of 2026-12-25); a character holds 200 mails (bezgelor's value), which returns and payments pass.
+////   decision); a character holds 200 mails that have not run out (bezgelor's value), which
+////   returns and payments pass.
 
 import genesis_prime/platform/store/store
 import gleam/erlang/process

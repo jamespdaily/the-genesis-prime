@@ -339,7 +339,8 @@ pub type Take {
 pub type Listing {
   /// The play begins: every due mail is told, since the client ignores one it holds.
   PlayBegins(own_realm: Int)
-  /// A mail was saved for the player: only what the client lacks is told, as new.
+  /// A mail was saved for the player, or the mail timer fired: only what the client lacks is
+  /// told, as new.
   MailCame
 }
 

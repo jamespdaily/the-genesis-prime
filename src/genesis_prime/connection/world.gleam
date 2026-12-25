@@ -366,6 +366,8 @@ pub fn daily_login_due(
 /// - The loot holder: the drops whose corpse's time has run out are taken out of the holder, the
 ///   client is told of each (genesis_prime/character/loot_holder `due`), and the timer starts
 ///   again for the next deadline.
+/// - The mail timer: the inbox is asked of the store again (genesis_prime/character/mail/mail),
+///   and the answer sets the timer for the next moment.
 ///
 /// A firing before the earliest deadline, or after what it was for left, only starts the timer
 /// again.
@@ -391,8 +393,8 @@ pub fn deadline_due(
 /// The effects that start the quest deadline timer for the earliest time limit of the log, the
 /// item expiry timer for the earliest moment a held item runs out and the loot holder timer for
 /// the earliest moment a drop's corpse ends and the challenge timer for the started challenge's
-/// time limit, when no timer runs: at entry and when the claim is
-/// made again.
+/// time limit, when no timer runs, and the mail timer of a player whose mail was listed
+/// (`mail.timer_started`): at entry and when the claim is made again.
 fn stay_timers_started(
   character character: character.State,
   now now: Now,
@@ -447,7 +449,8 @@ fn item_expiry_started(
 }
 
 /// The link paused the character because Sessions went away: the player's save, quest
-/// reset, quest deadline, item expiry and loot holder timers are cancelled until `Resume`. Only a
+/// reset, quest deadline, item expiry, loot holder and mail timers, among the stay's
+/// (`connection_state.stay_timers_cancelled`), are cancelled until `Resume`. Only a
 /// player in the world is paused: a character in an ask, which the shell takes no watch
 /// end in, is a bug; one that holds no player has nothing to pause.
 pub fn paused(
