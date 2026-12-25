@@ -26,7 +26,7 @@ pub fn a_shard_runs_only_the_modules_of_its_list_and_the_shards_hold_every_modul
   use <- owned_test.run(10_000)
   let modules = test_modules()
   assert modules != [] as "the test folder holds test modules"
-  list.each(number_support.counting(from: 1, count: 4), fn(count) {
+  list.each(number_support.counting(from: 1, count: 6), fn(count) {
     let shards = number_support.counting(from: 1, count: count)
     list.each(modules, fn(module) {
       let owners =
