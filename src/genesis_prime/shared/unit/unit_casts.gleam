@@ -245,10 +245,10 @@ pub fn entries_of(
       entry_of(view:, now_ms:) |> result.map(pair.new(view.current, _))
     })
   let in_id_order = list.map(entries, pair.second)
-  let room = encrypted_frame.largest_inner_body() - other_fields_bytes
-  let bytes =
-    list.fold(in_id_order, 0, fn(total, entry) { total + bytes_of(entry) })
-  case list.length(in_id_order) <= most_entries && bytes <= room {
+  let room = { encrypted_frame.largest_inner_body() - other_fields_bytes } * 8
+  let bits =
+    list.fold(in_id_order, 0, fn(total, entry) { total + bits_of(entry) })
+  case list.length(in_id_order) <= most_entries && bits <= room {
     True -> in_id_order
     False -> {
       let #(current, others) = list.partition(entries, pair.first)
@@ -257,7 +257,7 @@ pub fn entries_of(
   }
 }
 
-/// The entries that fit a create's list, taken in order: each that fits the bytes of
+/// The entries that fit a create's list, taken in order: each that fits the bits of
 /// `room` the ones before it left, at most `most_entries`.
 fn fitting(
   entries: List(UnitCreateCast),
@@ -266,23 +266,22 @@ fn fitting(
   let #(_, _, kept) =
     list.fold(entries, #(room, most_entries, []), fn(taken, entry) {
       let #(room, places, kept) = taken
-      let bytes = bytes_of(entry)
-      case bytes <= room && places > 0 {
-        True -> #(room - bytes, places - 1, [entry, ..kept])
+      let bits = bits_of(entry)
+      case bits <= room && places > 0 {
+        True -> #(room - bits, places - 1, [entry, ..kept])
         False -> taken
       }
     })
   list.reverse(kept)
 }
 
-/// The bytes of one entry of `entry_of`, its last one counted whole. It is counted from
-/// the entry's targets and effects, so that no create encodes its casts twice.
-pub fn bytes_of(entry: UnitCreateCast) -> Int {
-  let bits =
-    list.fold(entry.targets, entry_bits, fn(bits, target) {
-      bits + target_bits + effect_bits * list.length(target.effects)
-    })
-  { bits + 7 } / 8
+/// The bits of one entry of `entry_of`: the list packs its entries with none between them.
+/// They are counted from the entry's targets and effects, so that no create encodes its
+/// casts twice.
+pub fn bits_of(entry: UnitCreateCast) -> Int {
+  list.fold(entry.targets, entry_bits, fn(bits, target) {
+    bits + target_bits + effect_bits * list.length(target.effects)
+  })
 }
 
 /// What the client does that the server does not (`gap.Entry`).

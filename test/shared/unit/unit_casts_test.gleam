@@ -788,7 +788,20 @@ pub fn a_create_lists_only_the_casts_that_fit_one_frame_test() -> Nil {
   ]
   assert ids(unit_casts.entries_of(small, now_ms: 0)) == [1, 2, 3]
     as "a list that fits is unchanged: every cast, in cast id order"
-  // 511 casts of 783 bytes, the current one last in id order, and a small one after it.
+  // The server keeps 8,192 of the 131,058 bytes for the create's other fields: the 122,866
+  // left are 982,928 bits, which hold 157 casts of 6,257 bits. Rounded up to 783 bytes each,
+  // only 156 would seem to fit.
+  let full =
+    list.append(
+      list.map(number_support.counting(from: 1, count: 156), fn(cast_id) {
+        holding(cast_id:, effects: 51, current: False)
+      }),
+      [holding(cast_id: 157, effects: 51, current: True)],
+    )
+  assert ids(unit_casts.entries_of(full, now_ms: 0))
+    == number_support.counting(from: 1, count: 157)
+    as "a list that fits by its bits is unchanged"
+  // 511 of the same casts, the current one last in id order, and a small one after it.
   let many =
     list.append(
       list.map(number_support.counting(from: 1, count: 510), fn(cast_id) {
@@ -800,12 +813,11 @@ pub fn a_create_lists_only_the_casts_that_fit_one_frame_test() -> Nil {
       ],
     )
   let kept = unit_casts.entries_of(many, now_ms: 0)
-  // The server keeps 8,192 of the 131,058 bytes for the create's other fields:
-  // 122,866 hold 156 entries of 783 bytes, and the 718 left hold the small one.
+  // 157 of them, the current one first, and the 579 bits left hold the small one's 357.
   assert ids(kept)
     == list.flatten([
       [511],
-      number_support.counting(from: 1, count: 155),
+      number_support.counting(from: 1, count: 156),
       [600],
     ])
   assert connection_support.wraps(widest_create(casts: kept))
@@ -815,9 +827,10 @@ pub fn a_create_lists_only_the_casts_that_fit_one_frame_test() -> Nil {
     as "a create of as many of them as the list counts does not"
 }
 
-pub fn the_bytes_counted_for_a_cast_are_the_bytes_the_codec_writes_test() -> Nil {
+pub fn the_bits_counted_for_a_cast_are_the_bits_the_codec_writes_test() -> Nil {
   use <- owned_test.run(10_000)
-  // Enough targets and effects that a width one bit off changes the bytes.
+  // Enough targets and effects that a width one bit off changes the bytes, which the codec
+  // fills up to a whole one at the end.
   let held = holding(cast_id: 1, effects: 255, current: False)
   let empty = holding(cast_id: 2, effects: 0, current: False)
   let views = [
@@ -836,6 +849,6 @@ pub fn the_bytes_counted_for_a_cast_are_the_bytes_the_codec_writes_test() -> Nil
         |> unit_create_cast.write(entry)
         |> bit_stream.finish
       })
-    assert unit_casts.bytes_of(entry) == bit_array.byte_size(written)
+    assert { unit_casts.bits_of(entry) + 7 } / 8 == bit_array.byte_size(written)
   })
 }
