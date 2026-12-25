@@ -23,7 +23,7 @@ import genesis_prime/data/message/guild_list
 import genesis_prime/data/message/guild_member.{type GuildMember}
 import genesis_prime/data/message/guild_member_change
 import genesis_prime/data/message/guild_message_of_the_day
-import genesis_prime/data/message/guild_operation
+import genesis_prime/data/message/guild_operation.{type GuildOperation}
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
 import genesis_prime/data/message/guild_roster
@@ -95,15 +95,21 @@ fn told(
   frames frames: List(Frame),
   result result: GuildResult,
 ) -> GuildResultNotice {
-  let assert Ok(notice) =
-    bot_frames.decoded(
-      frames,
-      guild_result_notice.message_id,
-      guild_result_notice.decode,
-    )
-    |> list.find(fn(notice) { notice.result == result })
-    as "the result is told"
+  let assert Ok(notice) = notice_of(frames:, result:) as "the result is told"
   notice
+}
+
+/// The first notice of `result` among the frames.
+fn notice_of(
+  frames frames: List(Frame),
+  result result: GuildResult,
+) -> Result(GuildResultNotice, Nil) {
+  bot_frames.decoded(
+    frames,
+    guild_result_notice.message_id,
+    guild_result_notice.decode,
+  )
+  |> list.find(fn(notice) { notice.result == result })
 }
 
 /// Enters the world, and the frames up to the list of guilds, which comes with the service's
@@ -140,10 +146,43 @@ fn says(game: Game, channel_type: Int, channel_id: Int, text: String) -> Nil {
   )
 }
 
-// Whole server: two bots found a guild at the content load's registrar, invite, accept, kick and relog over real sockets, which holds the client's frames, the routing, the connections, the guilds service and the store together as no layer below does
-pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let time = driven_time.new()
+/// The frames up to the first notice of `result`, and the bytes kept.
+fn until_result(
+  time time: Time,
+  game game: Game,
+  have have: BitArray,
+  result result: GuildResult,
+) -> #(List(Frame), BitArray) {
+  await_settled(
+    time:,
+    game:,
+    have:,
+    what: "a result of the guild",
+    found: fn(frames) { notice_of(frames:, result:) != Error(Nil) },
+  )
+}
+
+/// The server with two bots in the world: "Ab Cd", the leader of the guild "Iron Oak" it
+/// founded at the registrar, and "Zed Qu", the member it invited. Each bot comes with the bytes
+/// kept of it.
+type TwoInAGuild {
+  TwoInAGuild(
+    started: login_support.Started,
+    ab: Game,
+    ab_id: Int,
+    ab_have: BitArray,
+    zed: Game,
+    zed_id: Int,
+    zed_have: BitArray,
+    /// The notice that told the founder of its guild.
+    created: GuildResultNotice,
+    /// An operation of the guild that "Ab Cd" asks, on the named character.
+    operate: fn(GuildOperation, String) -> Nil,
+  )
+}
+
+/// Founds the guild at the content load's registrar, and invites and accepts.
+fn two_in_a_guild(time time: Time) -> TwoInAGuild {
   let started =
     game_wire_support.world_on(
       folder:,
@@ -188,11 +227,11 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
   game_client.click(game: ab, unit_id: unit.unit_id, kind: 70)
   guild_bot.found(game: ab, unit_id: unit.unit_id, name: "Iron Oak")
   let #(founded, ab_have) =
-    until(
+    until_result(
       time:,
       game: ab,
       have: ab_have,
-      message_id: guild_result_notice.message_id,
+      result: guild_result.YouCreated,
     )
   let created = told(frames: founded, result: guild_result.YouCreated)
   // The service settles the founder's standing.
@@ -209,11 +248,11 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
 
   operate(guild_operation.Invite, "zed qu")
   let #(sent, ab_have) =
-    until(
+    until_result(
       time:,
       game: ab,
       have: ab_have,
-      message_id: guild_result_notice.message_id,
+      result: guild_result.InviteSent,
     )
   assert told(frames: sent, result: guild_result.InviteSent).name == "Zed Qu"
   let #(shown, zed_have) =
@@ -227,14 +266,42 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
     until(time:, game: zed, have: zed_have, message_id: guild_joined.message_id)
   let _joined = told(frames: joined, result: guild_result.YouJoined)
   let #(news, ab_have) =
-    until(
+    until_result(
       time:,
       game: ab,
       have: ab_have,
-      message_id: guild_result_notice.message_id,
+      result: guild_result.InviteAccepted,
     )
   assert told(frames: news, result: guild_result.InviteAccepted).name
     == "Zed Qu"
+  TwoInAGuild(
+    started:,
+    ab:,
+    ab_id:,
+    ab_have:,
+    zed:,
+    zed_id:,
+    zed_have:,
+    created:,
+    operate:,
+  )
+}
+
+// Whole server: two bots found a guild at the content load's registrar, invite, accept, kick and relog over real sockets, which holds the client's frames, the routing, the connections, the guilds service and the store together as no layer below does
+pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let TwoInAGuild(
+    started:,
+    ab:,
+    ab_id:,
+    ab_have:,
+    zed:,
+    zed_id:,
+    zed_have:,
+    operate:,
+    ..,
+  ) = two_in_a_guild(time:)
 
   operate(guild_operation.Kick, "zed qu")
   let #(news, ab_have) =
@@ -271,29 +338,6 @@ pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
   login_support.stop(started)
 }
 
-/// The frames up to the first notice of `result`, and the bytes kept.
-fn until_result(
-  time time: Time,
-  game game: Game,
-  have have: BitArray,
-  result result: GuildResult,
-) -> #(List(Frame), BitArray) {
-  await_settled(
-    time:,
-    game:,
-    have:,
-    what: "a result of the guild",
-    found: fn(frames) {
-      bot_frames.decoded(
-        frames,
-        guild_result_notice.message_id,
-        guild_result_notice.decode,
-      )
-      |> list.any(fn(notice) { notice.result == result })
-    },
-  )
-}
-
 /// Each member's name and rank, by name.
 fn list_ranks(members: List(GuildMember)) -> List(#(String, Int)) {
   list.map(members, fn(member) { #(member.name, member.rank_index) })
@@ -311,88 +355,21 @@ fn only(
   message
 }
 
-// Whole server: two guild members are promoted, set the message of the day and talk in guild and officer chat over real sockets, then the server restarts and the leader reads the guild and its roster again, which holds the new frames' routing, the guild's chat group, the connections, the service and the store together as no layer below does
+// Whole server: two guild members are promoted, set the message of the day, talk in guild and officer chat and add a rank with its rights over real sockets, then the server restarts and the leader reads the guild and its roster again, which holds the new frames' routing, the guild's chat group, the connections, the service and the store together as no layer below does
 pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
-  let started =
-    game_wire_support.world_on(
-      folder:,
-      tables: character_tables.shared(),
-      time:,
-      tutorial: False,
-    )
-  let pool = pog.named_connection(started.settings.pool.pool_name)
-  let #(ab, ab_id) =
-    new_player_at_level(
-      started:,
-      number: 1,
-      character_name: "Ab Cd",
-      class_id: 4,
-      level: 12,
-    )
-  let #(zed, zed_id) =
-    new_player_at_level(
-      started:,
-      number: 2,
-      character_name: "Zed Qu",
-      class_id: 4,
-      level: 12,
-    )
-  exile(pool:, character: ab_id)
-  exile(pool:, character: zed_id)
-  character_support.move_to(
-    pool:,
-    character_id: ab_id,
-    world_id: 51,
-    world_zone_id: 2546,
-    position: beside,
-  )
-  let #(seen, ab_have) = entered(time:, game: ab, character: ab_id)
-  let assert Ok(unit) =
-    list.find(game_client.creatures_created_in(frames: seen), fn(unit) {
-      unit.creature_id == registrar
-    })
-    as "the registrar is in sight"
-  let #(_, zed_have) = entered(time:, game: zed, character: zed_id)
-  game_client.click(game: ab, unit_id: unit.unit_id, kind: 70)
-  guild_bot.found(game: ab, unit_id: unit.unit_id, name: "Iron Oak")
-  let #(founded, ab_have) =
-    until_result(
-      time:,
-      game: ab,
-      have: ab_have,
-      result: guild_result.YouCreated,
-    )
-  let created = told(frames: founded, result: guild_result.YouCreated)
-  driven_time.advance(time, ms: 1)
-  let operate = fn(operation, name) {
-    guild_bot.operate(
-      game: ab,
-      realm_id: created.realm_id,
-      guild_id: created.guild_id,
-      operation:,
-      name:,
-    )
-  }
-  operate(guild_operation.Invite, "zed qu")
-  let #(_, zed_have) =
-    until(time:, game: zed, have: zed_have, message_id: guild_invite.message_id)
-  guild_bot.accept(game: zed)
-  let #(_, zed_have) =
-    until_result(
-      time:,
-      game: zed,
-      have: zed_have,
-      result: guild_result.YouJoined,
-    )
-  let #(_, ab_have) =
-    until_result(
-      time:,
-      game: ab,
-      have: ab_have,
-      result: guild_result.InviteAccepted,
-    )
+  let TwoInAGuild(
+    started:,
+    ab:,
+    ab_id:,
+    ab_have:,
+    zed:,
+    zed_have:,
+    created:,
+    operate:,
+    ..,
+  ) = two_in_a_guild(time:)
 
   operate(guild_operation.Promote, "zed qu")
   let promoted = fn(frames) {
@@ -445,9 +422,9 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
 
   // Guild chat from the new member, officer chat from the leader.
   let heard = fn(frames) {
-    let line =
-      only(frames:, message_id: chat_line.message_id, decode: chat_line.decode)
-    #(line.channel_type, line.channel_id, line.sender_name)
+    let assert [line] = list.filter_map(frames, game_client.heard_line)
+      as "one line"
+    #(line.channel_type, line.channel_id, line.sender)
   }
   says(zed, 15, created.guild_id, "Hi all")
   let #(_, zed_have) =
@@ -461,7 +438,7 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
     until(time:, game: ab, have: ab_have, message_id: chat_line.message_id)
   assert heard(news) == #(15, created.guild_id, "Zed Qu")
   says(ab, 16, created.guild_id, "Officers only")
-  let #(_, _ab_have) =
+  let #(_, ab_have) =
     until(
       time:,
       game: ab,
@@ -471,6 +448,31 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
   let #(news, _zed_have) =
     until(time:, game: zed, have: zed_have, message_id: chat_line.message_id)
   assert heard(news) == #(16, created.guild_id, "Ab Cd")
+
+  // The client's Save of a new rank sends its name and then its rights, with no answer
+  // waited for. The rights' word has bit 0 clear, since the window builds it from the empty
+  // slot's table (`GuildRoster.lua` `OnRankSettingsSaveBtn`, `0x140696f30`).
+  let of_rank_2 = fn(operation, data, name) {
+    guild_bot.operate_rank(
+      game: ab,
+      realm_id: created.realm_id,
+      guild_id: created.guild_id,
+      operation:,
+      rank: 2,
+      data:,
+      name:,
+    )
+  }
+  of_rank_2(guild_operation.AddRank, 0, "Scout")
+  of_rank_2(guild_operation.ModifyRank, 0x900, "")
+  let #(news, _ab_have) =
+    until_result(
+      time:,
+      game: ab,
+      have: ab_have,
+      result: guild_result.RankModified,
+    )
+  let _created = told(frames: news, result: guild_result.RankCreated)
 
   game_client.close(game: zed)
   game_client.close(game: ab)
@@ -508,6 +510,7 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
   let assert [guild] = list.guilds as "the guild is there"
   assert #(guild.name, guild.member_count, guild.message_of_the_day)
     == #("Iron Oak", 2, "Raid at 8")
+  assert #(guild.rank_3.name, guild.rank_3.permissions) == #("Scout", 0x900)
   guild_bot.operate(
     game: again,
     realm_id: created.realm_id,

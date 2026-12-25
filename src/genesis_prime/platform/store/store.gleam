@@ -738,8 +738,9 @@ pub type GuildChange {
   AddRank(guild: GuildId, rank_index: Int, name: String)
   /// The character removes the rank of the slot.
   RemoveRank(guild: GuildId, rank_index: Int)
-  /// The character sets the rank's rights to the client's `word`, whose bit 0 set means the
-  /// rank is valid: the other way round from a stored word.
+  /// The character sets the rank's rights to the client's `word`. Its bit 0 is the client's
+  /// bValid, set for a rank it holds as valid and clear for a new one (`0x140696f30`); the
+  /// stored word never has it.
   ModifyRank(guild: GuildId, rank_index: Int, word: Int)
   RenameRank(guild: GuildId, rank_index: Int, name: String)
   /// The character moves the member named `name` one rank up.
@@ -763,11 +764,13 @@ pub type GuildChangeDone {
   Disbanded
   /// The guild's ranks after the change.
   RanksChanged(ranks: List(GuildRank))
-  /// The records of the members a promote, a demote, a new leader or a note changed, the one
-  /// the change names first.
-  MembersChanged(members: List(GuildMemberRow))
-  /// The message of the day or the info text is the change's.
-  TextWritten
+  /// The records of the members a promote, a demote, a new leader or a note changed: the one
+  /// the change names, and the leader who passed the lead.
+  MembersChanged(named: GuildMemberRow, others: List(GuildMemberRow))
+  /// The guild's message of the day is now `text`.
+  MessageWritten(text: String)
+  /// The guild's information is now `text`.
+  InfoWritten(text: String)
 }
 
 /// One rank of a guild: its place (0 the leader's), its name and its permission bits.

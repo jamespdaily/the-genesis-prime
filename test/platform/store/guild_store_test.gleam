@@ -723,23 +723,14 @@ pub fn guild_store_delete_refuses_the_leader_and_removes_a_member_test() -> Nil 
   let guild_id =
     guild_store_support.founded(store:, founder: first, name: "Iron Oak")
   guild_store_support.joins(store:, number: second.number, guild: guild_id)
-  let delete = fn(founder: Founder) {
-    account_store_support.ask(
-      store:,
-      request: store.Select(store.DeleteCharacter(
-        founder.account,
-        founder.character,
-      )),
-    )
-  }
-  assert delete(first)
+  assert delete(store:, founder: first)
     == store.ForSelect(store.Deleted(store.GuildLeaderRefused))
   assert guild_store_support.count(
       store:,
       query: "select count(*) from character",
     )
     == 2
-  assert delete(second)
+  assert delete(store:, founder: second)
     == store.ForSelect(
       store.Deleted(store.CharacterDeletedFromGuild(guild_id:)),
     )
@@ -751,15 +742,18 @@ pub fn guild_store_delete_refuses_the_leader_and_removes_a_member_test() -> Nil 
   account_store_support.stop(store)
 }
 
+/// A Greek capital sigma that ends a word lowers to the final sigma in the index's collation,
+/// and to the other sigma a letter at a time.
+const upper_sigma_name = "\u{039F}\u{0394}\u{039F}\u{03A3}"
+
+const lower_sigma_name = "\u{03BF}\u{03B4}\u{03BF}\u{03C2}"
+
 pub fn guild_store_rank_names_only_the_database_finds_alike_are_told_apart_test() -> Nil {
   use <- owned_test.run(60_000)
   let store = account_store_support.start_store(pool_size: 2)
   let #(first, _) = two_founders(store:)
-  // A Greek capital sigma that ends a word lowers to the final sigma in the index's collation,
-  // and to the other sigma a letter at a time.
-  let upper = "\u{039F}\u{0394}\u{039F}\u{03A3}"
-  let lower = "\u{03BF}\u{03B4}\u{03BF}\u{03C2}"
-  assert string.lowercase(upper) != string.lowercase(lower)
+  assert string.lowercase(upper_sigma_name)
+    != string.lowercase(lower_sigma_name)
     as "the founding check lets the two through"
   let assert store.Guilds(store.FoundGuild(..) as founding) =
     guild_store_support.found(
@@ -769,8 +763,8 @@ pub fn guild_store_rank_names_only_the_database_finds_alike_are_told_apart_test(
     )
   let assert [master, council, member] = guild_store_support.ranks()
   let ranks = [
-    store.GuildRank(..master, name: upper),
-    store.GuildRank(..council, name: lower),
+    store.GuildRank(..master, name: upper_sigma_name),
+    store.GuildRank(..council, name: lower_sigma_name),
     member,
   ]
   assert account_store_support.ask(
@@ -918,34 +912,32 @@ fn name_of(store store: Store, founder founder: Founder) -> String {
   name
 }
 
-fn delete(store store: Store, founder founder: Founder) -> store.Answer {
-  account_store_support.ask(
-    store:,
-    request: store.Select(store.DeleteCharacter(
-      founder.account,
-      founder.character,
-    )),
-  )
+fn deletion(founder: Founder) -> store.Request {
+  store.Select(store.DeleteCharacter(founder.account, founder.character))
 }
 
-/// A guild of a leader and two members of rank 9.
-fn a_guild_of_three(store store: Store) -> #(Founder, Founder, Founder) {
+fn delete(store store: Store, founder founder: Founder) -> store.Answer {
+  account_store_support.ask(store:, request: deletion(founder))
+}
+
+/// A guild of a leader and two members of rank 9, answered as the leader and one of them.
+fn a_guild_of_three(store store: Store) -> #(Founder, Founder) {
   let #(leader, second) = two_founders(store:)
   let third = another(store:, account: leader.account, name: "Third Member")
   let guild_id =
     guild_store_support.founded(store:, founder: leader, name: "Iron Oak")
   guild_store_support.joins(store:, number: second.number, guild: guild_id)
   guild_store_support.joins(store:, number: third.number, guild: guild_id)
-  #(leader, second, third)
+  #(leader, second)
 }
 
 pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
   use <- owned_test.run(60_000)
   let pass = fn(store, leader: Founder, target) {
+    let #(epoch, standings) = settle(store:, characters: [leader.character])
     let assert [store.CharacterStanding(standing: Some(standing), ..)] =
-      settle(store:, characters: [leader.character]).1
+      standings
       as "the leader is in the guild"
-    let #(epoch, _) = settle(store:, characters: [leader.character])
     change_of(
       founder: leader,
       epoch:,
@@ -961,9 +953,9 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
 
   // The two swap ranks in one transaction.
   let store = account_store_support.start_store(pool_size: 4)
-  let #(leader, second, _) = a_guild_of_three(store:)
+  let #(leader, second) = a_guild_of_three(store:)
   let request = pass(store, leader, second)
-  let assert ForGuilds(store.GuildChanged(store.MembersChanged([new, former]))) =
+  let assert ForGuilds(store.GuildChanged(store.MembersChanged(new, [former]))) =
     account_store_support.ask(store:, request:)
     as "the new leader's record and the former's"
   assert #(new.character_id, new.rank_index) == #(second.character, 0)
@@ -973,7 +965,7 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
 
   // Delete first: the target is gone, so nothing is written.
   let store = account_store_support.start_store(pool_size: 4)
-  let #(leader, second, _) = a_guild_of_three(store:)
+  let #(leader, second) = a_guild_of_three(store:)
   let name = name_of(store:, founder: second)
   let assert [store.CharacterStanding(standing: Some(standing), ..)] =
     settle(store:, characters: [leader.character]).1
@@ -993,7 +985,7 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
 
   // Transfer first: the delete of the new leader is refused.
   let store = account_store_support.start_store(pool_size: 4)
-  let #(leader, second, _) = a_guild_of_three(store:)
+  let #(leader, second) = a_guild_of_three(store:)
   let request = pass(store, leader, second)
   let assert ForGuilds(store.GuildChanged(..)) =
     account_store_support.ask(store:, request:)
@@ -1004,17 +996,9 @@ pub fn guild_store_make_leader_keeps_one_leader_test() -> Nil {
 
   // Both at once: whichever takes the guild's lock first, one member leads.
   let store = account_store_support.start_store(pool_size: 4)
-  let #(leader, second, _) = a_guild_of_three(store:)
+  let #(leader, second) = a_guild_of_three(store:)
   let request = pass(store, leader, second)
-  let answers =
-    both(
-      store:,
-      first: request,
-      second: store.Select(store.DeleteCharacter(
-        second.account,
-        second.character,
-      )),
-    )
+  let answers = both(store:, first: request, second: deletion(second))
   assert list.contains(answers, not_ours)
     || list.contains(
       answers,
@@ -1036,7 +1020,6 @@ pub fn guild_store_ranks_and_texts_survive_a_restart_test() -> Nil {
   let #(epoch, _) = settle(store:, characters: [leader.character])
   let name = name_of(store:, founder: second)
   let by = fn(founder, change) { changed(store:, founder:, epoch:, change:) }
-  let written = ForGuilds(store.GuildChanged(store.TextWritten))
   let ranks_of = fn(answer) {
     let assert ForGuilds(store.GuildChanged(store.RanksChanged(ranks:))) =
       answer
@@ -1044,7 +1027,7 @@ pub fn guild_store_ranks_and_texts_survive_a_restart_test() -> Nil {
     list.map(ranks, fn(rank) { #(rank.rank_index, rank.name, rank.permissions) })
   }
   let moved = fn(answer) {
-    let assert ForGuilds(store.GuildChanged(store.MembersChanged([member]))) =
+    let assert ForGuilds(store.GuildChanged(store.MembersChanged(member, []))) =
       answer
       as "the moved member's record"
     #(member.character_id, member.rank_index, member.note)
@@ -1069,13 +1052,20 @@ pub fn guild_store_ranks_and_texts_survive_a_restart_test() -> Nil {
       #(9, "Recruit", 0x800),
     ]
   // Two names the founding check lets through and the database's index finds alike.
-  let upper = "\u{039F}\u{0394}\u{039F}\u{03A3}"
-  let lower = "\u{03BF}\u{03B4}\u{03BF}\u{03C2}"
   let _named =
-    ranks_of(by(leader, store.RenameRank(guild:, rank_index: 1, name: upper)))
-  assert by(leader, store.AddRank(guild:, rank_index: 4, name: lower))
+    ranks_of(by(
+      leader,
+      store.RenameRank(guild:, rank_index: 1, name: upper_sigma_name),
+    ))
+  assert by(
+      leader,
+      store.AddRank(guild:, rank_index: 4, name: lower_sigma_name),
+    )
     == ForGuilds(store.GuildChangeRefused(guild_result.DuplicateRankName))
-  assert by(leader, store.RenameRank(guild:, rank_index: 2, name: lower))
+  assert by(
+      leader,
+      store.RenameRank(guild:, rank_index: 2, name: lower_sigma_name),
+    )
     == ForGuilds(store.GuildChangeRefused(guild_result.DuplicateRankName))
   assert moved(by(leader, store.Promote(guild:, name:)))
     == #(second.character, 2, "")
@@ -1086,8 +1076,9 @@ pub fn guild_store_ranks_and_texts_survive_a_restart_test() -> Nil {
   assert moved(by(second, store.SetNote(guild:, note: "Tank")))
     == #(second.character, 2, "Tank")
   assert by(leader, store.SetMessageOfTheDay(guild:, text: "Raid\nat 8"))
-    == written
-  assert by(leader, store.SetInfo(guild:, text: "Be kind.")) == written
+    == ForGuilds(store.GuildChanged(store.MessageWritten("Raid\nat 8")))
+  assert by(leader, store.SetInfo(guild:, text: "Be kind."))
+    == ForGuilds(store.GuildChanged(store.InfoWritten("Be kind.")))
   account_store_support.stop(store)
 
   let store = account_store_support.start_store_in(database:, pool_size: 2)
@@ -1101,7 +1092,12 @@ pub fn guild_store_ranks_and_texts_survive_a_restart_test() -> Nil {
   assert first.message_of_the_day == "Raid\nat 8"
   assert first.info_message == "Be kind."
   assert list.map(first.ranks, fn(rank) { #(rank.rank_index, rank.name) })
-    == [#(0, "Guild Master"), #(1, upper), #(2, "Scout"), #(9, "Recruit")]
+    == [
+      #(0, "Guild Master"),
+      #(1, upper_sigma_name),
+      #(2, "Scout"),
+      #(9, "Recruit"),
+    ]
   assert #(first.member.rank_index, other.member.rank_index, other.member.note)
     == #(0, 2, "Tank")
   account_store_support.stop(store)

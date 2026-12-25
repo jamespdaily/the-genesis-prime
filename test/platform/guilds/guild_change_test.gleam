@@ -136,7 +136,8 @@ pub fn guild_decide_kick_needs_the_right_and_a_lower_target_test() -> Nil {
     )
   }
   let target = fn(rank) { Some(of(ours, 2, rank)) }
-  let removes = Ok(Remove(guild: ours, member: store.character_id(2)))
+  let removes =
+    Ok(Remove(guild: ours, member: store.character_id(2), kicked: True))
   let holding = fn(permissions) { Membership(..of(ours, 1, 1), permissions:) }
   let lacks = Error(guild_result.RankLacksSufficientPermissions)
   let too_high = Error(guild_result.CannotKickHigherOrEqualRankedMember)
@@ -189,7 +190,8 @@ pub fn guild_decide_leader_cannot_leave_and_only_leader_disbands_test() -> Nil {
       held_ranks: [],
     )
   }
-  let removes = Ok(Remove(guild: ours, member: store.character_id(1)))
+  let removes =
+    Ok(Remove(guild: ours, member: store.character_id(1), kicked: False))
   let lacks = Error(guild_result.RankLacksSufficientPermissions)
   check([
     #(
@@ -262,56 +264,92 @@ fn membership(rows: List(Row), number: Int) -> Option(Membership) {
   |> option.from_result
 }
 
-/// The change of `actor` decided on what `rows` hold and written to them: what the store's
-/// one transaction does.
+/// One guild's ranks and every guild's members, as the store holds them.
+type World {
+  World(ranks: List(GuildRank), rows: List(Row))
+}
+
+/// The change of `actor` decided on what `world` holds and written to it: what the store's one
+/// transaction does. The asker's permissions are those of its rank in `world`.
 fn changed(
-  rows rows: List(Row),
+  world world: World,
   actor actor: Int,
   change change: GuildChange,
-) -> #(List(Row), Result(Write, GuildResult)) {
+) -> #(World, Result(Write, GuildResult)) {
   let GuildId(guild) = change.guild
+  let rows = world.rows
+  let found = fn(matches: fn(Row) -> Bool) {
+    list.find(rows, matches)
+    |> result.map(fn(row) { row.character })
+    |> option.from_result
+    |> option.then(membership(rows, _))
+  }
   let other = case change {
     Join(inviter:, ..) ->
-      list.find(rows, fn(row) { store.character_id(row.character) == inviter })
-      |> result.map(fn(row) { row.character })
-      |> option.from_result
-      |> option.then(membership(rows, _))
-    Kick(name:, ..) ->
-      list.find(rows, fn(row) {
-        row.guild == guild && named(row.character) == name
-      })
-      |> result.map(fn(row) { row.character })
-      |> option.from_result
-      |> option.then(membership(rows, _))
+      found(fn(row) { store.character_id(row.character) == inviter })
+    Kick(name:, ..)
+    | Promote(name:, ..)
+    | Demote(name:, ..)
+    | MakeLeader(name:, ..) ->
+      found(fn(row) { row.guild == guild && named(row.character) == name })
     _ -> None
   }
+  let members = list.filter(rows, fn(row) { row.guild == guild })
   let facts =
     Facts(
-      actor: membership(rows, actor),
-      member_count: list.count(rows, fn(row) { row.guild == guild }),
+      actor: membership(rows, actor)
+        |> option.map(fn(found) {
+          let permissions =
+            list.find(world.ranks, fn(rank) {
+              rank.rank_index == found.rank_index
+            })
+            |> result.map(fn(rank) { rank.permissions })
+            |> result.unwrap(0)
+          Membership(..found, permissions:)
+        }),
+      member_count: list.length(members),
       other:,
-      ranks: [],
-      held_ranks: [],
+      ranks: world.ranks,
+      held_ranks: list.map(members, fn(row) { row.rank }),
     )
-  let decided = guild_change.decide(facts:, change:)
-  let rows =
-    result.map(decided, fn(write) {
-      case write {
-        Insert(guild: GuildId(guild), rank_index:) -> [
-          Row(guild:, character: actor, rank: rank_index),
-          ..rows
-        ]
-        Remove(guild: GuildId(guild), member:) ->
-          list.filter(rows, fn(row) {
-            row.guild != guild || store.character_id(row.character) != member
-          })
-        Delete(guild: GuildId(guild)) ->
-          list.filter(rows, fn(row) { row.guild != guild })
-        _ -> rows
+  let moved = fn(rows: List(Row), member, rank) {
+    list.map(rows, fn(row) {
+      case store.character_id(row.character) == member {
+        True -> Row(..row, rank:)
+        False -> row
       }
     })
-    |> result.unwrap(rows)
-  #(rows, decided)
+  }
+  let others = fn(rank_index) {
+    list.filter(world.ranks, fn(rank) { rank.rank_index != rank_index })
+  }
+  let decided = guild_change.decide(facts:, change:)
+  let world = case decided {
+    Ok(Insert(guild: GuildId(guild), rank_index:)) ->
+      World(..world, rows: [
+        Row(guild:, character: actor, rank: rank_index),
+        ..rows
+      ])
+    Ok(Remove(guild: GuildId(guild), member:, ..)) ->
+      World(
+        ..world,
+        rows: list.filter(rows, fn(row) {
+          row.guild != guild || store.character_id(row.character) != member
+        }),
+      )
+    Ok(Delete(guild: GuildId(guild))) ->
+      World(..world, rows: list.filter(rows, fn(row) { row.guild != guild }))
+    Ok(InsertRank(rank:, ..)) -> World(..world, ranks: [rank, ..world.ranks])
+    Ok(SetRank(rank:, ..)) ->
+      World(..world, ranks: [rank, ..others(rank.rank_index)])
+    Ok(DeleteRank(rank_index:, ..)) -> World(..world, ranks: others(rank_index))
+    Ok(MoveMember(member:, rank_index:, ..)) ->
+      World(..world, rows: moved(rows, member, rank_index))
+    Ok(PassLead(member:, former:, ..)) ->
+      World(..world, rows: moved(rows, former, 1) |> moved(member, 0))
+    _ -> world
+  }
+  #(world, decided)
 }
 
 /// The guild 1 with its leader 1, its council 2 and members up to `count` characters.
@@ -333,7 +371,7 @@ pub fn guild_decide_races_read_the_truth_in_both_orders_test() -> Nil {
   }
   let inserted = Ok(Insert(guild: ours, rank_index: 9))
   let removed = fn(number) {
-    Ok(Remove(guild: ours, member: store.character_id(number)))
+    Ok(Remove(guild: ours, member: store.character_id(number), kicked: True))
   }
   let expired = Error(guild_result.PendingInviteExpired)
   // Each race is its two changes and what each is answered in each order.
@@ -388,8 +426,9 @@ pub fn guild_decide_races_read_the_truth_in_both_orders_test() -> Nil {
       [#(first, second, first_wins), #(second, first, second_wins)],
       fn(order) {
         let #(#(winner, won), #(loser, lost), expected) = order
-        let #(rows, one) = changed(rows:, actor: winner, change: won)
-        let #(_, other) = changed(rows:, actor: loser, change: lost)
+        let world = World(ranks: ranks_with([]), rows:)
+        let #(world, one) = changed(world:, actor: winner, change: won)
+        let #(_, other) = changed(world:, actor: loser, change: lost)
         assert #(one, other) == expected as name
       },
     )
@@ -456,10 +495,10 @@ pub fn guild_decide_membership_holds_under_any_order_test() -> Nil {
                   next_guild + 1,
                 )
               }
-            Changes(actor:, change:) -> #(
-              changed(rows:, actor:, change:).0,
-              next_guild,
-            )
+            Changes(actor:, change:) -> {
+              let world = World(ranks: ranks_with([]), rows:)
+              #({ changed(world:, actor:, change:).0 }.rows, next_guild)
+            }
           }
           assert holds(rows) as string.inspect(step)
           #(rows, next_guild)
@@ -629,7 +668,14 @@ pub fn guild_decide_modify_rank_needs_a_lower_rank_and_guild_bits_test() -> Nil 
       set(9, "Member", 0x28003ffc),
     ),
     #("no bit but valid", leader, modify(9, 1), set(9, "Member", 0)),
-    #("a rank marked not valid", leader, modify(9, 0x800), no),
+    // The client sends a new rank's word with bit 0 clear (`0x140696f30`, `GuildRoster.lua`
+    // `OnAddRankBtnSignal`).
+    #(
+      "a rank marked not valid",
+      leader,
+      modify(9, 0x800),
+      set(9, "Member", 0x800),
+    ),
     #("row 1, a community's", leader, modify(9, 0x3), no),
     #("row 28, a community's", leader, modify(9, 0x10000001), no),
     #("a bit past 32", leader, modify(9, 0x100000001), no),
@@ -869,62 +915,6 @@ pub fn guild_decide_texts_need_the_right_and_the_length_test() -> Nil {
   ])
 }
 
-/// One guild as the store holds it: its ranks and its members.
-type World {
-  World(ranks: List(GuildRank), rows: List(Row))
-}
-
-/// The change of `actor` decided on the guild and written to it.
-fn applied(world: World, actor: Int, change: GuildChange) -> World {
-  let other = case change {
-    Promote(name:, ..) | Demote(name:, ..) | MakeLeader(name:, ..) ->
-      list.find(world.rows, fn(row) { named(row.character) == name })
-      |> result.map(fn(row) { row.character })
-      |> option.from_result
-      |> option.then(membership(world.rows, _))
-    _ -> None
-  }
-  let facts =
-    Facts(
-      actor: membership(world.rows, actor)
-        |> option.map(fn(found) {
-          let permissions =
-            list.find(world.ranks, fn(rank) {
-              rank.rank_index == found.rank_index
-            })
-            |> result.map(fn(rank) { rank.permissions })
-            |> result.unwrap(0)
-          Membership(..found, permissions:)
-        }),
-      member_count: list.length(world.rows),
-      other:,
-      ranks: world.ranks,
-      held_ranks: list.map(world.rows, fn(row) { row.rank }),
-    )
-  let moved = fn(rows: List(Row), member, rank) {
-    list.map(rows, fn(row) {
-      case store.character_id(row.character) == member {
-        True -> Row(..row, rank:)
-        False -> row
-      }
-    })
-  }
-  let others = fn(rank_index) {
-    list.filter(world.ranks, fn(rank) { rank.rank_index != rank_index })
-  }
-  case guild_change.decide(facts:, change:) {
-    Ok(InsertRank(rank:, ..)) -> World(..world, ranks: [rank, ..world.ranks])
-    Ok(SetRank(rank:, ..)) ->
-      World(..world, ranks: [rank, ..others(rank.rank_index)])
-    Ok(DeleteRank(rank_index:, ..)) -> World(..world, ranks: others(rank_index))
-    Ok(MoveMember(member:, rank_index:, ..)) ->
-      World(..world, rows: moved(world.rows, member, rank_index))
-    Ok(PassLead(member:, former:, ..)) ->
-      World(..world, rows: moved(world.rows, former, 1) |> moved(member, 0))
-    _ -> world
-  }
-}
-
 /// A rank or leader operation by one of four characters.
 fn rank_step() -> qcheck.Generator(#(Int, GuildChange)) {
   let character = qcheck.bounded_int(from: 1, to: 4)
@@ -975,18 +965,18 @@ pub fn guild_decide_ranks_hold_under_any_order_test() -> Nil {
       let start = World(ranks: ranks_with([]), rows: guild_of(4))
       let world =
         list.fold(steps, start, fn(world, step) {
-          let next = applied(world, step.0, step.1)
+          let next = changed(world:, actor: step.0, change: step.1).0
           assert ranked_holds(next) as string.inspect(step)
           next
         })
       // Whatever came before, the leader can still pass the lead on.
       let assert Ok(leader) = list.find(world.rows, fn(row) { row.rank == 0 })
       let assert Ok(heir) = list.find(world.rows, fn(row) { row.rank != 0 })
-      let passed =
-        applied(
-          world,
-          leader.character,
-          MakeLeader(guild: ours, name: named(heir.character), data: 1),
+      let #(passed, _) =
+        changed(
+          world:,
+          actor: leader.character,
+          change: MakeLeader(guild: ours, name: named(heir.character), data: 1),
         )
       assert list.contains(passed.rows, Row(..heir, rank: 0))
         && list.contains(passed.rows, Row(..leader, rank: 1))

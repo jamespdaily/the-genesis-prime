@@ -18,6 +18,7 @@ import genesis_prime/data/table/id.{GameFormulaId, GuildStandardPartId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/text_rule
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/store/store
 import gleam/bool
 import gleam/list
@@ -29,9 +30,6 @@ const level_formula = 1044
 
 /// The GameFormula row whose dataint0 is the credits a guild costs.
 const cost_formula = 764
-
-/// The leader's permissions: every bit of a guild's permissions (`permission.bits`).
-const leader_permissions = 0x28003ffc
 
 /// The council's and the member's permissions, a guess the server makes.
 const council_permissions = 0x1bc0
@@ -63,17 +61,17 @@ pub fn ranks(
 ) -> List(store.GuildRank) {
   [
     store.GuildRank(
-      rank_index: 0,
+      rank_index: guild_change.leader_rank,
       name: leader,
-      permissions: leader_permissions,
+      permissions: guild_change.guild_bits,
     ),
     store.GuildRank(
-      rank_index: 1,
+      rank_index: guild_change.second_rank,
       name: council,
       permissions: council_permissions,
     ),
     store.GuildRank(
-      rank_index: 9,
+      rank_index: guild_change.joining_rank,
       name: member,
       permissions: member_permissions,
     ),

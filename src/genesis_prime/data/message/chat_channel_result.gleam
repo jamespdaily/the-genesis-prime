@@ -18,6 +18,8 @@ pub type ChatChannelResult {
   Throttled
   /// The value 8, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
   NotInGroup
+  /// The value 11, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
+  NotGuildOfficer
   /// The value 12, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
   AlreadyMember
   /// The value 13, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
@@ -41,6 +43,7 @@ pub fn to_value(value: ChatChannelResult) -> Int {
     Muted -> 5
     Throttled -> 6
     NotInGroup -> 8
+    NotGuildOfficer -> 11
     AlreadyMember -> 12
     BadName -> 13
     InvalidMessageText -> 17
@@ -59,6 +62,7 @@ pub fn from_value(number: Int) -> ChatChannelResult {
     5 -> Muted
     6 -> Throttled
     8 -> NotInGroup
+    11 -> NotGuildOfficer
     12 -> AlreadyMember
     13 -> BadName
     17 -> InvalidMessageText

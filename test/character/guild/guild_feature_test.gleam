@@ -444,8 +444,32 @@ pub fn guild_character_notice_during_a_map_change_is_kept_test() -> Nil {
       guild: GuildId(7),
       name: "",
       result: Some(guild_result.UnableToProcess),
+      rank_index: 0,
     )
   assert ids(given(state, refusal).1) == [guild_result_notice.message_id]
+}
+
+pub fn guild_character_refused_change_names_its_rank_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The client words a refused delete of a required rank with the rank of the notice's slot
+  // (`GuildAlerts.lua` 281).
+  let refusal =
+    Done(
+      ends: guilds_rule.ChangeRequest,
+      guild: GuildId(7),
+      name: "Guild7",
+      result: Some(guild_result.CannotDeleteDefaultRanks),
+      rank_index: 1,
+    )
+  let assert [notice] =
+    bot_frames.decoded(
+      frames(given(a_member(), refusal).1),
+      guild_result_notice.message_id,
+      guild_result_notice.decode,
+    )
+    as "one 0x4c9"
+  assert #(notice.result, notice.rank_index)
+    == #(guild_result.CannotDeleteDefaultRanks, 1)
 }
 
 /// An Exile of `level` holding `credits`, with the unit of its character and the registrar a
@@ -874,7 +898,6 @@ pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
 
 pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The operations of ranks, leaders and texts are built, so they are no longer rows here.
   list.each(
     [
       guild_operation.NominateOrVote,
@@ -1063,6 +1086,7 @@ pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
     ).0
   assert may_say(council) == #(Ok(Nil), Ok(Nil))
   let refused = Error(chat_channel_result.NoPermissions)
+  let no_officer = Error(chat_channel_result.NotGuildOfficer)
 
   // The character's own record moves its rank; no rank's rights changed.
   let #(demoted, effects) =
@@ -1076,7 +1100,7 @@ pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
       ),
     )
   assert ids(effects) == [guild_member_change.message_id]
-  assert may_say(demoted) == #(Ok(Nil), refused)
+  assert may_say(demoted) == #(Ok(Nil), no_officer)
   assert !guild.hears(
     demoted,
     channel_type: chat_channel.GuildOfficer,
@@ -1097,7 +1121,7 @@ pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
         online_count: 2,
       ),
     )
-  assert may_say(same) == #(Ok(Nil), refused)
+  assert may_say(same) == #(Ok(Nil), no_officer)
 
   // 0x4C5 changes a rank's rights: officer chat, and no more guild chat.
   let ranks = [
