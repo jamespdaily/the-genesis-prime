@@ -112,6 +112,7 @@ fn settled_among(
     tables:,
     items: [],
     zones: [],
+    tradeskills: [],
     place: place_support.at(
       world_id:,
       world_zone_id:,

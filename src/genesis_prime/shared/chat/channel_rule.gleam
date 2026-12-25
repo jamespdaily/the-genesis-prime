@@ -4,9 +4,9 @@
 
 import genesis_prime/data/ascii
 import genesis_prime/data/gap
+import genesis_prime/data/text_rule
 import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/platform/store/store.{type CharacterId, type ChatAnswer}
-import genesis_prime/shared/text_rule
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list

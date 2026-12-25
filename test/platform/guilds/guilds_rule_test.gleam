@@ -6,9 +6,9 @@
 
 import genesis_prime/data/message/guild_result
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Delivery, Absent, Change, ChangeRequest, CharacterGone, Done, Member,
-  MemberChanged, MemberGone, Notice, Roster, RosterPart, RosterRequest, Standing,
-  Unsettled,
+  type Delivery, Absent, Change, ChangeRequest, CharacterGone, Done, InfoChanged,
+  Member, MemberChanged, MemberGone, MessageChanged, Notice, RanksChanged,
+  Roster, RosterPart, RosterRequest, Standing, Unsettled,
 }
 import genesis_prime/platform/step/step.{type EndKind, OwnEvent}
 import genesis_prime/platform/store/store.{GuildId}
@@ -22,7 +22,13 @@ const guild = 7
 
 /// The end of a roster request of the guild of these tests.
 fn roster_done(result: Option(guild_result.GuildResult)) -> Delivery {
-  Done(ends: RosterRequest, guild: GuildId(guild), name: "", result:)
+  Done(
+    ends: RosterRequest,
+    guild: GuildId(guild),
+    name: "",
+    result:,
+    rank_index: 0,
+  )
 }
 
 /// The character `number` of the guild of these tests, of two members.
@@ -521,6 +527,7 @@ pub fn guild_rule_roster_goes_in_parts_done_on_the_last_test() -> Nil {
               guild: GuildId(id),
               name: "",
               result: Some(refusal),
+              rank_index: 0,
             ),
           ),
         ]
@@ -810,12 +817,21 @@ fn store_answers(
   )
 }
 
-/// The end of the change the actor had out.
+/// The end of the change the actor had out, one that names no rank.
 fn change_done(
   name: String,
   result: Option(guild_result.GuildResult),
 ) -> Delivery {
-  Done(ends: ChangeRequest, guild: GuildId(guild), name:, result:)
+  rank_change_done(name, result, rank: 0)
+}
+
+/// The end of the change the actor had out about the rank slot `rank`.
+fn rank_change_done(
+  name: String,
+  result: Option(guild_result.GuildResult),
+  rank rank_index: Int,
+) -> Delivery {
+  Done(ends: ChangeRequest, guild: GuildId(guild), name:, result:, rank_index:)
 }
 
 fn said(result: guild_result.GuildResult, name: String, rank: Int) -> Delivery {
@@ -966,6 +982,17 @@ pub fn guild_rule_refusal_goes_only_to_the_actor_test() -> Nil {
     as "a refusal of the store"
   assert refused.ask == None
 
+  // The end of a change of a rank names its slot: the client words its refusal to delete a
+  // required rank with that rank's name (`GuildAlerts.lua` 281).
+  let delete = store.RemoveRank(guild: GuildId(guild), rank_index: 1)
+  let required = guild_result.CannotDeleteDefaultRanks
+  let undeleted =
+    asks(state: two_and_one(), number: 1, change: delete, sent_ms: 10, ms: 10)
+    |> store_answers(answer: store.GuildChangeRefused(required))
+  assert support.sent(undeleted)
+    == [#(1, 1, rank_change_done("Guild7", Some(required), rank: 1))]
+    as "a refused delete of the second rank"
+
   let not_running =
     support.answered(
       state: asked.state,
@@ -1036,6 +1063,7 @@ pub fn guild_rule_refusal_goes_only_to_the_actor_test() -> Nil {
               guild: guild_of,
               name: "Guild7",
               result: Some(result),
+              rank_index: 0,
             ),
           ),
         ]
@@ -1257,4 +1285,190 @@ pub fn guild_rule_settle_after_doubt_sends_each_member_one_standing_test() -> Ni
       }
     })
     == 500
+}
+
+// ---- ranks and texts ----
+
+/// Every delivery a step sends the two members online.
+fn both_read(stepped: support.Stepped) -> List(List(Delivery)) {
+  list.map([1, 2], support.sent_to(stepped, number: _))
+}
+
+/// The record of the member `number` at `rank`, in the world, with the guild's two members
+/// online.
+fn record_of(number: Int, rank rank: Int) -> Delivery {
+  MemberChanged(
+    guild: GuildId(guild),
+    member: Member(row: support.member(number, rank:), last_online_days: 0.0),
+    member_count: 2,
+    online_count: 2,
+  )
+}
+
+pub fn guild_rule_rank_move_sends_the_record_to_the_moved_member_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _, second_watch) = two_online()
+  let rows = [
+    #(
+      "promote",
+      store.Promote(guild: GuildId(guild), name: "Member2"),
+      [support.member(2, rank: 1)],
+      [record_of(2, rank: 1)],
+      said(guild_result.PromotedMember, "Member2", 1),
+    ),
+    #(
+      "demote",
+      store.Demote(guild: GuildId(guild), name: "Member2"),
+      [support.member(2, rank: 9)],
+      [record_of(2, rank: 9)],
+      said(guild_result.DemotedMember, "Member2", 9),
+    ),
+    #(
+      "make leader",
+      store.MakeLeader(guild: GuildId(guild), name: "Member2", data: 1),
+      [support.member(2, rank: 0), support.member(1, rank: 1)],
+      [record_of(2, rank: 0), record_of(1, rank: 1)],
+      said(guild_result.PromotedToGuildMaster, "Member2", 0),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, change, members, records, notice) = row
+    let assert [named, ..others] = members
+    let done =
+      asks(state:, number: 1, change:, sent_ms: 10, ms: 10)
+      |> store_answers(
+        answer: store.GuildChanged(store.MembersChanged(named:, others:)),
+      )
+    let told = list.append(records, [notice])
+    assert both_read(done)
+      == [list.append(told, [change_done("Member2", None)]), told]
+      as name
+  })
+
+  // The service holds the rank it was told, so a later record of the member carries it.
+  let promoted =
+    asks(
+      state:,
+      number: 1,
+      change: store.Promote(guild: GuildId(guild), name: "Member2"),
+      sent_ms: 10,
+      ms: 10,
+    )
+    |> store_answers(
+      answer: store.GuildChanged(
+        store.MembersChanged(support.member(2, rank: 1), []),
+      ),
+    )
+  let left =
+    support.ended(
+      state: promoted.state,
+      ms: 12,
+      watch: second_watch,
+      end: step.Crashed,
+    )
+  let assert [MemberChanged(member:, ..), Notice(rank_index:, ..)] =
+    support.sent_to(left, number: 1)
+    as "the member is offline to the other"
+  assert #(member.row.rank_index, rank_index) == #(1, 1)
+
+  // A member who is not in the world is recorded as offline.
+  let done =
+    asks(
+      state:,
+      number: 1,
+      change: store.Promote(guild: GuildId(guild), name: "Member4"),
+      sent_ms: 10,
+      ms: 10,
+    )
+    |> store_answers(
+      answer: store.GuildChanged(
+        store.MembersChanged(support.member(4, rank: 5), []),
+      ),
+    )
+  let assert [MemberChanged(member:, ..), _] = support.sent_to(done, number: 2)
+    as "the record and the notice"
+  assert member.last_online_days <. 0.0
+}
+
+pub fn guild_rule_two_changes_reach_members_in_commit_order_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _, _) = two_online()
+  let change = fn(state, number, asked, written) {
+    let done =
+      asks(state:, number:, change: asked, sent_ms: 10, ms: 10)
+      |> store_answers(answer: store.GuildChanged(written))
+    #(done.state, both_read(done))
+  }
+  let message = fn(text) {
+    store.SetMessageOfTheDay(guild: GuildId(guild), text:)
+  }
+  let told_message = fn(text) { MessageChanged(guild: GuildId(guild), text:) }
+  let #(state, first) =
+    change(state, 1, message("first"), store.MessageWritten("first"))
+  let #(state, second) =
+    change(state, 2, message("second"), store.MessageWritten("second"))
+  // The client keeps the last one it reads (0x14057d9f0).
+  assert first
+    == [
+      [told_message("first"), change_done("Guild7", None)],
+      [told_message("first")],
+    ]
+  assert second
+    == [
+      [told_message("second")],
+      [told_message("second"), change_done("Guild7", None)],
+    ]
+  let #(state, info) =
+    change(
+      state,
+      1,
+      store.SetInfo(guild: GuildId(guild), text: "Be kind."),
+      store.InfoWritten("Be kind."),
+    )
+  let told_info = InfoChanged(guild: GuildId(guild), text: "Be kind.")
+  assert info == [[told_info, change_done("Guild7", None)], [told_info]]
+
+  // A change of the ranks: the notice goes first, while the client still holds the old names
+  // (GuildAlerts.lua reads the rank's name from them), then the ten ranks.
+  let ranks = [store.GuildRank(rank_index: 0, name: "Lead", permissions: 0)]
+  let rows = [
+    #(
+      "add",
+      store.AddRank(guild: GuildId(guild), rank_index: 2, name: "Scout"),
+      said(guild_result.RankCreated, "Scout", 2),
+      "Scout",
+      2,
+    ),
+    #(
+      "modify",
+      store.ModifyRank(guild: GuildId(guild), rank_index: 1, word: 0x801),
+      said(guild_result.RankModified, "Guild7", 1),
+      "Guild7",
+      1,
+    ),
+    #(
+      "rename",
+      store.RenameRank(guild: GuildId(guild), rank_index: 9, name: "Recruit"),
+      said(guild_result.RankRenamed, "Recruit", 9),
+      "Recruit",
+      9,
+    ),
+    #(
+      "remove",
+      store.RemoveRank(guild: GuildId(guild), rank_index: 2),
+      said(guild_result.RankDeleted, "Guild7", 2),
+      "Guild7",
+      2,
+    ),
+  ]
+  let _state =
+    list.fold(rows, state, fn(state, row) {
+      let #(name, asked, notice, shown, rank) = row
+      let #(state, read) = change(state, 1, asked, store.RanksChanged(ranks))
+      let told = [notice, RanksChanged(guild: GuildId(guild), ranks:)]
+      let ended = rank_change_done(shown, None, rank:)
+      assert read == [list.append(told, [ended]), told] as name
+      state
+    })
+  Nil
 }

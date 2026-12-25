@@ -169,6 +169,7 @@ fn expected(
     | objective_kind.FinishQuest(_)
     | objective_kind.Placeholder
     | objective_kind.Unconditional
+    | objective_kind.LearnTradeskills
     | objective_kind.Unread(_) -> ExpectNoUnitEvent
   }
 }
@@ -326,6 +327,7 @@ pub fn every_creature_an_objective_lists_is_counted_by_its_use_test() -> Nil {
         | objective_kind.FinishQuest(_)
         | objective_kind.Placeholder
         | objective_kind.Unconditional
+        | objective_kind.LearnTradeskills
         | objective_kind.Unread(_) -> "another kind"
       })
     })

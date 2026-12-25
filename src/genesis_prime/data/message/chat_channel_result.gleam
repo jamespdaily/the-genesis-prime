@@ -14,6 +14,8 @@ pub type ChatChannelResult {
   Throttled
   /// The value 8, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
   NotInGroup
+  /// The value 11, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
+  NotGuildOfficer
   /// The value 17, the fact file's `lua.ChatSystemLib.ChatChannelResult`.
   InvalidMessageText
   /// A value the schema does not name.
@@ -27,6 +29,7 @@ pub fn to_value(value: ChatChannelResult) -> Int {
     NoPermissions -> 3
     Throttled -> 6
     NotInGroup -> 8
+    NotGuildOfficer -> 11
     InvalidMessageText -> 17
     Other(number) -> number
   }
@@ -39,6 +42,7 @@ pub fn from_value(number: Int) -> ChatChannelResult {
     3 -> NoPermissions
     6 -> Throttled
     8 -> NotInGroup
+    11 -> NotGuildOfficer
     17 -> InvalidMessageText
     other -> Other(other)
   }
