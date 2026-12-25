@@ -8,13 +8,11 @@
 ////   makes.
 
 import genesis_prime/character/chat/custom_channels
-import genesis_prime/data/message/chat_channel_join_failed
 import genesis_prime/data/message/chat_channel_left
-import genesis_prime/data/message/chat_channel_result
 import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/channels/channels_rule.{
   type State, Absent, Channel, Done, FullList, JoinRefused, NotRun, Request,
-  ToEntry, ToMembers, Uncertain, Unhandled,
+  ToMembers, Uncertain, Unhandled,
 }
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store
@@ -24,14 +22,6 @@ import gleam/option.{None, Some}
 import gleam/string
 import support/channels_rule_support.{type Stepped}
 import tools/owned_test
-
-fn join(name: String) -> channel_rule.Request {
-  channel_rule.Join(channel_type: 18, name:, password: "", number: 0)
-}
-
-fn leave(channel_id: Int) -> channel_rule.Request {
-  channel_rule.Leave(channel_type: 18, channel_id:)
-}
 
 fn request(
   state state: State,
@@ -163,7 +153,7 @@ pub fn a_failed_settle_warns_and_retries_after_five_seconds_test() -> Nil {
       ms: 20,
       character: 1,
       number: 1,
-      request: join("Alpha"),
+      request: channels_rule_support.join_request("Alpha"),
     )
   assert meanwhile.ask == None
   assert channels_rule_support.sends(meanwhile.effects)
@@ -198,9 +188,21 @@ pub fn an_uncertain_write_is_settled_and_never_repeated_test() -> Nil {
   // The request, what the store's ask for it came to and the channels whose owner the settle
   // reads.
   [
-    #("join", join("Alpha"), step.NoAnswerInTime, []),
-    #("leave", leave(10), step.EndedBeforeAnswer, [10]),
-    #("stale", join("Alpha"), channels_rule_support.chat(store.ChatStale), []),
+    #(
+      "join",
+      channels_rule_support.join_request("Alpha"),
+      step.NoAnswerInTime,
+      [],
+    ),
+    #("leave", channels_rule_support.leave_request(10), step.EndedBeforeAnswer, [
+      10,
+    ]),
+    #(
+      "stale",
+      channels_rule_support.join_request("Alpha"),
+      channels_rule_support.chat(store.ChatStale),
+      [],
+    ),
   ]
   |> list.each(fn(row) {
     let #(case_name, asked, outcome, doubted) = row
@@ -266,7 +268,13 @@ pub fn an_uncertain_leave_tells_the_present_owner_its_flags_test() -> Nil {
     let other = channels_rule_support.own(2)
     let state = channels_rule_support.world(characters: [1, 2], memberships: [])
     let written =
-      request(state:, ms: 100, character: 1, number: 1, request: leave(10))
+      request(
+        state:,
+        ms: 100,
+        character: 1,
+        number: 1,
+        request: channels_rule_support.leave_request(10),
+      )
     let unknown =
       channels_rule_support.answered(
         state: written.state,
@@ -345,7 +353,11 @@ pub fn a_request_five_seconds_old_is_not_run_test() -> Nil {
       state:,
       ms: 10_000,
       entry:,
-      command: Request(number: 1, request: join("Alpha"), sent_ms: 10_000 - age),
+      command: Request(
+        number: 1,
+        request: channels_rule_support.join_request("Alpha"),
+        sent_ms: 10_000 - age,
+      ),
     )
   }
   let old = sent_at(5001)
@@ -396,7 +408,14 @@ pub fn a_message_of_an_older_entry_changes_nothing_test() -> Nil {
     [
       #("enter", channels_rule.Enter(name: "Zed Qu")),
       #("absent", Absent),
-      #("request", Request(number: 1, request: join("Alpha"), sent_ms: 100)),
+      #(
+        "request",
+        Request(
+          number: 1,
+          request: channels_rule_support.join_request("Alpha"),
+          sent_ms: 100,
+        ),
+      ),
     ]
     |> list.each(fn(row) {
       let #(case_name, command) = row
@@ -415,7 +434,11 @@ pub fn a_message_of_an_older_entry_changes_nothing_test() -> Nil {
       state:,
       ms: 100,
       entry: held,
-      command: Request(number: 1, request: join("Alpha"), sent_ms: 100),
+      command: Request(
+        number: 1,
+        request: channels_rule_support.join_request("Alpha"),
+        sent_ms: 100,
+      ),
     )
   let assert store.JoinChatChannel(..) = channels_rule_support.asked(present)
     as "the present entry is asked for"
@@ -426,27 +449,22 @@ fn feature_holding(
   character character: Int,
   channel channel_id: Int,
 ) -> custom_channels.State {
-  let player = channels_rule_support.player(character)
-  let #(state, _) =
-    custom_channels.entered(state: custom_channels.new(), player:)
-  let #(state, _) = custom_channels.terrain_ready(state:)
-  custom_channels.delivered(
-    state:,
-    player:,
-    addressed: ToEntry(
-      entry: channels_rule_support.own(character),
-      delivery: FullList([
-        Channel(channel_id:, name: "One", number: 1, flags: 0),
-      ]),
-    ),
-  ).0
+  channels_rule_support.holding(character:, channels: [
+    Channel(channel_id:, name: "One", number: 1, flags: 0),
+  ])
 }
 
 pub fn a_leaver_drops_the_passed_ownership_notice_test() -> Nil {
   use <- owned_test.run(10_000)
   let state = channels_rule_support.world(characters: [1, 2], memberships: [])
   let written =
-    request(state:, ms: 100, character: 1, number: 1, request: leave(10))
+    request(
+      state:,
+      ms: 100,
+      character: 1,
+      number: 1,
+      request: channels_rule_support.leave_request(10),
+    )
   let done =
     channels_rule_support.answered(
       state: written.state,
@@ -485,7 +503,7 @@ pub fn a_leaver_drops_the_passed_ownership_notice_test() -> Nil {
     custom_channels.asked(
       state: feature_holding(character: 1, channel: 10),
       player:,
-      request: leave(10),
+      request: channels_rule_support.leave_request(10),
       now_ms: 100,
     )
   let #(leaver, gone) =
@@ -512,9 +530,17 @@ pub fn each_refused_join_tells_its_result_test() -> Nil {
   // The result the client is told, the join, and the store's answer to it, or none when the
   // store is not asked.
   [
-    #(2, join("Alpha"), refused(store.WrongChatPassword)),
-    #(12, join("Alpha"), refused(store.AlreadyChatMember)),
-    #(13, join("two words"), None),
+    #(
+      2,
+      channels_rule_support.join_request("Alpha"),
+      refused(store.WrongChatPassword),
+    ),
+    #(
+      12,
+      channels_rule_support.join_request("Alpha"),
+      refused(store.AlreadyChatMember),
+    ),
+    #(13, channels_rule_support.join_request("two words"), None),
     #(
       18,
       channel_rule.Join(
@@ -525,7 +551,11 @@ pub fn each_refused_join_tells_its_result_test() -> Nil {
       ),
       None,
     ),
-    #(23, join("Alpha"), refused(store.TooManyChatChannels)),
+    #(
+      23,
+      channels_rule_support.join_request("Alpha"),
+      refused(store.TooManyChatChannels),
+    ),
   ]
   |> list.each(fn(row) {
     let #(result, asked, answer) = row
@@ -556,17 +586,7 @@ pub fn each_refused_join_tells_its_result_test() -> Nil {
 
     // The connection tells it in 0x1bb.
     let player = channels_rule_support.player(1)
-    let #(feature, _) =
-      custom_channels.entered(state: custom_channels.new(), player:)
-    let #(feature, _) =
-      custom_channels.delivered(
-        state: feature,
-        player:,
-        addressed: ToEntry(
-          entry: channels_rule_support.own(1),
-          delivery: FullList([]),
-        ),
-      )
+    let feature = channels_rule_support.holding(character: 1, channels: [])
     let #(feature, _) =
       custom_channels.asked(
         state: feature,
@@ -577,16 +597,8 @@ pub fn each_refused_join_tells_its_result_test() -> Nil {
     let #(_, effects) =
       custom_channels.delivered(state: feature, player:, addressed: delivery.1)
     let assert [sent] = channels_rule_support.frames(effects) as "one frame"
-    let assert Ok(body) =
-      chat_channel_join_failed.encode(
-        chat_channel_join_failed.ChatChannelJoinFailed(
-          channel_type: 18,
-          name:,
-          result: chat_channel_result.from_value(result),
-        ),
-      )
-      as "the message encodes"
-    assert #(result, sent.message_id, sent.body) == #(result, 0x01BB, body)
+    assert #(result, sent)
+      == #(result, channels_rule_support.refused_frame(name, result))
   })
 
   // A join of a type the server does not build is answered with nothing.

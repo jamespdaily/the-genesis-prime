@@ -731,9 +731,10 @@ pub fn guilds_told(
   ))
 }
 
-/// What the connection 1 tells the channels service through the watch the character's custom
-/// channels open at its first world entry.
+/// What the connection 1 tells the channels service for its character's entry `number`,
+/// through the watch the character's custom channels open.
 pub fn channels_told(
+  number number: Int,
   command command: channels_rule.Command,
 ) -> step.Effect(step.ConnectionEffect(Request)) {
   OwnEffect(step.TellWatched(
@@ -743,7 +744,7 @@ pub fn channels_told(
         entry: channels_rule.Entry(
           character: store.character_id(42),
           connection: ConnectionId(1),
-          number: 1,
+          number:,
         ),
         command:,
       )),

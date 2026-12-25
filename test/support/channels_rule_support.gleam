@@ -8,6 +8,7 @@ import genesis_prime/data/message/chat_channel_join_failed
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_channel_left
 import genesis_prime/data/message/chat_channel_result
+import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/channels/channels_rule.{
   type Addressed, type Command, type Delivery, type Message, type State, Enter,
   FromCharacter,
@@ -244,6 +245,37 @@ pub fn player(character: Int) -> custom_channels.Player {
     character_id: store.character_id(character),
     name: name_of(character),
   )
+}
+
+/// The feature of the character `character` that entered the world, was sent `channels` and
+/// loaded its world.
+pub fn holding(
+  character character: Int,
+  channels channels: List(channels_rule.Channel),
+) -> custom_channels.State {
+  let player = player(character)
+  let #(state, _) =
+    custom_channels.entered(state: custom_channels.new(), player:)
+  let #(state, _) =
+    custom_channels.delivered(
+      state:,
+      player:,
+      addressed: channels_rule.ToEntry(
+        entry: own(character),
+        delivery: channels_rule.FullList(channels:),
+      ),
+    )
+  custom_channels.terrain_ready(state:).0
+}
+
+/// A join of the custom channel `name`, with no password and no number.
+pub fn join_request(name: String) -> channel_rule.Request {
+  channel_rule.Join(channel_type: 18, name:, password: "", number: 0)
+}
+
+/// A leave of the custom channel.
+pub fn leave_request(channel_id: Int) -> channel_rule.Request {
+  channel_rule.Leave(channel_type: 18, channel_id:)
 }
 
 /// The frames the feature's effects write, in order.

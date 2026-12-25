@@ -16,14 +16,12 @@ import genesis_prime/data/message/chat_channel_list_request
 import genesis_prime/data/message/chat_line
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/channels/channels_rule.{
-  type Delivery, Absent, Channel, Done, Enter, FromCharacter, FullList, Joined,
-  Left, ToEntry,
+  type Delivery, Absent, Channel, Done, Enter, FullList, Joined, Left, ToEntry,
 }
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/socket/registry
 import genesis_prime/platform/step/step.{ConnectionId, OwnEvent, WatchId, Woken}
-import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/unit/exchange as unit_exchange
@@ -72,25 +70,8 @@ pub fn a_channel_request_cut_short_ends_the_connection_test() -> Nil {
   })
 }
 
-/// What the connection 1 tells the channels service for its character's entry `number`.
-fn told(
-  number number: Int,
-  command command: channels_rule.Command,
-) -> step.Effect(step.ConnectionEffect(unit_exchange.Request)) {
-  step.OwnEffect(step.TellWatched(
-    channels_watch,
-    connection_exchange.AskGame(
-      unit_exchange.TellChannels(FromCharacter(entry: entry(number), command:)),
-    ),
-  ))
-}
-
 fn entry(number: Int) -> channels_rule.Entry {
-  channels_rule.Entry(
-    character: store.character_id(42),
-    connection: ConnectionId(1),
-    number:,
-  )
+  channels_rule_support.entry(character: 42, on: 1, number:)
 }
 
 fn deliver(
@@ -193,7 +174,7 @@ pub fn a_join_with_the_service_away_is_answered_at_once_test() -> Nil {
     )
   assert list.contains(
     rule_support.effects_of(lost),
-    told(number: 2, command: Enter(name: "Ab Cd")),
+    support.channels_told(number: 2, command: Enter(name: "Ab Cd")),
   )
   // Nothing has come from the new watch: the join is refused at once, asking nothing, and the
   // next frame is taken.
@@ -288,7 +269,7 @@ pub fn channel_news_during_a_map_change_is_applied_after_it_test() -> Nil {
     })
   assert list.contains(
     rule_support.effects_of(ended),
-    told(number: 2, command: Enter(name: "Ab Cd")),
+    support.channels_told(number: 2, command: Enter(name: "Ab Cd")),
   )
   let #(_, listed) = deliver(state, number: 2, delivery: FullList([]))
   assert written(listed) == [channels_rule_support.refused_frame("Alpha", 6)]
@@ -323,7 +304,10 @@ pub fn a_refused_transfer_leaves_the_channel_groups_test() -> Nil {
       ),
     )
   let effects = rule_support.effects_of(refused)
-  assert list.contains(effects, told(number: 1, command: Absent))
+  assert list.contains(
+    effects,
+    support.channels_told(number: 1, command: Absent),
+  )
   assert list.contains(effects, step.Unwatch(channels_watch))
   assert groups(refused) == [#("leave", 10)]
   let #(_, late) =

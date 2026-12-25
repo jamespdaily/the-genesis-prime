@@ -125,7 +125,10 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
       Unwatch(game_connection_support.groups_watch),
       game_connection_support.guilds_told(guilds_rule.Absent),
       Unwatch(guild.service_watch),
-      game_connection_support.channels_told(channels_rule.Absent),
+      game_connection_support.channels_told(
+        number: 1,
+        command: channels_rule.Absent,
+      ),
       Unwatch(custom_channels.service_watch),
       OwnEffect(StartTimer(
         connection_state.report_deadline_timer(request: 1),

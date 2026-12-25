@@ -335,18 +335,13 @@ fn entered_again(
   state state: State,
   player player: custom_channels.Player,
 ) -> State {
-  let #(_, opened) =
-    custom_channels.entered(state: custom_channels.new(), player:)
-  let assert [watch] =
-    list.filter_map(opened, fn(effect) {
-      case effect {
-        custom_channels.Shell(custom_channels.Watch(watch:, ..)) -> Ok(watch)
-        _ -> Error(Nil)
-      }
-    })
-    as "the feature's watch"
   let assert Ok(#(state, effects)) =
-    custom_channels.watch_ended(state:, player:, watch:, end: step.Crashed)
+    custom_channels.watch_ended(
+      state:,
+      player:,
+      watch: custom_channels.service_watch,
+      end: step.Crashed,
+    )
     as "the watch is the feature's"
   told(settings:, effects:)
   state

@@ -215,7 +215,10 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
   assert [channels_watched, channels_told]
     == [
       Watch(custom_channels.service_watch, step.Channels),
-      game_connection_support.channels_told(channels_rule.Enter(name: "Ab Cd")),
+      game_connection_support.channels_told(
+        number: 1,
+        command: channels_rule.Enter(name: "Ab Cd"),
+      ),
     ]
     as "after the guilds service it watches the channels service and tells it the character's name, in the connection's first Enter"
   let assert [row_told] = who_support.index_tells(taken)

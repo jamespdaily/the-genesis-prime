@@ -56,22 +56,11 @@ fn delivered(
 
 /// A character that entered the world, was sent `channels` and loaded its world.
 fn holding(channels channels: List(Channel)) -> State {
-  let #(state, _) =
-    custom_channels.entered(state: custom_channels.new(), player: player())
-  let #(state, _) = delivered(state:, number: 1, delivery: FullList(channels:))
-  custom_channels.terrain_ready(state:).0
+  channels_rule_support.holding(character: 1, channels:)
 }
 
 fn channel(id: Int, name: String, flags flags: Int) -> Channel {
   Channel(channel_id: id, name:, number: id, flags:)
-}
-
-fn join(name: String) -> channel_rule.Request {
-  channel_rule.Join(channel_type: 18, name:, password: "", number: 0)
-}
-
-fn leave(channel_id: Int) -> channel_rule.Request {
-  channel_rule.Leave(channel_type: 18, channel_id:)
 }
 
 fn list_members(channel_id: Int) -> channel_rule.Request {
@@ -139,7 +128,12 @@ pub fn a_reply_of_an_older_entry_is_dropped_test() -> Nil {
   use <- owned_test.run(10_000)
   // The character entered, camped and entered again, which is its second entry.
   let first = holding(channels: [])
-  let #(first, _) = asked(state: first, request: join("Alpha"), now_ms: 0)
+  let #(first, _) =
+    asked(
+      state: first,
+      request: channels_rule_support.join_request("Alpha"),
+      now_ms: 0,
+    )
   let #(camped, _) = custom_channels.left(state: first, player: player())
   let #(again, _) = custom_channels.entered(state: camped, player: player())
   let alpha = channel(3, "Alpha", flags: 1)
@@ -161,7 +155,12 @@ pub fn a_reply_of_an_older_entry_is_dropped_test() -> Nil {
 /// Ten joins sent at the moment 0, none answered.
 fn ten_out(state state: State) -> State {
   list.fold(number_support.counting(from: 1, count: 10), state, fn(state, n) {
-    let #(state, effects) = asked(state:, request: join(name_of(n)), now_ms: 0)
+    let #(state, effects) =
+      asked(
+        state:,
+        request: channels_rule_support.join_request(name_of(n)),
+        now_ms: 0,
+      )
     assert told_numbers(effects) == [n]
     state
   })
@@ -189,7 +188,11 @@ fn sent_of_ten(state state: State, now_ms now_ms: Int) -> Int {
     #(state, 0),
     fn(acc, _) {
       let #(state, effects) =
-        asked(state: acc.0, request: join("More"), now_ms:)
+        asked(
+          state: acc.0,
+          request: channels_rule_support.join_request("More"),
+          now_ms:,
+        )
       #(state, acc.1 + list.length(told_numbers(effects)))
     },
   ).1
@@ -211,7 +214,7 @@ pub fn each_end_of_a_request_frees_its_place_test() -> Nil {
     custom_channels.watch_ended(
       state: out,
       player: player(),
-      watch: watch_of(),
+      watch: custom_channels.service_watch,
       end: step.Crashed,
     )
     as "the watch is the feature's"
@@ -227,27 +230,17 @@ pub fn each_end_of_a_request_frees_its_place_test() -> Nil {
   assert sent_of_ten(state: entered, now_ms: 20_000) == 10
 }
 
-/// The number of the feature's watch, read from the effect that opens it.
-fn watch_of() -> step.WatchId {
-  let #(_, effects) =
-    custom_channels.entered(state: custom_channels.new(), player: player())
-  let assert [watch] =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        custom_channels.Shell(custom_channels.Watch(watch:, ..)) -> Ok(watch)
-        _ -> Error(Nil)
-      }
-    })
-    as "one watch"
-  watch
-}
-
 pub fn replies_out_of_step_each_end_their_own_request_test() -> Nil {
   use <- owned_test.run(10_000)
   let held = [channel(10, "Ten", flags: 0), channel(11, "Eleven", flags: 0)]
   let #(state, first) =
-    asked(state: holding(channels: held), request: join("Alpha"), now_ms: 0)
-  let #(state, second) = asked(state:, request: leave(10), now_ms: 0)
+    asked(
+      state: holding(channels: held),
+      request: channels_rule_support.join_request("Alpha"),
+      now_ms: 0,
+    )
+  let #(state, second) =
+    asked(state:, request: channels_rule_support.leave_request(10), now_ms: 0)
   let #(state, third) = asked(state:, request: list_members(11), now_ms: 0)
   assert [told_numbers(first), told_numbers(second), told_numbers(third)]
     == [[1], [2], [3]]
@@ -366,7 +359,11 @@ pub fn a_joined_channel_carries_its_flags_and_number_test() -> Nil {
   use <- owned_test.run(10_000)
   let prime = Channel(channel_id: 77, name: "Prime", number: 3, flags: 1)
   let #(state, _) =
-    asked(state: holding(channels: []), request: join("Prime"), now_ms: 0)
+    asked(
+      state: holding(channels: []),
+      request: channels_rule_support.join_request("Prime"),
+      now_ms: 0,
+    )
   let #(_, effects) =
     delivered(state:, number: 1, delivery: Done(1, Joined(prime)))
   let assert [custom] = channels_rule_support.frames(effects) as "one frame"
@@ -492,11 +489,11 @@ pub fn too_many_channel_requests_are_held_back_test() -> Nil {
   [
     #(
       "join",
-      join("Alpha"),
+      channels_rule_support.join_request("Alpha"),
       [channels_rule_support.refused_frame("Alpha", 6)],
       0,
     ),
-    #("leave", leave(10), [], 1),
+    #("leave", channels_rule_support.leave_request(10), [], 1),
     #("list", list_members(10), [], 1),
   ]
   |> list.each(fn(row) {
@@ -508,6 +505,11 @@ pub fn too_many_channel_requests_are_held_back_test() -> Nil {
     assert #(case_name, list.length(logged(effects))) == #(case_name, logs)
   })
   // A second later one more is sent.
-  let #(_, effects) = asked(state: spent, request: join("Alpha"), now_ms: 1000)
+  let #(_, effects) =
+    asked(
+      state: spent,
+      request: channels_rule_support.join_request("Alpha"),
+      now_ms: 1000,
+    )
   assert told_numbers(effects) == [11]
 }
