@@ -80,7 +80,9 @@ import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/random
-import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}
+import genesis_prime/platform/step/step.{
+  type Now, type TimerId, LogError, LogWarning,
+}
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/rating
@@ -563,19 +565,15 @@ fn leaving_for(
         )
       })
       |> result.unwrap(entered.entered_at)
-    OutsideTheDungeon -> {
-      let assert Ok(place) =
-        result.try(built, dungeon.return_place(
-          tables: unit_settings.tables,
-          dungeon: _,
-        ))
-        as "Exit Instance is offered only in a built dungeon, whose return place the load requires"
-      place
-    }
+      |> Ok
+    OutsideTheDungeon ->
+      result.try(built, dungeon.return_place(
+        tables: unit_settings.tables,
+        dungeon: _,
+      ))
   }
-  #(
-    entered,
-    list.append(before, [
+  let moved = case place {
+    Ok(place) ->
       out.ToCharacter(message: character_message.MapChange(
         from: entered.address,
         move: character_message.Move(
@@ -584,9 +582,18 @@ fn leaving_for(
           told: None,
           kind: character_message.Ordered,
         ),
-      )),
-    ]),
-  )
+      ))
+    // Not reached by a 0x15a: Exit Instance is offered only in a built dungeon, whose
+    // return row the load requires.
+    Error(Nil) ->
+      out.Log(
+        level: LogError,
+        text: "World "
+          <> int.to_string(world_id)
+          <> " has no return place: the player is not moved",
+      )
+  }
+  #(entered, list.append(before, [moved]))
 }
 
 /// A state's timer fired: the state a creature's strike holds on the player ends, with its
