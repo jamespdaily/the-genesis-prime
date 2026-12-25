@@ -1635,6 +1635,8 @@ fn answered(
           trade_delivered(state:, rules:, now:, delivery:)
         character_ask.NoMapHolds -> left_answered(state:, rules:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
+        character_ask.MailUnlisted(text:) ->
+          mail_told(state:, effects: mail.unlisted(text:))
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
         character_ask.Lost(..) as next
@@ -3207,7 +3209,8 @@ fn failed_in_the_end_wait(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..) ->
+    | character_ask.NotAnswered(..)
+    | character_ask.MailUnlisted(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3241,7 +3244,8 @@ fn ended_without_a_save(
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..) ->
+    | character_ask.NotAnswered(..)
+    | character_ask.MailUnlisted(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }

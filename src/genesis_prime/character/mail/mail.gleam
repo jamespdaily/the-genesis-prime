@@ -25,7 +25,8 @@
 ////   the client, or taken into the state, before the store's answer.
 //// - **An answer that never comes** (the store away, late or ended) ends the connection with reason
 ////   8 and nothing is asked again: the write may have committed, and the next login reads the truth
-////   (genesis_prime/character/character_ask `Lost`).
+////   (genesis_prime/character/character_ask `Lost`). A listing after the entry's is the exception:
+////   it is warned of and the mail timer asks again (`unlisted`).
 //// - **A lost MailWaiting loses no goods**: the recipient's next listing shows the mail.
 //// - **The mails held** are the ones the client was listed, with their goods in the client's order:
 ////   a position the client names is the item there after the takes before it
@@ -1583,6 +1584,12 @@ pub fn listed(
     | store.MailMarked(..)
     | store.MailRemoved(..) -> Error(Nil)
   }
+}
+
+/// What a listing after the entry's that got no answer leaves: the warning `text`, and the mail
+/// timer set for `latest_wake_ms`, so the inbox is asked again.
+pub fn unlisted(text text: String) -> List(Effect) {
+  [Log(level: LogWarning, text:), ..wake(next_in_ms: None)]
 }
 
 /// The mail timer set again for the next moment the store named, within `soonest_wake_ms` and

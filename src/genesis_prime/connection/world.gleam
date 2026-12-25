@@ -1175,6 +1175,7 @@ fn entry_not_answered(
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
+    | character_ask.MailUnlisted(..)
     | character_ask.SaveUnanswered(..)
     | character_ask.Lost(..) ->
       panic as "world entry's ask has no other ending in the table"
