@@ -1967,10 +1967,8 @@ fn settled_mail(
 
 /// The statements' sign for no such moment, -1, as `None`.
 fn moment(in_ms in_ms: Int) -> Option(Int) {
-  case in_ms < 0 {
-    True -> None
-    False -> Some(in_ms)
-  }
+  use <- bool.guard(when: in_ms < 0, return: None)
+  Some(in_ms)
 }
 
 /// The mail to or from the character that has run out ended (end_run_out_mail.sql), and the
