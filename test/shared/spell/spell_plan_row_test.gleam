@@ -15,12 +15,12 @@
 
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id, SpellLevelId}
+import genesis_prime/data/table/spell_level
+import genesis_prime/shared/combat/damage.{Formula, ModifierFactor, Parameter}
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects.{
   type Spell4Effects, Spell4Effects,
 }
-import genesis_prime/data/table/spell_level
-import genesis_prime/shared/combat/damage.{Formula, ModifierFactor, Parameter}
 import genesis_prime/shared/spell/spell_plan.{
   Applied, Held, LeftOut, ProcOfAnotherKind, ProxyNamesNoSpell, ReadByActivation,
   ReadByArea, ReadProc, ReadProxy,
@@ -413,12 +413,9 @@ pub fn the_stalker_level_20_stim_drone_is_read_with_its_three_factors_test() -> 
     as "SpellLevel 1265 is in the client's table"
   assert level.spell4_id == 39_565
   let sources = spell_plan.sources_of(tables:)
-  assert list.any(
-    spell_plan.effects_of(sources:, spell4_id: 39_565),
-    fn(effect) {
+  assert list.any(spell_plan.effects_of(sources:, spell4_id: 39_565), fn(effect) {
       effect.effect_type == 26 && effect.data_bits00 == spell_with_parameters
-    },
-  )
+    })
     as "spell 39565's Proxy starts spell 39566"
   let assert Ok(spell) =
     spell_plan.spell_alone(
