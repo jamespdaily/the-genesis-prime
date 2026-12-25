@@ -20,8 +20,6 @@ import genesis_prime/data/message/chat_channel_result.{
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
-import genesis_prime/link/message as link_message
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
@@ -86,18 +84,13 @@ fn hears(
   ]).1
 }
 
-fn frames(outs: List(Out)) -> List(Frame) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      character_rule.ToLink(link_message.Frames(frames:)) -> frames
-      _ -> []
-    }
-  })
-}
-
 /// The channel and the sender of each line the outs show (0x1c8).
 fn shown(outs: List(Out)) -> List(#(Int, Int, String)) {
-  bot_frames.decoded(frames(outs), chat_line.message_id, chat_line.decode)
+  bot_frames.decoded(
+    driver.link_frames(outs:),
+    chat_line.message_id,
+    chat_line.decode,
+  )
   |> list.map(fn(line) {
     #(line.channel_type, line.channel_id, line.sender_name)
   })
@@ -118,7 +111,11 @@ fn told(outs: List(Out)) -> List(#(step.Address, ChannelType, Int)) {
 
 /// The result of each refused line (0x1d3).
 fn refusals(outs: List(Out)) -> List(#(Int, Int, ChatChannelResult)) {
-  bot_frames.decoded(frames(outs), chat_result.message_id, chat_result.decode)
+  bot_frames.decoded(
+    driver.link_frames(outs:),
+    chat_result.message_id,
+    chat_result.decode,
+  )
   |> list.map(fn(result) {
     #(result.channel_type, result.channel_id, result.result)
   })
@@ -126,7 +123,7 @@ fn refusals(outs: List(Out)) -> List(#(Int, Int, ChatChannelResult)) {
 
 /// Whether the outs tell the speaker its line was taken (0x1c2).
 fn accepted(outs: List(Out)) -> Bool {
-  list.any(frames(outs), fn(frame) {
+  list.any(driver.link_frames(outs:), fn(frame) {
     frame.message_id == chat_line_accepted.message_id
   })
 }

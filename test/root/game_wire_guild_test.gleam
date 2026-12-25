@@ -29,7 +29,6 @@ import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
 import genesis_prime/data/message/guild_roster
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
-import gleam/dynamic/decode
 import gleam/function
 import gleam/list
 import gleam/string
@@ -40,6 +39,7 @@ import support/database_support
 import support/driven_time.{type Time}
 import support/game_wire_support.{await_settled, new_player_at_level, send_play}
 import support/login_support
+import support/path_unlock_support
 import tools/owned_test
 
 /// The guild registrar, Creature2 31736 (`activationFlags` 0x100).
@@ -300,20 +300,6 @@ fn list_ranks(members: List(GuildMember)) -> List(#(String, Int)) {
   |> list.sort(fn(one, other) { string.compare(one.0, other.0) })
 }
 
-/// The account of the character.
-fn account_of(
-  started started: login_support.Started,
-  character character: Int,
-) -> Int {
-  let assert Ok(pog.Returned(rows: [account], ..)) =
-    pog.query("select account_id from character where character_id = $1")
-    |> pog.parameter(pog.int(character))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(pog.named_connection(started.settings.pool.pool_name))
-    as "the character has an account"
-  account
-}
-
 /// The one message of `message_id` among the frames, read with the client's layout.
 fn only(
   frames frames: List(Frame),
@@ -510,7 +496,10 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
     game_wire_support.in_select(
       started:,
       port:,
-      account: AccountId(account_of(started:, character: ab_id)),
+      account: AccountId(path_unlock_support.account_of(
+        pool: pog.named_connection(started.settings.pool.pool_name),
+        character: ab_id,
+      )),
     )
   let #(frames, have) = entered(time:, game: again, character: ab_id)
   let assert [list] =
