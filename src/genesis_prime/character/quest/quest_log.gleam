@@ -916,6 +916,17 @@ pub fn stored_state(log log: QuestLog, quest_id quest_id: Int) -> Int {
   }
 }
 
+/// The quests the log holds completed, in no order.
+pub fn completed_ids(log log: QuestLog) -> List(Int) {
+  dict.to_list(log.entries)
+  |> list.filter_map(fn(held) {
+    case held.1 {
+      Completed(..) -> Ok(held.0)
+      Active(..) | Known(..) -> Error(Nil)
+    }
+  })
+}
+
 /// Whether the quest is completed at or after the start of its current repeat period, as
 /// of the reset time the client was last told: false for a quest that does not repeat or
 /// one the log does not hold completed.

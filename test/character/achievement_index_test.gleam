@@ -320,10 +320,15 @@ pub fn every_counted_type_names_a_row_the_client_can_show_test() -> Nil {
     result.is_ok(item2.get(tables:, id: Item2Id(object)))
   })
     as "each slot of a type 40 or 76 row names an Item2"
-  assert list.all(slot_objects(45), fn(object) {
-    result.is_ok(quest2.get(tables:, id: Quest2Id(object)))
+  assert list.all(listed(tables:, type_id: 45), fn(row) {
+    result.unwrap(dict.get(lists, row.id), [])
+    |> list.filter(fn(slot) {
+      result.is_ok(quest2.get(tables:, id: Quest2Id(slot.object_id)))
+    })
+    |> list.length
+    >= row.value
   })
-    as "each slot of a type 45 row names a Quest2"
+    as "each type 45 row lists as many Quest2 rows as its value: four slots of two rows name none"
   assert list.all(listed(tables:, type_id: 40), fn(row) {
     achievement_earn.needed(tables:, achievement_id: row.id) > 0
   })
