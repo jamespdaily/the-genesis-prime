@@ -874,11 +874,13 @@ pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
 
 pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil {
   use <- owned_test.run(10_000)
+  // The operations of ranks, leaders and texts are built, so they are no longer rows here.
   list.each(
     [
-      guild_operation.AddRank,
-      guild_operation.Promote,
-      guild_operation.SetMessageOfTheDay,
+      guild_operation.NominateOrVote,
+      guild_operation.SetNameplate,
+      guild_operation.SetFlags,
+      guild_operation.SetRecruitment,
     ],
     fn(operation) {
       let #(_, effects) = operated(a_member(), operation)

@@ -129,6 +129,17 @@ fn listed(frames frames: List(Frame)) -> List(#(String, Int)) {
   list.map(list.guilds, fn(guild) { #(guild.name, guild.member_count) })
 }
 
+/// Sends a line on a channel of the guild.
+fn says(game: Game, channel_type: Int, channel_id: Int, text: String) -> Nil {
+  game_client.send_line(
+    game:,
+    channel_type:,
+    channel_id:,
+    text:,
+    chat_message_id: 1,
+  )
+}
+
 // Whole server: two bots found a guild at the content load's registrar, invite, accept, kick and relog over real sockets, which holds the client's frames, the routing, the connections, the guilds service and the store together as no layer below does
 pub fn whole_server_guild_bots_create_invite_kick_and_relog_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -316,7 +327,7 @@ fn only(
 
 // Whole server: two guild members are promoted, set the message of the day and talk in guild and officer chat over real sockets, then the server restarts and the leader reads the guild and its roster again, which holds the new frames' routing, the guild's chat group, the connections, the service and the store together as no layer below does
 pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(
@@ -447,21 +458,12 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
     )
 
   // Guild chat from the new member, officer chat from the leader.
-  let line = fn(game, channel_type, text) {
-    game_client.send_line(
-      game:,
-      channel_type:,
-      channel_id: created.guild_id,
-      text:,
-      chat_message_id: 1,
-    )
-  }
   let heard = fn(frames) {
     let line =
       only(frames:, message_id: chat_line.message_id, decode: chat_line.decode)
     #(line.channel_type, line.channel_id, line.sender_name)
   }
-  line(zed, 15, "Hi all")
+  says(zed, 15, created.guild_id, "Hi all")
   let #(_, zed_have) =
     until(
       time:,
@@ -472,7 +474,7 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
   let #(news, ab_have) =
     until(time:, game: ab, have: ab_have, message_id: chat_line.message_id)
   assert heard(news) == #(15, created.guild_id, "Zed Qu")
-  line(ab, 16, "Officers only")
+  says(ab, 16, created.guild_id, "Officers only")
   let #(_, _ab_have) =
     until(
       time:,

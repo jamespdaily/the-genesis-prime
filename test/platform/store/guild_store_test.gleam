@@ -4,7 +4,7 @@
 ////   space first, last or after a space. `0x1403e0b60.rule_4`: a rank name is 1 to 16 units, no
 ////   space first or last. Rules 14, 15 and 17: the message of the day is 0 to 200 units, a
 ////   member's note 0 to 32 and the info text 0 to 400, the first and last with line breaks.
-////   `shared/text_rule` holds the units every rule refuses.
+////   `data/text_rule` holds the units every rule refuses.
 //// - `permission.bits`: the guild type's permission bits are 0x28003ffc, and bit 0 marks a
 ////   rank that is not valid.
 //// - GameFormula row 764: founding costs 100000 copper.
@@ -14,7 +14,7 @@
 import genesis_prime/data/message/guild_result
 import genesis_prime/platform/store/store.{type CharacterId, ForGuilds}
 import genesis_prime/platform/store/worker
-import genesis_prime/shared/text_rule
+import genesis_prime/data/text_rule
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/int

@@ -65,7 +65,7 @@ import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/sent_words
-import genesis_prime/shared/text_rule
+import genesis_prime/data/text_rule
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts
 import gleam/bool

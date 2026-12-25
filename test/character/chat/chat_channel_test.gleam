@@ -20,8 +20,8 @@ import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step
 import genesis_prime/shared/chat/chat_channel.{
-  type ChannelType, type Outcome, Gap, Grouped, Joined, Local, RealmScope,
-  ServerOnly, Whispered, ZoneScope,
+  type ChannelType, type Outcome, Gap, Grouped, Guilded, Joined, Local,
+  RealmScope, ServerOnly, Whispered, ZoneScope,
 }
 import genesis_prime/shared/chat/chat_tell.{Line, RealmLine, Speaker, ZoneLine}
 import gleam/int
@@ -246,6 +246,7 @@ fn type_of(outcome: Outcome) -> String {
     Whispered -> "whispered"
     Joined(..) -> "joined"
     Grouped -> "grouped"
+    Guilded -> "guilded"
     ServerOnly -> "server only"
     Gap(..) -> "gap"
   }
@@ -276,6 +277,15 @@ pub fn chat_channel_every_row_has_an_outcome_test() -> Nil {
         assert chat_channel.may_send(row.flags)
           && chat_channel.joined_by_the_server(row.flags)
           as { stated <> ": the server joins it and the client may send on it" }
+      }
+      Guilded -> {
+        assert chat_channel.may_send(row.flags)
+          && !chat_channel.made_by_the_client(row.flags)
+          && !chat_channel.joined_by_the_server(row.flags)
+          as {
+            stated
+            <> ": the client may send on it, and makes it only under a guild's id"
+          }
       }
       Grouped -> {
         assert chat_channel.may_send(row.flags)

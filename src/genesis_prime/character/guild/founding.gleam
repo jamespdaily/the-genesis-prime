@@ -18,7 +18,7 @@ import genesis_prime/data/table/id.{GameFormulaId, GuildStandardPartId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
-import genesis_prime/shared/text_rule
+import genesis_prime/data/text_rule
 import gleam/bool
 import gleam/list
 import gleam/result
@@ -119,7 +119,7 @@ pub fn checked(
     )
   let names = list.map(ranks, fn(rank) { rank.name })
   use <- bool.guard(
-    when: !list.all(names, rank_name_follows_rule_4),
+    when: !list.all(names, text_rule.rank_name_fits),
     return: Error(guild_result.InvalidRankName),
   )
   use <- bool.guard(
@@ -148,13 +148,6 @@ fn name_follows_rule_2(name: String) -> Bool {
       ascii.is_digit(character) || ascii.is_text_rule_letter(character)
     })
   })
-}
-
-/// 1 to 16 units the client lets through, with no space first or last.
-fn rank_name_follows_rule_4(name: String) -> Bool {
-  text_rule.fits(text: name, least: 1, most: 16, line_breaks_allowed: False)
-  && !string.starts_with(name, " ")
-  && !string.ends_with(name, " ")
 }
 
 /// Whether each part the standard names, 0 for none, is a row of GuildStandardPart.

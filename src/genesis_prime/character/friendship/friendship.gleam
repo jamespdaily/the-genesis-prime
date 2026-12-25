@@ -52,7 +52,7 @@ import genesis_prime/data/message/friendship_type_changed.{FriendshipTypeChanged
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
 import genesis_prime/platform/store/store
-import genesis_prime/shared/text_rule
+import genesis_prime/data/text_rule
 import gleam/bool
 import gleam/int
 import gleam/list
