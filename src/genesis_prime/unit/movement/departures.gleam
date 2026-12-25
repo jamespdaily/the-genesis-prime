@@ -5,7 +5,7 @@
 //// the 0 ms timer, which fires after the frames of the use (a cast's 0x7fe and 0x361) are
 //// carried out; the player leaves its map and joins the place's, as the Holocrypt's leave and
 //// join do
-//// (`connection/life.leaving_for_the_holocrypt`, `connection/world.joining_at`).
+//// (`connection/life.leaving_for`, `connection/world.joining_at`).
 ////
 //// ```
 //// timer ─▶ due ─ in the world, alive, departing = Some(place)

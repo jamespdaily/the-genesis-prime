@@ -10,8 +10,10 @@
 ////   Kel Voreth.
 //// - `opcode.0x93c`: a unit's stand state. Grond's Gate (Creature2 32778) opens when the
 ////   Blood Pit's three kills are made; 3 is closed and 4 open.
-//// - A death there: `opcode.0x1b3` offers flag 2, the Holocrypt, alone; `opcode.0x15a` takes
-////   it to the start, `WorldLocation2 40297`. The reset: genesis_prime/map/dungeon_copy.
+//// - A death there: `opcode.0x1b3` offers flag 2, the Holocrypt, and flag 32, Exit Instance;
+////   `opcode.0x15a` takes the Holocrypt to the start, `WorldLocation2 40297`, and Exit
+////   Instance to the return place in World 22, `WorldLocation2 24997`. The reset:
+////   genesis_prime/map/dungeon_copy.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/fight_bot
@@ -28,6 +30,7 @@ import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_stand_state.{UnitStandState}
 import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/world/start_place
 import genesis_prime/map/registry as world_map_registry
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -46,6 +49,7 @@ import support/game_wire_support.{read_settled, send_play}
 import support/login_support
 import support/path_unlock_support
 import support/place_support
+import support/quest_plan_support
 import tools/owned_test
 
 const folder = "test/fixture/world_data_dungeon"
@@ -131,7 +135,7 @@ pub fn walking_in_and_choosing_normal_puts_the_player_in_its_own_copy_test() -> 
     message_id: instance_settings_closed.message_id,
     body: closed,
   )
-  let #(_, _) = changed_to_kel_voreth(time:, game:, have:)
+  let #(_, _) = changed_to(world_id: 1336, time:, game:, have:)
   let assert Ok(running) =
     world_map_registry.running(
       started.settings.world.maps,
@@ -150,8 +154,9 @@ pub fn walking_in_and_choosing_normal_puts_the_player_in_its_own_copy_test() -> 
 }
 
 /// The frames of the change of world the client has asked for, whose join is one millisecond
-/// on: one 0x00AD, to World 1336, the Ruins of Kel Voreth.
-fn changed_to_kel_voreth(
+/// on: one 0x00AD, to the world `world_id`.
+fn changed_to(
+  world_id world_id: Int,
   time time: driven_time.Time,
   game game: game_client.Game,
   have have: BitArray,
@@ -163,7 +168,7 @@ fn changed_to_kel_voreth(
   let assert [change] = of_id(frames, enter_world.message_id)
     as "opcode.0xad: the player changes world once"
   let assert Ok(change) = enter_world.decode(change.body)
-  assert change.world_id == 1336 as "into the Ruins of Kel Voreth"
+  assert change.world_id == world_id as "into the world asked for"
   #(frames, have)
 }
 
@@ -265,11 +270,11 @@ pub fn what_a_player_kills_in_its_copy_stays_dead_until_the_copy_has_stood_empty
   driven_time.advance(time:, ms: blows_ms)
   let #(died, have) = read_settled(time:, game:, have:)
   let offers = game_client.offers_in(frames: died)
-  assert list.unique(list.map(offers, fn(offer) { offer.choices })) == [2]
-    as "B's blow kills, and the Holocrypt alone is offered"
+  assert list.unique(list.map(offers, fn(offer) { offer.choices })) == [34]
+    as "B's blow kills, and the Holocrypt and Exit Instance are offered"
   let unit_id = game_client.unit_create_player_in(frames: entry).unit_id
   game_client.choose_resurrection(game:, unit_id:, choice: 2)
-  let #(back, _) = changed_to_kel_voreth(time:, game:, have:)
+  let #(back, _) = changed_to(world_id: 1336, time:, game:, have:)
   let own = game_client.unit_create_player_in(frames: back)
   assert game_wire_support.is_near(
     left: game_client.placed_by_tail(tail: own.tail),
@@ -291,6 +296,66 @@ pub fn what_a_player_kills_in_its_copy_stays_dead_until_the_copy_has_stood_empty
   let #(fresh, _) = entered(time:, game: again, character:)
   assert created(fresh) == [73_464, 73_465] as "after 600,000 ms A is back"
   game_client.close(game: again)
+  login_support.stop(started)
+}
+
+// Whole server: a dead player changing world is a flow no test walks
+pub fn a_dead_player_who_exits_the_dungeon_enters_the_world_outside_alive_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(
+      folder:,
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Zed Qu",
+      class_id: 4,
+      level: 22,
+    )
+  character_support.move_to(
+    pool:,
+    character_id: character,
+    world_id: 1336,
+    world_zone_id: 1662,
+    position: start,
+  )
+  // Saved dead, so the entry is a dead player's with no fight.
+  let assert Ok(_) =
+    pog.query("update character set health = 0 where character_id = $1")
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the character is saved dead"
+  let #(entry, have) = entered(time:, game:, character:)
+  assert list.unique(
+      list.map(game_client.offers_in(frames: entry), fn(offer) { offer.choices }),
+    )
+    == [34]
+    as "the window offers the Holocrypt and Exit Instance"
+
+  let unit_id = game_client.unit_create_player_in(frames: entry).unit_id
+  game_client.choose_resurrection(game:, unit_id:, choice: 32)
+  let #(outside, _) = changed_to(world_id: 22, time:, game:, have:)
+  let own = game_client.unit_create_player_in(frames: outside)
+  let return_place = quest_plan_support.place_of(location_id: 24_997)
+  assert game_wire_support.is_near(
+    left: game_client.placed_by_tail(tail: own.tail),
+    right: #(
+      start_place.x(return_place),
+      start_place.y(return_place),
+      start_place.z(return_place),
+    ),
+  )
+    as "on the stairs beside the entrance"
+  let assert Ok(health) = unit_fields.stat(tail: own.tail, stat_id: 0)
+  assert health > 0 as "alive"
+  game_client.close(game:)
   login_support.stop(started)
 }
 

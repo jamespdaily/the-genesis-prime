@@ -145,8 +145,8 @@ pub fn save_named(changes changes: List(store.HeldTradeskill)) -> String {
   )
 }
 
-/// How many tradeskills a character holds at once: `knMaxTradeskills` of the trainer window. It
-/// counts the active entries a trainer can teach, so a hobby or an auto-learn one is not counted.
+/// How many tradeskills a character holds at once: `knMaxTradeskills` of the trainer window,
+/// which counts as `trainable_count` does.
 const most_tradeskills = 2
 
 /// The Tradeskill row's flags bit of a hobby (Cooking, Fishing, Farmer) and the bit of a
@@ -194,17 +194,26 @@ pub fn trainable(row row: tradeskill.Tradeskill) -> Bool {
   int.bitwise_and(row.flags, never_taught_flags) == 0
 }
 
+/// How many tradeskills of those a trainer teaches the character holds: the book's active
+/// entries whose Tradeskill row is `trainable`, so a dropped entry, a hobby, an auto-learn one
+/// and an id with no row are not counted.
+pub fn trainable_count(
+  book book: List(store.HeldTradeskill),
+  tables tables: table_store.Tables,
+) -> Int {
+  list.count(book, fn(entry) {
+    entry.active
+    && result.is_ok(taught(tables:, tradeskill_id: entry.tradeskill_id))
+  })
+}
+
 fn learn_below_or_swap(
   book book: List(store.HeldTradeskill),
   tables tables: table_store.Tables,
   tradeskill_id tradeskill_id: TradeskillId,
   replaced replaced: Option(TradeskillId),
 ) -> Learn {
-  let counted =
-    list.count(book, fn(entry) {
-      entry.active
-      && result.is_ok(taught(tables:, tradeskill_id: entry.tradeskill_id))
-    })
+  let counted = trainable_count(book:, tables:)
   let learned = learned_entry(book:, tradeskill_id: tradeskill_id.value)
   case replaced, counted >= most_tradeskills {
     None, False ->

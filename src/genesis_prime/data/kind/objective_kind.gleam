@@ -108,6 +108,10 @@ pub type Kind {
   /// Type 46: kill a hostile unit whose Creature2Difficulty id is at least the data
   /// (`QuestObjective.type.46`).
   KillByDifficulty(creature2_difficulty_id: Creature2DifficultyId)
+  /// Type 37: learn tradeskills (`QuestObjective.type.37`); the data is 0 and the needed
+  /// number is the row's count. The client reads no rule of this type: it shows the value
+  /// the server sends.
+  LearnTradeskills
   /// Any other type: the client's data holds it and no rule of the server reads it.
   Unread(type_number: Int)
 }
@@ -152,6 +156,7 @@ pub fn kind_of(type_number type_number: Int, data data: Int) -> Kind {
     31 -> Placeholder
     32 -> CollectVirtualItem(VirtualItemId(data))
     33 -> CraftItem(TradeskillSchematic2Id(data))
+    37 -> LearnTradeskills
     38 -> ObtainSchematic(TradeskillSchematic2Id(data))
     46 -> KillByDifficulty(Creature2DifficultyId(data))
     other -> Unread(type_number: other)
@@ -189,6 +194,7 @@ pub fn used_creature(kind: Kind) -> Result(Creature2Id, Nil) {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -219,6 +225,7 @@ pub fn visited_zone(kind: Kind) -> Result(WorldZoneId, Nil) {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -250,6 +257,7 @@ pub fn cast_spell(kind: Kind) -> Result(Spell4Id, Nil) {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -281,6 +289,7 @@ pub fn used_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -313,6 +322,7 @@ pub fn used_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -346,6 +356,7 @@ pub fn killed_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -378,6 +389,7 @@ pub fn placed_target(kind: Kind) -> Result(PlacedTarget, Nil) {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -408,6 +420,7 @@ pub fn talked_creature(kind: Kind) -> Result(Creature2Id, Nil) {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -439,6 +452,7 @@ pub fn talked_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -469,6 +483,7 @@ pub fn obtained_schematic(kind: Kind) -> Result(TradeskillSchematic2Id, Nil) {
     | CollectVirtualItem(_)
     | CraftItem(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -499,6 +514,7 @@ pub fn collected_item(kind: Kind) -> Result(Item2Id, Nil) {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -541,6 +557,7 @@ pub fn output_schematic(
     | Placeholder
     | CollectVirtualItem(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -571,6 +588,7 @@ pub fn finished_quest(kind: Kind) -> Result(Quest2Id, Nil) {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -602,6 +620,7 @@ pub fn is_linked_use(kind: Kind) -> Bool {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> False
   }
 }
@@ -633,6 +652,7 @@ pub fn kills_by_cluster(kind: Kind) -> Bool {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> False
   }
 }
@@ -664,6 +684,7 @@ pub fn kills_by_difficulty(kind: Kind) -> Result(Creature2DifficultyId, Nil) {
     | CollectVirtualItem(_)
     | CraftItem(_)
     | ObtainSchematic(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -699,6 +720,7 @@ pub fn checklist_target(kind: Kind) -> Result(ChecklistTarget, Nil) {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> Error(Nil)
   }
 }
@@ -728,6 +750,7 @@ pub fn is_kill(kind: Kind) -> Bool {
     | CollectVirtualItem(_)
     | CraftItem(_)
     | ObtainSchematic(_)
+    | LearnTradeskills
     | Unread(_) -> False
   }
 }
@@ -759,6 +782,7 @@ pub fn is_virtual_item(kind: Kind) -> Bool {
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> False
   }
 }
@@ -800,6 +824,7 @@ pub fn is_checklist(
     | CraftItem(_)
     | ObtainSchematic(_)
     | KillByDifficulty(_)
+    | LearnTradeskills
     | Unread(_) -> False
   }
 }
@@ -811,7 +836,7 @@ pub fn is_checklist(
 /// asked with data that names a group, as its rows with data 0 advance none; the measure's
 /// gap says so. Types 35 and 36 count a cast like type 11. Type 46 counts a kill by the unit's rank and hostility.
 /// Types 27 and 28 both count a use of the creature of their
-/// PathSoldierActivate row (`0x1405517a0`).
+/// PathSoldierActivate row (`0x1405517a0`). Type 37 takes the number of tradeskills held.
 pub fn is_counted(type_number type_number: Int) -> Bool {
   case kind_of(type_number:, data: 1) {
     KillCreature(_)
@@ -833,7 +858,8 @@ pub fn is_counted(type_number type_number: Int) -> Bool {
     | ObtainSchematic(_)
     | ChecklistActivate(_)
     | Placeholder
-    | KillByDifficulty(_) -> True
+    | KillByDifficulty(_)
+    | LearnTradeskills -> True
     Unconditional | ServerChecklist | KillByCluster(_) | Unread(_) -> False
   }
 }
